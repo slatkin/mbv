@@ -61,8 +61,8 @@ does not need parity with the TUI.
 - The GUI Library panel's keys are GUI keys. `[keys]` does not configure
   them. Keys that the panel does not handle still go to the core's keyboard
   router.
-- `openspec/specs/client-interaction-core/spec.md` and
-  `openspec/specs/gui-client/spec.md` own the scope of the shared rules.
+- [`client-interaction-core`](../../openspec/specs/client-interaction-core/spec.md) and
+  [`gui-client`](../../openspec/specs/gui-client/spec.md) own the scope of the shared rules.
 
 ## Amendment (2026-11-15, row Service facts)
 
@@ -77,7 +77,7 @@ provider in `mbv-ui-model` derives them — `MediaSemanticState` and its
 per-provider constructors gate the resume state with the Playback resume
 rule, and one row-date helper formats the gutter date — and every list in
 either Client reads them from that rule. The rule and its rationale live in
-`openspec/specs/playback-resume/spec.md`.
+[`playback-resume`](../../openspec/specs/playback-resume/spec.md).
 
 **The two Library panels differ only in which facts they show and where.**
 The TUI Library panel and the GUI Library panel may place the resume state,

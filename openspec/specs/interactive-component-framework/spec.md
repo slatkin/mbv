@@ -8,6 +8,36 @@ playback authority, and input precedence, mouse behaviour, and hit geometry stay
 correct after the migration off the legacy `App`/`CONTEXT_STACK`/`AppLayout`
 framework.
 
+## Related
+
+- [ADR 0022: Migrate the existing TUI framework to TuiRealm](../../../docs/adr/0022-migrate-existing-tui-framework-to-tuirealm.md)
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [ADR 0024: Mouse events through component subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [ADR 0035: Client core owns focus; TuiRealm is the TUI adapter](../../../docs/adr/0035-client-core-owns-focus-tuirealm-is-the-tui-adapter.md)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [Surface state](../../../CONTEXT.md#surface-state)
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Tab selection](../../../CONTEXT.md#tab-selection)
+- [Panel](../../../CONTEXT.md#panel)
+- [Tab panel](../../../CONTEXT.md#tab-panel)
+- [Status bar panel](../../../CONTEXT.md#status-bar-panel)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library playback panel](../../../CONTEXT.md#library-playback-panel)
+- [Queue playback panel](../../../CONTEXT.md#queue-playback-panel)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Global chord](../../../CONTEXT.md#global-chord)
+- [Queue scope](../../../CONTEXT.md#queue-scope)
+- [client-interaction-core](../client-interaction-core/spec.md)
+- [semantic-input-arbitration](../semantic-input-arbitration/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [tui-launch-state](../tui-launch-state/spec.md)
+
 ## Requirements
 
 ### Requirement: Interactive surfaces are TuiRealm components

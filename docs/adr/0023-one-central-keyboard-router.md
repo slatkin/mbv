@@ -10,7 +10,7 @@ resolves a chord that is not its own local interaction.
 
 ## Composition boundary
 
-ADR 0022 is the primary composition decision: the root composes Panels and
+[ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) is the primary composition decision: the root composes Panels and
 there is no legacy base frame. Destinations and Library content owners supply
 only typed slot content; Panels own placement and painting. The Keyboard Router
 therefore routes the mounted Panel hierarchy rather than destination painters.
@@ -19,8 +19,8 @@ a caller a presentation arm.
 
 ## Problem
 
-ADR 0002 made keyboard precedence explicit as an ordered, first-match
-`CONTEXT_STACK` returning `Command` / `Swallow` / `FallThrough`. ADR 0022
+[ADR 0002](0002-centralized-input-handling.md) made keyboard precedence explicit as an ordered, first-match
+`CONTEXT_STACK` returning `Command` / `Swallow` / `FallThrough`. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)
 replaced the surrounding framework with TuiRealm. TuiRealm's dispatch has no
 representation for that model:
 
@@ -59,7 +59,7 @@ it implemented.
 `UiRoot` is the **Keyboard Router**. It is permanently mounted and already
 subscribes to every event (`EventClause::Any`, `SubClause::Always`), so it
 observes every chord regardless of focus. It resolves each chord against an
-ordered policy and returns ADR 0002's three outcomes unchanged.
+ordered policy and returns [ADR 0002](0002-centralized-input-handling.md)'s three outcomes unchanged.
 
 A **leaf** — the focused Interactive Component — interprets only chords that
 mean something inside its own surface, and emits a typed semantic request. It
@@ -80,7 +80,7 @@ key ──┬─▶ focused leaf ─────────▶ Option<Msg>   (l
                                   FallThrough → the leaf's Msg stands
 ```
 
-This is ADR 0002's semantics exactly, with `CONTEXT_STACK`'s handler bodies
+This is [ADR 0002](0002-centralized-input-handling.md)'s semantics exactly, with `CONTEXT_STACK`'s handler bodies
 replaced by the leaf's own local interpretation. A blocking overlay is
 `Swallow`. A global chord is `Command`. Anything the policy declines is
 `FallThrough`, which is how the leaf gets its key.
@@ -105,7 +105,7 @@ exactly once whether or not a leaf is focused.
   wrap, or re-emit the key.
 - No Interactive Component accepts or emits a raw `crossterm::event::KeyEvent`.
   Cross-boundary requests are semantic.
-- Router policy reads a plain-data snapshot, as ADR 0002 specified. It does not
+- Router policy reads a plain-data snapshot, as [ADR 0002](0002-centralized-input-handling.md) specified. It does not
   read component attributes to reconstruct precedence.
 - Keyboard subscriptions carry no precedence. `UiRoot`'s universal observer
   subscription is the only keyboard subscription.
@@ -122,10 +122,10 @@ exactly once whether or not a leaf is focused.
   chords shell-side anyway; the routing problem is unchanged by it. Left
   available as a later, separate input-API decision.
 - **A shell pre-router in `Model`**: rejected. Same ordering relation, but sited
-  outside the component framework, which is the shape ADR 0022 removes.
+  outside the component framework, which is the shape [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) removes.
 - **Per-leaf mirrors of global behavior** (e.g. each screen re-implementing a
   global chord): rejected. Per-screen resolution of a global binding is the
-  decentralization ADR 0002 exists to prevent.
+  decentralization [ADR 0002](0002-centralized-input-handling.md) exists to prevent.
 
 ## Consequences
 
@@ -136,12 +136,12 @@ exactly once whether or not a leaf is focused.
 - `key_policy.rs` stops being a descriptive shadow table with
   `#![allow(dead_code)]` and becomes the router's live policy, asserted through
   the router rather than against `CONTEXT_STACK`.
-- Precedence remains readable and assertable as data, satisfying ADR 0002's
+- Precedence remains readable and assertable as data, satisfying [ADR 0002](0002-centralized-input-handling.md)'s
   guardrail, and remains testable through `Application::tick()` rather than only
   through direct handler calls.
-- ADR 0022's completion contract is unchanged; this ADR supplies the input
+- [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)'s completion contract is unchanged; this ADR supplies the input
   mapping its Consequences section requires.
-- Deferred user-configurable keybindings (ADR 0002) stay a data-loading phase
+- Deferred user-configurable keybindings ([ADR 0002](0002-centralized-input-handling.md)) stay a data-loading phase
   over one table, not a re-architecture.
 
 ## Amendment (2026-09-14, `unify-semantic-input-arbitration`)

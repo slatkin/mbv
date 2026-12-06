@@ -4,8 +4,8 @@
 
 See `proposal.md` for the reason. The state this design starts from:
 
-- `/openspec/` is in `.gitignore`. It came in with `60390f062` (2026-12-02), a GUI fix commit,
-  not as a decision. `git log -- openspec` is empty, so no spec history exists. The main
+- `/openspec/` was in `.gitignore` from `60390f062` (2026-12-02), a GUI fix commit, until
+  `988833f38` tracked all of `openspec/`. The main
   workspace holds 120 specs (1.7M), `config.yaml`, the active changes `add-subsonic-service`,
   `local-audio-output`, and this change, and the archive (17M, about 420 directories).
 - Every spec has the same shape: `# <id> Specification`, `## Purpose`, `## Requirements`. One
@@ -14,7 +14,7 @@ See `proposal.md` for the reason. The state this design starts from:
   docs ("ADR 0034", "`docs/invariants/…`") and 86 markdown links in 31 files. Nine places cite
   an archived change directory: `CONTEXT.md:118`, ADRs 0017, 0022, 0026, 0028 (two), 0032, 0033,
   0034, and `docs/architecture/gui-client.md:770`.
-- `CONTEXT.md` has about 860 lines, 14 `##` sections, and about 203 terms. A term is a plain
+- `CONTEXT.md` has about 860 lines, 14 `##` sections, and 207 terms. A term is a plain
   `Term:` line followed by its definition and an `_Avoid_:` line. No term is a heading.
 - `docs/.obsidian/` (4 files) is tracked. Nothing uses it.
 - `make` targets mirror CI steps one to one (`editorconfig`, `ast`), and `make release` lists
@@ -57,15 +57,15 @@ A scratch openspec root outside the repo (`~/.cache/mbv-wiki-spike`) held a copy
 
 ## Decisions
 
-### D1. Track `openspec/`, ignore only the archive
+### D1. Track all of `openspec/`
 
-`.gitignore` replaces `/openspec/` with `/openspec/changes/archive/` (and keeps
-`/openspec/handoffs/` ignored: it is a handoff area, not a wiki page). The first commit tracks
-`openspec/specs/`, `openspec/config.yaml`, and the three active change directories as they are
-in the main workspace.
+`main` commit `988833f38` removed `/openspec/` from `.gitignore` and tracked all of
+`openspec/`: specs, `config.yaml`, the active changes, and `changes/archive/`. This change keeps
+that state. The archive is tracked but is not wiki pages: no wiki page links it, and the link
+gate does not read it.
 
-*Alternative*: track the archive too. Rejected: archived changes are not relevant, and 17M of
-dead directories would enter every worktree.
+*Alternative*: ignore `changes/archive/` again and untrack it. Rejected: the user tracked it on
+purpose in `988833f38`, and the wiki rules do not depend on whether it is tracked.
 
 *Alternative*: keep the archive in a separate openspec store repo. Rejected: one more repo to
 keep for content that nothing reads.
@@ -115,7 +115,7 @@ and requirement text that `rg` and test doc comments match against would change.
 - **Tool**: lychee 0.24.2, the latest stable release (`lychee-v0.24.2`, 2026-05-01). Locally
   from Arch `extra` (`lychee 0.24.2-2`). No crate dependency.
 - **Config**: `lychee.toml` at the repo root sets `offline = true` and
-  `include_fragments = true`. With `offline`, lychee checks only local links; `https://` links
+  `include_fragments = "anchor-only"` (0.24 takes a mode, not a bool). With `offline`, lychee checks only local links; `https://` links
   are skipped, not fetched.
 - **Inputs**: `AGENTS.md`, `CONTEXT.md`, `docs/recipes.md`, `docs/adr/*.md`,
   `docs/invariants/*.md`, `docs/architecture/*.md`, `openspec/specs/**/*.md`. Links from these

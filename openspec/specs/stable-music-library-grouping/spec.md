@@ -4,6 +4,17 @@
 
 Provide a settled, artist-grouped music album view that opens predictably and remains visually stable while metadata is resolved in the background.
 
+## Related
+
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [music-library-hero](../music-library-hero/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+
 ## Requirements
 
 ### Requirement: Settled initial music grouping

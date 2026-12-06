@@ -4,6 +4,25 @@
 
 Lets the user paste a Twitch URL into the TUI and play it at once in the Owner queue, with mpv and yt-dlp resolving the stream.
 
+## Related
+
+- [ADR 0001: Core Playback Queue](../../../docs/adr/0001-core-playback-queue.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Twitch item](../../../CONTEXT.md#twitch-item)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [Session output](../../../CONTEXT.md#session-output)
+- [Uncastable](../../../CONTEXT.md#uncastable)
+- [Audio-only owner](../../../CONTEXT.md#audio-only-owner)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [owner-playback-output](../owner-playback-output/spec.md)
+- [configurable-keybinds](../configurable-keybinds/spec.md)
+- [mpv-playback-policy](../mpv-playback-policy/spec.md)
+- [6 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+
 ## Requirements
 
 ### Requirement: A keybind action opens the Twitch URL prompt

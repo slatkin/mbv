@@ -3,6 +3,16 @@
 ## Purpose
 Defines what the Emby homevideos feed view's All and folder pills contain, how pill membership is decided, and when their contents load, so the view lists a library's full video history with per-folder pills instead of filtering around watched state.
 
+## Related
+
+- [Emby homevideos feed view](../../../CONTEXT.md#emby-homevideos-feed-view)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Mark](../../../CONTEXT.md#mark)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+
 ## Requirements
 
 ### Requirement: The All pill lists every video regardless of watched state

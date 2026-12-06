@@ -6,6 +6,22 @@ Lets users select several rows in any canonical media list with Explorer-style
 mouse gestures or a vim-style visual mode, and apply one context-menu action to
 the whole multi-selection.
 
+## Related
+
+- [Service](../../../CONTEXT.md#service)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Mark](../../../CONTEXT.md#mark)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [context-menu](../context-menu/spec.md)
+- [enqueue-feedback](../enqueue-feedback/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+
 ## Requirements
 
 ### Requirement: Every canonical list opens row menus through one path

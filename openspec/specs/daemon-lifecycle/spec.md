@@ -5,6 +5,20 @@
 Defines when this machine's local daemon starts, survives a TUI, and stops, including the
 durability and targeting guarantees for coordinated shutdown.
 
+## Related
+
+- [ADR 0015: Local daemon for stay-alive](../../../docs/adr/0015-local-daemon-for-stay-alive.md)
+- [ADR 0029: The Stay-alive Process Owns and Persists Its Queue](../../../docs/adr/0029-stay-alive-process-owns-and-persists-its-queue.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [Control credential](../../../CONTEXT.md#control-credential)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Client](../../../CONTEXT.md#client)
+- [daemon-multi-connection](../daemon-multi-connection/spec.md)
+- [local-daemon-stay-alive](../local-daemon-stay-alive/spec.md)
+
 ## Requirements
 
 ### Requirement: Stay Alive is the sole configuration policy for TUI-exit lifetime

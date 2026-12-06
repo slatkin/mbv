@@ -60,7 +60,7 @@ the Local daemon" and "nothing to restore, a genuinely local Player was never
 suspended," and `teardown`'s auto-reconnect persistence gate, which must not
 skip saving state just because a mid-session remote swap repointed
 `player_endpoint`, and must never run at all for a genuinely-remote
-`--connect-daemon` launch (a separate mechanism, ADR 0010), which never sets
+`--connect-daemon` launch (a separate mechanism, [ADR 0010](0010-lazy-daemon-route-connect-lifecycle.md)), which never sets
 `home_is_local_daemon` in the first place.
 
 ## Considered options

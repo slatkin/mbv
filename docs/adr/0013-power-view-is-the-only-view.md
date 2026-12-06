@@ -12,11 +12,11 @@ mbv had two full UIs: a tab-based Standard view and Power View, a two-column lay
 
 There is no fallback UI. If Power View breaks on some terminal, mbv is broken on that terminal — there is no second path to fall back to. Images-off is therefore a first-class supported configuration that must be visually verified on changes to the render tree, not an edge case.
 
-Because there is no longer a second view to contrast against, "Power" stopped being meaningful as a name and the vocabulary was renamed in the same change: queue side and library side, per `CONTEXT.md`'s existing guidance. The old names had also drifted into contradiction — `power_left_*` meant the queue column while `PowerFocus::Left` meant the library side.
+Because there is no longer a second view to contrast against, "Power" stopped being meaningful as a name and the vocabulary was renamed in the same change: queue side and library side, per [CONTEXT.md](../../CONTEXT.md)'s existing guidance. The old names had also drifted into contradiction — `power_left_*` meant the queue column while `PowerFocus::Left` meant the library side.
 
 Library positions were previously kept in two isolated scopes, one per view. That collapsed to one. The saved positions from both scopes were discarded rather than merged: any merge rule would have been arbitrary, and the cost of being wrong is one browsing session that starts at a library root.
 
-`v` and `g` became unbound. `v` stays reserved for the audio visualizer (ADR 0009) rather than being reused.
+`v` and `g` became unbound. `v` stays reserved for the audio visualizer ([ADR 0009](0009-v-key-controls-audio-visualizer.md)) rather than being reused.
 
 ## Implementation note (2026-07-24)
 

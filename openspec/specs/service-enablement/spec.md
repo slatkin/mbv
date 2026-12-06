@@ -4,6 +4,21 @@
 
 Gives each singleton Service (Emby, Audiobookshelf, Feeds, Snapcast) a persisted enabled state that gates whether mbv starts and connects it, surfaced as an Enable toggle on the Service's own Settings page.
 
+## Related
+
+- [Service](../../../CONTEXT.md#service)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
+- [Play here](../../../CONTEXT.md#play-here)
+- [Snapclient](../../../CONTEXT.md#snapclient)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [service-management](../service-management/spec.md)
+- [service-independent-startup](../service-independent-startup/spec.md)
+- [snapcast-service](../snapcast-service/spec.md)
+- [snapcast-snapclient](../snapcast-snapclient/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 
 ### Requirement: Each Service has a persisted enabled flag

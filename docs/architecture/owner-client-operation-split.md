@@ -4,10 +4,13 @@
 
 Every local launch is a Client of the per-user Owner process. The Owner
 process is the only local Player owner. It runs from its own program,
-`mbv-owner`, which carries no Client (ADR 0044). The two processes split the
+`mbv-owner`, which carries no Client ([ADR
+0044](../adr/0044-the-owner-runs-from-its-own-program.md)). The two processes split the
 work of the app. This table records which side runs each operation. The
-domain terms are defined in `CONTEXT.md`. The ownership decisions are ADR
-0029, 0030, and 0044.
+domain terms are defined in [CONTEXT.md](../../CONTEXT.md). The ownership decisions are
+[ADR 0029](../adr/0029-stay-alive-process-owns-and-persists-its-queue.md),
+[ADR 0030](../adr/0030-owner-process-is-the-only-local-player-owner.md), and
+[ADR 0044](../adr/0044-the-owner-runs-from-its-own-program.md).
 
 The rule behind the table: the Owner holds playback and queue authority. The
 TUI holds presentation, Service reads, and desktop surfaces. Requests cross
@@ -15,9 +18,9 @@ ctrl. Data never does. No Service credential crosses ctrl.
 
 | Domain | Owner process runs | TUI (Client) runs |
 | --- | --- | --- |
-| Playback run | Spawns and ends the mpv child process per Playback run; holds the mpv IPC socket (`mbv-player`, ADR 0032) | Nothing. It never touches mpv |
+| Playback run | Spawns and ends the mpv child process per Playback run; holds the mpv IPC socket (`mbv-player`, [ADR 0032](../adr/0032-mpv-runs-in-a-child-process.md)) | Nothing. It never touches mpv |
 | Transport | Executes pause, seek, volume, mute, stop. Resolves `Step(Direction)` targets (`relative_step_target`) | Sends `PlaybackIntent` / `PlayerCmd` / `Step` over ctrl. Shows optimistic state until the Owner confirms |
-| Run lifecycle | Decides resume versus restart at entry start (`mbv-player` start-position rule). Ends the run when nothing can play (`stop_for_unrecoverable_error`, `docs/invariants/24-run-ends-when-nothing-can-play.md`) | Shows run state from Owner snapshots |
+| Run lifecycle | Decides resume versus restart at entry start (`mbv-player` start-position rule). Ends the run when nothing can play (`stop_for_unrecoverable_error`, [invariant 24](../invariants/24-run-ends-when-nothing-can-play.md)) | Shows run state from Owner snapshots |
 | Progress | Reports watch position to Emby and Audiobookshelf from the run (`mbv-player` report worker) | Shows progress. Sends `ProgressUpdate` for remote-sourced changes |
 | Queue | Holds the only canonical Bound queue: slots, order, lineage, consume. Applies every edit. Persists it across restarts. Owns the queue order | Builds and submits queues (`UnifiedQueueReplace`, append, remove, move, clear over ctrl). Displays adopt-only snapshots |
 | Owner admission | Tests media kind, loaded Service setup, and transport for each item before it enters the queue | Strips Unplayable items before submission. Shows the structured rejection |

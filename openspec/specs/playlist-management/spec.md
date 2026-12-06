@@ -3,6 +3,14 @@
 ## Purpose
 TBD - created by archiving change playlist-rename-delete. Update Purpose after archive.
 
+## Related
+
+- [Queue source](../../../CONTEXT.md#queue-source)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [enqueue-feedback](../enqueue-feedback/spec.md)
+- [10 Deferred queue mutations execute through their owning transitions](../../../docs/invariants/10-deferred-queue-mutation-slot-ownership.md)
+- [13 Owner lineage and run identity reject stale queue updates](../../../docs/invariants/13-owner-lineage-and-run-identity.md)
+
 ## Requirements
 
 ### Requirement: Rename playlist from playlists panel

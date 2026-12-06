@@ -4,6 +4,29 @@
 
 Defines the front-end-neutral Client core that the TUI Client and the GUI Client share, so that interaction behaviour lives once and the two Clients cannot drift apart.
 
+## Related
+
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [ADR 0035: Client core owns focus; TuiRealm is the TUI adapter](../../../docs/adr/0035-client-core-owns-focus-tuirealm-is-the-tui-adapter.md)
+- [ADR 0040: GUI key target follows the pointer](../../../docs/adr/0040-gui-key-target-follows-the-pointer.md)
+- [ADR 0042: The Client core names no Client](../../../docs/adr/0042-the-client-core-names-no-client.md)
+- [ADR 0043: Clients are separate crates over one Client core](../../../docs/adr/0043-clients-are-separate-crates-over-one-client-core.md)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [Client capability](../../../CONTEXT.md#client-capability)
+- [Surface state](../../../CONTEXT.md#surface-state)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Panel](../../../CONTEXT.md#panel)
+- [Pointer target](../../../CONTEXT.md#pointer-target)
+- [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
+- [Queue playback panel](../../../CONTEXT.md#queue-playback-panel)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [semantic-input-arbitration](../semantic-input-arbitration/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [33 Window keyboard survives a click](../../../docs/invariants/33-window-keyboard-survives-a-click.md)
+
 ## Requirements
 
 ### Requirement: Interaction behaviour lives once

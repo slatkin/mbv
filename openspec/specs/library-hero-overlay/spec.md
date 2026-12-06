@@ -3,6 +3,26 @@
 ## Purpose
 Defines the Library-local overlay that reveals the selected item's existing Hero content in non-Wide geometry while leaving the Queue independently usable.
 
+## Related
+
+- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Hero header](../../../CONTEXT.md#hero-header)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [music-library-hero](../music-library-hero/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Hero entry per destination and Grouped Music node gestures

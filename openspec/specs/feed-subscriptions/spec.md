@@ -3,6 +3,22 @@
 ## Purpose
 The user can subscribe to RSS/audio/video feeds in local configuration, browse their entries in a dedicated tab, and play any entry through the playback queue, with per-entry resume position and watched state remembered locally on that machine.
 
+## Related
+
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [FeedSubscription](../../../CONTEXT.md#feedsubscription)
+- [FeedKind](../../../CONTEXT.md#feedkind)
+- [FeedEntry](../../../CONTEXT.md#feedentry)
+- [Watched filter](../../../CONTEXT.md#watched-filter)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [Playback resume](../../../CONTEXT.md#playback-resume)
+- [feed-entry-state](../feed-entry-state/spec.md)
+- [feed-queue-item](../feed-queue-item/spec.md)
+- [feed-url-normalization](../feed-url-normalization/spec.md)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [playback-resume](../playback-resume/spec.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: Subscriptions are stored in local config

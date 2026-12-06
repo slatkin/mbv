@@ -3,6 +3,18 @@
 ## Purpose
 Defines when a local Playback run ends because nothing can play, which queue slot a load failure belongs to, and how the Player owner learns, exactly one time, that a run ended.
 
+## Related
+
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [mpv child process](../../../CONTEXT.md#mpv-child-process)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [22 The mpv child never outlives the Owner process](../../../docs/invariants/22-mpv-child-never-outlives-the-owner.md)
+- [24 A run that cannot play ends, and ends exactly once](../../../docs/invariants/24-run-ends-when-nothing-can-play.md)
+- [28 A guarded playback intent always settles](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+- [35 A playlist drift observation resubmits the canonical queue](../../../docs/invariants/35-mpv-playlist-drift-resubmits-the-canonical-queue.md)
+
 ## Requirements
 
 ### Requirement: A run that cannot start ends with an error

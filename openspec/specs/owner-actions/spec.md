@@ -4,6 +4,18 @@
 Lets the user run an action of the running Owner process from a CLI flag, through the same path
 the Tray uses, so every Tray action can in time be run from a shell or a compositor key.
 
+## Related
+
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Local process](../../../CONTEXT.md#local-process)
+- [Tray](../../../CONTEXT.md#tray)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Client](../../../CONTEXT.md#client)
+- [pin-swap](../pin-swap/spec.md)
+- [local-daemon-tray](../local-daemon-tray/spec.md)
+
 ## Requirements
 
 ### Requirement: Each Owner action has exactly one CLI flag

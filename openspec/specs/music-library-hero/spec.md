@@ -3,6 +3,24 @@
 ## Purpose
 Provides a responsive grouped Music layout that preserves the current narrow hero and presents a persistent album-and-track workspace beside a one-column album browser at wide widths.
 
+## Related
+
+- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Tree list](../../../CONTEXT.md#tree-list)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Grouped Music uses responsive compositions

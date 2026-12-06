@@ -2,6 +2,13 @@
 
 ## Purpose
 Keeps artwork legible and consistently dimmed whenever an overlay darkens the view behind it, by switching image rendering to a protocol the dimming pass can actually reach.
+
+## Related
+
+- [context-menu](../context-menu/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [queue-artwork-title-overlay](../queue-artwork-title-overlay/spec.md)
+
 ## Requirements
 ### Requirement: Dimmed backdrops render images in halfblocks
 

@@ -4,6 +4,18 @@
 
 Keeps mpv in a child process of the Player owner, so a fault in mpv ends one playback run and not the Owner process, and memory that mpv holds returns to the operating system when the run ends.
 
+## Related
+
+- [ADR 0032: mpv runs in a child process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [mpv child process](../../../CONTEXT.md#mpv-child-process)
+- [Client](../../../CONTEXT.md#client)
+- [playback-run-lifecycle](../playback-run-lifecycle/spec.md)
+- [22 mpv child never outlives the Owner](../../../docs/invariants/22-mpv-child-never-outlives-the-owner.md)
+- [35 mpv playlist drift resubmits the canonical queue](../../../docs/invariants/35-mpv-playlist-drift-resubmits-the-canonical-queue.md)
+
 ## Requirements
 
 ### Requirement: mpv SHALL run in a child process of the Player owner

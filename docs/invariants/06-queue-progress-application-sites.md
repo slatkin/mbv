@@ -31,7 +31,8 @@ position from the item's open session, so `override_jump_resume` skips it. A
 
 A Twitch item applies no progress at any site: it owns no playback
 lifecycle, records no observation, and always resumes from the beginning
-(`QueueItem::Twitch` no-op arms, change `twitch-url-playback` design D4).
+(`QueueItem::Twitch` no-op arms, the
+[twitch-url-playback](../../openspec/specs/twitch-url-playback/spec.md) spec).
 
 A resume position read at a cold start must include the previous run's stop
 report, so a run drains its report worker before its thread ends. After the

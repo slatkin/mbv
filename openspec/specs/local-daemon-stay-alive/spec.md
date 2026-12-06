@@ -3,6 +3,20 @@
 ## Purpose
 TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
 
+## Related
+
+- [ADR 0015: Local daemon for stay-alive](../../../docs/adr/0015-local-daemon-for-stay-alive.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner program](../../../CONTEXT.md#owner-program)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [daemon-lifecycle](../daemon-lifecycle/spec.md)
+- [local-daemon-single-instance](../local-daemon-single-instance/spec.md)
+- [local-daemon-thin-client](../local-daemon-thin-client/spec.md)
+
 ## Requirements
 
 ### Requirement: Stay-alive hosts playback in a local daemon

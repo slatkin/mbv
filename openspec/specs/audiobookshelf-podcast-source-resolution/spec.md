@@ -4,6 +4,18 @@
 
 Defines verified just-in-time Audiobookshelf playback-session resolution, direct/HLS credential isolation, authoritative resume, and one-file mpv projection while user-facing playback remains disabled.
 
+## Related
+
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [audiobookshelf-podcast-playback](../audiobookshelf-podcast-playback/spec.md)
+- [6 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+
 ## Requirements
 
 ### Requirement: Playback-session decoding follows the validated 2.36 contract

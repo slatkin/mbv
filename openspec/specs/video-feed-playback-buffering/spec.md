@@ -4,6 +4,16 @@
 This capability keeps network-backed video feed playback supplied through short
 throughput dips by retaining a larger playback cache window without changing
 feed URL resolution or media format selection.
+## Related
+
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [EmbyItem](../../../CONTEXT.md#embyitem)
+- [FeedEntry](../../../CONTEXT.md#feedentry)
+- [headless-playback-memory-footprint](../headless-playback-memory-footprint/spec.md)
+- [mpv-playback-policy](../mpv-playback-policy/spec.md)
+- [feed-queue-item](../feed-queue-item/spec.md)
+
 ## Requirements
 ### Requirement: Network video feed playback uses configurable video cache budgets
 

@@ -7,6 +7,26 @@ gestures are recognized, and the mouse-parity contract every migrated interactiv
 surface must satisfy — so that mouse is a first-class interaction surface that new
 gestures extend additively rather than a per-surface bolt-on.
 
+## Related
+
+- [ADR 0024: Mouse events through component subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Wheel step](../../../CONTEXT.md#wheel-step)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Resize drag hold](../../../CONTEXT.md#resize-drag-hold)
+- [Queue scope](../../../CONTEXT.md#queue-scope)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [context-menu](../context-menu/spec.md)
+- [right-panel-arrangements](../right-panel-arrangements/spec.md)
+- [20 Resize drag never re-encodes images inline](../../../docs/invariants/20-resize-drag-never-reencodes-images-inline.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+
 ## Requirements
 
 ### Requirement: Library navigation targets show presentation-only pointer hover

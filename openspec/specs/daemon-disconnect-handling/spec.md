@@ -3,6 +3,16 @@
 ## Purpose
 TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
 
+## Related
+
+- [ADR 0007: Daemon Control Authority Across Ctrl And Emby Remote](../../../docs/adr/0007-daemon-control-authority.md)
+- [ADR 0015: Local daemon for stay-alive](../../../docs/adr/0015-local-daemon-for-stay-alive.md)
+- [Client](../../../CONTEXT.md#client)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [daemon-lifecycle](../daemon-lifecycle/spec.md)
+- [local-daemon-single-instance](../local-daemon-single-instance/spec.md)
+- [player-target-locality](../player-target-locality/spec.md)
+
 ## Requirements
 
 ### Requirement: A deliberate shutdown is announced before the socket closes

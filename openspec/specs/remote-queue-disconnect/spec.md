@@ -6,6 +6,17 @@ Governing how a client's queue-scope presentation returns to local after it disc
 remote mbvd, so the queue-scope pill and remote queue management are never left lit for a
 disconnected remote.
 
+## Related
+
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Client](../../../CONTEXT.md#client)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
+
 ## Requirements
 
 ### Requirement: Disconnecting from a remote mbvd returns to the local unified queue

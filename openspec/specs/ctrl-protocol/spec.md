@@ -3,6 +3,34 @@
 ## Purpose
 TBD - created by archiving change daemon-multi-connection. Update Purpose after archive.
 
+## Related
+
+- [ADR 0007: Daemon Control Authority Across Ctrl And Emby Remote](../../../docs/adr/0007-daemon-control-authority.md)
+- [ADR 0014: Multi-Connection Ctrl Model](../../../docs/adr/0014-multi-connection-model.md)
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0020: Remove Legacy Ctrl Protocol Shapes](../../../docs/adr/0020-remove-legacy-ctrl-protocol.md)
+- [Control credential](../../../CONTEXT.md#control-credential)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Wire identity](../../../CONTEXT.md#wire-identity)
+- [Attach](../../../CONTEXT.md#attach)
+- [Client](../../../CONTEXT.md#client)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Audio-only owner](../../../CONTEXT.md#audio-only-owner)
+- [Play here](../../../CONTEXT.md#play-here)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [EmbyItem](../../../CONTEXT.md#embyitem)
+- [Twitch item](../../../CONTEXT.md#twitch-item)
+- [Start slot](../../../CONTEXT.md#start-slot)
+- [Output switch](../../../CONTEXT.md#output-switch)
+- [ctrl-protocol-conformance](../ctrl-protocol-conformance/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [snapcast-snapclient](../snapcast-snapclient/spec.md)
+
 ## Requirements
 
 ### Requirement: Protocol version 10 is current

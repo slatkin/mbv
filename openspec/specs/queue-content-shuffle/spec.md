@@ -4,6 +4,17 @@
 
 Defines the Shuffle action of the Queue list. The action reorders the contents of the queue one time, at random, and keeps the playing item first so that playback is not interrupted. The Player owner has no separate playback order.
 
+## Related
+
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Queue shuffle](../../../CONTEXT.md#queue-shuffle)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [01 Slot identity is stable; position is not](../../../docs/invariants/01-slot-identity-active-revision.md)
+
 ## Requirements
 
 ### Requirement: The Queue list menu offers Shuffle

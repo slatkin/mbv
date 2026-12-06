@@ -6,6 +6,21 @@ Defines mbv's pinned panel: `mbv-tui --pin` runs mbv's TUI docked in a Wayland l
 panel layout is editable in the settings screen. The
 panel is part of mbv, not a separate program.
 
+## Related
+
+- [ADR 0033: pinwin Is an External App Host](../../../docs/adr/0033-pinwin-is-an-external-app-host.md)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Tray](../../../CONTEXT.md#tray)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [Focus accent](../../../CONTEXT.md#focus-accent)
+- [Panel covering](../../../CONTEXT.md#panel-covering)
+- [Pinned surface](../../../CONTEXT.md#pinned-surface)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [panel-mode](../panel-mode/spec.md)
+- [pin-swap](../pin-swap/spec.md)
+
 ## Requirements
 
 ### Requirement: Pin flag

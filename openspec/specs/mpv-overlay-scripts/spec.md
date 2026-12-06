@@ -5,6 +5,11 @@ Define how mbv supplies and resolves the mpv Lua script set that renders its on-
 control and prompt overlays, so that exactly one copy is live and the live copy can be
 identified by the user.
 
+## Related
+
+- [mpv script set](../../../CONTEXT.md#mpv-script-set)
+- [Resolved script path](../../../CONTEXT.md#resolved-script-path)
+
 ## Requirements
 
 ### Requirement: Exactly one mpv script set is live

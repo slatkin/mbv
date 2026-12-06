@@ -3,6 +3,18 @@
 ## Purpose
 Defines the Feeds Service's one-column Wide layout, semantic rail framing, and state-bearing row geometry.
 
+## Related
+
+- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [FeedEntry](../../../CONTEXT.md#feedentry)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Panel](../../../CONTEXT.md#panel)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [library-list-columns](../library-list-columns/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Wide Feeds Service uses one column

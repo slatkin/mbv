@@ -4,7 +4,7 @@ BINARY     := mbv
 PREFIX     ?= /usr
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -100,6 +100,13 @@ format-check:
 # (CI: EditorConfig)
 editorconfig:
 	editorconfig-checker
+
+# The docs-wiki link gate: every relative link and #fragment in a wiki page
+# must resolve. Offline; the mode lives in lychee.toml. Keep the input list in
+# sync with the `docs-links` job's `args` in build.yml.
+# (CI: Docs links)
+docs-links:
+	lychee --config lychee.toml AGENTS.md CONTEXT.md docs/recipes.md 'docs/adr/*.md' 'docs/invariants/*.md' 'docs/architecture/*.md' 'openspec/specs/**/*.md'
 
 test:
 	$(CARGO) nextest run --profile local $(SCOPE)
@@ -202,7 +209,7 @@ release-preflight:
 	@! git ls-remote --exit-code --tags origin "refs/tags/$(TAG)" >/dev/null 2>&1 || { echo 'error: tag $(TAG) already exists on origin'; exit 1; }
 	@echo "==> Releasing $(TAG): $(SUMMARY)"
 
-release: release-preflight format-check editorconfig checks ast audit build-release test-release feature-matrix
+release: release-preflight format-check editorconfig docs-links checks ast audit build-release test-release feature-matrix
 	@echo "==> Bumping Cargo.toml to $(RELVERSION)..."
 	sed -i 's/^version = ".*"/version = "$(RELVERSION)"/' Cargo.toml
 	@echo "==> Bumping PKGBUILD to $(RELVERSION)..."

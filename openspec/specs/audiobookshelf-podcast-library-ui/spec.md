@@ -4,6 +4,25 @@
 
 Provides an Audiobookshelf podcast browsing experience: one flat, age-grouped episode list behind a single state-and-show pill selector, with a Wide-only episode hero over the parent show's cover and ordinary episode rows in every other geometry.
 
+## Related
+
+- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Hero header](../../../CONTEXT.md#hero-header)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [library-panel](../library-panel/spec.md)
+- [library-list-hero](../library-list-hero/spec.md)
+- [pill-selector-presentation](../pill-selector-presentation/spec.md)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+- [37 A row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
+
 ## Requirements
 
 ### Requirement: Personalized shelves appear only as podcast Latest

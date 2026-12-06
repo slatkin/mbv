@@ -2,6 +2,28 @@
 
 ## Purpose
 The playback queue is a play mechanism that can hold and play either an Emby library item or a feed entry, choosing the correct play path by item type. Library rendering remains Emby-only. Remote (ctrl) playback carries feed entries as live, capability-gated queue state.
+
+## Related
+
+- [ADR 0001: Core Playback Queue](../../../docs/adr/0001-core-playback-queue.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [EmbyItem](../../../CONTEXT.md#embyitem)
+- [FeedEntry](../../../CONTEXT.md#feedentry)
+- [FeedKind](../../../CONTEXT.md#feedkind)
+- [Mark](../../../CONTEXT.md#mark)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Recently added](../../../CONTEXT.md#recently-added)
+- [Playback resume](../../../CONTEXT.md#playback-resume)
+- [Session](../../../CONTEXT.md#session)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [feed-entry-state](../feed-entry-state/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [playback-resume](../playback-resume/spec.md)
+- [6 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 ### Requirement: A queue slot holds either an Emby item or a feed entry
 

@@ -13,8 +13,9 @@ state together. The allocator also held the memory of a long session until the
 process exited.
 
 The change `mpv-ipc-event-probe` compared mpv as a child process on JSON IPC
-against the embedded library. Its Findings are the evidence for this decision
-(`openspec/changes/archive/2026-10-13-mpv-ipc-event-probe/design.md`).
+against the embedded library. Its Findings are summarized in the Evidence
+section below, and the [mpv-process-isolation](../../openspec/specs/mpv-process-isolation/spec.md)
+spec holds the resulting behaviour.
 
 ## Decision
 

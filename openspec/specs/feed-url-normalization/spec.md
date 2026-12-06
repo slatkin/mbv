@@ -4,6 +4,12 @@
 Resolve a user-provided YouTube channel URL to the canonical RSS feed URL when
 adding a feed subscription, so the user can paste the channel page URL instead
 of hand-converting it to the `feeds/videos.xml` form.
+
+## Related
+
+- [FeedSubscription](../../../CONTEXT.md#feedsubscription)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+
 ## Requirements
 ### Requirement: YouTube channel URLs resolve to their RSS feed on subscribe
 

@@ -116,7 +116,7 @@ Client links the core, not the TUI. Their rules stand.
 - **One key routing site for both Clients.** The Keyboard Router stays in the
   core's `app::input`. Each Client mounts it: the TUI through its key edge,
   and the GUI through the router's neutral entry, `resolve_router_outcome`.
-  A GUI key the window itself consumes never reaches the router (ADR 0036).
+  A GUI key the window itself consumes never reaches the router ([ADR 0036](0036-gui-library-panel-owns-its-interaction-state.md)).
 
 ## Context
 
@@ -151,7 +151,7 @@ build.
   rehearsal is the gate.
 - **Give each Client its own copy of the shared rules (rejected).** The rules
   would drift, and a fix would land twice. The core holds each interaction
-  rule once (ADR 0042).
+  rule once ([ADR 0042](0042-the-client-core-names-no-client.md)).
 - **A `cfg(test)`-only seam surface (rejected).** It turns off for a Client
   test, and the build stays green while a real system call runs (design D4e).
 - **Widen `App` fields to `pub` (rejected).** A field is never `pub`, also not

@@ -3,6 +3,16 @@
 ## Purpose
 TBD - created by archiving change reliable-daemon-playback-intents. Update Purpose after archive.
 
+## Related
+
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Transport command](../../../CONTEXT.md#transport-command)
+- [Relative step](../../../CONTEXT.md#relative-step)
+- [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
+- [28 A playback intent always settles, and a stop says what it stops](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+- [36 Start slot follows the run](../../../docs/invariants/36-start-slot-follows-the-run.md)
+
 ## Requirements
 
 ### Requirement: Immediate direct-daemon intent presentation

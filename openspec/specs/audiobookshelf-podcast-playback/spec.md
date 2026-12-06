@@ -4,6 +4,35 @@
 
 Defines secure bare-mode playback activation, owner eligibility, listening-progress synchronization, ordered playback-session finalization, and local progress reconciliation for downloaded Audiobookshelf podcast episodes.
 
+## Related
+
+- [ADR 0014: Multi-Connection Ctrl Model](../../../docs/adr/0014-multi-connection-model.md)
+- [ADR 0015: Local daemon for stay-alive](../../../docs/adr/0015-local-daemon-for-stay-alive.md)
+- [ADR 0017: Composed and Bound Queue Stages](../../../docs/adr/0017-composed-and-bound-queue-stages.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Bound](../../../CONTEXT.md#bound)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Attach](../../../CONTEXT.md#attach)
+- [Client](../../../CONTEXT.md#client)
+- [Bare mode](../../../CONTEXT.md#bare-mode)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Session](../../../CONTEXT.md#session)
+- [Owner admission / Service eligibility](../../../CONTEXT.md#owner-admission--service-eligibility)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [audiobookshelf-podcast-source-resolution](../audiobookshelf-podcast-source-resolution/spec.md)
+- [audiobookshelf-progress-refresh](../audiobookshelf-progress-refresh/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [playback-run-lifecycle](../playback-run-lifecycle/spec.md)
+- [6 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: Progress synchronization reports position and actual listening time

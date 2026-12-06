@@ -7,6 +7,21 @@ progress changes on another device or app, by authenticating a Socket.IO
 connection with the existing API key and applying the server's push
 notifications without polling or a new credential.
 
+## Related
+
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Client](../../../CONTEXT.md#client)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [audiobookshelf-podcast-playback](../audiobookshelf-podcast-playback/spec.md)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+
 ## Requirements
 
 ### Requirement: Socket.IO connects only in the terminal UI process, tied to Audiobookshelf Service lifecycle

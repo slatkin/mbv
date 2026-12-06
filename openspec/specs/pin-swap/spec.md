@@ -5,6 +5,24 @@ Lets the user pin the GUI window, unpin it, or open one from the Tray or `mbv-tu
 while the Owner process keeps playing. A pinned window docks at a screen edge (gui-pin-window); no Client is
 replaced by a Pin or an Unpin.
 
+## Related
+
+- [ADR 0004: Tray Observer And Non-Takeover Commands](../../../docs/adr/0004-tray-observer-and-non-takeover-commands.md)
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner program](../../../CONTEXT.md#owner-program)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Tray](../../../CONTEXT.md#tray)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [Attach](../../../CONTEXT.md#attach)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Pinned surface](../../../CONTEXT.md#pinned-surface)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [local-daemon-tray](../local-daemon-tray/spec.md)
+- [pinned-launch](../pinned-launch/spec.md)
+
 ## Requirements
 
 ### Requirement: Pin pins the GUI window or opens one pinned

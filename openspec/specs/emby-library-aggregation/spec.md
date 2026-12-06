@@ -3,6 +3,20 @@
 ## Purpose
 Lets the GUI Client present several Emby libraries of one collection type as one destination, so the libraries take the role that groups have in a single library. It covers the settings, which libraries are members, and how the member libraries select and combine content.
 
+## Related
+
+- [Aggregate destination](../../../CONTEXT.md#aggregate-destination)
+- [Member library](../../../CONTEXT.md#member-library)
+- [Collection dropdown](../../../CONTEXT.md#collection-dropdown)
+- [Letter rail](../../../CONTEXT.md#letter-rail)
+- [List sort](../../../CONTEXT.md#list-sort)
+- [TV content mode](../../../CONTEXT.md#tv-content-mode)
+- [Tab selection](../../../CONTEXT.md#tab-selection)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Library position](../../../CONTEXT.md#library-position)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [tv-library-content-modes](../tv-library-content-modes/spec.md)
+
 ## Requirements
 
 ### Requirement: The TUI Client is unchanged

@@ -126,7 +126,8 @@ handler compiles and passes every functional test.
   falls back to the first slot, and dispatches one slot-jump transition under
   the Play intent's own request identity. The run's observation of that
   transition settles the intent, so a Play with no items cannot sit unresolved
-  and coalesce the user's next press (invariant 28).
+  and coalesce the user's next press
+  ([invariant 28](28-a-playback-intent-always-settles.md)).
 - `unified_queue_state_for_peer` maps the slot to the peer's `start_slot` and
   drops it when the peer's projection does not carry that slot.
 - Guard tests (`crates/mbv-daemon/src/tests/named_queues.rs`):
@@ -154,10 +155,11 @@ handler compiles and passes every functional test.
   `Installed` observation on the current-queue path of `handle_queue_replace`
   (`control/queue_setup.rs`): the playhead the replace installed is the start
   slot, as `finish_swap` writes it for a swap. A replacement that keeps the
-  incoming slot identities (a Client's `UnifiedQueueReplace`, ADR 0034)
-  therefore no longer leaves the start slot naming the position it used to
-  hold. The fix settles where a replacement's start slot points; the spec does
-  not say it yet.
+  incoming slot identities (a Client's `UnifiedQueueReplace`,
+  [ADR 0034](../adr/0034-each-player-owner-keeps-its-own-queue.md)) therefore
+  no longer leaves the start slot naming the position it used to hold. The
+  fix settles where a replacement's start slot points; the spec does not say
+  it yet.
 - A new output or observation path that reports a slot its output holds must
   write `StartSlotObservation::Active` beside `note_observed_active_slot`
   (`output/advance.rs` `observe_active_slot` is the pair). A site that makes

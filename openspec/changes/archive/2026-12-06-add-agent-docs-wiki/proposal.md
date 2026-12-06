@@ -15,9 +15,8 @@ is packaged so that a new repo starts with it.
 
 ## What Changes
 
-- `openspec/` goes back into git. `openspec/specs/`, `openspec/config.yaml`, and active change
-  directories are tracked. `openspec/changes/archive/` stays ignored: an archived change is a
-  raw source, not a wiki page.
+- `openspec/` is back in git (`988833f38`), the archive included. An archived change is a raw
+  source, not a wiki page.
 - The wiki pages are `openspec/specs/`, `docs/adr/`, `CONTEXT.md`, `docs/invariants/`,
   `docs/architecture/`, and `docs/recipes.md`. Change artifacts, `docs/plans/`,
   `docs/standards/`, and memory are not wiki pages.

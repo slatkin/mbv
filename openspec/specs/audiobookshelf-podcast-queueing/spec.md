@@ -3,6 +3,25 @@
 ## Purpose
 Defines provider-native queue identity, persistence, Service ownership, and admission constraints for downloaded Audiobookshelf podcast episodes before any Player owner is enabled to play them.
 
+## Related
+
+- [ADR 0017: Composed and Bound Queue Stages](../../../docs/adr/0017-composed-and-bound-queue-stages.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Downloaded podcast episode](../../../CONTEXT.md#downloaded-podcast-episode)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Composed](../../../CONTEXT.md#composed)
+- [Bound](../../../CONTEXT.md#bound)
+- [Content identity](../../../CONTEXT.md#content-identity)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Unplayable item](../../../CONTEXT.md#unplayable-item)
+- [Service replacement](../../../CONTEXT.md#service-replacement)
+- [Service removal](../../../CONTEXT.md#service-removal)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [1 Slot identity is stable; position is not](../../../docs/invariants/01-slot-identity-active-revision.md)
+
 ## Requirements
 
 ### Requirement: Downloaded podcast episodes are provider-qualified queue items

@@ -3,6 +3,15 @@
 ## Purpose
 TBD - created by archiving change two-column-library-list. Update Purpose after archive.
 
+## Related
+
+- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Library list](../../../CONTEXT.md#library-list)
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [library-list-hero](../library-list-hero/spec.md)
+
 ## Requirements
 
 ### Requirement: Column count derives from the list pane width

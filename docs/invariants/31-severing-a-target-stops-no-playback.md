@@ -12,7 +12,7 @@
 
 ## Why it matters
 
-Before the session-switch playback-continuity decision, every switch path called `sever_active_connection`, which handed the remote output back to Local — so picking another Session killed the prior session's playback. When the decision reversed that, `switch_to_library_route` kept the old hand-back anyway, because nothing names "sever means sever" as a contract: each attach path chose its own pre-attach send, and one chose wrong. The spec scenario "A session or direct remote is connected while a cast target is attached" describes the rule. The switch answer keeps that rule and goes one step further: a switch hands nothing off, so the Owner releases the old remote device instead of stopping it — a stop would end playback there as a side effect of a selection.
+Before the session-switch playback-continuity decision, every switch path called `sever_active_connection`, which handed the remote output back to Local — so picking another Session killed the prior session's playback. When the decision reversed that, `switch_to_library_route` kept the old hand-back anyway, because nothing names "sever means sever" as a contract: each attach path chose its own pre-attach send, and one chose wrong. The [cast-session-control](../../openspec/specs/cast-session-control/spec.md) spec scenario "A session or direct remote is connected while a cast target is attached" describes the rule. The switch answer keeps that rule and goes one step further: a switch hands nothing off, so the Owner releases the old remote device instead of stopping it — a stop would end playback there as a side effect of a selection.
 
 ## How the code maintains it today
 

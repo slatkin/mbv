@@ -2,6 +2,22 @@
 
 ## Purpose
 Defines singleton Service setup, state, credential handling, migration, repair, replacement, and removal through mbv's Settings interface.
+
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [Service](../../../CONTEXT.md#service)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Service-owned state](../../../CONTEXT.md#service-owned-state)
+- [Service replacement](../../../CONTEXT.md#service-replacement)
+- [Service removal](../../../CONTEXT.md#service-removal)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [service-enablement](../service-enablement/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 ### Requirement: Services have singleton lifecycle
 mbv SHALL model one Emby Service, one Audiobookshelf Service, and one Feeds Service. Each kind SHALL exist at most once; Feeds SHALL always be present even when it contains no subscriptions. Each Service SHALL carry a persisted enabled flag; a disabled Service SHALL NOT be started or connected, SHALL keep its saved setup, and SHALL report the Disabled state.

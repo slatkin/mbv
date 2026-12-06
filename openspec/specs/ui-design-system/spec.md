@@ -9,6 +9,21 @@ These requirements bind all new UI code and any surface a change touches, from t
 PR that lands the module split forward. Surfaces not yet migrated are listed in the
 change's `ledger.md`; that list may only shrink.
 
+## Related
+
+- [ADR 0024: Mouse Events Through Component Subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [ADR 0031: UI Style Preferences Are Not Specs](../../../docs/adr/0031-ui-style-preferences-are-not-specs.md)
+- [Policy](../../../CONTEXT.md#policy)
+- [Variant](../../../CONTEXT.md#variant)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [right-panel-arrangements](../right-panel-arrangements/spec.md)
+- [ui-design-language](../ui-design-language/spec.md)
+- [7 A shared slot is a deliberate split; one concept takes one identity](../../../docs/invariants/07-colour-value-sharing-is-deliberate.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Screens use canonical UI ownership boundaries

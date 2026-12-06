@@ -2,6 +2,10 @@
 
 ## Purpose
 Defines the semantic severity model for TUI toast notifications: severity classes, display duration, desktop-notification behavior, and toast-row colors.
+## Related
+
+- [gui-toasts](../gui-toasts/spec.md)
+
 ## Requirements
 ### Requirement: Four-class severity model
 

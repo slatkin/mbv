@@ -4,6 +4,14 @@
 
 How the GUI Client presents toasts: as cards that float over the window, apart from every status line, with their order, maximum count, and place.
 
+## Related
+
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Library Status bar](../../../CONTEXT.md#library-status-bar)
+- [Settings screen](../../../CONTEXT.md#settings-screen)
+- [toast-notification-semantics](../toast-notification-semantics/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 
 ### Requirement: Toasts float over the window

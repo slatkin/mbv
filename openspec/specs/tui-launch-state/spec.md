@@ -4,6 +4,22 @@
 
 Defines the small, coherent TUI state snapshot that one completed session leaves as the starting location for the next launch.
 
+## Related
+
+- [Service-owned state](../../../CONTEXT.md#service-owned-state)
+- [Client](../../../CONTEXT.md#client)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Tab selection](../../../CONTEXT.md#tab-selection)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [Panel](../../../CONTEXT.md#panel)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Sidebar](../../../CONTEXT.md#sidebar)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [tui-state-reset](../tui-state-reset/spec.md)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [service-independent-startup](../service-independent-startup/spec.md)
+
 ## Requirements
 
 ### Requirement: A completed TUI session persists one launch location

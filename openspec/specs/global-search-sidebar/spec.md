@@ -2,6 +2,13 @@
 
 ## Purpose
 Gives server-wide Emby search a persistent side panel reachable from any tab, so the user can look up an item anywhere on the server without losing sight of the view they were in.
+
+## Related
+
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [Search sidebar](../../../CONTEXT.md#search-sidebar)
+- [item-library-navigation](../item-library-navigation/spec.md)
+
 ## Requirements
 ### Requirement: A dedicated key opens the global search sidebar from any tab
 

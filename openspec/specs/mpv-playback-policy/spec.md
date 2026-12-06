@@ -2,6 +2,13 @@
 
 ## Purpose
 Defines the safe default policy for embedded mpv and the precedence between mbv-owned playback settings and a user's complete mpv configuration.
+## Related
+
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [headless-playback-memory-footprint](../headless-playback-memory-footprint/spec.md)
+- [video-feed-playback-buffering](../video-feed-playback-buffering/spec.md)
+
 ## Requirements
 ### Requirement: Isolated video playback SHALL request safe automatic hardware decoding
 

@@ -3,6 +3,14 @@
 ## Purpose
 TBD - created by archiving change idle-feed-rotation. Update Purpose after archive.
 
+## Related
+
+- [Idle feed](../../../CONTEXT.md#idle-feed)
+- [Library playback panel](../../../CONTEXT.md#library-playback-panel)
+- [Session](../../../CONTEXT.md#session)
+- [queue-playback-panel](../queue-playback-panel/spec.md)
+- [panel-mode](../panel-mode/spec.md)
+
 ## Requirements
 
 ### Requirement: Configurable idle-feed RSS URL and rotation interval

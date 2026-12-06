@@ -113,6 +113,6 @@ enter events go stale, while `get_hover_node_id` stays correct.
   types with the pointer over the Library sends the keys to the
   Library. The Queue's active row stays visible, so the state does not
   hide.
-- `openspec/specs/gui-client/spec.md` and
-  `openspec/specs/client-interaction-core/spec.md` own the current
+- [`gui-client`](../../openspec/specs/gui-client/spec.md) and
+  [`client-interaction-core`](../../openspec/specs/client-interaction-core/spec.md) own the current
   behavior.

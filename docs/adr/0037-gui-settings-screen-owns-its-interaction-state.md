@@ -27,7 +27,7 @@ state lives in the TUI shell's components. No shared Surface state exists to
 share with: the TUI keeps its sidebar, and the two Clients' settings
 presentations differ in content — the GUI hides the settings that have no
 effect on it and adds the Sessions and Playlists sections. Applying the
-shared-Surface-state rule of `client-interaction-core` would therefore mean
+shared-Surface-state rule of [`client-interaction-core`](../../openspec/specs/client-interaction-core/spec.md) would therefore mean
 new surface state with no second Client to share it.
 
 The core stores the open state as `App::gui_settings`, and the GUI core
@@ -41,7 +41,7 @@ screen. The screen is not a blocking overlay of the router's.
 
 ## Considered options
 
-- **Surface state in `mbv-surfaces` (rejected).** The same reasons ADR 0036
+- **Surface state in `mbv-surfaces` (rejected).** The same reasons [ADR 0036](0036-gui-library-panel-owns-its-interaction-state.md)
   rejects it for the Library panel: it binds the GUI's screen to the TUI's
   rules, and there is no shared TUI surface to share with.
 - **Front-end-only open flag (rejected).** The open actions are
@@ -57,7 +57,7 @@ screen. The screen is not a blocking overlay of the router's.
 - A window-content reload keeps the screen open at its section and resets the
   rest of the interaction state: half-typed forms and unapplied marks go.
 - A frame carries only the open section's data, and never a secret; the
-  `gui-settings-screen` spec owns the frame's shape.
+  [`gui-settings-screen`](../../openspec/specs/gui-settings-screen/spec.md) spec owns the frame's shape.
 - The screen's keys are GUI keys of the front end's key router, installed
   ahead of the Library panel's steps while the frame carries the screen. Keys
   the screen does not take still reach the core's keyboard router.

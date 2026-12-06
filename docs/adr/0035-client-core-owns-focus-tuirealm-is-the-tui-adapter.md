@@ -9,7 +9,7 @@ The Client core decides focus, and each Client presents that decision.
 TuiRealm is the TUI Client's adapter: it follows the stack and never decides
 focus itself. This supersedes the focus part of
 [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md), which gave
-TuiRealm's `Application` ownership of focus. The rest of ADR 0022 stands: the
+TuiRealm's `Application` ownership of focus. The rest of [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) stands: the
 component model, the shell/`App` authority split, and the composition
 ownership.
 
@@ -80,5 +80,5 @@ same stack derives.
   and the core's focus inputs live below both Clients, and each Client has its
   own adapter over the same stack in its own crate
   ([ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md)).
-- `openspec/specs/client-interaction-core/spec.md` owns the current focus
+- [`client-interaction-core`](../../openspec/specs/client-interaction-core/spec.md) owns the current focus
   contract and its scenarios.

@@ -8,6 +8,11 @@ wildcard arms in dispatch matches, no real sleeps in tests, no error-helper crat
 capability owns the rule set, its fixtures, its suppression policy, and the build step that
 runs them.
 
+## Related
+
+- [domain-error-types](../domain-error-types/spec.md)
+- [14 Test ownership](../../../docs/invariants/14-test-ownership.md)
+
 ## Requirements
 
 ### Requirement: The rule set is fixture-covered

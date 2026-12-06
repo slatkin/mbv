@@ -2,9 +2,9 @@
 
 > **Status (2026-09-30):** The local Owner process admits concurrent Clients only while Stay-alive is enabled; with it disabled admission is exclusive, and shutdown closes admission first. See [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
 
-**Supersedes ADR 0003** (Exclusive Ctrl-Socket Connection).
+**Supersedes [ADR 0003](0003-exclusive-ctrl-connection.md)** (Exclusive Ctrl-Socket Connection).
 
-> **Amended (2026-08-14):** The protocol version and capability set have moved on from the v4 that this ADR describes. `CTRL_PROTOCOL_VERSION` and the capability constants in `crates/mbv-ctrl`, with the `ctrl-protocol` spec, own the current version and capabilities. The multi-connection semantics below are unchanged.
+> **Amended (2026-08-14):** The protocol version and capability set have moved on from the v4 that this ADR describes. `CTRL_PROTOCOL_VERSION` and the capability constants in `crates/mbv-ctrl`, with the [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec, own the current version and capabilities. The multi-connection semantics below are unchanged.
 
 ## Decision
 
@@ -30,7 +30,7 @@ eviction between ctrl clients. Authority and connection are separate axes:
 
 ## Context
 
-ADR 0003 established that the daemon accepts at most one ctrl connection, and
+[ADR 0003](0003-exclusive-ctrl-connection.md) established that the daemon accepts at most one ctrl connection, and
 connecting *is* the takeover. This caused client-side bugs where stale state
 (queue scope, remote queue contents, cached player status) persisted after
 connection changes, because the client only tears down what it tracks, not what
@@ -53,8 +53,8 @@ the old connection dying first).
   Rejected in #107 as over-engineering — observers aren't a real deployment need
   and the co-existence window is a correctness hazard. The MPD-style model is
   simpler and matches real daemon usage.
-- **Exclusive connection, connect-evicts (rejected, current ADR 0003).**
-  Rejected because it causes client-side bugs with stale state. ADR 0003 is
+- **Exclusive connection, connect-evicts (rejected, current [ADR 0003](0003-exclusive-ctrl-connection.md)).**
+  Rejected because it causes client-side bugs with stale state. [ADR 0003](0003-exclusive-ctrl-connection.md) is
   superseded by this decision.
 
 ## Consequences

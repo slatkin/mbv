@@ -6,6 +6,23 @@ Lets the user mark Audiobookshelf podcast episodes and books as finished or
 unfinished on the server, and keeps mbv's browse and queue progress consistent
 with that change.
 
+## Related
+
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf book](../../../CONTEXT.md#audiobookshelf-book)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
+- [Mark](../../../CONTEXT.md#mark)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [audiobookshelf-progress-refresh](../audiobookshelf-progress-refresh/spec.md)
+- [audiobookshelf-podcast-playback](../audiobookshelf-podcast-playback/spec.md)
+- [media-list-multi-select](../media-list-multi-select/spec.md)
+- [service-management](../service-management/spec.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: Marking one item writes its finished state to the server

@@ -6,6 +6,24 @@ Defines the right panel's two responsive hero presentations, which screens use e
 responsive decision is made, so that the wide and narrow presentations can be changed independently
 of one another and a new screen inherits a known arrangement without being individually designed.
 
+## Related
+
+- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Hero header](../../../CONTEXT.md#hero-header)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Main content box](../../../CONTEXT.md#main-content-box)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [library-panel](../library-panel/spec.md)
+- [ui-design-system](../ui-design-system/spec.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Each screen is assigned one wide arrangement
