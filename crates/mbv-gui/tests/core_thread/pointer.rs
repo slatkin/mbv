@@ -227,7 +227,7 @@ fn a_chip_press_opens_its_popover_and_the_same_press_closes() {
     test.held();
 
     let chip = RegionTarget::QueuePlayback(QueuePlaybackTargetId::AudioChip);
-    step_input(&mut test, press_act(chip));
+    step_input(&mut test, press_act(chip.clone()));
     let frame = test.held();
     let Some(GuiOverlayFrame::TrackPopover {
         chip: painted,

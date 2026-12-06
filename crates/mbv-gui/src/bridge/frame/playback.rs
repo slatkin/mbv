@@ -227,6 +227,26 @@ pub struct GuiTargetChoice {
     /// endpoint (an `mbvd` or another mbv), which paints the mpv mark instead
     /// of the Emby one.
     pub is_direct_peer: bool,
+    /// The line the chooser paints under the label, describing the row. Only
+    /// the local row carries one (design D9 of `local-audio-output`): mbv's
+    /// current output device while its audio is local. It takes no press. The
+    /// chooser's own rows ride the overlay section, so the list here — which
+    /// feeds the control's attached choice — keeps it unset.
+    pub subtitle: Option<String>,
+}
+
+impl GuiTargetChoice {
+    /// Give the local row its output-device subtitle (design D9 of
+    /// `local-audio-output`): the description of the device mbv's audio plays
+    /// through on this machine. A remote target takes none, and so does every
+    /// row while the audio is not local — `None` there leaves the row as it is.
+    #[must_use]
+    pub fn with_local_subtitle(mut self, subtitle: Option<&str>) -> Self {
+        if matches!(self.key, GuiTargetKey::Local) {
+            self.subtitle = subtitle.map(str::to_string);
+        }
+        self
+    }
 }
 
 impl From<&PlaybackTargetChoice> for GuiTargetChoice {
@@ -236,6 +256,7 @@ impl From<&PlaybackTargetChoice> for GuiTargetChoice {
             label: choice.label.clone(),
             is_active: choice.is_active,
             is_direct_peer: choice.is_direct_peer,
+            subtitle: None,
         }
     }
 }

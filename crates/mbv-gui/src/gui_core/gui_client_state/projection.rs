@@ -9,6 +9,7 @@ use mbv_ui_msg::TrackChipKind;
 use super::daemon_lost::daemon_lost_buttons;
 use super::overlay::GuiOverlay;
 use super::popover::track_popover_choices;
+use crate::bridge::frame::speaker::GuiSpeaker;
 use crate::gui_core::GuiCore;
 use mbv_client_core::queue_playback_projection::{PlaybackTargetChoice, QueuePlaybackProjection};
 use mbv_client_core::state::playback::ShownEntry;
@@ -120,6 +121,10 @@ pub enum GuiOverlayProjection {
         /// Whether a target refresh is in flight, so the chooser's Refresh
         /// row paints busy.
         refreshing: bool,
+        /// The local row's subtitle (design D9 of `local-audio-output`):
+        /// mbv's current output device while its audio is local, and nothing
+        /// while it plays elsewhere or `PipeWire` is unreachable.
+        local_subtitle: Option<String>,
     },
     /// The Queue chooser (gui-named-queues design D8): the cursor, the local
     /// queues in queue order followed by the connected peer, and the rename
@@ -129,6 +134,11 @@ pub enum GuiOverlayProjection {
         entries: Vec<QueueChooserEntryProjection>,
         renaming: Option<QueueChooserRenameProjection>,
     },
+    /// The open Speaker dropdown (design D8 of `local-audio-output`): its frame
+    /// part, built whole in the core because every fact on it is a core read —
+    /// the live snapshot's rows, the availability, and the shown Player
+    /// owner's volume facts.
+    SpeakerDropdown(GuiSpeaker),
     /// The shared confirmation modal the App raised (`ask_confirm`): the
     /// message and the button row, as the frame carries them. The action
     /// stays in the core's held state (`GuiOverlay::Confirm`).
@@ -297,6 +307,7 @@ impl GuiCore {
                 cursor: chooser.cursor,
                 choices: playback.target_choices.clone(),
                 refreshing: self.gui_playback_target_refresh_busy(),
+                local_subtitle: self.gui_local_output_device(),
             }),
             // The Queue chooser's entries are the same live list its keys
             // resolve against, so the rows it paints and the rows a press or
@@ -354,6 +365,13 @@ impl GuiCore {
                 restart_error: modal.restart_error.clone(),
                 buttons: daemon_lost_buttons(),
             }),
+            // The Speaker dropdown's frame part (design D8 of
+            // `local-audio-output`): its rows are the same live list its keys
+            // resolve against, so the rows the window paints and the rows a
+            // press or a key addresses cannot disagree inside one frame.
+            Some(GuiOverlay::SpeakerDropdown(_)) => self
+                .gui_speaker_frame()
+                .map(GuiOverlayProjection::SpeakerDropdown),
             None => None,
         }
     }

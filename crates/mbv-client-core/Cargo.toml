@@ -28,6 +28,7 @@ workspace = true
 # The core is a library below the shell, so it inherits the workspace's
 # terminal-write restriction rather than the `mbv` binary's copy of the block.
 [dependencies]
+mbv-audio-output = { path = "../mbv-audio-output" }
 mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
 mbv-cast = { path = "../mbv-cast" }
 mbv-config = { path = "../mbv-config" }

@@ -23,7 +23,7 @@ use crate::window::icons::{
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
     Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
     Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
-    SkipBack, SkipForward, Square, SquarePen, SquarePlay, X, Zap,
+    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -108,6 +108,9 @@ pub enum ControlGlyph {
     ClosedCaption,
     /// The local playback target's monitor.
     Monitor,
+    /// The Queue header's Speaker control (design D8 of
+    /// `local-audio-output`).
+    Speaker,
     /// A playback target's brand mark.
     Brand(TargetBrand),
     /// The Settings sidebar's Back control.
@@ -179,6 +182,7 @@ impl ControlGlyph {
             | Self::ChevronStepLeft
             | Self::ChevronStepRight
             | Self::List
+            | Self::Speaker
             | Self::SaveOn
             | Self::SaveOff => self.band_glyph(paint, class),
         }
@@ -210,6 +214,7 @@ impl ControlGlyph {
             Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
             Self::ChevronStepRight => rsx! { ChevronRight { size, stroke_width: stroke, class } },
             Self::List => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+            Self::Speaker => rsx! { Speaker { size, stroke_width: stroke, class } },
             Self::SaveOn => rsx! { SaveCheck { size, stroke_width: stroke, class } },
             _ => rsx! { SaveOff { size, stroke_width: stroke, class } },
         }

@@ -48,6 +48,7 @@ fn shared_args() -> Vec<String> {
         "--input-default-bindings=yes",
         "--input-vo-keyboard=yes",
         "--wayland-app-id=mbv",
+        "--audio-client-name=mbv",
         "--gapless-audio=weak",
         "--idle=yes",
         "--no-terminal",

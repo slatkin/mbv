@@ -20,6 +20,7 @@ use crate::window::components::control::icon_button::{IconButton, IconButtonLook
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::library_search_control::LibrarySearchControl;
 use crate::window::components::queue_target_control::QueueTargetControl;
+use crate::window::components::speaker_control::SpeakerControl;
 use crate::window::icons::Search;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 use crate::window::theme::{EfToken, canvas_var, ef_var, role_var};
@@ -42,6 +43,7 @@ impl BarSlot {
             Self::Filter(filter) => filter.paint(),
             Self::Search => rsx! { LibrarySearchControl {} },
             Self::PlaybackTarget => rsx! { QueueTargetControl {} },
+            Self::Speaker => rsx! { SpeakerControl {} },
             Self::Group(group) => group.paint(),
         }
     }

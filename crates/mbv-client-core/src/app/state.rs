@@ -1,6 +1,7 @@
 pub(in crate::app) mod album_cursor;
 pub(in crate::app) mod app_init;
 pub(crate) mod app_struct;
+pub mod audio_output;
 pub(in crate::app) mod bootstrap;
 pub mod client_capabilities;
 pub(in crate::app) mod client_reads;

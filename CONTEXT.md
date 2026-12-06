@@ -508,8 +508,16 @@ The root-composed Panel that paints tab selection and overflow controls for the 
 _Avoid_: tab bar
 
 ### Status bar panel
-The root-composed Panel that paints the status row. It paints volume, mute, and remote controls when the Library column is visible.
+The root-composed Panel that paints the status row.
 _Avoid_: status bar
+
+### Speaker control
+The GUI Client's control for the player volume, the mute, and the *Output device* of mbv's audio. It paints the Lucide `speaker` icon alone at the trailing edge of the Queue header bar, after the filter, so it carries no text. Its tooltip names the current *Output device* while mbv's audio is local, and the place where the audio plays otherwise. A press opens its dropdown below the icon, and a second press or Esc closes it. The dropdown carries a volume slider with its percentage, a mute toggle, and, while the audio is local, the "System default" row and one row per *Output device* of this machine. The volume and the mute go to the shown Player owner over the ctrl `SetVolume` and `SetMute` commands, so they work alike with the local Owner and a remote Player owner. Its dropdown is the Client's blocking overlay: the *Client core* holds the open fact, the cursor, and its key rules. It changes no *Playback output*, and it writes no choice to `config.toml`. It differs from the playback-target chooser, which names where the audio plays.
+_Avoid_: mixer, sound menu, output target
+
+### Output device
+An audio endpoint of this machine that mbv's own audio streams can play through. PipeWire names each one as an `Audio/Sink` node: its description is the name the *Speaker control* paints, and its `node.name` is the identity mbv holds for the session, because that name survives a reconnect. The system default sink is named apart, as its own "System default" row. Choosing one changes the `target.object` routing metadata of mbv's streams only: it changes no other application's stream and no system default sink. The choice lasts for the session and is never persisted, and a chosen *Output device* that disappears clears the choice. It differs from *Playback output*, which is the one place where a Player owner plays its active slot.
+_Avoid_: mixer, sound menu, output target
 
 ### Library panel
 The root-composed Panel that owns the shared Wide and Narrow library skeleton. Destinations supply typed Selector row, list, Hero header, and Workspace content. They do not place or paint those slots. It also owns the Library Hero overlay lifecycle and its Library-confined placement and hit geometry.

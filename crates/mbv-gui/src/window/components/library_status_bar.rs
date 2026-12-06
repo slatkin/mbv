@@ -83,6 +83,8 @@ pub fn LibraryStatusBar(props: LibraryStatusBarProps) -> Element {
         Vec::new()
     };
     let lead = vec![BarSlot::Group(BarGroup::new(prefix, BarGap::Md))];
+    // The location alone, at the bar's right end: the bar carries the location
+    // and no control.
     let trail = vec![BarSlot::Text(BarText::ink(location, BarInk::Muted).attrs(
         vec![
             Attribute::new("class", "overflow-hidden", None, false),

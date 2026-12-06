@@ -1,6 +1,7 @@
 use super::panel_targets::PanelTarget;
 use crate::app::QueueDeferrals;
 use crate::app::dispatch::session::snapcast_service::PendingSnapcastPreference;
+use crate::app::infra::audio_output::{AudioOutputHandle, AudioOutputStartFn};
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
 use crate::app::state::playback::{
@@ -525,6 +526,26 @@ pub struct App {
     pub(in crate::app) visualizer: Option<PipeWireWorker>,
     pub(in crate::app) visualizer_window: StereoSampleWindow,
     pub(in crate::app) visualizer_glyph: String,
+    /// The `PipeWire` output worker (design D4/D6 of `local-audio-output`).
+    /// The Client starts it once at its first tick. `None` before that start,
+    /// after a failed start, and after a runtime failure.
+    pub(in crate::app) audio_output: Option<Box<dyn AudioOutputHandle>>,
+    /// The newest output snapshot the worker published: the sinks, the system
+    /// default, the held choice, and the local stream count the output controls
+    /// paint. `None` until the worker publishes one, and after it stops.
+    pub(in crate::app) audio_output_snapshot: Option<mbv_audio_output::AudioOutputSnapshot>,
+    /// A failed start or a runtime failure, latched for the session (the
+    /// `visualizer_failed` pattern, design D6): the device part is disabled and
+    /// no later tick retries the worker.
+    pub(in crate::app) audio_output_failed: bool,
+    /// The Snapclient match last sent to the worker, so the committed Snapcast
+    /// facts go out once at the start and again only when they change (design
+    /// D3). `None` while no worker runs.
+    pub(in crate::app) audio_output_snapclient_match: Option<bool>,
+    /// The start seam: production starts the `mbv-audio-output` worker, and a
+    /// test installs its own stub, so no test opens a real `PipeWire`
+    /// connection.
+    pub(in crate::app) audio_output_start: Box<AudioOutputStartFn>,
     /// Text and start time of the shared marquee clock, reset whenever the
     /// tracked text changes so a new string always starts its scroll from
     /// the beginning rather than mid-cycle. Used by all marquee callers

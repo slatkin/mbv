@@ -230,6 +230,13 @@ impl App {
             visualizer: None,
             visualizer_window: mbv_visualizer::StereoSampleWindow::default(),
             visualizer_glyph: init.visualizer_glyph,
+            // The output worker starts at the Client's first tick, not here
+            // (design D6 of `local-audio-output`).
+            audio_output_start: Box::new(crate::app::infra::audio_output::start_worker),
+            audio_output: None,
+            audio_output_snapshot: None,
+            audio_output_failed: false,
+            audio_output_snapclient_match: None,
             queue_card_projection: mbv_ui_model::playback::QueueCardProjection::default(),
             title_log_gate: crate::app::state::projection::card::artwork::TitleLogGate::default(),
             dim_backdrop_active: false,

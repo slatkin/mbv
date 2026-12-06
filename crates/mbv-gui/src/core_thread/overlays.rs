@@ -29,7 +29,7 @@ impl CoreThread {
 
     /// Whether a press on `target` lands outside an open overlay's own
     /// targets: the dismissal condition the pointer act applies.
-    pub(super) fn target_outside_open_overlay(&self, target: RegionTarget) -> bool {
+    pub(super) fn target_outside_open_overlay(&self, target: &RegionTarget) -> bool {
         self.core.gui_overlay_is_open() && !target.owns_gui_overlay()
     }
 }

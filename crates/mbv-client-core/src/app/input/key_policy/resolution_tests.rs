@@ -170,15 +170,19 @@ fn playback_gate_uses_per_key_resolution_and_idle_feed_path() {
 /// `gate: Playback` is a routing bucket, not a shared
 /// eligibility condition. Each split action resolves from its default
 /// chord under exactly the condition its key had before the split —
-/// gated keys need an active player or a remote session, ungated keys
-/// fire idle, and the idle-feed link keeps its own availability gate.
+/// gated keys need an active player or a remote session, the Speaker
+/// control's keys need its open dropdown, and the idle-feed link keeps its
+/// own availability gate.
 #[test]
 fn rebound_transport_action_fires_on_configured_chord_only() {
-    // Ungated rebind: volume_up off the `+`/`=` alias onto `k`.
+    // The Speaker control's rebind: volume_up off the `+`/`=` alias onto `k`,
+    // resolving while the Speaker dropdown is the open overlay.
     let keybinds = rebound("volume_up", "k");
     let new_chord = chord(Key::Char('k'), KeyModifiers::NONE);
+    let mut dropdown = snapshot();
+    dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
     assert_eq!(
-        resolve_policy(new_chord, &snapshot(), &keybinds)
+        resolve_policy(new_chord, &dropdown, &keybinds)
             .unwrap()
             .name,
         "volume_up"
@@ -191,7 +195,7 @@ fn rebound_transport_action_fires_on_configured_chord_only() {
         assert_eq!(
             resolve_policy(
                 chord(Key::Char(inert), KeyModifiers::NONE),
-                &snapshot(),
+                &dropdown,
                 &keybinds
             )
             .map(|entry| entry.name),
@@ -278,6 +282,68 @@ fn clear_queue_is_gated_when_context_menu_is_open() {
     );
 }
 
+/// The Speaker control's keys (`local-audio-output` design D8, spec "Every
+/// Speaker control action has key and pointer paths"): the dropdown is the
+/// Client's blocking overlay, and the mute binding still resolves as a router
+/// command while it is open, so its mute row and the mute key take one path.
+/// The same binding also resolves on a plain snapshot with the dropdown
+/// closed: the gate keeps the keys under the old `PlaybackUngated` condition,
+/// so closing the dropdown never kills them (review regression of PR 1097).
+#[test]
+fn the_mute_binding_resolves_with_the_dropdown_closed_and_open() {
+    let closed = snapshot();
+    let mut dropdown = snapshot();
+    dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
+
+    for snap in [&closed, &dropdown] {
+        assert_eq!(
+            route(neutral_key(Key::Char('m'), KeyModifiers::NONE), snap),
+            crate::app::input::router::RouterOutcome::Command(PlaybackIntent::ToggleMute.into()),
+            "`m` must resolve as the mute command with the dropdown closed and open"
+        );
+    }
+}
+
+/// The same gate carries the volume keys (spec `local-audio-output` "The key
+/// and the dropdown agree"): the configured volume-up chord reaches the shown
+/// Player owner both on a plain snapshot and while the dropdown is the
+/// Client's blocking overlay (review regression of PR 1097: the closed-dropdown
+/// case must stay tested).
+#[test]
+fn the_volume_key_resolves_with_the_dropdown_closed_and_open() {
+    let closed = snapshot();
+    let mut dropdown = snapshot();
+    dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
+
+    for snap in [&closed, &dropdown] {
+        assert_eq!(
+            route(neutral_key(Key::Char('+'), KeyModifiers::NONE), snap),
+            crate::app::input::router::RouterOutcome::Command(
+                PlaybackIntent::AdjustVolume(VOLUME_STEP).into()
+            ),
+            "`+` must resolve as the volume-up command with the dropdown closed and open"
+        );
+    }
+}
+
+/// Every other blocking overlay closes the Speaker control's keys: the
+/// daemon-lost dialog and a confirmation modal report the generic blocking
+/// situation, so `m` and the volume chord resolve to no transport action and
+/// are swallowed with no overlay leaf focused.
+#[test]
+fn a_generic_blocking_overlay_closes_the_speaker_control_keys() {
+    let mut blocking = snapshot();
+    blocking.overlays.focus = OverlayFocus::Blocking;
+
+    for code in [Key::Char('m'), Key::Char('+')] {
+        assert_eq!(
+            route(neutral_key(code, KeyModifiers::NONE), &blocking),
+            crate::app::input::router::RouterOutcome::Swallow,
+            "`{code:?}` must reach no transport action under a blocking overlay"
+        );
+    }
+}
+
 #[test]
 fn exact_chord_narrowing_keeps_accidental_superset_chords_inert() {
     // Deliberate exact-chord semantics: only the declared
@@ -340,6 +406,10 @@ fn defaults_reproduce_todays_resolution() {
                 | "queue_move_up" => {
                     snap.client_capabilities = transport_client_capabilities();
                 }
+                // The Speaker control's keys (`local-audio-output` design D8)
+                // route on the plain snapshot, as under the old
+                // `PlaybackUngated` gate; the open-dropdown case is covered by
+                // the dedicated tests above.
                 _ => {}
             }
             assert_eq!(

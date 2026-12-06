@@ -13,6 +13,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::GuiRowMenuEntry;
+use crate::bridge::layout::RegionTarget;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
@@ -45,6 +46,10 @@ pub enum MenuTrail {
     Current,
     /// A playback target's brand mark (the Queue chooser's peer entry).
     Brand(TargetBrand),
+    /// The system default sink's mark: the device row the streams follow when
+    /// mbv made no choice (the Speaker dropdown, design D8 of
+    /// `local-audio-output`).
+    Default,
 }
 
 /// A leading icon a menu entry paints, after its mark: a playback target's mark,
@@ -89,7 +94,8 @@ pub struct MenuDraft {
 }
 
 /// One fact a menu entry carries beyond its content and look: the cursor, the
-/// held choice, a busy action, an extra gap, a measured label, and a submenu.
+/// held choice, a busy action, an extra gap, a measured label, a submenu, a
+/// disabled row, and a paint-only separator above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MenuFlag {
     /// The core's cursor rests on the entry.
@@ -106,6 +112,14 @@ pub enum MenuFlag {
     Truncate,
     /// The entry opens a submenu: it paints a trailing chevron.
     Submenu,
+    /// The entry takes no press and paints dimmed: the Speaker dropdown's
+    /// device rows while mbv's audio is not local (design D8 of
+    /// `local-audio-output`).
+    Disabled,
+    /// The entry paints the look's divider above itself: a paint-only
+    /// separator that takes no cursor, so a menu can group its rows without
+    /// inventing a row (`local-audio-output`, the device part).
+    SeparatorBefore,
 }
 
 /// One menu entry: the data a menu row paints. Every field but the label has a
@@ -135,6 +149,10 @@ pub struct MenuEntry {
     /// The small muted tag the entry paints after its label (the track
     /// popover's `forced`).
     pub tag: Option<String>,
+    /// The line the entry paints under its label, in the label's own block:
+    /// a chooser row's fact that takes no press (the playback-target
+    /// chooser's local output device, design D9 of `local-audio-output`).
+    pub subtitle: Option<String>,
     /// The rename draft the entry paints in place of its label.
     pub draft: Option<MenuDraft>,
     /// The entry's tone.
@@ -144,6 +162,12 @@ pub struct MenuEntry {
     pub flags: Vec<MenuFlag>,
     /// The consumer's own attributes on the row: its hooks.
     pub attrs: Vec<Attribute>,
+    /// The act the row sends as its own pointer act (design D8): the target the
+    /// consumer put on the row itself, where its act belongs to the row rather
+    /// than to a position in a list. A row without one falls back to its
+    /// owner's `row_targets`; a disabled row carries none, so its press sends
+    /// nothing.
+    pub target: Option<RegionTarget>,
 }
 
 impl MenuEntry {
@@ -288,33 +312,52 @@ fn trail_element(trail: MenuTrail) -> Element {
         MenuTrail::Brand(brand) => rsx! {
             span { "data-menu-trail": "brand", TargetBrandIcon { brand, size: 16 } }
         },
+        MenuTrail::Default => rsx! {
+            span {
+                "data-menu-trail": "default",
+                title: "System default",
+                class: "font-mono",
+                style: "flex: none; font-size: var(--menu-entry-tag-size); color: var(--menu-entry-tag-ink);",
+                "default"
+            }
+        },
     }
 }
 
 /// The label block: the draft's text, the measured label, or the plain label,
-/// with the tag after it and the caret after an unselected draft.
+/// with the tag after it and the caret after an unselected draft. An entry
+/// with a subtitle paints its label line over the subtitle in a stacked
+/// block, so the row grows to hold both lines.
 fn label_block(entry: &MenuEntry) -> Element {
-    rsx! {
-        span {
-            "data-menu-label": "",
-            if let Some(draft) = entry.draft.as_ref() {
-                span { "data-menu-label-text": "", "data-menu-draft": "", "{draft.text}" }
-                if !draft.selected {
-                    span { "data-menu-caret": "", }
-                }
-            } else if entry.has(MenuFlag::Truncate) {
-                Truncate {
-                    text: entry.label.clone(),
-                    class: "min-w-0 flex-1".to_owned(),
-                    style: label_text(),
-                }
-            } else {
-                span { "data-menu-label-text": "", "{entry.label}" }
+    let line = rsx! {
+        if let Some(draft) = entry.draft.as_ref() {
+            span { "data-menu-label-text": "", "data-menu-draft": "", "{draft.text}" }
+            if !draft.selected {
+                span { "data-menu-caret": "", }
             }
-            if let Some(tag) = entry.tag.as_ref() {
-                span { "data-menu-tag": "", "{tag}" }
+        } else if entry.has(MenuFlag::Truncate) {
+            Truncate {
+                text: entry.label.clone(),
+                class: "min-w-0 flex-1".to_owned(),
+                style: label_text(),
             }
+        } else {
+            span { "data-menu-label-text": "", "{entry.label}" }
         }
+        if let Some(tag) = entry.tag.as_ref() {
+            span { "data-menu-tag": "", "{tag}" }
+        }
+    };
+    match entry.subtitle.as_ref() {
+        Some(subtitle) => rsx! {
+            span { "data-menu-label": "",
+                span { "data-menu-label-line": "", {line} }
+                span { "data-menu-subtitle": "", "{subtitle}" }
+            }
+        },
+        None => rsx! {
+            span { "data-menu-label": "", {line} }
+        },
     }
 }
 
@@ -363,6 +406,15 @@ fn row_attrs(look: MenuLook, entry: &MenuEntry, position: usize, index: usize) -
     if entry.draft.is_some() {
         attrs.push(Attribute::new("data-menu-entry-draft", "", None, false));
     }
+    if entry.subtitle.is_some() {
+        attrs.push(Attribute::new("data-menu-entry-subtitle", "", None, false));
+    }
+    // A disabled row takes no press and paints dimmed; the aria fact states
+    // the same, so a reader hears what the paint shows.
+    if entry.has(MenuFlag::Disabled) {
+        attrs.push(Attribute::new("data-menu-entry-disabled", "", None, false));
+        attrs.push(Attribute::new("aria-disabled", "true", None, false));
+    }
     if entry.tone == MenuTone::Destructive {
         attrs.push(Attribute::new(
             "data-menu-entry-tone",
@@ -404,14 +456,21 @@ pub(in crate::window::components::popup) fn entry_row(
     // reach the core after the act and, because the row reports no region, read
     // it as an outside press on the overlay the row sits in. The act is the
     // row's only press path then, so the select callback never runs beside it.
-    // Only a primary press acts: a secondary press sends no act and bubbles, so
-    // the surface behind the row resolves its context gesture.
+    // A disabled row stops the press too and sends nothing, so its press
+    // neither acts nor dismisses the menu it sits in. Only a primary press
+    // acts: a secondary press sends no act and bubbles, so the surface behind
+    // the row resolves its context gesture.
     let has_act = act.is_some();
+    let disabled = entry.has(MenuFlag::Disabled);
     let on_press = move |event: PointerEvent| {
         if !matches!(
             event.data.trigger_button(),
             Some(dioxus_html::input_data::MouseButton::Primary)
         ) {
+            return;
+        }
+        if disabled {
+            event.stop_propagation();
             return;
         }
         if let Some(act) = &act {
@@ -420,7 +479,7 @@ pub(in crate::window::components::popup) fn entry_row(
         }
     };
     let select = move |_| {
-        if has_act {
+        if has_act || disabled {
             return;
         }
         if let Some(on_select) = on_select {
