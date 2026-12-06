@@ -72,6 +72,21 @@ pub fn twitch_qi(title: &str) -> QueueItem {
         title: title.into(),
     })
 }
+
+pub fn subsonic_qi(track_id: &str) -> QueueItem {
+    QueueItem::Subsonic(Box::new(mbv_queue::SubsonicQueueItem {
+        library_id: "library-1".into(),
+        group_id: String::new(),
+        album_id: "album-1".into(),
+        track_id: track_id.into(),
+        title: track_id.into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: 200,
+        cover_id: None,
+        suffix: Some("flac".into()),
+    }))
+}
 /// Connects a client the same way the accept thread does.
 pub fn connect_client(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOutbound>) {
     let (tx, rx) = mpsc::channel();
@@ -86,6 +101,7 @@ pub fn connect_client(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOut
                 abs_episode: true,
                 abs_book: true,
                 twitch: true,
+                subsonic: SubsonicQueueTransport::Supported,
             },
             ..Default::default()
         },

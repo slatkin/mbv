@@ -92,10 +92,12 @@ pub(crate) fn project_queue_state(
 /// Projects the canonical queue into `UnifiedQueueStateData` for one
 /// connection. Audiobookshelf slots are included only when the peer
 /// negotiated the matching capability (`abs-queue` for episodes,
-/// `abs-book-queue` for books), and Twitch slots only with `twitch-queue`
-/// (twitch-url-playback design D6); when a slot is dropped, `active_slot` is
-/// cleared too if the active slot was itself dropped, so a peer never
-/// receives an `active_slot` pointing at a slot missing from `slots`.
+/// `abs-book-queue` for books), Twitch slots only with `twitch-queue`
+/// (twitch-url-playback design D6), and Subsonic slots only with
+/// `subsonic-queue` (add-subsonic-service design D10); when a slot is
+/// dropped, `active_slot` is cleared too if the active slot was itself
+/// dropped, so a peer never receives an `active_slot` pointing at a slot
+/// missing from `slots`.
 /// `start_slot` is the current queue's start slot (gui-named-queues design D4)
 /// and is dropped on the same terms, so a start slot the Owner no longer holds
 /// never reaches a peer. `named_queue` names the queue this snapshot describes
@@ -122,9 +124,8 @@ pub(crate) fn unified_queue_state_for_peer(
             }
             QueueItem::Audiobookshelf(AudiobookshelfItem::Book(_)) => queue_transport.abs_book,
             QueueItem::Twitch(_) => queue_transport.twitch,
-            // The `subsonic-queue` transport flag arrives with task 6.4, so
-            // until then every peer receives a Subsonic slot.
-            QueueItem::Subsonic(_) | QueueItem::Emby(_) | QueueItem::Feed(_) => true,
+            QueueItem::Subsonic(_) => queue_transport.subsonic.is_supported(),
+            QueueItem::Emby(_) | QueueItem::Feed(_) => true,
         })
         .map(|s| mbv_ctrl::UnifiedQueueSlot {
             slot_id: mbv_ctrl::slot_id_to_u64(s.slot_id),
@@ -175,9 +176,9 @@ pub(crate) fn broadcast_queue_state(
     let start_slot = shared_queue.start_slot();
     let lineage = *shared_queue.lineage.lock().unwrap();
 
-    // ── Unified-queue peers, gate ABS episodes, books, and Twitch
-    //    independently ──. The projection serializes lazily, once per
-    //    distinct capability combination among the connected peers.
+    // ── Unified-queue peers, gate ABS episodes, books, Twitch, and
+    //    Subsonic independently ──. The projection serializes lazily, once
+    //    per distinct capability combination among the connected peers.
     let mut projected: std::collections::HashMap<QueueTransport, Option<String>> =
         std::collections::HashMap::new();
     ctrl_clients.lock().unwrap().broadcast_state_gated(
@@ -208,6 +209,26 @@ pub(crate) fn broadcast_queue_state(
     *shared_queue.source.lock().unwrap() = source.clone();
 }
 
+/// The Service runtimes the Owner holds, as admission reads them. A Service
+/// with no runtime fails `QueueItem::required_service`; the ctrl transport
+/// capability decides only what is sent to or accepted from a peer, never
+/// admission (add-subsonic-service design D10).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct OwnerServices {
+    pub(crate) emby: bool,
+    pub(crate) audiobookshelf: bool,
+    pub(crate) subsonic: bool,
+}
+
+/// Every input `daemon_admits` reads: the audio-only rule and the Service
+/// runtimes the Owner holds. A params struct, not a growing list of booleans
+/// (add-subsonic-service design D10).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DaemonAdmission {
+    pub(crate) audio_only: bool,
+    pub(crate) services: OwnerServices,
+}
+
 /// Filters `original` to the entries the daemon admits, in one pass, and
 /// rebases `requested_cursor` past any entries dropped ahead of it.
 /// `item_of` projects each entry to the `QueueItem` `daemon_admits` judges,
@@ -216,9 +237,7 @@ pub(crate) fn broadcast_queue_state(
 fn admit_queue<T>(
     original: Vec<T>,
     requested_cursor: Option<usize>,
-    audio_only: bool,
-    has_emby: bool,
-    has_audiobookshelf: bool,
+    admission: DaemonAdmission,
     item_of: impl Fn(&T) -> &QueueItem,
 ) -> (Vec<T>, usize) {
     let requested = requested_cursor.unwrap_or(0);
@@ -227,7 +246,7 @@ fn admit_queue<T>(
         .into_iter()
         .enumerate()
         .filter(|(index, entry)| {
-            let admitted = daemon_admits(item_of(entry), audio_only, has_emby, has_audiobookshelf);
+            let admitted = daemon_admits(item_of(entry), admission);
             if admitted && *index < requested {
                 rebased += 1;
             }
@@ -246,50 +265,34 @@ fn admit_queue<T>(
 pub(crate) fn admit_queue_items(
     original: Vec<QueueItem>,
     requested_cursor: Option<usize>,
-    audio_only: bool,
-    has_emby: bool,
-    has_audiobookshelf: bool,
+    admission: DaemonAdmission,
 ) -> (Vec<QueueItem>, usize) {
-    admit_queue(
-        original,
-        requested_cursor,
-        audio_only,
-        has_emby,
-        has_audiobookshelf,
-        |item| item,
-    )
+    admit_queue(original, requested_cursor, admission, |item| item)
 }
 
 pub(crate) fn admit_queue_slots(
     original: Vec<(mbv_queue::QueueSlotId, QueueItem)>,
     requested_cursor: Option<usize>,
-    audio_only: bool,
-    has_emby: bool,
-    has_audiobookshelf: bool,
+    admission: DaemonAdmission,
 ) -> (Vec<(mbv_queue::QueueSlotId, QueueItem)>, usize) {
-    admit_queue(
-        original,
-        requested_cursor,
-        audio_only,
-        has_emby,
-        has_audiobookshelf,
-        |(_, item)| item,
-    )
+    admit_queue(original, requested_cursor, admission, |(_, item)| item)
 }
 
-pub(crate) fn daemon_admits(
-    item: &QueueItem,
-    audio_only: bool,
-    has_emby: bool,
-    has_audiobookshelf: bool,
-) -> bool {
-    if item.is_emby() && !has_emby {
+pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> bool {
+    let services = admission.services;
+    if item.is_emby() && !services.emby {
         return false;
     }
     item.admissible_for_owner_with_audiobookshelf(
-        audio_only,
-        |kind| kind != mbv_queue::ServiceKind::Emby || has_emby,
-        has_audiobookshelf,
+        admission.audio_only,
+        |kind| match kind {
+            mbv_queue::ServiceKind::Emby => services.emby,
+            mbv_queue::ServiceKind::Subsonic => services.subsonic,
+            // Audiobookshelf has its own input below, which decides whether
+            // the Owner holds a runtime for it.
+            mbv_queue::ServiceKind::Audiobookshelf => true,
+        },
+        services.audiobookshelf,
     )
 }
 
@@ -335,4 +338,21 @@ pub(crate) fn twitch_queue_transport_rejection<'a>(
             .into_iter()
             .any(|item| matches!(item, QueueItem::Twitch(_))))
     .then(|| "peer did not negotiate Twitch queue transport".to_string())
+}
+
+/// Returns a rejection reason when `items` contains a Subsonic item submitted
+/// by a peer that did not negotiate the `subsonic-queue` queue transport
+/// (add-subsonic-service design D10, spec *Subsonic item transport is
+/// additively negotiated*). Checked ahead of queue mutation so an incapable
+/// peer's operation is refused outright rather than silently dropping the
+/// unsupported item.
+pub(crate) fn subsonic_queue_transport_rejection<'a>(
+    items: impl IntoIterator<Item = &'a QueueItem>,
+    queue_transport: QueueTransport,
+) -> Option<String> {
+    (!queue_transport.subsonic.is_supported()
+        && items
+            .into_iter()
+            .any(|item| matches!(item, QueueItem::Subsonic(_))))
+    .then(|| "peer did not negotiate Subsonic queue transport".to_string())
 }

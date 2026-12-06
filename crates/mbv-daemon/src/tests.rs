@@ -39,7 +39,7 @@ mod basic;
 // Re-export helper functions from basic so all test modules can use them
 pub(super) use basic::{
     cold_player, connect_client, emby_qi, empty_queue, item, recv_event, revision_mint,
-    shared_queue_state, test_clients, twitch_qi, video_feed_qi,
+    shared_queue_state, subsonic_qi, test_clients, twitch_qi, video_feed_qi,
 };
 
 mod abs_queue;
@@ -48,6 +48,7 @@ mod ctrl_auth;
 mod feed;
 mod playback_intent;
 mod service_independent;
+mod subsonic_queue;
 // Re-export helper from abs_queue
 pub use abs_queue::abs_qi;
 

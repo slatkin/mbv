@@ -104,6 +104,39 @@ fn only_the_local_owner_advertises_snapclient_host() {
     assert!(local.supports_snapclient_host());
 }
 
+/// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
+/// transport capability of the build, so every role advertises it, with no
+/// stored Subsonic setup and no runtime hook. A Client never meets a current
+/// Owner that cannot play a Subsonic item.
+#[test]
+fn every_daemon_role_advertises_subsonic_queue() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+    let cleared = daemon_hello(
+        DaemonHelloCaps {
+            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Unsupported,
+            ..Default::default()
+        },
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(packaged.supports_subsonic_queue());
+    assert!(local.supports_subsonic_queue());
+    assert!(
+        !cleared.supports_subsonic_queue(),
+        "a runtime that cannot decode a Subsonic item does not advertise it"
+    );
+}
+
 /// Contract: add-snapcast-service design D12 — a service-setup admin
 /// connection carries both setup rereads, `ApplyServiceSetup` and
 /// `ApplySnapclientSetup`; every other command stays rejected on the

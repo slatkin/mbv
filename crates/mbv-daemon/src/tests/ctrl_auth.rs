@@ -24,6 +24,7 @@ fn start_ctrl_auth_test_peer(
             audio_only,
             playback_output: false,
             emby_session_output: false,
+            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
         },
         role,
         crate::owner_settings::fixed_reader(false),

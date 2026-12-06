@@ -27,6 +27,7 @@ fn abs_queue_projection_includes_abs_slots_for_capable_peer_only() {
             abs_episode: true,
             abs_book: false,
             twitch: true,
+            subsonic: SubsonicQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");
@@ -47,6 +48,7 @@ fn abs_queue_projection_includes_abs_slots_for_capable_peer_only() {
             abs_episode: true,
             abs_book: false,
             twitch: false,
+            subsonic: SubsonicQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");

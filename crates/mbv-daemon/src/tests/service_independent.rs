@@ -57,7 +57,7 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
 
     let item = abs_qi("library-a", "episode-1");
     assert!(
-        !daemon_admits(&item, false, false, false),
+        !daemon_admits(&item, DaemonAdmission::default()),
         "without installed runtime the item is ineligible"
     );
 
@@ -69,7 +69,16 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
     );
 
     assert!(
-        daemon_admits(&item, false, false, true),
+        daemon_admits(
+            &item,
+            DaemonAdmission {
+                services: OwnerServices {
+                    audiobookshelf: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        ),
         "installed runtime enables Audiobookshelf admission"
     );
 }
@@ -109,12 +118,10 @@ fn emby_absence_keeps_feed_admission_and_rejects_emby_admission() {
         position_ticks: 0,
         played: false,
     });
-    assert!(daemon_admits(&feed, false, false, false));
+    assert!(daemon_admits(&feed, DaemonAdmission::default()));
     assert!(!daemon_admits(
         &emby_qi("old", "Video", "Movie"),
-        false,
-        false,
-        false
+        DaemonAdmission::default()
     ));
 }
 

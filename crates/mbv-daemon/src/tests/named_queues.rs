@@ -22,6 +22,7 @@ fn projected_start_slot(owner: &DaemonPlayerOwner, shared_queue: &SharedQueueSta
             abs_episode: true,
             abs_book: true,
             twitch: true,
+            subsonic: SubsonicQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");
@@ -695,6 +696,7 @@ fn connect_named_queue_client(
                 abs_episode: true,
                 abs_book: true,
                 twitch: true,
+                subsonic: SubsonicQueueTransport::Supported,
             },
             ..Default::default()
         },

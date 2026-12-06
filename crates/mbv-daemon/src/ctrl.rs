@@ -71,14 +71,46 @@ pub enum CtrlTransport {
 /// Which `QueueItem` kinds a ctrl peer transports in unified-queue
 /// commands, snapshots, and broadcasts, each independently negotiated at
 /// Hello (`abs-queue` for Audiobookshelf episodes, `abs-book-queue` for
-/// books, `twitch-queue` for Twitch; spec *Twitch item transport is
-/// additively negotiated*). Gates transport in both directions: the slots
-/// the Owner sends and the items a peer submits.
+/// books, `twitch-queue` for Twitch, `subsonic-queue` for Subsonic; specs
+/// *Twitch item transport is additively negotiated* and *Subsonic item
+/// transport is additively negotiated*). Gates transport in both
+/// directions: the slots the Owner sends and the items a peer submits.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub(crate) struct QueueTransport {
     pub(crate) abs_episode: bool,
     pub(crate) abs_book: bool,
     pub(crate) twitch: bool,
+    /// The `subsonic-queue` transport (add-subsonic-service design D10). A
+    /// state rather than a bool, like [`NamedQueues`], keeps this struct and
+    /// `DaemonHelloCaps` under the excessive-bools lint.
+    pub(crate) subsonic: SubsonicQueueTransport,
+}
+
+/// Whether one Hello advertised `subsonic-queue`, the additive transport of
+/// `QueueItem::Subsonic`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub(crate) enum SubsonicQueueTransport {
+    /// The peer did not advertise `subsonic-queue`.
+    #[default]
+    Unsupported,
+    /// The peer advertised `subsonic-queue`.
+    Supported,
+}
+
+impl SubsonicQueueTransport {
+    /// The transport a Hello advertised.
+    pub(crate) fn of(advertised: bool) -> Self {
+        if advertised {
+            Self::Supported
+        } else {
+            Self::Unsupported
+        }
+    }
+
+    /// Whether this peer transports `QueueItem::Subsonic`.
+    pub(crate) fn is_supported(self) -> bool {
+        self == Self::Supported
+    }
 }
 
 /// Whether one Hello advertised `named-queues` (gui-named-queues design D3).
