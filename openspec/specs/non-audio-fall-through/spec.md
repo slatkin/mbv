@@ -5,6 +5,25 @@ Lets a client attached to a Player owner that cannot play the selected media
 ask the user before playing that selection on the client's own Player, and stop
 and detach from that owner when the user accepts.
 
+## Related
+
+- [ADR 0017: Composed and Bound Queue Stages](../../../docs/adr/0017-composed-and-bound-queue-stages.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Audio-only owner](../../../CONTEXT.md#audio-only-owner)
+- [Unplayable item](../../../CONTEXT.md#unplayable-item)
+- [Owner admission / Service eligibility](../../../CONTEXT.md#owner-admission--service-eligibility)
+- [Attach](../../../CONTEXT.md#attach)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Session output](../../../CONTEXT.md#session-output)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [player-target-locality](../player-target-locality/spec.md)
+- [10 Deferred queue mutations execute through their owning transitions](../../../docs/invariants/10-deferred-queue-mutation-slot-ownership.md)
+- [31 Severing a target stops no playback](../../../docs/invariants/31-severing-a-target-stops-no-playback.md)
+
 ## Requirements
 
 ### Requirement: Eligible control relationships

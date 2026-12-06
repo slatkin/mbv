@@ -2,6 +2,14 @@
 
 ## Purpose
 Defines user-visible feedback for queue enqueue actions so successful additions stay quiet while failures remain actionable.
+
+## Related
+
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [toast-notification-semantics](../toast-notification-semantics/spec.md)
+- [gui-toasts](../gui-toasts/spec.md)
+
 ## Requirements
 ### Requirement: Successful enqueue is silent
 The system SHALL NOT display an in-app success toast or emit a desktop success notification when an enqueue (append) action successfully appends one or more items to the existing visible queue. The updated queue SHALL provide the visible confirmation of the action. Queue replace/load actions are out of scope for this requirement and MAY display confirmation feedback.

@@ -4,6 +4,17 @@
 Defines when saved playback progress is substantial enough for mbv to resume
 an Emby item or feed entry instead of restarting it from the beginning.
 
+## Related
+
+- [Playback resume](../../../CONTEXT.md#playback-resume)
+- [Resume source](../../../CONTEXT.md#resume-source)
+- [Queue handoff](../../../CONTEXT.md#queue-handoff)
+- [Take](../../../CONTEXT.md#take)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [06 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: Resume requires one percent progress

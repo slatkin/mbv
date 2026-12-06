@@ -3,6 +3,21 @@
 ## Purpose
 Defines Queue's canonical fixed-row presentation, bounded progress projection, and parent-owned playback and scope authority.
 
+## Related
+
+- [ADR 0022: Migrate the Existing TUI Framework to TuiRealm](../../../docs/adr/0022-migrate-existing-tui-framework-to-tuirealm.md)
+- [ADR 0024: Mouse Events Through Component Subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Playhead](../../../CONTEXT.md#playhead)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Panel](../../../CONTEXT.md#panel)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [01 Slot identity is stable; position is not](../../../docs/invariants/01-slot-identity-active-revision.md)
+- [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
+- [34 The playing row resolves by slot identity](../../../docs/invariants/34-playing-row-resolves-by-slot-identity.md)
+
 ## Requirements
 
 ### Requirement: Queue composes canonical fixed-row mechanics

@@ -6,6 +6,16 @@ Draws the now-playing title onto the queue column's artwork when the terminal sh
 so the header row can drop to a plain label, and defines the one rule that decides whether the
 artwork or the header row carries the title.
 
+## Related
+
+- [Queue artwork title overlay](../../../CONTEXT.md#queue-artwork-title-overlay)
+- [Now-playing title site](../../../CONTEXT.md#now-playing-title-site)
+- [Queue playback panel](../../../CONTEXT.md#queue-playback-panel)
+- [queue-playback-panel](../queue-playback-panel/spec.md)
+- [dimmed-backdrop-images](../dimmed-backdrop-images/spec.md)
+- [16 The title site is decided before the panel first displays](../../../docs/invariants/16-title-site-follows-painted-overlay-key.md)
+- [20 A resize drag never re-encodes images on the sync thread](../../../docs/invariants/20-resize-drag-never-reencodes-images-inline.md)
+
 ## Requirements
 
 ### Requirement: The title is drawn onto live queue artwork

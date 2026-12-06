@@ -4,6 +4,46 @@
 
 Provide reusable embedded TuiRealm list controls with one owner for list interaction and geometry across the first canonical media-list migration slice.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0022: Migrate the Existing TUI Framework to TuiRealm](../../../docs/adr/0022-migrate-existing-tui-framework-to-tuirealm.md)
+- [ADR 0023: One Central Keyboard Router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [ADR 0024: Mouse Events Through Component Subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [Wheel step](../../../CONTEXT.md#wheel-step)
+- [Structural row](../../../CONTEXT.md#structural-row)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Media-list row](../../../CONTEXT.md#media-list-row)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Mark](../../../CONTEXT.md#mark)
+- [Selected-row bar](../../../CONTEXT.md#selected-row-bar)
+- [Title reveal](../../../CONTEXT.md#title-reveal)
+- [Inline Search](../../../CONTEXT.md#inline-search)
+- [TV show tree](../../../CONTEXT.md#tv-show-tree)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Surname bucket](../../../CONTEXT.md#surname-bucket)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf book](../../../CONTEXT.md#audiobookshelf-book)
+- [Audiobook chapter](../../../CONTEXT.md#audiobook-chapter)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Panel](../../../CONTEXT.md#panel)
+- [shared-list-components](../shared-list-components/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [right-panel-arrangements](../right-panel-arrangements/spec.md)
+- [inline-library-search](../inline-library-search/spec.md)
+- [feeds-service-wide-list](../feeds-service-wide-list/spec.md)
+- [tv-tree-browsing](../tv-tree-browsing/spec.md)
+- [home-latest-sections](../home-latest-sections/spec.md)
+- [playback-resume](../playback-resume/spec.md)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 
 ### Requirement: Shared rows are provider-neutral and bounded

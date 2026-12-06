@@ -3,6 +3,19 @@
 ## Purpose
 Moves the music between the local Owner and a directly reachable peer Player owner by copying a queue and its position. Each Player owner keeps its own queue; Hand off and Take are the only actions that copy a queue between them.
 
+## Related
+
+- [ADR 0014: Multi-Connection Ctrl Model](../../../docs/adr/0014-multi-connection-model.md)
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Queue handoff](../../../CONTEXT.md#queue-handoff)
+- [Take](../../../CONTEXT.md#take)
+- [Resume source](../../../CONTEXT.md#resume-source)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [playback-resume](../playback-resume/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+
 ## Requirements
 
 ### Requirement: Hand off copies the local queue to the peer and moves playback there

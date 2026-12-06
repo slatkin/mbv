@@ -6,6 +6,23 @@ The Queue playback panel at the top of the queue column: the header row that alw
 status and target, the visual slot, the transport inside the queue column, how they collapse when
 playback is idle, and where the Library playback panel (the right-column strip) renders instead.
 
+## Related
+
+- [Queue playback panel](../../../CONTEXT.md#queue-playback-panel)
+- [Library playback panel](../../../CONTEXT.md#library-playback-panel)
+- [Idle collapse](../../../CONTEXT.md#idle-collapse)
+- [Now-playing title site](../../../CONTEXT.md#now-playing-title-site)
+- [Playback target](../../../CONTEXT.md#playback-target)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Session](../../../CONTEXT.md#session)
+- [Panel](../../../CONTEXT.md#panel)
+- [queue-artwork-title-overlay](../queue-artwork-title-overlay/spec.md)
+- [panel-mode](../panel-mode/spec.md)
+- [idle-feed-rotation](../idle-feed-rotation/spec.md)
+- [emby-remote-play](../emby-remote-play/spec.md)
+- [16 The title site is decided before the panel first displays](../../../docs/invariants/16-title-site-follows-painted-overlay-key.md)
+- [18 Sync-projected paint geometry is clamped at paint time](../../../docs/invariants/18-sync-geometry-clamped-to-frame-buffer.md)
+
 ## Requirements
 
 ### Requirement: Queue and Library playback panels are distinct, and exactly one transport renders
