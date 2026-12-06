@@ -11,7 +11,7 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
   from the main workspace `~/Dev/mbv/openspec/` into the worktree when the worktree lacks them.
   Commit. Verify: in the worktree `openspec list --specs` lists 120 specs, `openspec list` lists
   the three changes, and `git status --short openspec` is empty.
-- [ ] 1.2 Delete `docs/.obsidian/` and commit. Verify: `git ls-files docs/.obsidian` prints
+- [x] 1.2 Delete `docs/.obsidian/` and commit. Verify: `git ls-files docs/.obsidian` prints
   nothing.
 
 ## 2. Link gate
