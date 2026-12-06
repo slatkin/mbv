@@ -81,6 +81,7 @@ mbv-emby = { path = "../mbv-emby" }
 mbv-core = { path = "../mbv-core" }
 mbv-daemon = { path = "../mbv-daemon" }
 mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
+mbv-subsonic = { path = "../mbv-subsonic" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-config = { path = "../mbv-config" }
@@ -93,6 +94,7 @@ openssl.workspace = true
 
 [dev-dependencies]
 mbv-config = { path = "../mbv-config", features = ["test"] }
+mbv-net = { path = "../mbv-net", features = ["test"] }
 
 [package.metadata.deb]
 maintainer = "slatkin <slatkin@gmail.com>"

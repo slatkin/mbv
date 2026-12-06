@@ -27,7 +27,7 @@ fn cap_glibc_arenas() {
 
 fn print_usage() {
     eprintln!(
-        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--connect abs] [--disconnect abs] [--version]"
+        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--connect abs] [--connect subsonic] [--disconnect abs] [--version]"
     );
     eprintln!(
         "  --log-level accepts a level (error, warn, info, debug, trace; default info) optionally followed by target overrides, e.g. info,player=debug"
@@ -52,6 +52,7 @@ enum Action {
     },
     ConnectEmby,
     ConnectAbs,
+    ConnectSubsonic,
     DisconnectAbs,
     Quit,
     Help,
@@ -83,7 +84,12 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
     if audio_only
         && matches!(
             action,
-            Some(Action::ConnectEmby | Action::ConnectAbs | Action::DisconnectAbs)
+            Some(
+                Action::ConnectEmby
+                    | Action::ConnectAbs
+                    | Action::ConnectSubsonic
+                    | Action::DisconnectAbs
+            )
         )
     {
         return Err(DaemonError::usage(
@@ -114,15 +120,16 @@ fn parse_connect_action(
     *i += 1;
     let Some(service) = args.get(*i) else {
         return Err(DaemonError::usage(
-            "mbvd: --connect requires a Service (supported: emby, abs)",
+            "mbvd: --connect requires a Service (supported: emby, abs, subsonic)",
         ));
     };
     let next = match service.as_str() {
         "emby" => Action::ConnectEmby,
         "abs" => Action::ConnectAbs,
+        "subsonic" => Action::ConnectSubsonic,
         _ => {
             return Err(DaemonError::usage(
-                "mbvd: unsupported Service; supported Services: emby, abs",
+                "mbvd: unsupported Service; supported Services: emby, abs, subsonic",
             ));
         }
     };
@@ -408,6 +415,93 @@ fn disconnect_abs() -> Result<(), DaemonError> {
     Ok(())
 }
 
+fn classified_subsonic_error(error: &mbv_subsonic::SubsonicError) -> String {
+    match error {
+        mbv_subsonic::SubsonicError::CredentialRejected => {
+            "mbvd: Subsonic authentication rejected".into()
+        }
+        // A malformed candidate or response names what was wrong with it. Its
+        // detail carries no candidate value.
+        mbv_subsonic::SubsonicError::Malformed { .. } => format!("mbvd: {error}"),
+        _ => "mbvd: Subsonic server unavailable or returned an invalid response".into(),
+    }
+}
+
+fn clear_subsonic_owned_state() -> Result<(), DaemonError> {
+    match config::load_queue_state() {
+        Some(state) if !state.items.is_empty() => {
+            Ok(config::save_queue_state(&state.without_subsonic())?)
+        }
+        _ => Ok(config::clear_queue_state()?),
+    }
+}
+
+/// The validate-and-commit half of `--connect subsonic`: `ping` the candidate
+/// the client holds, then persist its setup and password transactionally. A
+/// candidate that names a different server clears the queue state the previous
+/// setup owned before it commits. Returns the committed revision for a running
+/// owner's reconcile.
+///
+/// `client` is the seam: production builds it from the prompted values, a test
+/// builds one over a mock transport.
+fn validate_and_commit_subsonic(
+    client: &mbv_subsonic::SubsonicClient,
+    password: &str,
+) -> Result<u64, DaemonError> {
+    let config = config::load_config().map_err(|error| {
+        DaemonError::failure_context("mbvd: could not load owner configuration", error)
+    })?;
+    let existing = config.subsonic_setup.clone();
+    let setup = client.validate_setup_bounded(Duration::from_secs(10))?;
+    let same_server = existing
+        .as_ref()
+        .is_some_and(|old| old.server_url == setup.server_url);
+    if existing.is_none() || same_server {
+        return config::persist_subsonic_setup_and_secret(&setup, password).map_err(|error| {
+            DaemonError::failure_context("mbvd: could not persist Subsonic setup", error)
+        });
+    }
+    let old_queue = config::load_queue_state();
+    config::replace_subsonic_setup_and_secret(
+        &setup,
+        password,
+        clear_subsonic_owned_state,
+        move || {
+            if let Some(old) = old_queue.as_ref() {
+                let _ = config::save_queue_state(old);
+            }
+        },
+    )
+    .map_err(|error| DaemonError::failure_context("mbvd: could not replace Subsonic setup", error))
+}
+
+fn connect_subsonic() -> Result<(), DaemonError> {
+    if !interactive_terminal() {
+        return Err(DaemonError::usage(
+            "mbvd: --connect subsonic requires an interactive terminal",
+        ));
+    }
+    let _lock = administration_lock("subsonic")?;
+    let server_url = prompt("Subsonic server URL")?;
+    let username = prompt("Username")?;
+    let password = prompt_secret("Password")?;
+    let client = mbv_subsonic::SubsonicClient::new(&server_url, &username, &password)?;
+    let revision = validate_and_commit_subsonic(&client, &password)?;
+    if daemon_running() {
+        reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, revision)?;
+        println!(
+            "mbvd: Subsonic setup committed and active for {}",
+            client.server_url()
+        );
+    } else {
+        println!(
+            "mbvd: Subsonic setup committed for {}; loaded on next startup",
+            client.server_url()
+        );
+    }
+    Ok(())
+}
+
 fn reconcile_event_outcome(event: &mbv_ctrl::CtrlEvent) -> Option<Result<(), DaemonError>> {
     match event {
         mbv_ctrl::CtrlEvent::ServiceSetupApplied { .. } => Some(Ok(())),
@@ -590,6 +684,7 @@ fn run() -> Result<(), DaemonError> {
         }
         Action::ConnectEmby => return connect_emby(),
         Action::ConnectAbs => return connect_abs(),
+        Action::ConnectSubsonic => return connect_subsonic(),
         Action::DisconnectAbs => return disconnect_abs(),
         Action::Quit => {
             println!("{}", stop_daemon()?);
