@@ -5,8 +5,8 @@ use super::{
     AudiobookshelfOwnerContext, CtrlTransport, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner,
     DaemonRole, DaemonRuntimeHooks, DaemonStartupContext, EmbyOwnerContext, LocalOutputHooks,
     LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState, broadcast_queue_state,
-    install_daemon_audiobookshelf_context, pid_file, project_queue_state, setup_shutdown_signal,
-    spawn_ctrl_client, start_queue_enrichment,
+    install_daemon_audiobookshelf_context, install_daemon_subsonic_context, pid_file,
+    project_queue_state, setup_shutdown_signal, spawn_ctrl_client, start_queue_enrichment,
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
@@ -266,6 +266,11 @@ fn start_daemon(
     // admitted ABS slots reach `prepare_source`, and wire the player's
     // acknowledged-progress sender into the daemon event loop.
     install_daemon_audiobookshelf_context(&player, audiobookshelf_runtime.as_ref(), &merged_tx);
+
+    // Install the owner's Subsonic context on the daemon player so an admitted
+    // track slot can build its stream request from the owner's setup (design
+    // D11). A track carries no progress updates, so no sender is wired.
+    install_daemon_subsonic_context(&player, subsonic_runtime.as_ref());
 
     Ok(DaemonStarted {
         config,

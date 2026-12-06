@@ -4,8 +4,9 @@
 use super::super::{
     CtrlClientId, CtrlContext, CtrlSender, DaemonLoop, DaemonOwnerContext, DaemonRole,
     audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
-    owner_admin_transport_allowed, play_resolved_items, reconcile_packaged_audiobookshelf,
-    reconcile_packaged_emby, reconcile_packaged_subsonic, reset_slot_jumps, send_to,
+    install_daemon_subsonic_context, owner_admin_transport_allowed, play_resolved_items,
+    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+    reset_slot_jumps, send_to,
 };
 use super::EventOutcome;
 use crate::control::intent_span;
@@ -193,6 +194,12 @@ impl DaemonLoop {
                 self.audiobookshelf_runtime.as_ref(),
                 &self.merged_tx,
             );
+        }
+        // An applied Subsonic setup, or its removal, reinstalls the daemon
+        // player's Subsonic context so a track slot's stream request uses the
+        // current setup and credential (design D11).
+        if result.is_ok() && kind == mbv_queue::ServiceKind::Subsonic {
+            install_daemon_subsonic_context(&self.player, self.subsonic_runtime.as_ref());
         }
         EventOutcome::CONTINUE
     }

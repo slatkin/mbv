@@ -85,6 +85,8 @@ pub(crate) use audiobookshelf::{
     apply_audiobookshelf_book_progress, apply_audiobookshelf_progress,
     apply_audiobookshelf_progress_refresh, install_daemon_audiobookshelf_context,
 };
+mod subsonic;
+pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
