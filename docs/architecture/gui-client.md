@@ -1360,6 +1360,16 @@ library's index. The Emby and the Shows destinations share that projection,
 so a favourites list paints, scrolls, and resolves through the same window
 level and the same resolution as the All list.
 
+A Grouped Music destination carries a Service-qualified address
+(add-subsonic-service design D3): `MusicDestination { service, lib_idx }`,
+where `service` names the Service that owns the Music library and `lib_idx`
+indexes that Service's own libraries, as the Audiobooks destination's index
+does. Its list id is `music:{service}:{lib_idx}`, so two Services whose
+libraries share an index never share a `ListStates` entry or a collection
+store. Every Music command names the `MusicLibraryRef` and resolves its ids
+only inside that Service's library; a stale `MusicLibraryRef` logs and
+changes nothing.
+
 The Playlists screen is a separate top-level screen. Its own section carries
 a `GuiListFrame` of the TREE shape, and its projection lives in
 `src/gui_core/gui_playlists/` beside the Library projections. The open

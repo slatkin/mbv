@@ -385,6 +385,14 @@ Artist root:
 The selectable tree root row for one artist in the grouped Music browser. It is focusable and expandable. It carries stable Service artist identity or a deterministic fallback. It is the source for artist detail, that is Hero and Workspace, artwork, and artist tracks. It is never played as a target itself. Actions on it walk its settled album leaves. It differs from Group heading. Group heading is a non-selectable visual label elsewhere in the canonical lists. Do not conflate the two. Do not call the artist root a group, heading, or section.
 _Avoid_: artist heading, artist group, artist header, group heading (for the root)
 
+Music row:
+One Service-neutral Music fact that the shared Music flow reads: a MusicGroup, a MusicAlbum, a MusicArtistRef, or a MusicTrack. `mbv-music-model` owns the row types and the `MusicKey` identity, the Service kind plus the id. Each Service maps its own items to rows at its own edge. The shared grouping, level fill, and play paths read rows only and never a Service's concrete item.
+_Avoid_: neutral item, shared item, music item, provider row
+
+Music library reference:
+The identity of one Music library: `MusicLibraryRef`, the Service kind plus that Service's own library id. Every shared Music read, fill, and play command names one, so ids resolve only inside that Service's library. It differs from Tab selection, which names a destination by panel position, and from the Music destination address `MusicDestination { service, lib_idx }`, which pairs the Service with that Service's own library index.
+_Avoid_: library ref (bare), library id (bare), music library tab, library index (that is the Music destination address's own index)
+
 Inline Search:
 A library-scoped search capability inside the selected searchable Emby destination. The destination owns the local search control, session, query, result selection, painting, and keyboard and mouse interpretation. The shell owns full-library fetches, recursive album indexing, stale-completion guards, navigation effects, and activation effects. EmbyLibraryContent, MusicContent, or TvContent is the sole owner and painter for the current presentation. TV moves one snapshot between Narrow and Wide. An ordinary tab change ends search. It differs from the cross-library Search sidebar.
 _Avoid_: global search, Search sidebar, search overlay
