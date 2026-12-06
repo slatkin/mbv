@@ -1,5 +1,6 @@
 use super::{App, LevelFillAction, LevelFillState, LibEvent, PAGE_SIZE};
 use crate::app::MusicEvent;
+use crate::app::music::emby_music_key;
 
 use super::level_artists::{level_artist_items_from_items, level_artists_from_items};
 
@@ -35,7 +36,7 @@ impl App {
             .collect();
         library_ids.retain(|id| !implicit_ids.contains(id));
         for id in implicit_ids {
-            self.enqueue_level_artist_warmup(id);
+            self.enqueue_level_artist_warmup(&id);
         }
         if library_ids.is_empty() {
             return;
@@ -89,19 +90,20 @@ impl App {
     /// Enqueues one background album-artist request per music level for the
     /// bounded startup warm-up. Candidate requests use
     /// `spawn_level_artist_fetch` directly and share its level-state dedupe.
-    pub(in crate::app) fn enqueue_level_artist_warmup(&mut self, level_id: String) {
+    pub(in crate::app) fn enqueue_level_artist_warmup(&mut self, level_id: &str) {
+        let level_key = emby_music_key(level_id);
         if matches!(
-            LevelFillState::action_for(self.album_artist_levels.get(&level_id)),
+            LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
             LevelFillAction::NoWork
-        ) || self.level_artist_warmups_in_flight.contains(&level_id)
+        ) || self.level_artist_warmups_in_flight.contains(&level_key)
             || self
                 .pending_level_artist_warmups
                 .iter()
-                .any(|pending| pending == &level_id)
+                .any(|pending| pending == &level_key)
         {
             return;
         }
-        self.pending_level_artist_warmups.push_back(level_id);
+        self.pending_level_artist_warmups.push_back(level_key);
         self.drain_level_artist_warmups();
     }
 
@@ -111,21 +113,21 @@ impl App {
     /// pending duplicate and the drain skips already-loading levels.
     pub(in crate::app) fn drain_level_artist_warmups(&mut self) {
         while self.level_artist_warmups_in_flight.len() < MAX_LEVEL_ARTIST_WARMUPS {
-            let Some(level_id) = self.pending_level_artist_warmups.pop_front() else {
+            let Some(level_key) = self.pending_level_artist_warmups.pop_front() else {
                 break;
             };
             if matches!(
-                LevelFillState::action_for(self.album_artist_levels.get(&level_id)),
+                LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
                 LevelFillAction::NoWork
             ) {
                 continue;
             }
-            self.spawn_level_artist_fetch(level_id.clone(), Vec::new());
+            self.spawn_level_artist_fetch(level_key.id.clone(), Vec::new());
             if matches!(
-                self.album_artist_levels.get(&level_id),
+                self.album_artist_levels.get(&level_key),
                 Some(LevelFillState::Loading { .. })
             ) {
-                self.level_artist_warmups_in_flight.insert(level_id);
+                self.level_artist_warmups_in_flight.insert(level_key);
             }
         }
     }
@@ -157,22 +159,23 @@ impl App {
         // warm-up queue. Remove that stale queue entry before the shared
         // action gate so a failed candidate request cannot be repeated as a
         // second warm-up request on the same level.
+        let level_key = emby_music_key(&level_id);
         self.pending_level_artist_warmups
-            .retain(|pending| pending != &level_id);
+            .retain(|pending| pending != &level_key);
         let orphan_upgrade = !albums.is_empty()
             && matches!(
-                self.album_artist_levels.get(&level_id),
+                self.album_artist_levels.get(&level_key),
                 Some(LevelFillState::Filled { orphan_risk: true })
             );
         if matches!(
-            LevelFillState::action_for(self.album_artist_levels.get(&level_id)),
+            LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
             LevelFillAction::NoWork
         ) && !orphan_upgrade
         {
             return;
         }
         self.album_artist_levels.insert(
-            level_id.clone(),
+            level_key.clone(),
             LevelFillState::Loading {
                 orphan_risk: albums.is_empty(),
             },
@@ -182,7 +185,7 @@ impl App {
                 // No client: mark `Failed` so the next candidate creation
                 // retries instead of waiting on a fill that can never start.
                 self.album_artist_levels
-                    .insert(level_id, LevelFillState::Failed);
+                    .insert(level_key, LevelFillState::Failed);
                 return;
             };
             let c = client.lock().unwrap();

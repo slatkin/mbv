@@ -149,8 +149,10 @@ impl App {
         self.libs = vec![tab];
         self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
         for album_id in ["alb-ill", "alb-paul"] {
-            self.album_artist_cache
-                .insert(album_id.to_string(), "Beastie Boys".to_string());
+            self.album_artist_cache.insert(
+                crate::app::music::emby_music_key(album_id),
+                "Beastie Boys".to_string(),
+            );
         }
     }
 

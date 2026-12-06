@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::app::music::emby_music_key;
 use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::music_grouping::{
@@ -41,7 +42,7 @@ impl App {
                 if !item.artist.is_empty() {
                     continue;
                 }
-                match self.album_artist_cache.get(&item.id) {
+                match self.album_artist_cache.get(&emby_music_key(&item.id)) {
                     Some(cached) if !cached.is_empty() => {
                         candidate.resolved.insert(item.id.clone(), cached.clone());
                     }
@@ -60,7 +61,8 @@ impl App {
             // while a warm-up `Filled` level gets one path-aware upgrade.
             let mut level_request = None;
             if !candidate.unresolved.is_empty() {
-                let level_state = self.album_artist_levels.get(&candidate.parent_id);
+                let level_key = emby_music_key(&candidate.parent_id);
+                let level_state = self.album_artist_levels.get(&level_key);
                 match LevelFillState::action_for(level_state) {
                     LevelFillAction::Request => {
                         level_request = Some((candidate.parent_id.clone(), level.items.clone()));

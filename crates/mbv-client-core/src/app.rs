@@ -59,6 +59,7 @@ pub use self::state::music_artist_detail::artist_artwork_cache_key;
 mod image_cache;
 mod infra;
 pub mod input;
+pub(crate) mod music;
 pub mod open_token;
 pub mod owner_link;
 pub(crate) mod queue_card_artwork;

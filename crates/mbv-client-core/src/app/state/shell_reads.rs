@@ -181,13 +181,6 @@ impl App {
             .find(|track| track.id == track_id)
     }
 
-    /// Album id to album artist, as the level fills recorded it: the lookup the
-    /// grouped views label their album rows from.
-    #[must_use]
-    pub fn album_artists(&self) -> &std::collections::HashMap<String, String> {
-        &self.album_artist_cache
-    }
-
     /// Whether the artist detail for `key` is in flight.
     #[must_use]
     pub fn artist_detail_pending(

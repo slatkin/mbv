@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use super::super::App;
+use crate::app::music::emby_music_key;
 use mbv_queue::FeedEntry;
 
 impl App {
@@ -151,7 +152,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn mark_album_artist_level_filled_for_test(&mut self, level_id: &str, orphan_risk: bool) {
         self.album_artist_levels.insert(
-            level_id.to_string(),
+            emby_music_key(level_id),
             crate::app::state::app_struct::LevelFillState::Filled { orphan_risk },
         );
     }
@@ -168,13 +169,13 @@ impl App {
     ) {
         for (album_id, artist) in cached {
             self.album_artist_cache
-                .insert((*album_id).to_string(), (*artist).to_string());
+                .insert(emby_music_key(album_id), (*artist).to_string());
         }
         self.mark_album_artist_level_filled_for_test(filled_level, false);
         self.pending_level_artist_warmups
-            .push_back(queued_warmup.to_string());
+            .push_back(emby_music_key(queued_warmup));
         self.level_artist_warmups_in_flight
-            .insert(in_flight_warmup.to_string());
+            .insert(emby_music_key(in_flight_warmup));
     }
 
     /// The artist cache, level fills, queued warm-ups, and in-flight warm-ups a
@@ -195,7 +196,9 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn album_artist_cache_for_test(&self, album_id: &str) -> Option<&str> {
-        self.album_artist_cache.get(album_id).map(String::as_str)
+        self.album_artist_cache
+            .get(&emby_music_key(album_id))
+            .map(String::as_str)
     }
 
     /// Whether the album-artist cache holds nothing.
@@ -211,7 +214,7 @@ impl App {
     #[must_use]
     pub fn album_artist_level_filled_for_test(&self, level_id: &str) -> bool {
         matches!(
-            self.album_artist_levels.get(level_id),
+            self.album_artist_levels.get(&emby_music_key(level_id)),
             Some(crate::app::state::app_struct::LevelFillState::Filled { .. })
         )
     }
@@ -284,7 +287,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn mark_album_artist_level_loading_for_test(&mut self, level_id: &str, orphan_risk: bool) {
         self.album_artist_levels.insert(
-            level_id.to_string(),
+            emby_music_key(level_id),
             crate::app::state::app_struct::LevelFillState::Loading { orphan_risk },
         );
     }
@@ -298,7 +301,9 @@ impl App {
         &self,
         level_id: &str,
     ) -> Option<crate::app::state::app_struct::LevelFillState> {
-        self.album_artist_levels.get(level_id).copied()
+        self.album_artist_levels
+            .get(&emby_music_key(level_id))
+            .copied()
     }
 
     /// Rebuild the Emby library tabs from `all_views` through the production

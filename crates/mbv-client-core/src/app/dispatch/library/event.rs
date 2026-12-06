@@ -1,5 +1,6 @@
 use crate::app::dispatch::library::artist_lookup::ArtistNameLookup;
 use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
+use crate::app::music::emby_music_key;
 use crate::app::state::app_struct::{LevelFillState, MAX_ALBUM_TRACKS_CACHE, insert_capped};
 use crate::app::state::events::{
     FeedHomeVideoSelectionFailed, LibEvent, ModelContentEvent, MusicEvent, NavigateLanding,
@@ -9,6 +10,7 @@ use crate::app::{
     AlbumIndex, AlbumIndexState, AlbumSearchEntry, App, dispatch::notify::ToastSeverity,
 };
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicKey;
 use mbv_ui_model::ui_util::sort_audio_tracks;
 
 mod audiobookshelf;
@@ -97,7 +99,7 @@ impl App {
                 nav_stack,
             } => self.handle_recursive_album_activated(&library_id, nav_stack),
             MusicEvent::AlbumArtistLevelFetched { level_id, artists } => {
-                self.handle_album_artist_level_fetched(level_id, artists);
+                self.handle_album_artist_level_fetched(emby_music_key(&level_id), artists);
             }
             MusicEvent::ArtistItemIdsFetched { artist_items } => {
                 for (name, id) in artist_items {
@@ -280,28 +282,28 @@ impl App {
         self.retry_pending_series_landing(lib_idx, parent_id);
     }
 
-    fn cache_nonempty_album_artist(&mut self, album_id: &str, artist: &str) {
+    fn cache_nonempty_album_artist(&mut self, key: &MusicKey, artist: &str) {
         if !artist.is_empty() {
             self.album_artist_cache
-                .insert(album_id.to_string(), artist.to_string());
+                .insert(key.clone(), artist.to_string());
         }
     }
 
     fn handle_album_artist_level_fetched(
         &mut self,
-        level_id: String,
+        level_key: MusicKey,
         artists: Vec<(String, String)>,
     ) {
-        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level_id);
+        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level_key);
         let orphan_risk = matches!(
-            self.album_artist_levels.get(&level_id),
+            self.album_artist_levels.get(&level_key),
             Some(LevelFillState::Loading { orphan_risk: true })
         );
         if artists.is_empty() {
             // HTTP failure (or a trackless level): no fill, the level's
             // albums resolve via the existing settle/fallback path.
             self.album_artist_levels
-                .insert(level_id, LevelFillState::Failed);
+                .insert(level_key, LevelFillState::Failed);
         } else {
             for (album_id, artist) in artists {
                 // An empty artist is never cached: an empty cache row
@@ -309,11 +311,11 @@ impl App {
                 // free to settle via the fallback path instead. It
                 // still advances candidates (as a known-unknown) so
                 // one arrival resolves every waiting album at once.
-                self.cache_nonempty_album_artist(&album_id, &artist);
+                self.cache_nonempty_album_artist(&emby_music_key(&album_id), &artist);
                 self.advance_music_grouping_candidates(&album_id, &artist);
             }
             self.album_artist_levels
-                .insert(level_id, LevelFillState::Filled { orphan_risk });
+                .insert(level_key, LevelFillState::Filled { orphan_risk });
         }
         if warmup_completed {
             self.drain_level_artist_warmups();
@@ -338,7 +340,7 @@ impl App {
             return;
         }
         for group in groups {
-            self.enqueue_level_artist_warmup(group.id);
+            self.enqueue_level_artist_warmup(&group.id);
         }
     }
 

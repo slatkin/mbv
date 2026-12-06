@@ -27,8 +27,11 @@ impl App {
             .and_then(|state| state.settled.clone());
         let albums: Vec<mbv_music_model::MusicAlbum> =
             albums.iter().map(mbv_emby::music_album).collect();
-        let (album_info, album_artist_keys) =
-            group_album_plan(&self.album_artist_cache, &albums, catalog.as_ref());
+        let artists = match self.emby_music_library_ref(lib_idx) {
+            Some(library) => self.music_album_artists(&library),
+            None => std::collections::HashMap::new(),
+        };
+        let (album_info, album_artist_keys) = group_album_plan(&artists, &albums, catalog.as_ref());
         let album_order = catalog.as_ref().map_or_else(
             || sorted_group_album_order(&album_info),
             |catalog| {

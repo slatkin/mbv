@@ -216,7 +216,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     let collections =
         super::collection_command::collections(app, gui, GuiCollectionTarget::Music(lib_idx));
     let sources = music_sources(app, lib_idx, set.as_ref());
-    let union = music_union(app, gui, &sources);
+    let union = music_union(app, gui, lib_idx, &sources);
     let artists = music_artists(app, &union);
     let hero = music_hero(app, gui, lib_idx, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
@@ -265,22 +265,18 @@ fn warm_music_hero_neighbours(app: &mut App, projection: &GuiMusicProjection) {
 
 /// The Grouped Music library's groups as the collection selector's catalog in
 /// the group level's order (design D5, D6): each group's stable Service id and
-/// its display name. The group level is the library's own level in
-/// `nav_stack`.
+/// its display name, read through the App's Service-dispatched group read
+/// (add-subsonic-service D2).
 pub(in crate::gui_core::gui_library) fn music_groups(
     app: &App,
     lib_idx: usize,
 ) -> Vec<(String, String)> {
-    if lib_idx >= app.emby_library_count() || !app.is_grouped_music_library(lib_idx) {
-        return Vec::new();
-    }
-    let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
+    let Some(library) = app.emby_music_library_ref(lib_idx) else {
         return Vec::new();
     };
-    group_level
-        .items
-        .iter()
-        .map(|group| (group.id.clone(), group.name.clone()))
+    app.music_groups(&library)
+        .into_iter()
+        .map(|group| (group.id, group.name))
         .collect()
 }
 
@@ -373,14 +369,18 @@ fn music_sources<'a>(app: &'a App, lib_idx: usize, set: &GuiCollectionSet) -> Ve
 
 /// The albums of the selected collections (design D1, D2, D3): each source's
 /// whole album list, with the `(artist, year, name)` facts and stable
-/// `ArtistKey` that `group_album_plan` derives from `album_artist_cache`. All
-/// is every collection's list; a failed fetch names the collection in the
-/// failure line.
+/// `ArtistKey` that `group_album_plan` derives from the App's album-artist
+/// read (add-subsonic-service D2). All is every collection's list; a failed
+/// fetch names the collection in the failure line.
 fn music_union<'a>(
     app: &App,
     gui: &'a GuiClientState,
+    lib_idx: usize,
     sources: &[MusicSource<'_>],
 ) -> GuiMusicUnion<'a> {
+    let artists = app
+        .emby_music_library_ref(lib_idx)
+        .map_or_else(HashMap::new, |library| app.music_album_artists(&library));
     let mut union = GuiMusicUnion::default();
     let mut seen: HashSet<&str> = HashSet::new();
     for source in sources {
@@ -394,7 +394,7 @@ fn music_union<'a>(
         };
         match state {
             GuiGroupAlbums::Loaded(albums) => {
-                extend_music_union(app, &mut union, &mut seen, albums);
+                extend_music_union(&artists, &mut union, &mut seen, albums);
             }
             GuiGroupAlbums::Failed => union.failed.push(source.label.clone()),
             GuiGroupAlbums::Loading => union.loading = true,
@@ -404,16 +404,16 @@ fn music_union<'a>(
 }
 
 /// Append one loaded group's albums to the union, de-duplicated by album id,
-/// with the facts and stable identity `group_album_plan` derives from
-/// `album_artist_cache` (design D5).
+/// with the facts and stable identity `group_album_plan` derives from the
+/// album-artist rows the App read returned (design D5).
 fn extend_music_union<'a>(
-    app: &App,
+    artists: &HashMap<String, String>,
     union: &mut GuiMusicUnion<'a>,
     seen: &mut HashSet<&'a str>,
     albums: &'a [EmbyItem],
 ) {
     let (facts, keys) = group_album_plan(
-        app.album_artists(),
+        artists,
         &albums.iter().map(mbv_emby::music_album).collect::<Vec<_>>(),
         None,
     );
@@ -620,7 +620,7 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     };
     let set = effective_music_set(app, gui, lib_idx);
     let sources = music_sources(app, lib_idx, set.as_ref());
-    let union = music_union(app, gui, &sources);
+    let union = music_union(app, gui, lib_idx, &sources);
     let artists = music_artists(app, &union);
     artists
         .iter()

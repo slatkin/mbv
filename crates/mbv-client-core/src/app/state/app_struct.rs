@@ -536,13 +536,16 @@ pub struct App {
     /// today; test stubs set it to a past instant to model an already-focused
     /// window.
     pub(in crate::app) refocus_at: Option<Instant>,
-    /// Album id to album artist, bulk-filled per level by the fetches that
-    /// group views read. Uncapped on purpose: it holds one short row per album
-    /// in the library, and warm-up fills every group level at startup, so the
-    /// library is the bound. Rows are never evicted, because a `Filled` level
-    /// never refetches; an evicted album would keep its fallback label. Cleared
-    /// on Service swap.
-    pub(in crate::app) album_artist_cache: std::collections::HashMap<String, String>,
+    /// `MusicKey` to album artist, bulk-filled per level by the fetches that
+    /// group views read. The key carries the owning Service, so two Services'
+    /// album ids never collide (design D3 of `add-subsonic-service`). Uncapped
+    /// on purpose: it holds one short row per album in the library, and
+    /// warm-up fills every group level at startup, so the library is the
+    /// bound. Rows are never evicted, because a `Filled` level never
+    /// refetches; an evicted album would keep its fallback label. Cleared on
+    /// Service swap.
+    pub(in crate::app) album_artist_cache:
+        std::collections::HashMap<mbv_music_model::MusicKey, String>,
     /// Normalized artist name -> Service artist item id, from the level fills'
     /// tracks (`ArtistItemIdsFetched`). Addresses a folder-based artist row's
     /// `Primary` image; never an artist key. Cleared on Service swap.
@@ -555,15 +558,21 @@ pub struct App {
         crate::app::dispatch::library::artist_lookup::ArtistNameLookupEntry,
     >,
     /// Per-level album-artist fill lifecycle: one background request fills
-    /// every album bucket in a level, so the fill state is keyed by level id
-    /// rather than album id. Concurrent candidate creations and startup
+    /// every album bucket in a level, so the fill state is keyed by the
+    /// level's `MusicKey` rather than by album id (design D3 of
+    /// `add-subsonic-service`). Concurrent candidate creations and startup
     /// warm-up dedupe on this state.
-    pub(in crate::app) album_artist_levels: std::collections::HashMap<String, LevelFillState>,
-    /// Group-level artist fills waiting for one of the bounded warm-up slots.
-    pub(in crate::app) pending_level_artist_warmups: std::collections::VecDeque<String>,
-    /// Group-level artist fills currently occupying warm-up slots. Candidate
-    /// requests share the level state but do not consume these slots.
-    pub(in crate::app) level_artist_warmups_in_flight: std::collections::HashSet<String>,
+    pub(in crate::app) album_artist_levels:
+        std::collections::HashMap<mbv_music_model::MusicKey, LevelFillState>,
+    /// Group-level artist fills waiting for one of the bounded warm-up slots,
+    /// keyed by the level's `MusicKey` (design D3).
+    pub(in crate::app) pending_level_artist_warmups:
+        std::collections::VecDeque<mbv_music_model::MusicKey>,
+    /// Group-level artist fills currently occupying warm-up slots, keyed by the
+    /// level's `MusicKey` (design D3). Candidate requests share the level state
+    /// but do not consume these slots.
+    pub(in crate::app) level_artist_warmups_in_flight:
+        std::collections::HashSet<mbv_music_model::MusicKey>,
     /// Track lists for the album currently highlighted in the
     /// album-folder listing, fetched proactively so the inline album detail
     /// pane (#145) has data without requiring the user to drill in first.
