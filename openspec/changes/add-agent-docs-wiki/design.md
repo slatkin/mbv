@@ -14,7 +14,7 @@ See `proposal.md` for the reason. The state this design starts from:
   docs ("ADR 0034", "`docs/invariants/…`") and 86 markdown links in 31 files. Nine places cite
   an archived change directory: `CONTEXT.md:118`, ADRs 0017, 0022, 0026, 0028 (two), 0032, 0033,
   0034, and `docs/architecture/gui-client.md:770`.
-- `CONTEXT.md` has about 860 lines, 14 `##` sections, and about 203 terms. A term is a plain
+- `CONTEXT.md` has about 860 lines, 14 `##` sections, and 207 terms. A term is a plain
   `Term:` line followed by its definition and an `_Avoid_:` line. No term is a heading.
 - `docs/.obsidian/` (4 files) is tracked. Nothing uses it.
 - `make` targets mirror CI steps one to one (`editorconfig`, `ast`), and `make release` lists

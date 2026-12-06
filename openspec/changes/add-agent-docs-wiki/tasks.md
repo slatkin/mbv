@@ -28,12 +28,12 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 
 ## 3. CONTEXT.md term headings
 
-- [ ] 3.1 Convert every `Term:` line in `CONTEXT.md` to a `### Term` heading under its `##`
+- [x] 3.1 Convert every `Term:` line in `CONTEXT.md` to a `### Term` heading under its `##`
   section; keep definitions and `_Avoid_:` lines unchanged; give a parenthesised qualifier to any
   term whose slug collides with a section or another term, and list each one in the commit
   message (design D3). Verify: `rg -c '^[A-Z][^:]{1,60}:$' CONTEXT.md` prints nothing, the count of
-  `^### ` lines equals the former term count (about 203), and `make docs-links` exits 0.
-- [ ] 3.2 Change every existing link into `CONTEXT.md` that targets a term by text or line to the
+  `^### ` lines equals the former term count (207), and `make docs-links` exits 0.
+- [x] 3.2 Change every existing link into `CONTEXT.md` that targets a term by text or line to the
   term's slug. Verify: `make docs-links` exits 0.
 
 ## 4. Doc references become links
