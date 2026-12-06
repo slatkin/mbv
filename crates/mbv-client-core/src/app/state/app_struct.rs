@@ -29,6 +29,7 @@ use mbv_ws::WsEvent;
 use std::sync::mpsc;
 use std::time::Instant;
 
+mod app_impls;
 mod fill_state;
 mod home_content;
 mod home_recently_added;
@@ -780,40 +781,4 @@ pub struct App {
     /// discovery began without waiting on a real browse.
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) cast_discovery_starts: usize,
-}
-
-impl App {
-    /// The newest toast's text, whether or not its duration has run out, or
-    /// `""` when there is none (design D5). A test read: the presented toasts
-    /// come from `toast_presentation` and `toast_cards`.
-    #[cfg(any(test, feature = "test"))]
-    pub fn newest_toast_text(&self) -> &str {
-        self.toasts.newest().map_or("", |toast| toast.text.as_str())
-    }
-
-    /// The newest toast's severity, whether or not its duration has run out,
-    /// or the default when there is none (design D5). A test read.
-    #[cfg(any(test, feature = "test"))]
-    pub fn newest_toast_severity(&self) -> crate::app::dispatch::notify::ToastSeverity {
-        self.toasts
-            .newest()
-            .map_or_else(Default::default, |toast| toast.severity)
-    }
-
-    /// Declare that this Client presents no letter-range pill row. Every
-    /// library list then holds its whole listing: no first-load default pill,
-    /// and no navigation landing narrows the list to the landed item's letter
-    /// group. The TUI Client never calls it, so its pills do not change.
-    pub fn disable_letter_pills(&mut self) {
-        self.letter_pills = false;
-    }
-}
-
-/// `App` carries the shell's whole state machine, including live Player,
-/// protocol, and channel handles, so its `Debug` names the type and stops
-/// there instead of walking that state.
-impl std::fmt::Debug for App {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("App").finish_non_exhaustive()
-    }
 }
