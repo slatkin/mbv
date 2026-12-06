@@ -46,9 +46,9 @@ impl App {
     pub fn music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
         match library.service {
             ServiceKind::Emby => self.emby_music_album_artists(library),
-            // Audiobookshelf fills no album-artist rows. Subsonic fills its
-            // own in task 9.3.
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => HashMap::new(),
+            // Audiobookshelf fills no album-artist rows.
+            ServiceKind::Audiobookshelf => HashMap::new(),
+            ServiceKind::Subsonic => self.subsonic_music_album_artists(library),
         }
     }
 
@@ -118,6 +118,21 @@ impl App {
                     .filter_map(mbv_subsonic::music_group)
                     .collect()
             })
+    }
+
+    /// The Subsonic album-artist rows its level fills voted (design D7): the
+    /// cache rows of this Service, keyed by the bare album id the grouped plan
+    /// reads. An album whose listing failed, or whose tracks named no artist,
+    /// has no row, so the read leaves it on the artist its folder name gives.
+    fn subsonic_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
+        if self.subsonic_folder_index_of(&library.library_id).is_none() {
+            return HashMap::new();
+        }
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == ServiceKind::Subsonic)
+            .map(|(key, artist)| (key.id.clone(), artist.clone()))
+            .collect()
     }
 
     /// The Subsonic tracks of one album, from the listing the album load

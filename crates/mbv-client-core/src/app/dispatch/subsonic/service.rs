@@ -17,6 +17,7 @@ use crate::app::dispatch::session::service_startup::{
     SubsonicPendingReplacement, SubsonicValidatedCandidate,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_queue::ServiceKind;
 
 impl App {
     /// Tell this machine's running Local Owner to reread its Subsonic setup.
@@ -32,9 +33,11 @@ impl App {
 
     /// Drop the Music state the previous setup owned: its client snapshot, the
     /// folder list the server gave it, and the Music cache its listings filled.
-    /// A replacement runs this before the new setup commits, and a removal runs
-    /// it once the setup is gone, so no request or row of the old server
-    /// survives the swap.
+    /// The level fills of the old server go with them, so the new setup's
+    /// warm-up starts from no fill state and no voted artist of a server whose
+    /// album ids it may number differently. A replacement runs this before the
+    /// new setup commits, and a removal runs it once the setup is gone, so no
+    /// request or row of the old server survives the swap.
     ///
     /// The artwork cache of this Service arrives with its own row; this clear
     /// extends to it then.
@@ -44,6 +47,14 @@ impl App {
         let folders = std::mem::take(&mut runtime.folders).len();
         runtime.client = None;
         self.subsonic_music.clear();
+        self.album_artist_cache
+            .retain(|key, _| key.service != ServiceKind::Subsonic);
+        self.album_artist_levels
+            .retain(|key, _| key.service != ServiceKind::Subsonic);
+        self.pending_level_artist_warmups
+            .retain(|(library, _)| library.service != ServiceKind::Subsonic);
+        self.level_artist_warmups_in_flight
+            .retain(|key| key.service != ServiceKind::Subsonic);
         tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders, "cleared the Subsonic Music catalog");
     }
 
@@ -134,6 +145,10 @@ impl App {
                 self.config.lock().unwrap().subsonic_setup = Some(committed);
                 self.subsonic_runtime
                     .commit_ready(replacement_generation, client);
+                // The replacement is Ready: its level warm-up starts from the
+                // folder list the runtime holds. That list is empty until a
+                // startup lists the new server's folders.
+                self.spawn_subsonic_music_group_warmup();
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

@@ -1,13 +1,15 @@
 //! The Subsonic arms of the Music reads and fetches (change
-//! `add-subsonic-service`, task 9.2): the shape `[subsonic.music] levels`
-//! selects, the album listing one album folder and its disc folders assemble,
-//! and a failed listing that keeps the content already held.
+//! `add-subsonic-service`, tasks 9.2 and 9.3): the shape
+//! `[subsonic.music] levels` selects, the album listing one album folder and
+//! its disc folders assemble, a failed listing that keeps the content already
+//! held, and the level fill's five-track artist vote.
 //!
 //! Every fetch here runs over `mbv_net`'s mock transport, so the requests are
 //! the client's own and no server is started.
 
 use crate::app::music::MusicFetchError;
 use crate::app::music::fetch::{GroupAlbumsLanding, music_group_albums_landing};
+use crate::app::music::fill::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::state::service_runtime::SubsonicRuntime;
 use crate::app::tests::make_app_stub;
@@ -16,7 +18,11 @@ use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::{MusicAlbum, MusicKey, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
-use mbv_subsonic::{MusicFolder, SubsonicClient};
+use mbv_subsonic::{IndexChild, MusicFolder, SubsonicClient};
+use mbv_ui_model::music_grouping::derive_album_artist;
+use std::collections::HashMap;
+use std::sync::Barrier;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// The server URL and account the mock transport authenticates as. The
@@ -316,5 +322,251 @@ fn a_failed_album_listing_keeps_the_cached_tracks() {
             .collect::<Vec<_>>(),
         vec!["t-1", "t-2"],
         "the failed listing keeps the assembled tracks"
+    );
+}
+
+/// A `getIndexes` answer for the three album folders of one album-only level:
+/// the album that names one artist four times out of five, the album whose name
+/// carries its artist and year, and the album that votes for another artist.
+const LEVEL_INDEXES: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "indexes": {
+            "index": [
+                {
+                    "name": "A",
+                    "artist": [
+                        {"id": "al-1", "name": "First Album", "albumCount": 1},
+                        {"id": "al-2", "name": "Daft Punk (2001) Discovery", "albumCount": 1},
+                        {"id": "al-3", "name": "Third Album", "albumCount": 1}
+                    ]
+                }
+            ]
+        }
+    }
+}"#;
+
+/// The first album's listing: five tracks, four of them naming `De La Soul`.
+const VOTED_ALBUM_ONE: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {
+            "id": "al-1",
+            "child": [
+                {"id": "t-1", "parent": "al-1", "title": "One", "artist": "De La Soul", "track": 1, "suffix": "flac"},
+                {"id": "t-2", "parent": "al-1", "title": "Two", "artist": "Other", "track": 2, "suffix": "flac"},
+                {"id": "t-3", "parent": "al-1", "title": "Three", "artist": "De La Soul", "track": 3, "suffix": "flac"},
+                {"id": "t-4", "parent": "al-1", "title": "Four", "artist": "De La Soul", "track": 4, "suffix": "flac"},
+                {"id": "t-5", "parent": "al-1", "title": "Five", "artist": "De La Soul", "track": 5, "suffix": "flac"}
+            ]
+        }
+    }
+}"#;
+
+/// The second album's listing: one track that names no artist, so the album
+/// votes for nobody.
+const UNNAMED_ALBUM: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {
+            "id": "al-2",
+            "child": [
+                {"id": "t-6", "parent": "al-2", "title": "Six", "track": 1, "suffix": "flac"}
+            ]
+        }
+    }
+}"#;
+
+/// The third album's listing: two tracks naming one artist.
+const VOTED_ALBUM_THREE: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {
+            "id": "al-3",
+            "child": [
+                {"id": "t-7", "parent": "al-3", "title": "Seven", "artist": "A Tribe Called Quest", "track": 1, "suffix": "flac"},
+                {"id": "t-8", "parent": "al-3", "title": "Eight", "artist": "A Tribe Called Quest", "track": 2, "suffix": "flac"}
+            ]
+        }
+    }
+}"#;
+
+/// The artist rows the flagged level of [`LEVEL_INDEXES`] votes: the album that
+/// names `De La Soul` four times out of five, and the one that votes for
+/// `A Tribe Called Quest`.
+fn voted_artists() -> HashMap<String, String> {
+    HashMap::from([
+        ("al-1".to_string(), "De La Soul".to_string()),
+        ("al-3".to_string(), "A Tribe Called Quest".to_string()),
+    ])
+}
+
+/// The album folder of the group shape's listing: one track naming its artist,
+/// so the group's fill has something to vote.
+const GROUP_ALBUM_TRACKS: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {
+            "id": "al-3",
+            "child": [
+                {"id": "t-9", "parent": "al-3", "title": "Nine", "artist": "De La Soul", "track": 1, "suffix": "flac"}
+            ]
+        }
+    }
+}"#;
+
+/// Contract (design D7 of `add-subsonic-service`): the group shape warms up one
+/// level fill per group folder the library lists, and a folder that reports no
+/// child folder is not a group.
+#[test]
+fn the_group_shape_warm_up_fills_each_group_folder() {
+    let http = MockHttp::new();
+    http.respond_when("getIndexes", 200, INDEXES);
+    http.respond_when("id=al-1", 200, GROUP_DIRECTORY);
+    http.respond_when("id=al-2", 200, GROUP_DIRECTORY);
+    http.respond_when("id=al-3", 200, GROUP_ALBUM_TRACKS);
+    let mut app = subsonic_app(&http, &["group", "album"]);
+
+    app.spawn_subsonic_music_group_warmup();
+    land_music_event(&mut app);
+    let filled = http.wait_for_requests(3, Duration::from_secs(5));
+    let requests = http.requests();
+
+    assert!(
+        filled,
+        "the folder listing and the two group fills request their own paths: {requests:?}"
+    );
+    assert!(
+        requests.iter().any(|request| request.contains("id=al-1"))
+            && requests.iter().any(|request| request.contains("id=al-2")),
+        "each group folder is its own level: {requests:?}"
+    );
+    assert!(
+        !requests.iter().any(|request| request.contains("id=loose")),
+        "a folder that reports no child folder is not a group: {requests:?}"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Artists are resolved from track
+/// tags*, scenario *One mistagged track*): the warm-up at Ready votes each
+/// album's artist over its first five tracks, and an album whose tracks name no
+/// artist keeps its fallback artist.
+#[test]
+fn the_ready_warm_up_votes_each_album_artist() {
+    let http = MockHttp::new();
+    http.respond_when("getIndexes", 200, LEVEL_INDEXES);
+    http.respond_when("id=al-1", 200, VOTED_ALBUM_ONE);
+    http.respond_when("id=al-2", 200, UNNAMED_ALBUM);
+    http.respond_when("id=al-3", 200, VOTED_ALBUM_THREE);
+    let mut app = subsonic_app(&http, &["album"]);
+
+    app.spawn_subsonic_music_group_warmup();
+    land_music_event(&mut app);
+
+    assert_eq!(
+        app.music_album_artists(&library()),
+        voted_artists(),
+        "the album-only level votes four tracks over one, and the album that names no artist has no row"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Artists are resolved from track
+/// tags*, scenario *A listing fails*): a failed album listing leaves that album
+/// unresolved, so it keeps the artist its folder name parses to, and the
+/// level's other albums still vote.
+#[test]
+fn a_failed_album_listing_leaves_the_album_on_its_folder_name() {
+    let http = MockHttp::new();
+    http.respond_when("getIndexes", 200, LEVEL_INDEXES);
+    http.respond_when("id=al-1", 200, VOTED_ALBUM_ONE);
+    http.respond_when("id=al-2", 500, "");
+    http.respond_when("id=al-3", 200, VOTED_ALBUM_THREE);
+    let mut app = subsonic_app(&http, &["album"]);
+
+    app.subsonic_fill_level(&library(), FOLDER_ID);
+    land_music_event(&mut app);
+    let artists = app.music_album_artists(&library());
+
+    assert_eq!(
+        artists,
+        voted_artists(),
+        "the failed album stays unresolved and its level's other albums still vote"
+    );
+    let unresolved = mbv_subsonic::music_album_from_entry(&IndexChild {
+        id: "al-2".into(),
+        name: Some("Daft Punk (2001) Discovery".into()),
+        cover_art: None,
+        album_count: Some(1),
+    });
+    assert_eq!(
+        derive_album_artist(&unresolved, artists.get("al-2").map(String::as_str)),
+        "Daft Punk",
+        "an unresolved album takes the artist its folder name parses to"
+    );
+}
+
+/// Contract (design D7 of `add-subsonic-service`): a level fill the replaced
+/// setup outlived drops, so no artist of the old server reaches the cache.
+#[test]
+fn a_replaced_setup_drops_a_late_level_result() {
+    let http = MockHttp::new();
+    let mut app = subsonic_app(&http, &["album"]);
+    let generation = app.subsonic_runtime.generation();
+    assert!(
+        app.subsonic_runtime
+            .cancel_setup(generation, ServiceState::Unavailable),
+        "the setup attempt replaces the running generation"
+    );
+
+    app.handle_lib_event(
+        LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
+            level: MusicKey {
+                service: ServiceKind::Subsonic,
+                id: FOLDER_ID.into(),
+            },
+            generation,
+            artists: vec![("al-1".into(), "De La Soul".into())],
+        }),
+        None,
+    );
+
+    assert!(
+        app.album_artist_cache_is_empty_for_test(),
+        "the late result of the replaced setup lands nothing"
+    );
+}
+
+/// Contract (design D7 of `add-subsonic-service`): one level fill keeps at most
+/// `MAX_LEVEL_ALBUM_LISTINGS` album listings in flight, and every album of the
+/// level answers in the level's order. The fetch's own barrier holds each wave
+/// open, so the peak is measured rather than waited for.
+#[test]
+fn a_level_fill_never_keeps_more_listings_in_flight_than_the_bound() {
+    let cap = MAX_LEVEL_ALBUM_LISTINGS;
+    let album_ids: Vec<String> = (0..2 * cap).map(|index| format!("al-{index}")).collect();
+    let running = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let barrier = Barrier::new(cap);
+
+    let answers = fetch_bounded(&album_ids, cap, |album_id| {
+        peak.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        barrier.wait();
+        running.fetch_sub(1, Ordering::SeqCst);
+        album_id.clone()
+    });
+
+    assert_eq!(
+        answers, album_ids,
+        "every album answers, in the level's order"
+    );
+    assert_eq!(
+        peak.load(Ordering::SeqCst),
+        cap,
+        "the fill keeps the bounded number of listings in flight and no more"
     );
 }

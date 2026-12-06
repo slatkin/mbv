@@ -62,14 +62,20 @@ impl From<mbv_subsonic::SubsonicError> for MusicFetchError {
     }
 }
 
-/// The neutral key of one Emby Music row: Emby is the only Service that holds
-/// Music today, so every cached album artist, level fill state, and queued
-/// fill names it.
-pub(in crate::app) fn emby_music_key(id: &str) -> MusicKey {
+/// The neutral key of one Music row of `service`: the Service that owns the
+/// row qualifies the key, so equal ids of two Services never share one cached
+/// album artist or level fill state (design D3).
+pub(in crate::app) fn music_key(service: ServiceKind, id: &str) -> MusicKey {
     MusicKey {
-        service: ServiceKind::Emby,
+        service,
         id: id.to_owned(),
     }
+}
+
+/// The neutral key of one Emby Music row, spelled out for the many call sites
+/// that address an Emby album or level.
+pub(in crate::app) fn emby_music_key(id: &str) -> MusicKey {
+    music_key(ServiceKind::Emby, id)
 }
 
 /// The neutral key of the fill of `level` in `library`: the Service that owns
@@ -109,5 +115,23 @@ impl App {
             service: ServiceKind::Emby,
             library_id: lib.library.id.clone(),
         })
+    }
+
+    /// Whether `generation` is still the setup generation of the Service that
+    /// owns `service`'s Music rows: a fill result the replaced setup outlived
+    /// lands nothing (design D3). The Service dispatch is exhaustive, so a
+    /// Service added later states what its results are checked against.
+    #[must_use]
+    pub(in crate::app) fn music_generation_accepts(
+        &self,
+        service: ServiceKind,
+        generation: mbv_core::service_runtime::SetupGeneration,
+    ) -> bool {
+        match service {
+            ServiceKind::Emby => self.emby_runtime.accepts(generation),
+            ServiceKind::Subsonic => self.subsonic_runtime.accepts(generation),
+            // Audiobookshelf fills no Music level, so it accepts no result.
+            ServiceKind::Audiobookshelf => false,
+        }
     }
 }

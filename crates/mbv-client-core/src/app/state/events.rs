@@ -1,7 +1,7 @@
 use crate::app::state::playback::{DestinationLatestSource, HomeContent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicKey, MusicLibraryRef};
 use mbv_queue::QueueItem;
 use mbv_ui_model::browse::{AlbumPathPart, AlbumSearchEntry, BrowseLevel};
 
@@ -160,11 +160,16 @@ pub enum MusicEvent {
     },
     /// One level-fill request resolved (design D4 of
     /// `fix-music-artist-resolution-batching`): `artists` bulk-fills the
-    /// album-artist cache for every album bucket in the level. Empty on HTTP
-    /// failure (or a trackless level), which marks the level `Failed`; the
-    /// handler otherwise marks `Filled` on arrival.
+    /// album-artist cache for every album bucket in the level. Empty on a
+    /// failed request, or on a level that named no artist at all, which marks
+    /// the level `Failed`; the handler otherwise marks `Filled` on arrival.
+    /// `level` carries the level's `MusicKey`, so the Service that owns the
+    /// library qualifies the filled level and its album rows (design D3 of
+    /// `add-subsonic-service`), and `generation` drops a fill the replaced
+    /// setup outlived.
     AlbumArtistLevelFetched {
-        level_id: String,
+        level: MusicKey,
+        generation: SetupGeneration,
         artists: Vec<(String, String)>,
     },
     /// The Service artist item ids a level fill's tracks named for its voted
@@ -213,6 +218,17 @@ pub enum MusicEvent {
         generation: SetupGeneration,
         library: MusicLibraryRef,
         result: Result<Vec<mbv_subsonic::IndexChild>, mbv_subsonic::SubsonicError>,
+    },
+    /// One Subsonic music folder's `getIndexes` listing landed for the startup
+    /// warm-up (design D7): the handler queues one level fill per entry that is
+    /// a group, deduped through the shared level-fill state. The collection
+    /// selector's own landing is [`MusicEvent::SubsonicGroupsFetched`]; this
+    /// one only feeds the bounded warm-up, and `generation` drops a listing the
+    /// replaced setup outlived.
+    SubsonicGroupWarmupListed {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        entries: Vec<mbv_subsonic::IndexChild>,
     },
     /// One Subsonic album's assembled track listing landed (design D6): its
     /// folder's tracks and its disc folders', in disc and track order. A

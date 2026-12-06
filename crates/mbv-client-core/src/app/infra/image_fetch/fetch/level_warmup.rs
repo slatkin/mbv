@@ -1,7 +1,9 @@
 use super::{App, LevelFillAction, LevelFillState, LibEvent, PAGE_SIZE};
 use crate::app::MusicEvent;
 use crate::app::music::music_level_key;
+use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::MusicLibraryRef;
+use mbv_queue::ServiceKind;
 
 use super::level_artists::{level_artist_items_from_items, level_artists_from_items};
 
@@ -86,6 +88,61 @@ impl App {
                     .map(|library| (lib_idx, library))
             })
             .collect()
+    }
+
+    /// The Subsonic warm-up at Ready (design D7 of `add-subsonic-service`):
+    /// every Music folder the runtime lists is one library. In the album-only
+    /// shape the folder is the one implicit group, so its level fill queues
+    /// directly; in the group shape the folder's `getIndexes` listing names the
+    /// groups, and each entry that is a group queues one fill. Fills dedupe
+    /// through the shared `LevelFillState::action_for` decision and drain
+    /// through the same bounded queue as the Emby warm-up, so at most
+    /// `MAX_LEVEL_ARTIST_WARMUPS` of them are in flight.
+    ///
+    /// Best-effort and silent: a failed group listing names no groups, so it
+    /// is a no-op, and browsing proceeds through the settle/fallback path. A
+    /// result the replaced setup outlived lands nothing. A runtime with no
+    /// folder list yet (a setup committed before a startup listed the folders)
+    /// warms nothing up.
+    pub(in crate::app) fn spawn_subsonic_music_group_warmup(&mut self) {
+        if self.subsonic_runtime.state != ServiceState::Ready {
+            return;
+        }
+        let folders = self.subsonic_runtime.folders.clone();
+        if folders.is_empty() {
+            return;
+        }
+        if self.subsonic_album_only() {
+            for folder in folders {
+                let library = MusicLibraryRef {
+                    service: ServiceKind::Subsonic,
+                    library_id: folder.id.clone(),
+                };
+                self.enqueue_level_artist_warmup(&library, &folder.id);
+            }
+            return;
+        }
+        let Some(client) = self.subsonic_runtime.client.clone() else {
+            return;
+        };
+        let generation = self.subsonic_runtime.generation();
+        let tx = self.channels.lib_tx.clone();
+        std::thread::spawn(move || {
+            for folder in folders {
+                // A failed listing names no groups: nothing queues, so the
+                // warm-up stays silent.
+                if let Ok(entries) = client.root_children(&folder.id) {
+                    let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicGroupWarmupListed {
+                        generation,
+                        library: MusicLibraryRef {
+                            service: ServiceKind::Subsonic,
+                            library_id: folder.id.clone(),
+                        },
+                        entries,
+                    }));
+                }
+            }
+        });
     }
 
     /// Enqueues one background album-artist request per music level for the
@@ -210,6 +267,7 @@ impl App {
         };
         let tx = self.channels.lib_tx.clone();
         let level_id = level.to_owned();
+        let generation = self.emby_runtime.generation();
         std::thread::spawn(move || {
             let url = format!(
                 "{server_url}/Items?ParentId={level_id}&IncludeItemTypes=Audio&Recursive=true&Fields=AlbumArtist,Artists,ArtistItems,AlbumArtists,ParentId,Path&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending&Limit=100000&api_key={token}"
@@ -242,7 +300,8 @@ impl App {
                 artist_items,
             }));
             let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
-                level_id,
+                level: level_key,
+                generation,
                 artists,
             }));
         });

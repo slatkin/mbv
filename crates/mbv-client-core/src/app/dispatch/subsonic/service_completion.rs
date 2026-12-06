@@ -78,6 +78,11 @@ impl App {
                 self.config.lock().unwrap().subsonic_setup = Some(committed);
                 self.subsonic_runtime
                     .commit_ready(generation, candidate.client);
+                // A committed setup is Ready: its level warm-up starts from the
+                // folder list the runtime holds, as the Emby warm-up does. A
+                // first setup holds no folder list yet, so it warms nothing up
+                // until a startup lists the folders.
+                self.spawn_subsonic_music_group_warmup();
                 self.setup.subsonic_setup_form = None;
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
@@ -121,6 +126,9 @@ impl App {
                     .commit_ready(completion.generation, client)
                 {
                     self.subsonic_runtime.folders = folders;
+                    // The Music folders are known now, so the level warm-up
+                    // starts: the Emby warm-up's own Ready hook.
+                    self.spawn_subsonic_music_group_warmup();
                 }
             }
             Err(error) => {

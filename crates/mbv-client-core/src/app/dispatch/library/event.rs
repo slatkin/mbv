@@ -1,6 +1,6 @@
 use crate::app::dispatch::library::artist_lookup::ArtistNameLookup;
 use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
-use crate::app::music::emby_music_key;
+use crate::app::music::music_key;
 use crate::app::state::app_struct::{LevelFillState, MAX_ALBUM_TRACKS_CACHE, insert_capped};
 use crate::app::state::events::{
     FeedHomeVideoSelectionFailed, LibEvent, ModelContentEvent, MusicEvent, NavigateLanding,
@@ -98,9 +98,11 @@ impl App {
                 library_id,
                 nav_stack,
             } => self.handle_recursive_album_activated(&library_id, nav_stack),
-            MusicEvent::AlbumArtistLevelFetched { level_id, artists } => {
-                self.handle_album_artist_level_fetched(emby_music_key(&level_id), artists);
-            }
+            MusicEvent::AlbumArtistLevelFetched {
+                level,
+                generation,
+                artists,
+            } => self.handle_album_artist_level_fetched(level, generation, artists),
             MusicEvent::ArtistItemIdsFetched { artist_items } => {
                 for (name, id) in artist_items {
                     ArtistNameLookup::record(self, &name, id);
@@ -141,6 +143,11 @@ impl App {
                 library,
                 result,
             } => self.handle_subsonic_groups_fetched(generation, &library, result),
+            MusicEvent::SubsonicGroupWarmupListed {
+                generation,
+                library,
+                entries,
+            } => self.handle_subsonic_group_warmup_listed(generation, &library, &entries),
             MusicEvent::SubsonicAlbumTracksFetched {
                 generation,
                 album_id,
@@ -272,28 +279,34 @@ impl App {
 
     fn handle_album_artist_level_fetched(
         &mut self,
-        level_key: MusicKey,
+        level: MusicKey,
+        generation: mbv_core::service_runtime::SetupGeneration,
         artists: Vec<(String, String)>,
     ) {
-        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level_key);
+        // The slot frees either way: a result the replaced setup outlived
+        // lands nothing, and the queue it would drain was cleared with it.
+        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level);
+        if !self.music_generation_accepts(level.service, generation) {
+            return;
+        }
         let orphan_risk = matches!(
-            self.album_artist_levels.get(&level_key),
+            self.album_artist_levels.get(&level),
             Some(LevelFillState::Loading { orphan_risk: true })
         );
         if artists.is_empty() {
             // HTTP failure (or a trackless level): no fill, the level's
             // albums resolve via the existing settle/fallback path.
             self.album_artist_levels
-                .insert(level_key, LevelFillState::Failed);
+                .insert(level, LevelFillState::Failed);
         } else {
             for (album_id, artist) in artists {
                 // An empty artist is never cached: an empty cache row
                 // is terminal for readers, and the album must stay
                 // free to settle via the fallback path instead.
-                self.cache_nonempty_album_artist(&emby_music_key(&album_id), &artist);
+                self.cache_nonempty_album_artist(&music_key(level.service, &album_id), &artist);
             }
             self.album_artist_levels
-                .insert(level_key, LevelFillState::Filled { orphan_risk });
+                .insert(level, LevelFillState::Filled { orphan_risk });
         }
         if warmup_completed {
             self.drain_level_artist_warmups();
@@ -359,6 +372,28 @@ impl App {
                 error = %error,
                 "the folder listing failed, so the collection selector keeps no rows"
             ),
+        }
+    }
+
+    /// Queue the Subsonic startup warm-up's level fills (design D7): one fill
+    /// per listing entry that is a group, deduped through the shared
+    /// level-fill state and drained through the same bounded queue the Emby
+    /// warm-up uses. An entry that reports no child folder is not a group, so
+    /// it queues nothing; a listing the replaced setup outlived lands nothing.
+    fn handle_subsonic_group_warmup_listed(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        library: &mbv_music_model::MusicLibraryRef,
+        entries: &[mbv_subsonic::IndexChild],
+    ) {
+        if !self.subsonic_runtime.accepts(generation) {
+            return;
+        }
+        for entry in entries
+            .iter()
+            .filter(|entry| mbv_subsonic::music_group(entry).is_some())
+        {
+            self.enqueue_level_artist_warmup(library, &entry.id);
         }
     }
 

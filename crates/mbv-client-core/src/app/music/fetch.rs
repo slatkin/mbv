@@ -275,8 +275,9 @@ impl App {
 
 /// The album list of one Subsonic group: the library's `getIndexes` entries in
 /// the album-only shape, else the folder children of the group's own
-/// `getMusicDirectory` listing.
-fn subsonic_group_albums(
+/// `getMusicDirectory` listing. The group album fetch and the level fill read
+/// it, so both name the same albums for one level.
+pub(super) fn subsonic_group_albums(
     client: &SubsonicClient,
     library: &MusicLibraryRef,
     group_id: &str,
@@ -300,8 +301,9 @@ fn subsonic_group_albums(
 /// The assembled track listing of one Subsonic album: its folder's own
 /// children and each child folder's children, in disc and track order (design
 /// D6). A child folder that fails to list fails the whole album, so the cache
-/// takes either the complete listing or none of it.
-fn subsonic_album_listing(
+/// takes either the complete listing or none of it. The level fill votes over
+/// the same listing without caching it.
+pub(super) fn subsonic_album_listing(
     client: &SubsonicClient,
     album_id: &str,
 ) -> Result<Vec<SubsonicTrack>, SubsonicError> {
