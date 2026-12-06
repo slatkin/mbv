@@ -197,15 +197,25 @@ fn album_source(item: &EmbyItem) -> Option<ArtworkSource> {
 /// add-subsonic-service design D2): each Service addresses its own artwork, so
 /// the source follows the Service that owns the album. The Emby arm keeps the
 /// shared `AudioChild` chain under the album's `{id}:P` key, so an album that
-/// has painted its Emby art keeps the same cache entry.
+/// has painted its Emby art keeps the same cache entry. The Subsonic arm names
+/// the album's own cover id, and an album without one declares no source.
 #[must_use]
 pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<ArtworkSource> {
     match service {
         ServiceKind::Emby => (!album.id.is_empty()).then(|| emby_album_source(&album.id)),
+        // A Subsonic album shows the cover the server names on its folder
+        // entry, and an album the server gives no cover id shows the
+        // placeholder instead (add-subsonic-service design D13).
+        ServiceKind::Subsonic => album
+            .cover_id
+            .as_deref()
+            .filter(|cover_id| !cover_id.is_empty())
+            .map(|cover_id| ArtworkSource::SubsonicCover {
+                cover_id: cover_id.to_owned(),
+            }),
         // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // no album row of its kind has art. Subsonic album art arrives with
-        // its `ImageSource` in task 9.5 of add-subsonic-service.
-        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
+        // no album row of its kind has art.
+        ServiceKind::Audiobookshelf => None,
     }
 }
 

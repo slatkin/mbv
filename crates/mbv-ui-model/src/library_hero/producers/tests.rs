@@ -175,3 +175,42 @@ fn an_emby_album_row_keeps_the_album_card_key() {
     assert_eq!(cache_key, "album-1:P");
     assert_eq!(image_types, vec!["AudioChild".to_string()]);
 }
+
+/// The Subsonic arm of the Service-neutral album source names the cover the
+/// server puts on the album's folder entry (add-subsonic-service design D13).
+#[test]
+fn a_subsonic_album_row_names_its_folder_cover() {
+    let album = MusicAlbum {
+        id: "folder-1".into(),
+        name: "Licensed to Ill".into(),
+        artist: "Beastie Boys".into(),
+        artist_refs: Vec::new(),
+        year: 1986,
+        child_count: Some(13),
+        cover_id: Some("cover-1".into()),
+    };
+
+    assert_eq!(
+        music_album_source(&album, ServiceKind::Subsonic),
+        Some(ArtworkSource::SubsonicCover {
+            cover_id: "cover-1".into(),
+        })
+    );
+}
+
+/// An album the server gives no cover id declares no source, so its row and
+/// Hero issue no fetch and paint the media-kind placeholder.
+#[test]
+fn a_subsonic_album_row_with_no_cover_names_no_source() {
+    let album = MusicAlbum {
+        id: "folder-1".into(),
+        name: "Untitled".into(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    };
+
+    assert_eq!(music_album_source(&album, ServiceKind::Subsonic), None);
+}

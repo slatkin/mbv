@@ -61,6 +61,18 @@ pub(in crate::app) fn fetch_image_bytes(
             api_key,
         } => fetch_audiobookshelf_image(&cache_key, &server_url, &api_key, &item_id, &rendition),
         ImageSource::Snapcast { art_url } => fetch_snapcast_image(&cache_key, &art_url),
+        ImageSource::Subsonic {
+            server_url,
+            username,
+            password,
+        } => fetch_subsonic_image(
+            &cache_key,
+            &server_url,
+            &username,
+            &password,
+            &item_id,
+            &rendition,
+        ),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
@@ -153,6 +165,35 @@ fn fetch_snapcast_image(cache_key: &str, art_url: &str) -> FetchedBytes {
     };
     mbv_config::write_image_disk_cache(cache_key, &bytes);
     FetchedBytes::Bytes(bytes)
+}
+
+/// A `Subsonic` cover is a `getCoverArt` call, whose `item_id` is the cover id
+/// the server names on the album's folder entry (design D13). The client makes
+/// a fresh salt for every request, so one cover is never fetched under a
+/// replayed token, and the credential stays in the client.
+fn fetch_subsonic_image(
+    cache_key: &str,
+    server_url: &str,
+    username: &str,
+    password: &str,
+    cover_id: &str,
+    rendition: &ImageRendition,
+) -> FetchedBytes {
+    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
+        return FetchedBytes::Bytes(cached);
+    }
+    let Ok(client) = mbv_subsonic::SubsonicClient::new(server_url, username, password) else {
+        return FetchedBytes::Missing;
+    };
+    let size = mbv_images::subsonic_cover_size(rendition);
+    match client.cover_art(cover_id, size) {
+        Ok(bytes) => {
+            mbv_config::write_image_disk_cache(cache_key, &bytes);
+            FetchedBytes::Bytes(bytes)
+        }
+        Err(mbv_subsonic::SubsonicError::Unreachable) => FetchedBytes::Interrupted,
+        Err(_) => FetchedBytes::Missing,
+    }
 }
 
 /// A status code is the server's answer; every other failure is no answer.

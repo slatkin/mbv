@@ -30,7 +30,7 @@ impl App {
         if let mbv_images::cache::FetchReservation::Start(req) =
             self.images.reserve_card_image_fetch(req, MAX_IMAGE_FETCHES)
         {
-            self.spawn_image_fetch(req);
+            self.spawn_image_fetch(*req);
         }
     }
 
@@ -52,7 +52,7 @@ impl App {
         if let mbv_images::cache::FetchReservation::Start(req) =
             self.images.reserve_card_image_fetch(req, MAX_IMAGE_FETCHES)
         {
-            self.spawn_image_fetch(req);
+            self.spawn_image_fetch(*req);
         }
     }
 
@@ -63,7 +63,7 @@ impl App {
         if let mbv_images::cache::FetchReservation::Start(req) =
             self.images.reserve_card_image_fetch(req, MAX_IMAGE_FETCHES)
         {
-            self.spawn_image_fetch(req);
+            self.spawn_image_fetch(*req);
         }
     }
 
@@ -127,7 +127,7 @@ impl App {
         if let mbv_images::cache::FetchReservation::Start(req) =
             self.images.reserve_fetch(req, MAX_IMAGE_FETCHES)
         {
-            self.spawn_image_fetch(req);
+            self.spawn_image_fetch(*req);
         }
     }
 

@@ -98,7 +98,8 @@ fn emby_policy_source(policy: &HeroArtwork, item: &EmbyItem) -> Option<GuiRowSou
             &item.image_tags,
             policy.shape,
         )),
-        Some(ArtworkSource::AudiobookshelfCover { .. }) | None => None,
+        Some(ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. })
+        | None => None,
     }
 }
 
@@ -419,7 +420,7 @@ fn policy_row_source(policy: &HeroArtwork, updated_at_ms: u64) -> Option<GuiRowS
             book: *book,
             updated_at_ms,
         }),
-        Some(ArtworkSource::Emby { .. }) | None => None,
+        Some(ArtworkSource::Emby { .. } | ArtworkSource::SubsonicCover { .. }) | None => None,
     }
 }
 

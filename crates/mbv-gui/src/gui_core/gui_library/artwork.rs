@@ -48,7 +48,7 @@ fn emby_fetch_parts(source: ArtworkSource) -> Option<(String, String, String, Ve
             image_types,
             cache_key,
         } => Some((cache_key, item_id, series_id, image_types)),
-        ArtworkSource::AudiobookshelfCover { .. } => None,
+        ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. } => None,
     }
 }
 
@@ -315,7 +315,8 @@ pub(in crate::gui_core::gui_library) fn emby_hero_art(
             series_id,
             image_types,
         )),
-        Some(ArtworkSource::AudiobookshelfCover { .. }) | None => None,
+        Some(ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. })
+        | None => None,
     }
 }
 

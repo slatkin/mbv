@@ -55,7 +55,10 @@ pub struct ImageCache {
 pub enum FetchReservation {
     Duplicate,
     Queued,
-    Start(ImageFetchReq),
+    /// A request to start now. Boxed because a request carries its Service
+    /// credential and its chain, so the request outgrew this enum's other
+    /// variants.
+    Start(Box<ImageFetchReq>),
 }
 
 impl ImageCache {
@@ -282,7 +285,7 @@ impl ImageCache {
             self.pending_image_fetches.push_back(req);
             FetchReservation::Queued
         } else {
-            FetchReservation::Start(req)
+            FetchReservation::Start(Box::new(req))
         }
     }
 
