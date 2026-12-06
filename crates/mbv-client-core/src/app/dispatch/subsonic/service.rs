@@ -20,13 +20,13 @@ use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 
 impl App {
     /// Tell this machine's running Local Owner to reread its Subsonic setup.
-    /// `0` reports a removal, so the Owner drops the context it held.
+    /// `0` reports a removal, so the Owner drops the context it held. The
+    /// signal reaches only an Owner that advertised `subsonic-queue` (spec
+    /// `subsonic-service`; design D10): the seam's production closure refuses
+    /// one without it, and the refusal flashes as a restart requirement.
     pub(in crate::app) fn signal_subsonic_local_owner(&mut self, revision: u64) {
-        if let Err(error) = mbv_remote_player::signal_local_daemon_service_setup(
-            mbv_queue::ServiceKind::Subsonic,
-            revision,
-        ) {
-            self.flash(error.to_string(), ToastSeverity::Warning);
+        if let Err(error) = (self.subsonic_setup_signal)(revision) {
+            self.flash(error, ToastSeverity::Warning);
         }
     }
 

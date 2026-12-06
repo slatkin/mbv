@@ -412,6 +412,12 @@ pub struct CtrlCompatibility {
     /// set from the peer Hello's `snapclient-host` capability by the
     /// Client's handshake.
     pub supports_snapclient_host: bool,
+    /// The peer decodes `QueueItem::Subsonic` in unified queue commands,
+    /// snapshots, and broadcasts, and serves `CtrlCmd::ApplyServiceSetup` for
+    /// the kind (add-subsonic-service design D10); set from the peer Hello's
+    /// `subsonic-queue` capability by the Client's handshake. A static
+    /// transport capability: it never says a Subsonic setup is stored.
+    pub supports_subsonic_queue: bool,
 }
 
 impl CtrlCompatibility {
@@ -440,6 +446,7 @@ impl CtrlCompatibility {
                 supports_output_switch: false,
                 supports_twitch_queue: false,
                 supports_snapclient_host: false,
+                supports_subsonic_queue: false,
             }),
             _ => Err(CtrlError::incompatible_protocol(peer_protocol_version)),
         }

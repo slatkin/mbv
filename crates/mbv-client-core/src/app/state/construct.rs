@@ -98,6 +98,13 @@ impl App {
                 mbv_remote_player::signal_local_snapclient_setup(revision)
                     .map_err(|error| error.to_string())
             }),
+            subsonic_setup_signal: Box::new(|revision| {
+                mbv_remote_player::signal_local_daemon_service_setup(
+                    mbv_queue::ServiceKind::Subsonic,
+                    revision,
+                )
+                .map_err(|error| error.to_string())
+            }),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),

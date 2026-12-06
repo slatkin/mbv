@@ -3,7 +3,7 @@ use crate::app::dispatch::session::service_startup::{
     AudiobookshelfPendingReplacement, AudiobookshelfSetupCompletion,
     AudiobookshelfSetupTestCompletion, AudiobookshelfStartupReceiver, EmbySetupTestCompletion,
     SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup,
-    StartupReceiver, SubsonicPendingReplacement, SubsonicSetupCompletion,
+    StartupReceiver, SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicStartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm, SubsonicSetupForm,
@@ -57,6 +57,10 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) pending_audiobookshelf_replacement: Option<AudiobookshelfPendingReplacement>,
     /// Result channel for a Subsonic setup validation.
     pub(in crate::app) subsonic_setup_rx: Option<mpsc::Receiver<SubsonicSetupCompletion>>,
+    /// Worker for a Subsonic startup attempt.
+    pub(in crate::app) subsonic_startup_rx: Option<SubsonicStartupReceiver>,
+    /// Config and generation queued for Subsonic startup.
+    pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
     /// Active Subsonic setup form, if one is open.
     pub(in crate::app) subsonic_setup_form: Option<SubsonicSetupForm>,
     /// Validated Subsonic setup awaiting replacement confirmation.
@@ -90,6 +94,8 @@ impl ServiceSetup {
             pending_emby_replacement: None,
             pending_audiobookshelf_replacement: None,
             subsonic_setup_rx: None,
+            subsonic_startup_rx: None,
+            subsonic_startup_request: None,
             subsonic_setup_form: None,
             pending_subsonic_replacement: None,
             snapcast_setup_form: None,

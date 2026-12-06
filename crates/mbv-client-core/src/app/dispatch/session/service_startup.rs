@@ -31,8 +31,9 @@ pub(in crate::app) use self::emby::{
 };
 pub(in crate::app) use self::snapcast::{start_snapcast_setup_test, start_snapcast_validation};
 pub(in crate::app) use self::subsonic::{
-    SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicValidatedCandidate,
-    start_subsonic_setup, subsonic_initial_state,
+    SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicStartupCompletion,
+    SubsonicStartupReceiver, SubsonicValidatedCandidate, classify_subsonic_failure,
+    start_subsonic_setup, start_subsonic_startup, subsonic_initial_state,
 };
 
 use mbv_config::Service;

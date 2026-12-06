@@ -1,5 +1,7 @@
 use super::handshake::{perform_handshake, perform_service_setup_admin_handshake};
-use super::owner_actions::{run_owner_action_handshake, send_owner_action};
+use super::owner_actions::{
+    missing_setup_capability, run_owner_action_handshake, send_owner_action,
+};
 use super::*;
 use crate::QueueOp;
 use mbv_ctrl::OwnerAction;
@@ -427,6 +429,54 @@ fn handshake_records_output_switch_capability(#[case] advertised: bool) {
     });
 
     assert_eq!(compatibility.supports_output_switch, advertised);
+}
+
+/// add-subsonic-service task 8.2 (design D10): the Client's compatibility
+/// records the Owner's `subsonic-queue` capability, which the Subsonic setup
+/// signal gates on. An Owner that does not advertise it leaves the flag clear.
+#[rstest]
+#[case::advertised(true)]
+#[case::absent(false)]
+fn handshake_records_subsonic_queue_capability(#[case] advertised: bool) {
+    let compatibility = negotiated_compatibility(move |hello| {
+        hello
+            .capabilities
+            .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE);
+    });
+
+    assert_eq!(compatibility.supports_subsonic_queue, advertised);
+}
+
+/// add-subsonic-service task 8.2 (spec `subsonic-service` *Subsonic is a
+/// singleton Remote Service*, design D10): the Subsonic setup signal reaches
+/// only an Owner that advertised `subsonic-queue`. An Owner without it never
+/// decodes the command, so the signal reports a restart requirement instead
+/// of sending it; Emby and Audiobookshelf negotiate no such bit.
+#[test]
+fn the_subsonic_setup_signal_requires_the_subsonic_queue_capability() {
+    let mut without = CtrlCompatibility::current();
+    without.supports_subsonic_queue = false;
+    assert_eq!(
+        missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &without),
+        Some("the running mbv cannot hold Subsonic items; restart it")
+    );
+
+    let with = CtrlCompatibility {
+        supports_subsonic_queue: true,
+        ..without
+    };
+    assert_eq!(
+        missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &with),
+        None
+    );
+    assert_eq!(
+        missing_setup_capability(mbv_queue::ServiceKind::Emby, &without),
+        None
+    );
+    assert_eq!(
+        missing_setup_capability(mbv_queue::ServiceKind::Audiobookshelf, &without),
+        None
+    );
 }
 
 /// A fake daemon whose Hello advertises `playback-output`, whose Client

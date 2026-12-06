@@ -106,6 +106,26 @@ fn await_setup_answer(
     )))
 }
 
+/// The reason a local Owner cannot receive one kind's setup signal, if its
+/// Hello lacks the capability that signal depends on. `ApplyServiceSetup`
+/// itself carries no optional field, so only Subsonic gates on one
+/// (add-subsonic-service design D10): a peer that does not decode
+/// `subsonic-queue` cannot hold Subsonic items, so it receives no command it
+/// would only reject. Emby and Audiobookshelf negotiate no such bit.
+pub(super) fn missing_setup_capability(
+    kind: mbv_queue::ServiceKind,
+    compatibility: &CtrlCompatibility,
+) -> Option<&'static str> {
+    match kind {
+        mbv_queue::ServiceKind::Subsonic if !compatibility.supports_subsonic_queue => {
+            Some("the running mbv cannot hold Subsonic items; restart it")
+        }
+        mbv_queue::ServiceKind::Emby
+        | mbv_queue::ServiceKind::Audiobookshelf
+        | mbv_queue::ServiceKind::Subsonic => None,
+    }
+}
+
 /// Best-effort signal to a running same-user Local daemon to reread its own
 /// owner-local Service storage. A single non-blocking connect attempt is made;
 /// when no Local daemon is reachable the call returns `Ok(())` so a bare-mode
@@ -113,13 +133,20 @@ fn await_setup_answer(
 /// control-auth handshake runs, `ApplyServiceSetup` is sent, and the
 /// applied/rejected acknowledgement is awaited. Any failure after the connect
 /// reports a restart requirement; the caller's durable commit is untouched.
+///
+/// The gate is the capability the kind's command depends on
+/// ([`missing_setup_capability`]): an Owner that never advertised it reports
+/// a restart requirement before anything is sent.
 pub fn signal_local_daemon_service_setup(
     kind: mbv_queue::ServiceKind,
     revision: u64,
 ) -> Result<(), crate::RemotePlayerError> {
-    let Some((mut reader, _compatibility)) = open_setup_control()? else {
+    let Some((mut reader, compatibility)) = open_setup_control()? else {
         return Ok(());
     };
+    if let Some(reason) = missing_setup_capability(kind, &compatibility) {
+        return Err(crate::RemotePlayerError::restart_required(reason));
+    }
     send_setup_command(
         &mut reader,
         &CtrlCmd::ApplyServiceSetup { kind, revision },

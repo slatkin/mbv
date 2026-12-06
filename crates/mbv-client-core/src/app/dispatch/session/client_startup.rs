@@ -9,6 +9,7 @@ use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup;
 use crate::app::state::playback::HomeContent;
 use mbv_config::Service;
+use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::feed::IdleFeed;
 use std::time::Instant;
 
@@ -80,6 +81,22 @@ impl App {
         } else {
             self.setup.audiobookshelf_startup_request = None;
             self.stop_service_worker(Service::Audiobookshelf);
+        }
+        // Subsonic starts after the first frame too, with `ping` and then the
+        // Music folder list (change `add-subsonic-service`, task 8.2). A
+        // disabled Service starts nothing and reports Disabled with its setup
+        // and credential kept; the runtime's own start and stop arms join row
+        // 8.4.
+        if config.service_enabled(Service::Subsonic) {
+            if let Some(request) = self.setup.subsonic_startup_request.take() {
+                self.setup.subsonic_startup_rx = Some(service_startup::start_subsonic_startup(
+                    request.config,
+                    request.generation,
+                ));
+            }
+        } else {
+            self.setup.subsonic_startup_request = None;
+            self.subsonic_runtime.state = ServiceState::Disabled;
         }
 
         // Auto-fetch configured feeds asynchronously so the Feeds tab and the

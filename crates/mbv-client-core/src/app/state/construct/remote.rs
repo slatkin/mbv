@@ -100,16 +100,23 @@ impl RemoteSnapshot {
     }
 }
 
-/// The service runtimes and Audiobookshelf credential state a remote or
-/// attaching session starts from: the Emby runtime is ready when a concrete
-/// client exists, idle otherwise; the Audiobookshelf startup request is
-/// armed after `build`, once the runtime's generation exists.
+/// The Remote Services whose startup runs at launch: the ones that hold both a
+/// saved setup and the credential that authenticates it.
+#[derive(Clone, Copy)]
+struct StartupPlan {
+    audiobookshelf: bool,
+    subsonic: bool,
+}
+
+/// The service runtimes and launch-startup facts a remote or attaching session
+/// starts from: the Emby runtime is ready when a concrete client exists, idle
+/// otherwise; the Audiobookshelf and Subsonic startup requests are armed after
+/// `build`, once the runtimes' generations exist.
 struct RemoteServices {
     emby_runtime: EmbyRuntime,
     audiobookshelf_runtime: AudiobookshelfRuntime,
     subsonic_runtime: SubsonicRuntime,
-    audiobookshelf_configured: bool,
-    audiobookshelf_credential_present: bool,
+    startup: StartupPlan,
 }
 
 fn remote_services(
@@ -122,6 +129,9 @@ fn remote_services(
     let audiobookshelf_configured = app_config.audiobookshelf_setup.is_some();
     let audiobookshelf_credential_present =
         mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf).is_some();
+    let subsonic_configured = app_config.subsonic_setup.is_some();
+    let subsonic_credential_present =
+        mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some();
     let emby_runtime = client_arc.map_or_else(
         || independent_emby_runtime(emby_configured, emby_credential_present),
         |client| EmbyRuntime::ready(std::sync::Arc::clone(client)),
@@ -130,22 +140,22 @@ fn remote_services(
         audiobookshelf_configured,
         audiobookshelf_credential_present,
     );
-    let subsonic_runtime = independent_subsonic_runtime(
-        app_config.subsonic_setup.is_some(),
-        mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some(),
-    );
+    let subsonic_runtime =
+        independent_subsonic_runtime(subsonic_configured, subsonic_credential_present);
     RemoteServices {
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
-        audiobookshelf_configured,
-        audiobookshelf_credential_present,
+        startup: StartupPlan {
+            audiobookshelf: audiobookshelf_configured && audiobookshelf_credential_present,
+            subsonic: subsonic_configured && subsonic_credential_present,
+        },
     }
 }
 
 fn initialize_service_startup(
     app: &mut App,
-    audiobookshelf_startup_requested: bool,
+    startup: StartupPlan,
     emby_configured_without_client: bool,
     should_open_services: bool,
 ) {
@@ -156,12 +166,20 @@ fn initialize_service_startup(
             generation: app.emby_runtime.generation(),
         },
     );
-    app.setup.audiobookshelf_startup_request = audiobookshelf_startup_requested.then_some(
-        crate::app::state::service_setup::StartupRequest {
-            config,
-            generation: app.audiobookshelf_runtime.generation(),
-        },
-    );
+    app.setup.audiobookshelf_startup_request =
+        startup
+            .audiobookshelf
+            .then_some(crate::app::state::service_setup::StartupRequest {
+                config: config.clone(),
+                generation: app.audiobookshelf_runtime.generation(),
+            });
+    app.setup.subsonic_startup_request =
+        startup
+            .subsonic
+            .then_some(crate::app::state::service_setup::StartupRequest {
+                config,
+                generation: app.subsonic_runtime.generation(),
+            });
     if should_open_services {
         app.open_services_settings();
     }
@@ -244,8 +262,7 @@ impl App {
         #[cfg(any(test, feature = "test"))]
         let mpris_handle = None;
         let player = PlayerProxy::from_remote(remote, always_play_next);
-        let audiobookshelf_startup_requested =
-            services.audiobookshelf_configured && services.audiobookshelf_credential_present;
+        let startup = services.startup;
         let (local_view, remote_view) =
             snapshot.tabs(endpoint.is_local(), local_daemon_bootstrap.as_ref());
         let mut app = Self::build(AppInit {
@@ -291,7 +308,7 @@ impl App {
         }
         initialize_service_startup(
             &mut app,
-            audiobookshelf_startup_requested,
+            startup,
             emby_configured_without_client,
             should_open_services,
         );

@@ -673,6 +673,17 @@ pub struct App {
     /// error type is the flashed text, so the seam carries `String`. A test
     /// installs its own recording closure, so no test touches a real socket.
     pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Subsonic-setup signal seam (change `add-subsonic-service`, task
+    /// 8.2): after a Subsonic setup commit, replacement, or removal the core
+    /// calls this with the persisted revision, and the closure signals the
+    /// local Owner over its own control socket — never the attached Player
+    /// owner. Production builds it over
+    /// `mbv_remote_player::signal_local_daemon_service_setup`, which sends
+    /// `ApplyServiceSetup` only to an Owner that advertised `subsonic-queue`;
+    /// the error type is the flashed text, so the seam carries `String`. A
+    /// test installs its own recording closure, so no test touches a real
+    /// socket.
+    pub(in crate::app) subsonic_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
     /// calls this with the parsed form (host, port, and TLS), the attempt
     /// generation, and the rollback target the submit captured, and it

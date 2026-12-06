@@ -1,12 +1,13 @@
-//! The Subsonic worker completions (change `add-subsonic-service`, task 8.1):
-//! the setup validation's answer, which either commits the candidate or asks
-//! before replacing a setup of a different server, and a validation worker
-//! that stopped without answering.
+//! The Subsonic worker completions (change `add-subsonic-service`, tasks 8.1
+//! and 8.2): the setup validation's answer, which either commits the candidate
+//! or asks before replacing a setup of a different server, the startup
+//! worker's answer, and a worker that stopped without answering.
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicValidatedCandidate,
+    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    classify_subsonic_failure, subsonic_initial_state,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 
@@ -95,6 +96,67 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Apply the startup worker's answer (change `add-subsonic-service`, task
+    /// 8.2): `ping` and the Music folder list answered, so the runtime holds
+    /// the client and the folders and reports Ready; a rejected credential
+    /// reports Needs authentication and every other failure Unavailable, with
+    /// the stored credential kept (spec `subsonic-service` *Subsonic is a
+    /// singleton Remote Service*, *Every request is bounded and failures are
+    /// classified*). A completion from a superseded generation is dropped
+    /// whole, and no other Service is touched either way.
+    pub(in crate::app) fn apply_subsonic_startup_completion(
+        &mut self,
+        completion: SubsonicStartupCompletion,
+    ) {
+        if !self.subsonic_runtime.accepts(completion.generation) {
+            tracing::debug!(name: "startup.subsonic.stale_completion_ignored", target: "startup", "ignored stale Subsonic startup completion");
+            return;
+        }
+        match completion.result {
+            Ok((client, folders)) => {
+                if self
+                    .subsonic_runtime
+                    .commit_ready(completion.generation, client)
+                {
+                    self.subsonic_runtime.folders = folders;
+                }
+            }
+            Err(error) => {
+                let state = classify_subsonic_failure(&error);
+                self.subsonic_runtime.complete(completion.generation, state);
+                self.flash(
+                    if state == ServiceState::NeedsAuthentication {
+                        "Subsonic rejected its saved credential; set it up again".to_string()
+                    } else {
+                        format!("Subsonic unavailable: {error}")
+                    },
+                    ToastSeverity::Warning,
+                );
+            }
+        }
+    }
+
+    /// Report a startup worker that stopped without answering: the Service
+    /// reports the state its stored setup leaves, never a launch stuck in
+    /// Connecting.
+    pub(in crate::app) fn handle_subsonic_startup_worker_disconnect(
+        &mut self,
+        generation: SetupGeneration,
+    ) {
+        if !self.subsonic_runtime.accepts(generation) {
+            return;
+        }
+        let config = self.config.lock().unwrap().clone();
+        let state = match subsonic_initial_state(
+            config.subsonic_setup.is_some(),
+            mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some(),
+        ) {
+            ServiceState::Connecting => ServiceState::Unavailable,
+            state => state,
+        };
+        self.subsonic_runtime.complete(generation, state);
     }
 
     /// Report a validation worker that stopped without answering: the form

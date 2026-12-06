@@ -1,13 +1,15 @@
-//! The Subsonic setup validation worker (change `add-subsonic-service`, task
-//! 8.1): one `ping` with the typed values, off the core thread, so a setup is
-//! committed only for a server and account that answered it (spec
-//! `subsonic-service` *Setup validates before commit*).
+//! The Subsonic workers (change `add-subsonic-service`, tasks 8.1 and 8.2):
+//! the setup validation's one `ping` with the typed values, off the core
+//! thread, so a setup is committed only for a server and account that answered
+//! it (spec `subsonic-service` *Setup validates before commit*), and the
+//! startup worker's `ping` and `getMusicFolders` from the committed setup.
 //!
-//! The worker always sends one completion before it exits; the drain and the
-//! completion applier generation-gate it.
+//! Each worker always sends one completion before it exits; the drain and the
+//! completion appliers generation-gate it.
 
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
-use mbv_subsonic::{SubsonicClient, SubsonicError};
+use mbv_queue::ServiceKind;
+use mbv_subsonic::{MusicFolder, SubsonicClient, SubsonicError};
 use std::sync::mpsc;
 
 /// The candidate a Subsonic setup validation accepted: the setup this server
@@ -17,6 +19,19 @@ pub(in crate::app) struct SubsonicValidatedCandidate {
     pub(in crate::app) setup: mbv_config::SubsonicSetup,
     pub(in crate::app) password: String,
     pub(in crate::app) client: SubsonicClient,
+}
+
+/// The startup worker's answer: the client it built with the Music folders
+/// `getMusicFolders` listed, or the failure it hit.
+pub(in crate::app) struct SubsonicStartupCompletion {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) result: Result<(SubsonicClient, Vec<MusicFolder>), SubsonicError>,
+}
+
+/// The running startup worker, with the generation it was issued under.
+pub(in crate::app) struct SubsonicStartupReceiver {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) rx: mpsc::Receiver<SubsonicStartupCompletion>,
 }
 
 /// A validated Subsonic candidate awaiting the replacement confirmation: the
@@ -75,4 +90,57 @@ pub(in crate::app) fn subsonic_initial_state(
         (true, true) => ServiceState::Connecting,
         (true, false) => ServiceState::NeedsAuthentication,
     }
+}
+
+/// The state a Subsonic failure reports (spec `subsonic-service` *Every
+/// request is bounded and failures are classified*): a rejected credential is
+/// Needs authentication, and every other failure class is Unavailable.
+pub(in crate::app) fn classify_subsonic_failure(error: &SubsonicError) -> ServiceState {
+    match error {
+        SubsonicError::CredentialRejected => ServiceState::NeedsAuthentication,
+        SubsonicError::Unreachable
+        | SubsonicError::ServerError { .. }
+        | SubsonicError::Malformed { .. }
+        | SubsonicError::UnsupportedVersion { .. } => ServiceState::Unavailable,
+    }
+}
+
+/// The client of the configured Subsonic setup, from its committed record and
+/// the Service secret boundary. A missing setup or credential is `Malformed`:
+/// no request was sent, so no server answered.
+pub(in crate::app) fn subsonic_client(
+    config: &crate::app::config::Config,
+) -> Result<SubsonicClient, SubsonicError> {
+    let setup = config
+        .subsonic_setup
+        .as_ref()
+        .ok_or_else(|| SubsonicError::Malformed {
+            detail: "no Subsonic setup is stored".into(),
+        })?;
+    let password = mbv_config::load_service_secret(ServiceKind::Subsonic).ok_or_else(|| {
+        SubsonicError::Malformed {
+            detail: "the Subsonic credential is missing".into(),
+        }
+    })?;
+    SubsonicClient::new(&setup.server_url, &setup.username, password)
+}
+
+/// The startup worker (change `add-subsonic-service`, task 8.2): `ping`, then
+/// `getMusicFolders`, after the first frame, so a launch that no Client waits
+/// on still lists the folders a Subsonic Music library needs. The worker
+/// always sends one completion before it exits; the drain generation-gates it.
+pub(in crate::app) fn start_subsonic_startup(
+    config: crate::app::config::Config,
+    generation: SetupGeneration,
+) -> SubsonicStartupReceiver {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = subsonic_client(&config).and_then(|client| {
+            client.ping()?;
+            let folders = client.music_folders()?;
+            Ok((client, folders))
+        });
+        let _ = tx.send(SubsonicStartupCompletion { generation, result });
+    });
+    SubsonicStartupReceiver { generation, rx }
 }
