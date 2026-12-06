@@ -6,6 +6,7 @@
 //! mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::gui_core::test_support::with_stub_gui;
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
