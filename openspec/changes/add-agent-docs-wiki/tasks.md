@@ -19,7 +19,7 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 - [x] 2.2 Add the `docs-links` Makefile target with the D5 inputs and a `(CI: Docs links)`
   comment, and add it to the `release` prerequisites after `editorconfig`. Fix every link that
   the first run reports broken, in the same commit. Verify: `make docs-links` exits 0.
-- [ ] 2.3 Add the `docs-links` job to `.github/workflows/build.yml` (design D5:
+- [x] 2.3 Add the `docs-links` job to `.github/workflows/build.yml` (design D5:
   `ubuntu-latest`, no container, `actions/checkout@v7`, `lycheeverse/lychee-action@v2.9.0`,
   `lycheeVersion: v0.24.2`, `fail: true`, `jobSummary: false`, `args` equal to the make target,
   and a comment naming `make docs-links` as its twin). Verify: the `args` string and the make
