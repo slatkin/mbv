@@ -3,6 +3,30 @@
 ## Purpose
 TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
 
+## Related
+
+- [ADR 0029: The Stay-alive Process Owns and Persists Its Queue](../../../docs/adr/0029-stay-alive-process-owns-and-persists-its-queue.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Playback continuity](../../../CONTEXT.md#playback-continuity)
+- [Session continuity](../../../CONTEXT.md#session-continuity)
+- [Attach](../../../CONTEXT.md#attach)
+- [Owner-held queue and source](../../../CONTEXT.md#owner-held-queue-and-source)
+- [Named queue](../../../CONTEXT.md#named-queue)
+- [Queue source](../../../CONTEXT.md#queue-source)
+- [Start slot](../../../CONTEXT.md#start-slot)
+- [Queue chooser](../../../CONTEXT.md#queue-chooser)
+- [named-queues](../named-queues/spec.md)
+- [tui-launch-state](../tui-launch-state/spec.md)
+- [gui-client](../gui-client/spec.md)
+- [daemon-lifecycle](../daemon-lifecycle/spec.md)
+- [local-daemon-stay-alive](../local-daemon-stay-alive/spec.md)
+
 ## Requirements
 
 ### Requirement: Clients present the full terminal UI

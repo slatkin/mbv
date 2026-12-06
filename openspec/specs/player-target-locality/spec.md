@@ -3,6 +3,15 @@
 ## Purpose
 Define a single, consistent classification of the app's current player target so locality-dependent behavior follows every player transition.
 
+## Related
+
+- [ADR 0016: Tracking the current daemon target separately from launch mode](../../../docs/adr/0016-local-daemon-target-tracking.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Out-of-process owner](../../../CONTEXT.md#out-of-process-owner)
+- [Player endpoint](../../../CONTEXT.md#player-endpoint)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+
 ## Requirements
 
 ### Requirement: Launch identity remains independent of current target

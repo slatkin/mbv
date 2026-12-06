@@ -6,6 +6,15 @@ Determines what a Google Cast receiver is actually given for a queue item — th
 it will fetch and the subtitle tracks it will render — and which items cannot be cast at
 all.
 
+## Related
+
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [Uncastable](../../../CONTEXT.md#uncastable)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [cast-session-control](../cast-session-control/spec.md)
+- [owner-playback-output](../owner-playback-output/spec.md)
+
 ## Requirements
 
 ### Requirement: The receiver fetches media directly

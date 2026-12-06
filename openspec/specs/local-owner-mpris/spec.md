@@ -6,6 +6,18 @@ mbv publishes MPRIS from the process that holds the playback the user controls: 
 process for local playback, and a Client for the remote Player owner it controls. Local playback
 wins over remote playback.
 
+## Related
+
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Transport command](../../../CONTEXT.md#transport-command)
+- [Client](../../../CONTEXT.md#client)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [owner-playback-output](../owner-playback-output/spec.md)
+
 ## Requirements
 
 ### Requirement: The local Owner process publishes MPRIS

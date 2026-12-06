@@ -3,6 +3,29 @@
 ## Purpose
 Defines the single place where a Player owner plays its active queue slot: local playback or one remote receiver. It also defines how the owner selects that output, hands playback between outputs, and advances the queue from the state an output reports.
 
+## Related
+
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [Session output](../../../CONTEXT.md#session-output)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [Cast attachment](../../../CONTEXT.md#cast-attachment)
+- [Output switch](../../../CONTEXT.md#output-switch)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Queue shuffle](../../../CONTEXT.md#queue-shuffle)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Client](../../../CONTEXT.md#client)
+- [cast-session-control](../cast-session-control/spec.md)
+- [cast-media-dispatch](../cast-media-dispatch/spec.md)
+- [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
+- [26 The queue-end adoption needs the tracked item's end](../../../docs/invariants/26-queue-end-adoption-gate.md)
+- [28 A playback intent always settles, and a stop says what it stops](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+- [31 Severing a target stops no playback](../../../docs/invariants/31-severing-a-target-stops-no-playback.md)
+- [36 Start slot follows the run](../../../docs/invariants/36-start-slot-follows-the-run.md)
+
 ## Requirements
 
 ### Requirement: A Player owner has exactly one active playback output

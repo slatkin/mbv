@@ -6,6 +6,26 @@ Governs attaching mbv to a Google Cast receiver, handing items to the receiver's
 queue, controlling and displaying playback on it, and what becomes of the session when
 mbv exits.
 
+## Related
+
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [Cast attachment](../../../CONTEXT.md#cast-attachment)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [Session output](../../../CONTEXT.md#session-output)
+- [Output switch](../../../CONTEXT.md#output-switch)
+- [Session](../../../CONTEXT.md#session)
+- [Playback target](../../../CONTEXT.md#playback-target)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Client](../../../CONTEXT.md#client)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [cast-device-discovery](../cast-device-discovery/spec.md)
+- [cast-media-dispatch](../cast-media-dispatch/spec.md)
+- [owner-playback-output](../owner-playback-output/spec.md)
+- [28 A playback intent always settles, and a stop says what it stops](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+- [31 Severing a target stops no playback](../../../docs/invariants/31-severing-a-target-stops-no-playback.md)
+
 ## Requirements
 
 ### Requirement: Transport commands control the attached receiver

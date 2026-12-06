@@ -3,6 +3,15 @@
 ## Purpose
 TBD - created by archiving change daemon-multi-connection. Update Purpose after archive.
 
+## Related
+
+- [ADR 0007: Daemon Control Authority Across Ctrl And Emby Remote](../../../docs/adr/0007-daemon-control-authority.md)
+- [ADR 0014: Multi-Connection Ctrl Model](../../../docs/adr/0014-multi-connection-model.md)
+- [Attach](../../../CONTEXT.md#attach)
+- [Client](../../../CONTEXT.md#client)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [daemon-lifecycle](../daemon-lifecycle/spec.md)
+
 ## Requirements
 
 ### Requirement: Multiple concurrent ctrl client connections

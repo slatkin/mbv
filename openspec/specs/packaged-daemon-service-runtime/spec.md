@@ -3,6 +3,23 @@
 ## Purpose
 Defines packaged `mbvd` as a Service-independent Player owner whose core queue, control, and Feed behavior does not depend on any Remote Service.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Bound](../../../CONTEXT.md#bound)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Unplayable item](../../../CONTEXT.md#unplayable-item)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [mbvd-service-administration](../mbvd-service-administration/spec.md)
+- [21 A held Owner lock is the only authority to signal a PID](../../../docs/invariants/21-signal-only-a-held-owner-lock.md)
+
 ## Requirements
 
 ### Requirement: Packaged daemon starts without a Remote Service

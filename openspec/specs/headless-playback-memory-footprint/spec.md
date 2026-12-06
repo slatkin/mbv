@@ -6,6 +6,12 @@ Bounds the resident memory a headless Player owner accumulates over a long
 playback session, so a small always-on host can serve audio indefinitely
 without exhausting RAM and swap.
 
+## Related
+
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback run](../../../CONTEXT.md#playback-run)
+
 ## Requirements
 
 ### Requirement: Headless playback resident memory SHALL NOT grow without bound across track transitions

@@ -3,6 +3,26 @@
 ## Purpose
 TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
 
+## Related
+
+- [ADR 0006: Single-instance via flock + socket connectability](../../../docs/adr/0006-single-instance-flock-and-socket-detection.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Control credential](../../../CONTEXT.md#control-credential)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner program](../../../CONTEXT.md#owner-program)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [Attach](../../../CONTEXT.md#attach)
+- [Build identity](../../../CONTEXT.md#build-identity)
+- [Wire identity](../../../CONTEXT.md#wire-identity)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [daemon-lifecycle](../daemon-lifecycle/spec.md)
+- [owner-program](../owner-program/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [21 A held Owner lock is the only authority to signal a PID](../../../docs/invariants/21-signal-only-a-held-owner-lock.md)
+
 ## Requirements
 
 ### Requirement: Resolution probes the control socket

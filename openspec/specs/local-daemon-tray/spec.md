@@ -3,6 +3,24 @@
 ## Purpose
 TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
 
+## Related
+
+- [ADR 0004: Tray Observer And Non-Takeover Commands](../../../docs/adr/0004-tray-observer-and-non-takeover-commands.md)
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Tray](../../../CONTEXT.md#tray)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [Local process](../../../CONTEXT.md#local-process)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Pinned surface](../../../CONTEXT.md#pinned-surface)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Client](../../../CONTEXT.md#client)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [pin-swap](../pin-swap/spec.md)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [owner-actions](../owner-actions/spec.md)
+
 ## Requirements
 
 ### Requirement: The tray controls the daemon's playback

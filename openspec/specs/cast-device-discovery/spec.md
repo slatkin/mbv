@@ -6,6 +6,13 @@ Finds Google Cast receivers on the local network and presents them as playback t
 beside Emby sessions, identifying each one durably so a target survives address changes
 between mbv launches.
 
+## Related
+
+- [Playback target](../../../CONTEXT.md#playback-target)
+- [Kind-qualified target](../../../CONTEXT.md#kind-qualified-target)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [cast-session-control](../cast-session-control/spec.md)
+
 ## Requirements
 
 ### Requirement: Cast receivers are discovered on demand

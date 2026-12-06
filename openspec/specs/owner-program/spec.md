@@ -4,6 +4,16 @@
 
 Defines the separate program that hosts the per-user Owner process: how every local Client finds and starts it, what it contains, and how it launches TUI Clients of its own build.
 
+## Related
+
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Owner program](../../../CONTEXT.md#owner-program)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [local-daemon-stay-alive](../local-daemon-stay-alive/spec.md)
+
 ## Requirements
 
 ### Requirement: The Owner process runs from its own program
