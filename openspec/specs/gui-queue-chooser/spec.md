@@ -5,6 +5,24 @@ The GUI Client's Queue chooser picks which queue the Queue panel shows: one of t
 Named queues or the queue of a connected peer Player owner. This capability defines the chooser,
 its controls, and what follows the shown queue.
 
+## Related
+
+- [ADR 0014: Multi-Connection Ctrl Model](../../../docs/adr/0014-multi-connection-model.md)
+- [ADR 0041: The GUI Shows One Entry per Queue](../../../docs/adr/0041-gui-shows-one-entry-per-queue.md)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Named queue](../../../CONTEXT.md#named-queue)
+- [Current queue](../../../CONTEXT.md#current-queue)
+- [Start slot](../../../CONTEXT.md#start-slot)
+- [Queue chooser](../../../CONTEXT.md#queue-chooser)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Mark](../../../CONTEXT.md#mark)
+- [Playback target](../../../CONTEXT.md#playback-target)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
+- [gui-client](../gui-client/spec.md)
+- [named-queues](../named-queues/spec.md)
+
 ## Requirements
 
 ### Requirement: The queue header holds the chooser and its controls

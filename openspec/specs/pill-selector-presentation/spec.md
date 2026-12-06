@@ -2,6 +2,13 @@
 
 ## Purpose
 Defines a consistent, reusable visual language for interactive pill selectors across the terminal interface while preserving their existing navigation behavior.
+## Related
+
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [ui-design-language](../ui-design-language/spec.md)
+- [ui-design-system](../ui-design-system/spec.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+
 ## Requirements
 ### Requirement: Interactive pill selectors share one appearance
 The TUI SHALL render Home section, feed group, music group, letter filter, and series season controls with the same shared pill-selector appearance.

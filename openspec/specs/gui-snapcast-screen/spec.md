@@ -7,6 +7,27 @@ Snapclients, and streams and carries their controls. The screen opens and closes
 on a right-click of the top bar's Snapcast icon and takes the Library panel's
 slot, with the Queue still visible (`gui-settings-screen`).
 
+## Related
+
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
+- [Snapcast screen](../../../CONTEXT.md#snapcast-screen)
+- [Snapcast group](../../../CONTEXT.md#snapcast-group)
+- [Snapclient](../../../CONTEXT.md#snapclient)
+- [Snapcast stream](../../../CONTEXT.md#snapcast-stream)
+- [Play here](../../../CONTEXT.md#play-here)
+- [mbv Snapclient](../../../CONTEXT.md#mbv-snapclient)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Mark](../../../CONTEXT.md#mark)
+- [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [gui-settings-screen](../gui-settings-screen/spec.md)
+- [gui-toasts](../gui-toasts/spec.md)
+- [snapcast-service](../snapcast-service/spec.md)
+- [snapcast-snapclient](../snapcast-snapclient/spec.md)
+
 ## Requirements
 
 ### Requirement: The screen lists each group with its Snapclients

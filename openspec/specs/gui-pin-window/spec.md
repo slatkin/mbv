@@ -4,6 +4,25 @@
 
 Lets the user dock the running GUI window at a side edge of the output as a pinned window beside the tiled windows, move it between its Queue view and its Full view with the mouse, and put it back as a normal window, all without a new process.
 
+## Related
+
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [ADR 0045: The GUI Hosts Pinwin in Its Own Process](../../../docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Client](../../../CONTEXT.md#client)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Tray](../../../CONTEXT.md#tray)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [Panel covering](../../../CONTEXT.md#panel-covering)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Pinned surface](../../../CONTEXT.md#pinned-surface)
+- [Queue view](../../../CONTEXT.md#queue-view)
+- [Full view](../../../CONTEXT.md#full-view)
+- [Panel host](../../../CONTEXT.md#panel-host)
+- [Settings screen](../../../CONTEXT.md#settings-screen)
+- [gui-settings-screen](../gui-settings-screen/spec.md)
+- [pin-swap](../pin-swap/spec.md)
+
 ## Requirements
 
 ### Requirement: The header offers Pin and Unpin

@@ -4,6 +4,23 @@
 
 Controls which of the two Power View panels is visible — both, library-only, or queue-only — through a one-key forward cycle, so the user can give the full window to whichever side matters most.
 
+## Related
+
+- [ADR 0013: Power View Is The Only View](../../../docs/adr/0013-power-view-is-the-only-view.md)
+- [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [ADR 0033: pinwin Is an External App Host](../../../docs/adr/0033-pinwin-is-an-external-app-host.md)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Panel](../../../CONTEXT.md#panel)
+- [Panel covering](../../../CONTEXT.md#panel-covering)
+- [Tab panel](../../../CONTEXT.md#tab-panel)
+- [Status bar panel](../../../CONTEXT.md#status-bar-panel)
+- [Library playback panel](../../../CONTEXT.md#library-playback-panel)
+- [Queue playback panel](../../../CONTEXT.md#queue-playback-panel)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [pinned-launch](../pinned-launch/spec.md)
+- [queue-playback-panel](../queue-playback-panel/spec.md)
+
 ## Requirements
 
 ### Requirement: Panel layout is a three-state cycle on `x`

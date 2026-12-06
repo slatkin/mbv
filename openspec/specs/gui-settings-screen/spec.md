@@ -4,6 +4,43 @@
 
 The GUI Client's one Settings screen: the window arrangement that replaces the player and Library panels while it is open, its sidebar sections, and the settings, per-Service pages, feed subscriptions, and key bindings it presents, and the Playlists screen it shares its window slot with.
 
+## Related
+
+- [ADR 0037: The GUI Settings Screen Owns Its Interaction State](../../../docs/adr/0037-gui-settings-screen-owns-its-interaction-state.md)
+- [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
+- [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
+- [Service](../../../CONTEXT.md#service)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Services view](../../../CONTEXT.md#services-view)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Snapcast screen](../../../CONTEXT.md#snapcast-screen)
+- [Snapclient](../../../CONTEXT.md#snapclient)
+- [Play here](../../../CONTEXT.md#play-here)
+- [Snapclient player](../../../CONTEXT.md#snapclient-player)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [Attach](../../../CONTEXT.md#attach)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Panel](../../../CONTEXT.md#panel)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Settings screen](../../../CONTEXT.md#settings-screen)
+- [Library Status bar](../../../CONTEXT.md#library-status-bar)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Global chord](../../../CONTEXT.md#global-chord)
+- [FeedSubscription](../../../CONTEXT.md#feedsubscription)
+- [FeedKind](../../../CONTEXT.md#feedkind)
+- [configurable-keybinds](../configurable-keybinds/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [gui-snapcast-screen](../gui-snapcast-screen/spec.md)
+- [gui-toasts](../gui-toasts/spec.md)
+- [service-enablement](../service-enablement/spec.md)
+- [service-management](../service-management/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 
 ### Requirement: The Settings screen replaces the two panels while it is open

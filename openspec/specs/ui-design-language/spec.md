@@ -6,6 +6,15 @@ Defines one shared source of truth for the TUI's colour roles, so that a visual 
 once and applies everywhere, and so a screen cannot invent its own answer to a question the design
 language already answers.
 
+## Related
+
+- [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
+- [Policy](../../../CONTEXT.md#policy)
+- [Variant](../../../CONTEXT.md#variant)
+- [pill-selector-presentation](../pill-selector-presentation/spec.md)
+- [ui-design-system](../ui-design-system/spec.md)
+- [7 A shared slot is a deliberate split; one concept takes one identity](../../../docs/invariants/07-colour-value-sharing-is-deliberate.md)
+
 ## Requirements
 
 ### Requirement: Colour roles have one definition
