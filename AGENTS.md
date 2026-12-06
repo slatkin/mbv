@@ -131,6 +131,7 @@ make build                     # release build
 make release VERSION=<x.y.z> SUMMARY="..."  # release (the safe-mbv-release skill)
 cargo llvm-cov                 # measure coverage
 make check-code-file-lines     # just before you push
+make docs-links                # link gate for the docs wiki
 ```
 
 ## Notes for Agents
@@ -149,6 +150,19 @@ make check-code-file-lines     # just before you push
 10. Commit your changes or undo them. Never leave a dirty worktree.
 11. Keep no file over 800 lines at push time. Split along responsibility seams. Run `make check-code-file-lines` just before you push. Never use it as a per-task, CI, or acceptance gate.
 12. A pre-existing gate failure is still a failing gate. Before you push, every red gate is yours to fix or to put in front of the user for a decision, whoever introduced it and however unrelated the line looks. "Not from this work" never green-lights a push; it names the next fix, not a deferral. This is not a blame game — it is how the standards stay real.
+
+### Docs wiki
+
+The current-truth docs are one linked wiki. Agents read and maintain it; no human reads it. The `agent-docs-wiki` skill holds the full rules and the semantic lint role.
+
+1. The wiki pages are `openspec/specs/`, `docs/adr/`, `CONTEXT.md`, `docs/invariants/`, `docs/architecture/`, and `docs/recipes.md`. Change artifacts (active and archived), `docs/plans/`, `docs/standards/`, and memory are not wiki pages.
+2. Never cite an `openspec/changes/` path in a wiki page. Link the spec or the ADR that holds the truth.
+3. A reference from one wiki page to another is a relative markdown link. A link to a heading uses its GFM slug: `CONTEXT.md#service-replacement`. Do not use `[[wikilinks]]`. Do not store backlink lists; find backlinks with `rg` for the target path.
+4. Each `CONTEXT.md` term is a `###` heading under its section. A new term is a new heading.
+5. Each spec has one `## Related` section between `## Purpose` and `## Requirements`. It lists links to the ADRs, `CONTEXT.md` terms, specs, and invariants the spec rests on, in that order, one link per bullet, or `- None.`. Requirement and scenario text holds no links.
+6. When you change a wiki page, run `make docs-links` before you push. It fails on a broken link or anchor.
+7. Archive is the ingest step: after a sync, update `## Related` in each changed or created spec, run `make docs-links`, and run the semantic lint on that scope (`openspec/config.yaml` archive guidance).
+8. A worktree made before `openspec/` was tracked holds an untracked `openspec/` copy, and git refuses to rebase it onto `main`. Move that copy out of the worktree, rebase, then copy back only that branch's own change directory.
 
 ### Shared core
 

@@ -15,11 +15,14 @@ An amendment records a change to the decision. Follow these rules:
 - Do not write file paths with line numbers (`file.rs:NNN`). To say where
   something lives, name the crate, type, or function. Use a bare path only when the
   location itself is the fact.
-- Write every `openspec/changes/` reference with its dated `archive/` directory
-  (`openspec/changes/archive/YYYY-MM-DD-<name>/`). An undated reference breaks when
-  the change archives.
-- When the surrounding world changes, name the superseding ADR or the owning spec.
-  For current truth, point at that spec or at a code symbol. Do not restate it.
+- Never cite an `openspec/changes/` path. A change is not a wiki page. Link the
+  spec or the ADR that holds the truth.
+- When the surrounding world changes, link the superseding ADR or the owning spec.
+  For current truth, link that spec or name a code symbol. Do not restate it.
+- Write each reference to another ADR, a spec, an invariant, or a `CONTEXT.md` term as
+  a relative markdown link (`[ADR 0034](0034-each-player-owner-keeps-its-own-queue.md)`,
+  `[named-queues](../../openspec/specs/named-queues/spec.md)`). `make docs-links`
+  checks every link.
 
 Keep superseded banners and dated historical statements as they are. They are
 decision history.

@@ -83,11 +83,11 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
 ## 6. Schema, ingest step, and the main spec
 
-- [ ] 6.1 Add the "Docs wiki" section to `AGENTS.md` and replace the change-reference rule in
+- [x] 6.1 Add the "Docs wiki" section to `AGENTS.md` and replace the change-reference rule in
   `docs/adr/README.md` (design D8). Include the rebase fix for worktrees that hold an untracked
   `openspec/` copy. Verify: `make docs-links` exits 0 and `rg -n 'dated .archive/. directory'
   docs/adr/README.md` prints nothing.
-- [ ] 6.2 Add the ingest entries to `operations.archive.guidance` in `openspec/config.yaml`
+- [x] 6.2 Add the ingest entries to `operations.archive.guidance` in `openspec/config.yaml`
   (design D7). Verify: `openspec list --json` still parses the root without error.
 
 ## 7. Portable model (outside the repo)

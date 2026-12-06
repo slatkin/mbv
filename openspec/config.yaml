@@ -28,6 +28,9 @@ operations:
   archive:
     guidance:
       - Always sync without asking the user.
+      - After the sync, update the `## Related` section of each spec the sync changed or created. List links to the ADRs, CONTEXT.md terms, specs, and invariants the spec rests on, in that order, one link per bullet, or `- None.`. Use relative links with GFM heading slugs. Put no links in requirement or scenario text.
+      - Run `make docs-links` and fix every broken link or anchor it reports.
+      - Run the semantic lint of the agent-docs-wiki skill (lint.md) on the specs the sync changed or created and on the pages they link. Fix its mechanical findings and report each other finding to the user as a one-line decision item.
 # Project context (optional)
 # This is shown to AI when creating artifacts.
 # Add your tech stack, conventions, style guides, domain knowledge, etc.
