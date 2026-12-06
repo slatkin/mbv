@@ -58,6 +58,6 @@ No known violation. Known limits:
 - The reuse decision is a check-then-send, not a handshake. `run_exited` (set
   in `PlaybackRun::run` before `drop(mpv)`) narrows the teardown window to one
   loop pass, but a submission accepted in the pass where the loop exits is
-  lost (invariant 24 names that residual window). It never leaves a second
-  child: the next submission reads `run_exited` set, cold-starts, and joins
-  the exited run first.
+  lost ([invariant 24](24-run-ends-when-nothing-can-play.md) names that
+  residual window). It never leaves a second child: the next submission
+  reads `run_exited` set, cold-starts, and joins the exited run first.

@@ -74,7 +74,8 @@ said "played" for items Play would resume.
 - A `resume_source` or gate change without a row-rule change breaks the
   prediction: the Player starts from somewhere the rows no longer show.
   The two bodies sit in different crates, so a compiler cannot link them;
-  the Playback resume spec (`openspec/specs/playback-resume/spec.md`)
+  the Playback resume spec
+  ([playback-resume](../../openspec/specs/playback-resume/spec.md))
   owns both statements, and a source change must update both.
 - The Audiobookshelf finished rule is a prediction of server behavior,
   not a contract with it. If the server's

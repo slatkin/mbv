@@ -11,7 +11,7 @@
 
 `PlaybackIntentState::accept` coalesces an intent that matches an unresolved intent from the same connection. An unsettled `Stop` therefore swallows every later `Stop` from that Client: the user's next press runs nothing at all, with no error. The symptom is "the stop key stopped working", not "a command failed".
 
-Conflating the two stops produced the same kind of silent no-op the other way: an Emby Session that was already playing when the user connected kept playing through the user's stop, because the hand-off rule ("leave content the Owner did not load playing", emby-session-owner-output D11) was applied to the user's explicit stop too. The spec says a playback command from any Client acts on the active output; the Cast arm already stopped foreign media.
+Conflating the two stops produced the same kind of silent no-op the other way: an Emby Session that was already playing when the user connected kept playing through the user's stop, because the hand-off rule ("leave content the Owner did not load playing", the [owner-playback-output](../../openspec/specs/owner-playback-output/spec.md) spec) was applied to the user's explicit stop too. The spec says a playback command from any Client acts on the active output; the Cast arm already stopped foreign media.
 
 ## How the code maintains it today
 

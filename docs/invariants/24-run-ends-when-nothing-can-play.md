@@ -24,8 +24,9 @@ load-failure path `stop_for_unrecoverable_error`
    for a later submission, and that submission now arrives: the Controller's
    reuse path does not read the reported playback state, so a queue
    replacement goes into the parked run instead of ending it again and
-   starting a new one (`submit.rs`, invariant 22). The replacement's own end
-   reports through the reopened guard of item 4.
+   starting a new one (`submit.rs`,
+   [invariant 22](22-mpv-child-never-outlives-the-owner.md)). The
+   replacement's own end reports through the reopened guard of item 4.
 
 ## Why it matters
 
