@@ -50,7 +50,9 @@ mod test_support;
 #[cfg(test)]
 pub(crate) use test_support::TEST_DEFAULT_STATE_DIR;
 #[cfg(any(test, feature = "test"))]
-pub(crate) use test_support::{TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
+pub(crate) use test_support::{
+    TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE,
+};
 #[cfg(any(test, feature = "test"))]
 #[doc(inline)]
 pub use test_support::{TestStateDirGuard, TestTempDir, remove_test_env_var, set_test_env_var};

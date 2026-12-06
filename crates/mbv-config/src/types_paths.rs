@@ -4,7 +4,7 @@ use super::{
     AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig, SnapcastSetup, SubsonicSetup,
 };
 #[cfg(any(test, feature = "test"))]
-use super::{TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
+use super::{TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
 use std::env;
 use std::path::PathBuf;
 
@@ -439,6 +439,14 @@ pub(crate) fn config_dir() -> PathBuf {
 }
 
 pub fn cache_dir() -> PathBuf {
+    // See `TEST_CACHE_DIR_OVERRIDE` / `TestStateDirGuard`: the image disk cache
+    // lives under this path, and a Service setup change clears its entries. A
+    // test build that reaches that clear must not delete the developer's real
+    // cached covers.
+    #[cfg(any(test, feature = "test"))]
+    if let Some(dir) = TEST_CACHE_DIR_OVERRIDE.with(|c| c.borrow().clone()) {
+        return dir;
+    }
     if is_system_instance() {
         return PathBuf::from("/var/cache/mbv");
     }

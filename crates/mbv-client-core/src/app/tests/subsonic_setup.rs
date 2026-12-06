@@ -179,7 +179,8 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
 /// Contract (spec `subsonic-service` *Subsonic follows the singleton Service
 /// lifecycle*, scenario *Replacement clears owned state*): committing another
 /// server replaces the stored setup and its credential, drops the Music state
-/// the previous setup held, and removes every Subsonic slot from the queue.
+/// the previous setup held -- its cover art on disk included -- and removes
+/// every Subsonic slot from the queue.
 #[test]
 fn a_replacement_clears_owned_state_and_the_queue() {
     let _guard = TestStateDirGuard::new();
@@ -212,8 +213,17 @@ fn a_replacement_clears_owned_state_and_the_queue() {
             previous_state: ServiceState::Ready,
         },
     );
+    let old_cover_key =
+        mbv_images::subsonic_cover_cache_key("1", "cover-1", mbv_images::SUBSONIC_HERO_COVER_SIZE);
+    let audiobookshelf_key =
+        mbv_images::audiobookshelf_cover_cache_key("https://abs.example.test", "book-1", "600");
+    mbv_config::write_image_disk_cache(&old_cover_key, b"the old server's cover");
+    mbv_config::write_image_disk_cache(&audiobookshelf_key, b"an Audiobookshelf cover");
 
     app.replace_subsonic_confirmed(generation);
+
+    assert!(mbv_config::read_image_disk_cache(&old_cover_key).is_none());
+    assert!(mbv_config::read_image_disk_cache(&audiobookshelf_key).is_some());
 
     let committed = app
         .config

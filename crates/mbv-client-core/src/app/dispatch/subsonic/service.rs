@@ -33,7 +33,9 @@ impl App {
 
     /// Drop the Music state the previous setup owned: its client snapshot, the
     /// folder list the server gave it, the Music cache its listings filled, and
-    /// the cover art the image cache holds. The level fills of the old server
+    /// the cover art the image caches hold -- in memory and on disk, since the
+    /// keys carry server-local ids and the next server can number a folder the
+    /// same way. The level fills of the old server
     /// go with them, so the new setup's warm-up starts from no fill state and
     /// no voted artist of a server whose album ids it may number differently. A
     /// replacement runs this before the new setup commits, and a removal runs it
@@ -46,6 +48,7 @@ impl App {
         runtime.client = None;
         self.subsonic_music.clear();
         self.images.clear_subsonic_images();
+        mbv_config::clear_image_disk_cache_prefix(mbv_images::SUBSONIC_CACHE_KEY_PREFIX);
         self.album_artist_cache
             .retain(|key, _| key.service != ServiceKind::Subsonic);
         self.album_artist_levels
