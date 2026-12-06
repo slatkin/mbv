@@ -273,6 +273,14 @@ impl GuiCore {
                 self.show_gui_queue_chooser_entry(*queue);
             }
             PlaybackRequest::OpenTrackPopover(chip) => self.toggle_gui_track_popover(*chip),
+            // The status row's Speaker control (design D8 of
+            // `local-audio-output`): the request's core arm is the documented
+            // no-op, because the open fact is this Client's held overlay, so
+            // the toggle runs here. A device row's choice closes the dropdown,
+            // exactly as its Enter does; the choice itself already ran in the
+            // App above.
+            PlaybackRequest::ToggleSpeakerDropdown => self.toggle_gui_speaker_dropdown(),
+            PlaybackRequest::ChooseAudioOutput(_) => self.gui.overlay = None,
             // The canvas queue header's chooser control (design D8): the
             // request's core arm dispatches `PanelIntent::ToggleQueueChooser`,
             // which is a documented core no-op, so the toggle runs here. The
@@ -291,6 +299,7 @@ impl GuiCore {
             | PlaybackRequest::SeekRelative(_)
             | PlaybackRequest::ToggleMute
             | PlaybackRequest::VolumeDelta(_)
+            | PlaybackRequest::SetPlayerVolume(_)
             | PlaybackRequest::CycleAudio
             | PlaybackRequest::CycleSubtitle
             | PlaybackRequest::ActivateQueueFilter

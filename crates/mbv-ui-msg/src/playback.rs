@@ -84,6 +84,23 @@ pub enum PlaybackRequest {
     /// runs the same show the chooser's Enter applies: the entry is shown, and
     /// no playback starts, stops, or moves.
     QueueChooserEntry(Option<NamedQueueId>),
+    /// The status row's Speaker control (design D8 of `local-audio-output`):
+    /// the icon's press, which opens the dropdown, and a second press or Esc,
+    /// which closes it. The open fact lives in the Client core, so the press
+    /// runs the same toggle the control's own rule runs.
+    ToggleSpeakerDropdown,
+    /// One absolute volume of the Speaker dropdown's volume row (design D5 of
+    /// `local-audio-output`): the percentage the row names across its
+    /// 0..=`volume_max` range, which the absolute intent clamps. It is the
+    /// counterpart of `VolumeDelta`, and it reaches the shown Player owner
+    /// through the same `SetVolume` the volume keys send.
+    SetPlayerVolume(i64),
+    /// One output device of the Speaker dropdown (design D8 of
+    /// `local-audio-output`): the sink's stable `node.name`, or `None` for the
+    /// "System default" row. The App resolves the name against its live
+    /// snapshot, so a sink that left between the paint and the press moves
+    /// nothing, and the window never resolves a row by its index.
+    ChooseAudioOutput(Option<String>),
 }
 
 /// Which track chip a popover belongs to (add-tauri-gui-client row 6.2).

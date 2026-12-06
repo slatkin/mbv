@@ -1,0 +1,65 @@
+//! The Speaker dropdown's frame part (design D8 and D9 of
+//! `local-audio-output`): the cursor over its logical rows, the shown Player
+//! owner's volume facts, the device part's availability, and each row with the
+//! marks the window paints.
+//!
+//! The rows are the core's live list, built on every frame from the output
+//! snapshot and the availability, so a sink that appears or leaves is visible
+//! without a reopen. The separator between the volume and the device parts is
+//! the window's: it is no row and takes no cursor.
+
+use mbv_client_core::AudioOutputAvailability;
+
+/// The open Speaker dropdown, as the window paints it (design D8 of
+/// `local-audio-output`). The overlay frame carries it only while the dropdown
+/// is open, so the variant's presence is the open fact.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSpeaker {
+    /// The cursor's index in [`Self::rows`], clamped to the live list.
+    pub cursor: usize,
+    /// The shown Player owner's volume: the value the volume row paints, and 0
+    /// while the owner is muted.
+    pub volume: i64,
+    /// The shown Player owner's maximum volume: the volume row's range end.
+    pub volume_max: i64,
+    /// Whether the shown Player owner is muted: the mute row's toggle state.
+    pub muted: bool,
+    /// What the device part can do here, and — while the audio plays elsewhere
+    /// — where it plays instead. The header and the control's tooltip read it.
+    pub availability: AudioOutputAvailability,
+    /// The dropdown's logical rows in paint order: the volume row, the mute
+    /// row, then — while the device part is enabled — the system default row
+    /// and each live sink of this machine.
+    pub rows: Vec<GuiSpeakerRow>,
+}
+
+/// One logical row of the Speaker dropdown, with the marks it paints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSpeakerRow {
+    /// What the row is, and so what a press or Enter on it sends.
+    pub row: GuiSpeakerRowKind,
+    /// The description a device row paints. `None` for the rows whose label
+    /// the window owns: the volume, mute, and "System default" rows.
+    pub label: Option<String>,
+    /// Whether this row is the device mbv's audio streams use: the chosen
+    /// sink's row, or the "System default" row while mbv has made no choice.
+    pub checked: bool,
+    /// Whether this row is the system default sink: the second mark a device
+    /// row paints, so the sink the streams follow with no choice is visible.
+    pub system_default: bool,
+}
+
+/// What one Speaker dropdown row is (design D8 of `local-audio-output`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiSpeakerRowKind {
+    /// The volume row: Left and Right step it, and its range paints 0 through
+    /// [`GuiSpeaker::volume_max`].
+    Volume,
+    /// The mute row: a press toggles the shown Player owner's mute.
+    Mute,
+    /// The "System default" row: a press removes mbv's device choice.
+    SystemDefault,
+    /// A live sink of this machine: the stable `node.name` a press sends, never
+    /// its position in the list.
+    Device(String),
+}

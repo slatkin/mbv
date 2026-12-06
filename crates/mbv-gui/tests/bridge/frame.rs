@@ -1,4 +1,5 @@
 mod settings_screen;
+mod speaker;
 
 use mbv_client_core::{
     App, stub_app_with_playing_queue, stub_app_with_queue, stub_app_with_unsaved_queue,

@@ -11,7 +11,7 @@ use mbv_audio_output::{AudioOutputCommand, AudioOutputSnapshot, OutputDevice};
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::stub_app_for_gui_client;
 use mbv_ctrl::{CtrlCmd, WireCommand};
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
+use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest};
 use rstest::rstest;
 
 use crate::gui_core::GuiCore;
@@ -296,4 +296,78 @@ fn the_cursor_clamps_when_the_sink_list_shrinks() {
     gui_key(&mut core, Key::Enter);
 
     assert_eq!(choices(&commands), vec![None]);
+}
+
+/// One window act, delivered through the GUI's message dispatch, as a painted
+/// control's request reaches it.
+fn gui_act(core: &mut GuiCore, request: PlaybackRequest) {
+    core.handle_gui_surface_msg(Msg::Playback(request));
+}
+
+// Design D8 of `local-audio-output`: the icon's act opens the dropdown, and a
+// second act closes it, exactly as the control's own toggle does.
+#[test]
+fn the_toggle_act_opens_and_closes_the_dropdown() {
+    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(None);
+
+    gui_act(&mut core, PlaybackRequest::ToggleSpeakerDropdown);
+    assert!(matches!(
+        core.gui.overlay,
+        Some(GuiOverlay::SpeakerDropdown(_))
+    ));
+
+    gui_act(&mut core, PlaybackRequest::ToggleSpeakerDropdown);
+    assert!(core.gui.overlay.is_none());
+}
+
+// Spec "The dropdown controls the player volume and mute": the window's
+// absolute volume act sends the shown Player owner the volume its row named,
+// through the same `SetVolume` the volume keys send.
+#[test]
+fn the_volume_act_sends_the_absolute_volume() {
+    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    core.toggle_gui_speaker_dropdown();
+
+    gui_act(&mut core, PlaybackRequest::SetPlayerVolume(70));
+
+    assert_eq!(volumes(&cmd_rx), vec![70]);
+}
+
+// Spec "Choosing a device moves mbv's audio streams": a device row's act sends
+// the sink the row painted, by its stable `node.name`, and closes the dropdown
+// as Enter does.
+#[test]
+fn the_device_act_chooses_the_named_sink_and_closes() {
+    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    core.toggle_gui_speaker_dropdown();
+
+    gui_act(
+        &mut core,
+        PlaybackRequest::ChooseAudioOutput(Some(FIIO.to_string())),
+    );
+
+    assert_eq!(choices(&commands), vec![Some(FIIO.to_string())]);
+    assert!(core.gui.overlay.is_none());
+}
+
+// Spec "The device part is disabled when the audio is not local": a device act
+// while a Cast receiver plays moves nothing, so a stale row cannot reach the
+// worker of a session that is not playing here.
+#[test]
+fn the_device_act_sends_nothing_while_the_audio_is_remote() {
+    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    core.app_mut()
+        .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
+            receiver_id: "receiver-1".to_string(),
+            name: "Living Room".to_string(),
+            connection: mbv_ctrl::OutputConnection::Connected,
+        }));
+    core.toggle_gui_speaker_dropdown();
+
+    gui_act(
+        &mut core,
+        PlaybackRequest::ChooseAudioOutput(Some(FIIO.to_string())),
+    );
+
+    assert_eq!(choices(&commands), Vec::new());
 }

@@ -8,10 +8,11 @@
 //! the frame paints.
 
 use mbv_audio_output::AudioOutputSnapshot;
-use mbv_client_core::AudioOutputAvailability;
+use mbv_client_core::{AudioOutputAvailability, LocalPlaybackTarget};
 use mbv_ui_msg::{Key, KeyEvent};
 
 use super::overlay::{GuiOverlay, GuiSpeakerDropdown, OverlayKeyOutcome, move_overlay_cursor};
+use crate::bridge::frame::speaker::{GuiSpeaker, GuiSpeakerRow, GuiSpeakerRowKind};
 use crate::gui_core::GuiCore;
 
 /// One step of the dropdown's Left and Right, in percentage points.
@@ -69,6 +70,56 @@ fn checked_row(snapshot: Option<&AudioOutputSnapshot>, rows: &[SpeakerRow]) -> O
         None => rows
             .iter()
             .position(|row| matches!(row, SpeakerRow::SystemDefault)),
+    }
+}
+
+/// One logical row as the frame carries it: the row, its device description,
+/// and the two marks the dropdown paints (design D8 of `local-audio-output`).
+/// The checked row is the one mbv's streams use — the chosen sink's, or the
+/// system default row while mbv has made no choice — and the system default
+/// mark names the sink the streams follow with no choice.
+fn speaker_frame_row(row: SpeakerRow, snapshot: Option<&AudioOutputSnapshot>) -> GuiSpeakerRow {
+    let chosen = snapshot.and_then(|snapshot| snapshot.chosen.as_deref());
+    match row {
+        SpeakerRow::Volume => GuiSpeakerRow {
+            row: GuiSpeakerRowKind::Volume,
+            label: None,
+            checked: false,
+            system_default: false,
+        },
+        SpeakerRow::Mute => GuiSpeakerRow {
+            row: GuiSpeakerRowKind::Mute,
+            label: None,
+            checked: false,
+            system_default: false,
+        },
+        SpeakerRow::SystemDefault => GuiSpeakerRow {
+            row: GuiSpeakerRowKind::SystemDefault,
+            label: None,
+            checked: chosen.is_none(),
+            system_default: false,
+        },
+        SpeakerRow::Device(name) => {
+            let default_sink = snapshot.and_then(|snapshot| snapshot.default_sink.as_deref());
+            // The description is the sink's own; a name the snapshot no longer
+            // lists paints as itself, so a row built from a stale list still
+            // names a device instead of a blank line.
+            let label = snapshot
+                .and_then(|snapshot| {
+                    snapshot
+                        .sinks
+                        .iter()
+                        .find(|sink| sink.name == name)
+                        .map(|sink| sink.description.clone())
+                })
+                .unwrap_or_else(|| name.clone());
+            GuiSpeakerRow {
+                row: GuiSpeakerRowKind::Device(name.clone()),
+                label: Some(label),
+                checked: chosen == Some(name.as_str()),
+                system_default: default_sink == Some(name.as_str()),
+            }
+        }
     }
 }
 
@@ -138,5 +189,45 @@ impl GuiCore {
         let rows = speaker_rows(&self.app.audio_output_availability(), snapshot);
         let cursor = checked_row(snapshot, &rows).unwrap_or(0);
         self.gui.overlay = Some(GuiOverlay::SpeakerDropdown(GuiSpeakerDropdown { cursor }));
+    }
+
+    /// The open Speaker dropdown as the frame carries it (design D8 of
+    /// `local-audio-output`), or `None` while it is closed. One build reads the
+    /// live output snapshot, the availability, and the shown Player owner's
+    /// volume facts, so a sink that appears or leaves reaches the window on the
+    /// next frame without a reopen, and the rows a press addresses are the rows
+    /// the window paints.
+    #[must_use]
+    pub fn gui_speaker_frame(&self) -> Option<GuiSpeaker> {
+        let Some(GuiOverlay::SpeakerDropdown(dropdown)) = &self.gui.overlay else {
+            return None;
+        };
+        let snapshot = self.app.audio_output_snapshot();
+        let availability = self.app.audio_output_availability();
+        let rows: Vec<GuiSpeakerRow> = speaker_rows(&availability, snapshot)
+            .into_iter()
+            .map(|row| speaker_frame_row(row, snapshot))
+            .collect();
+        Some(GuiSpeaker {
+            // The list is live, so a sink that left since the last frame can
+            // leave the cursor past its end: it clamps against what is painted.
+            cursor: dropdown.cursor.min(rows.len().saturating_sub(1)),
+            volume: LocalPlaybackTarget::displayed_volume(self.app()),
+            volume_max: self.app.shown_playback_status().volume_max,
+            muted: LocalPlaybackTarget::displayed_mute(self.app()),
+            availability,
+            rows,
+        })
+    }
+
+    /// The device mbv's audio plays through on this machine (design D9 of
+    /// `local-audio-output`), or `None` while the audio plays elsewhere or
+    /// `PipeWire` is unreachable: the playback-target chooser's local-row
+    /// subtitle, which takes no press of its own.
+    pub(crate) fn gui_local_output_device(&self) -> Option<String> {
+        match self.app.audio_output_availability() {
+            AudioOutputAvailability::Local { current_device } => current_device,
+            AudioOutputAvailability::Remote { .. } | AudioOutputAvailability::Unavailable => None,
+        }
     }
 }
