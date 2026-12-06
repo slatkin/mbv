@@ -5,11 +5,8 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 
 ## 1. Track openspec in git
 
-- [ ] 1.1 In `.gitignore`, replace `/openspec/` with `/openspec/changes/archive/` and
-  `/openspec/handoffs/` (design D1). Copy `openspec/specs/`, `openspec/config.yaml`, and the
-  change directories `add-agent-docs-wiki`, `add-subsonic-service`, and `local-audio-output`
-  from the main workspace `~/Dev/mbv/openspec/` into the worktree when the worktree lacks them.
-  Commit. Verify: in the worktree `openspec list --specs` lists 120 specs, `openspec list` lists
+- [x] 1.1 Confirm that `openspec/` is tracked as design D1 states (done on `main` by
+  `988833f38`). Verify: in the worktree `openspec list --specs` lists 120 specs, `openspec list` lists
   the three changes, and `git status --short openspec` is empty.
 - [x] 1.2 Delete `docs/.obsidian/` and commit. Verify: `git ls-files docs/.obsidian` prints
   nothing.

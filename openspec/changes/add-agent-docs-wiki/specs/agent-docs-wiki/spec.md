@@ -24,7 +24,7 @@ link to or cite a change artifact.
 ### Requirement: Wiki pages are tracked in git
 
 `openspec/specs/`, `openspec/config.yaml`, and each active change directory SHALL be tracked in
-git. `openspec/changes/archive/` SHALL stay untracked.
+git. Tracked archived changes SHALL NOT be wiki pages.
 
 #### Scenario: A worktree holds the specs
 
@@ -34,7 +34,7 @@ git. `openspec/changes/archive/` SHALL stay untracked.
 #### Scenario: A change is archived
 
 - **WHEN** `openspec archive` moves a change directory into `openspec/changes/archive/`
-- **THEN** git records the removal of the change directory and no archived file is tracked
+- **THEN** git records the move, and the link gate does not read the archived files
 
 ### Requirement: Wiki links are relative markdown links with GFM anchors
 

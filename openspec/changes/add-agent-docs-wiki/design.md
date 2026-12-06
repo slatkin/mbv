@@ -4,8 +4,8 @@
 
 See `proposal.md` for the reason. The state this design starts from:
 
-- `/openspec/` is in `.gitignore`. It came in with `60390f062` (2026-12-02), a GUI fix commit,
-  not as a decision. `git log -- openspec` is empty, so no spec history exists. The main
+- `/openspec/` was in `.gitignore` from `60390f062` (2026-12-02), a GUI fix commit, until
+  `988833f38` tracked all of `openspec/`. The main
   workspace holds 120 specs (1.7M), `config.yaml`, the active changes `add-subsonic-service`,
   `local-audio-output`, and this change, and the archive (17M, about 420 directories).
 - Every spec has the same shape: `# <id> Specification`, `## Purpose`, `## Requirements`. One
@@ -57,15 +57,15 @@ A scratch openspec root outside the repo (`~/.cache/mbv-wiki-spike`) held a copy
 
 ## Decisions
 
-### D1. Track `openspec/`, ignore only the archive
+### D1. Track all of `openspec/`
 
-`.gitignore` replaces `/openspec/` with `/openspec/changes/archive/` (and keeps
-`/openspec/handoffs/` ignored: it is a handoff area, not a wiki page). The first commit tracks
-`openspec/specs/`, `openspec/config.yaml`, and the three active change directories as they are
-in the main workspace.
+`main` commit `988833f38` removed `/openspec/` from `.gitignore` and tracked all of
+`openspec/`: specs, `config.yaml`, the active changes, and `changes/archive/`. This change keeps
+that state. The archive is tracked but is not wiki pages: no wiki page links it, and the link
+gate does not read it.
 
-*Alternative*: track the archive too. Rejected: archived changes are not relevant, and 17M of
-dead directories would enter every worktree.
+*Alternative*: ignore `changes/archive/` again and untrack it. Rejected: the user tracked it on
+purpose in `988833f38`, and the wiki rules do not depend on whether it is tracked.
 
 *Alternative*: keep the archive in a separate openspec store repo. Rejected: one more repo to
 keep for content that nothing reads.
