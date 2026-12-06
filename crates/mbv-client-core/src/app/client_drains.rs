@@ -188,6 +188,19 @@ impl App {
                 }
             }
         }
+        if let Some(rx) = self.setup.subsonic_setup_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    drain.events = true;
+                    self.apply_subsonic_setup_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.subsonic_setup_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    drain.events = true;
+                    self.handle_subsonic_setup_worker_disconnect();
+                }
+            }
+        }
         drain
     }
 

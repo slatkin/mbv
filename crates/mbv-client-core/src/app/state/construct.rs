@@ -1,5 +1,5 @@
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
+use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
 use crate::app::{App, AppInit, spawn_waking_relay};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
@@ -58,6 +58,15 @@ fn independent_audiobookshelf_runtime(
     runtime
 }
 
+fn independent_subsonic_runtime(configured: bool, credential_present: bool) -> SubsonicRuntime {
+    let mut runtime = SubsonicRuntime::new(configured);
+    runtime.state = crate::app::dispatch::session::service_startup::subsonic_initial_state(
+        configured,
+        credential_present,
+    );
+    runtime
+}
+
 fn detached_socket_rx() -> mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent> {
     let (_, rx) = mpsc::channel();
     rx
@@ -109,6 +118,7 @@ impl App {
             emby_runtime: init.emby_runtime,
             audiobookshelf_runtime: init.audiobookshelf_runtime,
             snapcast_runtime: init.snapcast_runtime,
+            subsonic_runtime: init.subsonic_runtime,
             setup,
             channels: init.channels,
             audiobookshelf_libraries: Vec::new(),

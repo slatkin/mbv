@@ -1,9 +1,10 @@
 use super::{
     App, detached_socket_rx, independent_audiobookshelf_runtime, independent_emby_runtime,
+    independent_subsonic_runtime,
 };
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
+use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
 use crate::app::{AppInit, bootstrap_unified_queue};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::EmbyClient;
@@ -106,6 +107,7 @@ impl RemoteSnapshot {
 struct RemoteServices {
     emby_runtime: EmbyRuntime,
     audiobookshelf_runtime: AudiobookshelfRuntime,
+    subsonic_runtime: SubsonicRuntime,
     audiobookshelf_configured: bool,
     audiobookshelf_credential_present: bool,
 }
@@ -128,9 +130,14 @@ fn remote_services(
         audiobookshelf_configured,
         audiobookshelf_credential_present,
     );
+    let subsonic_runtime = independent_subsonic_runtime(
+        app_config.subsonic_setup.is_some(),
+        mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some(),
+    );
     RemoteServices {
         emby_runtime,
         audiobookshelf_runtime,
+        subsonic_runtime,
         audiobookshelf_configured,
         audiobookshelf_credential_present,
     }
@@ -245,6 +252,7 @@ impl App {
             config,
             emby_runtime: services.emby_runtime,
             audiobookshelf_runtime: services.audiobookshelf_runtime,
+            subsonic_runtime: services.subsonic_runtime,
             snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(
                 snapcast_configured,
             ),

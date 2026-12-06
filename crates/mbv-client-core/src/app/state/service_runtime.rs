@@ -2,6 +2,7 @@ use mbv_audiobookshelf::AudiobookshelfUser;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
 use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
+use mbv_subsonic::{MusicFolder, SubsonicClient};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -159,6 +160,96 @@ impl AudiobookshelfRuntime {
         self.generation = self.generation.next();
         self.state = state;
         true
+    }
+
+    #[must_use]
+    pub fn accepts(&self, generation: SetupGeneration) -> bool {
+        self.generation == generation
+    }
+}
+
+/// Runtime-only Subsonic availability and the state of the committed setup
+/// (change `add-subsonic-service`, design D9). The password never lives here:
+/// the client of the committed setup carries it, and the Service secret
+/// boundary is its only store. `folders` is the Music folder list a startup
+/// asked the server for.
+#[derive(Debug)]
+pub(in crate::app) struct SubsonicRuntime {
+    pub(in crate::app) state: ServiceState,
+    generation: SetupGeneration,
+    /// The client of the committed setup, built from the values that setup
+    /// validated.
+    pub(in crate::app) client: Option<SubsonicClient>,
+    /// The server's Music folders, as `getMusicFolders` listed them.
+    pub(in crate::app) folders: Vec<MusicFolder>,
+}
+
+impl SubsonicRuntime {
+    #[must_use]
+    pub fn new(configured: bool) -> Self {
+        Self {
+            state: if configured {
+                ServiceState::Connecting
+            } else {
+                ServiceState::NotConfigured
+            },
+            generation: SetupGeneration::default(),
+            client: None,
+            folders: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub const fn generation(&self) -> SetupGeneration {
+        self.generation
+    }
+
+    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
+        self.state = ServiceState::Connecting;
+        self.generation
+    }
+
+    /// Report the state a finished attempt leaves, without moving the
+    /// generation: the completion's own generation gate already ran.
+    pub fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        if !self.accepts(generation) {
+            return false;
+        }
+        self.state = state;
+        true
+    }
+
+    pub(crate) fn commit_ready(
+        &mut self,
+        generation: SetupGeneration,
+        client: SubsonicClient,
+    ) -> bool {
+        if self.generation != generation {
+            return false;
+        }
+        self.client = Some(client);
+        self.state = ServiceState::Ready;
+        true
+    }
+
+    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        if !self.accepts(generation) {
+            return false;
+        }
+        self.generation = self.generation.next();
+        self.state = state;
+        true
+    }
+
+    /// Removal invalidates every in-flight completion and drops the client
+    /// and the folder list with the setup that named them.
+    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
+        self.client = None;
+        self.folders.clear();
+        self.state = ServiceState::NotConfigured;
+        self.generation
     }
 
     #[must_use]

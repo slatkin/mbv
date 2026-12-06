@@ -118,6 +118,7 @@ impl App {
         {
             self.open_snapcast_setup_from(&config);
         }
+        self.ensure_subsonic_setup_form(&config);
     }
 
     /// Fill the Snapcast setup form with a submitted command's fields, as

@@ -47,6 +47,7 @@ mbv-player = { path = "../mbv-player" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-remote-player = { path = "../mbv-remote-player" }
 mbv-snapcast = { path = "../mbv-snapcast" }
+mbv-subsonic = { path = "../mbv-subsonic" }
 mbv-surfaces = { path = "../mbv-surfaces" }
 mbv-text = { path = "../mbv-text" }
 mbv-theme = { path = "../mbv-theme" }

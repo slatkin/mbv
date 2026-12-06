@@ -1,0 +1,241 @@
+//! The Subsonic Service's Client-side lifecycle (change `add-subsonic-service`,
+//! task 8.1): the setup a validated candidate commits, the previous setup a
+//! rejected credential keeps, the completion a superseded attempt cannot apply,
+//! and the queue state a replacement clears.
+
+use crate::app::config::TestStateDirGuard;
+use crate::app::dispatch::session::service_startup::{
+    SubsonicSetupCompletion, SubsonicValidatedCandidate,
+};
+use crate::app::tests;
+use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_queue::{QueueItem, ServiceKind};
+use mbv_subsonic::{MusicFolder, SubsonicClient, SubsonicError};
+
+/// The Music folder a startup would have listed, so a replacement has held
+/// state to drop.
+fn music_folder() -> MusicFolder {
+    MusicFolder {
+        id: "folder-1".into(),
+        name: Some("Music".into()),
+    }
+}
+
+/// A candidate the server accepted: its setup, the password with it, and the
+/// client of those values. No request is sent for any of it.
+fn candidate(server_url: &str, username: &str) -> SubsonicValidatedCandidate {
+    SubsonicValidatedCandidate {
+        setup: mbv_config::SubsonicSetup::new(server_url, username),
+        password: "secret".into(),
+        client: SubsonicClient::new(server_url, username, "secret")
+            .expect("the candidate's own values build a client"),
+    }
+}
+
+/// One setup validation's answer, as its worker sends it.
+fn completion(
+    generation: SetupGeneration,
+    previous_state: ServiceState,
+    result: Result<SubsonicValidatedCandidate, SubsonicError>,
+) -> SubsonicSetupCompletion {
+    SubsonicSetupCompletion {
+        generation,
+        previous_state,
+        result,
+    }
+}
+
+/// The committed setup the tests replace: the same shape `save_service_secret`
+/// and the config record hold.
+fn committed_setup(server_url: &str, username: &str) -> mbv_config::SubsonicSetup {
+    mbv_config::SubsonicSetup::new(server_url, username)
+}
+
+/// The Subsonic queue item of `track_id`.
+fn subsonic_item(track_id: &str) -> QueueItem {
+    QueueItem::Subsonic(Box::new(mbv_queue::SubsonicQueueItem {
+        library_id: "folder-1".into(),
+        group_id: String::new(),
+        album_id: "album-1".into(),
+        track_id: track_id.into(),
+        title: "Track".into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: 120,
+        cover_id: None,
+        suffix: Some("flac".into()),
+    }))
+}
+
+/// Contract (spec `subsonic-service` *Setup validates before commit*): a
+/// candidate the server accepted is stored with its credential and the Service
+/// reports Ready, and the form closes.
+#[test]
+fn a_valid_candidate_commits_the_setup_and_reports_ready() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let config = app.config.lock().unwrap().clone();
+    app.ensure_subsonic_setup_form(&config);
+    let generation = app.subsonic_runtime.begin_setup();
+    if let Some(form) = app.setup.subsonic_setup_form.as_mut() {
+        form.generation = Some(generation);
+        form.busy = true;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.setup.subsonic_setup_rx = Some(rx);
+    tx.send(completion(
+        generation,
+        ServiceState::NotConfigured,
+        Ok(candidate("https://music.example.test", "ada")),
+    ))
+    .expect("the drain holds the receiver");
+
+    assert!(app.drain_startup_workers().events);
+
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(
+        app.config.lock().unwrap().subsonic_setup,
+        Some(committed_setup("https://music.example.test", "ada"))
+    );
+    assert_eq!(
+        mbv_config::load_service_secret(ServiceKind::Subsonic),
+        Some("secret".into())
+    );
+    assert!(app.setup.subsonic_setup_form.is_none());
+}
+
+/// Contract (spec `subsonic-service` *Setup validates before commit*, scenario
+/// *The server rejects the credential*): a rejected candidate stores nothing,
+/// keeps the setup and credential it replaced, and reports on the form.
+#[test]
+fn a_rejected_credential_keeps_the_previous_setup() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().subsonic_setup =
+        Some(committed_setup("https://music.example.test", "ada"));
+    mbv_config::save_service_secret(ServiceKind::Subsonic, "saved").expect("a saved credential");
+    app.subsonic_runtime.state = ServiceState::Ready;
+    let config = app.config.lock().unwrap().clone();
+    app.ensure_subsonic_setup_form(&config);
+    let generation = app.subsonic_runtime.begin_setup();
+    if let Some(form) = app.setup.subsonic_setup_form.as_mut() {
+        form.busy = true;
+    }
+
+    app.apply_subsonic_setup_completion(completion(
+        generation,
+        ServiceState::Ready,
+        Err(SubsonicError::CredentialRejected),
+    ));
+
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(
+        app.config.lock().unwrap().subsonic_setup,
+        Some(committed_setup("https://music.example.test", "ada"))
+    );
+    assert_eq!(
+        mbv_config::load_service_secret(ServiceKind::Subsonic),
+        Some("saved".into())
+    );
+    let form = app
+        .setup
+        .subsonic_setup_form
+        .as_ref()
+        .expect("the form reports the failure");
+    assert!(!form.busy);
+    assert_ne!(form.error, "");
+}
+
+/// Contract (spec `subsonic-service` *Subsonic follows the singleton Service
+/// lifecycle*, scenario *A late completion is ignored*): a completion from an
+/// attempt a newer one superseded changes neither the Service state nor the
+/// stored setup.
+#[test]
+fn a_completion_from_a_superseded_attempt_is_dropped() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().subsonic_setup =
+        Some(committed_setup("https://music.example.test", "ada"));
+    app.subsonic_runtime.state = ServiceState::Ready;
+    let stale = app.subsonic_runtime.begin_setup();
+    let latest = app.subsonic_runtime.begin_setup();
+
+    app.apply_subsonic_setup_completion(completion(
+        stale,
+        ServiceState::Ready,
+        Ok(candidate("https://other.example.test", "ada")),
+    ));
+
+    assert!(app.subsonic_runtime.accepts(latest));
+    assert!(!app.subsonic_runtime.accepts(stale));
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Connecting);
+    assert!(app.setup.pending_subsonic_replacement.is_none());
+    assert_eq!(
+        app.config.lock().unwrap().subsonic_setup,
+        Some(committed_setup("https://music.example.test", "ada"))
+    );
+}
+
+/// Contract (spec `subsonic-service` *Subsonic follows the singleton Service
+/// lifecycle*, scenario *Replacement clears owned state*): committing another
+/// server replaces the stored setup and its credential, drops the Music state
+/// the previous setup held, and removes every Subsonic slot from the queue.
+#[test]
+fn a_replacement_clears_owned_state_and_the_queue() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, cmd_rx) = tests::stub_app_with_queue_and_cmd_rx(0);
+    let first = QueueItem::Emby(Box::new(mbv_emby_model::test_support::make_item(
+        "First", "Audio",
+    )));
+    let last = QueueItem::Emby(Box::new(mbv_emby_model::test_support::make_item(
+        "Last", "Audio",
+    )));
+    app.seed_local_queue_items_for_test(vec![first, subsonic_item("track-1"), last], 0);
+    let subsonic_slot = mbv_ctrl::slot_id_to_u64(app.local_view.slots()[1].slot_id);
+    mbv_config::persist_subsonic_setup_and_secret(
+        &committed_setup("https://music.example.test", "ada"),
+        "old-secret",
+    )
+    .expect("the committed setup");
+    app.config.lock().unwrap().subsonic_setup =
+        Some(committed_setup("https://music.example.test", "ada"));
+    let generation = app.subsonic_runtime.begin_setup();
+    app.subsonic_runtime.commit_ready(
+        generation,
+        SubsonicClient::new("https://music.example.test", "ada", "old-secret")
+            .expect("the committed values build a client"),
+    );
+    app.subsonic_runtime.folders.push(music_folder());
+    app.setup.pending_subsonic_replacement = Some(
+        crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
+            candidate: candidate("https://other.example.test", "alan"),
+            previous_state: ServiceState::Ready,
+        },
+    );
+
+    app.replace_subsonic_confirmed(generation);
+
+    let committed = app
+        .config
+        .lock()
+        .unwrap()
+        .subsonic_setup
+        .clone()
+        .expect("the replacement commits");
+    assert_eq!(committed.server_url, "https://other.example.test");
+    assert_eq!(committed.username, "alan");
+    assert_eq!(committed.revision, 2);
+    assert_eq!(
+        mbv_config::load_service_secret(ServiceKind::Subsonic),
+        Some("secret".into())
+    );
+    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(app.subsonic_runtime.folders, Vec::new());
+    assert!(app.setup.pending_subsonic_replacement.is_none());
+    match cmd_rx.try_recv() {
+        Ok(mbv_ctrl::CtrlCmd::UnifiedQueueRemoveSlots { slot_ids, .. }) => {
+            assert_eq!(slot_ids, vec![subsonic_slot]);
+        }
+        _ => panic!("the replacement removes the Subsonic slot"),
+    }
+}

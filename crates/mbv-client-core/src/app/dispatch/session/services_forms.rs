@@ -7,9 +7,9 @@
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::ServiceState;
 
-/// One Services setup form machine, one for Emby, Audiobookshelf, and
-/// Snapcast alike: `N` is the Service's field count (3 / 2 / 5), and the
-/// per-service values live only in the fields and in how each Service's
+/// One Services setup form machine, one for Emby, Audiobookshelf, Subsonic,
+/// and Snapcast alike: `N` is the Service's field count (3 / 2 / 3 / 5), and
+/// the per-service values live only in the fields and in how each Service's
 /// submit validates them.
 pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) fields: [String; N],
@@ -37,6 +37,10 @@ pub(in crate::app) type EmbySetupForm = SetupForm<3>;
 /// The Audiobookshelf setup form: field 0 the server URL, field 1 the API
 /// key.
 pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
+
+/// The Subsonic setup form (change `add-subsonic-service`, task 8.1): field 0
+/// the server URL, field 1 the username, field 2 the password.
+pub(in crate::app) type SubsonicSetupForm = SetupForm<3>;
 
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),

@@ -1,0 +1,190 @@
+//! The Subsonic Service's state mutations (change `add-subsonic-service`, task
+//! 8.1): the local-Owner signal a committed setup sends, the Music catalog and
+//! queue state a replacement or a removal clears, and the two confirmed
+//! actions themselves. The shape is the Audiobookshelf Service's
+//! (`dispatch/audiobookshelf/service.rs`); Subsonic has no socket, so no
+//! connection worker is started or stopped here.
+//!
+//! The `subsonic_lifecycle` (task 4.3) owns the durable config and secret
+//! writes; these functions call it and change in-memory state only after it
+//! succeeded.
+
+use crate::app::App;
+use crate::app::ConfirmAction;
+use crate::app::ConfirmModal;
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::service_startup::{
+    SubsonicPendingReplacement, SubsonicValidatedCandidate,
+};
+use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+
+impl App {
+    /// Tell this machine's running Local Owner to reread its Subsonic setup.
+    /// `0` reports a removal, so the Owner drops the context it held.
+    pub(in crate::app) fn signal_subsonic_local_owner(&mut self, revision: u64) {
+        if let Err(error) = mbv_remote_player::signal_local_daemon_service_setup(
+            mbv_queue::ServiceKind::Subsonic,
+            revision,
+        ) {
+            self.flash(error.to_string(), ToastSeverity::Warning);
+        }
+    }
+
+    /// Drop the Music state the previous setup owned: its client snapshot and
+    /// the folder list the server gave it. A replacement runs this before the
+    /// new setup commits, and a removal runs it once the setup is gone, so no
+    /// request of the old server survives the swap.
+    ///
+    /// The Music caches and the artwork cache of this Service arrive with their
+    /// own rows; this clear extends to them then.
+    pub(in crate::app) fn clear_subsonic_catalog(&mut self) {
+        let runtime = &mut self.subsonic_runtime;
+        let held_client = runtime.client.is_some();
+        let folders = std::mem::take(&mut runtime.folders).len();
+        runtime.client = None;
+        tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders, "cleared the Subsonic Music catalog");
+    }
+
+    /// Stop the active item when it is a Subsonic one, so a replacement or a
+    /// removal never leaves the Owner playing a stream its setup no longer
+    /// builds.
+    fn stop_active_subsonic_playback(&mut self) {
+        let active_index = self.player.status_snapshot().current_idx;
+        let active_is_subsonic = self
+            .playback_queue()
+            .item_at(active_index)
+            .is_some_and(mbv_queue::QueueItem::is_subsonic);
+        if active_is_subsonic {
+            self.player.stop();
+        }
+    }
+
+    /// Stop a playing Subsonic item and remove every Subsonic slot from the
+    /// Client's queues, with the transient queue edits that named them.
+    fn clear_subsonic_queue_memory(&mut self) {
+        self.stop_active_subsonic_playback();
+        self.remove_queue_slots_where(mbv_queue::QueueItem::is_subsonic);
+        self.pending_delete_slot = None;
+        self.pending_delete_selection = None;
+        self.queue_dirty = false;
+    }
+
+    /// Remove the Subsonic setup and its credential, then drop the state they
+    /// owned (spec `subsonic-service` *Subsonic follows the singleton Service
+    /// lifecycle*). A failed durable removal leaves the setup, the credential,
+    /// and every in-memory surface unchanged.
+    pub(in crate::app) fn remove_subsonic_confirmed(&mut self) {
+        self.stop_active_subsonic_playback();
+        if let Err(error) = mbv_config::remove_subsonic_setup_and_secret() {
+            self.flash(
+                format!("Could not remove Subsonic safely: {error}"),
+                ToastSeverity::Error,
+            );
+            return;
+        }
+        self.clear_subsonic_catalog();
+        self.clear_subsonic_queue_memory();
+        self.config.lock().unwrap().subsonic_setup = None;
+        self.subsonic_runtime.remove_setup();
+        self.signal_subsonic_local_owner(0);
+        self.flash(
+            "Subsonic removed; Emby, Audiobookshelf, and Feeds remain available".into(),
+            ToastSeverity::Success,
+        );
+    }
+
+    /// Commit `candidate` over the committed setup of a different server,
+    /// clearing what that setup owned first (spec `subsonic-service`
+    /// *Subsonic follows the singleton Service lifecycle*).
+    pub(in crate::app) fn replace_subsonic_confirmed(&mut self, generation: SetupGeneration) {
+        if !self.subsonic_runtime.accepts(generation) {
+            return;
+        }
+        let previous_state = self
+            .setup
+            .pending_subsonic_replacement
+            .as_ref()
+            .map_or(self.subsonic_runtime.state, |pending| {
+                pending.previous_state
+            });
+        self.stop_active_subsonic_playback();
+        let Some(pending) = self.setup.pending_subsonic_replacement.take() else {
+            return;
+        };
+        let candidate = pending.candidate;
+        let setup = candidate.setup.clone();
+        let client = candidate.client;
+        let result = mbv_config::replace_subsonic_setup_and_secret(
+            &candidate.setup,
+            &candidate.password,
+            || Ok::<(), mbv_config::ConfigError>(()),
+            || {},
+        );
+        match result {
+            Ok(revision) => {
+                self.subsonic_runtime
+                    .cancel_setup(generation, previous_state);
+                let replacement_generation = self.subsonic_runtime.generation();
+                self.clear_subsonic_catalog();
+                self.clear_subsonic_queue_memory();
+                let mut committed = setup.clone();
+                committed.revision = revision;
+                self.config.lock().unwrap().subsonic_setup = Some(committed);
+                self.subsonic_runtime
+                    .commit_ready(replacement_generation, client);
+                self.signal_subsonic_local_owner(revision);
+                self.flash(
+                    format!(
+                        "Subsonic {} is ready for {}",
+                        setup.server_url, setup.username
+                    ),
+                    ToastSeverity::Success,
+                );
+            }
+            Err(error) => {
+                self.subsonic_runtime.state = previous_state;
+                self.flash(
+                    format!("Could not replace Subsonic safely: {error}"),
+                    ToastSeverity::Error,
+                );
+            }
+        }
+    }
+
+    /// Raise the Subsonic removal confirmation (spec `subsonic-service`
+    /// *Subsonic follows the singleton Service lifecycle*: a removal clears the
+    /// state the setup owned, so it asks first).
+    pub fn request_subsonic_removal(&mut self) {
+        if self.subsonic_runtime.state == ServiceState::NotConfigured {
+            return;
+        }
+        self.ask_confirm(ConfirmModal::two_button(
+            "Remove Subsonic? Service-owned setup and state will be cleared.".into(),
+            "Confirm",
+            "Cancel",
+            ConfirmAction::RemoveSubsonic,
+        ));
+    }
+
+    /// Raise the replacement confirmation a validated candidate for a different
+    /// server waits on: Enter replaces the committed setup and everything it
+    /// owned, and any other answer drops the candidate.
+    pub(in crate::app) fn ask_subsonic_replacement(
+        &mut self,
+        candidate: SubsonicValidatedCandidate,
+        previous_state: ServiceState,
+        generation: SetupGeneration,
+    ) {
+        self.setup.pending_subsonic_replacement = Some(SubsonicPendingReplacement {
+            candidate,
+            previous_state,
+        });
+        self.setup.subsonic_setup_form = None;
+        self.ask_confirm(ConfirmModal::two_button(
+            "Replace Subsonic? Service-owned setup and state will be cleared.".into(),
+            "Replace",
+            "Cancel",
+            ConfirmAction::ReplaceSubsonic(generation),
+        ));
+    }
+}
