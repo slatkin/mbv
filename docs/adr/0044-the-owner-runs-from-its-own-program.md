@@ -4,7 +4,7 @@ status: accepted
 
 # The Owner Runs From Its Own Program
 
-**Amended (2026-12-01):** the Owner no longer launches `mbv-tui` for a pinned TUI panel. The TUI Pin swap is removed, and the Tray's Pin and Unpin act on the GUI window. The Owner holds one sibling program, `mbv`, from start, for Pin with no GUI window and for Open. The `pin-swap` spec holds the current launch rules.
+**Amended (2026-12-01):** the Owner no longer launches `mbv-tui` for a pinned TUI panel. The TUI Pin swap is removed, and the Tray's Pin and Unpin act on the GUI window. The Owner holds one sibling program, `mbv`, from start, for Pin with no GUI window and for Open. The [`pin-swap`](../../openspec/specs/pin-swap/spec.md) spec holds the current launch rules.
 
 
 **Amended (2026-11-25):** the GUI Client is now the `mbv` program and the TUI
@@ -12,14 +12,14 @@ Client is `mbv-tui`. The Owner holds two sibling programs from start, each
 with the held-file rule below: `mbv-tui` for Pin swap and Unpin, and `mbv`
 for Open, which now starts a GUI Client window. Where this record says the
 sibling `mbv` program, read the Client program that the launch starts. The
-`pin-swap` and `owner-program` specs hold the current launch rules.
+[`pin-swap`](../../openspec/specs/pin-swap/spec.md) and [`owner-program`](../../openspec/specs/owner-program/spec.md) specs hold the current launch rules.
 
 The per-user Owner process runs from its own program, `mbv-owner`, in the
 crate `crates/mbv-owner`. The `mbv` and `mbv-gui` programs never host the
 Owner process. This completes the split
 [ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md) began:
 the Owner process links no Client crate, no terminal UI library, and no GUI
-toolkit, and the GUI Client needs no TUI program at run time. ADR 0043's
+toolkit, and the GUI Client needs no TUI program at run time. [ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md)'s
 rules stand.
 
 ## Decision

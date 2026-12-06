@@ -2,7 +2,7 @@
 
 > **Superseded by [ADR 0014](0014-multi-connection-model.md).** The daemon now
 > accepts multiple concurrent ctrl connections without eviction. Connecting no
-> longer conveys authority. See ADR 0014 for the current model.
+> longer conveys authority. See [ADR 0014](0014-multi-connection-model.md) for the current model.
 
 ## Decision
 
@@ -42,7 +42,7 @@ be told, not silently kept alive.
   it all and the "two live connections" state becomes unrepresentable rather than
   merely disallowed by discipline.
 - Disconnect must not disturb the daemon's queue or playback (the **Daemon
-  contract** in `CONTEXT.md`). Current `CtrlDisconnected` handling already only
+  contract** in [CONTEXT.md](../../CONTEXT.md)). Current `CtrlDisconnected` handling already only
   removes the client from the registry and leaves the player running, so this is
   preserved behavior, not a change.
 - Scope boundary: this covers ctrl-socket connection exclusivity only. The
@@ -59,7 +59,7 @@ be told, not silently kept alive.
 
 ## Why this ADR exists
 
-The #107 decision lived only as a `CONTEXT.md` glossary entry. A same-session doc
+The #107 decision lived only as a [CONTEXT.md](../../CONTEXT.md) glossary entry. A same-session doc
 edit (commit `267efc2`, one minute after the eviction clause) inserted a "pending
 connection … does not evict … merely by connecting" sentence that silently reversed
 it, and the implementation never migrated off the multi-client `Vec`. That drift is

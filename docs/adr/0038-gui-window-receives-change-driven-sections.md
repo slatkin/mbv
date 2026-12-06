@@ -73,12 +73,12 @@ listed the per-frame costs.
   toast expires or a Library deadline passes. A playing window gets an event only when a section
   changes, not on every render interval.
 - A missed dirty mark shows as a stale section until the next input.
-  Invariant 32 owns the rule, and the audit runs in every core-thread test.
+  [Invariant 32](../invariants/32-section-marks-cover-their-sources.md) owns the rule, and the audit runs in every core-thread test.
 - The window formats the elapsed, remaining, and finish times itself, with
   ports of the shared duration and wall-clock formatters. The TUI keeps its
   Rust finish clocks; both read one runtime chain.
 - The `mbv-art` scheme is a new input into the core thread. It answers only
   from the image cache, and the CSP admits only that scheme beside `'self'`.
-- `openspec/specs/gui-client/spec.md` owns the window's update contract.
-  `docs/architecture/gui-client.md` describes the sections, the marks, and the
+- [`gui-client`](../../openspec/specs/gui-client/spec.md) owns the window's update contract.
+  [gui-client.md](../architecture/gui-client.md) describes the sections, the marks, and the
   scheme.

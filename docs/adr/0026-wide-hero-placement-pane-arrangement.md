@@ -10,7 +10,7 @@ supersedes: 0021-hero-placement-is-left-or-inline.md
 > decision below stands as history.
 
 Supersedes [ADR 0021](0021-hero-placement-is-left-or-inline.md). The accepted
-history of ADR 0021 remains intact; this ADR only renames the responsive
+history of [ADR 0021](0021-hero-placement-is-left-or-inline.md) remains intact; this ADR only renames the responsive
 presentation and fixes its pane order.
 
 Hero-bearing browse surfaces still have exactly two supported presentations.
@@ -23,8 +23,8 @@ physical side.
 ## Decision
 
 The responsive hero presentation is named **Wide hero**, paired with **Inline
-hero**. ADR 0021's `hero-on-left` term is retired from current source, tests,
-live specs, `CONTEXT.md`, and current ADRs; archived OpenSpec history is not
+hero**. [ADR 0021](0021-hero-placement-is-left-or-inline.md)'s `hero-on-left` term is retired from current source, tests,
+live specs, [CONTEXT.md](../../CONTEXT.md), and current ADRs; archived OpenSpec history is not
 rewritten.
 
 Within Wide hero the shared arrangement places two panes named by semantic role,
@@ -43,8 +43,9 @@ role-named geometry without re-splitting rectangles.
 
 Pane focus remains browser focus versus structured-workspace focus, independent
 of physical side. Enter/Esc transitions, key dispatch, typed requests, and
-pointer targets do not change. See `openspec/changes/archive/2026-09-06-adopt-wide-hero/design.md`
-D1 (rename) and D2 (mirror only the shared arrangement).
+pointer targets do not change. The
+[right-panel-arrangements](../../openspec/specs/right-panel-arrangements/spec.md) spec holds the
+resulting arrangement.
 
 ## Considered options
 
@@ -59,7 +60,7 @@ D1 (rename) and D2 (mirror only the shared arrangement).
 ## Consequences
 
 Placement is still recomputed from shared geometry whenever the panel changes
-size or Panel mode changes. Wide output differs from the ADR 0021 layout only by
+size or Panel mode changes. Wide output differs from the [ADR 0021](0021-hero-placement-is-left-or-inline.md) layout only by
 pane order; Normal and width-wide-but-short output are unchanged. Current
-source, tests, live specs, `CONTEXT.md`, and current ADRs use only **Wide hero**
+source, tests, live specs, [CONTEXT.md](../../CONTEXT.md), and current ADRs use only **Wide hero**
 and **Inline hero**; archived OpenSpec history is not rewritten.

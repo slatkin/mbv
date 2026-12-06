@@ -30,7 +30,7 @@ reserve mode, and focus accent. The dependency is the pinwin git crate with
 only its `embed` feature; no tray, no daemon socket, and no TOML or JSON code
 comes with it.
 
-This amends ADR 0033 for the GUI Client only. ADR 0033 stays the decision for
+This amends [ADR 0033](0033-pinwin-is-an-external-app-host.md) for the GUI Client only. [ADR 0033](0033-pinwin-is-an-external-app-host.md) stays the decision for
 the TUI, which keeps the external `pinwin` program and its CLI requests.
 
 ## Considered options
@@ -56,7 +56,7 @@ the TUI, which keeps the external `pinwin` program and its CLI requests.
   ends closes the connection, and the GUI exits as it does on a lost
   compositor; the Owner keeps playing.
 - The TUI keeps the external `pinwin` program, its minimum version, and the
-  `PINWIN_PANEL` claim of ADR 0033. The GUI needs no `pinwin` program on PATH
+  `PINWIN_PANEL` claim of [ADR 0033](0033-pinwin-is-an-external-app-host.md). The GUI needs no `pinwin` program on PATH
   and claims no panel environment variables.
 - Fix pinwin bugs upstream; mbv links no pinwin code beyond `embed`.
 - Related decisions: [ADR 0033](0033-pinwin-is-an-external-app-host.md) stays

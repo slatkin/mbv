@@ -15,7 +15,7 @@ instances, focus, subscriptions, event delivery, and component rendering. Flat
 component IDs are registry addresses; mbv derives parent, visibility, render
 order, and focus relationships from typed IDs and parent state.
 
-> **Superseded for focus by ADR 0035.** The Client core's
+> **Superseded for focus by [ADR 0035](0035-client-core-owns-focus-tuirealm-is-the-tui-adapter.md).** The Client core's
 > `mbv_surfaces::FocusStack` is the focus authority; TuiRealm follows it.
 
 An Interactive Component owns its private presentation state, event
@@ -36,7 +36,7 @@ does not require replacing those painters with `tui-realm-stdlib` widgets.
 
 Canonical media-list composition uses `WideMediaList` for fixed-row Wide one-column rails and Queue, and `InlineMediaBrowser` for Narrow selected-row replacement. Inline Search remains the separate `InlineSearchComponent`; all library browsers use the Library panel's Wide or Narrow skeleton. The primary child owner/painter map is Home → `HomeComponent`, generic Emby/Movies/homevideos → `BrowserComponent`, TV Series → `TvWorkspaceComponent` in Wide / `BrowserComponent` in Narrow, grouped Music → `MusicWorkspaceComponent`, Audiobookshelf Podcast → `AudiobookshelfPodcastComponent`, Audiobookshelf Books → `AudiobookshelfBookComponent`, Feeds → `FeedsComponent`, and Queue → `QueueComponent`.
 
-> **Superseded for Inline Search by ADR 0025.** This historical migration
+> **Superseded for Inline Search by [ADR 0025](0025-destination-embedded-inline-search.md).** This historical migration
 > record retains the accepted separate-component clause above; destination-
 > embedded Inline Search is now the controlling architecture decision.
 
@@ -55,7 +55,7 @@ Panel owns placement, fills, slot layout, and painted hit geometry. There is no
 legacy base frame: no shell base frame paints or underpaints a Panel surface,
 and the draw path does not call per-destination free painters.
 
-This composition rule is the primary record for ADR 0023 and ADR 0024; those
+This composition rule is the primary record for [ADR 0023](0023-one-central-keyboard-router.md) and [ADR 0024](0024-mouse-events-through-component-subscriptions.md); those
 ADRs apply the same root/Panel boundary to keyboard and mouse delivery.
 
 ## Completion
@@ -66,8 +66,8 @@ completion gate is satisfied only when every interactive-surface ledger row uses
 TuiRealm, component-local state and handlers have left `App`, `CONTEXT_STACK` and
 `AppLayout` are removed, and no parallel legacy interaction framework remains.
 
-> **Superseded by decision D16** (see
-> `openspec/changes/archive/2026-08-29-migrate-tui-to-tuirealm/design.md`).
+> **Superseded by decision D16**, now held by the
+> [interactive-component-framework](../../openspec/specs/interactive-component-framework/spec.md) spec.
 > The completion bar is about *authority*, not deletion. `AppLayout` loses global
 > interaction and hit-routing authority, but render-only load-bearing layout
 > state may remain. The real bar: no component reads geometry it did not itself
@@ -104,7 +104,7 @@ Known deviations from the authority bar, each with an owner:
 
 ## Consequences
 
-The implementation design must map ADR 0002 input precedence, simultaneous mouse
+The implementation design must map [ADR 0002](0002-centralized-input-handling.md) input precedence, simultaneous mouse
 targets, shell/runtime completions, and component-owned geometry onto TuiRealm
 without recreating replacement framework machinery. TuiRealm 4.1 matches mbv's
 Ratatui 0.30 and Crossterm 0.29 dependencies but requires Rust 1.88; mbv must make

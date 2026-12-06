@@ -12,7 +12,7 @@ repository is GUI-only. This amends
 [ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md), whose
 considered options rejected a repository split while both Clients were
 developed here: with the TUI parked, the one-workspace cost is gone for the
-TUI alone. ADR 0043's rules stand for the shared core and the leaf crates
+TUI alone. [ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md)'s rules stand for the shared core and the leaf crates
 that stay.
 
 ## Decision
@@ -34,7 +34,7 @@ that stay.
 - **The TUI bumps its pin when it chooses.** This repository develops the GUI
   and may change shared crates or the wire at any time. A TUI built against
   an older protocol cannot attach to a newer Owner; it updates its pin and
-  pays the breaking-change cost then. The `ctrl-protocol` spec holds the
+  pays the breaking-change cost then. The [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec holds the
   current protocol version.
 - **This repository carries no TUI Client.** Its workspace holds none of the
   four crates, its release packages no TUI program, and its specs, guides,

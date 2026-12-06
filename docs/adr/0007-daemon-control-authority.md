@@ -1,6 +1,6 @@
 # Daemon Control Authority Across Ctrl And Emby Remote
 
-**Updated by ADR 0014** (Multi-Connection Ctrl Model).
+**Updated by [ADR 0014](0014-multi-connection-model.md)** (Multi-Connection Ctrl Model).
 
 ## Decision
 
@@ -13,9 +13,9 @@ The authority holder is one of:
 - `Ctrl`
 - `EmbyRemote`
 
-ADR 0014 governs ctrl-socket semantics: multiple ctrl clients may connect
+[ADR 0014](0014-multi-connection-model.md) governs ctrl-socket semantics: multiple ctrl clients may connect
 simultaneously without eviction. Authority is `Ctrl` when any ctrl client is
-connected and no Emby remote command has taken authority. ADR 0004 still
+connected and no Emby remote command has taken authority. [ADR 0004](0004-tray-observer-and-non-takeover-commands.md) still
 governs tray semantics: tray commands stay outside this model and never take
 authority.
 
@@ -41,10 +41,10 @@ That shape had two problems:
   one authority transition
 
 The policy settled in #139 was that a ctrl reconnect after Emby remote activity
-immediately becomes the driver again. That preserved ADR 0003's broader rule
+immediately becomes the driver again. That preserved [ADR 0003](0003-exclusive-ctrl-connection.md)'s broader rule
 that connection is authority on the ctrl axis.
 
-ADR 0014 supersedes ADR 0003 and changes the model: connecting no longer
+[ADR 0014](0014-multi-connection-model.md) supersedes [ADR 0003](0003-exclusive-ctrl-connection.md) and changes the model: connecting no longer
 conveys authority. Authority is determined by command flow, not connection
 lifecycle. `AuthorityHolder::Ctrl` no longer carries a `CtrlClientId` because
 all ctrl clients share authority equally in the multi-connection model.
@@ -64,5 +64,5 @@ all ctrl clients share authority equally in the multi-connection model.
   commands are rejected.
 - A later ctrl command after Emby remote activity replaces `EmbyRemote` with
   `Ctrl` immediately.
-- Tray commands remain non-takeover per ADR 0004 and do not participate in this
+- Tray commands remain non-takeover per [ADR 0004](0004-tray-observer-and-non-takeover-commands.md) and do not participate in this
   authority enum.

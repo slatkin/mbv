@@ -3,7 +3,7 @@
 > **Status (2026-09-30):** The local Composed stage is retired: every local launch attaches to the Owner process and adopts its queue. See [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
 > **Status (2026-10-28):** The Queue-scope sentences are superseded by [ADR 0034](0034-each-player-owner-keeps-its-own-queue.md): no user-selectable queue scope exists, and queue visibility follows the connection.
 
-> **Accepted core model.** The Composed/Bound distinction and owner-side unplayable-item admission are current. Audio-only mixed-submission admission: an audio-only owner accepts the audio items and drops the non-audio items, remaps the start index, still rejects a wholly non-audio submission as `AudioOnly`, and logs the discards without reporting them. `admit_queue_items` in `crates/mbv-daemon` applies it to `UnifiedQueueReplace`, `UnifiedQueueAppend`, and `UnifiedAdoptQueue`. Client fall-through for explicitly requested non-audio items is owned by the `non-audio-fall-through` spec; see the 2026-09-15 Correction below. Audiobookshelf items follow Owner admission (`daemon_admits`).
+> **Accepted core model.** The Composed/Bound distinction and owner-side unplayable-item admission are current. Audio-only mixed-submission admission: an audio-only owner accepts the audio items and drops the non-audio items, remaps the start index, still rejects a wholly non-audio submission as `AudioOnly`, and logs the discards without reporting them. `admit_queue_items` in `crates/mbv-daemon` applies it to `UnifiedQueueReplace`, `UnifiedQueueAppend`, and `UnifiedAdoptQueue`. Client fall-through for explicitly requested non-audio items is owned by the [`non-audio-fall-through`](../../openspec/specs/non-audio-fall-through/spec.md) spec; see the 2026-09-15 Correction below. Audiobookshelf items follow Owner admission (`daemon_admits`).
 
 ## Decision
 
@@ -61,7 +61,7 @@ arrangement owns the active and parked sessions so those responsibilities are
 derived from one valid arrangement rather than inferred from a binary
 `is_remote()` flag or duplicated in an `active_target` field. Queue scope remains
 independent presentation state, and Submission destination is calculated for
-each explicit action. Attachment provenance remains distinct per ADR 0011;
+each explicit action. Attachment provenance remains distinct per [ADR 0011](0011-library-scoped-daemon-routing.md);
 Library routes are not eligible for fall-through.
 
 Player events also keep their owner identity. The application tags events as
@@ -105,7 +105,7 @@ is where the user is and where the strip decision is made anyway.
   playlist as the same list with no index mapping. A lifecycle-backed source
   may instead use owner-driven active-file projection, where mpv contains only
   the active canonical slot; mpv position/count are then projection-local and
-  never become queue authority. ADR 0019 records why Service-backed source and
+  never become queue authority. [ADR 0019](0019-player-owners-resolve-service-playback.md) records why Service-backed source and
   lifecycle state stay with the Player owner.
 - The Player owner resolves completion and consume against runtime
   `QueueSlotId` before emitting existing index-based local UI events. Those
@@ -173,15 +173,15 @@ before implementation.
   The model permits it; nothing implements it.
 - **Existing edit-time constraints are left in place**, most visibly the
   route-lineage rule that refuses an enqueue whose resolved route differs from
-  the queue's (ADR 0011). This ADR gives the test by which to revisit them. It
+  the queue's ([ADR 0011](0011-library-scoped-daemon-routing.md)). This ADR gives the test by which to revisit them. It
   does not revisit them.
 
 This ADR records the accepted queue-stage model and its #431 application.
 Generic daemon admission discards owner-inadmissible QueueItems. The
-unified-playback-queue spec owns the audio-only mixed-submission semantics.
-Client fall-through was first designed in
-`openspec/changes/archive/2026-08-12-audio-only-owner-fall-through/`; the
-2026-09-15 Correction below records what replaced it.
+[unified-playback-queue](../../openspec/specs/unified-playback-queue/spec.md) spec owns the audio-only mixed-submission semantics.
+Client fall-through is owned by the
+[`non-audio-fall-through`](../../openspec/specs/non-audio-fall-through/spec.md) spec; the
+2026-09-15 Correction below records what replaced the design here.
 
 ## Correction (2026-09-15)
 

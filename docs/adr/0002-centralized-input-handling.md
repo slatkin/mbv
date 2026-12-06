@@ -92,8 +92,9 @@ Tracked as separate issues under a GitHub Project.
 
 ## User-configurable keybindings
 
-A later phase, not part of #129. The `configurable-keybinds` spec owns its
-behavior. Rationale: a user spans multiple terminals
+A later phase, not part of #129. The
+[`configurable-keybinds`](../../openspec/specs/configurable-keybinds/spec.md)
+spec owns its behavior. Rationale: a user spans multiple terminals
 and DE/WM global shortcuts, so bind conflicts are plausible and being able to remap is
 genuinely useful. Because the registry makes bindings *data*, this becomes a later phase
 that loads user overrides over the same table (with conflict detection, validation,

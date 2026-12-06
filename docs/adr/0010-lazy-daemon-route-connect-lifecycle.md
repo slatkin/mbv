@@ -39,7 +39,7 @@ unaffected by this ADR. (Amended, issue #972: the startup-only `--connect-daemon
    direct-remote takeover. The next time that route is needed, it
    reconnects fresh.
 
-ADR 0014 later separated ctrl connection from command authority and allowed
+[ADR 0014](0014-multi-connection-model.md) later separated ctrl connection from command authority and allowed
 multiple Clients to attach concurrently. Rule 4 still stands for lifecycle
 ownership rather than exclusivity: an idle parked route would retain a live
 socket, background reader, stale compatibility state, and another owner
@@ -60,7 +60,7 @@ library) rather than one fixed endpoint decided once at launch.
 The four rules above were settled in the design that produced #222 before
 this ADR was written; #222's issue body treats them as already-decided
 scope, not open questions. This ADR exists to give them a durable home
-outside a single issue body, mirroring why ADR 0003 exists (see that ADR's
+outside a single issue body, mirroring why [ADR 0003](0003-exclusive-ctrl-connection.md) exists (see that ADR's
 "Why this ADR exists" section) — so a future doc edit cannot quietly narrow
 or reverse them without leaving a trace.
 
@@ -89,7 +89,7 @@ self-documenting case, not silently worked around.
   swap that created it (no new `SuspendedLocalSession`-style parking
   struct for daemon routes). #223's swap-back path should simply let the
   `RemotePlayer` drop.
-- Multiple devices may route to the same music-only `mbvd` under ADR 0014's
+- Multiple devices may route to the same music-only `mbvd` under [ADR 0014](0014-multi-connection-model.md)'s
   multi-connection semantics. Connections coexist; commands share ctrl
   authority and the last accepted command determines the resulting state.
 - The existing bounded intra-attempt retry loop for `DaemonEndpoint::Local`

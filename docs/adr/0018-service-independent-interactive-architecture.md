@@ -1,6 +1,6 @@
 # Service-Independent Interactive Architecture
 
-> **Note (2026-08-14):** Service independence applies to packaged `mbvd` as well as to the local Owner process. The `packaged-daemon-service-runtime` and `ctrl-protocol` specs own the current `mbvd` startup, Service administration, and ctrl authentication.
+> **Note (2026-08-14):** Service independence applies to packaged `mbvd` as well as to the local Owner process. The [`packaged-daemon-service-runtime`](../../openspec/specs/packaged-daemon-service-runtime/spec.md) and [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) specs own the current `mbvd` startup, Service administration, and ctrl authentication.
 
 ## Decision
 

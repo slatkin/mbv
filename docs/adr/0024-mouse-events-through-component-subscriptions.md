@@ -12,7 +12,7 @@ re-resolution of coordinates a component painted.
 
 ## Composition boundary
 
-ADR 0022 is the primary composition decision: the root composes Panels and
+[ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) is the primary composition decision: the root composes Panels and
 there is no legacy base frame. Destinations and Library content owners supply
 only typed slot content; Panels own placement, fills, painting, and retained
 hit geometry. This ADR applies mouse eligibility to the Panel that painted the
@@ -20,7 +20,7 @@ surface and does not create a caller-selected presentation or shell hit map.
 
 ## Problem
 
-ADR 0022 replaced mbv's framework with TuiRealm and, under decision D16, deleted
+[ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) replaced mbv's framework with TuiRealm and, under decision D16, deleted
 the legacy global mouse framework (`input_mouse*.rs`, the completed-frame hit
 map, the global router) rather than migrate it. Five surfaces (`browser`,
 `home`, `queue`, `tv_workspace`, partially `music_workspace`) took ownership of
@@ -49,9 +49,9 @@ subscription clauses, and a `MouseEventKind` enum that already models `Drag` and
 - Both delivery paths call `component.on(&mut self, ev)`: **a component mutates
   itself before it returns a `Msg`.** Discarding the returned `Msg` does not undo
   the mutation. `Application::lock_subs()` is global and would also silence the
-  `UiRoot` keyboard router (ADR 0023), so it is unusable here.
+  `UiRoot` keyboard router ([ADR 0023](0023-one-central-keyboard-router.md)), so it is unusable here.
 
-This is the mouse counterpart to the problem ADR 0023 solved for keyboard: the
+This is the mouse counterpart to the problem [ADR 0023](0023-one-central-keyboard-router.md) solved for keyboard: the
 delivery mechanism has no representation for "who should act on this event", and
 the naive fix (let every subscriber act, discard the losers) is wrong because the
 losers have already mutated.
@@ -172,11 +172,11 @@ across surfaces. A `MouseGestureState` owned by one mounted parent, keyed only b
 that parent's own recent events, is the same shape as a component's existing
 private cursor/scroll state.
 
-### Mouse eligibility follows paint, and that is not ADR 0022 migration debt (D11)
+### Mouse eligibility follows paint, and that is not [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) migration debt (D11)
 
 A mouse event is a coordinate on the frame the user is looking at. Resolving it
 against anything other than the most recently painted geometry is the drift bug,
-not the fix. ADR 0022's authority bar is therefore read as:
+not the fix. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)'s authority bar is therefore read as:
 
 - **Forbidden:** a *keyboard or behaviour* path branching on what was painted,
   and any component reading geometry it did not itself paint.
@@ -190,11 +190,11 @@ active one is painted. Without the eligibility gate, a wheel event over the
 visible Emby list would also scroll three invisible Browsers — mutation no fold
 can undo. The eligibility set is derived from the shell's existing
 active-destination derivation, not from a second paint ledger, so there is no
-new "did I paint" fact stored anywhere. The `interactive-component-framework`
+new "did I paint" fact stored anywhere. The [`interactive-component-framework`](../../openspec/specs/interactive-component-framework/spec.md)
 spec is amended: a component receives mouse events while it is mounted **and
 painted in the most recent frame**.
 
-### ADR 0022 Residual A closes in this change (D13)
+### [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) Residual A closes in this change (D13)
 
 Residual A ("chrome hit geometry", `docs/adr/0022-…md`) has three sites, all
 retired here:
@@ -207,7 +207,7 @@ retired here:
 
 The third is a shared layout invariant, so it lands in the arrangement layer
 (one primitive both callers use), not as a local fix in `input.rs`. When all
-three are closed, Residual A is struck from ADR 0022 and its "Known deviations"
+three are closed, Residual A is struck from [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) and its "Known deviations"
 list names only Residuals B and C.
 
 ## Rules
@@ -251,7 +251,7 @@ list names only Residuals B and C.
   *didn't*; making the flag go false needs a shell-written frame generation read
   back by the component, which the presentation-authority rule forbids.
 - **`Application::lock_subs()`.** Global — silences the `UiRoot` keyboard router
-  and breaks ADR 0023.
+  and breaks [ADR 0023](0023-one-central-keyboard-router.md).
 - **Rank the folded messages by a hand-maintained `Msg`-variant→surface table.**
   Does not solve the mutation problem (it already happened), and the table is a
   second source of truth for z-order that drifts from `OVERLAY_IDS`.
@@ -265,17 +265,17 @@ list names only Residuals B and C.
 
 ## Consequences
 
-- This ADR parallels ADR 0023 for the pointer: ADR 0023 makes keyboard
+- This ADR parallels [ADR 0023](0023-one-central-keyboard-router.md) for the pointer: [ADR 0023](0023-one-central-keyboard-router.md) makes keyboard
   precedence a function (`UiRoot` router) rather than an emergent property of
   fan-out delivery; this ADR makes mouse arbitration a function of the
   subscription table rather than a post-hoc fold. Both sit on the same
   `Application::tick` two-message fold in `src/app/shell/run.rs`, and neither changes the
-  other — keyboard routing and the ADR 0023 fold are untouched.
-- ADR 0022's completion bar is unaffected: mouse parity is added to existing
-  ledger rows and does not re-open any row's migration status. ADR 0022 Residual
-  A is closed and struck. ADR 0022's Residual debt list owns the state of
+  other — keyboard routing and the [ADR 0023](0023-one-central-keyboard-router.md) fold are untouched.
+- [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)'s completion bar is unaffected: mouse parity is added to existing
+  ledger rows and does not re-open any row's migration status. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) Residual
+  A is closed and struck. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)'s Residual debt list owns the state of
   Residuals B and C.
-- The `interactive-component-framework` spec gains "mounted **and** painted in
+- The [`interactive-component-framework`](../../openspec/specs/interactive-component-framework/spec.md) spec gains "mounted **and** painted in
   the most recent frame" as the mouse-delivery precondition.
 - Drag-and-drop and hover become additive: `MouseGestureState` starts emitting
   the reserved `Drag*`/`Hover*` variants and the component adds `Msg` variants

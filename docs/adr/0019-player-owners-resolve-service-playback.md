@@ -2,7 +2,7 @@
 
 > **Status (2026-09-30):** The local Owner process is now the only local Player-owner host; Audiobookshelf eligibility is stated in the amendment below. See [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
 
-> **Amended (2026-08-14):** Audiobookshelf playback follows this decision: the owner resolves the source (direct or HLS, Bearer scoped to the direct file, bounded HLS readiness), projects only the active file into mpv while the canonical queue keeps all slots, and syncs and finalizes progress with monotonic wall-clock listening time. "Dormant in-process Audiobookshelf source machinery" no longer holds. Owner admission (`CONTEXT.md`; `daemon_admits` in `crates/mbv-daemon`) decides which Services a Player owner admits. The additive Audiobookshelf queue and progress capabilities in the `ctrl-protocol` spec decide which peers can carry Audiobookshelf items.
+> **Amended (2026-08-14):** Audiobookshelf playback follows this decision: the owner resolves the source (direct or HLS, Bearer scoped to the direct file, bounded HLS readiness), projects only the active file into mpv while the canonical queue keeps all slots, and syncs and finalizes progress with monotonic wall-clock listening time. "Dormant in-process Audiobookshelf source machinery" no longer holds. Owner admission ([Owner admission / Service eligibility](../../CONTEXT.md#owner-admission--service-eligibility); `daemon_admits` in `crates/mbv-daemon`) decides which Services a Player owner admits. The additive Audiobookshelf queue and progress capabilities in the [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec decide which peers can carry Audiobookshelf items.
 
 ## Decision
 

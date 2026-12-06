@@ -26,7 +26,7 @@ the connection rule of
   play-next, replace, and row play from the GUI reaches the shown
   entry's queue, and the whole player panel follows the shown entry's
   owner. The shown queue and the player panel still resolve to one
-  link, so ADR 0034's single-link rule stays true; only the choice of
+  link, so [ADR 0034](0034-each-player-owner-keeps-its-own-queue.md)'s single-link rule stays true; only the choice of
   link changes.
 - The **connection decides which peers are listed**. A connect from the
   playback-target chooser adds that peer's entry and shows it. A
@@ -73,7 +73,7 @@ a side effect of connect.
   and one output exist per Owner, so live state for N queues adds
   playback invariants with no user-visible gain. One current queue
   holds the run; the other Named queues rest in a store.
-- **Keep the connection-only shown queue (rejected).** It is ADR 0034's
+- **Keep the connection-only shown queue (rejected).** It is [ADR 0034](0034-each-player-owner-keeps-its-own-queue.md)'s
   rule unchanged. A connect hides every local queue but the current
   one, and the GUI has no way to show a resting local queue or to edit
   it.
