@@ -2,6 +2,20 @@
 
 ## Purpose
 Defines application entry and Remote Service initialization without making any Service credential or network dependency a prerequisite for using mbv.
+
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [Home view](../../../CONTEXT.md#home-view)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [service-management](../service-management/spec.md)
+- [service-enablement](../service-enablement/spec.md)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+
 ## Requirements
 ### Requirement: TUI entry is independent of Remote Services
 mbv SHALL enter its TUI without requiring an Emby or Audiobookshelf Service to be configured, authenticated, or reachable. Remote Service failure SHALL NOT terminate startup or redirect the user to a pre-application login form.

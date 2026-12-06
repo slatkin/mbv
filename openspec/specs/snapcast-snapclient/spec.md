@@ -7,6 +7,25 @@ Snapclient — under the host id `mbv-<hostname>`, so this machine plays what th
 Snapserver distributes. The Snapclient's launch options are per-machine
 preferences saved with the Snapcast setup.
 
+## Related
+
+- [ADR 0004: Tray Observer And Non-Takeover Commands](../../../docs/adr/0004-tray-observer-and-non-takeover-commands.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
+- [Play here](../../../CONTEXT.md#play-here)
+- [mbv Snapclient](../../../CONTEXT.md#mbv-snapclient)
+- [Snapclient player](../../../CONTEXT.md#snapclient-player)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
+- [Stay-alive](../../../CONTEXT.md#stay-alive)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [Owner program](../../../CONTEXT.md#owner-program)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Tray](../../../CONTEXT.md#tray)
+- [snapcast-service](../snapcast-service/spec.md)
+- [service-enablement](../service-enablement/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [local-daemon-tray](../local-daemon-tray/spec.md)
+
 ## Requirements
 
 ### Requirement: The Owner process hosts the mbv Snapclient

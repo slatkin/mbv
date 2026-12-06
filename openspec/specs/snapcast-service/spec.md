@@ -7,6 +7,20 @@ API, holds the server's state, and carries the user's control changes to it.
 Snapcast is a Management Service: the Snapserver distributes audio, and mbv
 controls the distribution. mbv never adds or removes a Snapcast stream.
 
+## Related
+
+- [Management Service](../../../CONTEXT.md#management-service)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
+- [Snapcast group](../../../CONTEXT.md#snapcast-group)
+- [Snapcast stream](../../../CONTEXT.md#snapcast-stream)
+- [Snapclient](../../../CONTEXT.md#snapclient)
+- [Service state](../../../CONTEXT.md#service-state)
+- [snapcast-snapclient](../snapcast-snapclient/spec.md)
+- [gui-snapcast-screen](../gui-snapcast-screen/spec.md)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [service-management](../service-management/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 
 ### Requirement: The setup collects one Snapserver address

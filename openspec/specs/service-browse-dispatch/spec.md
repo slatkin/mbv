@@ -4,6 +4,24 @@
 
 Defines how the left panel identifies and dispatches Home, Emby, Audiobookshelf, and Feeds behavior without allowing one Service's browse actions to operate on another Service's state.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [Service browse dispatch / Browse target](../../../CONTEXT.md#service-browse-dispatch--browse-target)
+- [Home view](../../../CONTEXT.md#home-view)
+- [Tab selection](../../../CONTEXT.md#tab-selection)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [Inline Search](../../../CONTEXT.md#inline-search)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Panel](../../../CONTEXT.md#panel)
+- [context-menu](../context-menu/spec.md)
+- [inline-library-search](../inline-library-search/spec.md)
+- [gui-client](../gui-client/spec.md)
+
 ## Requirements
 
 ### Requirement: Left-panel destinations dispatch exhaustively by browse target

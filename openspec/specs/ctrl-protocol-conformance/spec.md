@@ -6,6 +6,21 @@ artifacts — a versioned schema and a golden fixture corpus — so wire drift
 between a Client and a separately packaged `mbvd` fails CI instead of surfacing
 silently at runtime.
 
+## Related
+
+- [Wire identity](../../../CONTEXT.md#wire-identity)
+- [Control credential](../../../CONTEXT.md#control-credential)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Audio-only owner](../../../CONTEXT.md#audio-only-owner)
+- [Owner action](../../../CONTEXT.md#owner-action)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [owner-actions](../owner-actions/spec.md)
+- [pin-swap](../pin-swap/spec.md)
+
 ## Requirements
 
 ### Requirement: A versioned protocol directory pins each wire contract

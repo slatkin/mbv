@@ -5,6 +5,16 @@
 Defines how mbv handles a Play command that an Emby remote-control session sends over the
 websocket, and which local UI state that command must leave alone.
 
+## Related
+
+- [ADR 0007: Daemon Control Authority Across Ctrl And Emby Remote](../../../docs/adr/0007-daemon-control-authority.md)
+- [Session](../../../CONTEXT.md#session)
+- [Owner-held queue and source](../../../CONTEXT.md#owner-held-queue-and-source)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Full view](../../../CONTEXT.md#full-view)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [gui-pin-window](../gui-pin-window/spec.md)
+
 ## Requirements
 
 ### Requirement: A remote Play leaves local UI interaction unchanged

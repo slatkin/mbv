@@ -4,6 +4,20 @@
 
 The F3 Sessions sidebar presents Emby Sessions and discovered Cast receivers as distinct, selectable playback targets with clear selection and connection cues.
 
+## Related
+
+- [ADR 0012: Sessions Panel Owns Only Sessions-Panel Connections](../../../docs/adr/0012-sessions-panel-connection-ownership.md)
+- [Session](../../../CONTEXT.md#session)
+- [Cast receiver](../../../CONTEXT.md#cast-receiver)
+- [Player endpoint](../../../CONTEXT.md#player-endpoint)
+- [Kind-qualified target](../../../CONTEXT.md#kind-qualified-target)
+- [Queue handoff](../../../CONTEXT.md#queue-handoff)
+- [Take](../../../CONTEXT.md#take)
+- [Sidebar](../../../CONTEXT.md#sidebar)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [queue-handoff](../queue-handoff/spec.md)
+- [cast-device-discovery](../cast-device-discovery/spec.md)
+
 ## Requirements
 
 ### Requirement: F3 presents three-line targets through a flat list

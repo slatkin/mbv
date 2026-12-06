@@ -5,6 +5,14 @@
 Lets the user favourite and unfavourite Emby items and see each Emby library's favourites in that
 library, following the behaviour of the official Emby client.
 
+## Related
+
+- [Favourite](../../../CONTEXT.md#favourite)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Home view](../../../CONTEXT.md#home-view)
+- [context-menu](../context-menu/spec.md)
+- [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
+
 ## Requirements
 
 ### Requirement: Supported Emby items offer a favourites entry
