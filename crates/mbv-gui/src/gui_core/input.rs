@@ -280,7 +280,13 @@ impl GuiCore {
             // exactly as its Enter does; the choice itself already ran in the
             // App above.
             PlaybackRequest::ToggleSpeakerDropdown => self.toggle_gui_speaker_dropdown(),
-            PlaybackRequest::ChooseAudioOutput(_) => self.gui.overlay = None,
+            // A device choice closes only the Speaker dropdown it came from,
+            // not whatever other overlay happens to be open.
+            PlaybackRequest::ChooseAudioOutput(_) => {
+                if matches!(self.gui.overlay, Some(GuiOverlay::SpeakerDropdown(_))) {
+                    self.gui.overlay = None;
+                }
+            }
             // The canvas queue header's chooser control (design D8): the
             // request's core arm dispatches `PanelIntent::ToggleQueueChooser`,
             // which is a documented core no-op, so the toggle runs here. The

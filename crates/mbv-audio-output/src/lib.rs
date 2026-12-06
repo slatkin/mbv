@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::error::Error;
+use std::io;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, TryLockError};
@@ -139,7 +140,14 @@ impl AudioOutputWorker {
             Err(error) => {
                 let _ = control_tx.send(Control::Stop);
                 join_worker(handle);
-                Err(AudioOutputError::from(error))
+                // A disconnected handshake means the worker thread ended before
+                // it could report — a crash, not a slow start — so it is a
+                // stopped worker, not a startup timeout.
+                Err(if error == mpsc::RecvTimeoutError::Disconnected {
+                    AudioOutputError::worker_stopped()
+                } else {
+                    AudioOutputError::from(error)
+                })
             }
         }
     }
@@ -212,14 +220,16 @@ fn try_startup_step<T>(
 
 /// The worker thread body.
 ///
-/// `_failure_tx` stays owned by this thread: the App's poll needs a live failure channel.
-/// The session owns the snapshot, the registry fold, the held choice, and the writer, and it
-/// publishes one empty snapshot at install, so the Client drains a paint before the first
-/// registry event.
+/// `failure_tx` stays owned by this thread: the App's poll needs a live failure channel, and
+/// the core's fatal-error listener below is what sends on it, so a mid-session `PipeWire`
+/// failure (a dropped connection among them) reaches the App instead of leaving it on a stale
+/// snapshot (design D4). The session owns the snapshot, the registry fold, the held choice,
+/// and the writer, and it publishes one empty snapshot at install, so the Client drains a
+/// paint before the first registry event.
 fn run_worker<C>(
     control_rx: pw::channel::Receiver<Control>,
     startup_tx: &Sender<Startup>,
-    _failure_tx: Sender<AudioOutputError>,
+    failure_tx: Sender<AudioOutputError>,
     snapshot: &Arc<Mutex<Option<AudioOutputSnapshot>>>,
     connect: C,
 ) where
@@ -252,6 +262,23 @@ fn run_worker<C>(
             return;
         }
     };
+
+    // A fatal core error — a dropped `PipeWire` connection reports one — goes
+    // back to the App over the failure channel, so the App latches the failure
+    // instead of serving a stale snapshot (design D4). The listener lives as
+    // long as the worker runs.
+    let _core_listener = core
+        .add_listener_local()
+        .error(move |id, _seq, res, message| {
+            let _ = failure_tx.send(AudioOutputError::operation(
+                "audio_output.runtime_error",
+                "PipeWire core reported a fatal error",
+                Box::new(io::Error::other(format!(
+                    "object {id}, result {res}: {message}"
+                ))),
+            ));
+        })
+        .register();
 
     let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
 

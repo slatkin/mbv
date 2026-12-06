@@ -2,6 +2,7 @@
 //! execution rules: which overlay is open, how its keys consume or drop
 //! chords, and how a chosen entry executes.
 
+use mbv_client_core::LocalPlaybackTarget;
 use mbv_queue::{NamedQueueId, QueueSlotId};
 use mbv_ui_model::confirm::ConfirmAction;
 use mbv_ui_model::confirm::ConfirmModal;
@@ -530,7 +531,10 @@ impl GuiCore {
                 let availability = self.app.audio_output_availability();
                 facts.speaker_device_part = device_part_enabled(&availability);
                 facts.speaker_rows = speaker_rows(self.app.audio_output_snapshot());
-                facts.volume = self.app.shown_playback_status().volume;
+                // The same displayed volume the frame paints (ui_volume while
+                // idle, 0 while muted), so the Left/Right key steps agree with
+                // the slider instead of the raw owner value.
+                facts.volume = LocalPlaybackTarget::displayed_volume(&self.app);
             }
             GuiOverlay::QueueChooser(_) => {
                 facts.queue_entries = self.queue_chooser_entries();

@@ -1,4 +1,4 @@
-use super::LocalPlaybackTarget;
+use super::{IDLE_VOLUME_MAX, LocalPlaybackTarget};
 use crate::app::{App, QueueLink, QueueTarget};
 use mbv_ctrl::player::PlayerCommand;
 use mbv_remote_player::QueueOp;
@@ -90,14 +90,24 @@ impl LocalPlaybackTarget {
 
     /// The absolute counterpart of [`LocalPlaybackTarget::adjust_volume`]
     /// (design D5 of `local-audio-output`): set the shown Player owner's
-    /// volume to `percent`, clamped to the shown status's `0..=volume_max`.
+    /// volume to `percent`. Like `adjust_volume`, an active Player owner gets
+    /// a `SetVolume` clamped to the shown status's `0..=volume_max`, and an
+    /// idle one only updates `ui_volume`, clamped to `0..=IDLE_VOLUME_MAX`.
     pub(in crate::app) fn set_volume(app: &mut App, percent: i64) {
-        let volume_max = app.shown_playback_status().volume_max;
-        let volume = u8::try_from(percent.clamp(0, volume_max)).unwrap_or(u8::MAX);
-        let _ = app
-            .shown_queue_owner_player()
-            .send_command(PlayerCommand::SetVolume(i64::from(volume)));
-        app.ui_volume = volume;
+        let st = app.shown_playback_status();
+        if st.active {
+            // `volume_max` can exceed `u8`'s range; the command carries a
+            // `u8`, so the clamp stops at 255 rather than wrapping to u8::MAX.
+            let volume_max = st.volume_max.min(i64::from(u8::MAX));
+            let volume = u8::try_from(percent.clamp(0, volume_max)).unwrap_or(u8::MAX);
+            let _ = app
+                .shown_queue_owner_player()
+                .send_command(PlayerCommand::SetVolume(i64::from(volume)));
+            app.ui_volume = volume;
+        } else {
+            app.ui_volume =
+                u8::try_from(percent.clamp(0, IDLE_VOLUME_MAX)).expect("clamped volume fits in u8");
+        }
         app.save_prefs();
     }
 
@@ -110,8 +120,9 @@ impl LocalPlaybackTarget {
                 .send_command(PlayerCommand::SetVolume(i64::from(v)));
             app.ui_volume = v;
         } else {
-            app.ui_volume = u8::try_from((i64::from(app.ui_volume) + delta).clamp(0, 200))
-                .expect("clamped volume fits in u8");
+            app.ui_volume =
+                u8::try_from((i64::from(app.ui_volume) + delta).clamp(0, IDLE_VOLUME_MAX))
+                    .expect("clamped volume fits in u8");
         }
         app.save_prefs();
     }

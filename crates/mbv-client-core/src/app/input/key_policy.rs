@@ -200,13 +200,14 @@ pub(in crate::app) enum KeyPolicyGate {
     /// Ctrl+chords inert.
     PlaybackUngated,
     /// The Speaker control's keys (`local-audio-output` design D8): volume
-    /// down, volume up, and mute stay router commands while the Speaker
-    /// dropdown is open, because every Client's Speaker dropdown paints those
-    /// same rows and the one Keyboard Router is their key path — the
-    /// dropdown's own key rules never duplicate them. Any other blocking
-    /// overlay (a modal, the daemon-lost dialog, a row menu) keeps them
-    /// closed, and a focused text entry still keeps the letters as typed
-    /// input.
+    /// down, volume up, and mute resolve as router commands under the plain
+    /// `PlaybackUngated` condition — no blocking overlay, no focused text
+    /// entry — and keep resolving while the Speaker dropdown is open,
+    /// because every Client's Speaker dropdown paints those same rows and the
+    /// one Keyboard Router is their key path — the dropdown's own key rules
+    /// never duplicate them. Any other blocking overlay (a modal, the
+    /// daemon-lost dialog, a row menu) keeps them closed, and a focused text
+    /// entry still keeps the letters as typed input.
     SpeakerControlKeys,
     /// The idle-feed link shortcut (`o`): its own availability condition,
     /// owned by `idle_feed_command_for_key`.
@@ -257,7 +258,12 @@ impl KeyPolicyGate {
                 !snapshot.overlays.focus.blocking() && !snapshot.overlays.text_entry_focused
             }
             Self::SpeakerControlKeys => {
-                snapshot.overlays.focus.speaker_dropdown() && !snapshot.overlays.text_entry_focused
+                // The old `PlaybackUngated` condition, plus the Speaker
+                // dropdown itself: the keys resolve with it closed (plain
+                // playback state) and while it holds the keyboard, and any
+                // other blocking overlay keeps them closed.
+                (!snapshot.overlays.focus.blocking() || snapshot.overlays.focus.speaker_dropdown())
+                    && !snapshot.overlays.text_entry_focused
             }
             Self::IdleFeedLink => idle_feed_link_allowed(chord, snapshot),
             Self::TransportChipKeys => {

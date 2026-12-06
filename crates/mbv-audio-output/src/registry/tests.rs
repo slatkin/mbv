@@ -250,7 +250,8 @@ fn new_stream_gets_the_held_choice() {
 #[test]
 fn removed_chosen_sink_clears_the_choice_and_its_keys() {
     let mut state = placed();
-    state.choose(Some(HEADSET.to_string()));
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
 
     let removal = state.remove_global(7);
 
@@ -277,7 +278,8 @@ fn snapclient_stream_that_played_first_gets_the_chosen_sink() {
         13,
         &map(&stream_entries(APPLICATION_BINARY_KEY, SNAPCLIENT_BINARY)),
     );
-    state.choose(Some(HEADSET.to_string()));
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
 
     assert_eq!(state.set_snapclient_match(true), vec![place(13, "4204")]);
     assert_eq!(state.snapshot().local_streams, 3);
@@ -304,8 +306,10 @@ fn with_matched_snapclient() -> RegistryState {
         13,
         &map(&stream_entries(APPLICATION_BINARY_KEY, SNAPCLIENT_BINARY)),
     );
-    state.choose(Some(HEADSET.to_string()));
-    state.set_snapclient_match(true);
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
+    let writes = state.set_snapclient_match(true);
+    state.mark_applied(&writes);
     state
 }
 
@@ -334,4 +338,41 @@ fn choose_of_a_sink_that_is_not_listed_clears_the_previous_keys() {
 
     assert_eq!(writes, vec![clear(11), clear(12)]);
     assert_eq!(state.snapshot().chosen, None);
+}
+
+/// Review defect of PR 1097: the ledger marks only what the metadata proxy
+/// applied, so a choice planned while the proxy was unbound leaves every
+/// matching stream unwritten, and `reapply_choice` (the bind-time re-run)
+/// reaches all of them.
+#[test]
+fn a_choice_planned_while_unbound_reapplies_to_every_matching_stream() {
+    let mut state = placed();
+    let _planned = state.choose(Some(HEADSET.to_string()));
+
+    assert_eq!(
+        state.reapply_choice(),
+        vec![place(11, "4204"), place(12, "4204")],
+        "nothing was applied, so the re-run still reaches every matching stream"
+    );
+
+    let writes = state.reapply_choice();
+    state.mark_applied(&writes);
+
+    assert_eq!(
+        state.reapply_choice(),
+        Vec::new(),
+        "once the writes landed, the re-run has nothing left to place"
+    );
+}
+
+/// The bind-time re-run reaches a stream that appeared while the proxy was
+/// unbound, and skips the streams whose keys already landed.
+#[test]
+fn reapply_choice_reaches_only_the_streams_without_a_key() {
+    let mut state = placed();
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
+    state.add_stream(13, &mbv_stream());
+
+    assert_eq!(state.reapply_choice(), vec![place(13, "4204")]);
 }

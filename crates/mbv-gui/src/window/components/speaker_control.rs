@@ -232,8 +232,14 @@ fn speaker_dropdown(speaker: &GuiSpeaker, link: Option<CoreLink>) -> Element {
         Menu {
             look: MenuLook::Chooser,
             // The card's trailing edge is the control's, because the control
-            // is the status row's last one, and it opens upward.
+            // is the status row's last one, and it opens upward. The chooser
+            // look's `--popup-top`/`--popup-left` would otherwise constrain
+            // the card against the measured `bottom`/`right` (zero height
+            // below the anchor, overflowing the window's right edge), so the
+            // placement resets those two edges to `auto`.
             placement: PopupPlacement {
+                top: Some("auto".to_owned()),
+                left: Some("auto".to_owned()),
                 bottom: Some(CARD_ABOVE.to_owned()),
                 right: Some("0".to_owned()),
                 ..PopupPlacement::default()

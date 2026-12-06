@@ -33,9 +33,9 @@ pub use self::app::{
 /// The rest of the core's own names a Client uses: the events both Clients
 /// drain, the paging and signal facts, and the helpers the root modules call.
 pub use self::app::{
-    BrowseEvent, LibEvent, LocalPlaybackTarget, ModelContentEvent, MusicEvent, PAGE_SIZE,
-    QUIT_REQUESTED, SeriesEvent, SidebarId, drain_lib_event_through, install_signal_handlers,
-    open_url, start_quit_watchdog,
+    BrowseEvent, IDLE_VOLUME_MAX, LibEvent, LocalPlaybackTarget, ModelContentEvent, MusicEvent,
+    PAGE_SIZE, QUIT_REQUESTED, SeriesEvent, SidebarId, drain_lib_event_through,
+    install_signal_handlers, open_url, start_quit_watchdog,
 };
 
 pub use self::app::config::{Config, load_config};

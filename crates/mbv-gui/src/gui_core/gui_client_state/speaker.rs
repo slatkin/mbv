@@ -8,7 +8,7 @@
 //! the frame paints.
 
 use mbv_audio_output::AudioOutputSnapshot;
-use mbv_client_core::{AudioOutputAvailability, LocalPlaybackTarget};
+use mbv_client_core::{AudioOutputAvailability, IDLE_VOLUME_MAX, LocalPlaybackTarget};
 use mbv_ui_msg::{Key, KeyEvent};
 
 use super::overlay::{GuiOverlay, GuiSpeakerDropdown, OverlayKeyOutcome};
@@ -273,12 +273,21 @@ impl GuiCore {
             .into_iter()
             .map(|row| speaker_frame_row(row, snapshot, device_part))
             .collect();
+        let status = self.app.shown_playback_status();
         Some(GuiSpeaker {
             // The list is live, so a sink that left since the last frame can
             // leave the cursor past its end: it clamps against what is painted.
             cursor: dropdown.cursor.min(rows.len().saturating_sub(1)),
             volume: LocalPlaybackTarget::displayed_volume(self.app()),
-            volume_max: self.app.shown_playback_status().volume_max,
+            // The range end follows the value's source: the shown owner's
+            // `volume_max` while it is active, the idle clamp the volume keys
+            // use while it is not (the status default of 130 does not apply
+            // to `ui_volume`).
+            volume_max: if status.active {
+                status.volume_max
+            } else {
+                IDLE_VOLUME_MAX
+            },
             muted: LocalPlaybackTarget::displayed_mute(self.app()),
             availability,
             rows,

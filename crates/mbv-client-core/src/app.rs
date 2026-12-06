@@ -117,7 +117,7 @@ pub mod test_seams;
 use self::dispatch::notify::ToastSeverity;
 use self::state::app_init::AppInit;
 use self::state::bootstrap::bootstrap_unified_queue;
-pub use self::state::playback_target::LocalPlaybackTarget;
+pub use self::state::playback_target::{IDLE_VOLUME_MAX, LocalPlaybackTarget};
 use crate::app::state::events::SessionEvent;
 pub(in crate::app) use crate::app::state::events::{AudiobookshelfEvent, PlaylistEvent};
 pub use crate::app::state::events::{

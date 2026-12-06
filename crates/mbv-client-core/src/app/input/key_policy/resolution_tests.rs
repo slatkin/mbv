@@ -286,31 +286,44 @@ fn clear_queue_is_gated_when_context_menu_is_open() {
 /// Speaker control action has key and pointer paths"): the dropdown is the
 /// Client's blocking overlay, and the mute binding still resolves as a router
 /// command while it is open, so its mute row and the mute key take one path.
+/// The same binding also resolves on a plain snapshot with the dropdown
+/// closed: the gate keeps the keys under the old `PlaybackUngated` condition,
+/// so closing the dropdown never kills them (review regression of PR 1097).
 #[test]
-fn the_mute_binding_still_resolves_while_the_speaker_dropdown_is_open() {
+fn the_mute_binding_resolves_with_the_dropdown_closed_and_open() {
+    let closed = snapshot();
     let mut dropdown = snapshot();
     dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
 
-    assert_eq!(
-        route(neutral_key(Key::Char('m'), KeyModifiers::NONE), &dropdown),
-        crate::app::input::router::RouterOutcome::Command(PlaybackIntent::ToggleMute.into())
-    );
+    for snap in [&closed, &dropdown] {
+        assert_eq!(
+            route(neutral_key(Key::Char('m'), KeyModifiers::NONE), snap),
+            crate::app::input::router::RouterOutcome::Command(PlaybackIntent::ToggleMute.into()),
+            "`m` must resolve as the mute command with the dropdown closed and open"
+        );
+    }
 }
 
 /// The same gate carries the volume keys (spec `local-audio-output` "The key
-/// and the dropdown agree"): the configured volume-up chord still reaches the
-/// shown Player owner while the dropdown is the Client's blocking overlay.
+/// and the dropdown agree"): the configured volume-up chord reaches the shown
+/// Player owner both on a plain snapshot and while the dropdown is the
+/// Client's blocking overlay (review regression of PR 1097: the closed-dropdown
+/// case must stay tested).
 #[test]
-fn the_volume_key_still_resolves_while_the_speaker_dropdown_is_open() {
+fn the_volume_key_resolves_with_the_dropdown_closed_and_open() {
+    let closed = snapshot();
     let mut dropdown = snapshot();
     dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
 
-    assert_eq!(
-        route(neutral_key(Key::Char('+'), KeyModifiers::NONE), &dropdown),
-        crate::app::input::router::RouterOutcome::Command(
-            PlaybackIntent::AdjustVolume(VOLUME_STEP).into()
-        )
-    );
+    for snap in [&closed, &dropdown] {
+        assert_eq!(
+            route(neutral_key(Key::Char('+'), KeyModifiers::NONE), snap),
+            crate::app::input::router::RouterOutcome::Command(
+                PlaybackIntent::AdjustVolume(VOLUME_STEP).into()
+            ),
+            "`+` must resolve as the volume-up command with the dropdown closed and open"
+        );
+    }
 }
 
 /// Every other blocking overlay closes the Speaker control's keys: the
@@ -381,11 +394,6 @@ fn defaults_reproduce_todays_resolution() {
                     snap.playback.player_active = true;
                 }
                 "open_idle_feed_link" => snap.playback.idle_feed_link_available = true,
-                // The Speaker control's keys (`local-audio-output` design D8)
-                // route while the Speaker dropdown is the open overlay.
-                "volume_down" | "volume_up" | "toggle_mute" => {
-                    snap.overlays.focus = OverlayFocus::SpeakerDropdown;
-                }
                 // The canvas transport's registry actions are gated on the
                 // transport chips (add-tauri-gui-client row 6.4): their
                 // default chords resolve only once the Client holds
@@ -398,6 +406,10 @@ fn defaults_reproduce_todays_resolution() {
                 | "queue_move_up" => {
                     snap.client_capabilities = transport_client_capabilities();
                 }
+                // The Speaker control's keys (`local-audio-output` design D8)
+                // route on the plain snapshot, as under the old
+                // `PlaybackUngated` gate; the open-dropdown case is covered by
+                // the dedicated tests above.
                 _ => {}
             }
             assert_eq!(

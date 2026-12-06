@@ -30,10 +30,20 @@ use crate::window::input::f32_from_f64;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-/// The fixture stylesheet: a box for the card, which the generated stylesheet
-/// sizes and a headless document otherwise leaves at zero. The paint-order tests
-/// read no geometry; the one press test needs a box to land in.
-const FIXTURE_CSS: &str = "[data-popup] { min-width: 200px; min-height: 200px; }";
+/// The fixture stylesheet: the popup card's real placement mechanics from
+/// `assets/app.css` — `[data-popup]` consumes all four edges from the look's
+/// tokens, and the chooser look sets `--popup-top`/`--popup-left` — so the
+/// card's computed box is the real one and the geometry test reads where the
+/// placement lands it. The 200 px min-width stands in for the chooser's 260 px
+/// and gives the one press test a box to land in; no synthetic min-height
+/// papers over the card's real sizing.
+const FIXTURE_CSS: &str = concat!(
+    ":root { --popup-position: absolute; --popup-height: auto; }",
+    "[data-popup] { position: var(--popup-position); top: var(--popup-top); ",
+    "right: var(--popup-right); bottom: var(--popup-bottom); left: var(--popup-left); ",
+    "height: var(--popup-height); min-width: 200px; }",
+    "[data-popup='chooser'] { --popup-top: calc(100% + 4px); --popup-left: 0; }",
+);
 
 const FIIO: &str = "alsa_output.usb-fiio";
 const BUILT_IN: &str = "alsa_output.pci-built-in";
@@ -251,6 +261,22 @@ impl Fixture {
         dom.get_node(id)?
             .attr(blitz_dom::LocalName::from(attribute))
             .map(str::to_owned)
+    }
+
+    /// The laid-out border box of the first node the selector names, as
+    /// `(x, y, width, height)`: the box the window paints, after a resolve so
+    /// the node's layout is the current render's.
+    fn rect_of(&self, selector: &str) -> (f64, f64, f64, f64) {
+        self.doc.inner.borrow_mut().resolve(0.0);
+        let dom = self.doc.inner();
+        let id = dom
+            .query_selector(selector)
+            .expect("the selector is valid")
+            .unwrap_or_else(|| panic!("{selector} paints"));
+        let rect = dom
+            .get_client_bounding_rect(id)
+            .expect("the node is laid out");
+        (rect.x, rect.y, rect.width, rect.height)
     }
 }
 
@@ -553,6 +579,37 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
             "the row {entry} states that it takes no press"
         );
     }
+}
+
+/// Review defect of PR 1097: the chooser look sets `--popup-top: calc(100% +
+/// 4px)` and `--popup-left: 0`, and `[data-popup]` consumes all four edges, so
+/// a placement that measures only `bottom` and `right` over-constrains the
+/// card — zero height below the anchor, and `left: 0` + `min-width` ignoring
+/// `right` in LTR, overflowing the window's right edge. The placement resets
+/// `top` and `left` to `auto`, so the card's computed box lies above the
+/// anchor with its trailing edge at the control.
+#[test]
+fn the_card_opens_above_the_control_within_the_window() {
+    let availability = AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    };
+    let mut fixture = Fixture::new(Form::Library, availability.clone());
+    fixture.show(
+        GuiSpeakerControl { availability },
+        Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
+    );
+
+    let (menu_x, menu_y, menu_w, menu_h) = fixture.rect_of("[data-speaker-menu]");
+    let (anchor_x, anchor_y, anchor_w, _) = fixture.rect_of("[data-speaker-anchor]");
+
+    assert!(
+        menu_y + menu_h <= anchor_y + 0.5,
+        "the card's bottom edge ({menu_y} + {menu_h}) must sit at or above the anchor's top ({anchor_y})"
+    );
+    assert!(
+        (menu_x + menu_w - (anchor_x + anchor_w)).abs() <= 0.5,
+        "the card's trailing edge ({menu_x} + {menu_w}) must sit flush with the anchor's right edge ({anchor_x} + {anchor_w}), not at its left"
+    );
 }
 
 /// Spec "The dropdown controls the player volume and mute", review defect of

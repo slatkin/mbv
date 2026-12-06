@@ -139,7 +139,8 @@ impl RegistryState {
     /// Fold one output stream candidate.
     ///
     /// A stream that matches the current set gets the held choice, so a stream that appears
-    /// later plays where the earlier ones do.
+    /// later plays where the earlier ones do. The writes are planned only: the session marks
+    /// them written once the metadata proxy has actually applied them.
     pub(crate) fn add_stream(&mut self, id: u32, props: &PropertyMap<'_>) -> Vec<MetadataWrite> {
         if self.streams.iter().any(|stream| stream.id == id) {
             return Vec::new();
@@ -152,9 +153,7 @@ impl RegistryState {
         if !matches {
             return Vec::new();
         }
-        let writes = join_writes(self.resolved(), &[id]);
-        self.placement.mark_written(&placed_subjects(&writes));
-        writes
+        join_writes(self.resolved(), &[id])
     }
 
     /// Fold the `default` `Metadata` global, so its removal clears the default mark.
@@ -216,9 +215,7 @@ impl RegistryState {
         if self.resolved() == Resolved::Unlisted {
             self.placement.hold(None);
         }
-        let writes = place_writes(self.resolved(), &self.matching_streams());
-        self.placement.mark_written(&placed_subjects(&writes));
-        writes
+        place_writes(self.resolved(), &self.matching_streams())
     }
 
     /// Fold `SetSnapclientMatch`: match the streams again, and write the held choice to the ones
@@ -237,8 +234,26 @@ impl RegistryState {
             .filter(|stream| !self.placement.is_written(*stream))
             .collect();
         writes.extend(join_writes(self.resolved(), &unplaced));
-        self.placement.mark_written(&placed_subjects(&writes));
         writes
+    }
+
+    /// Note the writes that actually landed on the metadata proxy: the ledger
+    /// tracks keys that were written, never keys that were only planned, so a
+    /// choice made while the proxy was unbound can still be re-applied on bind.
+    pub(crate) fn mark_applied(&mut self, writes: &[MetadataWrite]) {
+        self.placement.mark_written(&placed_subjects(writes));
+    }
+
+    /// The writes that carry the held choice to the matching streams that carry
+    /// no key yet: run when the `default` Metadata proxy binds, so a choice made
+    /// before the bind still reaches the streams that were already there.
+    pub(crate) fn reapply_choice(&self) -> Vec<MetadataWrite> {
+        let unplaced: Vec<u32> = self
+            .matching_streams()
+            .into_iter()
+            .filter(|stream| !self.placement.is_written(*stream))
+            .collect();
+        join_writes(self.resolved(), &unplaced)
     }
 
     /// The snapshot to publish.
@@ -392,7 +407,8 @@ impl Session {
         }
     }
 
-    /// Fold one classified global, then apply the placement writes it produced.
+    /// Fold one classified global, then apply the placement writes it produced,
+    /// marking only the writes that landed.
     pub(crate) fn fold_global(&mut self, bind: Bind, id: u32, props: &PropertyMap<'_>) {
         let writes = {
             let mut registry = self.registry.borrow_mut();
@@ -409,7 +425,7 @@ impl Session {
                 Bind::None => Vec::new(),
             }
         };
-        self.apply(&writes);
+        self.apply_and_mark(&writes);
     }
 
     /// Fold one `global_remove`.
@@ -418,19 +434,26 @@ impl Session {
         if removal.metadata_removed {
             self.metadata = None;
         }
-        self.apply(&removal.writes);
+        self.apply_and_mark(&removal.writes);
     }
 
     /// Fold a `Choose` command.
     pub(crate) fn choose(&mut self, sink_name: Option<String>) {
         let writes = self.registry.borrow_mut().choose(sink_name);
-        self.apply(&writes);
+        self.apply_and_mark(&writes);
     }
 
     /// Fold a `SetSnapclientMatch` command.
     pub(crate) fn set_snapclient_match(&mut self, on: bool) {
         let writes = self.registry.borrow_mut().set_snapclient_match(on);
-        self.apply(&writes);
+        self.apply_and_mark(&writes);
+    }
+
+    /// Apply `writes` through the metadata proxy and mark what landed, so the
+    /// placement ledger never names a key that was not written.
+    fn apply_and_mark(&mut self, writes: &[MetadataWrite]) {
+        let applied = self.apply(writes);
+        self.registry.borrow_mut().mark_applied(&applied);
     }
 
     /// Publish the current state for the Client to drain.
@@ -472,12 +495,20 @@ impl Session {
             _listener: property_listener,
             proxy: metadata,
         });
+
+        // A choice made before the proxy bound was held but never written:
+        // re-run it over the matching streams that are already there, and mark
+        // only what lands.
+        let writes = self.registry.borrow().reapply_choice();
+        self.apply_and_mark(&writes);
     }
 
-    /// Apply placement writes through the bound `default` Metadata object.
-    fn apply(&self, writes: &[MetadataWrite]) {
+    /// Apply placement writes through the bound `default` Metadata object,
+    /// returning the writes that landed. With no proxy bound nothing lands and
+    /// the caller marks nothing.
+    fn apply(&self, writes: &[MetadataWrite]) -> Vec<MetadataWrite> {
         if writes.is_empty() {
-            return;
+            return Vec::new();
         }
         let Some(metadata) = self.metadata.as_ref() else {
             tracing::warn!(
@@ -485,11 +516,12 @@ impl Session {
                 target: "audio_output",
                 "no default PipeWire metadata bound; output placement writes skipped"
             );
-            return;
+            return Vec::new();
         };
         for write in writes {
             write_target_object(&metadata.proxy, write);
         }
+        writes.to_vec()
     }
 }
 
