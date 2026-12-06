@@ -594,6 +594,11 @@ impl QueueItem {
     }
 
     #[must_use]
+    pub fn is_subsonic(&self) -> bool {
+        matches!(self, Self::Subsonic(_))
+    }
+
+    #[must_use]
     pub fn kind(&self) -> QueueItemKind {
         match self {
             Self::Emby(_) => QueueItemKind::Emby,

@@ -171,10 +171,24 @@ impl DaemonLoop {
                 // The context gates Subsonic item admission only; the
                 // `subsonic-queue` capability is advertised either way, so a
                 // fresh Owner with no stored setup receives this first
-                // `ApplyServiceSetup` (add-subsonic-service design D10).
-                mbv_queue::ServiceKind::Subsonic => {
-                    reconcile_packaged_subsonic(revision, &mut self.subsonic_runtime)
-                }
+                // `ApplyServiceSetup` (add-subsonic-service design D10). A
+                // replacement or a removal also purges Subsonic Bound slots.
+                mbv_queue::ServiceKind::Subsonic => reconcile_packaged_subsonic(
+                    revision,
+                    // The runtime is being replaced here, so the context
+                    // cannot borrow it immutably at the same time.
+                    &mut self.subsonic_runtime,
+                    &mut DaemonOwnerContext {
+                        player: &self.player,
+                        client: &self.client,
+                        owner: &mut self.owner,
+                        shared_queue: &self.shared_queue,
+                        ctrl_clients: &self.ctrl_clients,
+                        merged_tx: &self.merged_tx,
+                        audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                        subsonic: None,
+                    },
+                ),
             }
         } else {
             Err(mbv_ctrl::ServiceSetupRejection::TransitionRejected)

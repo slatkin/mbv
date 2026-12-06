@@ -304,6 +304,131 @@ fn a_stale_subsonic_setup_revision_is_rejected_without_installing() {
     );
 }
 
+/// Commits a Subsonic setup, builds an owner loop whose queue starts with an
+/// Emby, a Feed, and an active Subsonic slot, and applies the setup so the
+/// Subsonic owner context is installed. The caller holds the state-dir guard.
+fn loop_with_installed_subsonic_setup() -> (TestLoop, u64) {
+    let revision = mbv_config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://music.example.test", "alice"),
+        "owner-secret",
+    )
+    .expect("the Subsonic setup saves");
+    let mut t = test_loop_with_queue(crate::DaemonRole::Local, emby_feed_subsonic_queue(), 2);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    apply_service_setup(
+        &mut t,
+        client_id,
+        mbv_queue::ServiceKind::Subsonic,
+        revision,
+        mpsc::channel().0,
+    );
+    assert!(
+        t.event_loop.subsonic_runtime.is_some(),
+        "the committed setup installs the Subsonic owner context"
+    );
+    (t, client_id)
+}
+
+/// An Emby, a Feed, and an active Subsonic slot, in that order: the queue the
+/// teardown tests start from, so the retained order is observable.
+fn emby_feed_subsonic_queue() -> Vec<QueueItem> {
+    vec![
+        emby_qi("movie1", "Video", "Movie"),
+        video_feed_qi("feed-1"),
+        subsonic_qi("track-1"),
+    ]
+}
+
+/// The live queue of a teardown: only the Emby and the Feed slot, in their
+/// canonical order, with no Subsonic slot left.
+fn assert_only_emby_and_feed_remain(queue: &PlaybackQueue) {
+    assert_eq!(
+        queue.len(),
+        2,
+        "the Subsonic slot leaves and the Emby and Feed slots stay"
+    );
+    assert!(
+        queue.slots()[0].item.is_emby() && queue.slots()[1].item.is_feed(),
+        "the retained slots keep their canonical order"
+    );
+    assert!(
+        queue.slots().iter().all(|slot| !slot.item.is_subsonic()),
+        "no Subsonic slot may survive a teardown"
+    );
+}
+
+/// The persisted shape of a teardown: the queue state the owner would write
+/// carries no Subsonic slot (spec *Replacement and removal purge Subsonic
+/// items* names the live and the persisted queue).
+fn assert_persisted_queue_has_no_subsonic(t: &TestLoop) {
+    let state = crate::control_queue::project_queue_state(
+        &t.event_loop.owner.core.queue,
+        &t.event_loop.owner.core.source,
+        &PlayerStatus::default(),
+    );
+    assert!(
+        state.items.iter().all(|item| !item.is_subsonic()),
+        "the persisted queue state carries no Subsonic slot"
+    );
+}
+
+/// Contract: spec *Replacement and removal purge Subsonic items*, "Subsonic is
+/// removed" — a removal stops the active Subsonic item, purges every Subsonic
+/// slot, and leaves the Emby and Feed slots in order (add-subsonic-service
+/// task 7.5).
+#[test]
+fn a_subsonic_removal_purges_its_slots_and_keeps_the_other_kinds() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let (mut t, client_id) = loop_with_installed_subsonic_setup();
+    mbv_config::remove_subsonic_setup_and_secret().expect("the Subsonic setup removes");
+
+    apply_service_setup(
+        &mut t,
+        client_id,
+        mbv_queue::ServiceKind::Subsonic,
+        0,
+        mpsc::channel().0,
+    );
+
+    assert_only_emby_and_feed_remain(&t.event_loop.owner.core.queue);
+    assert_persisted_queue_has_no_subsonic(&t);
+    assert!(
+        t.event_loop.subsonic_runtime.is_none(),
+        "the removal drops the Subsonic owner context"
+    );
+}
+
+/// Contract: spec *Replacement and removal purge Subsonic items* — a
+/// different-server replacement replaces the previous server's slots before
+/// the new context installs, and the Emby and Feed slots keep their order.
+#[test]
+fn a_subsonic_different_server_replacement_purges_the_old_slots() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let (mut t, client_id) = loop_with_installed_subsonic_setup();
+    let revision = mbv_config::replace_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://other.example.test", "alice"),
+        "other-secret",
+        || -> Result<(), mbv_config::ConfigError> { Ok(()) },
+        || {},
+    )
+    .expect("the replacement commits");
+
+    apply_service_setup(
+        &mut t,
+        client_id,
+        mbv_queue::ServiceKind::Subsonic,
+        revision,
+        mpsc::channel().0,
+    );
+
+    assert_only_emby_and_feed_remain(&t.event_loop.owner.core.queue);
+    assert_persisted_queue_has_no_subsonic(&t);
+    assert!(
+        t.event_loop.subsonic_runtime.is_some(),
+        "the replacement installs the new Subsonic owner context"
+    );
+}
+
 /// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
 /// transport capability, so a Local owner with no stored setup still passes a
 /// capable peer's item at the transport gate and refuses it at admission,

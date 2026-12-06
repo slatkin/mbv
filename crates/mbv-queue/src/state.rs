@@ -163,6 +163,15 @@ impl QueueState {
         self.without_items(|item| !item.is_audiobookshelf())
     }
 
+    /// Remove only Subsonic slots and their keyed positions. Emby, Feed, and
+    /// Audiobookshelf items remain intact. Used on confirmed Subsonic Service
+    /// replacement/removal to purge Service-owned persisted queue state
+    /// without affecting other Services.
+    #[must_use]
+    pub fn without_subsonic(&self) -> Self {
+        self.without_items(|item| !item.is_subsonic())
+    }
+
     /// Returns a copy with every Service-owned resume position cleared: the
     /// Emby `playback_position_ticks` and the Audiobookshelf episode/book
     /// `position_ticks` become 0. Feed entries keep their locally recorded

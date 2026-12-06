@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 pub const EMBY_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5);
 pub const ABS_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5);
+const SUBSONIC_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5);
 
 fn normalized_server_url(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
@@ -292,22 +293,59 @@ fn same_audiobookshelf_server(
 }
 
 /// Reconcile owner-local Subsonic state by rereading owner storage. A removal
-/// (no persisted setup) drops the context, and the capability stays
-/// advertised, so a later first setup still arrives. A matching revision
-/// installs a fresh context with an advanced generation; a mismatched
-/// revision or unreadable storage rejects without changing the runtime. The
-/// context gates item admission only (add-subsonic-service design D10);
-/// purging Subsonic Bound slots on a different-server replacement and on a
-/// removal is task 7.5.
+/// (no persisted setup) stops an active Subsonic item, purges Subsonic Bound
+/// slots, publishes the retained queue, then drops the context; the
+/// capability stays advertised, so a later first setup still arrives. A
+/// replacement with a different server stops and purges the same way before
+/// installing the new context. A matching revision installs a fresh context
+/// with an advanced generation; a mismatched revision or unreadable storage
+/// rejects without changing the runtime. The context also gates item
+/// admission (add-subsonic-service design D10).
 pub(super) fn reconcile_packaged_subsonic(
     requested_revision: u64,
     current: &mut Option<SubsonicOwnerContext>,
+    ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {
+    let DaemonPlayerOwner {
+        core:
+            PlayerOwnerState {
+                queue,
+                source,
+                transitions,
+                ..
+            },
+        ..
+    } = &mut *ctx.owner;
     let owner_config = mbv_config::load_config().map_err(|error| {
         tracing::warn!(name: "daemon.owner_config_load.failed", target: "daemon", error = %error, "failed to load owner config during reconciliation");
         ServiceSetupRejection::StorageUnavailable
     })?;
     let Some(setup) = owner_config.subsonic_setup.as_ref() else {
+        if !finalize_active_subsonic(ctx.player, queue) {
+            return Err(ServiceSetupRejection::TransitionRejected);
+        }
+        let items = purge_queue(queue, QueueItem::is_subsonic);
+        let active_index = queue.active_index();
+        *source = if items.is_empty() {
+            QueueSource::Unknown
+        } else {
+            source.clone()
+        };
+        *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
+        *ctx.shared_queue.source.lock().unwrap() = source.clone();
+        // Purging a service's slots interrupts any slot jump; a reset here
+        // cannot strand a queued-transition origin (see daemon_ws).
+        transitions.reset();
+        broadcast_queue_state(
+            ctx.ctrl_clients,
+            ctx.player,
+            ctx.shared_queue,
+            queue,
+            source,
+            transitions,
+            None,
+        );
+        update_player_queue(ctx.player, items, active_index, ctx.client);
         *current = None;
         return Ok(());
     };
@@ -320,6 +358,36 @@ pub(super) fn reconcile_packaged_subsonic(
             ServiceSetupRejection::StorageUnavailable
         },
     )?;
+    let is_replacement = current
+        .as_ref()
+        .is_some_and(|old| !same_subsonic_server(old, setup));
+    if is_replacement {
+        if !finalize_active_subsonic(ctx.player, queue) {
+            return Err(ServiceSetupRejection::TransitionRejected);
+        }
+        let items = purge_queue(queue, QueueItem::is_subsonic);
+        let active_index = queue.active_index();
+        *source = if items.is_empty() {
+            QueueSource::Unknown
+        } else {
+            source.clone()
+        };
+        *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
+        *ctx.shared_queue.source.lock().unwrap() = source.clone();
+        // Purging a service's slots interrupts any slot jump; a reset here
+        // cannot strand a queued-transition origin (see daemon_ws).
+        transitions.reset();
+        broadcast_queue_state(
+            ctx.ctrl_clients,
+            ctx.player,
+            ctx.shared_queue,
+            queue,
+            source,
+            transitions,
+            None,
+        );
+        update_player_queue(ctx.player, items, active_index, ctx.client);
+    }
     let generation = current
         .as_ref()
         .map(|old| mbv_core::service_runtime::SetupGeneration::new(old.generation.value() + 1))
@@ -328,6 +396,10 @@ pub(super) fn reconcile_packaged_subsonic(
     next.generation = generation;
     *current = Some(next);
     Ok(())
+}
+
+fn same_subsonic_server(old: &SubsonicOwnerContext, new_setup: &mbv_config::SubsonicSetup) -> bool {
+    normalized_server_url(&old.setup.server_url) == normalized_server_url(&new_setup.server_url)
 }
 
 /// Finalize any live active Audiobookshelf session within the teardown budget
@@ -341,6 +413,22 @@ fn finalize_active_audiobookshelf(player: &Player, queue: &PlaybackQueue) -> boo
         return true;
     }
     let deadline = Instant::now() + ABS_REPLACEMENT_FINALIZE_HARD_BOUND;
+    player.stop_for_shutdown(remaining(deadline));
+    player.join_or_timeout(remaining(deadline));
+    !player.status.lock().unwrap().active
+}
+
+/// Finalize any live active Subsonic item within the teardown budget before
+/// its owner context is dropped or replaced, as
+/// [`finalize_active_audiobookshelf`] does for Audiobookshelf.
+fn finalize_active_subsonic(player: &Player, queue: &PlaybackQueue) -> bool {
+    let active_is_subsonic = queue
+        .active_slot()
+        .is_some_and(|slot| slot.item.is_subsonic());
+    if !active_is_subsonic {
+        return true;
+    }
+    let deadline = Instant::now() + SUBSONIC_REPLACEMENT_FINALIZE_HARD_BOUND;
     player.stop_for_shutdown(remaining(deadline));
     player.join_or_timeout(remaining(deadline));
     !player.status.lock().unwrap().active
