@@ -47,13 +47,17 @@ pub enum ListId {
 
 /// The semantic target of one painted control: the surface that owns it and
 /// the target id a press there resolves to. On the wire it is
-/// `{ "surface": ..., "id": ... }`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// `{ "surface": ..., "id": ... }`. A Speaker device row names the sink it
+/// painted, so the value is owned rather than `Copy`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegionTarget {
     /// A Queue region.
     Queue(QueueTargetId),
     /// A Queue playback region.
     QueuePlayback(QueuePlaybackTargetId),
+    /// A Speaker control region: the status row's icon and the open
+    /// dropdown's rows (design D8 of `local-audio-output`).
+    Speaker(SpeakerTargetId),
     /// The confirm overlay's button: the press answers the modal through the
     /// same execution the button's key hint applies.
     Confirm(ConfirmTargetId),
@@ -90,7 +94,13 @@ impl RegionTarget {
                 | QueueTargetId::QueueChooserPeer,
             )
             | Self::Confirm(_)
-            | Self::DaemonLost(_) => true,
+            | Self::DaemonLost(_)
+            // The Speaker control and its rows (design D8 of
+            // `local-audio-output`): the icon toggles the dropdown, so a
+            // second press closes it, and a row's press acts inside the open
+            // dropdown instead of dismissing it first. Its device rows carry
+            // the sink's stable `node.name`, never a position.
+            | Self::Speaker(_) => true,
             // A row's own region, its hover Play control, the footer's
             // playlist pill, and the header's controls open nothing: a press
             // there reaches the surface, or dismisses the open overlay. The
@@ -110,13 +120,33 @@ impl RegionTarget {
     }
 }
 
+/// A Speaker control target (design D8 of `local-audio-output`): the status
+/// row's icon, or one row of its open dropdown. A device row names the sink it
+/// painted by its stable `node.name`, so a sink that left the list between the
+/// paint and the press applies nothing instead of the row its position now
+/// holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpeakerTargetId {
+    /// The status row's icon: a press opens the dropdown, and a second press
+    /// or Esc closes it.
+    Control,
+    /// The volume row's slider: a slide carries the absolute volume the
+    /// pointer names on the row's range.
+    Volume,
+    /// The mute row: a press toggles the shown Player owner's mute.
+    Mute,
+    /// The "System default" row: a press removes mbv's device choice.
+    SystemDefault,
+    /// A live sink of this machine, by its stable `node.name`.
+    Device(String),
+}
+
 /// The confirm overlay's button targets: one per painted button, by its
 /// index in the overlay's `buttons`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmTargetId {
     Button(usize),
 }
-
 /// The daemon-lost dialog's button targets: one per painted recovery choice,
 /// by its index in the overlay's `buttons`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

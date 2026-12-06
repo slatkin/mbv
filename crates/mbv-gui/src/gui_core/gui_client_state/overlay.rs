@@ -13,6 +13,7 @@ use super::confirm::confirm_button_key;
 use super::daemon_lost::daemon_lost_entry_index;
 use super::popover::track_popover_choices;
 use super::projection::QueueChooserEntryProjection;
+use super::speaker::{SpeakerRow, device_part_enabled, speaker_rows};
 use crate::gui_core::GuiCore;
 
 /// The open queue row's menu, held by the Client core while it is up. The
@@ -47,6 +48,16 @@ pub(crate) struct TrackPopoverState {
 /// leaving is visible on the next frame and the cursor clamps at use time.
 #[derive(Clone, Debug)]
 pub(crate) struct TargetChooserState {
+    pub(crate) cursor: usize,
+}
+
+/// The open Speaker dropdown (design D8 of `local-audio-output`): the cursor
+/// over its logical rows. The rows are computed at use time from the live
+/// output snapshot and the availability — the state carries no copy, so a sink
+/// that appears or leaves the list is visible on the next frame and the
+/// cursor clamps at use time.
+#[derive(Clone, Debug)]
+pub(crate) struct GuiSpeakerDropdown {
     pub(crate) cursor: usize,
 }
 
@@ -113,6 +124,10 @@ pub(crate) enum GuiOverlay {
     PlayerMenu(GuiPlayerMenu),
     TrackPopover(TrackPopoverState),
     TargetChooser(TargetChooserState),
+    /// The Speaker dropdown (design D8 of `local-audio-output`): the status
+    /// row's icon opens it, and its rows carry the volume, the mute, and this
+    /// machine's output devices.
+    SpeakerDropdown(GuiSpeakerDropdown),
     /// The Queue chooser (gui-named-queues design D8): the dropdown that
     /// picks which queue the Queue panel shows.
     QueueChooser(QueueChooserState),
@@ -132,8 +147,9 @@ pub(crate) enum GuiOverlay {
 
 /// One key's outcome over the open overlay: consumed with nothing to run,
 /// dismissed, executing the entry at an index, answering the confirmation
-/// modal, or confirming the rename the Queue chooser held.
-enum OverlayKeyOutcome {
+/// modal, confirming the rename the Queue chooser held, or — from the Speaker
+/// dropdown — a volume step, a mute toggle, or a device choice.
+pub(super) enum OverlayKeyOutcome {
     Consumed,
     Dismiss,
     Execute(usize),
@@ -150,16 +166,29 @@ enum OverlayKeyOutcome {
         queue: NamedQueueId,
         name: String,
     },
+    /// The Speaker dropdown's volume step: the absolute volume to send the
+    /// shown Player owner, clamped by its own intent.
+    SetVolume(i64),
+    /// The Speaker dropdown's mute toggle.
+    ToggleMute,
+    /// The Speaker dropdown's Enter on a device row: the sink's stable
+    /// `node.name`, or `None` for the system default. The dropdown closes on
+    /// the choice, as a device row's press does.
+    ChooseDevice(Option<String>),
 }
 
 /// What the open overlay's key rules read from the `App` and the GUI state
 /// before the overlay borrow: the live choice count the cursor clamps
-/// against, the Queue chooser's live entry list, and the daemon-lost dialog's
-/// chord entry.
+/// against, the Queue chooser's live entry list, the daemon-lost dialog's
+/// chord entry, and the Speaker dropdown's live rows, its device part's
+/// reach, and its volume.
 struct OverlayKeyFacts {
     choices: usize,
     queue_entries: Vec<QueueChooserEntryProjection>,
     daemon_lost_entry: Option<usize>,
+    speaker_rows: Vec<SpeakerRow>,
+    speaker_device_part: bool,
+    volume: i64,
 }
 
 impl GuiRowMenu {
@@ -242,7 +271,7 @@ fn apply_overlay_list_key(cursor: &mut usize, key: KeyEvent, choices: usize) -> 
 }
 
 /// Move the wrapping cursor one choice within a list of `choices`.
-fn move_overlay_cursor(cursor: &mut usize, down: bool, choices: usize) {
+pub(super) fn move_overlay_cursor(cursor: &mut usize, down: bool, choices: usize) {
     if choices == 0 {
         return;
     }
@@ -393,6 +422,12 @@ impl GuiCore {
             GuiOverlay::TargetChooser(chooser) => {
                 apply_overlay_list_key(&mut chooser.cursor, key, facts.choices)
             }
+            GuiOverlay::SpeakerDropdown(dropdown) => dropdown.apply_key(
+                key,
+                &facts.speaker_rows,
+                facts.speaker_device_part,
+                facts.volume,
+            ),
             GuiOverlay::QueueChooser(chooser) => chooser.apply_key(key, &facts.queue_entries),
             // The shared confirmation modal's key rules: Enter accepts and
             // Esc cancels — the TUI's Confirm component (`confirm_intent_for_key`)
@@ -441,19 +476,42 @@ impl GuiCore {
                 self.rename_named_queue(queue, &name);
                 false
             }
+            // The Speaker dropdown's volume step and mute toggle leave it
+            // open: they act on the shown Player owner, not on a row.
+            OverlayKeyOutcome::SetVolume(percent) => {
+                self.gui.overlay = Some(overlay);
+                self.app.set_player_volume(percent);
+                false
+            }
+            OverlayKeyOutcome::ToggleMute => {
+                self.gui.overlay = Some(overlay);
+                self.app.toggle_player_mute();
+                false
+            }
+            // A device choice closes the dropdown, as the device row's press
+            // does; the intent itself resolves the name against the live
+            // snapshot, so a sink that just left sends nothing.
+            OverlayKeyOutcome::ChooseDevice(sink_name) => {
+                self.app.choose_audio_output(sink_name);
+                false
+            }
         }
     }
 
     /// The facts the open overlay's key rules read from the `App` and the GUI
     /// state: the live choice count its cursor clamps against (the same list
-    /// the frame projects), the Queue chooser's live entry list, and the
-    /// daemon-lost dialog's chord entry. One exhaustive match, so a new
-    /// overlay variant states what it needs instead of inheriting a fallback.
+    /// the frame projects), the Queue chooser's live entry list, the
+    /// daemon-lost dialog's chord entry, and the Speaker dropdown's live rows
+    /// and volume. One exhaustive match, so a new overlay variant states what
+    /// it needs instead of inheriting a fallback.
     fn gui_overlay_key_facts(&self, overlay: &GuiOverlay, key: KeyEvent) -> OverlayKeyFacts {
         let mut facts = OverlayKeyFacts {
             choices: 0,
             queue_entries: Vec::new(),
             daemon_lost_entry: None,
+            speaker_rows: Vec::new(),
+            speaker_device_part: false,
+            volume: 0,
         };
         match overlay {
             // The row menu clamps against its own entries, the player menu has
@@ -467,6 +525,12 @@ impl GuiCore {
             }
             GuiOverlay::TargetChooser(_) => {
                 facts.choices = self.app.playback_target_choices().len();
+            }
+            GuiOverlay::SpeakerDropdown(_) => {
+                let availability = self.app.audio_output_availability();
+                facts.speaker_device_part = device_part_enabled(&availability);
+                facts.speaker_rows = speaker_rows(self.app.audio_output_snapshot());
+                facts.volume = self.app.shown_playback_status().volume;
             }
             GuiOverlay::QueueChooser(_) => {
                 facts.queue_entries = self.queue_chooser_entries();
@@ -546,6 +610,10 @@ impl GuiCore {
                     None => self.app.show_peer_entry(),
                 }
             }
+            // The Speaker dropdown's Enter executes no row index: its key
+            // rules choose a device directly (`ChooseDevice`), and Enter on
+            // the volume or mute row does nothing.
+            GuiOverlay::SpeakerDropdown(_) => {}
             // A confirm button's press runs the same execution the button's
             // key hint applies: resolve the hint to its chord and answer
             // through the shared confirm dispatcher, then close the modal.

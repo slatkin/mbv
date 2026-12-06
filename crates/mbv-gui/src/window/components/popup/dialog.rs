@@ -152,7 +152,7 @@ pub fn Dialog(props: DialogProps) -> Element {
             props
                 .targets
                 .get(index)
-                .and_then(|target| press_act(link.clone(), *target))
+                .and_then(|target| press_act(link.clone(), target.clone()))
         })
         .collect();
     let look = props.look;

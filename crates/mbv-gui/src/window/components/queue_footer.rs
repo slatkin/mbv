@@ -208,6 +208,13 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
             false,
         )]),
     ));
+    // While the Library panel is hidden this line is the status row, so it
+    // carries the Speaker control at its right end as the Library Status bar
+    // does (design D8 of `local-audio-output`). With the panel beside it, that
+    // bar owns the control and this line paints none.
+    if !props.library_visible {
+        right.push(BarSlot::Speaker);
+    }
 
     let title = prefix
         .then(|| BarSlot::Pill(BarPill::new("PREFIX", PillKind::Label).tone(PillTone::Accent)));

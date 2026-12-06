@@ -150,7 +150,7 @@ The playback-target chooser's local row SHALL show the current output device of 
 
 ### Requirement: Every Speaker control action has key and pointer paths
 
-The dropdown SHALL be operable by pointer and by key: Up and Down move between its rows, Left and Right step the volume by 5 percentage points, `m` toggles mute, and Enter chooses the device row under the cursor. The keys SHALL route through the Client core's Keyboard Router while the dropdown is open.
+The dropdown SHALL be operable by pointer and by key: Up and Down move between its rows, Left and Right step the volume by 5 percentage points, `m` toggles mute, and Enter chooses the device row under the cursor. The keys SHALL resolve through the Client core's Keyboard Router while the dropdown is open: the dropdown is the Client's blocking overlay, global bindings (such as the mute key) resolve as router commands, and the other keys fall through to the dropdown's key rules.
 
 #### Scenario: Choosing a device by key
 

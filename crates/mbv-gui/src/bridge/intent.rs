@@ -145,7 +145,7 @@ pub enum GuiHeroAct {
 /// One pointer act (design D8): the semantic target the component painted,
 /// and the gesture that landed on it. The core runs the per-target handling
 /// the hit map reaches today, so no component resolves a point.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GuiPointerAct {
     /// The target the component painted.
     pub target: RegionTarget,
@@ -164,4 +164,8 @@ pub enum GuiPointerGesture {
     Context,
     /// A scrubber's seek to the carried fraction of the bar.
     Seek(f32),
+    /// A slider's press or drag, as the absolute value the pointer names on
+    /// that slider's own range: the Speaker dropdown's volume row
+    /// (design D8 of `local-audio-output`).
+    Slide(i64),
 }

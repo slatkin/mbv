@@ -1,0 +1,321 @@
+//! `PipeWire` output control for mbv's local audio playback.
+//!
+//! `AudioOutputWorker` holds one `PipeWire` connection on its own thread. It publishes an
+//! `AudioOutputSnapshot` for the Client to paint, and it takes output choices over a
+//! `pw::channel` command channel. This crate owns the `PipeWire` side only: the queue, the
+//! player, and every painted control stay with the Client and the Player owner.
+
+use std::cell::RefCell;
+use std::error::Error;
+use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex, TryLockError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use pipewire as pw;
+
+mod error;
+mod placement;
+mod registry;
+
+#[doc(inline)]
+pub use error::AudioOutputError;
+
+const STARTUP_TIMEOUT: Duration = Duration::from_millis(500);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// A `PipeWire` sink that mbv can place its streams on.
+///
+/// `name` is the node's `node.name`: stable across restarts, and the only key the
+/// placement writes use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputDevice {
+    pub name: String,
+    pub description: String,
+}
+
+/// The `PipeWire` output state the Client paints.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AudioOutputSnapshot {
+    /// Every `Audio/Sink` node the worker bound, in registration order.
+    pub sinks: Vec<OutputDevice>,
+    /// The `node.name` of the system default sink, when `PipeWire` publishes one.
+    pub default_sink: Option<String>,
+    /// The sink mbv's streams are placed on, or `None` for the system default.
+    pub chosen: Option<String>,
+    /// How many of mbv's own output streams the worker holds.
+    pub local_streams: usize,
+}
+
+/// A request for the worker, sent over the `pw::channel` command channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AudioOutputCommand {
+    /// Place mbv's streams on `sink_name`; `None` restores the system default.
+    Choose { sink_name: Option<String> },
+    /// Include `snapclient` streams in the placement writes.
+    SetSnapclientMatch(bool),
+}
+
+enum Startup {
+    Ready,
+    Failed(AudioOutputError),
+}
+
+enum Control {
+    Stop,
+    Command(AudioOutputCommand),
+}
+
+pub struct AudioOutputWorker {
+    control_tx: pw::channel::Sender<Control>,
+    failure_rx: Receiver<AudioOutputError>,
+    snapshot: Arc<Mutex<Option<AudioOutputSnapshot>>>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for AudioOutputWorker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The PipeWire sender and the control channel payload are not `Debug`,
+        // so report the observable worker state by hand.
+        f.debug_struct("AudioOutputWorker")
+            .field("running", &self.handle.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl AudioOutputWorker {
+    /// Connect to the local `PipeWire` instance on a worker thread.
+    pub fn start() -> Result<Self, AudioOutputError> {
+        Self::start_with(|context| {
+            context
+                .connect_rc(None)
+                .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
+        })
+    }
+
+    /// `start` with the connect step injected.
+    ///
+    /// A caller that supplies its own connect step starts the same thread, the same
+    /// handshake, and the same control channel. This is the seam a test uses to prove the
+    /// `Failed` startup path without a `PipeWire` daemon.
+    pub fn start_with<C>(connect: C) -> Result<Self, AudioOutputError>
+    where
+        C: FnOnce(
+                &pw::context::ContextRc,
+            ) -> Result<pw::core::CoreRc, Box<dyn Error + Send + Sync>>
+            + Send
+            + 'static,
+    {
+        let (control_tx, control_rx) = pw::channel::channel();
+        let (startup_tx, startup_rx) = mpsc::channel();
+        let (failure_tx, failure_rx) = mpsc::channel();
+        let snapshot = Arc::new(Mutex::new(None));
+        let worker_snapshot = Arc::clone(&snapshot);
+        let handle = thread::Builder::new()
+            .name("mbv-pipewire-output".into())
+            .spawn(move || {
+                run_worker(
+                    control_rx,
+                    &startup_tx,
+                    failure_tx,
+                    &worker_snapshot,
+                    connect,
+                );
+            })?;
+
+        match startup_rx.recv_timeout(STARTUP_TIMEOUT) {
+            Ok(Startup::Ready) => Ok(Self {
+                control_tx,
+                failure_rx,
+                snapshot,
+                handle: Some(handle),
+            }),
+            Ok(Startup::Failed(error)) => {
+                let _ = control_tx.send(Control::Stop);
+                join_worker(handle);
+                Err(error)
+            }
+            Err(error) => {
+                let _ = control_tx.send(Control::Stop);
+                join_worker(handle);
+                Err(AudioOutputError::from(error))
+            }
+        }
+    }
+
+    /// The latest published snapshot.
+    ///
+    /// `Ok(None)` means the worker has not published one yet, or the worker thread holds
+    /// the slot at this instant. Both are the same answer for a paint: keep what is shown.
+    pub fn snapshot(&self) -> Result<Option<AudioOutputSnapshot>, AudioOutputError> {
+        match self.failure_rx.try_recv() {
+            Ok(error) => return Err(error),
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                return Err(AudioOutputError::worker_stopped());
+            }
+        }
+
+        match self.snapshot.try_lock() {
+            Ok(snapshot) => Ok(snapshot.clone()),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Poisoned(_)) => Err(AudioOutputError::snapshot_poisoned()),
+        }
+    }
+
+    /// Send one output command to the worker thread.
+    pub fn send(&self, command: AudioOutputCommand) {
+        let _ = self.control_tx.send(Control::Command(command));
+    }
+
+    pub fn signal_stop(&mut self) -> Option<JoinHandle<()>> {
+        let _ = self.control_tx.send(Control::Stop);
+        self.handle.take()
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(handle) = self.signal_stop() {
+            join_worker(handle);
+        }
+        if let Ok(mut snapshot) = self.snapshot.lock() {
+            *snapshot = None;
+        }
+    }
+}
+
+impl Drop for AudioOutputWorker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// One `run_worker` startup step: run `step`; on failure report `Startup::Failed` on
+/// `startup_tx` and return `None` so the caller bails out of the worker.
+fn try_startup_step<T>(
+    startup_tx: &Sender<Startup>,
+    message: &'static str,
+    step: impl FnOnce() -> Result<T, pw::Error>,
+) -> Option<T> {
+    match step() {
+        Ok(value) => Some(value),
+        Err(source) => {
+            let _ = startup_tx.send(Startup::Failed(AudioOutputError::operation(
+                "audio_output.startup_step",
+                message,
+                Box::new(source),
+            )));
+            None
+        }
+    }
+}
+
+/// The worker thread body.
+///
+/// `_failure_tx` stays owned by this thread: the App's poll needs a live failure channel.
+/// The session owns the snapshot, the registry fold, the held choice, and the writer, and it
+/// publishes one empty snapshot at install, so the Client drains a paint before the first
+/// registry event.
+fn run_worker<C>(
+    control_rx: pw::channel::Receiver<Control>,
+    startup_tx: &Sender<Startup>,
+    _failure_tx: Sender<AudioOutputError>,
+    snapshot: &Arc<Mutex<Option<AudioOutputSnapshot>>>,
+    connect: C,
+) where
+    C: FnOnce(&pw::context::ContextRc) -> Result<pw::core::CoreRc, Box<dyn Error + Send + Sync>>,
+{
+    pw::init();
+
+    let Some(mainloop) =
+        try_startup_step(startup_tx, "failed to create PipeWire main loop", || {
+            pw::main_loop::MainLoopRc::new(None)
+        })
+    else {
+        return;
+    };
+    let Some(context) = try_startup_step(startup_tx, "failed to create PipeWire context", || {
+        pw::context::ContextRc::new(&mainloop, None)
+    }) else {
+        return;
+    };
+
+    // The core stays alive for the thread's lifetime; dropping it closes the connection.
+    let core = match connect(&context) {
+        Ok(core) => core,
+        Err(source) => {
+            let _ = startup_tx.send(Startup::Failed(AudioOutputError::operation(
+                "audio_output.connect",
+                "failed to connect to PipeWire",
+                source,
+            )));
+            return;
+        }
+    };
+
+    let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
+
+    let _control_listener = control_rx.attach(mainloop.loop_(), {
+        let mainloop = mainloop.clone();
+        let session = Rc::clone(&session);
+        move |control| handle_control(control, &mainloop, &session)
+    });
+
+    // The listener installs before readiness, so its initial snapshot and the failure path
+    // are both in place when the caller sees `Ready`.
+    let _registry = match registry::install(&core, &session) {
+        Ok(watch) => watch,
+        Err(error) => {
+            let _ = startup_tx.send(Startup::Failed(error));
+            return;
+        }
+    };
+
+    // Readiness means "the connection is up".
+    let _ = startup_tx.send(Startup::Ready);
+    mainloop.run();
+}
+
+/// One control channel message: stop the loop, or fold a command into the session.
+///
+/// The session holds the registry fold, the choice, and the writer, so a command turns into
+/// metadata writes on this thread and the next paint carries the new state.
+fn handle_control(
+    control: Control,
+    mainloop: &pw::main_loop::MainLoopRc,
+    session: &Rc<RefCell<registry::Session>>,
+) {
+    match control {
+        Control::Stop => mainloop.quit(),
+        Control::Command(AudioOutputCommand::Choose { sink_name }) => {
+            session.borrow_mut().choose(sink_name);
+            session.borrow().publish();
+        }
+        Control::Command(AudioOutputCommand::SetSnapclientMatch(on)) => {
+            session.borrow_mut().set_snapclient_match(on);
+            session.borrow().publish();
+        }
+    }
+}
+
+pub fn join_worker(handle: JoinHandle<()>) {
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::spawn(move || {
+        if handle.join().is_err() {
+            tracing::warn!(
+                name: "audio_output.worker.panicked",
+                target: "audio_output",
+                "PipeWire output worker thread panicked"
+            );
+        }
+        let _ = done_tx.send(());
+    });
+    if done_rx.recv_timeout(SHUTDOWN_TIMEOUT).is_err() {
+        tracing::warn!(
+            name: "audio_output.worker.join_timed_out",
+            target: "audio_output",
+            timeout_ms = SHUTDOWN_TIMEOUT.as_millis(),
+            "PipeWire output worker did not join; detaching"
+        );
+    }
+}

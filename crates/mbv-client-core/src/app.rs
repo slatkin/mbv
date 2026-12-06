@@ -103,6 +103,7 @@ pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection
 pub use self::queue_surface::QueueSurfaceProjection;
 pub use self::snapcast_view::{SnapClientView, SnapGroupView, SnapStreamView, SnapcastView};
 pub use self::state::app_struct::App;
+pub use self::state::audio_output::AudioOutputAvailability;
 pub use self::state::library_fetch_events::LibraryFetchEvent;
 pub use self::state::playback::{HomeContent, PlayOrigin};
 pub use self::status_bar_projection::StatusBarProjection;

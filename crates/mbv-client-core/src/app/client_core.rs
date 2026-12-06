@@ -287,6 +287,7 @@ impl ClientCore {
             outcome.input_received |= host.app_mut().drain_snapcast_events();
             outcome.input_received |= host.drain_idle_feed();
             host.app_mut().sync_visualizer();
+            host.app_mut().sync_audio_output();
             host.run_periodic_maintenance();
 
             // The Client's input phase sits inside the drain sequence, at

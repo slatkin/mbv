@@ -242,7 +242,7 @@ pub fn IconButton(props: IconButtonProps) -> Element {
                 if let Some((target, link)) = &act {
                     event.stop_propagation();
                     link.pointer_act(GuiPointerAct {
-                        target: *target,
+                        target: target.clone(),
                         gesture: GuiPointerGesture::Press,
                     });
                 }

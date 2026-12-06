@@ -21,7 +21,7 @@ use mbv_ui_msg::{
 };
 
 use crate::bridge::intent::GuiPointerGesture;
-use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
+use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget, SpeakerTargetId};
 use crate::painted_choices::PaintedChoices;
 
 /// The Queue panel's leaf: the Queue Surface state.
@@ -47,15 +47,18 @@ impl<'a> QueueLeaf<'a> {
     /// activation, menu, and reorder as a `GuiListIntent`
     /// (`core_thread/intents.rs`), so no painted queue target names a row and
     /// the Surface state takes no part in a pointer act.
-    pub(crate) fn act(target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+    pub(crate) fn act(target: &RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
         match gesture {
-            GuiPointerGesture::Press => Self::press(&target),
+            GuiPointerGesture::Press => Self::press(target),
             // No painted queue target activates or opens a menu, and the Queue
             // paints no scrubber: the QUEUE list sends a row's activation and
-            // menu as a `GuiListIntent`, and a seek names no queue region.
+            // menu as a `GuiListIntent`, and a seek names no queue region. A
+            // slider's slide names the Speaker dropdown's volume row, never a
+            // queue target.
             GuiPointerGesture::DoubleClick
             | GuiPointerGesture::Context
-            | GuiPointerGesture::Seek(_) => None,
+            | GuiPointerGesture::Seek(_)
+            | GuiPointerGesture::Slide(_) => None,
         }
     }
 
@@ -123,6 +126,10 @@ impl<'a> QueueLeaf<'a> {
                 QueueTargetId::Slot(_) | QueueTargetId::RowPlay(_) | QueueTargetId::PlaylistPill,
             )
             | RegionTarget::QueuePlayback(_)
+            // The Speaker control's regions resolve in the transport band's
+            // leaf below: its rows are the shown Player owner's volume, mute,
+            // and output choice, not a queue row.
+            | RegionTarget::Speaker(_)
             // A confirm button and a daemon-lost dialog's button resolve in
             // the core's own route_pointer arm, never through a surface
             // leaf.
@@ -200,12 +207,21 @@ impl<'a> PlaybackLeaf<'a> {
     /// per-target handling below, keyed by the target the component painted. A
     /// seek carries the fraction the window's scrubber derived from its bar,
     /// and a right press opens the player menu.
-    pub(crate) fn act(&mut self, target: RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
+    pub(crate) fn act(&mut self, target: &RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
         match gesture {
-            GuiPointerGesture::Press | GuiPointerGesture::DoubleClick => self.press(&target, None),
+            GuiPointerGesture::Press | GuiPointerGesture::DoubleClick => self.press(target, None),
             // The act carries the fraction as an `f32`; the Surface state's
             // seek takes an `f64`, and the widening is exact.
-            GuiPointerGesture::Seek(fraction) => self.press(&target, Some(f64::from(fraction))),
+            GuiPointerGesture::Seek(fraction) => self.press(target, Some(f64::from(fraction))),
+            // A slider's value is a percentage of the shown Player owner's own
+            // range, so it names the Speaker dropdown's volume row and nothing
+            // else.
+            GuiPointerGesture::Slide(value) => match target {
+                RegionTarget::Speaker(SpeakerTargetId::Volume) => {
+                    Some(Msg::Playback(PlaybackRequest::SetPlayerVolume(value)))
+                }
+                _ => None,
+            },
             // A right press anywhere on the transport band opens the player
             // menu at the pointer (gui-player-overlay-menu). The act carries no
             // point: the window keeps the press point in its menu anchor
@@ -299,6 +315,14 @@ impl<'a> PlaybackLeaf<'a> {
             RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayerMenuEntry) => {
                 Some(Msg::Playback(PlaybackRequest::PlayerMenuSelect))
             }
+            // The status row's Speaker control and its dropdown (design D8 of
+            // `local-audio-output`): the icon toggles the dropdown, the mute
+            // row runs the mute toggle the plain mute key dispatches, and a
+            // device row names the sink it painted by its stable `node.name` —
+            // never its position — so the App resolves it against its live
+            // snapshot. "System default" sends the absence of a choice. The
+            // volume row's value arrives as a slide, not a press.
+            RegionTarget::Speaker(target) => speaker_act(target),
             // The seekbar seeks to the fraction the press or the seek names: a
             // press that resolved to the bar carries the fraction its column
             // spans, and a target that is no bar carries none.
@@ -330,6 +354,25 @@ impl GuiSurfaceLeaf for PlaybackLeaf<'_> {
         // The transport band paints no queue rows, so it holds no selection
         // for the GUI-only row move to address.
         None
+    }
+}
+
+/// The message one Speaker control region sends (design D8 of
+/// `local-audio-output`): the icon toggles the dropdown, the mute row toggles
+/// the shown Player owner's mute, a device row names the sink it painted, and
+/// "System default" removes mbv's choice. The volume row takes no press — its
+/// value arrives as a slide — so it sends nothing.
+fn speaker_act(target: &SpeakerTargetId) -> Option<Msg> {
+    match target {
+        SpeakerTargetId::Control => Some(Msg::Playback(PlaybackRequest::ToggleSpeakerDropdown)),
+        SpeakerTargetId::Mute => Some(Msg::Playback(PlaybackRequest::ToggleMute)),
+        SpeakerTargetId::SystemDefault => {
+            Some(Msg::Playback(PlaybackRequest::ChooseAudioOutput(None)))
+        }
+        SpeakerTargetId::Device(name) => Some(Msg::Playback(PlaybackRequest::ChooseAudioOutput(
+            Some(name.clone()),
+        ))),
+        SpeakerTargetId::Volume => None,
     }
 }
 

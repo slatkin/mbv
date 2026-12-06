@@ -234,6 +234,28 @@ impl App {
         read
     }
 
+    /// Whether the audio-output worker includes `snapclient` streams in its
+    /// placement writes (design D3 of `local-audio-output`): the Snapcast
+    /// Service has a saved setup and its play-here setting is on.
+    ///
+    /// This reads the committed setup only. [`Self::snapcast_service_read`]
+    /// paints the pending Settings value, so a half-typed toggle would move a
+    /// live stream; the worker follows the saved facts instead.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn snapcast_client_match(&self) -> bool {
+        self.config
+            .lock()
+            .unwrap()
+            .snapcast_setup
+            .as_ref()
+            .is_some_and(|setup| setup.play_here)
+    }
+
     /// The Snapcast setup form's draft, while Settings shows one.
     #[must_use]
     pub fn snapcast_setup_draft(&self) -> Option<SnapcastSetupDraft> {
