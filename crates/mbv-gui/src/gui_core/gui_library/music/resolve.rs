@@ -21,7 +21,8 @@ use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero,
-    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, artist_rows_in_view_id,
+    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, MusicDestination,
+    artist_rows_in_view_id,
 };
 use mbv_ui_model::music_grouping::ArtistKey;
 
@@ -51,12 +52,12 @@ enum MusicListRow<'a> {
 /// at all (`Rename`).
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     match act {
-        GuiListAct::Press(key) => press(lib_idx, &projection, key),
+        GuiListAct::Press(key) => press(dest, &projection, key),
         GuiListAct::Activate(key) => activate(&projection, key),
         GuiListAct::Toggle(key, open) => toggle(&projection, key, *open),
         GuiListAct::Menu(key) => menu(&projection, key),
@@ -121,13 +122,13 @@ fn artist_row<'a>(
 /// the artist page, and an album or track row picks its album — a track's pick
 /// is its album.
 fn press(
-    lib_idx: usize,
+    dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
     match list_row(projection, key)? {
         MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
-            lib_idx,
+            lib_idx: dest.lib_idx,
             artist_key: artist.artist_key.clone(),
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
@@ -310,10 +311,10 @@ fn list_row<'a>(projection: &'a GuiMusicProjection, key: &GuiRowKey) -> Option<M
 /// paints no heart for.
 pub(in crate::gui_core::gui_library) fn resolve_hero(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     let hero = projection.hero.as_ref()?;
     match act {
         GuiHeroAct::Action(id) => hero_action(hero, id),

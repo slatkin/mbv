@@ -216,7 +216,9 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
 
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
 
     assert_eq!(

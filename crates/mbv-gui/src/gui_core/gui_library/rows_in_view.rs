@@ -110,13 +110,13 @@ fn touch_in_view_row_images(
 fn row_art_scope(app: &App, gui: &GuiClientState) -> Option<GuiRowArtScope> {
     match super::tabs::active_destination(app)? {
         super::GuiDestinationKind::Home => Some(GuiRowArtScope::Home),
-        super::GuiDestinationKind::Music { lib_idx } => {
-            Some(if super::library_view::paints_favourites(gui, lib_idx) {
+        super::GuiDestinationKind::Music { dest } => Some(
+            if super::library_view::paints_favourites(gui, dest.lib_idx) {
                 GuiRowArtScope::Favourites
             } else {
                 GuiRowArtScope::Music
-            })
-        }
+            },
+        ),
         super::GuiDestinationKind::Shows { lib_idx } => {
             Some(match super::library_view::library_view(gui, lib_idx) {
                 super::GuiLibraryView::New => GuiRowArtScope::ShowsNew,

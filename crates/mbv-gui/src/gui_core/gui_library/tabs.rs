@@ -5,10 +5,72 @@
 //! same presented list, so the top bar, the restore, and the content
 //! projection agree on one set of destinations.
 
+use mbv_music_model::MusicLibraryRef;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
+
+/// The library one Music destination names (add-subsonic-service design D3):
+/// the Service that owns it and that Service's own library index. The Music
+/// collection stores key by it, so equal library indexes of two Services never
+/// share a selection, an album list, or a pick, and every Music command
+/// resolves its ids inside one Service's library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MusicDestination {
+    /// The Service that owns the library.
+    pub service: ServiceKind,
+    /// The library's index in that Service's catalog: Emby's `libs` index, or
+    /// the Subsonic music folder's index.
+    pub lib_idx: usize,
+}
+
+impl MusicDestination {
+    /// The Emby library tab at `lib_idx`: Emby is the only Service that holds
+    /// Music today, so every destination the GUI builds names it.
+    #[must_use]
+    pub fn emby(lib_idx: usize) -> Self {
+        Self {
+            service: ServiceKind::Emby,
+            lib_idx,
+        }
+    }
+
+    /// The same destination's other library of the same Service: an aggregate
+    /// destination's member, whose index counts its own Service's catalog.
+    #[must_use]
+    pub fn with_library_index(self, lib_idx: usize) -> Self {
+        Self {
+            service: self.service,
+            lib_idx,
+        }
+    }
+
+    /// The neutral identity of the library this destination names, or `None`
+    /// when its Service's catalog holds no tab at the index. The Service
+    /// decides which read answers, and a Service that holds no Music answers
+    /// none, so a destination can never resolve another Service's library.
+    #[must_use]
+    pub fn library_ref(self, app: &App) -> Option<MusicLibraryRef> {
+        match self.service {
+            ServiceKind::Emby => app.emby_music_library_ref(self.lib_idx),
+            // The Audiobookshelf Service holds books and podcasts, never
+            // Music, so no destination of its kind names a Music library.
+            ServiceKind::Audiobookshelf => None,
+        }
+    }
+
+    /// The Emby library index this destination names, or `None` when its
+    /// Service's libraries are not Emby's.
+    #[must_use]
+    pub fn emby_library_index(self) -> Option<usize> {
+        match self.service {
+            ServiceKind::Emby => Some(self.lib_idx),
+            ServiceKind::Audiobookshelf => None,
+        }
+    }
+}
 
 /// The destination kind one tab position names (design D2, D12): the one
 /// abstraction the top bar, the content gate, and the launch restore read,
@@ -19,8 +81,9 @@ pub enum GuiDestinationKind {
     /// The Home destination: position 0, always openable, never in the
     /// presented libraries' list.
     Home,
-    /// A Grouped Music library's Music destination (design D5).
-    Music { lib_idx: usize },
+    /// A Grouped Music library's Music destination (design D5; the
+    /// Service-qualified address of design D3).
+    Music { dest: MusicDestination },
     /// An Emby TV (Shows) library's Shows destination (design D12, row
     /// 7.1).
     Shows { lib_idx: usize },
@@ -52,8 +115,8 @@ impl GuiDestinationKind {
     pub fn library_index(self) -> Option<usize> {
         match self {
             Self::Home | Self::Feeds => None,
-            Self::Music { lib_idx }
-            | Self::Shows { lib_idx }
+            Self::Music { dest } => Some(dest.lib_idx),
+            Self::Shows { lib_idx }
             | Self::Library { lib_idx }
             | Self::Audiobooks { lib_idx }
             | Self::Podcasts { lib_idx } => Some(lib_idx),
@@ -67,9 +130,8 @@ impl GuiDestinationKind {
     #[must_use]
     pub fn emby_library_index(self) -> Option<usize> {
         match self {
-            Self::Music { lib_idx } | Self::Shows { lib_idx } | Self::Library { lib_idx } => {
-                Some(lib_idx)
-            }
+            Self::Music { dest } => dest.emby_library_index(),
+            Self::Shows { lib_idx } | Self::Library { lib_idx } => Some(lib_idx),
             Self::Home | Self::Audiobooks { .. } | Self::Podcasts { .. } | Self::Feeds => None,
         }
     }
@@ -223,9 +285,13 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
     match kind {
         GuiDestinationKind::Home => None,
         GuiDestinationKind::Feeds => app.feeds_tab_pos(),
-        GuiDestinationKind::Music { lib_idx }
-        | GuiDestinationKind::Shows { lib_idx }
-        | GuiDestinationKind::Library { lib_idx } => Some(emby_position(lib_idx)),
+        // A Music destination takes its tab position from the library it
+        // names, so a Service whose libraries are not Emby's takes none
+        // (add-subsonic-service design D3, D13).
+        GuiDestinationKind::Music { dest } => dest.emby_library_index().map(emby_position),
+        GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
+            Some(emby_position(lib_idx))
+        }
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
             Some(
                 TabSelection::AudiobookshelfLibrary(lib_idx)
@@ -262,12 +328,19 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
             Some(app.audiobookshelf_library(lib_idx)?.name.clone())
         }
-        GuiDestinationKind::Music { lib_idx }
-        | GuiDestinationKind::Shows { lib_idx }
-        | GuiDestinationKind::Library { lib_idx } => super::aggregate::emby_destinations(app)
-            .into_iter()
-            .find(|destination| destination.lead == lib_idx)
-            .map(|destination| destination.label),
+        GuiDestinationKind::Music { dest } => {
+            let lead = dest.emby_library_index()?;
+            super::aggregate::emby_destinations(app)
+                .into_iter()
+                .find(|destination| destination.lead == lead)
+                .map(|destination| destination.label)
+        }
+        GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
+            super::aggregate::emby_destinations(app)
+                .into_iter()
+                .find(|destination| destination.lead == lib_idx)
+                .map(|destination| destination.label)
+        }
     }
 }
 

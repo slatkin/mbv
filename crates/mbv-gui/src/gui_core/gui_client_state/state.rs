@@ -18,7 +18,7 @@ use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
     GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView, GuiListSort,
     GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView,
-    GuiTvShowsSelection,
+    GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -75,21 +75,24 @@ pub struct GuiClientState {
     /// catalog's current mapping against it, so a membership change clears
     /// that destination's per-destination state once and only then.
     pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
-    /// The library tab's collection selection, by library index.
-    pub(crate) library_groups: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The music library's album-list state, by library index, then by group
-    /// key.
-    pub(crate) music_albums:
-        std::collections::HashMap<usize, std::collections::HashMap<String, GuiGroupAlbums>>,
+    /// The library tab's collection selection, by Music destination
+    /// (add-subsonic-service design D3).
+    pub(crate) library_groups: std::collections::HashMap<MusicDestination, GuiCollectionSelection>,
+    /// The music library's album-list state, by Music destination, then by
+    /// group key.
+    pub(crate) music_albums: std::collections::HashMap<
+        MusicDestination,
+        std::collections::HashMap<String, GuiGroupAlbums>,
+    >,
     /// The groups whose refetch is in flight (gui-list-header-buttons design
     /// D8), by library index and group key: a refetch of a loaded group keeps
     /// its albums in place because of this mark, and a second refetch of the
     /// same group starts nothing.
     pub(crate) music_albums_refreshing: std::collections::HashSet<(usize, String)>,
-    /// The chosen collection-group key, by library index and group key.
-    pub(crate) library_picks: std::collections::HashMap<(usize, String), String>,
-    /// The chosen Music union-group key, by library index.
-    pub(crate) music_union_picks: std::collections::HashMap<usize, String>,
+    /// The chosen collection-group key, by Music destination and group key.
+    pub(crate) library_picks: std::collections::HashMap<(MusicDestination, String), String>,
+    /// The chosen Music union-group key, by Music destination.
+    pub(crate) music_union_picks: std::collections::HashMap<MusicDestination, String>,
     /// The Music artist page pick, by library index (gui-music-artist-page
     /// design D1): the artist whose page the Hero shows while the union still
     /// holds it. Session state — the launch file never saves it, and a pick
@@ -235,13 +238,16 @@ impl GuiClientState {
     /// Clear one destination's selection state, by its lead library index:
     /// the collection selections, the group and union picks, and the artist
     /// page. Every lead-keyed selection map is cleared here, so a new one
-    /// joins this list beside its field.
+    /// joins this list beside its field. The Music maps key by Music
+    /// destination, so every destination of the lead's index clears,
+    /// whichever Service it names (add-subsonic-service design D3).
     pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
-        self.library_groups.remove(&lead);
+        self.library_groups.retain(|dest, _| dest.lib_idx != lead);
         self.emby_library_sets.remove(&lead);
         self.library_picks
-            .retain(|(lib_idx, _), _| *lib_idx != lead);
-        self.music_union_picks.remove(&lead);
+            .retain(|(dest, _), _| dest.lib_idx != lead);
+        self.music_union_picks
+            .retain(|dest, _| dest.lib_idx != lead);
         self.music_artist_pages.remove(&lead);
     }
 

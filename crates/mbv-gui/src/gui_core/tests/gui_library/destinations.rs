@@ -380,14 +380,17 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     let mut app = app_with_two_music_libraries();
     stub_gui_state(|gui| {
         gui.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec!["grp-a".to_string()]),
             },
         );
-        gui.library_picks
-            .insert((0, "grp-a".to_string()), "alb-a".to_string());
-        gui.music_union_picks.insert(0, "alb-union".to_string());
+        gui.library_picks.insert(
+            (MusicDestination::emby(0), "grp-a".to_string()),
+            "alb-a".to_string(),
+        );
+        gui.music_union_picks
+            .insert(MusicDestination::emby(0), "alb-union".to_string());
         gui.music_artist_pages
             .insert(0, ArtistKey::Fallback("An Artist".to_string()));
         gui.emby_library_sets.insert(
@@ -417,12 +420,13 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     );
     stub_gui_state(|gui| {
         assert!(
-            !gui.library_groups.contains_key(&0),
+            !gui.library_groups.contains_key(&MusicDestination::emby(0)),
             "the member selector's checked set cleared"
         );
         assert!(gui.library_picks.is_empty(), "the group picks cleared");
         assert!(
-            !gui.music_union_picks.contains_key(&0),
+            !gui.music_union_picks
+                .contains_key(&MusicDestination::emby(0)),
             "the union pick cleared"
         );
         assert!(

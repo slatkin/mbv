@@ -9,6 +9,7 @@
 use super::GuiEmbyRootItems;
 use super::request::GuiSectionRequest;
 use super::store::GuiGroupAlbums;
+use super::tabs::MusicDestination;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 use mbv_emby_model::EmbyItem;
@@ -38,12 +39,17 @@ pub fn install_client_event(
     match event {
         LibraryFetchEvent::GroupAlbums {
             lib_idx,
-            // The library the rows came from, for the store key of task 3.6 of
-            // `add-subsonic-service`: this store still keys by the slot.
-            library: _,
+            // The library the rows came from: the store key names it
+            // (add-subsonic-service design D3), so an album list lands under
+            // the destination whose Service fetched it.
+            library,
             group_id,
             result,
         } => {
+            let dest = MusicDestination {
+                service: library.service,
+                lib_idx,
+            };
             let refreshing = gui
                 .music_albums_refreshing
                 .remove(&(lib_idx, group_id.clone()));
@@ -52,7 +58,7 @@ pub fn install_client_event(
                 return ClientEventLanding::RefreshFailed;
             }
             gui.music_albums
-                .entry(lib_idx)
+                .entry(dest)
                 .or_default()
                 .insert(group_id, mark);
             ClientEventLanding::Installed

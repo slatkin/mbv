@@ -97,13 +97,13 @@ fn destinations_app() -> App {
     app.seed_music_levels_for_test(&["group", "album"]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec![GROUP.to_string()]),
             },
         );
         gui.music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(GROUP.to_string(), GuiGroupAlbums::Loaded(vec![album]));
         gui.emby_roots.insert(

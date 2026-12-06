@@ -113,7 +113,7 @@ fn select_group(app: &mut App, group_id: &str) {
         install_library_collection(
             app,
             state,
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSet::Checked(vec![group_id.to_string()]),
         );
     });
@@ -149,19 +149,19 @@ fn app_with_stored_groups(
     let app = app_with_music_groups(&http);
     crate::gui_core::test_support::stub_gui_state(|state| {
         state.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
             },
         );
         state
             .music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(HIPHOP.to_string(), GuiGroupAlbums::Loaded(hiphop));
         state
             .music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(SOUL.to_string(), GuiGroupAlbums::Loaded(soul));
     });
@@ -259,8 +259,8 @@ fn refetch_group(app: &mut App, group_id: &str) {
         crate::gui_core::gui_library::store::refetch_group_albums(
             app,
             state,
-            0,
-            group_id.to_string(),
+            MusicDestination::emby(0),
+            group_id,
         );
     });
 }
@@ -417,7 +417,9 @@ fn pressing_all_refetches_a_failed_group() {
     http.respond(200, SOUL_ALBUMS);
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
     land_one_group(&mut app);
     let projection = gui_music_projection(&mut app, 0);
@@ -446,11 +448,15 @@ fn an_ensure_call_does_not_refetch_a_failed_group() {
 
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
 
     assert!(
@@ -568,7 +574,9 @@ fn a_collection_toggle_checks_two_groups() {
             1989,
         )],
     );
-    crate::gui_core::test_support::stub_gui_state(|state| state.library_groups.remove(&0));
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state.library_groups.remove(&MusicDestination::emby(0));
+    });
 
     apply_gui_library_command(
         &mut app,
@@ -589,7 +597,7 @@ fn a_collection_toggle_checks_two_groups() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         Some(GuiCollectionSet::Checked(vec![
@@ -619,7 +627,7 @@ fn a_stored_group_the_library_lost_falls_back_to_all() {
     let mut app = app_with_stored_groups(Vec::new(), Vec::new());
     crate::gui_core::test_support::stub_gui_state(|state| {
         state.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec!["grp-gone".to_string()]),
             },
@@ -655,7 +663,9 @@ fn no_stored_choice_selects_all() {
         )],
         Vec::new(),
     );
-    crate::gui_core::test_support::stub_gui_state(|state| state.library_groups.remove(&0));
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state.library_groups.remove(&MusicDestination::emby(0));
+    });
 
     let projection = gui_music_projection(&mut app, 0);
 
@@ -698,14 +708,14 @@ fn a_failed_selected_group_shows_a_failure_line() {
     let mut app = app_with_music_groups(&http);
     crate::gui_core::test_support::stub_gui_state(|state| {
         state.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec![SOUL.to_string()]),
             },
         );
         state
             .music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(SOUL.to_string(), GuiGroupAlbums::Failed);
     });
@@ -741,12 +751,19 @@ fn all_fetches_once_the_client_appears() {
         .withhold_emby_client_for_test()
         .expect("the stub holds a client");
     crate::gui_core::test_support::stub_gui_state(|state| {
-        install_library_collection(&mut app, state, 0, GuiCollectionSet::All);
+        install_library_collection(
+            &mut app,
+            state,
+            MusicDestination::emby(0),
+            GuiCollectionSet::All,
+        );
     });
 
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
     assert!(
         app.try_recv_lib_event().is_none(),
@@ -758,12 +775,16 @@ fn all_fetches_once_the_client_appears() {
     app.restore_emby_client_for_test(client);
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
     land_one_group(&mut app);
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
     land_one_group(&mut app);
 

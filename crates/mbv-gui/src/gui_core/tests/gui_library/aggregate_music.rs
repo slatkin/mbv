@@ -67,7 +67,7 @@ fn checking_an_aggregate_member_stores_the_member_library() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
@@ -123,12 +123,12 @@ fn app_with_aggregate_albums(
     crate::gui_core::test_support::stub_gui_state(|state| {
         state
             .music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(LIB_ID.to_string(), GuiGroupAlbums::Loaded(first));
         state
             .music_albums
-            .entry(1)
+            .entry(MusicDestination::emby(1))
             .or_default()
             .insert("lib-music-b".to_string(), GuiGroupAlbums::Loaded(second));
     });
@@ -265,7 +265,9 @@ fn app_with_unopened_member(http: &MockHttp) -> App {
 fn ensure_aggregate_music(app: &mut App) {
     crate::gui_core::test_support::ensure_gui_destination(
         app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
 }
 
@@ -315,7 +317,7 @@ fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
         assert!(
             matches!(
                 gui.music_albums
-                    .get(&1)
+                    .get(&MusicDestination::emby(1))
                     .and_then(|groups| groups.get("lib-music-b")),
                 Some(GuiGroupAlbums::Loading)
             ),
@@ -365,14 +367,14 @@ fn all_fans_the_members_album_fetches_out_under_their_own_member_keys() {
         assert!(
             matches!(
                 gui.music_albums
-                    .get(&0)
+                    .get(&MusicDestination::emby(0))
                     .and_then(|groups| groups.get(LIB_ID)),
                 Some(GuiGroupAlbums::Loading)
             ),
             "the first member's fetch runs under its own member key"
         );
         assert!(
-            !gui.music_albums.contains_key(&1),
+            !gui.music_albums.contains_key(&MusicDestination::emby(1)),
             "the second member's fetch waits for the first to land"
         );
     });
@@ -459,7 +461,7 @@ fn navigation_to_the_second_member_checks_only_that_member() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
@@ -494,7 +496,7 @@ fn opening_the_aggregate_keeps_all_checked() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         None,

@@ -45,7 +45,7 @@ pub use self::gui_library::{
     GuiFavouritesProjection, GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts,
     GuiHeroHeart, GuiHeroPill, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero,
     GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeasonPill, GuiShowsSeries,
-    GuiShowsWorkspace,
+    GuiShowsWorkspace, MusicDestination,
 };
 pub use self::gui_library::{
     GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow, GuiFeedsSelection,

@@ -13,7 +13,7 @@ use crate::gui_core::gui_client_state::GuiClientState;
 #[cfg(test)]
 use crate::gui_core::gui_library::client_events::install_client_event;
 use crate::gui_core::gui_library::{GuiCollectionSelection, GuiCollectionSet};
-use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums};
+use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums, MusicDestination};
 use mbv_client_core::App;
 use mbv_client_core::handoff_app;
 #[cfg(test)]
@@ -280,7 +280,9 @@ pub(crate) fn gui_music_projection(
     app: &mut App,
     lib_idx: usize,
 ) -> crate::gui_core::GuiMusicProjection {
-    with_stub_gui(app, |core| core.gui_music_projection(lib_idx))
+    with_stub_gui(app, |core| {
+        core.gui_music_projection(MusicDestination::emby(lib_idx))
+    })
 }
 
 /// The Home destination's projection over a stub `App` a test holds.
@@ -478,7 +480,7 @@ impl GuiStateSeams for App {
             .collect();
         gui(self, |gui| {
             gui.music_albums
-                .entry(lib_idx)
+                .entry(MusicDestination::emby(lib_idx))
                 .or_default()
                 .insert(group_id.to_string(), GuiGroupAlbums::Loaded(albums));
         });
@@ -486,7 +488,11 @@ impl GuiStateSeams for App {
 
     fn gui_library_groups_for_test(&self, lib_idx: usize) -> Option<String> {
         gui(self, |gui| {
-            match gui.library_groups.get(&lib_idx).map(|stored| &stored.set) {
+            match gui
+                .library_groups
+                .get(&MusicDestination::emby(lib_idx))
+                .map(|stored| &stored.set)
+            {
                 Some(GuiCollectionSet::Checked(keys)) => keys.first().cloned(),
                 Some(GuiCollectionSet::All) | None => None,
             }
@@ -496,7 +502,7 @@ impl GuiStateSeams for App {
     fn seed_gui_library_groups_for_test(&mut self, lib_idx: usize, group_id: &str) {
         gui(self, |gui| {
             gui.library_groups.insert(
-                lib_idx,
+                MusicDestination::emby(lib_idx),
                 GuiCollectionSelection {
                     set: GuiCollectionSet::Checked(vec![group_id.to_string()]),
                 },
@@ -508,7 +514,7 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             match gui
                 .music_albums
-                .get(&lib_idx)
+                .get(&MusicDestination::emby(lib_idx))
                 .and_then(|groups| groups.get(group_id))
             {
                 Some(GuiGroupAlbums::Loaded(albums)) => {
@@ -522,7 +528,7 @@ impl GuiStateSeams for App {
     fn gui_library_pick_for_test(&self, lib_idx: usize, group_id: &str) -> Option<String> {
         gui(self, |gui| {
             gui.library_picks
-                .get(&(lib_idx, group_id.to_string()))
+                .get(&(MusicDestination::emby(lib_idx), group_id.to_string()))
                 .cloned()
         })
     }
@@ -565,8 +571,10 @@ impl GuiStateSeams for App {
 
     fn pick_gui_album_for_test(&mut self, lib_idx: usize, group_id: &str, album_id: &str) {
         gui(self, |gui| {
-            gui.library_picks
-                .insert((lib_idx, group_id.to_string()), album_id.to_string());
+            gui.library_picks.insert(
+                (MusicDestination::emby(lib_idx), group_id.to_string()),
+                album_id.to_string(),
+            );
         });
     }
 }

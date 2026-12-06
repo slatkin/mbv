@@ -59,9 +59,7 @@ impl GuiCore {
     ) -> Option<GuiLibrarySection> {
         match destination {
             GuiDestinationKind::Home => Some(home::neutral::section(self)),
-            GuiDestinationKind::Music { lib_idx } => {
-                Some(music::neutral::section(self, lib_idx, label))
-            }
+            GuiDestinationKind::Music { dest } => Some(music::neutral::section(self, dest, label)),
             GuiDestinationKind::Shows { lib_idx } => {
                 shows_projection::neutral::section(self, lib_idx, label)
             }
@@ -87,7 +85,7 @@ impl GuiCore {
         let destination = self.ensure_gui_active_destination()?;
         match destination {
             GuiDestinationKind::Home => home::resolve::resolve(self, act),
-            GuiDestinationKind::Music { lib_idx } => music::resolve::resolve(self, lib_idx, act),
+            GuiDestinationKind::Music { dest } => music::resolve::resolve(self, dest, act),
             GuiDestinationKind::Shows { lib_idx } => {
                 shows_projection::resolve::resolve(self, lib_idx, act)
             }
@@ -111,9 +109,7 @@ impl GuiCore {
         let destination = self.ensure_gui_active_destination()?;
         match destination {
             GuiDestinationKind::Home => home::resolve::resolve_hero(self, act),
-            GuiDestinationKind::Music { lib_idx } => {
-                music::resolve::resolve_hero(self, lib_idx, act)
-            }
+            GuiDestinationKind::Music { dest } => music::resolve::resolve_hero(self, dest, act),
             GuiDestinationKind::Shows { lib_idx } => {
                 shows_projection::resolve::resolve_hero(self, lib_idx, act)
             }

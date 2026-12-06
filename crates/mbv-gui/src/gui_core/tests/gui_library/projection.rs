@@ -313,7 +313,7 @@ fn a_second_group_keeps_the_hero() {
         install_library_collection(
             &mut app,
             gui,
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
         );
     });
@@ -352,7 +352,7 @@ fn a_pick_under_the_effectively_single_group_is_kept() {
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
             },
@@ -374,7 +374,7 @@ fn a_pick_under_the_effectively_single_group_is_kept() {
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_union_picks
-            .contains_key(&0)),
+            .contains_key(&MusicDestination::emby(0))),
         "the session-only union pick stays empty"
     );
 }
@@ -390,13 +390,15 @@ fn a_widening_carry_seeds_no_album_the_hero_never_showed() {
         vec![stored_album("alb-zeb", "Zebra Album", "Zebra", 1990)],
         vec![stored_album("alb-aar", "Aardvark Album", "Aardvark", 1989)],
     );
-    crate::gui_core::test_support::stub_gui_state(|gui| gui.library_groups.remove(&0));
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.library_groups.remove(&MusicDestination::emby(0));
+    });
 
     crate::gui_core::test_support::stub_gui_state(|gui| {
         install_library_collection(
             &mut app,
             gui,
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
         );
     });
@@ -404,7 +406,7 @@ fn a_widening_carry_seeds_no_album_the_hero_never_showed() {
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_union_picks
-            .contains_key(&0)),
+            .contains_key(&MusicDestination::emby(0))),
         "no union pick is seeded from a list-order first album"
     );
     assert_eq!(

@@ -22,7 +22,7 @@ use super::collection_command::{CollectionOp, GuiCollectionSite};
 use super::emby_aggregate::is_member_aggregate;
 use super::library_view::GuiLibraryView;
 use super::list_sort::GuiListSort;
-use super::tabs::GuiDestinationKind;
+use super::tabs::{GuiDestinationKind, MusicDestination};
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
     GuiMusicCollectionSite, GuiPodcastsCollectionSite,
@@ -223,7 +223,10 @@ impl GuiCore {
     ) {
         match target {
             GuiCollectionTarget::Music(lib_idx) => {
-                self.restore_collection_at(&GuiMusicCollectionSite(*lib_idx), entry);
+                self.restore_collection_at(
+                    &GuiMusicCollectionSite(MusicDestination::emby(*lib_idx)),
+                    entry,
+                );
             }
             GuiCollectionTarget::Podcasts(lib_idx) => {
                 self.restore_collection_at(&GuiPodcastsCollectionSite(*lib_idx), entry);
@@ -282,7 +285,7 @@ impl GuiCore {
                 let launch_target = launch_collection_target(&target);
                 match target {
                     GuiCollectionTarget::Music(lib_idx) => self.gui_launch_collection_entry(
-                        &GuiMusicCollectionSite(lib_idx),
+                        &GuiMusicCollectionSite(MusicDestination::emby(lib_idx)),
                         launch_target,
                         destination,
                     ),
@@ -341,7 +344,7 @@ impl GuiCore {
     /// so it saves and restores nothing.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
-            GuiDestinationKind::Music { lib_idx } => Some(GuiCollectionTarget::Music(lib_idx)),
+            GuiDestinationKind::Music { dest } => Some(GuiCollectionTarget::Music(dest.lib_idx)),
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(GuiCollectionTarget::Podcasts(lib_idx))
             }
@@ -514,9 +517,10 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
     match kind {
         GuiDestinationKind::Home => Some(TabIdentity::Home),
         GuiDestinationKind::Feeds => Some(TabIdentity::Feeds),
-        GuiDestinationKind::Music { lib_idx }
-        | GuiDestinationKind::Shows { lib_idx }
-        | GuiDestinationKind::Library { lib_idx } => app
+        GuiDestinationKind::Music { dest } => dest
+            .library_ref(app)
+            .map(|library| library_identity(library.service, &library.library_id)),
+        GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => app
             .emby_library(lib_idx)
             .map(|lib| library_identity(ServiceKind::Emby, &lib.library.id)),
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
@@ -582,7 +586,9 @@ pub(in crate::gui_core::gui_library) fn emby_destination_kind(
     lib_idx: usize,
 ) -> GuiDestinationKind {
     if app.is_grouped_music_library(lib_idx) {
-        GuiDestinationKind::Music { lib_idx }
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(lib_idx),
+        }
     } else if app.emby_library_collection_type(lib_idx) == Some("tvshows") {
         GuiDestinationKind::Shows { lib_idx }
     } else {

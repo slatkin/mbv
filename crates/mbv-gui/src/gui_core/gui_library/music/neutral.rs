@@ -78,6 +78,7 @@ use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
+    MusicDestination,
 };
 use mbv_ui_model::music_grouping::ArtistKey;
 
@@ -119,10 +120,10 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
 /// Library's, not one destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     // The Hero's art and menu follow the subject (gui-music-artist-page design
     // D5): the album subject keeps the album's art and the picked item's menu;
     // the artist page paints the artist's art and has no More actions, so its
@@ -144,7 +145,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(dest, &projection),
         hero: hero_frame(&projection, art, &menu, playing_track_id.as_deref()),
         tabs: Vec::new(),
         current_tab: None,
@@ -155,7 +156,8 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Music list's neutral frame (design D6): the union's artist tree with
 /// its letter headings and rail, the header facts, and the one notice.
-fn list_frame(lib_idx: usize, projection: &GuiMusicProjection) -> GuiListFrame {
+fn list_frame(dest: MusicDestination, projection: &GuiMusicProjection) -> GuiListFrame {
+    let lib_idx = dest.lib_idx;
     GuiListFrame {
         id: GuiListId::new(format!("music:{lib_idx}")),
         shape: GuiListShape::Tree,

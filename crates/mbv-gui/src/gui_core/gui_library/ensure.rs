@@ -25,6 +25,7 @@ use mbv_client_core::App;
 
 use super::GuiDestinationKind;
 use super::store::GuiGroupAlbums;
+use super::tabs::MusicDestination;
 
 /// What one load step leaves for the rest of the pass (design D3): the step
 /// that calls for a load ends the pass, so the driver never starts two
@@ -74,8 +75,8 @@ impl GuiCore {
         let gui = &mut self.gui;
         match kind {
             GuiDestinationKind::Home => run_gui_destination_loads(app, gui, &HomeLoads),
-            GuiDestinationKind::Music { lib_idx } => {
-                run_gui_destination_loads(app, gui, &MusicLoads { lib_idx });
+            GuiDestinationKind::Music { dest } => {
+                run_gui_destination_loads(app, gui, &MusicLoads { dest });
             }
             GuiDestinationKind::Shows { lib_idx } => {
                 run_gui_destination_loads(app, gui, &ShowsLoads { lib_idx });
@@ -159,8 +160,8 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
             }
             entry.series_id = Some(item_id);
         }
-        GuiDestinationKind::Music { lib_idx } => {
-            install_navigated_album(app, gui, lib_idx, item_id);
+        GuiDestinationKind::Music { dest } => {
+            install_navigated_album(app, gui, dest, item_id);
         }
         GuiDestinationKind::Library { lib_idx } => {
             gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id);
@@ -181,20 +182,20 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
 fn install_navigated_album(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     album_id: String,
 ) {
-    gui.music_artist_pages.remove(&lib_idx);
-    let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
+    gui.music_artist_pages.remove(&dest.lib_idx);
+    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
         _ => None,
     };
     match single_group {
         Some(group_id) => {
-            gui.library_picks.insert((lib_idx, group_id), album_id);
+            gui.library_picks.insert((dest, group_id), album_id);
         }
         None => {
-            gui.music_union_picks.insert(lib_idx, album_id);
+            gui.music_union_picks.insert(dest, album_id);
         }
     }
 }
@@ -257,7 +258,7 @@ impl GuiDestinationLoads for HomeLoads {}
 /// single library's groups catalog, so its root keeps the no-op.
 #[derive(Debug)]
 struct MusicLoads {
-    lib_idx: usize,
+    dest: MusicDestination,
 }
 
 impl GuiDestinationLoads for MusicLoads {
@@ -270,14 +271,22 @@ impl GuiDestinationLoads for MusicLoads {
     /// The step is its own load-once guard: the intent is a set insert and an
     /// opened library's activation is a no-op, so a repaint re-opens nothing. A
     /// pass that opened a member ends here, so the members' album fetches
-    /// start on later passes, one at a time.
+    /// start on later passes, one at a time. Only an Emby destination
+    /// aggregates Music today (add-subsonic-service design D13), and the
+    /// member reads beside it are Emby's.
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if super::aggregate::aggregate_members(app, self.lib_idx).is_none() {
+        let Some(lib_idx) = self.dest.emby_library_index() else {
+            return GuiStepOutcome::Continue;
+        };
+        if super::aggregate::aggregate_members(app, lib_idx).is_none() {
             return GuiStepOutcome::Continue;
         }
-        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
+        let sources = super::projection::music_source_keys(app, gui, self.dest);
         let mut opened = false;
-        for (member_idx, member_id) in sources {
+        for (member, member_id) in sources {
+            let Some(member_idx) = member.emby_library_index() else {
+                continue;
+            };
             app.set_library_music_album_only(&member_id);
             if app.emby_library_level(member_idx).is_none() {
                 app.activate_library_position(member_idx);
@@ -295,34 +304,35 @@ impl GuiDestinationLoads for MusicLoads {
     /// for them (design D5, gui-collection-dropdown design D1): the frame path
     /// runs this for the Music destination, so All's and every checked
     /// collection's list loads without a pick. A single library's sources are
-    /// its groups under the library's index; an aggregate's are its selected
-    /// members under each member's own index and library id, so the fetches
-    /// fan out per member source. One fetch runs at a time per source: the
-    /// next source's fetch starts on a later pass, when the previous one
-    /// landed. A failed fetch is not retried here: a pass never re-issues it,
-    /// so a hard failure does not retry on every paint; a selection change
-    /// through [`GuiCore::install_gui_library_collection`] drops the selection's
-    /// failed marks, so the next pass starts their fetches again.
+    /// its groups under the library's own destination; an aggregate's are its
+    /// selected members under each member's own destination and library id, so
+    /// the fetches fan out per member source. One fetch runs at a time per
+    /// source: the next source's fetch starts on a later pass, when the
+    /// previous one landed. A failed fetch is not retried here: a pass never
+    /// re-issues it, so a hard failure does not retry on every paint; a
+    /// selection change through
+    /// [`GuiCore::install_gui_library_collection`] drops the selection's failed
+    /// marks, so the next pass starts their fetches again.
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
-        let store = |store_lib: usize, key: &str| {
+        let sources = super::projection::music_source_keys(app, gui, self.dest);
+        let stored = |store: MusicDestination, key: &str| {
             gui.music_albums
-                .get(&store_lib)
+                .get(&store)
                 .and_then(|groups| groups.get(key))
         };
         if sources
             .iter()
-            .any(|(store_lib, key)| matches!(store(*store_lib, key), Some(GuiGroupAlbums::Loading)))
+            .any(|(store, key)| matches!(stored(*store, key), Some(GuiGroupAlbums::Loading)))
         {
             return GuiStepOutcome::Continue;
         }
-        let Some((store_lib, key)) = sources
+        let Some((store_dest, key)) = sources
             .into_iter()
-            .find(|(store_lib, key)| store(*store_lib, key).is_none())
+            .find(|(store, key)| stored(*store, key).is_none())
         else {
             return GuiStepOutcome::Continue;
         };
-        super::store::fetch_group_albums(app, gui, store_lib, key);
+        super::store::fetch_group_albums(app, gui, store_dest, &key);
         GuiStepOutcome::LoadStarted
     }
 
@@ -333,7 +343,7 @@ impl GuiDestinationLoads for MusicLoads {
     /// grew by. Nothing loads while no page shows — the album rows' own
     /// opens and the pick's fetch own their loads.
     fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
-        let album_ids = super::projection::artist_page_album_ids(app, gui, self.lib_idx);
+        let album_ids = super::projection::artist_page_album_ids(app, gui, self.dest);
         if !album_ids.is_empty() {
             app.request_albums_tracks(album_ids);
         }

@@ -20,6 +20,7 @@ use mbv_client_core::App;
 
 use super::GuiDestinationKind;
 use super::library_view::{GuiLibraryView, library_view, paints_favourites};
+use super::tabs::MusicDestination;
 use super::{emby, emby_aggregate, favourites, projection, shows, shows_open_loads, store};
 
 impl GuiCore {
@@ -57,14 +58,14 @@ impl GuiCore {
             // inside the dispatch, so only the two Services' Recently added
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
-            Some(GuiDestinationKind::Music { lib_idx }) => {
-                if paints_favourites(&self.gui, lib_idx) {
-                    favourites_refreshing(&self.app, &self.gui, lib_idx)
+            Some(GuiDestinationKind::Music { dest }) => {
+                if paints_favourites(&self.gui, dest.lib_idx) {
+                    favourites_refreshing(&self.app, &self.gui, dest.lib_idx)
                 } else {
                     self.gui
                         .music_albums_refreshing
                         .iter()
-                        .any(|(refresh_lib_idx, _)| *refresh_lib_idx == lib_idx)
+                        .any(|(refresh_lib_idx, _)| *refresh_lib_idx == dest.lib_idx)
                 }
             }
             Some(GuiDestinationKind::Shows { lib_idx }) => {
@@ -165,13 +166,13 @@ impl GuiCore {
         }
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
-            GuiDestinationKind::Music { lib_idx } => {
-                if paints_favourites(&self.gui, lib_idx) {
+            GuiDestinationKind::Music { dest } => {
+                if paints_favourites(&self.gui, dest.lib_idx) {
                     // The Favourites view's refresh refetches the favourites
                     // list (emby-favourites design D5, D6).
-                    favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
+                    favourites::refetch_favourites(&mut self.app, &mut self.gui, dest.lib_idx);
                 } else {
-                    refresh_music(&mut self.app, &mut self.gui, lib_idx, album_ids);
+                    refresh_music(&mut self.app, &mut self.gui, dest, album_ids);
                 }
             }
             GuiDestinationKind::Shows { lib_idx } => {
@@ -222,9 +223,14 @@ impl GuiCore {
 /// aggregate's selected members under each member's own index and library id
 /// (change `aggregate-libraries` design D3) — then the tracks of each open
 /// album row the window paints in view.
-fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_ids: &[String]) {
-    for (store_lib, key) in projection::music_source_keys(app, gui, lib_idx) {
-        store::refetch_group_albums(app, gui, store_lib, key);
+fn refresh_music(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+) {
+    for (store, key) in projection::music_source_keys(app, gui, dest) {
+        store::refetch_group_albums(app, gui, store, &key);
     }
     for album_id in album_ids {
         app.refetch_album_tracks(album_id.clone());

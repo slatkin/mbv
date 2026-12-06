@@ -146,7 +146,7 @@ pub(crate) use self::store::GuiGroupAlbums;
 use self::store::GuiMusicCollectionSite;
 #[cfg(test)]
 pub(crate) use self::store::install_library_collection;
-pub use self::tabs::{GuiDestinationKind, GuiLibraryTab, GuiLibraryTabs};
+pub use self::tabs::{GuiDestinationKind, GuiLibraryTab, GuiLibraryTabs, MusicDestination};
 #[cfg(test)]
 pub(crate) use self::tabs::{
     active_destination as gui_active_destination, library_tabs as gui_library_tabs,

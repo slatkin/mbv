@@ -162,7 +162,7 @@ pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, me
         super::store::install_library_collection(
             app,
             gui,
-            lead,
+            super::MusicDestination::emby(lead),
             super::collection::GuiCollectionSet::Checked(vec![member_id]),
         );
     } else {

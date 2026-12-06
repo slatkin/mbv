@@ -17,6 +17,7 @@ use super::GuiGroupAlbums;
 use super::collection::GuiCollectionSet;
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
+use super::tabs::MusicDestination;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -79,7 +80,11 @@ impl GuiCore {
     /// the page, and its album list then loads nothing.
     pub(super) fn show_gui_artist_page(&mut self, lib_idx: usize, artist_key: ArtistKey) {
         self.gui.music_artist_pages.insert(lib_idx, artist_key);
-        let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, lib_idx);
+        let album_ids = super::projection::artist_page_album_ids(
+            &self.app,
+            &self.gui,
+            MusicDestination::emby(lib_idx),
+        );
         self.app.request_albums_tracks(album_ids);
         self.app.stamp_navigation();
     }
@@ -143,22 +148,25 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
     // The pick lives on the destination's lead, which the Music projection
     // reads; an aggregate's album belongs to a member that may not be the lead.
     let lib_idx = super::aggregate::destination_of(app, lib_idx).unwrap_or(lib_idx);
+    // `library_item` resolves Emby ids, so the destination it names is Emby's
+    // (add-subsonic-service design D3).
+    let dest = MusicDestination::emby(lib_idx);
     gui.music_artist_pages.remove(&lib_idx);
-    let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
+    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),
         _ => None,
     };
     if let Some(group_id) = single_group {
-        let key = (lib_idx, group_id);
+        let key = (dest, group_id);
         if gui.library_picks.get(&key) == Some(&item.id) {
             return;
         }
         gui.library_picks.insert(key, item.id);
     } else {
-        if gui.music_union_picks.get(&lib_idx) == Some(&item.id) {
+        if gui.music_union_picks.get(&dest) == Some(&item.id) {
             return;
         }
-        gui.music_union_picks.insert(lib_idx, item.id);
+        gui.music_union_picks.insert(dest, item.id);
     }
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
@@ -491,13 +499,14 @@ pub(in crate::gui_core::gui_library) fn shows_tree_item(
     app.series_detail_item(item_id)
 }
 
-/// The albums the GUI store loaded for `lib_idx`'s selected groups.
+/// The albums the GUI store loaded for the Emby library `lib_idx`'s selected
+/// groups.
 pub(in crate::gui_core::gui_library) fn stored_albums(
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> impl Iterator<Item = &EmbyItem> {
     gui.music_albums
-        .get(&lib_idx)
+        .get(&MusicDestination::emby(lib_idx))
         .into_iter()
         .flat_map(|groups| groups.values())
         .filter_map(|state| match state {

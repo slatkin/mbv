@@ -13,7 +13,7 @@ use super::aggregate::{aggregate_members, member_scopes};
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::emby_aggregate::member_keys;
-use super::tabs::GuiDestinationKind;
+use super::tabs::{GuiDestinationKind, MusicDestination};
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
@@ -43,21 +43,21 @@ pub(crate) enum GuiGroupAlbums {
 pub(crate) fn install_library_collection(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: GuiCollectionSet,
 ) {
     // The previous selection as the projection paints it: the effective set,
     // not the raw stored entry, so a set the catalog trimmed (one of two
     // checked groups dropped) carries through the one group's kept pick.
-    let previous = super::projection::effective_music_set(app, gui, lib_idx);
+    let previous = super::projection::effective_music_set(app, gui, dest);
     let next_single = matches!(&set, GuiCollectionSet::Checked(keys) if keys.len() == 1);
-    if !next_single && let Some(album_id) = hero_album_under(app, gui, lib_idx, &previous) {
-        gui.music_union_picks.insert(lib_idx, album_id);
+    if !next_single && let Some(album_id) = hero_album_under(app, gui, dest, &previous) {
+        gui.music_union_picks.insert(dest, album_id);
     }
     gui.library_groups
-        .insert(lib_idx, GuiCollectionSelection { set });
-    clear_failed_music_groups(app, gui, lib_idx);
-    run_destination_open(app, gui, GuiDestinationKind::Music { lib_idx });
+        .insert(dest, GuiCollectionSelection { set });
+    clear_failed_music_groups(app, gui, dest);
+    run_destination_open(app, gui, GuiDestinationKind::Music { dest });
 }
 
 /// Run one destination's ordered load pass (gui-one-destination-ensure design
@@ -82,9 +82,9 @@ fn run_destination_open(app: &mut App, gui: &mut GuiClientState, kind: GuiDestin
 /// are its groups under the library's index; an aggregate's are its selected
 /// members under each member's own index (change `aggregate-libraries`
 /// design D3).
-fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, lib_idx: usize) {
-    for (store_lib, key) in super::projection::music_source_keys(app, gui, lib_idx) {
-        let Some(groups) = gui.music_albums.get_mut(&store_lib) else {
+fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, dest: MusicDestination) {
+    for (store, key) in super::projection::music_source_keys(app, gui, dest) {
+        let Some(groups) = gui.music_albums.get_mut(&store) else {
             continue;
         };
         if matches!(groups.get(&key), Some(GuiGroupAlbums::Failed)) {
@@ -106,20 +106,20 @@ fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, lib_idx: usize
 fn hero_album_under(
     app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: &GuiCollectionSet,
 ) -> Option<String> {
     match set {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => {
-            if let Some(pick) = gui.library_picks.get(&(lib_idx, keys[0].clone())) {
+            if let Some(pick) = gui.library_picks.get(&(dest, keys[0].clone())) {
                 return Some(pick.clone());
             }
-            let (store_lib, key) = super::projection::music_source_keys(app, gui, lib_idx)
+            let (store, key) = super::projection::music_source_keys(app, gui, dest)
                 .into_iter()
                 .find(|(_, key)| key == &keys[0])?;
             match gui
                 .music_albums
-                .get(&store_lib)
+                .get(&store)
                 .and_then(|groups| groups.get(&key))
             {
                 Some(GuiGroupAlbums::Loaded(albums)) => {
@@ -128,7 +128,7 @@ fn hero_album_under(
                 Some(GuiGroupAlbums::Loading | GuiGroupAlbums::Failed) | None => None,
             }
         }
-        _ => gui.music_union_picks.get(&lib_idx).cloned(),
+        _ => gui.music_union_picks.get(&dest).cloned(),
     }
 }
 
@@ -178,20 +178,21 @@ fn collection_reject_reason(app: &App, lib_idx: usize, group_id: &str) -> Option
 pub(crate) fn fetch_group_albums(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
-    group_id: String,
+    dest: MusicDestination,
+    group_id: &str,
 ) {
     if matches!(
         gui.music_albums
-            .get(&lib_idx)
-            .and_then(|groups| groups.get(&group_id)),
+            .get(&dest)
+            .and_then(|groups| groups.get(group_id)),
         Some(GuiGroupAlbums::Loading | GuiGroupAlbums::Loaded(_))
     ) {
         return;
     }
-    let Some(library) = app.emby_music_library_ref(lib_idx) else {
-        // The library index names no tab (add-subsonic-service design D3), so
-        // there is no library to read and the store takes no mark.
+    let Some(library) = dest.library_ref(app) else {
+        // The destination names no library the Service still holds
+        // (add-subsonic-service design D3), so there is no library to read and
+        // the store takes no mark.
         return;
     };
     if app.emby_snapshot().is_none() {
@@ -204,10 +205,10 @@ pub(crate) fn fetch_group_albums(
         return;
     }
     gui.music_albums
-        .entry(lib_idx)
+        .entry(dest)
         .or_default()
-        .insert(group_id.clone(), GuiGroupAlbums::Loading);
-    app.music_fetch_group_albums(&library, &group_id);
+        .insert(group_id.to_string(), GuiGroupAlbums::Loading);
+    app.music_fetch_group_albums(&library, group_id);
 }
 
 /// Refetch `group_id`'s album list over the `App` the GUI core owns (design
@@ -219,8 +220,8 @@ pub(crate) fn fetch_group_albums(
 pub(crate) fn refetch_group_albums(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
-    group_id: String,
+    dest: MusicDestination,
+    group_id: &str,
 ) {
     if app.emby_snapshot().is_none() {
         // The no-client condition is not a fetch failure (design D5, D8): the
@@ -229,34 +230,35 @@ pub(crate) fn refetch_group_albums(
     }
     let loaded = matches!(
         gui.music_albums
-            .get(&lib_idx)
-            .and_then(|groups| groups.get(&group_id)),
+            .get(&dest)
+            .and_then(|groups| groups.get(group_id)),
         Some(GuiGroupAlbums::Loaded(_))
     );
     if !loaded {
-        clear_failed_group_albums(gui, lib_idx, &group_id);
-        fetch_group_albums(app, gui, lib_idx, group_id);
+        clear_failed_group_albums(gui, dest, group_id);
+        fetch_group_albums(app, gui, dest, group_id);
         return;
     }
-    let Some(library) = app.emby_music_library_ref(lib_idx) else {
-        // The library index names no tab (add-subsonic-service design D3), so
-        // nothing refreshes and the in-flight set takes no entry.
+    let Some(library) = dest.library_ref(app) else {
+        // The destination names no library the Service still holds
+        // (add-subsonic-service design D3), so nothing refreshes and the
+        // in-flight set takes no entry.
         return;
     };
     if !gui
         .music_albums_refreshing
-        .insert((lib_idx, group_id.clone()))
+        .insert((dest.lib_idx, group_id.to_string()))
     {
         return;
     }
-    app.music_fetch_group_albums(&library, &group_id);
+    app.music_fetch_group_albums(&library, group_id);
 }
 
 /// Clear one group's failed mark (design D8): a refetch of a store with no
 /// loaded list is the user's retry, so the first-load path starts the group
 /// again.
-fn clear_failed_group_albums(gui: &mut GuiClientState, lib_idx: usize, group_id: &str) {
-    let Some(groups) = gui.music_albums.get_mut(&lib_idx) else {
+fn clear_failed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, group_id: &str) {
+    let Some(groups) = gui.music_albums.get_mut(&dest) else {
         return;
     };
     if matches!(groups.get(group_id), Some(GuiGroupAlbums::Failed)) {
@@ -264,12 +266,15 @@ fn clear_failed_group_albums(gui: &mut GuiClientState, lib_idx: usize, group_id:
     }
 }
 
-/// The Grouped Music destination's collection-command site
+/// The Music destination's collection-command site
 /// (gui-collection-dropdown design D5): the destination-level and stale-key
 /// rejects, the group or member catalog, and the one selection install the
 /// shared collection path calls. An aggregate destination's members replace
-/// its groups (change `aggregate-libraries` design D3).
-pub(super) struct GuiMusicCollectionSite(pub(super) usize);
+/// its groups (change `aggregate-libraries` design D3). The selection stores
+/// key by the destination itself; the catalog reads beside them are Emby's,
+/// and only an Emby Music destination reaches them today (add-subsonic-service
+/// design D13).
+pub(super) struct GuiMusicCollectionSite(pub(super) MusicDestination);
 
 impl GuiCollectionSite for GuiMusicCollectionSite {
     fn noun(&self) -> GuiCollectionNoun {
@@ -277,7 +282,7 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn noun_for(&self, app: &App) -> GuiCollectionNoun {
-        if aggregate_members(app, self.0).is_some() {
+        if aggregate_members(app, self.0.lib_idx).is_some() {
             GuiCollectionNoun::Libraries
         } else {
             GuiCollectionNoun::Groups
@@ -287,10 +292,10 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
         // A single library's groups, or an aggregate destination's member
         // libraries (design D3): the keys a group id or a member library id.
-        let keys: Vec<&str> = if aggregate_members(app, self.0).is_some() {
-            member_keys(app, self.0)
+        let keys: Vec<&str> = if aggregate_members(app, self.0.lib_idx).is_some() {
+            member_keys(app, self.0.lib_idx)
         } else {
-            let level = super::launch::music_group_level(app, self.0)?;
+            let level = super::launch::music_group_level(app, self.0.lib_idx)?;
             if level.loading {
                 return None;
             }
@@ -300,8 +305,8 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        if aggregate_members(app, self.0).is_some() {
-            return member_scopes(app, self.0);
+        if aggregate_members(app, self.0.lib_idx).is_some() {
+            return member_scopes(app, self.0.lib_idx);
         }
         super::projection::music_groups(app, self.0)
     }
@@ -317,14 +322,14 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
             || gui
                 .library_picks
                 .keys()
-                .any(|(lib_idx, _)| *lib_idx == self.0)
+                .any(|(pick_dest, _)| *pick_dest == self.0)
     }
 
     fn saved_picks(&self, gui: &GuiClientState) -> Vec<GuiGroupPick> {
         let mut picks: Vec<GuiGroupPick> = gui
             .library_picks
             .iter()
-            .filter(|((pick_lib, _), _)| *pick_lib == self.0)
+            .filter(|((pick_dest, _), _)| *pick_dest == self.0)
             .map(|((_, group_id), album_id)| GuiGroupPick {
                 group_id: group_id.clone(),
                 album_id: album_id.clone(),
@@ -343,22 +348,24 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        library_collection_target_reject_reason(app, self.0)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
+        library_collection_target_reject_reason(app, self.0.lib_idx).map(|reason| {
+            CollectionRejection::Ignored(format!("library {}: {reason}", self.0.lib_idx))
+        })
     }
 
     fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
         // A group list that has not landed admits the key: the list is what
         // would name it stale.
-        collection_reject_reason(app, self.0, key)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
+        collection_reject_reason(app, self.0.lib_idx, key).map(|reason| {
+            CollectionRejection::Ignored(format!("library {}: {reason}", self.0.lib_idx))
+        })
     }
 
     fn log_toggle(&self, key: &str) {
         tracing::info!(
             name: "gui_library.collections.toggle",
             target: "gui_library",
-            library_index = self.0,
+            library_index = self.0.lib_idx,
             group = %key,
             "the selected collection changed"
         );
