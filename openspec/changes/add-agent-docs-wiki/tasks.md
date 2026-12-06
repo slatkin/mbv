@@ -38,7 +38,7 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 
 ## 4. Doc references become links
 
-- [ ] 4.1 In `docs/adr/`, turn each plain-text reference to an ADR, spec, invariant,
+- [x] 4.1 In `docs/adr/`, turn each plain-text reference to an ADR, spec, invariant,
   architecture page, recipe, or `CONTEXT.md` term into a relative link (design D2). Replace each
   `openspec/changes/archive/...` citation in ADRs 0017, 0022, 0026, 0028, 0032, 0033, and 0034
   with a link to the spec or ADR that holds the truth, or delete it when nothing holds it.
@@ -63,14 +63,14 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
 - [x] 5.1 Specs `audiobookshelf-*`, `feed-*`, `feeds-*`, `idle-feed-rotation`, and
   `twitch-url-playback`.
-- [ ] 5.2 Specs `cast-*`, `daemon-*`, `local-daemon-*`, `local-owner-mpris`, `mbvd-*`,
+- [x] 5.2 Specs `cast-*`, `daemon-*`, `local-daemon-*`, `local-owner-mpris`, `mbvd-*`,
   `owner-*`, `packaged-daemon-service-runtime`, `player-target-locality`, `remote-queue-disconnect`,
   and `headless-playback-memory-footprint`.
 - [ ] 5.3 Specs `queue-*`, `named-queues`, `unified-playback-queue`, `playback-*`,
   `canonical-media-lists`, `non-audio-fall-through`, `enqueue-feedback`, and `playlist-management`.
 - [ ] 5.4 Specs `gui-*`, `ui-design-*`, `pill-selector-presentation`, `toast-notification-semantics`,
   `panel-mode`, `pin-swap`, `pinned-launch`, and `right-panel-arrangements`.
-- [ ] 5.5 Specs `library-*`, `music-library-hero`, `grouped-music-tree-browser`,
+- [x] 5.5 Specs `library-*`, `music-library-hero`, `grouped-music-tree-browser`,
   `stable-music-library-grouping`, `tv-*`, `item-library-navigation`, `inline-library-search`,
   `global-search-sidebar`, `home-latest-sections`, `destination-latest-modes`,
   `dimmed-backdrop-images`, and `artist-keyboard-navigation`.
