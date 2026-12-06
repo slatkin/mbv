@@ -173,15 +173,19 @@ impl PlaybackRun {
             self.append_items_to_queue(new_items);
             return;
         }
-        if new_items.iter().any(|slot| slot.item.is_audiobookshelf()) {
+        if new_items
+            .iter()
+            .any(|slot| slot.item.needs_active_file_projection())
+        {
             self.promote_to_active_file(new_items, mpv, progress);
             return;
         }
         self.append_items_via_mpv(new_items, mpv);
     }
 
-    /// Audiobookshelf append with no active file: install the current item's
-    /// projection as the active file first, then append.
+    /// Append of a set whose sources are prepared at activation, with no
+    /// active file: install the current item's projection as the active file
+    /// first, then append.
     fn promote_to_active_file(
         &mut self,
         new_items: Vec<ExecSlot>,
@@ -237,8 +241,8 @@ impl PlaybackRun {
         });
     }
 
-    /// Appends a non-audiobookshelf set straight to mpv's playlist, using
-    /// Emby's current resume positions.
+    /// Appends a set of directly loadable items straight to mpv's playlist,
+    /// using Emby's current resume positions.
     fn append_items_via_mpv(&mut self, new_items: Vec<ExecSlot>, mpv: &Mpv) {
         // Design D1: every Emby video start position in the appended set is
         // overwritten with Emby's current value before its `start=` option is

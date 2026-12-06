@@ -109,7 +109,9 @@ impl PlaybackRun {
         progress: &mut ProgressGuard,
     ) {
         if self.run_lifecycle.is_active_file()
-            || items.iter().any(|slot| slot.item.is_audiobookshelf())
+            || items
+                .iter()
+                .any(|slot| slot.item.needs_active_file_projection())
         {
             self.replace_with_queue_items(items, start_idx, start_position_secs, mpv, progress);
             return;

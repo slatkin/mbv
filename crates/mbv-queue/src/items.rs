@@ -315,6 +315,16 @@ impl QueueItem {
         }
     }
 
+    /// True when the Player owner builds this item's source when its slot
+    /// becomes active — a fresh Subsonic stream request, or an opened
+    /// Audiobookshelf session — rather than baking a direct mpv URL at
+    /// submission. A run holding one plays through the active-file
+    /// projection, whose per-slot preparation rebuilds that source.
+    #[must_use]
+    pub fn needs_active_file_projection(&self) -> bool {
+        self.mpv_url_source().is_none()
+    }
+
     #[must_use]
     pub fn title(&self) -> &str {
         match self {

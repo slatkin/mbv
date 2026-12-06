@@ -512,7 +512,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
     };
     init_volume(&mpv, &start.status, start.initial_volume);
 
-    let active_file_projection = start.items.iter().any(|slot| slot.item.is_audiobookshelf());
+    let active_file_projection = active_file_projection(&start.items);
     let Some(active_prepared_source) = load_queue_sources(&mpv, &start, active_file_projection)
     else {
         return;
@@ -584,6 +584,31 @@ fn run_player_thread(mut start: PlayerThreadStart) {
     );
 }
 
+/// True when a cold start must install the active-file projection: some
+/// submitted slot's source is built when that slot becomes active
+/// (Audiobookshelf, Subsonic), so it cannot be baked into a direct mpv URL
+/// here.
+fn active_file_projection(items: &[ExecSlot]) -> bool {
+    items
+        .iter()
+        .any(|slot| slot.item.needs_active_file_projection())
+}
+
+/// The slots a cold start loads: the start slot alone in the active-file
+/// projection — every later slot's source is prepared when its slot becomes
+/// active — and every remaining slot in the playlist projection.
+fn cold_start_load_indices(
+    len: usize,
+    start_idx: usize,
+    active_file_projection: bool,
+) -> Vec<usize> {
+    if active_file_projection {
+        vec![start_idx]
+    } else {
+        queue_load_indices(len, start_idx).collect()
+    }
+}
+
 fn load_queue_sources(
     mpv: &Mpv,
     start: &PlayerThreadStart,
@@ -602,11 +627,8 @@ fn load_queue_sources(
         .refresh(items),
         None => items,
     };
-    let load_indices: Vec<_> = if active_file_projection {
-        vec![start.start_idx]
-    } else {
-        queue_load_indices(items.len(), start.start_idx).collect()
-    };
+    let load_indices =
+        cold_start_load_indices(items.len(), start.start_idx, active_file_projection);
     let mut active_prepared_source = None;
     for index in load_indices {
         let item = &items[index];
@@ -673,4 +695,47 @@ fn load_queue_sources(
         }
     }
     active_prepared_source
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{active_file_projection, cold_start_load_indices};
+    use crate::tests::{make_feed_entry, owner_paired, subsonic_item};
+    use mbv_queue::QueueItem;
+
+    /// A cold-started multi-track Subsonic queue loads only its start slot:
+    /// every later slot's stream is built when that slot becomes active, not
+    /// baked into an mpv URL at submission (U7 review P1).
+    #[test]
+    fn a_cold_started_subsonic_queue_loads_only_its_start_slot() {
+        let items = owner_paired(vec![subsonic_item("track-1"), subsonic_item("track-2")]);
+        let projection = active_file_projection(&items);
+
+        assert!(
+            projection,
+            "a Subsonic slot has no direct mpv URL, so the projection is active-file"
+        );
+        assert_eq!(
+            cold_start_load_indices(items.len(), 0, projection),
+            vec![0],
+            "the later track is prepared at its own activation"
+        );
+    }
+
+    /// The playlist projection keeps the load-then-play plan: a cold start
+    /// without an activation-prepared slot loads every remaining slot.
+    #[test]
+    fn a_cold_started_directly_loadable_queue_loads_every_remaining_slot() {
+        let items = owner_paired(vec![
+            QueueItem::Feed(make_feed_entry("feed-a", "Episode A")),
+            QueueItem::Feed(make_feed_entry("feed-b", "Episode B")),
+        ]);
+        let projection = active_file_projection(&items);
+
+        assert!(!projection, "a Feed entry is a direct mpv URL");
+        assert_eq!(
+            cold_start_load_indices(items.len(), 0, projection),
+            vec![0, 1]
+        );
+    }
 }

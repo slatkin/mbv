@@ -202,3 +202,20 @@ pub(crate) fn abs_book_item() -> QueueItem {
         },
     ))
 }
+
+/// One queued Subsonic track fixture: a track's identity and display facts,
+/// with no playback state.
+pub(crate) fn subsonic_item(track_id: &str) -> QueueItem {
+    QueueItem::Subsonic(Box::new(mbv_queue::SubsonicQueueItem {
+        library_id: "music".into(),
+        group_id: "album".into(),
+        album_id: "album".into(),
+        track_id: track_id.into(),
+        title: track_id.into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: 200,
+        cover_id: None,
+        suffix: None,
+    }))
+}

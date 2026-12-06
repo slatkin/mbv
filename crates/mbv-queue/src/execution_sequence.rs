@@ -84,11 +84,14 @@ impl ExecutionSequence {
         self.active_slot_id.and_then(|id| self.slot(id))
     }
 
-    /// True when the sequence contains any Audiobookshelf entries — the
-    /// predicate that selects the active-file projection branch.
+    /// True when the sequence holds an item whose source the Player owner
+    /// prepares when its slot becomes active (an Audiobookshelf or Subsonic
+    /// entry) — the predicate that selects the active-file projection branch.
     #[must_use]
-    pub fn has_audiobookshelf_entries(&self) -> bool {
-        self.slots.iter().any(|slot| slot.item.is_audiobookshelf())
+    pub fn needs_active_file_projection(&self) -> bool {
+        self.slots
+            .iter()
+            .any(|slot| slot.item.needs_active_file_projection())
     }
 
     /// Append a slot carrying an owner-assigned identity.

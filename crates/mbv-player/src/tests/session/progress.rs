@@ -272,7 +272,7 @@ fn active_file_jump_loads_non_audiobookshelf_resume_ticks() {
         ],
         Some(QueueSlotId::from_raw(1)),
     );
-    assert!(run.queue.has_audiobookshelf_entries());
+    assert!(run.queue.needs_active_file_projection());
 
     let resume_ticks = 42 * TICKS_PER_SECOND;
     let (_, prepared) = run

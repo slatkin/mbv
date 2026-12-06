@@ -5,6 +5,8 @@
 
 use super::RunLifecycle;
 use crate::run::{FailurePhase, FailureVerdict, ForcedJump, JumpArm, QueueSlotId, RunPosition};
+use crate::tests::subsonic_item;
+use mbv_queue::ExecutionSequence;
 use rstest::rstest;
 
 /// The contract "one close per run identity": the machine answers `true`
@@ -79,6 +81,19 @@ struct VerdictFacts {
     active_file: bool,
     jump: JumpArm,
     position: RunPosition,
+}
+
+/// A submitted queue holding a Subsonic track is built in the active-file
+/// projection, like an Audiobookshelf queue (U7 review P1): the track has no
+/// direct mpv URL, so its stream is built when its slot becomes active.
+#[test]
+fn a_subsonic_queue_is_built_in_the_active_file_projection() {
+    let queue = ExecutionSequence::from_slot_items(
+        vec![(slot(1), subsonic_item("track-1"))],
+        Some(slot(1)),
+    );
+
+    assert!(RunLifecycle::for_queue(&queue).is_active_file());
 }
 
 /// A fixture slot; distinct raw values separate the entry played before a

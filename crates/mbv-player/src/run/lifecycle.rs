@@ -141,15 +141,15 @@ impl RunLifecycle {
     }
 
     /// Builds the initial state for a submitted queue: the active-file
-    /// projection when the queue holds any Audiobookshelf entries (the
-    /// predicate that selects that branch at `PlaybackRun::init_from_queue`),
-    /// otherwise the playlist projection. `began` stays false: no
-    /// `PlaybackRestart` arrived in the new run.
+    /// projection when the queue holds any item whose source is prepared at
+    /// activation (the predicate that selects that branch at
+    /// `PlaybackRun::init_from_queue`), otherwise the playlist projection.
+    /// `began` stays false: no `PlaybackRestart` arrived in the new run.
     #[must_use]
     pub(crate) fn for_queue(queue: &ExecutionSequence) -> Self {
         Self {
             began: false,
-            projection: if queue.has_audiobookshelf_entries() {
+            projection: if queue.needs_active_file_projection() {
                 Projection::ActiveFile
             } else {
                 Projection::Playlist
