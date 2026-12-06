@@ -37,3 +37,29 @@ fn failed_request_logs_service_and_status() {
     // (`http=…`) gates both; the event's `source` is that target.
     assert!(failed.contains("source=http"), "{failed}");
 }
+
+/// Contract: a URI ureq rejects before connecting logs its kind, never its
+/// query. A path-only server URL yields a request URI that carries the Subsonic
+/// token and salt (`mbv-subsonic` auth), so the query must not reach the log.
+#[test]
+fn bad_uri_failure_logs_no_query_string() {
+    let mock = MockHttp::new();
+    let agent = mock.agent_for(HttpService::Subsonic);
+    let lines = mbv_core::applog::test_support::capture_log_lines(|| {
+        let error = agent
+            .get("/music/rest/ping.view?u=listener&t=token-value&s=salt-value")
+            .call()
+            .expect_err("a path-only URI must fail before a request");
+        assert!(matches!(error, ureq::Error::BadUri(_)), "{error}");
+    });
+
+    let failed = lines
+        .iter()
+        .find(|line| line.contains("event=http.request.failed"))
+        .unwrap_or_else(|| panic!("no failed line in {lines:?}"));
+    assert!(failed.contains("bad uri"), "{failed}");
+    assert!(
+        lines.iter().all(|line| !line.contains("token-value")),
+        "{lines:?}"
+    );
+}

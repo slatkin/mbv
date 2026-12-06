@@ -165,6 +165,13 @@ impl ureq::middleware::Middleware for HttpRequestLogging {
                 name: "http.request.done", target: "http",
                 "request done"
             ),
+            // ureq's `BadUri` text is the whole request URI, query included, so a
+            // path-only server URL would log the token and salt. The kind alone is logged.
+            Err(ureq::Error::BadUri(_)) => tracing::warn!(
+                name: "http.request.failed", target: "http",
+                error = "bad uri",
+                "request failed"
+            ),
             Err(error) => tracing::warn!(
                 name: "http.request.failed", target: "http",
                 error = %error,
