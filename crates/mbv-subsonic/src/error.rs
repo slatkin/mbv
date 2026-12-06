@@ -39,3 +39,11 @@ impl fmt::Display for SubsonicError {
 }
 
 impl std::error::Error for SubsonicError {}
+
+impl From<serde_json::Error> for SubsonicError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Malformed {
+            detail: error.to_string(),
+        }
+    }
+}

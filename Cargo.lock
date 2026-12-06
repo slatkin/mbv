@@ -3674,6 +3674,7 @@ dependencies = [
  "md-5",
  "percent-encoding",
  "rand 0.10.4",
+ "rstest",
  "serde",
  "serde_json",
  "tracing",
