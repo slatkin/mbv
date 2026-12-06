@@ -1,0 +1,18 @@
+[package]
+name = "mbv-audio-output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "PipeWire output worker for mbv: sinks, the system default, and mbv stream placement."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+pipewire.workspace = true
+tracing.workspace = true
