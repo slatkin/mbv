@@ -14,6 +14,8 @@ use std::time::Duration;
 use pipewire as pw;
 
 mod error;
+mod registry;
+
 #[doc(inline)]
 pub use error::AudioOutputError;
 
@@ -114,7 +116,7 @@ impl AudioOutputWorker {
                     control_rx,
                     &startup_tx,
                     failure_tx,
-                    worker_snapshot,
+                    &worker_snapshot,
                     connect,
                 );
             })?;
@@ -207,14 +209,14 @@ fn try_startup_step<T>(
 
 /// The worker thread body.
 ///
-/// `_failure_tx` and `_snapshot` stay owned by this thread: the App's poll needs a live
-/// failure channel and a shared slot. The registry listener that writes them arrives with
-/// the enumeration and the choice writer.
+/// `_failure_tx` stays owned by this thread: the App's poll needs a live failure channel.
+/// The registry listener writes `snapshot`, and it publishes one empty snapshot at install,
+/// so the Client drains a paint before the first registry event.
 fn run_worker<C>(
     control_rx: pw::channel::Receiver<Control>,
     startup_tx: &Sender<Startup>,
     _failure_tx: Sender<AudioOutputError>,
-    _snapshot: Arc<Mutex<Option<AudioOutputSnapshot>>>,
+    snapshot: &Arc<Mutex<Option<AudioOutputSnapshot>>>,
     connect: C,
 ) where
     C: FnOnce(&pw::context::ContextRc) -> Result<pw::core::CoreRc, Box<dyn Error + Send + Sync>>,
@@ -235,7 +237,7 @@ fn run_worker<C>(
     };
 
     // The core stays alive for the thread's lifetime; dropping it closes the connection.
-    let _core = match connect(&context) {
+    let core = match connect(&context) {
         Ok(core) => core,
         Err(source) => {
             let _ = startup_tx.send(Startup::Failed(AudioOutputError::operation(
@@ -252,8 +254,17 @@ fn run_worker<C>(
         move |control| handle_control(control, &mainloop)
     });
 
-    // Readiness means "the connection is up". The registry listener reports its own
-    // failures over the failure channel once it exists.
+    // The listener installs before readiness, so its initial snapshot and the failure path
+    // are both in place when the caller sees `Ready`.
+    let _registry = match registry::install(&core, snapshot) {
+        Ok(watch) => watch,
+        Err(error) => {
+            let _ = startup_tx.send(Startup::Failed(error));
+            return;
+        }
+    };
+
+    // Readiness means "the connection is up".
     let _ = startup_tx.send(Startup::Ready);
     mainloop.run();
 }
@@ -263,8 +274,8 @@ fn handle_control(control: Control, mainloop: &pw::main_loop::MainLoopRc) {
     match control {
         Control::Stop => mainloop.quit(),
         Control::Command(_command) => {
-            // The registry listener and the writer that consumes a command land together;
-            // until then a command is a deliberate no-op.
+            // The listener that reads the registry is installed, but the writer that turns a
+            // command into metadata writes is not; a command is a deliberate no-op.
         }
     }
 }
