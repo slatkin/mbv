@@ -1,7 +1,7 @@
 //! The Music reads themselves (add-subsonic-service D2): one exhaustive
 //! `match` per read on the Service that owns the library or the row, and one
-//! arm per Service. Emby maps its own cached items; Audiobookshelf holds no
-//! Music library and answers nothing.
+//! arm per Service. Emby maps its own cached items and Subsonic its own
+//! listings; Audiobookshelf holds no Music library and answers nothing.
 
 use crate::app::App;
 use mbv_music_model::{MusicGroup, MusicKey, MusicLibraryRef, MusicTrack};
@@ -11,17 +11,17 @@ use std::collections::HashMap;
 
 impl App {
     /// The group rows of `library`: the collection selector's catalog. Emby
-    /// maps the items of the library's own group level. A stale library
-    /// identity answers no rows and logs nothing, because the reads run per
-    /// painted frame.
+    /// maps the items of the library's own group level and Subsonic its folder
+    /// listing. A stale library identity answers no rows and logs nothing,
+    /// because the reads run per painted frame.
     #[must_use]
     pub fn music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
         match library.service {
             ServiceKind::Emby => self.emby_music_groups(library),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no group level to read; Subsonic reads its
-            // folder listing in task 9.2 of add-subsonic-service.
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => Vec::new(),
+            // library, so it has no group level to read.
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Subsonic => self.subsonic_music_groups(library),
         }
     }
 
@@ -33,8 +33,8 @@ impl App {
         match key.service {
             ServiceKind::Emby => self.emby_music_album_tracks(key),
             // Audiobookshelf caches no album tracks: its books carry chapters.
-            // Subsonic reads its cached album listing in task 9.2.
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => Vec::new(),
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Subsonic => self.subsonic_music_album_tracks(key),
         }
     }
 
@@ -89,5 +89,44 @@ impl App {
             .iter()
             .map(|(key, artist)| (key.id.clone(), artist.clone()))
             .collect()
+    }
+
+    /// The Subsonic group rows (design D6): in the `["group", "album"]` shape
+    /// the library folder's `getIndexes` entries, each one group the server
+    /// reports a child folder for; in the `["album"]` shape the one implicit
+    /// group, which is the library folder itself, as Emby's album-only shape
+    /// names its own. A folder the server no longer lists answers no rows.
+    fn subsonic_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
+        let Some(index) = self.subsonic_folder_index_of(&library.library_id) else {
+            return Vec::new();
+        };
+        if self.subsonic_album_only() {
+            return vec![MusicGroup {
+                id: library.library_id.clone(),
+                name: self.subsonic_runtime.folders[index]
+                    .name
+                    .clone()
+                    .unwrap_or_default(),
+                child_count: None,
+            }];
+        }
+        self.subsonic_music
+            .roots(&library.library_id)
+            .map_or_else(Vec::new, |entries| {
+                entries
+                    .iter()
+                    .filter_map(mbv_subsonic::music_group)
+                    .collect()
+            })
+    }
+
+    /// The Subsonic tracks of one album, from the listing the album load
+    /// cached. An album whose listing has not landed answers no tracks.
+    fn subsonic_music_album_tracks(&self, key: &MusicKey) -> Vec<MusicTrack> {
+        self.subsonic_music
+            .album_tracks(&key.id)
+            .map_or_else(Vec::new, |tracks| {
+                tracks.iter().map(|track| track.track.clone()).collect()
+            })
     }
 }

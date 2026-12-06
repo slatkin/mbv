@@ -19,6 +19,49 @@ use crate::app::App;
 use mbv_music_model::{MusicKey, MusicLibraryRef};
 use mbv_queue::ServiceKind;
 
+/// Why a Music listing fetch failed (change `add-subsonic-service`, design D2):
+/// the Service's own error, under the one result type the group album fetch
+/// reports. Each arm answers its own Service's error, so no arm reports
+/// another Service's failure and no Service's error type becomes the shared
+/// vocabulary of the seam.
+#[derive(Debug)]
+pub enum MusicFetchError {
+    /// The Emby listing failed.
+    Emby(mbv_emby::EmbyError),
+    /// The Subsonic listing failed.
+    Subsonic(mbv_subsonic::SubsonicError),
+}
+
+impl std::fmt::Display for MusicFetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Emby(error) => write!(f, "{error}"),
+            Self::Subsonic(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for MusicFetchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Emby(error) => Some(error),
+            Self::Subsonic(error) => Some(error),
+        }
+    }
+}
+
+impl From<mbv_emby::EmbyError> for MusicFetchError {
+    fn from(error: mbv_emby::EmbyError) -> Self {
+        Self::Emby(error)
+    }
+}
+
+impl From<mbv_subsonic::SubsonicError> for MusicFetchError {
+    fn from(error: mbv_subsonic::SubsonicError) -> Self {
+        Self::Subsonic(error)
+    }
+}
+
 /// The neutral key of one Emby Music row: Emby is the only Service that holds
 /// Music today, so every cached album artist, level fill state, and queued
 /// fill names it.
@@ -40,6 +83,22 @@ pub(in crate::app) fn music_level_key(library: &MusicLibraryRef, level: &str) ->
 }
 
 impl App {
+    /// Whether a Subsonic library presents its folder's own children as the
+    /// albums of one implicit group (design D6 of `add-subsonic-service`): the
+    /// default `["album"]` shape. The configuration parser answers only
+    /// `["album"]` or `["group", "album"]`, so any other value here is the
+    /// group shape.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    #[must_use]
+    pub(in crate::app) fn subsonic_album_only(&self) -> bool {
+        let levels = self.config.lock().unwrap().subsonic_music.levels.clone();
+        matches!(levels.as_slice(), [only] if only == "album")
+    }
+
     /// The neutral identity of the Emby library tab at `lib_idx`, or `None`
     /// when no tab sits there. Audiobookshelf libraries hold no Music, so only
     /// an Emby tab resolves.

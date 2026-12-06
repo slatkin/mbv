@@ -85,6 +85,18 @@ impl App {
             .position(|tab| tab.library.id == library_id)
     }
 
+    /// The position of the Subsonic Music folder whose id is `folder_id` in the
+    /// server's folder list: the `SubsonicLibrary` index a tab, a destination,
+    /// and a fetch event all address the folder by (change
+    /// `add-subsonic-service`, design D3).
+    #[must_use]
+    pub fn subsonic_folder_index_of(&self, folder_id: &str) -> Option<usize> {
+        self.subsonic_runtime
+            .folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+    }
+
     /// The TV Latest root the restored position landed on, as the Latest strip
     /// captures it: the library id and its root rows, when the library is a TV
     /// library sitting one level deep in its Latest mode.

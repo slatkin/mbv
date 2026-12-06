@@ -8,6 +8,8 @@ use mbv_emby_model::test_support::make_item;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_queue::ServiceKind;
 
+mod subsonic;
+
 fn music_library() -> MusicLibraryRef {
     MusicLibraryRef {
         service: ServiceKind::Emby,

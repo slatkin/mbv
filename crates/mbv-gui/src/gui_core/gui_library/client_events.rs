@@ -101,7 +101,7 @@ pub fn install_client_event(
 /// (`add-subsonic-service` design D2); the store takes them as its own rows at
 /// task 3.7 of that change.
 pub(crate) fn group_albums_mark(
-    result: Result<Vec<MusicAlbum>, mbv_emby::EmbyError>,
+    result: Result<Vec<MusicAlbum>, mbv_client_core::MusicFetchError>,
 ) -> GuiGroupAlbums {
     match result {
         Ok(albums) => GuiGroupAlbums::Loaded(albums),

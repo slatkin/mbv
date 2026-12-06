@@ -136,6 +136,16 @@ impl App {
             MusicEvent::AlbumTracksRefreshFailed { album_id } => {
                 self.handle_album_tracks_refresh_failed(&album_id);
             }
+            MusicEvent::SubsonicGroupsFetched {
+                generation,
+                library,
+                result,
+            } => self.handle_subsonic_groups_fetched(generation, &library, result),
+            MusicEvent::SubsonicAlbumTracksFetched {
+                generation,
+                album_id,
+                result,
+            } => self.handle_subsonic_album_tracks_fetched(generation, &album_id, result),
         }
     }
 
@@ -323,6 +333,58 @@ impl App {
             album_id,
             tracks,
         );
+    }
+
+    /// Land one Subsonic folder listing (task 9.2 of `add-subsonic-service`):
+    /// the collection selector's rows in the `["group", "album"]` shape. A
+    /// failed listing caches nothing, so the next load asks again, and a result
+    /// the replaced setup outlived lands nothing.
+    fn handle_subsonic_groups_fetched(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        library: &mbv_music_model::MusicLibraryRef,
+        result: Result<Vec<mbv_subsonic::IndexChild>, mbv_subsonic::SubsonicError>,
+    ) {
+        if !self.subsonic_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok(roots) => self
+                .subsonic_music
+                .store_roots(library.library_id.clone(), roots),
+            Err(error) => tracing::info!(
+                name: "music.subsonic_groups.failed",
+                target: "music",
+                library_id = %library.library_id,
+                error = %error,
+                "the folder listing failed, so the collection selector keeps no rows"
+            ),
+        }
+    }
+
+    /// Land one Subsonic album listing (design D6): the assembled tracks, in
+    /// disc and track order. A failed listing keeps the tracks the cache holds
+    /// and frees the in-flight mark, so a later load may ask again.
+    fn handle_subsonic_album_tracks_fetched(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        album_id: &str,
+        result: Result<Vec<mbv_subsonic::SubsonicTrack>, mbv_subsonic::SubsonicError>,
+    ) {
+        if !self.subsonic_runtime.accepts(generation) {
+            return;
+        }
+        self.subsonic_music.clear_loading(album_id);
+        match result {
+            Ok(tracks) => self.subsonic_music.store_album(album_id.to_owned(), tracks),
+            Err(error) => tracing::info!(
+                name: "music.subsonic_album_tracks.failed",
+                target: "music",
+                album_id,
+                error = %error,
+                "the album listing failed, so the album keeps the tracks it held"
+            ),
+        }
     }
 
     fn handle_album_tracks_fetched(

@@ -205,6 +205,25 @@ pub enum MusicEvent {
     /// the view keeps painting the tracks it already had. A failure is never
     /// cached.
     AlbumTracksRefreshFailed { album_id: String },
+    /// One Subsonic music folder's `getIndexes` listing landed (change
+    /// `add-subsonic-service`, task 9.2): the collection selector's rows in the
+    /// `["group", "album"]` shape. A failure caches nothing, so a later load
+    /// starts again; `generation` drops a listing the replaced setup outlived.
+    SubsonicGroupsFetched {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        result: Result<Vec<mbv_subsonic::IndexChild>, mbv_subsonic::SubsonicError>,
+    },
+    /// One Subsonic album's assembled track listing landed (design D6): its
+    /// folder's tracks and its disc folders', in disc and track order. A
+    /// failure keeps the listing the cache holds, if any, and frees the
+    /// album's in-flight mark; `generation` drops a listing the replaced setup
+    /// outlived.
+    SubsonicAlbumTracksFetched {
+        generation: SetupGeneration,
+        album_id: String,
+        result: Result<Vec<mbv_subsonic::SubsonicTrack>, mbv_subsonic::SubsonicError>,
+    },
 }
 
 #[derive(Debug)]

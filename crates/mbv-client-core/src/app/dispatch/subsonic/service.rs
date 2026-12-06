@@ -30,18 +30,20 @@ impl App {
         }
     }
 
-    /// Drop the Music state the previous setup owned: its client snapshot and
-    /// the folder list the server gave it. A replacement runs this before the
-    /// new setup commits, and a removal runs it once the setup is gone, so no
-    /// request of the old server survives the swap.
+    /// Drop the Music state the previous setup owned: its client snapshot, the
+    /// folder list the server gave it, and the Music cache its listings filled.
+    /// A replacement runs this before the new setup commits, and a removal runs
+    /// it once the setup is gone, so no request or row of the old server
+    /// survives the swap.
     ///
-    /// The Music caches and the artwork cache of this Service arrive with their
-    /// own rows; this clear extends to them then.
+    /// The artwork cache of this Service arrives with its own row; this clear
+    /// extends to it then.
     pub(in crate::app) fn clear_subsonic_catalog(&mut self) {
         let runtime = &mut self.subsonic_runtime;
         let held_client = runtime.client.is_some();
         let folders = std::mem::take(&mut runtime.folders).len();
         runtime.client = None;
+        self.subsonic_music.clear();
         tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders, "cleared the Subsonic Music catalog");
     }
 

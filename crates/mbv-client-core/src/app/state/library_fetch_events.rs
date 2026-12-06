@@ -32,7 +32,7 @@ pub enum LibraryFetchEvent {
         lib_idx: usize,
         library: mbv_music_model::MusicLibraryRef,
         group_id: String,
-        result: Result<Vec<mbv_music_model::MusicAlbum>, mbv_emby::EmbyError>,
+        result: Result<Vec<mbv_music_model::MusicAlbum>, crate::app::music::MusicFetchError>,
     },
     /// One plain Emby library's root list landed.
     EmbyRootItems {

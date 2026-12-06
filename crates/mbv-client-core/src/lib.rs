@@ -64,6 +64,10 @@ pub use self::app::music::fetch::{
     GroupAlbumsLanding, fetch_all_pages, music_group_albums_landing,
 };
 
+/// Why a Music listing fetch failed (add-subsonic-service design D2): the
+/// Service's own error under the one result the group album fetch reports.
+pub use self::app::music::MusicFetchError;
+
 /// The Music target a Client's play or enqueue addresses (add-subsonic-service
 /// row 3.5, design D12): albums by id, or a resolved track sequence with its
 /// start slot, always inside the `MusicLibraryRef` the intent takes.
