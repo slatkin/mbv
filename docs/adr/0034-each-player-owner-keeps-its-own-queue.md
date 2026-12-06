@@ -12,10 +12,9 @@ the music stays where it plays. Disconnect leaves the peer playing. Hand off
 and Take copy a queue between Player owners and move the music. This decision
 extends [ADR 0012](0012-sessions-panel-connection-ownership.md) and supersedes
 the Queue-scope sentences of
-[ADR 0017](0017-composed-and-bound-queue-stages.md). The full design and its
-alternatives are in
-[the change design](../../openspec/changes/archive/2026-10-29-queue-handoff-and-take/design.md)
-(decisions D1 to D9).
+[ADR 0017](0017-composed-and-bound-queue-stages.md). The
+[queue-handoff](../../openspec/specs/queue-handoff/spec.md) spec holds the
+resulting behaviour.
 
 ## Decision
 
@@ -54,7 +53,7 @@ the connections its selections create: `Enter` is an explicit takeover, and
 same ownership rule to copying: F3 now owns Hand off and Take as well as
 connect. They are fixed sidebar keys like `r` and `d`, offered only on a row
 with a direct endpoint, and dispatch resolves the row at action time. Nothing
-in ADR 0012 changes: disconnect stays F3-owned and asymmetric, and library
+in [ADR 0012](0012-sessions-panel-connection-ownership.md) changes: disconnect stays F3-owned and asymmetric, and library
 routes stay outside F3's authority.
 
 [ADR 0017](0017-composed-and-bound-queue-stages.md) treats queue visibility as
@@ -63,7 +62,7 @@ scope remains independent presentation state, and Submission destination is
 calculated for each explicit action", and "Queue visibility is derived from
 queue availability plus the requested Queue scope, not from the Transport
 owner". Visibility now derives from the connection, not from a requested
-scope. The rest of ADR 0017 stands: queues stay Bound to a Player owner, the
+scope. The rest of [ADR 0017](0017-composed-and-bound-queue-stages.md) stands: queues stay Bound to a Player owner, the
 owner's queue stays canonical, and admission still runs at the target owner
 when a copy arrives.
 

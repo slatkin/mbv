@@ -133,6 +133,31 @@ jobs:
       - name: Audit dependencies
         run: cargo audit
 
+  docs-links:
+    # The docs-wiki link gate: every relative link and #fragment in a wiki
+    # page must resolve. Twin of `make docs-links`: keep `args` equal to that
+    # recipe's inputs (the check mode lives in lychee.toml). No container: the
+    # check needs no Rust toolchain, and the frozen mbv-builder image carries
+    # no lychee. The action downloads the pinned lychee release from GitHub,
+    # not from the Arch Linux Archive, so the Archive throttle does not apply.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Docs links
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          lycheeVersion: v0.24.2
+          fail: true
+          jobSummary: false
+          args: >-
+            --config lychee.toml
+            AGENTS.md CONTEXT.md docs/recipes.md
+            'docs/adr/*.md' 'docs/invariants/*.md' 'docs/architecture/*.md'
+            'openspec/specs/**/*.md'
+
   build:
     runs-on: ubuntu-latest
     # The frozen builder image (ci/mbv-builder.Dockerfile): an Arch Linux

@@ -34,7 +34,7 @@ user's mental model. Identity survives every one of those edits.
   stays slotless (design D12).
 - The owner broadcast carries `active_slot` as identity, re-derived from the
   observed active slot on every snapshot (`unified_queue_state_for_peer`,
-  invariant 25).
+  [invariant 25](25-observed-active-slot-follows-the-output.md)).
 - The now-playing removal guard (`queue_slot_needs_active_confirm`,
   `mbv_client_core::dispatch::queue`) asks "stop playback?" by the same rule: the
   removed slot is the owner's observed active slot, falling back to the

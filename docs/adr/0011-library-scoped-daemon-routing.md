@@ -36,9 +36,9 @@ Route resolution order:
 4. No match in any case means local playback.
 
 Connecting to a routed library's daemon creates an ordinary ctrl attachment
-under ADR 0014. It does not evict another Client or take authority merely by
-connecting; accepted commands share ctrl authority and follow ADR 0007. The
-connect attempt is delegated to `App::try_daemon_route_connect` (ADR 0010,
+under [ADR 0014](0014-multi-connection-model.md). It does not evict another Client or take authority merely by
+connecting; accepted commands share ctrl authority and follow [ADR 0007](0007-daemon-control-authority.md). The
+connect attempt is delegated to `App::try_daemon_route_connect` ([ADR 0010](0010-lazy-daemon-route-connect-lifecycle.md),
 #222) rather than re-implemented here.
 
 Library routing (`active_route`) is tracked independently of the
@@ -65,7 +65,7 @@ was meant to fix.
 
 ## Context
 
-ADR 0010 (#222) established the connection lifecycle this depends on: connect
+[ADR 0010](0010-lazy-daemon-route-connect-lifecycle.md) (#222) established the connection lifecycle this depends on: connect
 on the first routed action, with one opt-in startup restoration attempt when
 `auto_reconnect` is enabled; fall back to local playback with a status warning;
 schedule no background retry; and do not park route connections. This issue
@@ -91,13 +91,13 @@ wildcard "route everything" case #222 introduced.
   blocking other routes.
 - Mid-queue per-track route swapping and connection parking/reuse across
   route switches remain explicitly out of scope, per #223.
-- ADR 0010's "disconnects cleanly... reconnects fresh" rule (rule 4, which
+- [ADR 0010](0010-lazy-daemon-route-connect-lifecycle.md)'s "disconnects cleanly... reconnects fresh" rule (rule 4, which
   this routing feature depends on) was previously aspirational due to a
   `RemotePlayer` socket/thread leak on route swaps (#233 was identified but
   filed separately). (#233 is now fixed: `RemotePlayer::disconnect()` shuts
   down the shared socket both before a route-to-route (or remote-to-remote)
   swap replaces the old connection, and in `restore_local_mode`'s
-  return-to-local path, so ADR 0010's framing is now accurate rather than
+  return-to-local path, so [ADR 0010](0010-lazy-daemon-route-connect-lifecycle.md)'s framing is now accurate rather than
   aspirational.)
 
 ## Addendum (#239): config renamed to `[library_routes]`, values are device names

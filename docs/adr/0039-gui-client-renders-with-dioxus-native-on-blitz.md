@@ -21,8 +21,9 @@ core changes.
   no Node tool.
 - **The window is Rust.** The window content is a Dioxus component tree under
   `crates/mbv-gui/src/window/`. It takes no Svelte component and no TypeScript
-  module. The window holds the interaction state that ADRs 0036 and 0037 give
-  it, and it derives the playhead and the clocks that ADR 0038 gives it.
+  module. The window holds the interaction state that [ADR 0036](0036-gui-library-panel-owns-its-interaction-state.md) and
+  [ADR 0037](0037-gui-settings-screen-owns-its-interaction-state.md) give
+  it, and it derives the playhead and the clocks that [ADR 0038](0038-gui-window-receives-change-driven-sections.md) gives it.
 - **Values cross an in-process channel.** The core thread sends section batches
   and window events on an unbounded channel. The window sends its inputs to the
   core through a typed link to the core's input channel. No serde wire,
@@ -51,7 +52,7 @@ core changes.
 ## Context
 
 The first GUI slice used Tauri 2 with WebKitGTK and a Svelte front end. Its
-window content held real interaction state (ADRs 0036 and 0037), and that
+window content held real interaction state ([ADR 0036](0036-gui-library-panel-owns-its-interaction-state.md), [ADR 0037](0037-gui-settings-screen-owns-its-interaction-state.md)), and that
 state sat on the far side of a serde wire from the core thread. Each section
 crossed that wire as a serialized event. The window also depended on the webview's
 layout, its `ResizeObserver`, its reload, and a Node build.
@@ -91,4 +92,4 @@ batch from another thread, and the window repainted after one poll.
   build without `ratatui`, `crossterm`, or TuiRealm
   ([ADR 0043](0043-clients-are-separate-crates-over-one-client-core.md)).
 - The core thread's behaviour and the TUI Client do not change. The
-  `openspec/specs/gui-client/spec.md` spec owns the window's contract.
+  [`gui-client`](../../openspec/specs/gui-client/spec.md) spec owns the window's contract.

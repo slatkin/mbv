@@ -52,8 +52,9 @@ code stayed wrong.
   `Context` does not select and keeps the free scroll.
 - Code carries no normative copy of the rule. `ViewportAnchor` and
   `MediaList::re_anchor_selection_following` point at the spec requirement
-  and this file. The spec (`shared-list-components`, re-anchor requirement)
-  is the single normative text.
+  and this file. The spec
+  ([shared-list-components](../../openspec/specs/shared-list-components/spec.md),
+  re-anchor requirement) is the single normative text.
 - Two contract tests guard the load-bearing exclusions and the fixed arm: a
   pointer `Context` after a free scroll keeps the media-list offset, and a
   keyboard `ToggleExpansion` after a free scroll re-anchors the tree

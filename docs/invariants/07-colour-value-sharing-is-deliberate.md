@@ -116,7 +116,8 @@ easily written: the two symbols are equal by construction, so no assertion
 distinguishes "still deliberately equal" from "accidentally merged". The
 enforcement that does exist is narrower:
 
-- `ui-design-language` keeps raw values private to the theme (`Slot`,
+- [ui-design-language](../../openspec/specs/ui-design-language/spec.md)
+  keeps raw values private to the theme (`Slot`,
   `Theme`, and `active()` are crate-private), so a consumer cannot bypass
   the role tier.
 - Roles serve only as foregrounds and fills resolve only through the one
@@ -146,8 +147,9 @@ enforcement that does exist is narrower:
 
 ## For an agent touching theme colours
 
-- Read this file and `openspec/specs/ui-design-language/spec.md` before
-  changing any symbol under `crates/mbv-theme/src/`.
+- Read this file and the
+  [ui-design-language](../../openspec/specs/ui-design-language/spec.md) spec
+  before changing any symbol under `crates/mbv-theme/src/`.
 - A shared-slot pair is load-bearing. Verify the intent against the change
   it cites before treating the share as cleanup.
 - A new fill needs a surface row; a new foreground needs a role. Check first

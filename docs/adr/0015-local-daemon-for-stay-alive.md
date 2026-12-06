@@ -2,9 +2,9 @@
 
 > **Status (2026-09-30):** Every local TUI now attaches to the Owner process regardless of Stay-alive policy; see [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
 
-**Supersedes ADR 0005** (Owned pty relay for stay-alive mode).
+**Supersedes [ADR 0005](0005-owned-pty-relay-for-stay-alive.md)** (Owned pty relay for stay-alive mode).
 
-> **Amended (2026-08-14, Control credential):** Local daemon ctrl authentication uses the mbv-owned Control credential (`control-auth` capability) rather than an Emby Service token. `load_or_create_control_credential` (`crates/mbv-config`) loads or creates it, and `local_daemon::spawn_detached` waits within a bounded poll for the socket to accept a connection. Packaged `mbvd` ctrl authentication is owned by the `ctrl-protocol` spec.
+> **Amended (2026-08-14, Control credential):** Local daemon ctrl authentication uses the mbv-owned Control credential (`control-auth` capability) rather than an Emby Service token. `load_or_create_control_credential` (`crates/mbv-config`) loads or creates it, and `local_daemon::spawn_detached` waits within a bounded poll for the socket to accept a connection. Packaged `mbvd` ctrl authentication is owned by the [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec.
 
 ## Decision
 
@@ -30,7 +30,7 @@ client, and no eviction: any number of terminals may attach at once.
   in-flight search, the queue undo stack — does not, and is not meant to.
   This is the whole reason the pty relay is gone: preserving a terminal's
   byte stream is what forced single-slot attach, pty ownership, and eviction
-  in ADR 0005. Per-library browse position, `prefs.json` scalars, and
+  in [ADR 0005](0005-owned-pty-relay-for-stay-alive.md). Per-library browse position, `prefs.json` scalars, and
   `queue_state.json` continue to persist as before, independent of this.
 - **Bare mode is unchanged.** With `stay_alive` off, `mbv` is one process
   owning an in-process Player, exactly as today.
@@ -49,7 +49,7 @@ client, and no eviction: any number of terminals may attach at once.
   non-evicting multi-client attach already specified at the protocol level —
   already existed and is strictly better than the relay for this job. Stay-
   alive becomes a thin bootstrap over it rather than a second mechanism.
-- **Keep the pty relay (rejected).** ADR 0005's design. It costs ~900 lines
+- **Keep the pty relay (rejected).** [ADR 0005](0005-owned-pty-relay-for-stay-alive.md)'s design. It costs ~900 lines
   of pty, winsize, signal, and single-slot-attach code to preserve a property
   — byte-level session continuity — that is being deliberately dropped, and
   it forces eviction on attach: a second terminal always kicks off the first.
@@ -59,7 +59,7 @@ client, and no eviction: any number of terminals may attach at once.
   if daemon-mode is always on, "always on" means "always leaves something
   running" with no bare mode to fall back to for a quick, self-contained
   session.
-- **tmux / abduco / dtach as the shipping mechanism (rejected).** ADR 0005
+- **tmux / abduco / dtach as the shipping mechanism (rejected).** [ADR 0005](0005-owned-pty-relay-for-stay-alive.md)
   rejected this category because no stock relay was both graphics-transparent
   and program-controllable — tmux mangles sixel/kitty, and abduco/dtach have
   no way for mbv to trigger a detach itself. That objection **evaporates**
@@ -73,7 +73,7 @@ client, and no eviction: any number of terminals may attach at once.
 
 ## Consequences
 
-- **Crash isolation is preserved, not dropped — it moves.** ADR 0005 credited
+- **Crash isolation is preserved, not dropped — it moves.** [ADR 0005](0005-owned-pty-relay-for-stay-alive.md) credited
   the dumb-pipe terminal client with crash isolation: the terminal-owning
   process carried none of mbv's crash-prone machinery, so an mbv/libmpv panic
   couldn't wedge the terminal. Under this design libmpv — the actual player,

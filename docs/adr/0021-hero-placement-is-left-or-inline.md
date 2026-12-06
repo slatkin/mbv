@@ -65,5 +65,5 @@ rendering remains part of the same inventory.
 Placement is recomputed from shared geometry whenever the panel changes size or
 Panel mode changes. Surface-specific content remains stable while only composition
 changes. Removing the separate path is intentional and requires current source, tests,
-live specs, `CONTEXT.md`, and current ADRs to use only the two supported terms;
+live specs, [CONTEXT.md](../../CONTEXT.md), and current ADRs to use only the two supported terms;
 archived OpenSpec history is not rewritten.

@@ -1,12 +1,12 @@
 # Tray Observer And Non-Takeover Commands
 
-> **Note (2026-08-14):** References ADR 0003 exclusive "connection == driver" model which is superseded by [ADR 0014](0014-multi-connection-model.md) multi-connection model. Tray semantics remain current: tray is not a ctrl client (via `DaemonRuntimeHooks::on_tray_ready` in `src/local_daemon.rs` → `crates/mbv-desktop/src/tray.rs`), commands are non-takeover, and tray stays outside `AuthorityHolder` per ADR 0007. No eviction occurs under ADR 0014, but tray still never takes authority.
+> **Note (2026-08-14):** References [ADR 0003](0003-exclusive-ctrl-connection.md) exclusive "connection == driver" model which is superseded by [ADR 0014](0014-multi-connection-model.md) multi-connection model. Tray semantics remain current: tray is not a ctrl client (via `DaemonRuntimeHooks::on_tray_ready` in `src/local_daemon.rs` → `crates/mbv-desktop/src/tray.rs`), commands are non-takeover, and tray stays outside `AuthorityHolder` per [ADR 0007](0007-daemon-control-authority.md). No eviction occurs under ADR 0014, but tray still never takes authority.
 
 ## Decision
 
 The system tray is a special local integration point owned by the daemon process.
 It does **not** participate in the daemon's ctrl-socket "connection == driver"
-model from ADR 0003.
+model from [ADR 0003](0003-exclusive-ctrl-connection.md).
 
 Instead, tray behavior splits into two paths:
 
@@ -39,10 +39,10 @@ Issue #115 adds daemon controls to the tray. Product scope settled in grilling:
 - notify only when playback transitions to a new item, not on resume of the
   same item
 
-That scope collides with ADR 0003 if implemented naively. Reusing the existing
+That scope collides with [ADR 0003](0003-exclusive-ctrl-connection.md) if implemented naively. Reusing the existing
 ctrl client path would incorrectly make the tray either:
 
-- a second connected client, which ADR 0003 forbids, or
+- a second connected client, which [ADR 0003](0003-exclusive-ctrl-connection.md) forbids, or
 - a command source that steals driving authority on routine tray clicks
 
 Neither matches the intended local desktop-integration behavior.
@@ -58,7 +58,7 @@ Neither matches the intended local desktop-integration behavior.
   observer semantics, but drops the lightweight now-playing signal wanted for
   #115.
 - **Generalize to multi-observer clients (rejected).** Reopens the broader
-  model ADR 0003 intentionally closed.
+  model [ADR 0003](0003-exclusive-ctrl-connection.md) intentionally closed.
 
 ## Consequences
 

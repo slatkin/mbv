@@ -1,0 +1,683 @@
+# gui-settings-screen Specification
+
+## Purpose
+
+The GUI Client's one Settings screen: the window arrangement that replaces the player and Library panels while it is open, its sidebar sections, and the settings, per-Service pages, feed subscriptions, and key bindings it presents, and the Playlists screen it shares its window slot with.
+
+## Related
+
+- [ADR 0037: The GUI Settings Screen Owns Its Interaction State](../../../docs/adr/0037-gui-settings-screen-owns-its-interaction-state.md)
+- [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
+- [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
+- [Service](../../../CONTEXT.md#service)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Services view](../../../CONTEXT.md#services-view)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Snapcast screen](../../../CONTEXT.md#snapcast-screen)
+- [Snapclient](../../../CONTEXT.md#snapclient)
+- [Play here](../../../CONTEXT.md#play-here)
+- [Snapclient player](../../../CONTEXT.md#snapclient-player)
+- [Owner process](../../../CONTEXT.md#owner-process)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [Attach](../../../CONTEXT.md#attach)
+- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Panel](../../../CONTEXT.md#panel)
+- [Pinned window](../../../CONTEXT.md#pinned-window)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Settings screen](../../../CONTEXT.md#settings-screen)
+- [Library Status bar](../../../CONTEXT.md#library-status-bar)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Global chord](../../../CONTEXT.md#global-chord)
+- [FeedSubscription](../../../CONTEXT.md#feedsubscription)
+- [FeedKind](../../../CONTEXT.md#feedkind)
+- [configurable-keybinds](../configurable-keybinds/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [gui-pin-window](../gui-pin-window/spec.md)
+- [gui-snapcast-screen](../gui-snapcast-screen/spec.md)
+- [gui-toasts](../gui-toasts/spec.md)
+- [service-enablement](../service-enablement/spec.md)
+- [service-management](../service-management/spec.md)
+- [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
+## Requirements
+
+### Requirement: The Settings screen replaces the two panels while it is open
+
+While the Settings screen is open, the GUI Client SHALL show the Settings sidebar at the left window edge and the selected section's content to the right of the sidebar. The player panel, the queue, and the Library panel SHALL NOT show. Playback SHALL continue, and closing the screen SHALL show the two panels as they were before it opened.
+
+#### Scenario: Opening hides the player and the Library
+
+- **GIVEN** the window shows the Queue panel beside the Library panel and an item plays
+- **WHEN** the user opens the Settings screen
+- **THEN** the window shows the Settings sidebar and the section content, and no player panel, queue, or Library panel
+- **AND** the item keeps playing
+
+#### Scenario: The sidebar stays at the left window edge
+
+- **GIVEN** the window shows the Queue panel at the right window edge
+- **WHEN** the user opens the Settings screen
+- **THEN** the Settings sidebar starts at the left window edge
+- **AND** the section content is to the right of the sidebar
+
+#### Scenario: Closing restores the panels
+
+- **GIVEN** the Library showed a destination with a picked item and the Queue panel had Panel focus before the Settings screen opened
+- **WHEN** the user closes the Settings screen
+- **THEN** the Library shows the same destination and picked item, and the Queue panel has Panel focus
+
+### Requirement: The Settings screen fills the window
+
+While the Settings screen is open, the sidebar SHALL take one fixed width that does not follow the Queue column's width, and the section content SHALL take the rest of the window's width and height. Outside Mini, no part of the window SHALL stay empty beside the content.
+
+#### Scenario: A dragged Queue width does not move the sidebar
+
+- **GIVEN** the user dragged the Queue column wider
+- **WHEN** the Settings screen opens
+- **THEN** the sidebar has the same width it has with the default Queue column
+
+#### Scenario: The content takes the remaining width
+
+- **GIVEN** a window wider than the Mini threshold
+- **WHEN** the Settings screen opens
+- **THEN** the content spans from the sidebar's edge to the window's right edge
+
+### Requirement: Every Settings request reaches the Client core
+
+Every request that the Settings screen sends SHALL reach the Client core. No permission layer SHALL stand between the window and the Client core, so no Settings action is refused before the core sees it.
+
+#### Scenario: A sidebar press reaches the core
+
+- **WHEN** the user presses a sidebar entry
+- **THEN** the core receives the section request, and the next frame shows that section
+
+### Requirement: Every Settings control works by pointer
+
+A pointer press on any Settings control (sidebar entries, rows, marks, routes, Service and form controls, feed, playlist, Keys, and target controls) SHALL have the same effect as the keyboard path to it, and SHALL move the keyboard position to it. A control that can act SHALL show hover feedback. A control that cannot act SHALL show as unavailable, and a press on it SHALL do nothing.
+
+#### Scenario: A press on a toggle
+
+- **WHEN** the user presses the Consume audio row in the Queue section
+- **THEN** the setting changes as Enter on that row changes it, and the content cursor rests on the row
+
+#### Scenario: A press starts a capture
+
+- **WHEN** the user presses an action's chord in Keys
+- **THEN** a capture starts for that action, as the keyboard path starts it
+
+#### Scenario: A press on an unavailable control
+
+- **WHEN** the user presses a control that shows as unavailable
+- **THEN** nothing is sent and nothing changes
+
+#### Scenario: A press does not act behind the screen
+
+- **GIVEN** the Settings screen is open
+- **WHEN** the user presses where a queue row painted before the screen opened
+- **THEN** no queue action runs
+
+### Requirement: The Settings screen shows the toasts
+
+While the Settings screen is open, it SHALL show the prefix-armed state of the shared Status bar projection, because neither the footer line nor the Library Status bar shows. The Settings screen's status line SHALL show no toast: toasts show as floating cards over the screen (`gui-toasts`).
+
+#### Scenario: A refusal notice shows on the screen
+
+- **GIVEN** the Settings screen is open
+- **WHEN** a setting change is refused with a notice
+- **THEN** the notice shows as a floating card over the Settings screen
+- **AND** the Settings screen's status line does not show it
+
+### Requirement: The sidebar lists the sections in a fixed order
+
+The Settings sidebar SHALL list these entries in this order: the Services group heading, the four Service pages (Emby, Audiobookshelf, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
+
+#### Scenario: Selecting a section
+
+- **GIVEN** the Settings screen shows Emby
+- **WHEN** the user selects Keys in the sidebar
+- **THEN** the content shows the Keys section
+
+#### Scenario: The Services heading takes no press
+
+- **GIVEN** the Settings sidebar shows the Services heading
+- **WHEN** the user presses the heading
+- **THEN** the shown section SHALL NOT change
+
+#### Scenario: The Panel section follows Display
+
+- **WHEN** the user opens the Settings screen
+- **THEN** the sidebar lists Panel directly after Display
+
+### Requirement: The open actions open the screen at their section
+
+The `settings_open` action SHALL open the Settings screen at the Services group's first page (Emby), through the user's configured chord, and SHALL close the screen while it shows. The `playlists_open` action SHALL toggle the Playlists screen, which is its own screen and not a Settings section; opening it SHALL close the Settings screen. The `sessions_open` action SHALL open no Settings section: the header's playback-target chooser lists and selects the playback targets.
+
+#### Scenario: F3 opens no Settings section
+
+- **GIVEN** default bindings and the Settings screen is closed
+- **WHEN** the user presses F3
+- **THEN** the Settings screen stays closed
+
+#### Scenario: The same action closes the screen
+
+- **GIVEN** the Settings screen shows the Keys section
+- **WHEN** the user runs `settings_open`
+- **THEN** the Settings screen closes
+
+#### Scenario: The Playlists action replaces the Settings screen
+
+- **GIVEN** the Settings screen shows the Emby page
+- **WHEN** the user runs `playlists_open`
+- **THEN** the Settings screen closes and the Playlists screen shows
+
+#### Scenario: A rebound action opens the screen
+
+- **GIVEN** `settings_open` is bound to another chord in `[keys]`
+- **WHEN** the user presses that chord
+- **THEN** the Settings screen opens at the Emby page
+
+### Requirement: A Settings control in the top bar opens the screen
+
+The Library top bar SHALL show a Settings control to the right of the Search field. A press on it SHALL open the Settings screen at Services, as the `settings_open` action does.
+
+#### Scenario: The cog opens Settings
+
+- **GIVEN** the Library panel shows and the Settings screen is closed
+- **WHEN** the user presses the Settings control in the top bar
+- **THEN** the Settings screen opens at Services
+
+### Requirement: A Back control in the sidebar closes the screen
+
+The Settings sidebar SHALL show a Back control above its section list. A press on it SHALL close the Settings screen and restore the panels as they were, as Esc from the sidebar does.
+
+#### Scenario: Back returns to the panels
+
+- **GIVEN** the Settings screen is open
+- **WHEN** the user presses Back
+- **THEN** the screen closes and the Queue and Library panels show as they were before it opened
+
+### Requirement: The pointer is the primary path
+
+The Settings screen SHALL be fully usable by pointer alone: opening, moving between sections, every setting and action, and leaving. Every pointer path SHALL also have a key path.
+
+#### Scenario: A round trip by pointer
+
+- **WHEN** the user presses the top bar's Settings control, presses a section, changes a setting, and presses Back
+- **THEN** each step takes effect, and no key press was needed
+
+### Requirement: Esc closes the screen from the sidebar
+
+Esc SHALL close the Settings screen while the sidebar holds the keyboard. While the section content holds the keyboard, Esc SHALL first cancel the open edit, capture, or form, and otherwise return the keyboard to the sidebar.
+
+#### Scenario: Esc from the content returns to the sidebar
+
+- **GIVEN** the Settings screen is open, the content holds the keyboard, and no edit is open
+- **WHEN** the user presses Esc
+- **THEN** the sidebar holds the keyboard and the screen stays open
+
+#### Scenario: Esc from the sidebar closes the screen
+
+- **GIVEN** the sidebar holds the keyboard
+- **WHEN** the user presses Esc
+- **THEN** the Settings screen closes
+
+### Requirement: The screen opens at Services when nothing is set up
+
+At start, when no enabled Remote Service is configured and the Feeds Service is disabled or has no subscriptions, the GUI Client SHALL open the Settings screen at the Services group's first page (Emby).
+
+#### Scenario: First start
+
+- **GIVEN** no enabled Remote Service is configured and Feeds has no subscriptions
+- **WHEN** the GUI Client attaches to the Owner process
+- **THEN** the Settings screen is open at the Emby Service's page
+
+### Requirement: A narrow window shows the sidebar or the content
+
+Below the Mini threshold the GUI Client SHALL show only one of the sidebar and the section content. Opening a section SHALL show its content, and Esc from the content SHALL show the sidebar. The section shown SHALL NOT change when the window crosses the threshold.
+
+#### Scenario: Mini shows the content of the opened section
+
+- **GIVEN** the window is below the Mini threshold and the sidebar shows
+- **WHEN** the user opens the Playback section
+- **THEN** only the Playback content shows
+
+#### Scenario: A resize keeps the section
+
+- **GIVEN** the window is wide and the screen shows the Queue section
+- **WHEN** the window shrinks below the Mini threshold
+- **THEN** the screen still has the Queue section selected
+
+### Requirement: Settings with no effect on the GUI are hidden
+
+The Settings screen SHALL NOT show a setting that has no effect on the GUI Client: the pinned-panel Width and Expanded width, the image protocol, and mouse support. It SHALL NOT show the Log out entry. The hidden settings SHALL keep their stored values, which the TUI Client still edits. The Panel section SHALL show Side, Reserve space, the four gutters, Accent, Accent color, and Accent width, which apply to the pinned GUI window by `gui-pin-window`. A change to one of them while the window is not pinned SHALL be saved and used at the next pin.
+
+#### Scenario: Display hides the terminal settings
+
+- **WHEN** the user opens the Display section
+- **THEN** it shows the system notifications setting and no image protocol or mouse support setting
+
+#### Scenario: No pinned-panel settings
+
+- **WHEN** the user looks through every section
+- **THEN** no section shows a pinned-panel Width or Expanded width setting
+
+#### Scenario: The Panel section shows the pinned window settings
+
+- **WHEN** the user opens the Panel section
+- **THEN** it shows Side, Reserve space, the four gutters, Accent, Accent color, and Accent width
+
+#### Scenario: A Panel change while not pinned
+
+- **GIVEN** the GUI window is not pinned
+- **WHEN** the user changes Side to left
+- **THEN** the value is saved, the window does not change, and the next pin docks at the left edge
+
+### Requirement: A setting change applies and is saved as in the TUI
+
+Changing a shown setting SHALL have the same effect, the same refusal rules, and the same persistence as the TUI Client's F2 change of that setting. The section SHALL show the new value on the next frame.
+
+#### Scenario: A toggle is saved
+
+- **WHEN** the user turns on the Consume audio setting in the Queue section
+- **THEN** the setting shows on and is saved to the configuration as the TUI saves it
+
+#### Scenario: A refused toggle stays unchanged
+
+- **GIVEN** Stay alive is on
+- **WHEN** the user turns off the systray icon setting
+- **THEN** the setting stays as it was and the GUI shows the same refusal notice as the TUI
+
+### Requirement: Value settings are picked from their list
+
+Subtitle mode, Subtitle language, and Audio language SHALL each show their current value and SHALL open the list of their values when pressed or activated. Picking a value SHALL set that value directly, with the TUI's effect and save. The mode list SHALL be the subtitle modes the TUI cycles through. A language list SHALL be Any followed by My languages.
+
+#### Scenario: Picking a subtitle language
+
+- **GIVEN** My languages holds English and Chinese and the subtitle language is English
+- **WHEN** the user opens Subtitle language and picks Chinese
+- **THEN** the subtitle language is Chinese, the player uses it, and the setting is saved
+
+#### Scenario: Closing the list picks nothing
+
+- **GIVEN** the Subtitle mode list is open
+- **WHEN** the user presses Esc or presses outside the list
+- **THEN** the list closes and the mode is unchanged
+
+### Requirement: The section content has a title and grouped settings
+
+The section content SHALL show the section's name as its title and SHALL group the section's settings into one or more cards. A setting that is on or off SHALL show as a switch. Each Service SHALL have its own card, which shows the Service's state, its actions, and its setup form when that form is open.
+
+#### Scenario: A Service's setup form opens in its card
+
+- **GIVEN** Audiobookshelf is Not configured
+- **WHEN** the user presses its setup action
+- **THEN** the setup form opens inside the Audiobookshelf card
+
+### Requirement: Choice-list settings are edited in place
+
+The Hidden libraries, Feed view libraries, and My languages settings SHALL each show their choices as a list the user marks in the section content. Applying the marks SHALL save them with the same effects as the TUI's multiselect commit.
+
+#### Scenario: Hiding a library
+
+- **WHEN** the user marks a library in Hidden libraries and applies
+- **THEN** the library is saved as hidden and leaves the Library panel's destinations
+
+### Requirement: Library routes are edited in the Library section
+
+The Library section SHALL list the routable libraries with each one's assigned device and SHALL let the user assign one device or clear the route. A device with no direct-connect endpoint SHALL show as not routable and SHALL NOT be assignable by pointer or key. The route SHALL be saved and take effect as the TUI's route editor saves it.
+
+#### Scenario: Assigning a route
+
+- **WHEN** the user assigns a routable device to a library
+- **THEN** the route is saved and playback of that library goes to the device
+
+#### Scenario: Selecting a library lists its devices
+
+- **GIVEN** the Library section shows the routable libraries
+- **WHEN** the user selects a library in the routes list
+- **THEN** the section lists that library's candidate devices
+
+#### Scenario: A device with no endpoint
+
+- **GIVEN** a library's candidate devices include one with no direct-connect endpoint
+- **WHEN** the user presses that device or presses Enter on it
+- **THEN** the device shows as not routable, no command is sent, and no route is saved
+
+### Requirement: Services shows each Service on its own page
+
+The Settings screen SHALL show the Emby, Audiobookshelf, Feeds, and Snapcast Services on their own pages, one page per Service under the Services heading. Each Service's page SHALL show the Service's state, an Enable toggle, and that Service's settings, and SHALL show no other Service's settings. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and SHALL validate and SHALL show progress and error there.
+
+#### Scenario: Emby setup succeeds
+
+- **GIVEN** Emby is Not configured
+- **WHEN** the user submits a valid server URL, username, and password on the Emby page
+- **THEN** the page shows the validation in progress, and then Emby as Ready
+
+#### Scenario: Audiobookshelf setup fails
+
+- **WHEN** the user submits an Audiobookshelf API key that the server rejects on the Audiobookshelf page
+- **THEN** the page shows the setup error and the previous Audiobookshelf setup is unchanged
+
+### Requirement: Secrets never return to the window
+
+A typed password or API key SHALL go to the Client core only when the user submits it. No frame SHALL carry a password, an API key, or a Service credential back to the window.
+
+#### Scenario: A failed setup does not echo the password
+
+- **WHEN** an Emby setup fails
+- **THEN** the frame carries the error and the server URL, and no password
+
+### Requirement: Feeds manages the feed subscriptions
+
+The Feeds page SHALL list the feed subscriptions and SHALL let the user add, edit, and remove one. An add SHALL fetch and validate the feed before it saves, and SHALL show that it is in progress. An add that holds no name SHALL take the feed's own title. An edit SHALL change only the name and the kind. A remove SHALL ask for confirmation.
+
+#### Scenario: Adding a feed
+
+- **WHEN** the user adds a feed URL that serves valid entries
+- **THEN** the page shows the add in progress, and then the new subscription in the list
+
+#### Scenario: Adding an invalid feed
+
+- **WHEN** the user adds a URL that serves no valid entries
+- **THEN** no subscription is saved and the GUI shows the TUI's add-failure notice
+
+#### Scenario: Removing a feed asks first
+
+- **WHEN** the user removes a subscription
+- **THEN** the confirmation modal asks before the subscription is removed
+
+### Requirement: Keys lists the bindings that act in the GUI
+
+The Keys section SHALL list the configurable actions that have an effect in the GUI Client, grouped by the shared section vocabulary, with each action's effective router chords and its prefix-namespace chord where one is assigned, and SHALL show the configured prefix chord. It SHALL mark each action whose binding differs from its declared default.
+
+#### Scenario: An overridden action is marked
+
+- **GIVEN** `[keys]` binds `toggle_play_pause` to another chord
+- **WHEN** the user opens Keys
+- **THEN** the action shows that chord and is marked as changed from its default
+
+#### Scenario: A TUI-only action is not listed
+
+- **WHEN** the user opens Keys
+- **THEN** no action that has no effect in the GUI Client is listed
+
+### Requirement: Keys captures a new chord
+
+The user SHALL be able to start a capture on an action's router chord, its prefix-namespace chord, or the prefix chord. During a capture the next key press SHALL become the candidate chord, and no other GUI or core key handling SHALL act on it. Esc SHALL cancel the capture. A key that the chord grammar cannot name SHALL be refused.
+
+#### Scenario: Capturing a chord
+
+- **GIVEN** a capture is active on `next_track`
+- **WHEN** the user presses Ctrl+Right
+- **THEN** Ctrl+Right becomes the candidate chord for `next_track`, and no next-track or other action runs
+
+#### Scenario: Esc cancels a capture
+
+- **GIVEN** a capture is active
+- **WHEN** the user presses Esc
+- **THEN** the capture ends and the binding is unchanged
+
+### Requirement: Keys refuses a colliding or reserved chord
+
+A candidate chord SHALL be checked against every rule that the configuration load applies. A candidate that another action already fires on, that collides with the prefix chord or a prefix-namespace chord, or that is reserved SHALL be refused, and the refusal SHALL name the rule and any other action involved. A refused candidate SHALL change nothing.
+
+#### Scenario: A collision names the other action
+
+- **GIVEN** `stop` fires on its default chord
+- **WHEN** the user captures that chord for `toggle_mute`
+- **THEN** the edit is refused, the refusal names `stop`, and both bindings are unchanged
+
+#### Scenario: A reserved chord is refused
+
+- **WHEN** the user captures a reserved chord for an action
+- **THEN** the edit is refused as reserved and nothing changes
+
+### Requirement: A valid key edit is saved and acts at once
+
+A valid candidate SHALL be saved to `[keys]` at once and SHALL fire its action in the GUI Client from the next key press. The user SHALL be able to reset an action to its declared default, and to clear a prefix-namespace chord or the prefix chord.
+
+#### Scenario: A rebind fires at once
+
+- **WHEN** the user rebinds `toggle_play_pause` to a free chord
+- **THEN** that chord plays and pauses on the next press, and `[keys]` holds it
+
+#### Scenario: Reset to default
+
+- **GIVEN** `seek_forward` has an override
+- **WHEN** the user resets `seek_forward`
+- **THEN** it fires on its declared default chords and `[keys]` holds no override for it
+
+### Requirement: Playlists offers the TUI's playlist actions
+
+The Playlists screen SHALL list the saved Emby playlists and SHALL let the user open a playlist to its items, play, shuffle, or add a playlist or one item, rename and delete a playlist, and refresh, with the same effects as the TUI's Playlists sidebar. A play that replaces a populated queue SHALL ask as the TUI's does. A delete SHALL ask for confirmation.
+
+#### Scenario: Playing a playlist
+
+- **WHEN** the user plays a playlist
+- **THEN** the queue is replaced with the playlist's playable items, without a confirmation prompt
+
+#### Scenario: Renaming a playlist
+
+- **WHEN** the user renames a playlist and confirms the new name
+- **THEN** the playlist has the new name on the server and in the list
+
+#### Scenario: Adding one item
+
+- **GIVEN** a playlist is open
+- **WHEN** the user adds one of its items
+- **THEN** that item is appended to the queue and the screen stays open
+
+### Requirement: Reset UI State resets the GUI's presentation
+
+The Actions section SHALL offer Reset UI State. In the GUI Client it SHALL return the Library to Home with no kept collection or picked item, reset the Queue panel's cursor, marks, scroll, and collapse and fold toggles, reset the panel widths, clear the GUI's saved launch location and widths, and close the Settings screen. It SHALL NOT change media, settings, key bindings, Service setup, queue contents, playback, or the TUI Client's saved state.
+
+#### Scenario: Reset returns to Home
+
+- **GIVEN** the Library showed a Music collection with a picked album and the Queue panel was collapsed
+- **WHEN** the user runs Reset UI State
+- **THEN** the screen closes, the Library shows Home with no pick, the Queue panel is expanded, and the queue and playback are unchanged
+
+#### Scenario: The next launch starts from defaults
+
+- **GIVEN** the user ran Reset UI State
+- **WHEN** the GUI Client starts again before any other change
+- **THEN** it starts at Home with default panel widths
+
+### Requirement: Every Settings action is reachable from the keyboard
+
+Every action on the Settings screen SHALL have a key path: moving through the sidebar and the content, opening a section, changing a setting, submitting and cancelling a form, and starting and cancelling a capture. No action SHALL be available only by pointer.
+
+#### Scenario: Toggling by key
+
+- **GIVEN** the content of the Queue section holds the keyboard
+- **WHEN** the user moves to a toggle and presses its activation key
+- **THEN** the toggle changes
+
+### Requirement: Global keys keep working behind the screen
+
+While the Settings screen is open and no text field or capture holds the keyboard, a key that the screen does not take SHALL reach the Client core's keyboard router, so playback and global actions keep their chords. A key that acts on the queue or the Library panel SHALL NOT act while the screen is open.
+
+#### Scenario: Space pauses behind the screen
+
+- **GIVEN** the Settings screen is open, an item plays, and the sidebar holds the keyboard
+- **WHEN** the user presses Space
+- **THEN** playback pauses
+
+#### Scenario: A queue key does nothing
+
+- **GIVEN** the Settings screen is open and the queue held Panel focus before it opened
+- **WHEN** the user presses the clear-queue chord
+- **THEN** no clear-queue prompt opens
+
+### Requirement: The window content holds the screen's interaction state
+
+The Settings screen's cursor, keyboard position, scroll, form drafts, choice marks before apply, and capture state SHALL live in the window content. The Client core SHALL hold whether the screen is open, the selected section, the section's data, and the actions. A section update from the Client core SHALL NOT reset the window content's state for that section.
+
+#### Scenario: A section update keeps a draft
+
+- **GIVEN** the Settings screen shows the Feeds page with a half-typed URL
+- **WHEN** an update of the Feeds page arrives from the Client core
+- **THEN** the screen shows the Feeds page with the half-typed URL
+
+### Requirement: The sidebar groups the Service pages under Services
+
+The sidebar SHALL paint Services as a non-selectable group heading over the four Service pages — Emby, Audiobookshelf, Feeds, and Snapcast — which SHALL paint as child entries indented beneath it; the Feeds and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
+
+#### Scenario: Selecting a Service page
+
+- **GIVEN** the Settings screen shows Emby
+- **WHEN** the user selects Emby beneath the Services heading in the sidebar
+- **THEN** the content shows the Emby Service's page
+
+### Requirement: Each Service has its own page under Services
+
+The Settings screen SHALL provide one page per Service underneath the Services heading: the Emby and Audiobookshelf pages SHALL carry the connection settings (server URL and credential form with Save, Cancel, Test, and Clear), the Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry the Snapcast setup, play-here preference, and Snapclient settings. Each page SHALL carry only its own Service's settings.
+
+#### Scenario: Opening the Emby page
+
+- **GIVEN** the Settings screen shows Emby
+- **WHEN** the user selects Emby in the sidebar
+- **THEN** the content shows the Emby page with its connection form
+- **THEN** no other Service's form is shown
+
+#### Scenario: The Feeds page manages subscriptions
+
+- **GIVEN** the Settings screen shows the Feeds Service's page
+- **WHEN** the user adds a feed URL that serves valid entries
+- **THEN** the page shows the add in progress, and then the new subscription in the list
+
+#### Scenario: The Snapcast page shows the Snapcast settings
+
+- **GIVEN** Snapcast has a saved setup
+- **WHEN** the user selects Snapcast under the Services heading in the sidebar
+- **THEN** the content shows the Snapcast page with the saved host and port
+
+### Requirement: The setup fields show the saved values
+
+Each connection page's fields SHALL show the saved setup: the server URL and the saved account name in their fields, and a saved password or API key as an obscured stand-in that says an empty field keeps it — the credential's value itself never leaves the core. Saving with the secret field empty SHALL keep the saved credential and validate it; saving a changed server URL or Emby account name SHALL demand the password again.
+
+#### Scenario: The saved values fill the Emby page
+
+- **GIVEN** Emby has a saved setup with the account name the server reported
+- **WHEN** the user opens the Emby page
+- **THEN** the server URL and username fields show the saved values
+- **THEN** the password field shows an obscured stand-in for the saved credential and stays empty
+
+#### Scenario: Saving keeps the saved credential
+
+- **GIVEN** the Emby page shows its saved setup with the password field left empty
+- **WHEN** the user presses Save
+- **THEN** the saved credential is revalidated and kept, and the saved setup is unchanged
+
+#### Scenario: A changed connection demands the password
+
+- **GIVEN** the Emby page shows its saved setup
+- **WHEN** the user changes the server URL and presses Save with the password field left empty
+- **THEN** the password field shows its required error and nothing is saved
+
+### Requirement: Each Service's page toggles its enablement
+
+Each Service's page SHALL carry an Enable toggle that SHALL show the Service's enabled state and SHALL toggle it when activated, by pointer press or keyboard Enter on the row's entry. A disabled Service's page SHALL keep its Enable toggle active while the rest of the page's settings paint inactive.
+
+#### Scenario: Toggling a Service off
+
+- **GIVEN** the Emby page shows Emby as enabled and Ready
+- **WHEN** the user activates Emby's Enable toggle
+- **THEN** the Emby Service SHALL become Disabled and its connection SHALL close
+- **THEN** the page's toggle SHALL show off
+
+#### Scenario: Turning a disabled Service back on from its page
+
+- **GIVEN** the Snapcast page shows Snapcast as disabled
+- **WHEN** the user activates the page's Enable toggle
+- **THEN** the Snapcast Service SHALL become enabled and its page's settings SHALL paint active again
+
+### Requirement: The Snapcast list is its own screen
+
+The Snapcast list — the Snapserver's groups, Snapclients, and streams with their controls — SHALL be its own screen, not a Settings section, and the Snapcast Service's page SHALL carry no list. The screen SHALL take the Library panel's slot, with the Queue still visible. The top bar's Snapcast icon SHALL open the screen on a right-click, and close it on a second right-click, and SHALL keep its quick connect on a left-click.
+
+#### Scenario: Right-clicking the Snapcast icon
+
+- **GIVEN** a Library destination shows
+- **WHEN** the user right-clicks the Snapcast icon in the top bar
+- **THEN** the Snapcast screen replaces the Library panel and the Queue stays visible
+
+#### Scenario: Left-clicking the Snapcast icon
+
+- **GIVEN** Snapcast has a saved setup and is enabled
+- **WHEN** the user left-clicks the Snapcast icon in the top bar
+- **THEN** this machine's Snapclient connection toggles and the Snapcast screen does not open
+
+### Requirement: The Snapcast icon shows a tooltip
+
+The top bar's Snapcast icon SHALL show a tooltip 300 ms after the pointer rests on it, which names the two functions: left-click connects to the Snapserver and right-click opens the Snapcast screen. The tooltip SHALL hide when the pointer leaves the icon.
+
+#### Scenario: Hovering the icon
+
+- **WHEN** the pointer rests on the Snapcast icon for 300 ms
+- **THEN** the tooltip names both functions
+
+### Requirement: The settings panes share one width
+
+Every Settings section's content SHALL paint in one column of the same width, centered in the content area, whatever the section's card count.
+
+#### Scenario: The Feeds page
+
+- **GIVEN** the Feeds page shows one subscriptions card
+- **WHEN** the page paints
+- **THEN** its card has the width of the Emby page's card
+
+### Requirement: Every Settings page paints through the shared Settings shapes
+
+Every Settings page SHALL paint through one page container, and every Service's page SHALL paint through one Service-page card whose order is fixed: the Enable row, then the Service's settings or its disabled view, then its actions. The setup forms SHALL share one setup well, the disabled pages one disabled view, the form fields one field builder, and the pick controls one menu-entry builder. No page SHALL paint its own container, card layout, or form chrome.
+
+#### Scenario: The Feeds page has the Emby page's card shape
+
+- **GIVEN** Feeds and Emby are enabled
+- **WHEN** the user opens the Feeds page and then the Emby page
+- **THEN** each page's card paints the Enable row first and no card title
+
+#### Scenario: A disabled page has the shared disabled view
+
+- **GIVEN** Feeds and Snapcast are disabled
+- **WHEN** the user opens each page
+- **THEN** each page paints the same disabled notice over its saved values as read-only boxes
+
+### Requirement: Required fields are marked
+
+Each Settings form field SHALL be required or optional by one rule, and that rule SHALL drive both its mark and its check. A required field SHALL paint a required mark beside its label. A credential field that is required only while nothing is saved SHALL paint no mark while the saved credential still applies.
+
+#### Scenario: A required field shows its mark
+
+- **WHEN** the user opens the Emby page with Emby enabled
+- **THEN** the Server URL and Username fields show the required mark
+
+#### Scenario: A saved credential is not required
+
+- **GIVEN** Emby has a saved setup and the page shows it unchanged
+- **WHEN** the page paints
+- **THEN** the Password field shows no required mark
+
+### Requirement: A submit checks the required fields
+
+A submit (Save, Test, or Add) with an empty required field SHALL send nothing, SHALL paint that field's error under it, and SHALL move the cursor to the first refused field. The error SHALL clear at the field's next keystroke. The Emby, Audiobookshelf, Snapcast setup, and Feed forms SHALL all use this one check.
+
+#### Scenario: Saving with an empty required field
+
+- **GIVEN** the Audiobookshelf page's Server URL field is empty
+- **WHEN** the user presses Save
+- **THEN** the Server URL field shows "Server URL is required" under it
+- **THEN** nothing is sent and the cursor rests on the Server URL field
+
+#### Scenario: Typing clears the error
+
+- **GIVEN** the Server URL field shows its required error
+- **WHEN** the user types into the Server URL field
+- **THEN** the field's error clears
+
+#### Scenario: Adding a feed with no URL
+
+- **GIVEN** the Feeds page's add form is open with an empty URL
+- **WHEN** the user presses Add
+- **THEN** the URL field shows its required error and the form stays open

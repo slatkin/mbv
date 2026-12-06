@@ -1,0 +1,8 @@
+# The docs-wiki link gate (`make docs-links`, CI job `docs-links`). Inputs are on the
+# command line of those two twins; this file holds only the check mode.
+#
+# offline: check relative links between local files only. Network links are not fetched.
+offline = true
+# anchor-only: a `#fragment` must match a heading slug (GFM kebab case) in its target file.
+include_fragments = "anchor-only"
+no_progress = true

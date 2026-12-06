@@ -2,14 +2,15 @@
 
 Read before any change to `crates/mbv-gui/`: the core thread, a bridge DTO, a
 window section, a leaf, a pointer target, the theme, or the window. Term
-definitions live in `CONTEXT.md` and win any disagreement with this file. The
-`gui-client` spec owns the requirements. The design of the first GUI change
+definitions live in [CONTEXT.md](../../CONTEXT.md) and win any disagreement with this file. The
+[`gui-client` spec](../../openspec/specs/gui-client/spec.md) owns the requirements. The design of the first GUI change
 (`add-tauri-gui-client`, Tauri) recorded the first decisions, and the ADRs
 record the later ones. This file describes what the code does.
 
 The GUI Client is the Dioxus Native program `mbv` (package `mbv-gui`,
 `crates/mbv-gui/`),
-rendered by Blitz in the same process as its core thread (ADR 0039). It is a
+rendered by Blitz in the same process as its core thread
+([ADR 0039](../adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)). It is a
 workspace member outside `default-members`: the default `cargo build` and
 nextest runs skip it, while `--workspace` clippy and fmt cover it. It needs no
 webview and no Node toolchain. Its GPU surface needs a Vulkan or GL driver.
@@ -34,7 +35,7 @@ configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
 and `TransportChipKeys`) itself — and
 then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
-(ADR 0042). `GuiCore` wraps the attached `App` by composition and owns the
+([ADR 0042](../adr/0042-the-client-core-names-no-client.md)). `GuiCore` wraps the attached `App` by composition and owns the
 `GuiClientState` beside it: every GUI-only field, the library stores the
 GUI's projections read and write, the open overlay, the Settings and
 Playlists screens, and the panel toggles. The core never names a field of
@@ -51,7 +52,7 @@ they wake the TUI. `CoreThread` implements `ClientTickHost` over the slice's
 Surface state; the drains for surfaces the first slice does not present are
 documented no-ops. The GUI's Client-only fetch results (a group's albums, a
 plain Emby library's root list, a Shows library's New episodes) do not ride
-the shared library event enum (ADR 0042): their workers send a
+the shared library event enum ([ADR 0042](../adr/0042-the-client-core-names-no-client.md)): their workers send a
 `LibraryFetchEvent` on a channel the `App` owns, and the shared tick drains it
 through `ClientTickHost::drain_client_events` (`GuiCore::drain_client_event`,
 looping) after the library drain; a landed fetch wakes the tick through the
@@ -93,7 +94,7 @@ and the run's exit boundary saves the GUI's launch location first
 (design D9), then runs `client_exit_teardown`. (`gui_core.run_quit` logs
 the reason with the App's exit message.) An unannounced ctrl-link loss is
 not an exit: the App raises the DaemonLost recovery modal
-(`daemon-disconnect-handling`: "An unannounced connection loss raises a
+([`daemon-disconnect-handling`](../../openspec/specs/daemon-disconnect-handling/spec.md): "An unannounced connection loss raises a
 recovery dialog"), and the GUI presents it as the blocking
 `GuiOverlay::DaemonLost` overlay (`src/window/components/daemon_lost_overlay.rs`, the
 `daemonLost` overlay section). The window stays open and dead until one of
@@ -260,7 +261,8 @@ runs: no applog, no configuration load, no window. A failure reports on
 stderr when stdin is a terminal and as a desktop notification otherwise.
 The Tray's left click resolves through the same Owner path, so it toggles
 a pinned GUI window too. The Tray's Show/Hide item sends the same request. Its label reads Show while the pinned window is hidden and Hide while it is shown. A pinned TUI panel reads Show/Hide. It shows
-while a pinned surface is attached (`local-daemon-tray`). The `PanelHost::toggle` contract is the seam; the
+while a pinned surface is attached
+([`local-daemon-tray`](../../openspec/specs/local-daemon-tray/spec.md)). The `PanelHost::toggle` contract is the seam; the
 `PinwinHost` implementation over pinwin's embed host is the change's last
 wiring step, and a toggle through the real host may refuse until it lands.
 
@@ -358,7 +360,7 @@ The window reaches the core through the commands on `CoreLink`
 (`src/window/channel.rs`, which also holds the one `press_act` pointer-callback constructor). Each only pushes into the core channel:
 
 - `key(key, target)`: a neutral key with the key target the pointer zone
-  resolved (ADR 0040) — `Queue` while the Queue is under the pointer, `None`
+  resolved ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)) — `Queue` while the Queue is under the pointer, `None`
   otherwise. `src/window/input.rs` builds a `DomKey` from
   the Dioxus keyboard event, and `src/bridge/keys.rs` translates it to a
   neutral `KeyEvent`, following the TUI's crossterm
@@ -427,7 +429,8 @@ matches no text input, checkbox, radio, summary, label or link — every queue
 row is a `button` and every panel is a `div` — and it drops the focus when
 the focused node is removed, so the launch copy gives the root the focus
 back after each window event (`restore_root_focus` in
-`src/window/launch.rs`, invariant 33). Without that repair the shell delivers
+`src/window/launch.rs`,
+[invariant 33](../invariants/33-window-keyboard-survives-a-click.md)). Without that repair the shell delivers
 every keydown to the document's `<html>` element, which carries no Dioxus
 id, and no key of the window works at all.
 
@@ -765,10 +768,9 @@ every panel offset — the paddings, the gaps, the queue box's inset — is a
 
 The `align-gui-with-design-canvas` change aligned the queue's paint with the
 canvas and nothing else: a paint-only restyle of the queue's four bands
-with no new command, derivation, key, or contract. The artboards (`Main.dc.html`, `Menus.dc.html`)
-and the change's gap audits, copied into that change's directory under
-`openspec/changes/archive/2026-11-07-align-gui-with-design-canvas/`, are the reference for
-the exact values; this file records what the paint changed, not every
+with no new command, derivation, key, or contract. The requirement *The first GUI slice presents the player panel of the design
+canvas* in the [`gui-client` spec](../../openspec/specs/gui-client/spec.md) is the
+reference for the paint; this file records what the paint changed, not every
 canvas value.
 
 The queue column's backdrop (`queueColumn`) owns the window. The column paints
@@ -1001,7 +1003,7 @@ entry's own target, and a press no chooser control claimed reaches the root
 and closes it.
 
 The shown entry decides which queue the panel shows and which owner the
-player panel follows (ADR 0041). While a local Named queue is shown, the
+player panel follows ([ADR 0041](../adr/0041-gui-shows-one-entry-per-queue.md)). While a local Named queue is shown, the
 player panel shows and controls the local Owner's playback — including
 while that queue rests — and while the peer entry is shown, it shows and
 controls the peer's. The transport controls the current queue of the owner
@@ -1052,8 +1054,8 @@ nothing: only a multi-selection shows as selected, and the hover names the
 row a right-click acts on. A watched row takes the shared played look every row painter takes
 (`RowPlay` and `PlayMark` in `play_mark.rs`): the `--ef-grey1` title at
 weight 400 and the played check mark in its right column, and a hovered
-watched row keeps the primary title. The looks need no focus fact, because the window holds none (ADR
-0040). The list scrolls natively, and the list's own always-visible scrollbar
+watched row keeps the primary title. The looks need no focus fact, because the window holds none
+([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The list scrolls natively, and the list's own always-visible scrollbar
 paints over the scroller's right edge (`viewport/scrollbar.rs`).
 
 The row hover is the stylesheet's work on the row host's `:hover`, and the
@@ -1176,7 +1178,7 @@ status fact, and the `playback` section no longer carries one.
 `StatusBarProjection`. The Queue column's canvas has no separate status bar:
 `src/window/components/queue_footer.rs` paints it in the footer line. No
 status line shows toasts: they show as floating cards from the `Toasts`
-section (`gui-toasts`), painted by `src/window/components/toast_stack.rs` at
+section ([`gui-toasts`](../../openspec/specs/gui-toasts/spec.md)), painted by `src/window/components/toast_stack.rs` at
 the bottom-right of the window, over every panel, the Settings screen, and
 the modal overlays, with no layout change and no pointer input. The line is
 no press target: the source text paints and no control on it acts (the GUI
@@ -1197,7 +1199,7 @@ The GUI paints a Library panel in the column at the left window edge,
 beside the Queue panel in the column at the right window edge
 (`src/window/components/library.rs`). It follows the design canvas's Library artboard, not
 the TUI: the GUI does not keep parity with the TUI, and the TUI does not change
-(ADR 0036). The panel's interaction state lives in the window content, and the
+([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md)). The panel's interaction state lives in the window content, and the
 Client holds the data selection and the actions (design D1): the shared core
 state on `App`, the GUI's own stores on `GuiClientState`.
 
@@ -1212,8 +1214,9 @@ state on `App`, the GUI's own stores on `GuiClientState`.
 The data selection is core state because the core decides what to load and
 what to save at exit. The window content changes it only by a command, and the
 frame carries it back, so the collection dropdown paints the core's set. The
-panel holds no cursor and no focus inside it: its keys go to the *Pointer
-target*, not by Panel focus (ADR 0040). The panel uses
+panel holds no cursor and no focus inside it: its keys go to the
+[*Pointer target*](../../CONTEXT.md#pointer-target), not by Panel focus
+([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The panel uses
 no TUI component, no `mbv-surfaces` Surface state, no `GuiSurfaceLeaf`, and no
 `[keys]` action, and its pointer input reaches the core only as the commands
 its controls send: the core runs no gesture recogniser and keeps no hit map. The window's global header (`move-playback-header-`
@@ -1672,7 +1675,7 @@ With no Settings frame, the Library chain runs. The order is:
    dropdown. With nothing open, Esc stays the core's key.
 5. A digit `1` to `7` opens the destination tab at its place after Home.
 6. While the pointer rests over the Library column, the Library keys run on
-   the pointer target (ADR 0040): `/` opens the list filter, Right and Left
+   the pointer target ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)): `/` opens the list filter, Right and Left
    open or close the hovered tree node, Enter plays the hovered row's item,
    `n` plays it next, `a` adds it to the queue, and the arrow, Page Up, Page
    Down, Home, and End keys scroll the list the pointer rests on. With no
@@ -1758,8 +1761,8 @@ open section, which the core owns.
 Panel focus stays in the core's `FocusStack`. The window carries no copy of
 it: `CoreThread::route_key` sets it per key from the key's target — a
 `Queue` target sets `Queue`, no target sets `Library` — and each
-`GuiLibraryCommand` the core applies sets Library Panel focus first (ADR
-0040). The GUI's `App` applies neither the TUI's terminal-width Mini check
+`GuiLibraryCommand` the core applies sets Library Panel focus first
+([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The GUI's `App` applies neither the TUI's terminal-width Mini check
 nor its hidden empty queue column.
 
 ### The launch location
@@ -1904,7 +1907,8 @@ closes the other, and a press on a destination tab closes the Playlists screen.
 The Client core owns whether the screen is open and which section it shows
 (`GuiCore::gui_settings`, `src/gui_core/gui_settings.rs`); the window content owns its
 interaction state — the sidebar cursor, the keyboard pane, each list's cursor
-and scroll, the form drafts, the capture, and the Mini pane (ADR 0037). The
+and scroll, the form drafts, the capture, and the Mini pane
+([ADR 0037](../adr/0037-gui-settings-screen-owns-its-interaction-state.md)). The
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
 sidebar lists (the four Service pages, each naming the Services heading it
 nests under, then the other sections; the heading itself is not a slot), and
@@ -2043,7 +2047,8 @@ reports a successful Emby startup. `Model::init_idle_feed` stays the TUI's.
 ## Adding a surface to the GUI
 
 A surface joins the GUI slice in this order. A surface the GUI does not yet
-present stays absent — no stub, no placeholder (the `gui-client` spec).
+present stays absent — no stub, no placeholder
+([the `gui-client` spec](../../openspec/specs/gui-client/spec.md)).
 
 The GUI does not keep parity with the TUI; the design canvas is the
 reference. These steps are for a surface that both Clients share, such as
@@ -2106,7 +2111,8 @@ TUI's `mbv.log`.
 
 ## Blitz gaps
 
-Blitz is pre-release, and its gaps shape the window (ADR 0039). Each gap has
+Blitz is pre-release, and its gaps shape the window
+([ADR 0039](../adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)). Each gap has
 one handling:
 
 | Gap | Where | Handling |
@@ -2136,7 +2142,7 @@ one handling:
 
 ### Library Hero and list shared pieces
 
-Invariant 30 (`docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md`)
+[Invariant 30](../invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 governs these. The Hero's shared layout (`src/window/components/hero/frame.rs`)
 is the only Hero layout, for Home, Music, Shows, Podcasts,
 Audiobooks, Feeds, and Movies (gui-hero-design-polish D2). It paints, top to
@@ -2170,7 +2176,7 @@ header pill, then its album count, year span, and (once loaded) track count and
 total time. The page's block has no rows. The track list sits bare under the
 detail block, with no section header.
 
-A pill is one short fact, `Fact pill`, in the pill style of the header. The
+A pill is one short fact, [`Fact pill`](../../CONTEXT.md#fact-pill-gui), in the pill style of the header. The
 fact pill text keeps today's formats (for example `01:37:32`).
 
 The cast is the Emby people that are not directors, in Emby's order
@@ -2287,7 +2293,8 @@ root gave up (the row's `SubtreeFacts`, derived from the rows' depths in
 keep.
 
 `branch()` paints the nested parent row — a Music album, a Shows season — as
-a 42 px row on the group fill: the flat colour *Branch swatch*, the title
+a 42 px row on the group fill: the flat colour
+[Branch swatch](../../CONTEXT.md#branch-swatch-gui), the title
 over one facts line, and the state mark at the trailing end. The swatch's
 colour comes from the row's own sibling position through `swatch_var`: the
 five tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the
@@ -2302,7 +2309,7 @@ closed and a `ChevronDown` when it is open, and a branch with
 `expandable: false` paints none.
 
 `leaf()` paints the nested leaf row — a Music track, a Shows episode, a
-Playlists item — as one segment of the *Leaf well*, the recessed block that
+Playlists item — as one segment of the [Leaf well](../../CONTEXT.md#leaf-well-gui), the recessed block that
 holds the leaf rows of one open parent inside the parent's group. The well is
 per-row segments like the group: an outer strip in the group fill with the
 group rail, and the recessed well segment inside the strip, whose corners

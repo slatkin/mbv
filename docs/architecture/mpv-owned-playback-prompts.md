@@ -33,7 +33,7 @@ The TUI prompt added no capability, and cost three things:
 1. **A status-bar prompt.** It wrote `App.status` with
    `status_expires = None` — the same field toasts use, with the TTL disabled
    as a sentinel meaning "this is a prompt." Prompts and toasts are different
-   things (`toast-notification-semantics`); sharing one slot is what made them
+   things ([`toast-notification-semantics`](../../openspec/specs/toast-notification-semantics/spec.md)); sharing one slot is what made them
    indistinguishable.
 2. **An invisible modal that stole focus.** `PlaybackPromptComponent` was
    mounted *and* made `application.active()` whenever the prompt state was set,
@@ -82,5 +82,5 @@ If a TUI affordance comes back, it must satisfy all three:
 - It is not written to `App.status`. That field is toasts, with a TTL.
 - It does not take focus. An optional, expiring prompt that swallows keys is
   the bug that was removed. A non-focusable indicator plus a chord owned by the
-  Keyboard Router (ADR 0023) is the shape that fits.
+  Keyboard Router ([ADR 0023](../adr/0023-one-central-keyboard-router.md)) is the shape that fits.
 - Its visibility condition and its focus condition are the same condition.
