@@ -10,7 +10,7 @@ use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_music_model::MusicAlbum;
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FeedKind, QueueItem,
-    ServiceKind, TwitchItem,
+    ServiceKind, SubsonicQueueItem, TwitchItem,
 };
 
 use crate::library_hero::{
@@ -582,6 +582,55 @@ pub fn hero_content_queue(item: &QueueItem) -> HeroContentData {
         }
         QueueItem::Feed(entry) => hero_content_feed(entry),
         QueueItem::Twitch(item) => hero_content_twitch(item),
+        QueueItem::Subsonic(item) => hero_content_subsonic(item),
+    }
+}
+
+/// The Subsonic track producer (add-subsonic-service design D10): the track's
+/// title, its artist and album name as meta rows, and its server-reported
+/// length as the duration row. The track's cover is a Subsonic cover id, which
+/// needs the Subsonic image source of task 9.5, so the hero paints the
+/// placeholder of its Square box until then.
+#[must_use]
+pub fn hero_content_subsonic(item: &SubsonicQueueItem) -> HeroContentData {
+    let mut meta_rows = Vec::new();
+    let mut duration_row = None;
+    if !item.artist.is_empty() {
+        meta_rows.push(vec![MetaSegment::new(
+            item.artist.clone(),
+            MetaKind::Secondary,
+        )]);
+    }
+    if !item.album.is_empty() {
+        meta_rows.push(vec![MetaSegment::new(
+            item.album.clone(),
+            MetaKind::Secondary,
+        )]);
+    }
+    if item.duration_secs > 0 {
+        duration_row = Some(meta_rows.len());
+        meta_rows.push(vec![MetaSegment::new(
+            fmt_duration_hms(i64::try_from(item.duration_secs).unwrap_or(i64::MAX)),
+            MetaKind::Time,
+        )]);
+    }
+    let facts = HeroFacts {
+        title: item.title.clone(),
+        meta_rows,
+        duration_row,
+        progress_row: None,
+        links: Vec::new(),
+        artwork: HeroArtwork {
+            shape: ArtworkShape::Square,
+            source: None,
+            decoration: None,
+            image: HeroImageState::None,
+        },
+    };
+    HeroContentData {
+        facts,
+        overview: None,
+        credits: None,
     }
 }
 

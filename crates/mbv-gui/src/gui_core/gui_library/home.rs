@@ -107,6 +107,10 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
             ("AudiobookshelfBook", library_item_id.clone())
         }
         QueueItemContentId::Twitch(value) => ("Twitch", value.clone()),
+        QueueItemContentId::Subsonic {
+            library_id,
+            track_id,
+        } => ("Subsonic", format!("{library_id}:{track_id}")),
     }
 }
 
@@ -127,6 +131,10 @@ fn content_id_text(id: &QueueItemContentId) -> String {
             format!("audiobookshelfBook:{library_item_id}")
         }
         QueueItemContentId::Twitch(value) => format!("twitch:{value}"),
+        QueueItemContentId::Subsonic {
+            library_id,
+            track_id,
+        } => format!("subsonic:{}:{library_id}:{track_id}", library_id.len()),
     }
 }
 
@@ -496,7 +504,12 @@ fn home_hero(
             item_id: emby.id.clone(),
             item_type: emby.item_type.clone(),
         }),
-        QueueItem::Feed(_) | QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => None,
+        // A track's library target arrives with the Subsonic Music library
+        // (task 9.1), so no Home hero of another kind names one.
+        QueueItem::Feed(_)
+        | QueueItem::Audiobookshelf(_)
+        | QueueItem::Twitch(_)
+        | QueueItem::Subsonic(_) => None,
     };
     Some(GuiHomeHero {
         title: content.facts.title.clone(),

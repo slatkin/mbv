@@ -62,8 +62,12 @@ pub(crate) fn active_item_state(item: Option<&QueueItem>) -> ActiveItemState {
                 0
             };
         }
-        // A Twitch item keeps no playback state: its OSD title only.
+        // A Twitch item keeps no playback state: its OSD title only. So does a
+        // Subsonic track, which keeps no resume position.
         Some(QueueItem::Twitch(item)) => {
+            state.osd_title.clone_from(&item.title);
+        }
+        Some(QueueItem::Subsonic(item)) => {
             state.osd_title.clone_from(&item.title);
         }
         None => {}

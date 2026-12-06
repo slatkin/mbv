@@ -48,6 +48,7 @@ enum DispatchKind {
     EmbyPlaybackInfo,
     AudiobookshelfUnavailable,
     AudiobookshelfSession,
+    SubsonicUnavailable,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -203,6 +204,16 @@ impl CastError {
         )
     }
 
+    /// A track's Cast source is built from the owner's Subsonic setup, which
+    /// the Cast resolve does not carry (add-subsonic-service task 7.4).
+    #[must_use]
+    pub fn subsonic_unavailable(title: &str) -> Self {
+        Self::new(
+            CastErrorKind::Dispatch(DispatchKind::SubsonicUnavailable),
+            format!("\"{title}\" needs Subsonic, which isn't connected"),
+        )
+    }
+
     #[must_use]
     pub fn audiobookshelf_session<E>(title: &str, source: E) -> Self
     where
@@ -294,6 +305,7 @@ impl DispatchKind {
             Self::EmbyPlaybackInfo => "cast.emby_playback_info",
             Self::AudiobookshelfUnavailable => "cast.audiobookshelf_unavailable",
             Self::AudiobookshelfSession => "cast.audiobookshelf_session",
+            Self::SubsonicUnavailable => "cast.subsonic_unavailable",
         }
     }
 }

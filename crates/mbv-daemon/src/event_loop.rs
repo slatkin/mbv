@@ -372,7 +372,7 @@ impl DaemonLoop {
                 &self.shared_queue,
             );
             if tx
-                .send(super::QueuePersistenceRequest::Save(snapshot))
+                .send(super::QueuePersistenceRequest::Save(Box::new(snapshot)))
                 .is_err()
             {
                 tracing::error!(name: "daemon.queue_state_persist.failed", target: "queue", "queue persistence worker is unavailable");

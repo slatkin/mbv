@@ -122,7 +122,9 @@ pub(crate) fn unified_queue_state_for_peer(
             }
             QueueItem::Audiobookshelf(AudiobookshelfItem::Book(_)) => queue_transport.abs_book,
             QueueItem::Twitch(_) => queue_transport.twitch,
-            QueueItem::Emby(_) | QueueItem::Feed(_) => true,
+            // The `subsonic-queue` transport flag arrives with task 6.4, so
+            // until then every peer receives a Subsonic slot.
+            QueueItem::Subsonic(_) | QueueItem::Emby(_) | QueueItem::Feed(_) => true,
         })
         .map(|s| mbv_ctrl::UnifiedQueueSlot {
             slot_id: mbv_ctrl::slot_id_to_u64(s.slot_id),

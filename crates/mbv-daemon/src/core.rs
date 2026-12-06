@@ -50,7 +50,7 @@ pub(super) fn bind_ctrl_listener() -> Option<UnixListener> {
 }
 
 pub(super) enum QueuePersistenceRequest {
-    Save(mbv_config::StayAliveQueueState),
+    Save(Box<mbv_config::StayAliveQueueState>),
     /// The whole Named-queue state (gui-named-queues design D6): every queue's
     /// name, source, lineage, start slot, and slots with their identities, and
     /// the current queue's identity.

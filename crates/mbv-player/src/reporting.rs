@@ -291,8 +291,9 @@ impl ActiveItemLifecycle {
                 _ => Self::None,
             },
             // Neither a Feed entry nor a Twitch item owns a playback
-            // lifecycle: a Twitch item keeps no playback state.
-            QueueItem::Feed(_) | QueueItem::Twitch(_) => Self::None,
+            // lifecycle: a Twitch item keeps no playback state. A Subsonic
+            // track's scrobble lifecycle arrives with task 7.3.
+            QueueItem::Feed(_) | QueueItem::Twitch(_) | QueueItem::Subsonic(_) => Self::None,
         }
     }
 

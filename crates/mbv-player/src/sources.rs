@@ -226,6 +226,12 @@ pub(super) fn prepare_source(
             server_url,
             token,
         )),
+        // A track's stream URL comes from the Player owner's Subsonic setup,
+        // which task 7.2 adds. Until then the source is explicitly unsupported,
+        // so no slot plays a track with an empty URL.
+        QueueItem::Subsonic(_) => Err(AudiobookshelfError::from_class(
+            AudiobookshelfFailureClass::Unavailable,
+        )),
     }
 }
 

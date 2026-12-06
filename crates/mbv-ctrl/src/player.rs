@@ -107,6 +107,16 @@ impl PlayerStatus {
                 self.title.clone_from(&item.title);
                 self.art_item_id.clear();
             }
+            // A track carries its own title, artist, and album name. Its cover
+            // is a Subsonic cover id, which no on-disk Emby art entry keys on,
+            // so both art ids clear.
+            QueueItem::Subsonic(item) => {
+                self.title.clone_from(&item.title);
+                self.artist.clone_from(&item.artist);
+                self.album.clone_from(&item.album);
+                self.art_item_id.clear();
+                self.art_album_id.clear();
+            }
         }
     }
 

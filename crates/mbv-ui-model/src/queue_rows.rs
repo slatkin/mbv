@@ -37,10 +37,6 @@ pub fn queue_media_row(
     queue_media_row_at(slot, index, playback, pending_slot)
 }
 
-fn is_music(item: &QueueItem) -> bool {
-    matches!(item, QueueItem::Emby(item) if item.is_music())
-}
-
 fn queue_media_row_at(
     slot: &QueueSlot,
     index: usize,
@@ -61,7 +57,7 @@ fn queue_media_row_at(
         MediaSemanticState::NowPlaying {
             // Music is a no-progress media type (`MediaSemanticState::from_emby`):
             // its now-playing row carries no percentage either.
-            progress: (!is_music(&slot.item))
+            progress: (!slot.item.is_music())
                 .then(|| ActiveProgress::of_ticks(pos_ticks, duration_ticks))
                 .flatten(),
         }
@@ -82,7 +78,7 @@ fn queue_media_row_at(
             let time_text = queue_row_time_text(pos_ticks, duration_ticks, false);
             (!time_text.is_empty()).then_some(time_text)
         },
-        kind: if is_music(&slot.item) {
+        kind: if slot.item.is_music() {
             MediaKind::Music
         } else {
             MediaKind::Media
@@ -155,6 +151,17 @@ fn queue_row_fields(
                 stored_ticks
             },
             0,
+        ),
+        // A track keeps no resume position, so a non-active row paints none;
+        // its length is the server-reported duration.
+        QueueItem::Subsonic(item) => (
+            item.title.clone(),
+            if is_active {
+                playback.position_ticks
+            } else {
+                stored_ticks
+            },
+            item.duration_ticks(),
         ),
     }
 }

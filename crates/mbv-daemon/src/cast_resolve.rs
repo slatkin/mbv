@@ -147,6 +147,13 @@ pub fn prepare_cast_source(
             &name,
             &CastError::twitch_page_url(&item.title),
         )),
+        // A track's stream URL and receiver content type come from the owner's
+        // Subsonic setup, which the Cast resolve gains in task 7.4. Until then
+        // the item is explicitly uncastable.
+        QueueItem::Subsonic(item) => Err(Uncastable::for_item(
+            &name,
+            &CastError::subsonic_unavailable(&item.title),
+        )),
     }
 }
 

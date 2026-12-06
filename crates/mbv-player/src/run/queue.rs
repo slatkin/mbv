@@ -651,8 +651,20 @@ fn initial_item_state(item: &QueueItem) -> InitialItemState {
             }
         }
         // A Twitch item keeps no playback state: it starts at the beginning
-        // and carries only its URL-derived OSD title.
+        // and carries only its URL-derived OSD title. A Subsonic track keeps no
+        // position either, and carries its own title.
         QueueItem::Twitch(item) => InitialItemState {
+            position_ticks: 0,
+            osd_title: item.title.clone(),
+            series_id: ItemId::empty(),
+            season: 0,
+            episode: 0,
+            intro_start: 0,
+            intro_end: 0,
+            past: false,
+        },
+        // A Subsonic track keeps no position either, and carries its own title.
+        QueueItem::Subsonic(item) => InitialItemState {
             position_ticks: 0,
             osd_title: item.title.clone(),
             series_id: ItemId::empty(),

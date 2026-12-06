@@ -382,7 +382,9 @@ fn menu_target(
                     AudiobookshelfMenuTarget::for_item(&item),
                 )),
                 QueueItem::Feed(entry) => Some(GuiLibraryMenuTarget::Feed(entry)),
-                QueueItem::Twitch(_) => None,
+                // A track's Home menu target arrives with the Subsonic Music
+                // library (task 9.1), so it names nothing until then.
+                QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
             }
         }
     }

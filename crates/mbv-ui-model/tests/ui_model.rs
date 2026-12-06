@@ -12,6 +12,10 @@ mod music_grouping {
     mod tests;
 }
 
+mod queue_rows {
+    mod tests;
+}
+
 mod ui_util {
     mod tests;
 }
