@@ -109,7 +109,7 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
 ## 8. Integration check
 
-- [ ] 8.1 Run the semantic lint from task 7.2 over the whole wiki once. Fix the mechanical
+- [x] 8.1 Run the semantic lint from task 7.2 over the whole wiki once. Fix the mechanical
   findings and record each decision item in the PR description. Verify: `make docs-links` exits
   0 after the fixes.
 
