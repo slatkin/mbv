@@ -13,10 +13,10 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 
 ## 2. Link gate
 
-- [ ] 2.1 Add `lychee.toml` at the repo root with `offline = true` and
-  `include_fragments = true` (design D5). Verify: `lychee --config lychee.toml --dump CONTEXT.md`
+- [x] 2.1 Add `lychee.toml` at the repo root with `offline = true` and
+  `include_fragments = "anchor-only"` (design D5). Verify: `lychee --config lychee.toml --dump CONTEXT.md`
   runs without a config error (lychee 0.24.2).
-- [ ] 2.2 Add the `docs-links` Makefile target with the D5 inputs and a `(CI: Docs links)`
+- [x] 2.2 Add the `docs-links` Makefile target with the D5 inputs and a `(CI: Docs links)`
   comment, and add it to the `release` prerequisites after `editorconfig`. Fix every link that
   the first run reports broken, in the same commit. Verify: `make docs-links` exits 0.
 - [ ] 2.3 Add the `docs-links` job to `.github/workflows/build.yml` (design D5:

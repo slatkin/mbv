@@ -115,7 +115,7 @@ and requirement text that `rg` and test doc comments match against would change.
 - **Tool**: lychee 0.24.2, the latest stable release (`lychee-v0.24.2`, 2026-05-01). Locally
   from Arch `extra` (`lychee 0.24.2-2`). No crate dependency.
 - **Config**: `lychee.toml` at the repo root sets `offline = true` and
-  `include_fragments = true`. With `offline`, lychee checks only local links; `https://` links
+  `include_fragments = "anchor-only"` (0.24 takes a mode, not a bool). With `offline`, lychee checks only local links; `https://` links
   are skipped, not fetched.
 - **Inputs**: `AGENTS.md`, `CONTEXT.md`, `docs/recipes.md`, `docs/adr/*.md`,
   `docs/invariants/*.md`, `docs/architecture/*.md`, `openspec/specs/**/*.md`. Links from these
