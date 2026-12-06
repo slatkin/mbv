@@ -4,5 +4,6 @@ mod subsonic {
     mod auth;
     mod client;
     mod dto;
+    mod music;
     mod url;
 }

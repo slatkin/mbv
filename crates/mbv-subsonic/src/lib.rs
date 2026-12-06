@@ -11,6 +11,7 @@ mod auth;
 mod client;
 mod dto;
 mod error;
+mod music;
 mod url;
 
 pub use auth::{
@@ -22,4 +23,8 @@ pub use dto::{
     Response, ResponseError, SubsonicResponse, parse_response,
 };
 pub use error::SubsonicError;
+pub use music::{
+    ARTIST_VOTE_SAMPLE, SubsonicQueueFields, SubsonicTrack, album_tracks, music_album_from_entry,
+    music_album_from_folder, music_group, music_track, queue_item, vote_artist,
+};
 pub use url::{cover_art_url, stream_url};
