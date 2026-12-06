@@ -369,6 +369,12 @@ impl App {
         self.audiobookshelf_runtime.generation()
     }
 
+    /// The Subsonic service state the status row and the Sessions panel paint.
+    #[must_use]
+    pub fn subsonic_service_state(&self) -> mbv_core::service_runtime::ServiceState {
+        self.subsonic_runtime.state
+    }
+
     /// The queue card's visual-slot projection.
     #[must_use]
     pub fn queue_card_projection(&self) -> &QueueCardProjection {

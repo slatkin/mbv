@@ -6,9 +6,12 @@
 //! The projection reads `App` data only, so the TUI's own projections and paint
 //! do not change.
 
+mod music_sources;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+use self::music_sources::{MusicSource, music_sources};
 use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::library_hero::producers::music_album_source;
@@ -197,16 +200,32 @@ impl GuiCore {
     }
 }
 
-/// The active destination's Music library (design D2, D5): the destination
-/// whose Music content the GUI Library panel paints. `None` for every other
+/// The active destination's Music library (design D2, D5; the
+/// Service-qualified address of add-subsonic-service design D3, D13): the
+/// Music destination the Library panel paints. `None` for every other
 /// destination, which presents no Music section.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<MusicDestination> {
-    let mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx) = app.active_tab() else {
-        return None;
-    };
-    (lib_idx < app.emby_library_count() && app.is_grouped_music_library(lib_idx))
-        .then(|| MusicDestination::emby(lib_idx))
+    match app.active_tab() {
+        mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx) => {
+            (lib_idx < app.emby_library_count() && app.is_grouped_music_library(lib_idx))
+                .then(|| MusicDestination::emby(lib_idx))
+        }
+        // A Subsonic Music tab resolves to the destination that holds its
+        // folder, which is the aggregate's lead for a member of one.
+        mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(index)
+            if index < app.subsonic_music_folder_count() =>
+        {
+            Some(super::aggregate::music_destination_of(
+                app,
+                MusicDestination::subsonic(index),
+            ))
+        }
+        mbv_ui_model::tab_selection::TabSelection::Home
+        | mbv_ui_model::tab_selection::TabSelection::Feeds
+        | mbv_ui_model::tab_selection::TabSelection::AudiobookshelfLibrary(_)
+        | mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(_) => None,
+    }
 }
 
 /// The Music projection over the `App` the GUI core owns (design D5): the
@@ -223,7 +242,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     // borrows, so the frame never recomputes the retention.
     let set = effective_music_set(app, gui, dest);
     let collections =
-        super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest.lib_idx));
+        super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest));
     let sources = music_sources(app, dest, set.as_ref());
     let union = music_union(app, gui, dest, &sources);
     let artists = music_artists(app, dest, &union);
@@ -326,72 +345,7 @@ pub(in crate::gui_core::gui_library) fn music_source_keys(
     let set = effective_music_set(app, gui, dest);
     music_sources(app, dest, set.as_ref())
         .into_iter()
-        .map(|source| (source.store, source.key.to_owned()))
-        .collect()
-}
-
-/// One selected collection of a Music destination as the album store keys it
-/// (design D3): the destination whose `music_albums` entry holds the list, the
-/// group or member key inside it, and the display name a failure line paints.
-/// A single library reads its own entry under each group id; an aggregate
-/// reads each member's own entry under that member's library id, which is the
-/// member's implicit group id once it is album-only.
-struct MusicSource<'a> {
-    store: MusicDestination,
-    key: &'a str,
-    label: String,
-}
-
-/// The selected collections of a Music destination in pill order (design D1,
-/// D2, D3): a single library's groups, or an aggregate destination's member
-/// libraries, whose album-only shape makes each library its own implicit
-/// group. All selects every collection and a checked set narrows the list to
-/// its keys. `None`'s case for a single library — the group list has not
-/// landed or the library holds no group — selects nothing, so the frame path
-/// starts no fetch until the list lands.
-fn music_sources<'a>(
-    app: &'a App,
-    dest: MusicDestination,
-    set: &GuiCollectionSet,
-) -> Vec<MusicSource<'a>> {
-    let Some(lib_idx) = dest.emby_library_index() else {
-        // Only an Emby destination aggregates Music today (add-subsonic-service
-        // design D13), so a destination of another Service selects nothing
-        // until its own mapping lands.
-        return Vec::new();
-    };
-    if let Some(members) = super::aggregate::aggregate_members(app, lib_idx) {
-        return members
-            .into_iter()
-            .filter_map(|member| {
-                let id = app.emby_library_id(member)?;
-                let selected = match set {
-                    GuiCollectionSet::All => true,
-                    GuiCollectionSet::Checked(keys) => keys.iter().any(|key| key == id),
-                };
-                selected.then(|| MusicSource {
-                    store: dest.with_library_index(member),
-                    key: id,
-                    label: app.emby_library_name(member).unwrap_or(id).to_string(),
-                })
-            })
-            .collect();
-    }
-    let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
-        return Vec::new();
-    };
-    group_level
-        .items
-        .iter()
-        .filter(|group| match set {
-            GuiCollectionSet::All => true,
-            GuiCollectionSet::Checked(keys) => keys.contains(&group.id),
-        })
-        .map(|group| MusicSource {
-            store: dest,
-            key: group.id.as_str(),
-            label: group.name.clone(),
-        })
+        .map(|source| (source.store, source.key))
         .collect()
 }
 
@@ -404,7 +358,7 @@ fn music_union<'a>(
     app: &App,
     gui: &'a GuiClientState,
     dest: MusicDestination,
-    sources: &[MusicSource<'_>],
+    sources: &[MusicSource],
 ) -> GuiMusicUnion<'a> {
     let artists = dest
         .library_ref(app)
@@ -415,7 +369,7 @@ fn music_union<'a>(
         let Some(state) = gui
             .music_albums
             .get(&source.store)
-            .and_then(|groups| groups.get(source.key))
+            .and_then(|groups| groups.get(&source.key))
         else {
             union.loading = true;
             continue;
@@ -619,7 +573,7 @@ fn music_hero(
 ) -> Option<GuiMusicHero> {
     if let Some(artist) = gui
         .music_artist_pages
-        .get(&dest.lib_idx)
+        .get(&dest)
         .and_then(|key| artists.iter().find(|artist| &artist.artist_key == key))
     {
         return Some(GuiMusicHero {
@@ -671,7 +625,7 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     gui: &GuiClientState,
     dest: MusicDestination,
 ) -> Vec<String> {
-    let Some(key) = gui.music_artist_pages.get(&dest.lib_idx) else {
+    let Some(key) = gui.music_artist_pages.get(&dest) else {
         return Vec::new();
     };
     let set = effective_music_set(app, gui, dest);

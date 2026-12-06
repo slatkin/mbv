@@ -127,7 +127,7 @@ fn press(
 ) -> Option<GuiLibraryCommand> {
     match list_row(projection, key)? {
         MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
-            lib_idx: dest.lib_idx,
+            dest,
             artist_key: artist.artist_key.clone(),
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {

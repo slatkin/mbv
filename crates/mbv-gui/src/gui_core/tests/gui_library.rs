@@ -35,6 +35,7 @@ mod projection;
 mod row_shuffle;
 mod search_hero_resolve;
 mod shows_resolve;
+mod subsonic_music;
 
 const LIB_ID: &str = "lib-music";
 const HIPHOP: &str = "grp-hiphop";
@@ -402,7 +403,7 @@ fn pressing_all_refetches_a_failed_group() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionAll {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
         },
     );
     land_one_group(&mut app);
@@ -482,7 +483,7 @@ fn checking_one_group_then_pressing_all_unions_every_group() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionAll {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
         },
     );
     land_one_group(&mut app);
@@ -582,14 +583,14 @@ fn a_collection_toggle_checks_two_groups() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: HIPHOP.to_string(),
         },
     );
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: SOUL.to_string(),
         },
     );

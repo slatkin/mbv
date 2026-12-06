@@ -18,6 +18,8 @@ use mbv_client_core::App;
 use mbv_client_core::dispatch::library::artist_lookup::ArtistNameLookup;
 use mbv_images::SourceImage;
 
+use super::tabs::MusicDestination;
+
 mod rows;
 
 pub(in crate::gui_core::gui_library) use self::rows::{
@@ -89,14 +91,15 @@ impl GuiCore {
     }
 
     /// Project the Hero's artwork for the Service-neutral album `album` of
-    /// `service` (design D5; add-subsonic-service design D2).
+    /// the destination `dest` (design D5; add-subsonic-service design D2,
+    /// D13).
     #[must_use]
     pub fn gui_library_artwork(
         &mut self,
-        service: ServiceKind,
+        dest: MusicDestination,
         album: &MusicAlbum,
     ) -> GuiLibraryArtwork {
-        library_artwork(&mut self.app, service, album)
+        library_artwork(&mut self.app, dest, album)
     }
 
     /// Project the artist page's artwork for `artist_key`
@@ -242,28 +245,56 @@ pub(in crate::gui_core::gui_library) fn warm_hero_neighbours(
 }
 
 /// Project the Hero's artwork for the Service-neutral album `album` of
-/// `service` (design D5; add-subsonic-service design D2): the Service's own
+/// `dest` (design D5; add-subsonic-service design D2, D13): the Service's own
 /// album art source, fetched here and read from the image cache. The Emby arm
-/// keeps the `AudioChild` chain under the album's `{id}:P` key. A Client that
-/// paints no terminal protocols reads this state and hands the server's bytes
-/// to its own presentation, as `App::queue_card_artwork` does for the visual
-/// slot.
+/// keeps the `AudioChild` chain under the album's `{id}:P` key; the Subsonic
+/// arm fetches the folder's cover art under the destination's own library id,
+/// so a cover of one folder never serves another. A Client that paints no
+/// terminal protocols reads this state and hands the server's bytes to its own
+/// presentation, as `App::queue_card_artwork` does for the visual slot.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn library_artwork(
     app: &mut App,
-    service: ServiceKind,
+    dest: MusicDestination,
     album: &MusicAlbum,
 ) -> GuiLibraryArtwork {
     if !app.image_cache().protocol_enabled() {
         return GuiLibraryArtwork::Placeholder;
     }
+    if dest.service == ServiceKind::Subsonic {
+        return subsonic_album_art(app, dest, album);
+    }
     let Some((cache_key, item_id, series_id, image_types)) =
-        music_album_source(album, service).and_then(emby_fetch_parts)
+        music_album_source(album, dest.service).and_then(emby_fetch_parts)
     else {
         return GuiLibraryArtwork::Placeholder;
     };
     let types: Vec<&str> = image_types.iter().map(String::as_str).collect();
     app.fetch_card_image(cache_key.clone(), item_id, series_id, &types);
+    resolve_gui_art(app, &cache_key)
+}
+
+/// The Subsonic album's Hero artwork (change `add-subsonic-service` design
+/// D13): the cover the album's folder entry names, fetched under the
+/// destination library's key at the Hero size. An album with no cover id, and
+/// one whose destination names no listed folder, paint the placeholder and
+/// fetch nothing until the list is reloaded.
+fn subsonic_album_art(
+    app: &mut App,
+    dest: MusicDestination,
+    album: &MusicAlbum,
+) -> GuiLibraryArtwork {
+    let (Some(library), Some(cover_id)) = (dest.library_ref(app), album.cover_id.as_deref()) else {
+        return GuiLibraryArtwork::Placeholder;
+    };
+    if cover_id.is_empty() {
+        return GuiLibraryArtwork::Placeholder;
+    }
+    let rendition = mbv_images::ImageRendition::Hero;
+    let Some(cache_key) = app.subsonic_music_cover_key(&library.library_id, cover_id, &rendition)
+    else {
+        return GuiLibraryArtwork::Placeholder;
+    };
     resolve_gui_art(app, &cache_key)
 }
 

@@ -26,17 +26,25 @@ impl App {
         if !self.subsonic_runtime.accepts(generation) {
             return;
         }
+        self.subsonic_music.clear_loading_roots(&library.library_id);
         match result {
-            Ok(roots) => self
-                .subsonic_music
-                .store_roots(library.library_id.clone(), roots),
-            Err(error) => tracing::info!(
-                name: "music.subsonic_groups.failed",
-                target: "music",
-                library_id = %library.library_id,
-                error = %error,
-                "the folder listing failed, so the collection selector keeps no rows"
-            ),
+            Ok(roots) => {
+                self.subsonic_music.clear_roots_failed(&library.library_id);
+                self.subsonic_music
+                    .store_roots(library.library_id.clone(), roots);
+            }
+            Err(error) => {
+                // The failure stays marked, so no frame retries it until a
+                // refresh of the destination clears it.
+                self.subsonic_music.mark_roots_failed(&library.library_id);
+                tracing::info!(
+                    name: "music.subsonic_groups.failed",
+                    target: "music",
+                    library_id = %library.library_id,
+                    error = %error,
+                    "the folder listing failed, so the collection selector keeps no rows"
+                );
+            }
         }
     }
 

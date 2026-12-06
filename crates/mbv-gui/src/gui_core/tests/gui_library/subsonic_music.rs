@@ -1,0 +1,349 @@
+//! Tests of the Subsonic Music destination (change `add-subsonic-service`,
+//! design D13, row 9.6): one folder presents one Music destination after the
+//! Audiobookshelf libraries and before Feeds, two folders aggregate into one
+//! destination that never mixes Services, aggregation off keeps one
+//! destination per folder, and a refresh keeps the albums the destination
+//! holds until the reloaded list lands. The Service boundary is the in-memory
+//! mock transport, so no request leaves the process.
+
+use super::*;
+use crate::gui_core::gui_library::store::refetch_group_albums;
+use crate::gui_core::gui_library::{
+    music_destination_of, music_members, presented_destinations, subsonic_destinations,
+};
+use mbv_subsonic::{MusicFolder, SubsonicClient};
+
+const FOLDER_A: &str = "folder-a";
+const FOLDER_B: &str = "folder-b";
+
+/// A `getIndexes` answer with two album folders and a folder of loose tracks,
+/// which the album-only shape lists as an album folder all the same.
+const INDEXES: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "indexes": {
+            "index": [
+                {
+                    "name": "A",
+                    "artist": [
+                        {"id": "al-1", "name": "First Album", "coverArt": "cov-1", "albumCount": 2},
+                        {"id": "al-2", "name": "Second Album"}
+                    ]
+                }
+            ]
+        }
+    }
+}"#;
+
+/// A client over `http`, as the committed setup carries one.
+fn subsonic_client(http: &MockHttp) -> SubsonicClient {
+    SubsonicClient::new("http://127.0.0.1:1", "reader", "secret")
+        .expect("the client builds")
+        .with_test_agent(http.agent())
+}
+
+/// A stub `App` whose Subsonic Service is Ready and lists `folders`.
+fn app_with_subsonic_folders(http: &MockHttp, folders: &[&str]) -> App {
+    let mut app = make_app_stub();
+    let folders = folders
+        .iter()
+        .map(|id| MusicFolder {
+            id: (*id).to_string(),
+            name: Some(format!("Music {id}")),
+        })
+        .collect();
+    app.install_subsonic_music_for_test(folders, subsonic_client(http));
+    app
+}
+
+/// One album as a member's listing lands it.
+fn album(id: &str, name: &str) -> MusicAlbum {
+    MusicAlbum {
+        id: id.to_string(),
+        name: name.to_string(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    }
+}
+
+/// Seed `dest`'s `group_id` list as a landed fetch leaves it.
+fn seed_group_albums(
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    group_id: &str,
+    albums: Vec<MusicAlbum>,
+) {
+    gui.music_albums
+        .entry(dest)
+        .or_default()
+        .insert(group_id.to_string(), GuiGroupAlbums::Loaded(albums));
+}
+
+/// The album ids of the projection's artists, in tree order: the albums the
+/// destination paints, whatever Service's lists they came from.
+fn projected_album_ids(projection: &crate::gui_core::GuiMusicProjection) -> Vec<String> {
+    projection
+        .artists
+        .iter()
+        .flat_map(|artist| artist.albums.iter())
+        .map(|album| album.album_id.clone())
+        .collect()
+}
+
+/// Contract (spec `subsonic-music-library`, *Each Subsonic music folder is a
+/// Music destination*): one listed folder is one Music destination, after
+/// every Service library the strip paints and before Feeds, labelled with the
+/// folder's name.
+#[test]
+fn one_subsonic_folder_presents_one_music_destination() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+
+    assert_eq!(
+        presented_destinations(&app),
+        vec![GuiDestinationKind::Music {
+            dest: MusicDestination::subsonic(0),
+        }],
+        "one listed folder is one Music destination"
+    );
+    assert_eq!(
+        gui_library_tabs(&app),
+        GuiLibraryTabs {
+            tabs: vec![GuiLibraryTab {
+                position: 1,
+                label: format!("Music {FOLDER_A}"),
+            }],
+            current: None,
+        },
+        "the tab sits at the first position after Home and carries the folder's name"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
+/// on their own*, scenario *Two Subsonic folders aggregate*): two listed
+/// folders with aggregation on form one destination whose members are the
+/// folders, and each member's album list lands in the destination's own store.
+#[test]
+fn two_subsonic_folders_aggregate_into_one_destination() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A, FOLDER_B]);
+
+    assert_eq!(
+        subsonic_destinations(&app)
+            .into_iter()
+            .map(|destination| (destination.lead, destination.label, destination.members))
+            .collect::<Vec<_>>(),
+        vec![(0, "Subsonic".to_string(), vec![0, 1])],
+        "the two folders form one destination under the configured name"
+    );
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(gui, dest, FOLDER_A, vec![album("al-a", "A")]);
+        seed_group_albums(
+            gui,
+            dest.with_library_index(1),
+            FOLDER_B,
+            vec![album("al-b", "B")],
+        );
+    });
+
+    let projection = gui_music_projection_at(&mut app, dest);
+
+    assert_eq!(
+        projected_album_ids(&projection),
+        vec!["al-a".to_string(), "al-b".to_string()],
+        "both members' albums paint in the one destination"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
+/// on their own*, scenario *Aggregation is off*): with `aggregate_libraries`
+/// off every folder keeps its own destination under its own name.
+#[test]
+fn aggregation_off_keeps_one_destination_per_folder() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A, FOLDER_B]);
+    app.config_for_test(|config| config.subsonic_music.aggregate_libraries = false);
+
+    assert_eq!(
+        subsonic_destinations(&app)
+            .into_iter()
+            .map(|destination| (destination.lead, destination.label))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, format!("Music {FOLDER_A}")),
+            (1, format!("Music {FOLDER_B}")),
+        ],
+        "each folder keeps its own destination under its own name"
+    );
+    assert_eq!(
+        presented_destinations(&app),
+        vec![
+            GuiDestinationKind::Music {
+                dest: MusicDestination::subsonic(0),
+            },
+            GuiDestinationKind::Music {
+                dest: MusicDestination::subsonic(1),
+            },
+        ],
+        "both folders present a tab"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
+/// on their own*, scenario *An Emby and a Subsonic Music library*): a Service's
+/// mapping never holds the other Service's library, so one Emby Music library
+/// and one Subsonic folder stay two destinations.
+#[test]
+fn an_emby_and_a_subsonic_library_stay_separate() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_music_groups(&http);
+    app.install_subsonic_music_for_test(
+        vec![MusicFolder {
+            id: FOLDER_A.to_string(),
+            name: Some("Subsonic".to_string()),
+        }],
+        subsonic_client(&http),
+    );
+
+    let music: Vec<MusicDestination> = presented_destinations(&app)
+        .into_iter()
+        .filter_map(|kind| match kind {
+            GuiDestinationKind::Music { dest } => Some(dest),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(
+        music,
+        vec![MusicDestination::emby(0), MusicDestination::subsonic(0)],
+        "the Emby library and the Subsonic folder are two destinations"
+    );
+    assert_eq!(
+        music_members(&app, MusicDestination::subsonic(0)),
+        vec![MusicDestination::subsonic(0)],
+        "the Subsonic destination holds no Emby library"
+    );
+    assert_eq!(
+        music_members(&app, MusicDestination::emby(0)),
+        vec![MusicDestination::emby(0)],
+        "the Emby destination holds no Subsonic folder"
+    );
+    assert_eq!(
+        music_destination_of(&app, MusicDestination::subsonic(0)),
+        MusicDestination::subsonic(0)
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Albums, groups, and tracks come
+/// from folders*): a folder's album list loads through the Service's own
+/// listing and lands in the destination's store under the folder's own key, so
+/// the projection paints the albums the server listed.
+#[test]
+fn a_folder_album_load_lands_in_the_subsonic_store() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond(200, INDEXES);
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::store::fetch_group_albums(&mut app, gui, dest, FOLDER_A);
+    });
+    crate::gui_core::test_support::wait_for_client_event(&mut app);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .music_albums
+            .get(&dest)
+            .and_then(|groups| groups.get(FOLDER_A).cloned())),
+        Some(GuiGroupAlbums::Loaded(vec![
+            mbv_music_model::MusicAlbum {
+                id: "al-1".into(),
+                name: "First Album".into(),
+                artist: String::new(),
+                artist_refs: Vec::new(),
+                year: 0,
+                child_count: None,
+                cover_id: Some("cov-1".into()),
+            },
+            album("al-2", "Second Album"),
+        ])),
+        "the folder's albums land under the Subsonic destination's own key"
+    );
+}
+
+/// Contract (spec `subsonic-music-library`, *Refresh reloads the shown
+/// content*): a refresh keeps the albums the destination holds until the
+/// reloaded list lands, and a failed reload keeps them with the failure
+/// reported.
+#[test]
+fn a_failed_reload_keeps_the_held_albums() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    // The refresh's worker reads the folder's listing and the mock answers
+    // `500`, so the reload fails.
+    http.respond(500, "{\"subsonic-response\":{\"status\":\"failed\"}}");
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(
+            gui,
+            dest,
+            FOLDER_A,
+            vec![album("al-a", "A"), album("al-b", "B")],
+        );
+    });
+
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        refetch_group_albums(&mut app, gui, dest, FOLDER_A);
+    });
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .music_albums_refreshing
+            .contains(&(dest, FOLDER_A.to_string()))),
+        "the reload of a held list is in flight"
+    );
+
+    let landing = crate::gui_core::test_support::stub_gui_state(|gui| {
+        install_client_event(
+            gui,
+            mbv_client_core::state::library_fetch_events::LibraryFetchEvent::GroupAlbums {
+                lib_idx: 0,
+                library: mbv_music_model::MusicLibraryRef {
+                    service: mbv_queue::ServiceKind::Subsonic,
+                    library_id: FOLDER_A.to_string(),
+                },
+                group_id: FOLDER_A.to_string(),
+                result: Err(mbv_client_core::MusicFetchError::Subsonic(
+                    mbv_subsonic::SubsonicError::Unreachable,
+                )),
+            },
+        )
+    });
+
+    assert_eq!(
+        landing,
+        ClientEventLanding::RefreshFailed,
+        "a failed reload reports the failure"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .music_albums
+            .get(&dest)
+            .and_then(|groups| groups.get(FOLDER_A).cloned())),
+        Some(GuiGroupAlbums::Loaded(vec![
+            album("al-a", "A"),
+            album("al-b", "B"),
+        ])),
+        "the held albums stay painted"
+    );
+}

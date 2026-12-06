@@ -79,7 +79,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::ShowArtist {
-            lib_idx: 0,
+            dest: MusicDestination::emby(0),
             artist_key: artist_key.clone(),
         },
     );
@@ -88,7 +88,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::ShowArtist {
-            lib_idx: 0,
+            dest: MusicDestination::emby(0),
             artist_key: artist_key.clone(),
         },
     );
@@ -96,7 +96,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_artist_pages
-            .get(&0)
+            .get(&MusicDestination::emby(0))
             .cloned()),
         Some(artist_key),
         "the library's page pick is the pressed artist"
@@ -235,7 +235,8 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
             .artist_key
             .clone();
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            gui.music_artist_pages.insert(0, artist_key);
+            gui.music_artist_pages
+                .insert(MusicDestination::emby(0), artist_key);
         });
     }
 

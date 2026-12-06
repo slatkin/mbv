@@ -222,11 +222,8 @@ impl GuiCore {
         entry: &GuiDestinationCollections,
     ) {
         match target {
-            GuiCollectionTarget::Music(lib_idx) => {
-                self.restore_collection_at(
-                    &GuiMusicCollectionSite(MusicDestination::emby(*lib_idx)),
-                    entry,
-                );
+            GuiCollectionTarget::Music(dest) => {
+                self.restore_collection_at(&GuiMusicCollectionSite(*dest), entry);
             }
             GuiCollectionTarget::Podcasts(lib_idx) => {
                 self.restore_collection_at(&GuiPodcastsCollectionSite(*lib_idx), entry);
@@ -247,10 +244,8 @@ impl GuiCore {
     /// carries it: a stable Service library id, never a tab position.
     fn gui_launch_destination(&self) -> TabIdentity {
         match self.app.active_tab() {
-            // Home names no Service library, and neither does a Subsonic Music
-            // folder until its destination reads the server folder id it is
-            // named by (change `add-subsonic-service`, design D13).
-            TabSelection::Home | TabSelection::SubsonicLibrary(_) => TabIdentity::Home,
+            // Home names no Service library.
+            TabSelection::Home => TabIdentity::Home,
             TabSelection::Feeds => TabIdentity::Feeds,
             // An aggregate destination is named by its lead member's library
             // id (design D5), so a core navigation that landed on a non-lead
@@ -261,6 +256,21 @@ impl GuiCore {
                     .emby_library(lead)
                     .map_or(TabIdentity::Home, |tab| {
                         library_identity(ServiceKind::Emby, &tab.library.id)
+                    })
+            }
+            // A Subsonic Music tab is named by its folder id, and a member of
+            // an aggregate destination by the aggregate lead's folder id, so
+            // the saved identity is the destination's own (change
+            // `add-subsonic-service`, design D13).
+            TabSelection::SubsonicLibrary(index) => {
+                let lead = super::aggregate::music_destination_of(
+                    &self.app,
+                    MusicDestination::subsonic(index),
+                );
+                self.app
+                    .subsonic_music_folder_id(lead.lib_idx)
+                    .map_or(TabIdentity::Home, |folder_id| {
+                        library_identity(ServiceKind::Subsonic, folder_id)
                     })
             }
             TabSelection::AudiobookshelfLibrary(index) => self
@@ -287,8 +297,8 @@ impl GuiCore {
                 let destination = destination_identity(&self.app, kind)?;
                 let launch_target = launch_collection_target(&target);
                 match target {
-                    GuiCollectionTarget::Music(lib_idx) => self.gui_launch_collection_entry(
-                        &GuiMusicCollectionSite(MusicDestination::emby(lib_idx)),
+                    GuiCollectionTarget::Music(dest) => self.gui_launch_collection_entry(
+                        &GuiMusicCollectionSite(dest),
                         launch_target,
                         destination,
                     ),
@@ -347,7 +357,7 @@ impl GuiCore {
     /// so it saves and restores nothing.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
-            GuiDestinationKind::Music { dest } => Some(GuiCollectionTarget::Music(dest.lib_idx)),
+            GuiDestinationKind::Music { dest } => Some(GuiCollectionTarget::Music(dest)),
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(GuiCollectionTarget::Podcasts(lib_idx))
             }
@@ -451,6 +461,27 @@ impl GuiCore {
                 .find(|kind| matches!(kind, GuiDestinationKind::Feeds))
                 .map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
         }
+        // A Subsonic Music folder resolves through the folder-id rule, so a
+        // stored folder the server no longer lists restores nothing
+        // (change `add-subsonic-service`, design D13; spec
+        // `subsonic-music-library` *A stored folder is gone*).
+        if let Some((ServiceKind::Subsonic, library_id)) = saved {
+            let listed = self.app.subsonic_music_folder_ids();
+            let folder = TabSelection::from_subsonic_folder_id(library_id, &listed);
+            let matched = folder.subsonic_index().and_then(|index| {
+                let lead = super::aggregate::music_destination_of(
+                    &self.app,
+                    MusicDestination::subsonic(index),
+                );
+                presented.iter().copied().find(|kind| {
+                    matches!(
+                        kind,
+                        GuiDestinationKind::Music { dest } if *dest == lead
+                    )
+                })
+            });
+            return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
+        }
         let matched = saved.and_then(|(saved_kind, library_id)| {
             presented.iter().copied().find(|kind| {
                 kind.library_index().is_some_and(|lib_idx| {
@@ -464,8 +495,9 @@ impl GuiCore {
 
     /// Whether the Service `kind`'s catalog can still land (design D9): the
     /// restore then retries instead of reading the saved identity as gone.
-    /// Emby publishes its libraries when its startup attempt completes, and
-    /// Audiobookshelf publishes them when its catalog fetch answers, so each
+    /// Emby publishes its libraries when its startup attempt completes,
+    /// Audiobookshelf publishes them when its catalog fetch answers, and
+    /// Subsonic publishes its folders when its startup lists them, so each
     /// Service's own pending mark is the signal.
     fn launch_catalog_pending(&self, kind: ServiceKind) -> bool {
         match kind {
@@ -473,9 +505,10 @@ impl GuiCore {
                 self.app.emby_service_state() == mbv_core::service_runtime::ServiceState::Connecting
             }
             ServiceKind::Audiobookshelf => self.gui_abs_catalog_pending(),
-            // Subsonic publishes no catalog yet, so a saved destination of
-            // its kind has nothing to wait for (task 9.6).
-            ServiceKind::Subsonic => false,
+            ServiceKind::Subsonic => {
+                self.app.subsonic_service_state()
+                    == mbv_core::service_runtime::ServiceState::Connecting
+            }
         }
     }
 
@@ -490,9 +523,13 @@ impl GuiCore {
                 Some(self.app.audiobookshelf_library(lib_idx)?.id.clone())
             }
             ServiceKind::Emby => Some(self.app.emby_library_id(lib_idx)?.to_string()),
-            // Subsonic publishes its music folders as destinations in task
-            // 9.6, so no saved identity of its kind resolves yet.
-            ServiceKind::Subsonic => None,
+            // A Subsonic destination is named by its folder id, the library
+            // id its listings and its queue items carry (change
+            // `add-subsonic-service`, design D13).
+            ServiceKind::Subsonic => self
+                .app
+                .subsonic_music_folder_id(lib_idx)
+                .map(str::to_string),
         }
     }
 
@@ -543,7 +580,8 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
 /// Grouped Music libraries, the Emby TV (Shows) libraries, every other Emby
 /// library (row 8.1's plain Emby-library destination), the Audiobookshelf
 /// libraries — the book libraries' Audiobooks destination (row 9.1) and the
-/// podcast libraries' Podcasts destination (row 10.1) — and the Feeds tab when
+/// podcast libraries' Podcasts destination (row 10.1) — the Subsonic Music
+/// folders (change `add-subsonic-service`, design D13), and the Feeds tab when
 /// subscriptions are configured (row 11.1), as the destination-kind enum names
 /// them. The launch restore's resolution, the frame's destination tabs, and the
 /// tabs' destination positions read this one list, so they cannot disagree
@@ -573,6 +611,16 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
                 None => None,
             }
         }),
+    );
+    // The Subsonic Music folders follow the Audiobookshelf libraries and hold
+    // the positions before Feeds (change `add-subsonic-service`, design D13):
+    // one destination per folder, or one per aggregate of them.
+    presented.extend(
+        super::aggregate::subsonic_destinations(app)
+            .into_iter()
+            .map(|destination| GuiDestinationKind::Music {
+                dest: MusicDestination::subsonic(destination.lead),
+            }),
     );
     // The Feeds tab follows every Service library, and it presents while
     // subscriptions are configured (row 11.1): the TUI's own tab-strip rule, so

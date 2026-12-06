@@ -58,7 +58,7 @@ fn checking_an_aggregate_member_stores_the_member_library() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );
@@ -186,7 +186,7 @@ fn a_checked_member_narrows_the_union_to_its_albums() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );
@@ -291,7 +291,7 @@ fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );

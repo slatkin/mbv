@@ -391,8 +391,10 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
         );
         gui.music_union_picks
             .insert(MusicDestination::emby(0), "alb-union".to_string());
-        gui.music_artist_pages
-            .insert(0, ArtistKey::Fallback("An Artist".to_string()));
+        gui.music_artist_pages.insert(
+            MusicDestination::emby(0),
+            ArtistKey::Fallback("An Artist".to_string()),
+        );
         gui.emby_library_sets.insert(
             0,
             GuiCollectionSelection {
@@ -430,7 +432,8 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
             "the union pick cleared"
         );
         assert!(
-            !gui.music_artist_pages.contains_key(&0),
+            !gui.music_artist_pages
+                .contains_key(&MusicDestination::emby(0)),
             "the artist page cleared"
         );
         assert!(

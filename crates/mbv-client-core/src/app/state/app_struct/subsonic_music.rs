@@ -35,6 +35,13 @@ pub(in crate::app) struct SubsonicMusicCache {
     /// Albums whose listing is in flight, so a per-frame load starts no second
     /// request for the same album.
     loading: std::collections::HashSet<String>,
+    /// Folders whose `getIndexes` listing is in flight, so a per-frame group
+    /// list load starts no second request for the same folder.
+    roots_loading: std::collections::HashSet<String>,
+    /// Folders whose `getIndexes` listing failed: a frame starts no retry, and
+    /// only a refresh clears the mark, so a hard failure never retries on
+    /// every paint.
+    roots_failed: std::collections::HashSet<String>,
 }
 
 impl SubsonicMusicCache {
@@ -42,6 +49,42 @@ impl SubsonicMusicCache {
     #[must_use]
     pub(in crate::app) fn roots(&self, folder_id: &str) -> Option<&[IndexChild]> {
         self.roots.get(folder_id).map(Vec::as_slice)
+    }
+
+    /// Whether a `getIndexes` listing of `folder_id` is in flight.
+    #[must_use]
+    pub(in crate::app) fn is_loading_roots(&self, folder_id: &str) -> bool {
+        self.roots_loading.contains(folder_id)
+    }
+
+    /// Record that a `getIndexes` listing of `folder_id` is in flight.
+    pub(in crate::app) fn mark_loading_roots(&mut self, folder_id: &str) {
+        self.roots_loading.insert(folder_id.to_owned());
+    }
+
+    /// Retire the in-flight mark of `folder_id`'s `getIndexes` listing,
+    /// whether its listing landed or failed.
+    pub(in crate::app) fn clear_loading_roots(&mut self, folder_id: &str) {
+        self.roots_loading.remove(folder_id);
+    }
+
+    /// Whether `folder_id`'s `getIndexes` listing failed since the last
+    /// refresh.
+    #[must_use]
+    pub(in crate::app) fn is_roots_failed(&self, folder_id: &str) -> bool {
+        self.roots_failed.contains(folder_id)
+    }
+
+    /// Record that `folder_id`'s `getIndexes` listing failed, so no frame
+    /// retries it.
+    pub(in crate::app) fn mark_roots_failed(&mut self, folder_id: &str) {
+        self.roots_failed.insert(folder_id.to_owned());
+    }
+
+    /// Clear `folder_id`'s failure mark, as its listing succeeding or a
+    /// refresh of it does.
+    pub(in crate::app) fn clear_roots_failed(&mut self, folder_id: &str) {
+        self.roots_failed.remove(folder_id);
     }
 
     /// Take `roots` as `folder_id`'s listing, replacing the held one.
@@ -109,5 +152,7 @@ impl SubsonicMusicCache {
         self.albums.clear();
         self.groups.clear();
         self.loading.clear();
+        self.roots_loading.clear();
+        self.roots_failed.clear();
     }
 }

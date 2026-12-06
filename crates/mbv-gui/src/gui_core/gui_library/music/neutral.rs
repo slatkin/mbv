@@ -132,7 +132,7 @@ pub(in crate::gui_core::gui_library) fn section(
     let (art, menu) = match projection.hero.as_ref().map(|hero| &hero.subject) {
         Some(GuiMusicHeroSubject::Album(album)) => (
             Some(crate::art::GuiArtRef::from(
-                &core.gui_library_artwork(dest.service, &album.album),
+                &core.gui_library_artwork(dest, &album.album),
             )),
             core.gui_library_menu(dest, &MusicRowTarget::Album(album.album_id.clone())),
         ),

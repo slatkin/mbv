@@ -12,6 +12,7 @@ use mbv_gui::bridge::frame::library::GuiLibrarySection;
 use mbv_gui::bridge::frame::list::GuiListFrame;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::GuiLibraryCommand;
+use mbv_gui::gui_core::MusicDestination;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
@@ -103,7 +104,7 @@ fn music_frames_core(
 fn show_artist(test: &mut TestCore, artist_key: ArtistKey) -> GuiLibrarySection {
     test.tx
         .send(CoreInput::Library(GuiLibraryCommand::ShowArtist {
-            lib_idx: 0,
+            dest: MusicDestination::emby(0),
             artist_key,
         }))
         .unwrap();

@@ -100,7 +100,7 @@ impl App {
         let Some(index) = self.subsonic_folder_index_of(&library.library_id) else {
             return Vec::new();
         };
-        if self.subsonic_album_only() {
+        if self.subsonic_album_only_for(&library.library_id) {
             return vec![MusicGroup {
                 id: library.library_id.clone(),
                 name: self.subsonic_runtime.folders[index]

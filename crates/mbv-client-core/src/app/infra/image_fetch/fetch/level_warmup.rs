@@ -112,7 +112,7 @@ impl App {
         if folders.is_empty() {
             return;
         }
-        if self.subsonic_album_only() {
+        if self.subsonic_shape_album_only() {
             for folder in folders {
                 let library = MusicLibraryRef {
                     service: ServiceKind::Subsonic,

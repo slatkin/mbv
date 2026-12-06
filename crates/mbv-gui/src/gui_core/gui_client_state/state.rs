@@ -85,21 +85,25 @@ pub struct GuiClientState {
         std::collections::HashMap<String, GuiGroupAlbums>,
     >,
     /// The groups whose refetch is in flight (gui-list-header-buttons design
-    /// D8), by library index and group key: a refetch of a loaded group keeps
-    /// its albums in place because of this mark, and a second refetch of the
-    /// same group starts nothing.
-    pub(crate) music_albums_refreshing: std::collections::HashSet<(usize, String)>,
+    /// D8), by Music destination and group key: a refetch of a loaded group
+    /// keeps its albums in place because of this mark, and a second refetch of
+    /// the same group starts nothing. The key names the Service, so a Subsonic
+    /// folder and an Emby library of equal indexes never share a mark (change
+    /// `add-subsonic-service`, design D13).
+    pub(crate) music_albums_refreshing: std::collections::HashSet<(MusicDestination, String)>,
     /// The chosen collection-group key, by Music destination and group key.
     pub(crate) library_picks: std::collections::HashMap<(MusicDestination, String), String>,
     /// The chosen Music union-group key, by Music destination.
     pub(crate) music_union_picks: std::collections::HashMap<MusicDestination, String>,
-    /// The Music artist page pick, by library index (gui-music-artist-page
+    /// The Music artist page pick, by Music destination (gui-music-artist-page
     /// design D1): the artist whose page the Hero shows while the union still
-    /// holds it. Session state — the launch file never saves it, and a pick
-    /// of an artist writes no album pick, so the group keeps the album shown
-    /// before the page.
+    /// holds it. The key names the Service, so an Emby library and a Subsonic
+    /// folder of equal indexes never share a page (change
+    /// `add-subsonic-service`, design D13). Session state — the launch file
+    /// never saves it, and a pick of an artist writes no album pick, so the
+    /// group keeps the album shown before the page.
     pub(crate) music_artist_pages:
-        std::collections::HashMap<usize, mbv_ui_model::music_grouping::ArtistKey>,
+        std::collections::HashMap<MusicDestination, mbv_ui_model::music_grouping::ArtistKey>,
     /// The row a library row menu was opened on.
     pub(crate) library_row_menu_target: Option<GuiLibraryMenuRow>,
     /// The artwork rows the GUI last had in view, by row-art scope.
@@ -248,7 +252,8 @@ impl GuiClientState {
             .retain(|(dest, _), _| dest.lib_idx != lead);
         self.music_union_picks
             .retain(|dest, _| dest.lib_idx != lead);
-        self.music_artist_pages.remove(&lead);
+        self.music_artist_pages
+            .retain(|dest, _| dest.lib_idx != lead);
     }
 
     /// Clear every destination's selection state, as a UI reset does.

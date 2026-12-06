@@ -89,20 +89,42 @@ pub(in crate::app) fn music_level_key(library: &MusicLibraryRef, level: &str) ->
 }
 
 impl App {
-    /// Whether a Subsonic library presents its folder's own children as the
-    /// albums of one implicit group (design D6 of `add-subsonic-service`): the
-    /// default `["album"]` shape. The configuration parser answers only
-    /// `["album"]` or `["group", "album"]`, so any other value here is the
-    /// group shape.
+    /// Whether the configured Subsonic shape is the album-only one, before any
+    /// Client override of one folder (design D6, D7): the level warm-up reads
+    /// it to decide how a folder names its groups, and the per-library rule
+    /// starts from it.
     ///
     /// # Panics
     ///
     /// Panics when the configuration lock is poisoned, as every core reader of
     /// it already does.
     #[must_use]
-    pub(in crate::app) fn subsonic_album_only(&self) -> bool {
+    pub(in crate::app) fn subsonic_shape_album_only(&self) -> bool {
         let levels = self.config.lock().unwrap().subsonic_music.levels.clone();
         matches!(levels.as_slice(), [only] if only == "album")
+    }
+
+    /// Whether the Subsonic library `library_id` presents its folder's own
+    /// children as the albums of one implicit group (design D6 of
+    /// `add-subsonic-service`): the default `["album"]` shape, or a Client's
+    /// album-only override of that folder. An aggregate destination's members
+    /// take the override, so their shape stays the album-only shape its groups
+    /// report. The configuration parser answers only `["album"]` or `["group",
+    /// "album"]`, so any other value here is the group shape.
+    #[must_use]
+    pub(in crate::app) fn subsonic_album_only_for(&self, library_id: &str) -> bool {
+        self.album_only_music_libraries.contains(library_id) || self.subsonic_shape_album_only()
+    }
+
+    /// The neutral identity of the Subsonic Music folder at `folder_idx`, or
+    /// `None` when the server lists no folder there. The folder id is the
+    /// library id the folder's cache keys and its queue items carry.
+    #[must_use]
+    pub fn subsonic_music_library_ref(&self, folder_idx: usize) -> Option<MusicLibraryRef> {
+        Some(MusicLibraryRef {
+            service: ServiceKind::Subsonic,
+            library_id: self.subsonic_runtime.folders.get(folder_idx)?.id.clone(),
+        })
     }
 
     /// The neutral identity of the Emby library tab at `lib_idx`, or `None`

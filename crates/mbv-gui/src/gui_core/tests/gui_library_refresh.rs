@@ -279,7 +279,7 @@ fn refresh_running(app: &App, case: RefreshCase) -> bool {
     match case {
         RefreshCase::MusicGroup => stub_gui_state(|gui| {
             gui.music_albums_refreshing
-                .contains(&(0, HIPHOP.to_string()))
+                .contains(&(MusicDestination::emby(0), HIPHOP.to_string()))
         }),
         RefreshCase::PlainEmbyRoot => stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&0)),
         RefreshCase::ShowsNew => stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_ID)),

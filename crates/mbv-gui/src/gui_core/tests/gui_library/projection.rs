@@ -517,7 +517,8 @@ fn seed_page_pick(app: &mut App, page_pick: PagePick) {
         PagePick::OutsideUnion => ArtistKey::Fallback("No Such Artist".into()),
     };
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.music_artist_pages.insert(0, key);
+        gui.music_artist_pages
+            .insert(MusicDestination::emby(0), key);
     });
 }
 
@@ -601,7 +602,7 @@ fn the_hero_subject_resolves_the_page_pick_against_the_union(
         assert!(
             crate::gui_core::test_support::stub_gui_state(|gui| !gui
                 .music_artist_pages
-                .contains_key(&0)),
+                .contains_key(&MusicDestination::emby(0))),
             "the album pick removes the library's page entry"
         );
     }

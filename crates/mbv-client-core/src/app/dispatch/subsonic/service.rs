@@ -32,21 +32,20 @@ impl App {
     }
 
     /// Drop the Music state the previous setup owned: its client snapshot, the
-    /// folder list the server gave it, and the Music cache its listings filled.
-    /// The level fills of the old server go with them, so the new setup's
-    /// warm-up starts from no fill state and no voted artist of a server whose
-    /// album ids it may number differently. A replacement runs this before the
-    /// new setup commits, and a removal runs it once the setup is gone, so no
-    /// request or row of the old server survives the swap.
-    ///
-    /// The artwork cache of this Service arrives with its own row; this clear
-    /// extends to it then.
+    /// folder list the server gave it, the Music cache its listings filled, and
+    /// the cover art the image cache holds. The level fills of the old server
+    /// go with them, so the new setup's warm-up starts from no fill state and
+    /// no voted artist of a server whose album ids it may number differently. A
+    /// replacement runs this before the new setup commits, and a removal runs it
+    /// once the setup is gone, so no request or row of the old server survives
+    /// the swap.
     pub(in crate::app) fn clear_subsonic_catalog(&mut self) {
         let runtime = &mut self.subsonic_runtime;
         let held_client = runtime.client.is_some();
         let folders = std::mem::take(&mut runtime.folders).len();
         runtime.client = None;
         self.subsonic_music.clear();
+        self.images.clear_subsonic_images();
         self.album_artist_cache
             .retain(|key, _| key.service != ServiceKind::Subsonic);
         self.album_artist_levels

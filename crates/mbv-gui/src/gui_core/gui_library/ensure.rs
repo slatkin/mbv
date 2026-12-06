@@ -22,6 +22,7 @@ use crate::gui_core::GuiCollectionSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
+use mbv_queue::ServiceKind;
 
 use super::GuiDestinationKind;
 use super::store::GuiGroupAlbums;
@@ -185,7 +186,7 @@ fn install_navigated_album(
     dest: MusicDestination,
     album_id: String,
 ) {
-    gui.music_artist_pages.remove(&dest.lib_idx);
+    gui.music_artist_pages.remove(&dest);
     let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
         _ => None,
@@ -256,6 +257,11 @@ impl GuiDestinationLoads for HomeLoads {}
 /// aggregate's members under each member's own index and library id
 /// (change `aggregate-libraries` design D3). The shared startup fetch owns a
 /// single library's groups catalog, so its root keeps the no-op.
+///
+/// The Service decides what a group and an album load is (change
+/// `add-subsonic-service` design D13): an Emby destination opens its members
+/// through the core's library intents, and a Subsonic one takes the album-only
+/// shape of its aggregate members and reads a folder's own group listing.
 #[derive(Debug)]
 struct MusicLoads {
     dest: MusicDestination,
@@ -271,32 +277,14 @@ impl GuiDestinationLoads for MusicLoads {
     /// The step is its own load-once guard: the intent is a set insert and an
     /// opened library's activation is a no-op, so a repaint re-opens nothing. A
     /// pass that opened a member ends here, so the members' album fetches
-    /// start on later passes, one at a time. Only an Emby destination
-    /// aggregates Music today (add-subsonic-service design D13), and the
-    /// member reads beside it are Emby's.
+    /// start on later passes, one at a time.
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let Some(lib_idx) = self.dest.emby_library_index() else {
-            return GuiStepOutcome::Continue;
-        };
-        if super::aggregate::aggregate_members(app, lib_idx).is_none() {
-            return GuiStepOutcome::Continue;
-        }
-        let sources = super::projection::music_source_keys(app, gui, self.dest);
-        let mut opened = false;
-        for (member, member_id) in sources {
-            let Some(member_idx) = member.emby_library_index() else {
-                continue;
-            };
-            app.set_library_music_album_only(&member_id);
-            if app.emby_library_level(member_idx).is_none() {
-                app.activate_library_position(member_idx);
-                opened = true;
-            }
-        }
-        if opened {
-            GuiStepOutcome::LoadStarted
-        } else {
-            GuiStepOutcome::Continue
+        match self.dest.service {
+            ServiceKind::Emby => emby_music_root(app, gui, self.dest),
+            ServiceKind::Subsonic => subsonic_music_root(app, self.dest),
+            // The Audiobookshelf Service holds books and podcasts and never a
+            // Music library, so its root has no Music work.
+            ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
         }
     }
 
@@ -344,10 +332,70 @@ impl GuiDestinationLoads for MusicLoads {
     /// opens and the pick's fetch own their loads.
     fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
         let album_ids = super::projection::artist_page_album_ids(app, gui, self.dest);
-        if !album_ids.is_empty() {
-            app.request_albums_tracks(album_ids);
+        if album_ids.is_empty() {
+            return;
+        }
+        super::item_actions::load_music_album_tracks(app, self.dest, album_ids);
+    }
+}
+
+/// The Emby Music destination's root step (change `aggregate-libraries` design
+/// D3): each selected member of an aggregate takes the album-only shape and
+/// the core's own open intent, one member per pass. A single library has no
+/// root work, because the shared startup fetch owns its groups catalog.
+fn emby_music_root(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+) -> GuiStepOutcome {
+    let Some(lib_idx) = dest.emby_library_index() else {
+        return GuiStepOutcome::Continue;
+    };
+    if super::aggregate::aggregate_members(app, lib_idx).is_none() {
+        return GuiStepOutcome::Continue;
+    }
+    let sources = super::projection::music_source_keys(app, gui, dest);
+    let mut opened = false;
+    for (member, member_id) in sources {
+        let Some(member_idx) = member.emby_library_index() else {
+            continue;
+        };
+        app.set_library_music_album_only(&member_id);
+        if app.emby_library_level(member_idx).is_none() {
+            app.activate_library_position(member_idx);
+            opened = true;
         }
     }
+    if opened {
+        GuiStepOutcome::LoadStarted
+    } else {
+        GuiStepOutcome::Continue
+    }
+}
+
+/// The Subsonic Music destination's root step (change `add-subsonic-service`
+/// design D13): an aggregate's member folders take the album-only shape, and a
+/// single folder in the group shape starts its own `getIndexes` read, which
+/// names the groups the selection lists. The album-only shape's one group is
+/// the folder itself, so the read never runs for it. The core's own in-flight
+/// mark makes the start one request per folder.
+fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
+    let Some(library) = dest.library_ref(app) else {
+        return GuiStepOutcome::Continue;
+    };
+    if let Some(members) = super::aggregate::music_aggregate_members(app, dest) {
+        for member in members {
+            if let Some(member_library) = member.library_ref(app) {
+                app.set_library_music_album_only(&member_library.library_id);
+            }
+        }
+        return GuiStepOutcome::Continue;
+    }
+    if !app.music_groups(&library).is_empty() {
+        return GuiStepOutcome::Continue;
+    }
+    app.music_fetch_groups(&library);
+    GuiStepOutcome::LoadStarted
 }
 
 /// The Shows destination's site (design D3): the root step starts the All

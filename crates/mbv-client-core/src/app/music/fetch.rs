@@ -142,7 +142,7 @@ impl App {
     /// `getIndexes` listing, which the `["group", "album"]` shape shows as the
     /// groups. A Client that starts this load for an Emby library asks for
     /// nothing and changes nothing.
-    pub fn music_fetch_groups(&self, library: &MusicLibraryRef) {
+    pub fn music_fetch_groups(&mut self, library: &MusicLibraryRef) {
         match library.service {
             ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
             ServiceKind::Subsonic => self.subsonic_fetch_groups(library),
@@ -159,6 +159,22 @@ impl App {
             ServiceKind::Emby => self.fetch_album_tracks(album.to_owned()),
             ServiceKind::Audiobookshelf => {}
             ServiceKind::Subsonic => self.subsonic_fetch_album_tracks(album),
+        }
+    }
+
+    /// Reload the tracks of `album` in `library` (design D6; spec
+    /// `subsonic-music-library` *Refresh reloads the shown content*): the
+    /// refresh's own album load, which starts for a list the views already
+    /// hold and keeps those rows until the reloaded ones land. A failed reload
+    /// keeps the held rows, so a refresh never blanks a painted tracklist. An
+    /// album already in flight starts nothing.
+    pub fn music_refetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
+        match library.service {
+            ServiceKind::Emby => self.refetch_album_tracks(album.to_owned()),
+            // Audiobookshelf holds books and podcasts and never a Music
+            // album, so it has no tracklist to reload.
+            ServiceKind::Audiobookshelf => {}
+            ServiceKind::Subsonic => self.subsonic_refetch_album_tracks(album),
         }
     }
 
@@ -216,7 +232,7 @@ impl App {
         let tx = self.library_fetch_event_sender();
         let library = library.clone();
         let group_id = group.to_owned();
-        let album_only = self.subsonic_album_only();
+        let album_only = self.subsonic_album_only_for(&library.library_id);
         let generation = self.subsonic_runtime.generation();
         let lib_tx = self.channels.lib_tx.clone();
         std::thread::spawn(move || {
@@ -239,11 +255,47 @@ impl App {
     /// The Subsonic arm of [`App::music_fetch_groups`]: the library's own
     /// `getIndexes` listing, which the collection selector shows in the
     /// `["group", "album"]` shape. The landing caches the listing under the
-    /// folder id, so the read answers it from the next frame on.
-    fn subsonic_fetch_groups(&self, library: &MusicLibraryRef) {
+    /// folder id, so the read answers it from the next frame on. A listing
+    /// already in flight, and one that failed, starts nothing, so a per-frame
+    /// ensure issues one request and a hard failure never retries on every
+    /// paint; a refresh of the destination clears the failure.
+    fn subsonic_fetch_groups(&mut self, library: &MusicLibraryRef) {
+        if self.subsonic_music.is_loading_roots(&library.library_id)
+            || self.subsonic_music.is_roots_failed(&library.library_id)
+        {
+            return;
+        }
+        self.start_subsonic_group_listing(library);
+    }
+
+    /// Reload the group listing of `library` (design D6; spec
+    /// `subsonic-music-library` *Refresh reloads the shown content*): the
+    /// refresh's own group load clears the failure a first load left, so the
+    /// next frame starts the request again. A listing already in flight starts
+    /// nothing.
+    pub fn music_refetch_groups(&mut self, library: &MusicLibraryRef) {
+        match library.service {
+            // An Emby library's groups arrive with its own library load and an
+            // Audiobookshelf library holds none, so neither reloads here.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
+            ServiceKind::Subsonic => {
+                if self.subsonic_music.is_loading_roots(&library.library_id) {
+                    return;
+                }
+                self.subsonic_music.clear_roots_failed(&library.library_id);
+                self.start_subsonic_group_listing(library);
+            }
+        }
+    }
+
+    /// Start one group listing worker for `library` (design D6): the in-flight
+    /// mark is taken before the spawn, so a second request while it runs starts
+    /// nothing, and the landing clears it.
+    fn start_subsonic_group_listing(&mut self, library: &MusicLibraryRef) {
         let Some(client) = self.subsonic_runtime.client.clone() else {
             return;
         };
+        self.subsonic_music.mark_loading_roots(&library.library_id);
         let generation = self.subsonic_runtime.generation();
         let library = library.clone();
         let tx = self.channels.lib_tx.clone();
@@ -267,6 +319,24 @@ impl App {
         {
             return;
         }
+        self.start_subsonic_album_listing(album);
+    }
+
+    /// The Subsonic arm of [`App::music_refetch_album_tracks`] (design D6):
+    /// the same listing, started for an album the cache already holds, so the
+    /// held rows stay painted until the reloaded ones land and a failed reload
+    /// keeps them.
+    fn subsonic_refetch_album_tracks(&mut self, album: &str) {
+        if self.subsonic_music.is_loading(album) {
+            return;
+        }
+        self.start_subsonic_album_listing(album);
+    }
+
+    /// Start one album listing worker for `album` (design D6): the mark is
+    /// taken before the spawn, so a second request while it runs starts
+    /// nothing, and the landing clears it.
+    fn start_subsonic_album_listing(&mut self, album: &str) {
         let Some(client) = self.subsonic_runtime.client.clone() else {
             return;
         };

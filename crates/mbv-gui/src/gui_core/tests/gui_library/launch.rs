@@ -85,10 +85,8 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(lib_idx) => {
-            state
-                .library_groups
-                .insert(MusicDestination::emby(*lib_idx), selection);
+        GuiCollectionTarget::Music(dest) => {
+            state.library_groups.insert(*dest, selection);
         }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             state.podcast_libs.entry(*lib_idx).or_default().selection = selection;
@@ -109,9 +107,9 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(lib_idx) => state
+        GuiCollectionTarget::Music(dest) => state
             .library_groups
-            .get(&MusicDestination::emby(*lib_idx))
+            .get(dest)
             .expect("the set was restored")
             .set
             .clone(),
@@ -148,7 +146,11 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 /// survive a save and a restart (bug fix: only Music used to persist;
 /// gui-flat-list-sort design D10).
 #[rstest]
-#[case::music(GuiCollectionTarget::Music(0), &[SOUL, HIPHOP], None)]
+#[case::music(
+    GuiCollectionTarget::Music(MusicDestination::emby(0)),
+    &[SOUL, HIPHOP],
+    None
+)]
 #[case::podcasts(
     GuiCollectionTarget::Podcasts(1),
     &["show-a", "show-b"],

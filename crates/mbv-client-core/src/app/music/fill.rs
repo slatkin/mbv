@@ -90,7 +90,7 @@ impl App {
         let tx = self.channels.lib_tx.clone();
         let library = library.clone();
         let level_id = level.to_owned();
-        let album_only = self.subsonic_album_only();
+        let album_only = self.subsonic_album_only_for(&library.library_id);
         std::thread::spawn(move || {
             let artists = subsonic_level_artists(&client, &library, &level_id, album_only);
             let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {

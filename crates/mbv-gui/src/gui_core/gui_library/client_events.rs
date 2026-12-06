@@ -52,7 +52,7 @@ pub fn install_client_event(
             };
             let refreshing = gui
                 .music_albums_refreshing
-                .remove(&(lib_idx, group_id.clone()));
+                .remove(&(dest, group_id.clone()));
             let mark = group_albums_mark(result);
             if refreshing && matches!(mark, GuiGroupAlbums::Failed) {
                 return ClientEventLanding::RefreshFailed;

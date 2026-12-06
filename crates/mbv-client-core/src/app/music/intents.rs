@@ -27,12 +27,23 @@ use super::fetch::subsonic_album_listing;
 const SUBSONIC_OWNER_UNAVAILABLE: &str = "This Player owner cannot play Subsonic items";
 
 /// What a Music play or enqueue addresses inside one library (design D12):
-/// albums by their own ids, or a track sequence the caller already resolved.
+/// albums by their own ids, one album from a named track, or a track sequence
+/// the caller already resolved.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MusicTarget {
     /// The albums of the target, in the caller's order, each by the bare
     /// album id its own Service uses.
     Albums(Vec<String>),
+    /// One album, played from its `track_id`: the album's whole sequence in
+    /// disc and track order, starting at that track. A Subsonic track row
+    /// names one, because its items are built from the album's folder listing
+    /// rather than from a cached `EmbyItem` list (design D12).
+    AlbumTrack {
+        /// The album's bare Service id.
+        album_id: String,
+        /// The track the play starts at, by its bare Service id.
+        track_id: String,
+    },
     /// A resolved track sequence in its queue order, and the index the play
     /// starts at. An enqueue appends the tracks from that index on.
     Tracks {
@@ -46,7 +57,8 @@ impl App {
     /// fan-out, exactly as the album play the GUI's artist Shuffle runs. A
     /// `Tracks` target plays in the caller's order from its own start slot —
     /// the artist shuffle walks albums instead — so the flag never reorders
-    /// it.
+    /// it, and an `AlbumTrack` target plays its album from the named track in
+    /// the same album order.
     pub fn play_music(&mut self, library: &MusicLibraryRef, target: MusicTarget, shuffle: bool) {
         match library.service {
             ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
@@ -60,7 +72,8 @@ impl App {
     /// Append `target` to the viewed queue (design D12). An append starts
     /// nothing, so `shuffle` only reorders the block it adds. A `Tracks`
     /// target appends from its start slot to the end, the rule the autoload
-    /// block already runs.
+    /// block already runs, and an `AlbumTrack` target appends its album from
+    /// the named track on.
     pub fn enqueue_music(&mut self, library: &MusicLibraryRef, target: MusicTarget, shuffle: bool) {
         match library.service {
             ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle),
@@ -91,6 +104,16 @@ impl App {
             MusicTarget::Tracks { tracks, start_idx } => {
                 self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx));
             }
+            // An Emby track row resolves its own playable sequence from the
+            // album's cached tracklist (`gui_core::gui_library::item_actions`),
+            // so its Service never builds this target.
+            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
+                name: "music.play.album_track.unsupported",
+                target: "music",
+                library_id = %library.library_id,
+                album_id = %album_id,
+                "an Emby track row plays its resolved sequence, so the album-track target is not played"
+            ),
         }
     }
 
@@ -120,6 +143,15 @@ impl App {
                 let block = tracks.into_iter().skip(start_idx).collect();
                 self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle));
             }
+            // An Emby track row appends its resolved sequence, so its Service
+            // never builds this target.
+            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
+                name: "music.enqueue.album_track.unsupported",
+                target: "music",
+                library_id = %library.library_id,
+                album_id = %album_id,
+                "an Emby track row appends its resolved sequence, so the album-track target is not enqueued"
+            ),
         }
     }
 
@@ -178,7 +210,7 @@ impl App {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
             return;
         }
-        let Some(mut items) = self.subsonic_music_items(library, target) else {
+        let Some((mut items, start_idx)) = self.subsonic_music_items(library, target) else {
             return;
         };
         if items.is_empty() {
@@ -193,11 +225,19 @@ impl App {
             );
             return;
         }
-        let source = if shuffle {
+        // A target that names a track plays its album in album order from that
+        // track, so the shuffle flag never reorders it (design D12).
+        let names_track = matches!(target, MusicTarget::AlbumTrack { .. });
+        let source = if shuffle && !names_track {
             items.shuffle(&mut rand::rng());
             mbv_queue::QueueSource::Shuffle
         } else {
             mbv_queue::QueueSource::Unknown
+        };
+        let start_idx = if shuffle && !names_track {
+            0
+        } else {
+            start_idx
         };
         let target_label = items
             .first()
@@ -213,7 +253,7 @@ impl App {
             self.on_queue_replace_silent();
         }
         self.adopt_played_queue_view();
-        let sent = self.replace_queue_on_owner(self.queue_edit_target(), items, 0, source);
+        let sent = self.replace_queue_on_owner(self.queue_edit_target(), items, start_idx, source);
         if sent == QueueOpEdit::NotApplied {
             return;
         }
@@ -246,9 +286,12 @@ impl App {
             self.flash(SUBSONIC_OWNER_UNAVAILABLE.into(), ToastSeverity::Error);
             return;
         }
-        let Some(mut items) = self.subsonic_music_items(library, target) else {
+        let Some((mut items, start_idx)) = self.subsonic_music_items(library, target) else {
             return;
         };
+        // An append starts nothing, so a target that names a track appends its
+        // album from that track on, as the Emby track block does (design D12).
+        let mut items: Vec<QueueItem> = items.split_off(start_idx);
         if items.is_empty() {
             self.flash("Nothing to enqueue".into(), ToastSeverity::Error);
             return;
@@ -266,29 +309,52 @@ impl App {
         self.append_on_owner(items, None);
     }
 
-    /// The Subsonic queue items `target` names, in the caller's album order and
-    /// then in disc and track order (design D12). Each album's tracks come from
-    /// the listing the views cache, or from the album's own folder listing when
-    /// the cache holds none; a listing that fails reports its album and answers
-    /// `None`. A `Tracks` target is Emby-typed, so a Subsonic library resolves
-    /// its own sequences from album ids.
+    /// The Subsonic queue items `target` names, and the index the play starts
+    /// at, in the caller's album order and then in disc and track order
+    /// (design D12). Each album's tracks come from the listing the views
+    /// cache, or from the album's own folder listing when the cache holds
+    /// none; a listing that fails reports its album and answers `None`. A
+    /// target that names one track plays its album from that track, and a
+    /// `Tracks` target is Emby-typed, so a Subsonic library resolves its own
+    /// sequences from album ids.
     fn subsonic_music_items(
         &mut self,
         library: &MusicLibraryRef,
         target: &MusicTarget,
-    ) -> Option<Vec<QueueItem>> {
-        let MusicTarget::Albums(album_ids) = target else {
-            tracing::info!(
-                name: "music.target.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                "a Subsonic Music target resolves its own track sequence, so the track list is not played"
-            );
-            return None;
+    ) -> Option<(Vec<QueueItem>, usize)> {
+        let (album_ids, start_track): (Vec<String>, Option<&str>) = match target {
+            MusicTarget::Albums(album_ids) => (album_ids.clone(), None),
+            MusicTarget::AlbumTrack { album_id, track_id } => {
+                (vec![album_id.clone()], Some(track_id.as_str()))
+            }
+            MusicTarget::Tracks { .. } => {
+                tracing::info!(
+                    name: "music.target.unsupported",
+                    target: "music",
+                    library_id = %library.library_id,
+                    "a Subsonic Music target resolves its own track sequence, so the track list is not played"
+                );
+                return None;
+            }
         };
         let mut items = Vec::new();
-        for album_id in album_ids {
+        let mut start_idx = 0;
+        for album_id in &album_ids {
             let tracks = self.subsonic_album_track_list(album_id)?;
+            if let Some(track_id) = start_track {
+                let offset = tracks.iter().position(|track| track.track.id == track_id);
+                let Some(offset) = offset else {
+                    tracing::info!(
+                        name: "music.subsonic_album_track.missing",
+                        target: "music",
+                        album_id,
+                        track_id,
+                        "the album listing does not hold the named track, so the album is not played"
+                    );
+                    return None;
+                };
+                start_idx = items.len() + offset;
+            }
             let (group, album) = self.subsonic_album_row(album_id);
             for track in &tracks {
                 items.push(QueueItem::Subsonic(Box::new(mbv_subsonic::queue_item(
@@ -296,7 +362,7 @@ impl App {
                 ))));
             }
         }
-        Some(items)
+        Some((items, start_idx))
     }
 
     /// One Subsonic album's tracks, from the listing the views cache, or from

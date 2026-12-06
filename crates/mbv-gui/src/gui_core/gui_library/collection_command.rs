@@ -10,7 +10,6 @@ use std::borrow::Cow;
 use mbv_config::GuiGroupPick;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
-use super::tabs::MusicDestination;
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
     GuiMusicCollectionSite, GuiPodcastsCollectionSite,
@@ -160,13 +159,8 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
     op: CollectionOp,
 ) {
     match target {
-        GuiCollectionTarget::Music(lib_idx) => {
-            apply_collection_at(
-                app,
-                gui,
-                &GuiMusicCollectionSite(MusicDestination::emby(*lib_idx)),
-                op,
-            );
+        GuiCollectionTarget::Music(dest) => {
+            apply_collection_at(app, gui, &GuiMusicCollectionSite(*dest), op);
         }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             apply_collection_at(app, gui, &GuiPodcastsCollectionSite(*lib_idx), op);
@@ -235,12 +229,9 @@ pub(in crate::gui_core::gui_library) fn collections(
     target: GuiCollectionTarget,
 ) -> GuiCollections {
     match &target {
-        GuiCollectionTarget::Music(lib_idx) => site_collections(
-            app,
-            gui,
-            &GuiMusicCollectionSite(MusicDestination::emby(*lib_idx)),
-            target,
-        ),
+        GuiCollectionTarget::Music(dest) => {
+            site_collections(app, gui, &GuiMusicCollectionSite(*dest), target)
+        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             site_collections(app, gui, &GuiPodcastsCollectionSite(*lib_idx), target)
         }

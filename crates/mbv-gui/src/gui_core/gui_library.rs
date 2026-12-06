@@ -48,6 +48,8 @@ pub(crate) mod shows_projection;
 pub(crate) mod store;
 #[cfg(test)]
 pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destinations, members};
+#[cfg(test)]
+pub(crate) use self::aggregate::{music_destination_of, music_members, subsonic_destinations};
 mod tabs;
 mod tv;
 
@@ -99,6 +101,8 @@ pub use self::home::{
 pub(crate) use self::item_actions::{library_item, music_row_destination};
 pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu};
 pub use self::launch::GuiLaunchOpen;
+#[cfg(test)]
+pub(crate) use self::launch::presented_destinations;
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
@@ -293,7 +297,7 @@ pub enum GuiLibraryCommand {
     /// is the artist row's stable identity. The page pick replaces any earlier
     /// one and starts the page's album track loads.
     ShowArtist {
-        lib_idx: usize,
+        dest: MusicDestination,
         artist_key: mbv_ui_model::music_grouping::ArtistKey,
     },
     /// Play the artist whose albums are `album_ids` (gui-music-artist-page
@@ -510,11 +514,8 @@ impl GuiCore {
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
             }
-            GuiLibraryCommand::ShowArtist {
-                lib_idx,
-                artist_key,
-            } => {
-                self.show_gui_artist_page(lib_idx, artist_key);
+            GuiLibraryCommand::ShowArtist { dest, artist_key } => {
+                self.show_gui_artist_page(dest, artist_key);
             }
             GuiLibraryCommand::PlayArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, false);

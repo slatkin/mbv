@@ -68,6 +68,21 @@ impl App {
         command_rx
     }
 
+    /// Install a Ready Subsonic runtime that lists `folders` and holds
+    /// `client` (task 9.6 of `add-subsonic-service`): a Client's test drives
+    /// the Subsonic Music destinations with no request leaving the process,
+    /// over the mock transport the caller built the client with.
+    #[cfg(any(test, feature = "test"))]
+    pub fn install_subsonic_music_for_test(
+        &mut self,
+        folders: Vec<mbv_subsonic::MusicFolder>,
+        client: SubsonicClient,
+    ) {
+        self.subsonic_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
+        self.subsonic_runtime.client = Some(client);
+        self.subsonic_runtime.folders = folders;
+    }
+
     /// Answer the next Subsonic setup Save as a server that accepts the typed
     /// values does: the validation seam builds the candidate, and the submit,
     /// the drain, and the commit run as production runs them, with no request

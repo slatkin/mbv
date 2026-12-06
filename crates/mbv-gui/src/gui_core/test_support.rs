@@ -281,9 +281,17 @@ pub(crate) fn gui_music_projection(
     app: &mut App,
     lib_idx: usize,
 ) -> crate::gui_core::GuiMusicProjection {
-    with_stub_gui(app, |core| {
-        core.gui_music_projection(MusicDestination::emby(lib_idx))
-    })
+    gui_music_projection_at(app, MusicDestination::emby(lib_idx))
+}
+
+/// One Music destination's projection over a stub `App` a test holds, named by
+/// its Service and library index (change `add-subsonic-service`, design D13).
+#[cfg(test)]
+pub(crate) fn gui_music_projection_at(
+    app: &mut App,
+    dest: MusicDestination,
+) -> crate::gui_core::GuiMusicProjection {
+    with_stub_gui(app, |core| core.gui_music_projection(dest))
 }
 
 /// The Home destination's projection over a stub `App` a test holds.

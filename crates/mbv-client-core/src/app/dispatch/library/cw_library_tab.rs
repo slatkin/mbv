@@ -78,9 +78,7 @@ impl App {
             pos,
             self.libs.len(),
             self.audiobookshelf_libraries.len(),
-            // No Subsonic Music folder takes a strip slot until its
-            // destination lands (design D13).
-            0,
+            self.subsonic_runtime.folders.len(),
             self.has_feeds_subscriptions(),
         ));
     }

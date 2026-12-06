@@ -131,6 +131,48 @@ impl App {
         }
     }
 
+    /// Triggers one `Subsonic` cover fetch under `cache_key` (change
+    /// `add-subsonic-service`, design D13): the Service credential travels
+    /// in-process, and the request carries the cover id and the rendition the
+    /// caller sized. No credential reaches the key or a log line.
+    pub(in crate::app) fn fetch_subsonic_cover_image(
+        &mut self,
+        cache_key: String,
+        server_url: String,
+        username: String,
+        cover_id: String,
+        rendition: mbv_images::ImageRendition,
+    ) {
+        if !self.images.protocol_enabled()
+            || self.images.is_loading(&cache_key)
+            || self.images.is_cached(&cache_key)
+            || self.images.is_fetch_retry_waiting(&cache_key)
+        {
+            return;
+        }
+        let Some(password) = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)
+        else {
+            return;
+        };
+        let req = ImageFetchReq {
+            cache_key,
+            item_id: cover_id,
+            series_id: String::new(),
+            types: Vec::new(),
+            source: ImageSource::Subsonic {
+                server_url,
+                username,
+                password,
+            },
+            rendition,
+        };
+        if let mbv_images::cache::FetchReservation::Start(req) =
+            self.images.reserve_fetch(req, MAX_IMAGE_FETCHES)
+        {
+            self.spawn_image_fetch(*req);
+        }
+    }
+
     pub fn navigation_idle(&self) -> bool {
         self.last_nav_at.elapsed() >= NAV_IDLE_DELAY
     }
