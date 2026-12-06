@@ -61,7 +61,7 @@ that passes on `main` as failed (on `main`, 78 of 115 specs already fail strict 
 requirement text and list-form scenarios, which this change must not edit), `rg --files-without-match '^## Related' <the
 batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
-- [ ] 5.1 Specs `audiobookshelf-*`, `feed-*`, `feeds-*`, `idle-feed-rotation`, and
+- [x] 5.1 Specs `audiobookshelf-*`, `feed-*`, `feeds-*`, `idle-feed-rotation`, and
   `twitch-url-playback`.
 - [ ] 5.2 Specs `cast-*`, `daemon-*`, `local-daemon-*`, `local-owner-mpris`, `mbvd-*`,
   `owner-*`, `packaged-daemon-service-runtime`, `player-target-locality`, `remote-queue-disconnect`,
