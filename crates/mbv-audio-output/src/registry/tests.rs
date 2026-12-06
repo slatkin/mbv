@@ -269,3 +269,42 @@ fn snapclient_stream_that_arrives_after_the_match_gets_the_held_choice() {
 
     assert_eq!(writes, vec![place(13, "4204")]);
 }
+
+/// A state with a `Snapcast` stream the held choice reaches under the match.
+fn with_matched_snapclient() -> RegistryState {
+    let mut state = placed();
+    state.add_stream(
+        13,
+        &map(&stream_entries(APPLICATION_BINARY_KEY, SNAPCLIENT_BINARY)),
+    );
+    state.choose(Some(HEADSET.to_string()));
+    state.set_snapclient_match(true);
+    state
+}
+
+#[test]
+fn turning_the_snapclient_match_off_clears_the_keys_it_wrote() {
+    let mut state = with_matched_snapclient();
+
+    assert_eq!(state.set_snapclient_match(false), vec![clear(13)]);
+    assert_eq!(state.snapshot().local_streams, 2);
+}
+
+#[test]
+fn a_cleared_snapclient_stream_is_not_cleared_again() {
+    let mut state = with_matched_snapclient();
+    state.set_snapclient_match(false);
+
+    assert_eq!(state.remove_global(7).writes, vec![clear(11), clear(12)]);
+}
+
+#[test]
+fn choose_of_a_sink_that_is_not_listed_clears_the_previous_keys() {
+    let mut state = placed();
+    state.choose(Some(HEADSET.to_string()));
+
+    let writes = state.choose(Some("alsa_output.gone".to_string()));
+
+    assert_eq!(writes, vec![clear(11), clear(12)]);
+    assert_eq!(state.snapshot().chosen, None);
+}

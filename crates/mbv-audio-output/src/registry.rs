@@ -208,11 +208,15 @@ impl RegistryState {
     /// Fold a `Choose` command: hold the choice, and write it to every matching stream.
     ///
     /// The writes resolve the sink to its `object.serial` now, so a sink that moves to another
-    /// serial gets the new one on the next choice.
+    /// serial gets the new one on the next choice. A choice the worker cannot place on now (a
+    /// sink that is not listed, or that has no serial) is no choice: the streams follow the
+    /// system default, so no key of the previous choice stays behind.
     pub(crate) fn choose(&mut self, sink_name: Option<String>) -> Vec<MetadataWrite> {
-        let streams = self.matching_streams();
         self.placement.hold(sink_name);
-        let writes = place_writes(self.resolved(), &streams);
+        if self.resolved() == Resolved::Unlisted {
+            self.placement.hold(None);
+        }
+        let writes = place_writes(self.resolved(), &self.matching_streams());
         self.placement.mark_written(&placed_subjects(&writes));
         writes
     }
@@ -221,17 +225,18 @@ impl RegistryState {
     /// the new flag adds.
     ///
     /// A `Snapcast` client that played before the flag turned on is already a candidate, so the
-    /// held choice reaches it here even though it appeared earlier.
+    /// held choice reaches it here even though it appeared earlier. A stream the new flag drops
+    /// keeps no key from the placement: its clear goes out here.
     pub(crate) fn set_snapclient_match(&mut self, on: bool) -> Vec<MetadataWrite> {
         self.snapclient_match = on;
         let streams = self.matching_streams();
-        self.placement.retain_written(&streams);
+        let mut writes = clear_writes(&self.placement.take_unmatched(&streams));
         let unplaced: Vec<u32> = streams
             .iter()
             .copied()
             .filter(|stream| !self.placement.is_written(*stream))
             .collect();
-        let writes = join_writes(self.resolved(), &unplaced);
+        writes.extend(join_writes(self.resolved(), &unplaced));
         self.placement.mark_written(&placed_subjects(&writes));
         writes
     }
@@ -464,8 +469,8 @@ impl Session {
             .register();
 
         self.metadata = Some(DefaultMetadata {
-            proxy: metadata,
             _listener: property_listener,
+            proxy: metadata,
         });
     }
 
@@ -494,9 +499,13 @@ pub(crate) struct RegistryWatch {
 }
 
 /// The bound `default` `Metadata` proxy and its property listener.
+///
+/// The listener is declared before the proxy: Rust drops fields in declaration order, and the
+/// listener unregisters its hook from the proxy's object. The proxy must therefore outlive its
+/// listener, or the unregister touches a destroyed object.
 struct DefaultMetadata {
-    proxy: pw::metadata::Metadata,
     _listener: pw::metadata::MetadataListener,
+    proxy: pw::metadata::Metadata,
 }
 
 /// Install the registry listener over `core` and publish one snapshot for the Client to drain.

@@ -51,7 +51,10 @@ impl Placement {
         self.chosen.as_deref()
     }
 
-    /// Hold `sink_name` as the choice and forget the keys the previous choice wrote.
+    /// Hold `sink_name` as the choice.
+    ///
+    /// The ledger starts again from what the new choice writes: a placement write overwrites the
+    /// key, and the system default clears it, so no key of the previous choice stays behind.
     pub(crate) fn hold(&mut self, sink_name: Option<String>) {
         self.chosen = sink_name;
         self.written.clear();
@@ -72,9 +75,15 @@ impl Placement {
         }
     }
 
-    /// Keep only the written streams that are still in `streams`.
-    pub(crate) fn retain_written(&mut self, streams: &[u32]) {
-        self.written.retain(|stream| streams.contains(stream));
+    /// Drop the written streams that are not in `kept` and return them, so their keys get cleared.
+    ///
+    /// A stream that stops matching the placement keeps no key from it.
+    pub(crate) fn take_unmatched(&mut self, kept: &[u32]) -> Vec<u32> {
+        let (dropped, remaining): (Vec<u32>, Vec<u32>) = std::mem::take(&mut self.written)
+            .into_iter()
+            .partition(|stream| !kept.contains(stream));
+        self.written = remaining;
+        dropped
     }
 
     /// Whether a key from the held choice is on `stream` already.

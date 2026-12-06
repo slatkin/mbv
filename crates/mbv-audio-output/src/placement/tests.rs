@@ -56,13 +56,24 @@ fn release_forgets_the_choice_and_returns_its_streams() {
 }
 
 #[test]
-fn released_streams_are_forgotten() {
+fn unmatched_written_streams_are_returned_for_clearing() {
     let mut placement = Placement::default();
     placement.hold(Some("alsa_output.headset".to_string()));
     placement.mark_written(&[11, 12]);
 
-    placement.retain_written(&[12]);
+    assert_eq!(placement.take_unmatched(&[11]), vec![12]);
+    assert!(placement.is_written(11));
+    assert!(!placement.is_written(12));
+}
+
+#[test]
+fn forgotten_stream_is_no_longer_written() {
+    let mut placement = Placement::default();
+    placement.hold(Some("alsa_output.headset".to_string()));
+    placement.mark_written(&[11, 12]);
+
     placement.forget_stream(12);
 
+    assert!(placement.is_written(11));
     assert!(!placement.is_written(12));
 }
