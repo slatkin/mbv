@@ -92,15 +92,16 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
 ## 7. Portable model (outside the repo)
 
-- [ ] 7.1 Write `~/.agents/skills/agent-docs-wiki/SKILL.md` with the content and the new-repo
+- [x] 7.1 Write `~/.agents/skills/agent-docs-wiki/SKILL.md` with the content and the new-repo
   setup checklist of design D9; the templates for `.gitignore` lines, `lychee.toml`, the make
   target, the CI job, the `AGENTS.md` section, and the archive guidance match the text landed in
   groups 1, 2, and 6. Verify: each template in the skill equals the mbv text except for the
-  page-set variable.
-- [ ] 7.2 Write `~/.agents/skills/agent-docs-wiki/lint.md`, the semantic lint role of design D6,
+  page-set variable and two mbv-only parts: the CI comment lines about the mbv-builder image,
+  and AGENTS.md item 8 (the one-time rebase fix).
+- [x] 7.2 Write `~/.agents/skills/agent-docs-wiki/lint.md`, the semantic lint role of design D6,
   with the at-archive and on-request scopes and the decision-item output form. Verify: the file
   names each D6 check.
-- [ ] 7.3 Change `~/.agents/skills/domain-modeling/CONTEXT-FORMAT.md` to the `### Term` heading
+- [x] 7.3 Change `~/.agents/skills/domain-modeling/CONTEXT-FORMAT.md` to the `### Term` heading
   format with its reason (design D9). Verify: the example block uses headings and no
   `**Term**:` line remains.
 
