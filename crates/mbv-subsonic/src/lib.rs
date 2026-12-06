@@ -7,6 +7,12 @@
 //! The crate has no dependency on `mbv-client-core`, a Client, or a UI crate.
 //! Shared HTTP primitives live in `mbv-net`.
 
+mod auth;
 mod error;
+mod url;
 
+pub use auth::{
+    API_VERSION, CLIENT_NAME, JSON_FORMAT, common_query_pairs, media_query_pairs, salt, token,
+};
 pub use error::SubsonicError;
+pub use url::{cover_art_url, stream_url};
