@@ -172,6 +172,10 @@ pub(crate) struct PreparedSource {
     /// (books) rather than a single `loadfile`.
     pub(super) merged_timeline: bool,
     lifecycle: Option<PreparedLifecycle>,
+    /// Whether `url` carries a credential in its query string: a Subsonic
+    /// stream's token, salt, and user. mpv names the URL it fails to open in its
+    /// log lines, so such a source's log lines are dropped as a session's are.
+    credential_in_url: bool,
 }
 
 impl PreparedSource {
@@ -188,6 +192,7 @@ impl PreparedSource {
             book_extra_sources: Vec::new(),
             merged_timeline: false,
             lifecycle: None,
+            credential_in_url: false,
         }
     }
 
@@ -245,8 +250,10 @@ impl PreparedSource {
         self.lifecycle.take()
     }
 
-    pub(super) fn has_sensitive_lifecycle(&self) -> bool {
-        self.lifecycle.is_some()
+    /// Whether mpv's log lines must not be forwarded while this source plays:
+    /// a playback session, or a URL that carries a credential.
+    pub(super) fn has_sensitive_source(&self) -> bool {
+        self.lifecycle.is_some() || self.credential_in_url
     }
 }
 
@@ -313,6 +320,7 @@ fn prepare_subsonic_source(
         book_extra_sources: Vec::new(),
         merged_timeline: false,
         lifecycle: None,
+        credential_in_url: true,
     })
 }
 
@@ -339,6 +347,7 @@ fn prepare_episode_source(
         start_seconds,
         book_extra_sources: Vec::new(),
         merged_timeline: false,
+        credential_in_url: false,
         lifecycle: Some(PreparedLifecycle::Episode(
             AudiobookshelfPlaybackLifecycle::new(
                 context.generation,
@@ -400,6 +409,7 @@ fn prepare_book_source(
         start_seconds,
         book_extra_sources: sources,
         merged_timeline: true,
+        credential_in_url: false,
         lifecycle: Some(PreparedLifecycle::Book(
             AudiobookshelfBookPlaybackLifecycle::new(
                 context.generation,
@@ -507,6 +517,14 @@ mod tests {
         assert!(prepared.url.contains("format=raw"));
         assert_eq!(prepared.start_seconds, 0.0);
         assert!(!prepared.url.contains("subsonic-secret-credential"));
+    }
+
+    /// Contract: a Subsonic stream's URL carries a credential, so its mpv log
+    /// lines are dropped as an Audiobookshelf session's are (the mpv log path
+    /// names the URL it fails to open).
+    #[test]
+    fn subsonic_source_suppresses_mpv_log_lines() {
+        assert!(prepare_track().has_sensitive_source());
     }
 
     /// Contract: each preparation makes a new salt, so a token is never
