@@ -208,17 +208,24 @@ impl GuiSpeakerDropdown {
                 OverlayKeyOutcome::SetVolume(volume + VOLUME_STEP)
             }
             Key::Char('m') if key.modifiers.is_empty() => OverlayKeyOutcome::ToggleMute,
-            Key::Enter if key.modifiers.is_empty() => Self::choose_row(rows.get(self.cursor)),
+            Key::Enter if key.modifiers.is_empty() => {
+                Self::choose_row(rows.get(self.cursor), device_part)
+            }
             Key::Esc if key.modifiers.is_empty() => OverlayKeyOutcome::Dismiss,
             _ => OverlayKeyOutcome::Consumed,
         }
     }
 
     /// Enter's outcome for the row under the cursor: a device row or the
-    /// system default row is a choice, and the volume and mute rows take no
-    /// Enter.
-    fn choose_row(row: Option<&SpeakerRow>) -> OverlayKeyOutcome {
+    /// system default row is a choice while the device part is enabled, and
+    /// the volume and mute rows take no Enter. A cursor left on a device row
+    /// that a changed availability disabled takes no Enter either, so the
+    /// dropdown stays open instead of closing on a choice nothing applies.
+    fn choose_row(row: Option<&SpeakerRow>, device_part: bool) -> OverlayKeyOutcome {
         match row {
+            Some(SpeakerRow::SystemDefault | SpeakerRow::Device(_)) if !device_part => {
+                OverlayKeyOutcome::Consumed
+            }
             Some(SpeakerRow::SystemDefault) => OverlayKeyOutcome::ChooseDevice(None),
             Some(SpeakerRow::Device(name)) => OverlayKeyOutcome::ChooseDevice(Some(name.clone())),
             Some(SpeakerRow::Volume | SpeakerRow::Mute) | None => OverlayKeyOutcome::Consumed,

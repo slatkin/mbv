@@ -242,6 +242,12 @@ fn speaker_dropdown(speaker: &GuiSpeaker, link: Option<CoreLink>) -> Element {
             heading: Some(heading),
             range: Some(range),
             entries,
+            // The card owns no act of its own, and it must still stop a press
+            // at itself: the window root closes the open overlay on every press
+            // it receives, so a press on the volume value's field or on the
+            // card's padding would dismiss the dropdown. MENU installs the stop
+            // only for the card that passes an inside press.
+            on_press: Some(Callback::new(|()| {})),
             attrs: vec![
                 Attribute::new("data-speaker-menu", "", None, false),
                 Attribute::new(

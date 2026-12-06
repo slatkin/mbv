@@ -268,6 +268,36 @@ fn enter_on_the_volume_and_mute_rows_does_nothing() {
     ));
 }
 
+// Spec "The device part is disabled when the audio is not local", review defect
+// of 2026-12-06: a cursor left on a device row stays there when the audio
+// leaves this machine. Enter over it then moves nothing and the dropdown stays
+// open, as a press on that row does, instead of closing on a choice no gate
+// applies.
+#[test]
+fn enter_over_a_stranded_device_row_does_nothing() {
+    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    core.toggle_gui_speaker_dropdown();
+    core.app_mut()
+        .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
+            receiver_id: "receiver-1".to_string(),
+            name: "Living Room".to_string(),
+            connection: mbv_ctrl::OutputConnection::Connected,
+        }));
+
+    assert_eq!(
+        cursor(&core),
+        3,
+        "the cursor stays on the chosen sink's row"
+    );
+    gui_key(&mut core, Key::Enter);
+
+    assert_eq!(choices(&commands), Vec::new());
+    assert!(
+        matches!(core.gui.overlay, Some(GuiOverlay::SpeakerDropdown(_))),
+        "the dropdown stays open"
+    );
+}
+
 // Esc closes the dropdown, as it closes the playback-target chooser.
 #[test]
 fn esc_closes_the_dropdown() {

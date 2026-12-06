@@ -3,13 +3,16 @@
 //! both status row forms with its availability's tooltip, and the card's
 //! heading, volume range row, mute row, separator, and device rows with their
 //! checked, system-default, cursor, and disabled facts. The fixture mounts the
-//! real bars, so no test opens a window, reads a rect, or reaches `PipeWire`.
+//! real bars under a window root of the window's own press, so one test presses
+//! the value field and the rest read the painted tree. No test opens a window or
+//! reaches `PipeWire`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
+use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::AudioOutputAvailability;
@@ -23,8 +26,14 @@ use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::queue_footer::QueueFooter;
+use crate::window::input::f32_from_f64;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+
+/// The fixture stylesheet: a box for the card, which the generated stylesheet
+/// sizes and a headless document otherwise leaves at zero. The paint-order tests
+/// read no geometry; the one press test needs a box to land in.
+const FIXTURE_CSS: &str = "[data-popup] { min-width: 200px; min-height: 200px; }";
 
 const FIIO: &str = "alsa_output.usb-fiio";
 const BUILT_IN: &str = "alsa_output.pci-built-in";
@@ -57,10 +66,26 @@ fn status_row_app(props: FixtureProps) -> Element {
         handle,
         form,
     } = props;
-    provide_context(CoreLink::new(sender));
+    let link = CoreLink::new(sender);
+    provide_context(link.clone());
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     handle.borrow_mut().replace(sections);
+    rsx! {
+        // The window root's press (`gui-component-architecture` design D9): a
+        // press no control claimed sends the outside press that closes the open
+        // overlay. The size and the padding give the bar a laid-out box with
+        // room above it, so the card that opens upward lands inside the window.
+        div {
+            style: "width: 900px; height: 700px; padding-top: 400px;",
+            onpointerdown: move |_event: PointerEvent| link.outside_press(),
+            { status_row(form) }
+        }
+    }
+}
+
+/// The status row `form` names.
+fn status_row(form: Form) -> Element {
     match form {
         Form::Library => rsx! {
             LibraryStatusBar {
@@ -83,9 +108,10 @@ fn status_row_app(props: FixtureProps) -> Element {
 /// A mounted status row over the mock core.
 struct Fixture {
     doc: DioxusDocument,
-    /// Held so the link's sends land: no test reads it here, because the press
-    /// paths are the leaves' (`leaves/tests.rs`).
-    _receiver: Receiver<CoreInput>,
+    /// What the root's press and the controls' acts sent: the press path a
+    /// painted control reaches, read as the outside press the window root sends
+    /// for a press no control claimed.
+    receiver: Receiver<CoreInput>,
     sections: Sections,
 }
 
@@ -104,9 +130,20 @@ impl Fixture {
                     form,
                 },
             ),
-            DocumentConfig::default(),
+            // A laid-out window: the card's placement and the press a test
+            // dispatches both need a resolved document at a real size, and the
+            // card's box comes from the popup tokens the fixture sets.
+            DocumentConfig {
+                viewport: Some(Viewport::new(900, 700, 1.0, ColorScheme::Light)),
+                ua_stylesheets: vec![
+                    blitz_dom::UserAgentStylesheet::default_sheet(),
+                    blitz_dom::UserAgentStylesheet::parse(FIXTURE_CSS),
+                ],
+                ..DocumentConfig::default()
+            },
         );
         doc.initial_build();
+        doc.inner.borrow_mut().resolve(0.0);
         let mut sections = handle
             .borrow_mut()
             .take()
@@ -114,7 +151,7 @@ impl Fixture {
         sections.speaker.set(GuiSpeakerControl { availability });
         let mut fixture = Self {
             doc,
-            _receiver: receiver,
+            receiver,
             sections,
         };
         fixture.poll();
@@ -161,6 +198,48 @@ impl Fixture {
         dom.get_node(id)
             .expect("the node is in the document")
             .text_content()
+    }
+
+    /// Dispatch one press at the centre of the first node the selector names,
+    /// as the window's pointer delivers one: the test claims only that the
+    /// press landed inside that node.
+    fn press_on(&mut self, selector: &str) {
+        // A node the last render painted has no layout until a resolve runs, so
+        // the press measures the box the window paints, not a stale zero. The
+        // poll between the resolves lands the restyle before the layout pass.
+        self.doc.inner.borrow_mut().resolve(0.0);
+        self.poll();
+        self.doc.inner.borrow_mut().resolve(0.0);
+        let (x, y) = {
+            let dom = self.doc.inner();
+            let id = dom
+                .query_selector(selector)
+                .expect("the selector is valid")
+                .unwrap_or_else(|| panic!("{selector} paints"));
+            let rect = dom
+                .get_client_bounding_rect(id)
+                .expect("the node is laid out");
+            (
+                f32_from_f64(rect.x + rect.width / 2.0),
+                f32_from_f64(rect.y + rect.height / 2.0),
+            )
+        };
+        self.doc.handle_ui_event(pointer(
+            PointerKind::Down,
+            x,
+            y,
+            PointerKind::Down.buttons(),
+        ));
+        self.poll();
+    }
+
+    /// The outside presses the mock core received, in arrival order: the window
+    /// root sends one for each press no control claimed.
+    fn outside_presses(&self) -> usize {
+        self.receiver
+            .try_iter()
+            .filter(|input| matches!(input, CoreInput::OutsidePress))
+            .count()
     }
 
     /// The attribute of the first node the selector names.
@@ -474,4 +553,29 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
             "the row {entry} states that it takes no press"
         );
     }
+}
+
+/// Spec "The dropdown controls the player volume and mute", review defect of
+/// 2026-12-06: the card stops a press at itself. The window root closes the open
+/// overlay on every press it receives, so without the card's inside press a
+/// press on the volume value's field would arrive as an outside press and
+/// dismiss the dropdown before the field could take the typed value.
+#[test]
+fn a_press_on_the_value_field_does_not_dismiss_the_dropdown() {
+    let availability = AudioOutputAvailability::Local {
+        current_device: Some("FiiO K7".to_owned()),
+    };
+    let mut fixture = Fixture::new(Form::Library, availability.clone());
+    fixture.show(
+        GuiSpeakerControl { availability },
+        Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
+    );
+
+    fixture.press_on("[data-menu-range-value]");
+
+    assert_eq!(
+        fixture.outside_presses(),
+        0,
+        "the press on the value field bubbled past the card to the window root"
+    );
 }
