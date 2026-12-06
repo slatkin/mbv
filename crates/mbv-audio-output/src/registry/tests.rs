@@ -184,11 +184,38 @@ fn removed_default_metadata_clears_the_default() {
 #[test]
 fn choose_writes_one_key_per_mbv_stream() {
     let mut state = placed();
+    state.apply_metadata(
+        Some(DEFAULT_SINK_KEY),
+        Some(r#"{"name":"alsa_output.speakers"}"#),
+    );
 
     let writes = state.choose(Some(HEADSET.to_string()));
 
     assert_eq!(writes, vec![place(11, "4204"), place(12, "4204")]);
     assert_eq!(state.snapshot().chosen, Some(HEADSET.to_string()));
+    assert_eq!(
+        state.snapshot().default_sink,
+        Some("alsa_output.speakers".to_string()),
+        "the choice leaves the system default sink alone"
+    );
+}
+
+/// Spec "Choosing a device moves mbv's audio streams", the clocked case: mpv
+/// feeds the `Snapserver` and so holds no local stream, so the choice's writes
+/// name the `Snapclient` stream alone.
+#[test]
+fn clocked_output_moves_only_the_snapclient() {
+    let mut state = RegistryState::default();
+    state.add_sink(7, &map(&serial_sink_entries(HEADSET, "Headset", "4204")));
+    state.add_stream(
+        13,
+        &map(&stream_entries(APPLICATION_BINARY_KEY, SNAPCLIENT_BINARY)),
+    );
+    state.set_snapclient_match(true);
+
+    let writes = state.choose(Some(HEADSET.to_string()));
+
+    assert_eq!(writes, vec![place(13, "4204")]);
 }
 
 #[test]
