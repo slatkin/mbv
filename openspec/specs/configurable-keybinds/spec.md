@@ -3,6 +3,19 @@
 ## Purpose
 Lets users adapt mbv's keyboard to their own muscle memory and add commands without colliding with the hard-coded single-letter keyspace: one declared keybind action table is the single source for defaults, configuration, routing, and presentation; a user-defined prefix key opens a personal binding namespace (multiplexer-style); the router-owned global and transport chords are rebindable from the config file; and the current bindings are discoverable in the settings panel and the help sidebar, grouped by the same sections the settings UI already uses.
 
+## Related
+
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Global chord](../../../CONTEXT.md#global-chord)
+- [Transport command](../../../CONTEXT.md#transport-command)
+- [Policy](../../../CONTEXT.md#policy)
+- [Sidebar](../../../CONTEXT.md#sidebar)
+- [Settings screen](../../../CONTEXT.md#settings-screen)
+- [semantic-input-arbitration](../semantic-input-arbitration/spec.md)
+- [client-interaction-core](../client-interaction-core/spec.md)
+- [media-list-multi-select](../media-list-multi-select/spec.md)
+
 ## Requirements
 
 ### Requirement: Keybind actions are declared once

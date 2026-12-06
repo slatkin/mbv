@@ -4,6 +4,30 @@
 
 Defines the one reusable seam every mbv list shape satisfies — flat and tree alike — so that row flow, cursor, viewport, retained paint geometry, point resolution, and ordered multi-selection have exactly one implementation site rather than one per list shape.
 
+## Related
+
+- [Row flow](../../../CONTEXT.md#row-flow)
+- [Structural row](../../../CONTEXT.md#structural-row)
+- [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
+- [Viewport reach](../../../CONTEXT.md#viewport-reach)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Mark](../../../CONTEXT.md#mark)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Artist root](../../../CONTEXT.md#artist-root)
+- [Zebra stripe](../../../CONTEXT.md#zebra-stripe)
+- [Selected-row bar](../../../CONTEXT.md#selected-row-bar)
+- [Title reveal](../../../CONTEXT.md#title-reveal)
+- [Search sidebar](../../../CONTEXT.md#search-sidebar)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [media-list-multi-select](../media-list-multi-select/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [playlist-management](../playlist-management/spec.md)
+- [global-search-sidebar](../global-search-sidebar/spec.md)
+- [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+- [38 Repeated GUI shapes have one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+
 ## Requirements
 
 ### Requirement: Every list is one ordered row flow addressed by stable target

@@ -2,6 +2,15 @@
 
 ## Purpose
 TBD - created by archiving change surface-pipe-playout-latency. Update Purpose after archive.
+## Related
+
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Session](../../../CONTEXT.md#session)
+- [clocked-audio-output](../clocked-audio-output/spec.md)
+- [daemon-playback-intents](../daemon-playback-intents/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [28 A playback intent always settles](../../../docs/invariants/28-a-playback-intent-always-settles.md)
+
 ## Requirements
 ### Requirement: Pipe startup phases are reported honestly
 For direct-daemon pipe output, the daemon SHALL report request-correlated startup phases derived from mbv-owned intent and player transitions. The system MUST distinguish observed output startup from estimated downstream buffering and MUST NOT describe either as confirmed audibility.

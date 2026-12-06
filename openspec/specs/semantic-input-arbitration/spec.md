@@ -3,6 +3,18 @@
 ## Purpose
 Defines how one terminal key becomes a single debuggable result when central keyboard policy and focused component-local interpretation both participate, without mirroring component-local state into the router.
 
+## Related
+
+- [ADR 0023: One central keyboard router](../../../docs/adr/0023-one-central-keyboard-router.md)
+- [ADR 0035: Client core owns focus; TuiRealm is the TUI adapter](../../../docs/adr/0035-client-core-owns-focus-tuirealm-is-the-tui-adapter.md)
+- [Keyboard Router](../../../CONTEXT.md#keyboard-router)
+- [Arbitration fold](../../../CONTEXT.md#arbitration-fold)
+- [Policy](../../../CONTEXT.md#policy)
+- [Global chord](../../../CONTEXT.md#global-chord)
+- [interactive-component-framework](../interactive-component-framework/spec.md)
+- [configurable-keybinds](../configurable-keybinds/spec.md)
+- [client-interaction-core](../client-interaction-core/spec.md)
+
 ## Requirements
 
 ### Requirement: One arbiter combines policy and leaf disposition

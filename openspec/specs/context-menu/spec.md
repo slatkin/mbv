@@ -3,6 +3,24 @@
 Defines context-menu placement, presentation, and input ownership so the menu
 behaves as one consistent modal surface across every view that supports it.
 
+## Related
+
+- [ADR 0024: Mouse events through component subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
+- [MediaList](../../../CONTEXT.md#medialist)
+- [Media-list row](../../../CONTEXT.md#media-list-row)
+- [Multi-selection](../../../CONTEXT.md#multi-selection)
+- [Favourite](../../../CONTEXT.md#favourite)
+- [Emby homevideos feed view](../../../CONTEXT.md#emby-homevideos-feed-view)
+- [Destination Latest mode](../../../CONTEXT.md#destination-latest-mode)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Queue list](../../../CONTEXT.md#queue-list)
+- [canonical-media-lists](../canonical-media-lists/spec.md)
+- [media-list-multi-select](../media-list-multi-select/spec.md)
+- [mouse-input](../mouse-input/spec.md)
+- [emby-favourites](../emby-favourites/spec.md)
+- [queue-content-shuffle](../queue-content-shuffle/spec.md)
+- [dimmed-backdrop-images](../dimmed-backdrop-images/spec.md)
+
 ## Requirements
 
 ### Requirement: Keyboard-triggered menu anchors to the selected item

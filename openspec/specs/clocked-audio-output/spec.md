@@ -3,6 +3,14 @@
 ## Purpose
 Define responsive packaged-daemon playback through a hardware-paced ALSA endpoint without making mbv responsible for the surrounding host audio graph.
 
+## Related
+
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Clocked audio output](../../../CONTEXT.md#clocked-audio-output)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [pipe-playout-latency](../pipe-playout-latency/spec.md)
+
 ## Requirements
 
 ### Requirement: Packaged mbvd defaults to clocked ALSA output

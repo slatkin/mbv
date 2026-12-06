@@ -56,7 +56,9 @@ gate. No task changes Rust code, so `make checks` and `make test` are not part o
 
 Each task adds the section to the specs it names, per design D4 (order ADRs, terms, specs,
 invariants; one link per bullet; `- None.` when nothing applies). Verify each with
-`openspec validate --specs --strict` passing, `rg --files-without-match '^## Related' <the
+`openspec validate --specs` passing, `openspec validate --specs --strict` reporting no spec
+that passes on `main` as failed (on `main`, 78 of 115 specs already fail strict on long
+requirement text and list-form scenarios, which this change must not edit), `rg --files-without-match '^## Related' <the
 batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
 
 - [ ] 5.1 Specs `audiobookshelf-*`, `feed-*`, `feeds-*`, `idle-feed-rotation`, and
@@ -72,8 +74,8 @@ batch's spec dirs>` printing nothing, and `make docs-links` exiting 0.
   `stable-music-library-grouping`, `tv-*`, `item-library-navigation`, `inline-library-search`,
   `global-search-sidebar`, `home-latest-sections`, `destination-latest-modes`,
   `dimmed-backdrop-images`, and `artist-keyboard-navigation`.
-- [ ] 5.6 Specs `emby-*`, `snapcast-*`, `service-*`, `sessions-sidebar`, and `ctrl-protocol*`.
-- [ ] 5.7 Every remaining spec (`application-logging`, `ast-grep-tripwires`,
+- [x] 5.6 Specs `emby-*`, `snapcast-*`, `service-*`, `sessions-sidebar`, and `ctrl-protocol*`.
+- [x] 5.7 Every remaining spec (`application-logging`, `ast-grep-tripwires`,
   `client-interaction-core`, `clocked-audio-output`, `configurable-keybinds`, `context-menu`,
   `domain-error-types`, `interactive-component-framework`, `media-list-multi-select`,
   `mouse-input`, `mpv-*`, `pipe-playout-latency`, `semantic-input-arbitration`,

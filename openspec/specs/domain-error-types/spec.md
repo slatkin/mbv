@@ -6,6 +6,12 @@ preserved cause instead of an opaque string, so callers can react to the kind
 of failure (retry, exit code, user message) and no diagnostic information is
 lost in conversion. Tracks https://github.com/slatkin/mbv/issues/846.
 
+## Related
+
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [ast-grep-tripwires](../ast-grep-tripwires/spec.md)
+- [application-logging](../application-logging/spec.md)
+
 ## Requirements
 
 ### Requirement: Domain crates expose canonical error types

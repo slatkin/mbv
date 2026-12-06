@@ -4,6 +4,15 @@
 Controls how much mbv, the local daemon and mbvd log, and how their log lines are
 labelled so a service manager can filter them by severity.
 
+## Related
+
+- [Service](../../../CONTEXT.md#service)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Control credential](../../../CONTEXT.md#control-credential)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+
 ## Requirements
 
 ### Requirement: Info is the default log level

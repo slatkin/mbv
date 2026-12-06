@@ -4,6 +4,17 @@
 
 The embedded visualizer captures the audible default system output through PipeWire and renders a stereo vectorscope without changing playback routing.
 
+## Related
+
+- [ADR 0009: The v key controls the audio visualizer](../../../docs/adr/0009-v-key-controls-audio-visualizer.md)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Session](../../../CONTEXT.md#session)
+- [Direct remote control](../../../CONTEXT.md#direct-remote-control)
+- [Cast attachment](../../../CONTEXT.md#cast-attachment)
+- [queue-playback-panel](../queue-playback-panel/spec.md)
+- [queue-artwork-title-overlay](../queue-artwork-title-overlay/spec.md)
+- [context-menu](../context-menu/spec.md)
+
 ## Requirements
 
 ### Requirement: Local playback can show a system-audio vectorscope
