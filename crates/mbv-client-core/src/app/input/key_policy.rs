@@ -200,11 +200,13 @@ pub(in crate::app) enum KeyPolicyGate {
     /// Ctrl+chords inert.
     PlaybackUngated,
     /// The Speaker control's keys (`local-audio-output` design D8): volume
-    /// down, volume up, and mute stay router commands while a blocking overlay
-    /// is open, because every Client's Speaker dropdown paints those same rows
-    /// and the one Keyboard Router is their key path — the dropdown's own key
-    /// rules never duplicate them. A focused text entry still keeps the
-    /// letters as typed input.
+    /// down, volume up, and mute stay router commands while the Speaker
+    /// dropdown is open, because every Client's Speaker dropdown paints those
+    /// same rows and the one Keyboard Router is their key path — the
+    /// dropdown's own key rules never duplicate them. Any other blocking
+    /// overlay (a modal, the daemon-lost dialog, a row menu) keeps them
+    /// closed, and a focused text entry still keeps the letters as typed
+    /// input.
     SpeakerControlKeys,
     /// The idle-feed link shortcut (`o`): its own availability condition,
     /// owned by `idle_feed_command_for_key`.
@@ -254,7 +256,9 @@ impl KeyPolicyGate {
             Self::PlaybackUngated | Self::PrefixArming => {
                 !snapshot.overlays.focus.blocking() && !snapshot.overlays.text_entry_focused
             }
-            Self::SpeakerControlKeys => !snapshot.overlays.text_entry_focused,
+            Self::SpeakerControlKeys => {
+                snapshot.overlays.focus.speaker_dropdown() && !snapshot.overlays.text_entry_focused
+            }
             Self::IdleFeedLink => idle_feed_link_allowed(chord, snapshot),
             Self::TransportChipKeys => {
                 snapshot

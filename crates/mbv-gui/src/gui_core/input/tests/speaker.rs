@@ -216,6 +216,20 @@ fn m_toggles_the_mute_through_the_dropdown_path() {
     ));
 }
 
+// The routing snapshot reports the dropdown as its own overlay situation
+// (`local-audio-output` design D8), so the default mute binding resolves as a
+// router command while it is open instead of being blocked as a generic
+// overlay's chord.
+#[test]
+fn the_routed_mute_key_reaches_the_owner_while_the_dropdown_is_open() {
+    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    core.toggle_gui_speaker_dropdown();
+
+    gui_key(&mut core, Key::Char('m'));
+
+    assert_eq!(mutes(&cmd_rx), vec![true]);
+}
+
 // Spec "Choosing a device by key": Enter on a device row chooses that sink by
 // its stable `node.name` and closes the dropdown.
 #[test]

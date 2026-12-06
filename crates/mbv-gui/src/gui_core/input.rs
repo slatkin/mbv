@@ -27,6 +27,7 @@ use mbv_ui_msg::{
 };
 
 use crate::gui_core::GuiCore;
+use crate::gui_core::gui_client_state::GuiOverlay;
 use mbv_client_core::RemoteControlTarget;
 use mbv_client_core::dispatch::action::{
     AppCommand, Command, NavigationIntent, PanelIntent, PlaybackIntent,
@@ -120,12 +121,16 @@ impl GuiCore {
                 // The Settings screen is the non-blocking situation the
                 // queue-scoped gates read closed (`add-gui-settings-screen`
                 // design D2), while the global and transport actions fire.
-                focus: if self.gui.overlay.is_some() {
-                    OverlayFocus::ContextMenu
-                } else if self.gui.settings_screen.is_some() {
-                    OverlayFocus::FullScreenSurface
-                } else {
-                    OverlayFocus::Free
+                // The Speaker dropdown is its own blocking situation
+                // (`local-audio-output` design D8): the volume and mute
+                // bindings stay router commands while it is open, and every
+                // other overlay reports the context-menu situation so those
+                // bindings stay closed under it.
+                focus: match &self.gui.overlay {
+                    Some(GuiOverlay::SpeakerDropdown(_)) => OverlayFocus::SpeakerDropdown,
+                    Some(_) => OverlayFocus::ContextMenu,
+                    None if self.gui.settings_screen.is_some() => OverlayFocus::FullScreenSurface,
+                    None => OverlayFocus::Free,
                 },
                 // The queue filter's text entry is the GUI's one text entry:
                 // while it holds the keyboard the global bindings fall
