@@ -36,6 +36,16 @@ pub enum AudioOutputAvailability {
 }
 
 impl App {
+    /// The live `PipeWire` output snapshot the Speaker dropdown's device rows
+    /// read (design D8 of `local-audio-output`): the sinks of this machine,
+    /// the system default sink, and mbv's own choice. A Client holds no copy,
+    /// so a sink that appears or disappears is visible on the next frame and
+    /// its cursor clamps at use time. `None` until the worker publishes one.
+    #[must_use]
+    pub fn audio_output_snapshot(&self) -> Option<&AudioOutputSnapshot> {
+        self.audio_output_snapshot.as_ref()
+    }
+
     /// The Speaker control's availability (design D7 of `local-audio-output`).
     /// The playback target decides first, so a remote target still names where
     /// the audio plays while this machine's `PipeWire` is unreachable.

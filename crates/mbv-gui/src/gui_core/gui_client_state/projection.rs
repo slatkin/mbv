@@ -354,7 +354,10 @@ impl GuiCore {
                 restart_error: modal.restart_error.clone(),
                 buttons: daemon_lost_buttons(),
             }),
-            None => None,
+            // The Speaker dropdown's frame part is the window row's (design
+            // D8 of `local-audio-output`): until it lands the overlay paints
+            // nothing, while its held state and key rules already run.
+            Some(GuiOverlay::SpeakerDropdown(_)) | None => None,
         }
     }
 }
