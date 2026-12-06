@@ -3,6 +3,31 @@
 ## Purpose
 Defines secure Audiobookshelf API-key setup, identity validation, runtime availability, and connection testing without introducing catalog or playback behavior.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [Service](../../../CONTEXT.md#service)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Service setup](../../../CONTEXT.md#service-setup)
+- [Service credential](../../../CONTEXT.md#service-credential)
+- [Service state](../../../CONTEXT.md#service-state)
+- [Service replacement](../../../CONTEXT.md#service-replacement)
+- [Service removal](../../../CONTEXT.md#service-removal)
+- [Service-owned state](../../../CONTEXT.md#service-owned-state)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Services view](../../../CONTEXT.md#services-view)
+- [Service-independent startup](../../../CONTEXT.md#service-independent-startup)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Composed](../../../CONTEXT.md#composed)
+- [Bound](../../../CONTEXT.md#bound)
+- [service-management](../service-management/spec.md)
+- [service-independent-startup](../service-independent-startup/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+
 ## Requirements
 
 ### Requirement: Audiobookshelf setup validates an API-key identity before commit

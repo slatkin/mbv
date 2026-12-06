@@ -3,6 +3,34 @@
 ## Purpose
 Defines read-only discovery and browsing of Audiobookshelf podcast libraries, shows, downloaded episodes, progress, artwork, and personalized shelves before Audiobookshelf playback is introduced.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [Downloaded podcast episode](../../../CONTEXT.md#downloaded-podcast-episode)
+- [Group heading](../../../CONTEXT.md#group-heading)
+- [Watched filter](../../../CONTEXT.md#watched-filter)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Composed](../../../CONTEXT.md#composed)
+- [Owner admission / Service eligibility](../../../CONTEXT.md#owner-admission--service-eligibility)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Service replacement](../../../CONTEXT.md#service-replacement)
+- [Service removal](../../../CONTEXT.md#service-removal)
+- [audiobookshelf-book-browsing](../audiobookshelf-book-browsing/spec.md)
+- [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
+- [audiobookshelf-progress-refresh](../audiobookshelf-progress-refresh/spec.md)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [destination-latest-modes](../destination-latest-modes/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [shared-list-components](../shared-list-components/spec.md)
+- [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
+- [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+- [37 A row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
+
 ## Requirements
 
 ### Requirement: Ready Audiobookshelf discovers accessible podcast libraries

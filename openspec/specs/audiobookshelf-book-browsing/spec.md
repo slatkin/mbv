@@ -4,6 +4,30 @@
 
 Defines read-only discovery and browsing of Audiobookshelf book libraries — library-to-tab exposure, author-surname grouping, responsive hero presentation, chapter display, and read-only progress — distinct from the podcast tab's TV-style browsing.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [Audiobookshelf book](../../../CONTEXT.md#audiobookshelf-book)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
+- [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Hero header](../../../CONTEXT.md#hero-header)
+- [Selector row](../../../CONTEXT.md#selector-row)
+- [Surname bucket](../../../CONTEXT.md#surname-bucket)
+- [Workspace](../../../CONTEXT.md#workspace)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [Service replacement](../../../CONTEXT.md#service-replacement)
+- [Service removal](../../../CONTEXT.md#service-removal)
+- [library-panel](../library-panel/spec.md)
+- [library-hero-overlay](../library-hero-overlay/spec.md)
+- [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
+- [37 A row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
+
 ## Requirements
 
 ### Requirement: Book libraries are peer tabs with provider-specific behavior

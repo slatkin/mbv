@@ -4,6 +4,28 @@
 
 Defines provider-native queue identity, merged single-timeline mpv projection, chapter-row seeking, and listening-progress synchronization for Audiobookshelf books, isolated from the episode-shaped Audiobookshelf podcast playback capability.
 
+## Related
+
+- [ADR 0017: Composed and Bound Queue Stages](../../../docs/adr/0017-composed-and-bound-queue-stages.md)
+- [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [Audiobookshelf book](../../../CONTEXT.md#audiobookshelf-book)
+- [QueueItem](../../../CONTEXT.md#queueitem)
+- [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Bound](../../../CONTEXT.md#bound)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Owner admission / Service eligibility](../../../CONTEXT.md#owner-admission--service-eligibility)
+- [Unplayable item](../../../CONTEXT.md#unplayable-item)
+- [Content identity](../../../CONTEXT.md#content-identity)
+- [Setup generation](../../../CONTEXT.md#setup-generation)
+- [audiobookshelf-podcast-playback](../audiobookshelf-podcast-playback/spec.md)
+- [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [unified-playback-queue](../unified-playback-queue/spec.md)
+- [playback-resume](../playback-resume/spec.md)
+- [6 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: A book is a distinct queue-item kind, isolated from podcast episode identity

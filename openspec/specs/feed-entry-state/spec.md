@@ -3,6 +3,13 @@
 ## Purpose
 Provide per-user, per-entry feed playback state (resume position and watched flag) as durable machine-local state, stored as independent keyed rows with last-write-wins semantics so unbounded feed entries never share a single revisioned document. The state does not roam between machines.
 
+## Related
+
+- [FeedEntry](../../../CONTEXT.md#feedentry)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
+- [feed-queue-item](../feed-queue-item/spec.md)
+- [33 A row's resume state matches what Play does](../../../docs/invariants/33-row-resume-state-matches-play.md)
+
 ## Requirements
 
 ### Requirement: Feed entry state is keyed and per-user
