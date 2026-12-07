@@ -9,7 +9,7 @@
 
 use mbv_audiobookshelf::{AudiobookshelfBook, AudiobookshelfShow};
 use mbv_emby_model::{EmbyImageTags, EmbyItem, UpcomingPremiere};
-use mbv_images::{ImageFetchReq, RowSize};
+use mbv_images::ImageFetchReq;
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
     QueueItem,
@@ -24,6 +24,8 @@ use mbv_ui_model::music_grouping::ArtistKey;
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
+
+use super::super::list_layout::{GuiListLayout, painted_row_size};
 
 #[cfg(test)]
 mod tests;
@@ -272,27 +274,38 @@ impl GuiCore {
     /// read alone, so a cached row out of view still shows its image. A source
     /// with no row cache key — the Service setup the key needs is absent —
     /// shows no image, and a source that declares none is the no-source state.
+    /// `layout` is the list's List layout, so the read names the size its rows
+    /// request (design D10).
     #[must_use]
-    pub fn gui_row_art(&self, source: Option<&GuiRowSource>) -> GuiRowArt {
-        row_art(&self.app, source)
+    pub fn gui_row_art(
+        &self,
+        layout: Option<GuiListLayout>,
+        source: Option<&GuiRowSource>,
+    ) -> GuiRowArt {
+        row_art(&self.app, layout, source)
     }
 }
-
-/// The size class every row asks until the core reads the destination's List
-/// layout (design D10): a layout change then asks the class the layout names.
-const PAINTED_ROW_SIZE: RowSize = RowSize::Compact;
 
 /// The art `source` resolves to for one row (design D4, D7), over the `App`
 /// the GUI core owns: the cache read alone, so a cached row out of view still
 /// shows its image. A source with no row cache key — the Service setup the key
 /// needs is absent — shows no image, and a source that declares none is the
 /// no-source state.
+///
+/// `layout` is the List layout of the list the row paints in (design D10): the
+/// size class it names is the size the row's key carries, so the read names the
+/// image the rows in view request and a layout change paints the loading state
+/// until the new size arrives.
 #[must_use]
-pub(crate) fn row_art(app: &App, source: Option<&GuiRowSource>) -> GuiRowArt {
+pub(crate) fn row_art(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    source: Option<&GuiRowSource>,
+) -> GuiRowArt {
     let Some(source) = source else {
         return GuiRowArt::NoSource;
     };
-    let Some(key) = row_cache_key(app, source) else {
+    let Some(key) = row_cache_key(app, layout, source) else {
         return GuiRowArt::Missing;
     };
     let Some(entry) = app.image_cache().image(&key) else {
@@ -309,9 +322,14 @@ pub(crate) fn row_art(app: &App, source: Option<&GuiRowSource>) -> GuiRowArt {
     }
 }
 
-/// The row cache key `source` names (design D6), or `None` when the Service
-/// setup the key needs is absent.
-fn row_cache_key(app: &App, source: &GuiRowSource) -> Option<String> {
+/// The row cache key `source` names at `layout`'s size class (design D6, D10),
+/// or `None` when the Service setup the key needs is absent.
+fn row_cache_key(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    source: &GuiRowSource,
+) -> Option<String> {
+    let size = painted_row_size(layout);
     match source {
         GuiRowSource::Emby {
             item_id,
@@ -319,31 +337,30 @@ fn row_cache_key(app: &App, source: &GuiRowSource) -> Option<String> {
             tags,
             square,
         } => Some(
-            mbv_images::row::emby_row_request_for(
-                item_id,
-                series_id,
-                tags,
-                *square,
-                PAINTED_ROW_SIZE,
-            )
-            .cache_key,
+            mbv_images::row::emby_row_request_for(item_id, series_id, tags, *square, size)
+                .cache_key,
         ),
         GuiRowSource::EmbyPrimary { item_id } => {
-            Some(mbv_images::row::emby_row_primary_request(item_id, PAINTED_ROW_SIZE).cache_key)
+            Some(mbv_images::row::emby_row_primary_request(item_id, size).cache_key)
         }
         GuiRowSource::Audiobookshelf {
             library_item_id,
             updated_at_ms,
             ..
-        } => app.audiobookshelf_server_url().map(|url| {
-            mbv_images::abs_row_cache_key(&url, library_item_id, *updated_at_ms, PAINTED_ROW_SIZE)
-        }),
+        } => app
+            .audiobookshelf_server_url()
+            .map(|url| mbv_images::abs_row_cache_key(&url, library_item_id, *updated_at_ms, size)),
     }
 }
 
-/// The `Row` request that fills `source` (design D5, D6), or `None` when the
-/// Service setup it needs is absent.
-pub(crate) fn row_fetch_req(app: &App, source: &GuiRowSource) -> Option<ImageFetchReq> {
+/// The `Row` request that fills `source` at `layout`'s size class (design D5,
+/// D6, D10), or `None` when the Service setup it needs is absent.
+pub(crate) fn row_fetch_req(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    source: &GuiRowSource,
+) -> Option<ImageFetchReq> {
+    let size = painted_row_size(layout);
     match source {
         GuiRowSource::Emby {
             item_id,
@@ -351,23 +368,16 @@ pub(crate) fn row_fetch_req(app: &App, source: &GuiRowSource) -> Option<ImageFet
             tags,
             square,
         } => Some(mbv_images::row::emby_row_request_for(
-            item_id,
-            series_id,
-            tags,
-            *square,
-            PAINTED_ROW_SIZE,
+            item_id, series_id, tags, *square, size,
         )),
-        GuiRowSource::EmbyPrimary { item_id } => Some(mbv_images::row::emby_row_primary_request(
-            item_id,
-            PAINTED_ROW_SIZE,
-        )),
+        GuiRowSource::EmbyPrimary { item_id } => {
+            Some(mbv_images::row::emby_row_primary_request(item_id, size))
+        }
         GuiRowSource::Audiobookshelf {
             library_item_id,
             book,
             updated_at_ms,
-        } => {
-            app.audiobookshelf_row_request(library_item_id, *book, *updated_at_ms, PAINTED_ROW_SIZE)
-        }
+        } => app.audiobookshelf_row_request(library_item_id, *book, *updated_at_ms, size),
     }
 }
 

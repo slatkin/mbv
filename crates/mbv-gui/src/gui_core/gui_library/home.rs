@@ -26,6 +26,7 @@ use super::artwork::{
     GuiRowArt, GuiRowMediaKind, queue_item_media_kind, queue_item_row_source, row_art,
 };
 use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_queue};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -355,6 +356,9 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     gui: &GuiClientState,
 ) -> GuiHomeProjection {
     let now_secs = mbv_ui_model::feed_age::current_time_secs();
+    // The layout Home's list paints, so its rows read the size it paints them
+    // at (design D10).
+    let layout = list_layout(app, gui, GuiLayoutList::Home);
     // The `Continue watching` rows keep the snapshot's order, with no gutter
     // date — the TUI's flat list's rule.
     let continue_items: Vec<QueueItem> = app
@@ -367,7 +371,7 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     let mut continue_rows = Vec::new();
     for item in &continue_items {
         let id = GuiHomeRowId::Continue(item.id().to_owned());
-        continue_rows.push(home_item(app, item, id, None, time_left(item)));
+        continue_rows.push(home_item(app, layout, item, id, None, time_left(item)));
     }
     // The `Recently added` rows: the merged store-and-Feeds rows inside the
     // 14-day cutoff (`App::home_recent_rows`'s merge order, newest first),
@@ -381,7 +385,7 @@ pub(in crate::gui_core::gui_library) fn home_projection(
         }
         let id = GuiHomeRowId::Recent(item.content_id());
         let date = row_date(provider_timestamp_secs(item));
-        recent_rows.push(home_item(app, item, id, feed_name.as_deref(), date));
+        recent_rows.push(home_item(app, layout, item, id, feed_name.as_deref(), date));
     }
 
     // The selection (design D2, D12): the core's stored row while the list
@@ -438,6 +442,7 @@ pub(in crate::gui_core::gui_library) fn home_projection(
 /// not the time left (a `Recently added` row's date).
 fn home_item(
     app: &App,
+    layout: Option<GuiListLayout>,
     item: &QueueItem,
     id: GuiHomeRowId,
     feed_name: Option<&str>,
@@ -451,7 +456,7 @@ fn home_item(
     let kind = home_item_kind(item);
     let state = MediaSemanticState::from_queue_item(item);
     let media = queue_item_media_kind(item);
-    let art = row_art(app, queue_item_row_source(app, item).as_ref());
+    let art = row_art(app, layout, queue_item_row_source(app, item).as_ref());
     GuiHomeItem {
         item: item.clone(),
         feed_name: feed_name.map(str::to_string),

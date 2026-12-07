@@ -37,6 +37,7 @@ use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_or_first};
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -198,7 +199,8 @@ fn podcasts_projection(
     let sort = sort_frame.active;
     let collections =
         super::collection_command::collections(app, gui, GuiCollectionTarget::Podcasts(lib_idx));
-    let (rows, loading, failed) = podcast_rows(app, lib_idx, set.as_ref(), sort);
+    let layout = list_layout(app, gui, GuiLayoutList::Podcasts(lib_idx));
+    let (rows, loading, failed) = podcast_rows(app, lib_idx, set.as_ref(), sort, layout);
     let selected = podcast_selected(gui, lib_idx, &rows);
     let hero = selected
         .as_deref()
@@ -239,6 +241,7 @@ fn podcast_rows(
     lib_idx: usize,
     set: &GuiCollectionSet,
     sort: GuiListSort,
+    layout: Option<GuiListLayout>,
 ) -> (Vec<GuiPodcastsRow>, bool, bool) {
     let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
         return (Vec::new(), true, false);
@@ -302,7 +305,7 @@ fn podcast_rows(
     };
     let rows = episodes
         .iter()
-        .map(|episode| podcast_row(app, state, episode, sort))
+        .map(|episode| podcast_row(app, state, episode, sort, layout))
         .collect();
     (
         rows,
@@ -415,12 +418,13 @@ fn podcast_row(
     state: &AudiobookshelfBrowseState,
     episode: &AudiobookshelfDownloadedEpisode,
     sort: GuiListSort,
+    layout: Option<GuiListLayout>,
 ) -> GuiPodcastsRow {
     let show = show_of(state, &episode.library_item_id);
     let progress = state
         .progress
         .get(&(episode.library_item_id.clone(), episode.episode_id.clone()));
-    let art = row_art(app, show.and_then(catalog_show_row_source).as_ref());
+    let art = row_art(app, layout, show.and_then(catalog_show_row_source).as_ref());
     let row_state = episode_row_state(progress, episode.duration_seconds);
     GuiPodcastsRow {
         id: GuiPodcastEpisodeId::new(episode.library_item_id.clone(), episode.episode_id.clone())

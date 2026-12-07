@@ -38,6 +38,7 @@ use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -325,9 +326,17 @@ impl GuiCore {
                     .then_with(|| left.id.cmp(&right.id))
             });
         }
+        let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
             .into_iter()
-            .map(|item| plain_row(app, item, sort.rail_letter(effective_sort_str(item))))
+            .map(|item| {
+                plain_row(
+                    app,
+                    layout,
+                    item,
+                    sort.rail_letter(effective_sort_str(item)),
+                )
+            })
             .collect();
         let view = super::library_view::library_view(gui, lib_idx);
         let selected = self.emby_selected(lib_idx, &rows);
@@ -375,11 +384,13 @@ impl GuiCore {
         let sort = sort_frame.active;
         let (items, loading) = feed_items(&self.app, lib_idx, set.as_ref(), sort);
         let app = &self.app;
+        let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
             .iter()
             .map(|item| {
                 feed_row(
                     app,
+                    layout,
                     item,
                     programme_of(item, &programmes),
                     sort.rail_letter(effective_sort_str(item)),
@@ -677,17 +688,22 @@ fn gather_feed_target<'a>(
 /// rail replaces the TUI's letter-range pill row.
 pub(in crate::gui_core::gui_library) fn plain_row(
     app: &App,
+    layout: Option<GuiListLayout>,
     item: &EmbyItem,
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
-    emby_row(app, item, None, sort_letter)
+    emby_row(app, layout, item, None, sort_letter)
 }
 
 /// One row of the Favourites list (emby-favourites design D6): the plain
 /// list's row shape, with no rail letter — the Favourites view paints no
 /// letter heading and no rail.
-pub(in crate::gui_core::gui_library) fn favourites_row(app: &App, item: &EmbyItem) -> GuiEmbyRow {
-    plain_row(app, item, None)
+pub(in crate::gui_core::gui_library) fn favourites_row(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    item: &EmbyItem,
+) -> GuiEmbyRow {
+    plain_row(app, layout, item, None)
 }
 
 /// One row of the feed-group lists (row 8.1): the TUI row's primary label,
@@ -696,11 +712,12 @@ pub(in crate::gui_core::gui_library) fn favourites_row(app: &App, item: &EmbyIte
 /// and the production year filling the Date column.
 fn feed_row(
     app: &App,
+    layout: Option<GuiListLayout>,
     item: &EmbyItem,
     programme: Option<String>,
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
-    emby_row(app, item, programme, sort_letter)
+    emby_row(app, layout, item, programme, sort_letter)
 }
 
 /// One row of the active list (row 8.1): the TUI row's primary label and
@@ -710,6 +727,7 @@ fn feed_row(
 /// shared play state the one Emby derivation gives the item.
 fn emby_row(
     app: &App,
+    layout: Option<GuiListLayout>,
     item: &EmbyItem,
     subtitle: Option<String>,
     sort_letter: Option<char>,
@@ -724,7 +742,7 @@ fn emby_row(
         description: row_description(item),
         sort_letter,
         kind: row_kind(item),
-        art: row_art(app, emby_row_source(item).as_ref()),
+        art: row_art(app, layout, emby_row_source(item).as_ref()),
         media: emby_media_kind(item),
         state: MediaSemanticState::from_emby(item),
     }

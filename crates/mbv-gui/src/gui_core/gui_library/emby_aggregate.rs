@@ -21,6 +21,7 @@ use super::collection::{
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::plain_row;
+use super::list_layout::{GuiLayoutList, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::{GuiEmbyProjection, GuiEmbyRow, GuiSortTarget};
 use crate::gui_core::GuiCore;
@@ -297,9 +298,17 @@ impl GuiCore {
             });
         }
         let app = &self.app;
+        let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lead));
         let rows: Vec<GuiEmbyRow> = items
             .into_iter()
-            .map(|item| plain_row(app, item, sort.rail_letter(effective_sort_str(item))))
+            .map(|item| {
+                plain_row(
+                    app,
+                    layout,
+                    item,
+                    sort.rail_letter(effective_sort_str(item)),
+                )
+            })
             .collect();
         let collections = super::collection_command::collections(
             &self.app,

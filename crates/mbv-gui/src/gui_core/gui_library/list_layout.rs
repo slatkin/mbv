@@ -8,6 +8,7 @@
 //! state.
 
 use mbv_config::TabIdentity;
+use mbv_images::RowSize;
 
 use super::tabs::GuiDestinationKind;
 use super::{GuiLibraryCommand, log_ignored_library_command};
@@ -135,6 +136,22 @@ pub(crate) fn list_layout(
     Some(stored.unwrap_or(offered))
 }
 
+/// The row image size class a list paints (design D10): the class its List
+/// layout asks of the rows it shows — the small thumb in Compact, the larger
+/// row in Large, the 400 px tile in Thumbnails — and Compact for a list whose
+/// destination holds no layout, so the rows in view request the size they
+/// paint.
+#[must_use]
+pub(in crate::gui_core::gui_library) const fn painted_row_size(
+    layout: Option<GuiListLayout>,
+) -> RowSize {
+    match layout {
+        Some(GuiListLayout::Large) => RowSize::Large,
+        Some(GuiListLayout::Thumbnails) => RowSize::Tile,
+        Some(GuiListLayout::Compact) | None => RowSize::Compact,
+    }
+}
+
 /// The layout the store holds for `identity` (design D7): the restore reads it
 /// to leave a destination the session already laid out alone.
 #[must_use]
@@ -168,6 +185,11 @@ pub(in crate::gui_core::gui_library) fn layout_command(
 /// destination identity does not resolve yet stores nothing; anything else
 /// writes that destination's store and nothing else, so the destination's
 /// sort, collections, pick, and rows stay as they were.
+///
+/// The write re-requests the rows in view at the new layout's size (design
+/// D10): their ids stay, but their row cache keys change, so the waiting
+/// requests the previous layout queued are dropped and the new size's requests
+/// take their place. The window paints the loading state until they arrive.
 pub(in crate::gui_core::gui_library) fn apply_list_layout(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -179,7 +201,11 @@ pub(in crate::gui_core::gui_library) fn apply_list_layout(
         return;
     }
     match layout_target_identity(app, target) {
-        Some(identity) => install_list_layout(gui, identity, layout),
+        Some(identity) => {
+            install_list_layout(gui, identity, layout);
+            app.drop_pending_row_fetches();
+            super::rows_in_view::queue_in_view_row_fetches(app, gui);
+        }
         None => log_ignored_library_command(
             "listLayout",
             "the destination's identity does not resolve yet",

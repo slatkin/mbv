@@ -35,6 +35,7 @@ use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_or_first};
 use super::hero_facts::{GuiHeroFacts, hero_facts_feed};
 use super::home::{GuiArtShape, artwork_shape};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -246,7 +247,8 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
                 })
         });
     }
-    let rows = feeds_rows(app, &entries, sort);
+    let layout = list_layout(app, gui, GuiLayoutList::Feeds);
+    let rows = feeds_rows(app, &entries, sort, layout);
     let selected = feeds_selected(gui, &rows);
     let hero = selected
         .as_deref()
@@ -281,10 +283,15 @@ pub(in crate::gui_core::gui_library) fn feeds_subscriptions(app: &App) -> Vec<(S
 /// D4): the projection has already ordered the entries by the list's sort,
 /// and these rows carry that order as it is, with the rail letter a name sort
 /// gives each row (design D6).
-fn feeds_rows(app: &App, entries: &[&FeedEntry], sort: GuiListSort) -> Vec<GuiFeedsRow> {
+fn feeds_rows(
+    app: &App,
+    entries: &[&FeedEntry],
+    sort: GuiListSort,
+    layout: Option<GuiListLayout>,
+) -> Vec<GuiFeedsRow> {
     entries
         .iter()
-        .map(|entry| feeds_row(app, entry, sort))
+        .map(|entry| feeds_row(app, entry, sort, layout))
         .collect()
 }
 
@@ -305,7 +312,12 @@ pub(crate) fn feed_entry_row_id(entry: &FeedEntry) -> String {
 /// the row's played state, the rail letter a name sort gives it (design D6),
 /// the art its artwork policy declares (gui-delineated-rows design D5: none, so
 /// the row is the no-source state), and the media kind that state shows.
-fn feeds_row(app: &App, entry: &FeedEntry, sort: GuiListSort) -> GuiFeedsRow {
+fn feeds_row(
+    app: &App,
+    entry: &FeedEntry,
+    sort: GuiListSort,
+    layout: Option<GuiListLayout>,
+) -> GuiFeedsRow {
     GuiFeedsRow {
         id: feed_entry_row_id(entry),
         title: entry.title.clone(),
@@ -315,7 +327,7 @@ fn feeds_row(app: &App, entry: &FeedEntry, sort: GuiListSort) -> GuiFeedsRow {
         description: None,
         state: MediaSemanticState::from_feed_entry(entry),
         sort_letter: sort.rail_letter(&entry.title),
-        art: row_art(app, feed_row_source(entry).as_ref()),
+        art: row_art(app, layout, feed_row_source(entry).as_ref()),
         media: feed_media_kind(entry),
     }
 }

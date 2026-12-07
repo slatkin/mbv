@@ -27,6 +27,7 @@ use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, catalog_book_row_source, row_art};
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_book};
 use super::home::{GuiArtShape, artwork_shape};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
@@ -217,9 +218,10 @@ impl GuiCore {
                 });
             }
         }
+        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::Audiobooks(lib_idx));
         let rows: Vec<GuiAudiobooksRow> = books
             .into_iter()
-            .map(|book| book_row(&self.app, book, sort))
+            .map(|book| book_row(&self.app, layout, book, sort))
             .collect();
         let selected = super::audiobooks::abs_effective_pick(&self.app, &self.gui, lib_idx)
             .filter(|pick| rows.iter().any(|row| &row.id == pick));
@@ -317,6 +319,7 @@ impl GuiCore {
 /// alone.
 fn book_row(
     app: &App,
+    layout: Option<GuiListLayout>,
     book: &mbv_audiobookshelf::AudiobookshelfBook,
     sort: GuiListSort,
 ) -> GuiAudiobooksRow {
@@ -335,7 +338,7 @@ fn book_row(
         genre: row_genre(book),
         description: row_description(book),
         sort_letter: book_row_letter(book, sort),
-        art: row_art(app, catalog_book_row_source(book).as_ref()),
+        art: row_art(app, layout, catalog_book_row_source(book).as_ref()),
         media: GuiRowMediaKind::Audio,
     }
 }

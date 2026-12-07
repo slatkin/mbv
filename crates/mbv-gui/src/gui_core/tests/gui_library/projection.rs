@@ -466,7 +466,7 @@ fn a_fallback_artist_row_requests_the_artist_item_its_tracks_named() {
     app.record_artist_name_for_test("Beastie Boys", "artist-7");
 
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Fallback("Beastie Boys".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Fallback("Beastie Boys".into())),
         GuiRowArt::Loading
     );
 }
@@ -512,7 +512,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
     );
     assert_eq!(projection.artists[0].media, GuiRowMediaKind::Audio);
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Service("artist-1".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Service("artist-1".into())),
         GuiRowArt::Image {
             key: key.clone(),
             square: true
@@ -520,7 +520,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
         "a Service-named artist shows its own cached image"
     );
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Fallback("Beastie Boys".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Fallback("Beastie Boys".into())),
         GuiRowArt::NoSource
     );
 }

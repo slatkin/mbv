@@ -18,9 +18,16 @@ fn tagged_movie(id: &str, thumb: &str) -> EmbyItem {
     item
 }
 
-/// The row cache key an Emby row with a `Thumb` tag answers to (design D6).
+/// The row cache key an Emby row with a `Thumb` tag answers to at `size`
+/// (design D6, D10).
+fn row_key_at(item: &EmbyItem, size: mbv_images::RowSize) -> String {
+    mbv_images::row::emby_row_request(item, false, size).cache_key
+}
+
+/// The row cache key an Emby row with a `Thumb` tag answers to in the Compact
+/// layout every list starts in (design D6).
 fn row_key(item: &EmbyItem) -> String {
-    mbv_images::row::emby_row_request(item, false, mbv_images::RowSize::Compact).cache_key
+    row_key_at(item, mbv_images::RowSize::Compact)
 }
 
 /// A stub `App` on a plain Emby library whose root list holds `items`, with the
@@ -276,5 +283,47 @@ fn an_artist_search_answer_queues_the_row_art_it_unblocks() {
     assert!(
         app.card_image_loading_for_test(&key),
         "the answer re-queues the in-view row art"
+    );
+}
+
+/// Contract (design D10; the row image size class): the rows in view request
+/// the size their destination's List layout paints, so a layout change asks for
+/// the Thumbnails grid's Tile key where the Compact list asked for the small
+/// thumb's.
+#[test]
+fn a_thumbnails_layout_change_requests_tile_size_images_for_the_rows_in_view() {
+    let shown = tagged_movie("m-1", "t1");
+    let mut app = app_with_rows(vec![shown.clone()]);
+    let tile_key = row_key_at(&shown, mbv_images::RowSize::Tile);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::RowsInView {
+            scope: GuiRowArtScope::Emby,
+            ids: vec![shown.id.clone()],
+        },
+    );
+    app.backdate_navigation_for_test(Duration::from_secs(1));
+    gui_queue_in_view_row_fetches(&mut app);
+
+    assert!(
+        app.card_image_loading_for_test(&row_key(&shown)),
+        "a list with no stored layout requests the Compact size"
+    );
+    assert!(
+        !app.card_image_loading_for_test(&tile_key),
+        "the Compact list asks for no Tile image"
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ListLayout {
+            target: crate::gui_core::gui_library::GuiLayoutList::Library(0),
+            layout: GuiListLayout::Thumbnails,
+        },
+    );
+
+    assert!(
+        app.card_image_loading_for_test(&tile_key),
+        "the Thumbnails change re-requests the rows in view at the Tile size"
     );
 }

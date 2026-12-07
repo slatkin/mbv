@@ -45,6 +45,7 @@ use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::hero_facts::GuiHeroFacts;
 use super::home::GuiArtShape;
 use super::library_view::GuiLibraryView;
+use super::list_layout::{GuiLayoutList, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
@@ -443,6 +444,7 @@ impl GuiCore {
             });
         }
         let mut seen = std::collections::HashSet::new();
+        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::ShowsNew(lib_idx));
         items
             .into_iter()
             .filter(|item| seen.insert(item.id.clone()))
@@ -453,7 +455,7 @@ impl GuiCore {
                     Some(context) => (context.text.clone(), Some(parts.title.text.clone())),
                     None => (parts.title.text.clone(), None),
                 };
-                let art = row_art(&self.app, emby_row_source(&episode).as_ref());
+                let art = row_art(&self.app, layout, emby_row_source(&episode).as_ref());
                 let description = row_description(&episode);
                 GuiShowsRow {
                     sort_letter: sort.rail_letter(&title),
@@ -501,8 +503,11 @@ impl GuiCore {
                 let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
                 let series =
                     super::rows_in_view::shows_series_item(&self.app, premiere.series_id.as_str());
+                // The Upcoming list offers no List layout, so its rows stay
+                // Compact (design D10).
                 let art = row_art(
                     &self.app,
+                    None,
                     Some(&upcoming_row_source(premiere, series.as_ref())),
                 );
                 GuiShowsRow {
@@ -564,7 +569,9 @@ impl GuiCore {
                     sort_letter: sort_letter(effective_sort_str(item)),
                     expandable: detail.is_none_or(|detail| !detail.seasons.is_empty()),
                     seasons,
-                    art: row_art(&self.app, emby_row_source(item).as_ref()),
+                    // The series tree offers no List layout, so its rows stay
+                    // Compact (design D10).
+                    art: row_art(&self.app, None, emby_row_source(item).as_ref()),
                     media: GuiRowMediaKind::Video,
                 }
             })
