@@ -24,7 +24,7 @@ use super::GuiLibraryArtwork;
 use super::artwork::{
     GuiRowArt, GuiRowMediaKind, queue_item_media_kind, queue_item_row_source, row_art,
 };
-use super::hero_facts::{GuiHeroCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_queue};
+use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_queue};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -219,10 +219,10 @@ pub struct GuiHomeHero {
     /// content paints its own placeholder there, as the shared header
     /// painter does.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast (gui-hero-design-polish design D3): the people that
-    /// are not directors, in the order Emby gives. Empty on every other
-    /// item kind.
-    pub cast: Vec<GuiHeroCastMember>,
+    /// The movie's cast names (design D6 of `gui-library-first-layout`): the
+    /// people that are not directors, in the order Emby gives. Empty on every
+    /// other item kind.
+    pub cast: Vec<String>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which
@@ -480,7 +480,7 @@ fn home_hero(
     let content = hero_content_queue(&item.item);
     let parts = item.item.playback_title_parts(item.feed_name.as_deref());
     let cast = match &item.item {
-        QueueItem::Emby(emby) => hero_cast_emby(app, emby),
+        QueueItem::Emby(emby) => hero_cast_emby(emby),
         _ => Vec::new(),
     };
     // The heart is an Emby item's (emby-favourites design D10): a Home row

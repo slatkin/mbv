@@ -1,7 +1,10 @@
 //! Frame builders that more than one section's neutral projection paints the
-//! same way: the Hero's action row, a letter heading, and a duration segment.
+//! same way: the Hero's action row, its short facts as meta entries, a letter
+//! heading, and a duration segment.
 
-use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroActionId};
+use crate::bridge::frame::hero::{
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroMetaFrame, GuiHeroPillFrame,
+};
 use crate::bridge::frame::list::{
     GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole,
@@ -15,6 +18,20 @@ pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {
         .map(|(id, label)| GuiHeroActionFrame {
             id: GuiHeroActionId::new(*id),
             label: (*label).to_owned(),
+        })
+        .collect()
+}
+
+/// One Hero meta entry per short fact (design D3): the pill's typed segments
+/// and its external link, and no place entry. A Hero's own facts follow the
+/// larger unit's name in their old order.
+pub(super) fn meta_entries(pills: Vec<GuiHeroPillFrame>) -> Vec<GuiHeroMetaFrame> {
+    pills
+        .into_iter()
+        .map(|pill| GuiHeroMetaFrame {
+            segments: pill.segments,
+            link: pill.link,
+            place: false,
         })
         .collect()
 }

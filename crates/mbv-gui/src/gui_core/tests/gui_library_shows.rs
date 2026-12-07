@@ -8,11 +8,35 @@
 
 use super::*;
 
+use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::frame::list::GuiMetaKindFrame;
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
+
+/// The Hero frame the window paints for the active destination.
+fn painted_hero(app: &mut App) -> GuiHeroFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .hero
+        .expect("the selected row's Hero paints")
+}
+
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
 
 /// The library view a stub `App` holds beside it (`crate::gui_core::test_support::stub_gui_state`
 /// takes the Client's core, and these tests hold the state in the sidecar).
@@ -254,6 +278,27 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
         ],
         "the Workspace rows carry the played/progress states"
     );
+
+    // The painted Hero (design D3, D6): the series' own name titles it, and
+    // its pills lead the meta line — the year span, the genres, and the
+    // season count — with the selected season's episode count after them. A
+    // series is its own largest unit, so nothing leads the line and no entry
+    // opens a place.
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "Alfred",
+        "the series' own name is the Hero's title"
+    );
+    assert!(!frame.title_link, "a series sits in no larger unit");
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["2013 - 2022", "Drama", "2 Seasons", "2 episodes"],
+        "the series' own short facts lead, and the season's count follows"
+    );
+    assert!(
+        frame.cast.is_empty(),
+        "no Shows item carries a cast, so none rides"
+    );
 }
 
 /// A stale selection falls back to the first row (design D2, D12): a stored
@@ -323,12 +368,14 @@ fn the_series_heroes_art_box_follows_the_fetched_images_own_aspect() {
 }
 
 /// One episode of a TV library's New list, dated by `date_added` as the TV
-/// Latest fetch returns it.
+/// Latest fetch returns it, with a runtime so its Hero's meta line carries a
+/// short fact after the series name.
 fn new_episode(id: &str, name: &str, date_added: &str) -> EmbyItem {
     let mut item = make_item(name, "Episode");
     item.id = id.to_string();
     item.series_name = "Show".into();
     item.date_added = date_added.into();
+    item.runtime_ticks = 1200 * mbv_emby_model::TICKS_PER_SECOND;
     item
 }
 
@@ -417,6 +464,26 @@ fn the_new_view_paints_the_merged_latest_episodes() {
         Some("Show"),
         "the flat episode's parent is its series, from the split title"
     );
+
+    // The painted Hero (design D3, D6): the episode's own name titles it, and
+    // its series leads the meta line, because the episode belongs to it — then
+    // the episode's own short facts, and no body.
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "New",
+        "the episode's own name is the Hero's title"
+    );
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["Show", "20:00"],
+        "the series leads the meta line, then the episode's own runtime"
+    );
+    assert_eq!(
+        frame.meta[0].segments.first().map(|segment| segment.kind),
+        Some(GuiMetaKindFrame::Plain),
+        "the series is a plain entry: no Shows row names a library place"
+    );
+    assert!(!frame.meta[0].place, "the series entry opens nothing");
 }
 
 /// Contract (design D9): Upcoming paints the merged premieres, soonest first,

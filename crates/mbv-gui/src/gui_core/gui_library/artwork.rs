@@ -394,27 +394,6 @@ pub(in crate::gui_core::gui_library) fn home_hero_artwork(
     resolve_gui_art(app, cache_key)
 }
 
-/// One cast member's photo (gui-hero-design-polish design D3): the person's
-/// Primary image under the person's own card key, fetched here and read from
-/// the image cache. `None` with no id or no tag — the person paints their
-/// initials — and `Some` with the fetch's loading state while it runs, so a
-/// started fetch never looks like a person with no photo.
-pub(in crate::gui_core::gui_library) fn emby_person_photo(
-    app: &mut App,
-    person_id: &str,
-    image_tag: &str,
-) -> Option<GuiLibraryArtwork> {
-    if person_id.is_empty() || image_tag.is_empty() {
-        return None;
-    }
-    // A cast photo paints as a small square circle, so it takes the square
-    // row thumb (the Music artist's own Primary request), not the Hero size.
-    let req = mbv_images::row::emby_row_primary_request(person_id);
-    let cache_key = req.cache_key.clone();
-    app.fetch_sized_image(req);
-    Some(resolve_gui_art(app, &cache_key))
-}
-
 /// The cached art under `cache_key`, as the server sent it, or the empty
 /// fetch's placeholder and the in-flight fetch's loading state — the queue
 /// card's resolution. One resolution for every Library art: the Hero's box and

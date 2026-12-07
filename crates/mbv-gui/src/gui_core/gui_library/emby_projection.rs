@@ -34,7 +34,7 @@ use super::GuiListSortFrame;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, emby_media_kind, emby_row_source, row_art};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
-use super::hero_facts::{GuiHeroCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
+use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
 use super::list_sort::gui_title_sort_key;
@@ -133,10 +133,11 @@ pub struct GuiEmbyHero {
     /// policy's chain. `None` when the item declares no image source; the
     /// window content paints its own placeholder there.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast (gui-hero-design-polish design D3): the people that
-    /// are not directors, in the order Emby gives. Empty when the item is
-    /// not a movie or carries no people.
-    pub cast: Vec<GuiHeroCastMember>,
+    /// The movie's cast names (design D6 of `gui-library-first-layout`): the
+    /// people that are not directors, in the order Emby gives. Empty when the
+    /// item is not a movie or carries no people. The core fetches no cast
+    /// photo, so a name is all a member carries.
+    pub cast: Vec<String>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which
@@ -444,7 +445,7 @@ impl GuiCore {
 pub(in crate::gui_core::gui_library) fn emby_hero(app: &mut App, item: &EmbyItem) -> GuiEmbyHero {
     let content = hero_content_emby(item);
     let art = super::artwork::emby_hero_art(app, content.facts.artwork.source.as_ref());
-    let cast = hero_cast_emby(app, item);
+    let cast = hero_cast_emby(item);
     GuiEmbyHero {
         title: content.facts.title.clone(),
         facts: hero_facts_emby(item),

@@ -57,13 +57,13 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `title` | the header's title and the detail's label: the item is its own largest unit, so no name line paints |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's `title`: the item's own name (design D3) |
+//! | `facts.pills` | the Hero's meta entries, in their old order |
+//! | `facts.rows` | the Hero's labelled fact rows |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape` |
 //! | `art` | the Hero's `art` |
-//! | `cast` | the Hero's `cast` |
+//! | `cast` | the Hero's `cast`: the names alone (design D6) |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (the plain library paints none) | `body: None` |
@@ -72,8 +72,7 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::GuiHeroFactsFrame;
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::library::{
@@ -89,7 +88,7 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::letter_heading;
+use crate::gui_core::gui_library::neutral_common::{letter_heading, meta_entries};
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
     GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView,
@@ -400,33 +399,25 @@ fn item_actions(kind: GuiEmbyRowKind) -> Vec<GuiRowActionId> {
     actions
 }
 
-/// The plain Emby Hero's bands (design D5): the item is its own largest unit,
-/// so it titles the header and the detail's label, and no name line paints.
-/// The Favourites Hero paints the same bands over the same frame.
+/// The plain Emby Hero's frame (design D3, D6): the item's own name as the
+/// title, its old header pills as the meta line in their old order, and its
+/// labelled rows. The item is its own largest unit, so the meta line leads with
+/// its own short facts and no entry carries the library place. The Favourites
+/// Hero paints this same frame.
 pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> GuiHeroFrame {
+    let facts = GuiHeroFactsFrame::from(&hero.facts);
     GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: hero.title.clone(),
-            // A library's own Hero is already at the item's place.
-            title_link: false,
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: None,
-            name_episode: false,
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        title: hero.title.clone(),
+        // A library's own Hero is already at the item's place.
+        title_link: false,
+        meta: meta_entries(facts.pills),
+        rows: facts.rows,
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        cast: hero
-            .cast
-            .iter()
-            .map(crate::bridge::frame::hero::GuiHeroCastMemberFrame::from)
-            .collect(),
+        // The picked item's cast names alone (design D6): the core fetches no
+        // cast photo.
+        cast: hero.cast.clone(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),

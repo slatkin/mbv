@@ -322,7 +322,7 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        cast: hero.cast.iter().map(|member| member.name.clone()).collect(),
+        cast: hero.cast.clone(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),

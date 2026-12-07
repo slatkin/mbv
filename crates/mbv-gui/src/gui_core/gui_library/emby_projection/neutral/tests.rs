@@ -206,11 +206,7 @@ fn the_list_frame_carries_the_row_the_hero_shows() {
         "the frame names the first row while no pick is stored"
     );
     assert_eq!(
-        frame
-            .hero
-            .expect("the picked row's Hero paints")
-            .header
-            .title,
+        frame.hero.expect("the picked row's Hero paints").title,
         "A Movie",
         "the Hero shows the row the frame names"
     );
