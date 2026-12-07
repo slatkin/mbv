@@ -571,6 +571,14 @@ _Avoid_: application popup, Sidebar, full-window overlay, separate detail block
 The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
 _Avoid_: player strip
 
+### List layout
+The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, the Shows New view, and every Favourites view offer it. The Music and Shows tree lists, the Shows Upcoming view, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.
+_Avoid_: view mode, display mode, list mode
+
+### Fact column
+A typed, aligned column of item fact text beside the title on a flat *GUI Library panel* row in the Compact list and Large list layouts. Each destination names its columns in priority order: year, runtime, and genre on a plain Emby library; date, duration, and description on Podcasts; duration, narrator, and genre on Audiobooks. The list shows a column only while its own measured width holds the title's minimum width and every column of higher priority, and a list that narrows drops the highest priority number first. A fact that a column holds leaves the row's subtitle and trailing text, and an item with no value leaves its cell empty. The played mark keeps its place after the last column and never drops. A tree list has none. The Large list paints the item's description on a line under the title, so the Description column does not show there.
+_Avoid_: extra column, metadata column
+
 ### List sort
 The single-choice order of a flat *GUI Library panel* list: Title, Author on Audiobooks, Newest, or Oldest. Exactly one is active per destination, and it is sticky per destination.
 _Avoid_: date order (for the control), sort pill
