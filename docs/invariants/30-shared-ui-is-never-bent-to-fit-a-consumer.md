@@ -1,8 +1,8 @@
 # Invariant 30 — Shared UI is never bent to fit a consumer
 
 **Scope:** every shared UI piece that more than one screen paints: the GUI
-Library Hero frame (`LibraryHeroFrame`, `LibraryHeroArt`,
-`LibraryHeroActions`), and the TUI's shared Panels, slots, and render
+Library Hero (`LibraryHeroFrame`, `LibraryHeroArt`, `LibraryHeroMeta`, the
+actions row, and `HeroHeart`), and the TUI's shared Panels, slots, and render
 components (documented in the TUI repository).
 
 ## The invariant
@@ -59,29 +59,38 @@ a screen-specific copy.
 
 ## How the code maintains it today
 
-- `LibraryHeroFrame` takes a required `header`. `heroLayout` in
-  `$lib/library/hero.ts` maps a Hero's facts onto the header (the picked
-  item's own name as the title, the larger unit first on the meta line), and
-  Podcasts, Audiobooks,
-  Feeds, Shows Latest, and Movies use it — a movie is its own largest unit, so
-  the item titles the header, its kind word is the kicker, its credits table
-  and IMDb button are the list band and the header action, and the `IMDb` meta
-  row is mapped out of the facts because the header's facts string cannot hold
-  a link. The core carries the largest unit as `parent` on the Podcasts,
-  Feeds, and Shows Hero frames.
-- `LibraryHeroActions`, `LibraryWorkspaceTable`, `LibraryPillButton`,
-  `RowHost` and its shared `flat()` body, `LibraryLetterHeading`, and
-  `LibraryVirtualList` are the one painter of their part: the Hero buttons, the
-  Workspace list band (Music's tracklist, Shows' episodes, Audiobooks'
-  chapters, Feeds' entries), the pills (top row and season pills), the rows of
-  every list through the host's box and shared flat body, the letter heading,
-  and the scroller (Music's list too).
+- `LibraryHeroFrame` (`src/window/components/hero/frame.rs`) takes one neutral
+  `GuiHeroFrame` (`src/bridge/frame/hero.rs`) and no destination-specific
+  block. The frame carries the title and whether it is a link, the meta
+  entries, the labelled fact rows, the art shape and the art, the overview, the
+  cast names, the actions, the More-actions menu, the favourite heart, and the
+  body band; the core mints every one of them. Home, Music, Shows, Podcasts,
+  Audiobooks, Feeds, and the plain Emby libraries paint that one frame and
+  supply no part of it.
+- The pinning belongs to the frame, not a consumer: the artwork and the title
+  sit in the part marked `hero-pinned`, which never scrolls, and every part
+  below them — the meta line, the actions, the overview, the fact rows, the
+  cast, and the body — sits in the part marked `hero-scroll`, which carries the
+  Hero's one `overflow-y: auto`. A part that carries nothing paints nothing.
+- Each part of the column has one painter: `LibraryHeroArt` for the art box
+  (`hero/art.rs`, capped at 320 px so the body keeps its room),
+  `LibraryHeroMeta` for the meta line, `actions_row` with `HeroHeart` for the
+  actions row and its favourite toggle, `LibraryHeroOverview` for the six-line
+  cut, `LibraryHeroFactRows` for the labelled rows, `LibraryHeroCast` for the
+  names-only card, and `LibraryHeroSection` for a titled list band over
+  `WorkspaceView`, which paints every Hero body (Music's tracklist, Shows'
+  episodes, Audiobooks' chapters, Feeds' entries).
 - A row's painted height is a neutral per-row fact (`ListRow::extra_height`),
   and the tree look (the branch swatch, the leaf well, the rails) is painted by
   the tree level through its sealed `paint_row` hook, so no viewport function
   and no row-host branch carries a tree fact (gui-tree-row-neutral-heights
   design D1 to D5).
-- One test per frame consumer asserts that the header kicker and title paint.
+- `the_hero_paints_its_parts_in_one_stack` (`hero/tests.rs`) asserts the
+  column's order, that the pinned part holds exactly the art and the title,
+  that the scrolling part holds every part below it, and that the art box keeps
+  its height cap; `the_wide_library_paints_the_hero_pane_before_the_list`
+  (`components/library/tests.rs`) asserts the pane and its divider before the
+  list, and no pane for a section without a Hero.
 
 ## Where it currently fails / how it could regress
 
@@ -89,10 +98,7 @@ Nothing mechanical enforces rules 2 to 4.
 
 - **Optional props on a shared piece.** Each new optional prop that removes a
   band, or swaps a layout, is the same escape hatch. Review these as findings.
-- **Looks that tests cannot see.** Spacing, size, and band order are not
-  asserted. A consumer can match the attributes and still differ in look.
-- **Destinations not yet on the shared piece.** Home still paints through
-  `LibraryHeroSummary`, a second layout; it is redone after the GUI
-  migration.
+- **Looks that tests cannot see.** Spacing and size are not asserted. A
+  consumer can match the attributes and still differ in look.
 - **Music has no loading line.** Its tracklist has no loading signal from the
   core, so the Workspace table paints none for it.
