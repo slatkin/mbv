@@ -52,7 +52,7 @@ Rules for every task: run `make format` after each Rust change. Run `make checks
 
 - [x] 7.1 Add `size: RowSize { Compact, Large, Tile }` to `RowRendition` in `crates/mbv-images/src/lib.rs`; Large and Tile request the Emby `Primary` image and the Audiobookshelf cover at the widths of design D10 under `:L` and `:T` cache keys. Extend the row request tests in `crates/mbv-images/src/` and `crates/mbv-client-core/src/app/infra/image_fetch/fetch/emby_tests.rs` with one `#[case]` table of the three sizes; verify with `make test PKG=mbv-images` and `make test PKG=mbv-client-core`.
 - [x] 7.2 Make the GUI row image requests read the destination's List layout, so the rows in view request the size their layout paints (design D10). Add one core test that a layout change requests Tile-size images for the rows in view; verify with `make test PKG=mbv-gui`.
-- [ ] 7.3 Make the Hero artwork follow the layout (design D11): in Thumbnails, a video item requests `Backdrop, Primary` under its own Hero cache key with a landscape `art_shape` when the backdrop answers, and an audio item carries `art: None`. Add one `#[case]` projection test (Compact video, Thumbnails video, Thumbnails audio); verify with `make test PKG=mbv-gui`.
+- [x] 7.3 Make the Hero artwork follow the layout (design D11): in Thumbnails, a video item requests `Backdrop, Primary` under its own Hero cache key with a landscape `art_shape` when the backdrop answers, and an audio item carries `art: None`. Add one `#[case]` projection test (Compact video, Thumbnails video, Thumbnails audio); verify with `make test PKG=mbv-gui`.
 
 ## 8. Integration checks
 
