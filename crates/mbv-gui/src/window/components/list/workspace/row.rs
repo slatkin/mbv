@@ -12,8 +12,9 @@
 //! the row's duration and hides while they show. A row that carries a play
 //! state derives its title's tone and weight and its duration's look through
 //! the shared [`RowPlay`] parts, and paints the one trailing cluster — the
-//! play mark, then the duration — that the controls hide together. No colour,
-//! size, or radius is named outside a token or a part constant.
+//! play mark, or the progress circle on an in-progress row, then the
+//! duration — that the controls hide together. No colour, size, or radius is
+//! named outside a token or a part constant.
 //!
 //! The grid follows the table's fit (design D12): a Hero pane too narrow for
 //! every column drops the resume run first and the duration next, and keeps the
@@ -158,11 +159,13 @@ fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 /// The duration the controls hide, in the row's own look. A row that carries a
 /// play state paints the one trailing cluster — the play mark, then the
 /// duration — and the cluster carries the hover swap, so the mark and the text
-/// hide together. The playing row paints the mark's empty slot, so its duration
-/// stays aligned with the other rows. A played row's duration is a plain span
-/// in the played trail tone, because [`TypedText`] paints each segment in its
-/// kind's colour and cannot dim; an unplayed row keeps `TypedText`. A row that
-/// carries no play state keeps the bare duration at the repeat opacity.
+/// hide together. An in-progress row paints the progress circle the other lists
+/// paint, at its own fraction, in the mark slot (user direction 2026-12-07); the
+/// playing row paints the mark's empty slot, so its duration stays aligned with
+/// the other rows. A played row's duration is a plain span in the played trail
+/// tone, because [`TypedText`] paints each segment in its kind's colour and
+/// cannot dim; an unplayed row keeps `TypedText`. A row that carries no play
+/// state keeps the bare duration at the repeat opacity.
 fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     let duration = row
         .row
@@ -177,13 +180,22 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     }];
     match row.row.play.as_ref().map(RowPlay::of_row) {
         Some(row_play) => {
-            // An in-progress row keeps the empty mark slot, because its own
-            // resume run carries the state (user request 2026-11-26).
+            // An in-progress row keeps the empty mark slot and paints the
+            // progress circle in its place, because its own resume run carries
+            // the state and the circle names the fraction (user direction
+            // 2026-12-07). The playing row paints neither: its bars mark in the
+            // number cell is the state.
             let mark = if row.row.playing {
                 None
             } else {
                 row.row.play.as_ref().and_then(RowPlay::mark_of_row)
             };
+            let progress = row
+                .row
+                .play
+                .as_ref()
+                .filter(|_| !row.row.playing)
+                .and_then(episode_progress);
             let tone = row_play
                 .trail_tone()
                 .map_or_else(String::new, |tone| format!(" color: {tone};"));
@@ -197,7 +209,7 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
                 },
             };
             rsx! {
-                PlayCluster { class: "row-hover-trail", play: mark,
+                PlayCluster { class: "row-hover-trail", play: mark, progress,
                     span {
                         class: "flex-none font-mono tabular-nums",
                         style: "{duration_style}",

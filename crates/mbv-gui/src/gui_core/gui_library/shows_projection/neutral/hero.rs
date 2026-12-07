@@ -22,8 +22,7 @@ use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWo
 
 use super::rows::workspace_episode_row;
 use super::{
-    EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HEADING,
-    WORKSPACE_HERO_ACTIONS,
+    EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HERO_ACTIONS,
 };
 
 /// The Shows Hero's neutral frame (design D3, D6): the picked item's own name
@@ -165,11 +164,14 @@ fn body_id(projection: &GuiShowsProjection) -> GuiListId {
     }
 }
 
-/// A Workspace list's header (design D4): the table's name, the season
+/// A Workspace list's header (design D4): an untitled heading, the season
 /// dropdown, and no sort, List layout, filter, refresh, or tree control.
 fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+        // An empty title paints the body bare, with no section label (user
+        // direction 2026-12-07: the TV Hero carries no "Episodes" label rule,
+        // as the Music Hero carries no "Tracklist" one).
+        heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
         layout: offered_layout(GuiLayoutList::HeroBody),
         columns: Vec::new(),

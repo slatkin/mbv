@@ -39,7 +39,7 @@ use crate::window::components::library_attr::library_attr;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::{attribute_values, poll_until_idle};
+use crate::window::test_fixture::{attribute_values, marked_texts, marked_values, poll_until_idle};
 
 /// The Hero's item key: the picked row the fixture's Hero shows.
 const ITEM: &str = "show:1";
@@ -58,12 +58,18 @@ const PARTS: [&str; 8] = [
 /// The body band the fixture's Hero carries: one flat list under its heading,
 /// so the last part of the stack paints.
 fn body() -> GuiListFrame {
+    body_with(GuiListHeadingFrame::Title("Chapters".to_owned()))
+}
+
+/// The body band under `heading`: a titled band paints the section header over
+/// the list, and an untitled one paints the list bare.
+fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("chapters"),
         shape: GuiListShape::Flat,
         selected: None,
         header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Title("Chapters".to_owned()),
+            heading,
             sort: None,
             layout: None,
             columns: Vec::new(),
@@ -277,6 +283,80 @@ fn a_hero_without_art_still_paints_the_art_part() {
         attribute_values(&fixture.doc, library_attr("hero", "art")),
         ["none".to_owned()],
         "the art box painted the placeholder reserve"
+    );
+}
+
+/// Contract (design D6 of `gui-library-first-layout`, user direction
+/// 2026-12-07): the cast paints the names alone in the old cast card's
+/// presentation — one bordered, rounded card, a row per name, the rows
+/// alternating the artboard's two opaque fills — and no photo, initials, or
+/// role, which the names-only design forbids.
+#[test]
+fn the_cast_paints_one_card_of_names_that_alternate_its_fills() {
+    let names = ["An Actor", "A Second Actor", "A Third Actor"];
+    let fixture = Fixture::built(GuiHeroFrame {
+        cast: names.map(str::to_owned).to_vec(),
+        ..hero()
+    });
+
+    let card = library_attr("hero", "cast");
+    let card_style = marked_values(&fixture.doc, card, "style");
+    assert_eq!(
+        card_style.len(),
+        1,
+        "the cast painted no one card: {card_style:?}"
+    );
+    assert!(
+        card_style[0].contains("border: 1px solid var(--canvas-border)")
+            && card_style[0].contains("border-radius: 10px")
+            && card_style[0].contains("overflow: hidden"),
+        "the cast card is not the old bordered, rounded card: {:?}",
+        card_style[0]
+    );
+
+    assert_eq!(
+        marked_values(&fixture.doc, library_attr("hero", "cast-member"), "style"),
+        [
+            "background: #2e383c; padding: 8px 12px;".to_owned(),
+            "background: #232a2e; padding: 8px 12px;".to_owned(),
+            "background: #2e383c; padding: 8px 12px;".to_owned(),
+        ],
+        "the cast rows did not alternate the card's two fills"
+    );
+
+    assert_eq!(
+        marked_texts(&fixture.doc, library_attr("hero", "cast-name")),
+        names.map(str::to_owned),
+        "the cast did not paint its names alone"
+    );
+
+    for part in ["cast-photo", "cast-initials", "cast-role"] {
+        assert!(
+            marked_values(&fixture.doc, library_attr("hero", part), "style").is_empty(),
+            "the cast painted a {part}, which the names-only design forbids"
+        );
+    }
+}
+
+/// Contract (design D3 of `gui-library-first-layout`, user direction
+/// 2026-12-07): a body whose heading carries no title paints bare — the
+/// WORKSPACE list alone, with no section header and no label rule — so the
+/// Shows Hero paints no "Episodes" band above its table, as the Music track
+/// band paints none.
+#[test]
+fn an_untitled_body_paints_bare() {
+    let fixture = Fixture::built(GuiHeroFrame {
+        body: GuiHeroBodyFrame::Workspace(body_with(GuiListHeadingFrame::Title(String::new()))),
+        ..hero()
+    });
+
+    assert!(
+        !fixture.parts().iter().any(|part| part == "list"),
+        "an untitled body painted the section header band"
+    );
+    assert!(
+        !attribute_values(&fixture.doc, "data-workspace-list").is_empty(),
+        "the untitled body painted no WORKSPACE list"
     );
 }
 

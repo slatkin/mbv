@@ -1,13 +1,14 @@
 //! The Hero's list band (gui-hero-design-polish design D2): a titled header —
 //! the artboard's small caps word with the rule that fills the rest of the
-//! line — over the body's WORKSPACE list. Every Hero that paints a list band
-//! paints it through this level, under its own title (the Episodes, Chapters,
-//! Entries, and album-grouped track bands).
+//! line — over the body's WORKSPACE list. Every Hero that paints a titled list
+//! band paints it through this level, under its own title (the Chapters and
+//! Entries bands).
 //!
 //! The band takes the body's frame and its intent sink as data, never rsx
-//! (invariant 38 rule 4). The Music track list passes no title, so it paints
-//! bare under the frame without a label rule (user direction 2026-11-26): that
-//! destination paints the WORKSPACE list alone, as `hero/frame.rs` does.
+//! (invariant 38 rule 4). The Music track list and the Shows Episodes list pass
+//! no title, so they paint bare under the frame without a label rule (user
+//! directions 2026-11-26 and 2026-12-07): those destinations paint the
+//! WORKSPACE list alone, as `hero/frame.rs` does.
 
 use dioxus_native::prelude::*;
 

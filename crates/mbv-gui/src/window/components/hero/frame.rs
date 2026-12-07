@@ -12,7 +12,7 @@
 //!   5. the overview (`overview.rs`), cut at six lines until a press shows it
 //!      in full;
 //!   6. the labelled fact rows (`fact_rows.rs`);
-//!   7. the cast (`cast.rs`), the names in one plain list;
+//!   7. the cast (`cast.rs`), the names in one carded list;
 //!   8. the list band, under a titled header while the body's heading carries
 //!      a title.
 //!

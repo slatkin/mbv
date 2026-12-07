@@ -158,10 +158,6 @@ const WORKSPACE_HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The word the body list's header names (design D4): the table's accessible
-/// name today.
-const WORKSPACE_HEADING: &str = "Episodes";
-
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
 

@@ -10,12 +10,14 @@
 //! the trailing content — that carries a row's hover swap (design D3), so the
 //! cluster's mechanics have one owner.
 //!
-//! A row that paints its own progress mark carries no play mark (user request
-//! 2026-11-26): the thumb's resume run on a flat Library row, the resume run on
-//! a Workspace row, and the progress ring on a queue row each already say the
-//! item is in progress. [`RowPlay::mark_of_row`] and [`RowPlay::mark_of_queue`]
-//! own that rule, so no painter restates it. A nested tree row paints no
-//! progress mark, so it keeps its play mark.
+//! A row that paints its own progress run carries no play mark (user request
+//! 2026-11-26): the thumb's resume run on a flat Library row and the resume run
+//! on a Workspace row already say the item is in progress. [`RowPlay::mark_of_row`]
+//! and [`RowPlay::mark_of_queue`] own that rule, so no painter restates it. A
+//! nested tree row paints no progress run, so it keeps its play mark. The one
+//! slot that paints a circle of its own is the Workspace row's: it carries the
+//! queue row's ring at the slot's size, so an in-progress video keeps the mark
+//! the other lists paint (user direction 2026-12-07).
 //!
 //! A shared leaf part of its own, because the queue and the Workspace table
 //! use the same rule the Library and Playlists rows use.
@@ -59,6 +61,18 @@ pub const PLAY_CHECK_PX: u16 = 12;
 /// The gap between the mark and the trailing text in the trailing cluster, in
 /// logical pixels (design D3).
 pub const PLAY_MARK_GAP_PX: f32 = 6.0;
+
+/// The progress circle's stroke width in logical pixels (user direction
+/// 2026-12-07): the queue row's ring stroke, so the two circles read as one
+/// mark.
+const PROGRESS_RING_STROKE_PX: f32 = 2.5;
+
+/// The progress circle's radius in logical pixels: the mark slot's half, less
+/// the stroke's outward half, so the circle fills the slot exactly.
+const PROGRESS_RING_RADIUS_PX: f32 = 4.5;
+
+/// The progress circle's circumference in logical pixels: `2π × 4.5`.
+const PROGRESS_RING_CIRCUMFERENCE_PX: f32 = 28.3;
 
 /// An unplayed row's title weight (design D1).
 pub const UNPLAYED_TITLE_WEIGHT: f32 = 600.0;
@@ -205,6 +219,11 @@ pub struct PlayClusterProps {
     pub class: &'static str,
     /// The row's derived play state: `None` for the empty slot.
     pub play: Option<RowPlay>,
+    /// The row's resume fraction while the slot paints the progress circle in
+    /// place of a mark (user direction 2026-12-07): the in-progress Workspace
+    /// row. `None` on every row that paints a mark.
+    #[props(default)]
+    pub progress: Option<u8>,
     /// The trailing content that shares the cluster with the mark.
     pub children: Element,
 }
@@ -214,6 +233,7 @@ impl std::fmt::Debug for PlayClusterProps {
         f.debug_struct("PlayClusterProps")
             .field("class", &self.class)
             .field("play", &self.play)
+            .field("progress", &self.progress)
             .finish_non_exhaustive()
     }
 }
@@ -231,7 +251,7 @@ pub fn PlayCluster(props: PlayClusterProps) -> Element {
         span {
             class: "{class} flex items-center",
             style: "gap: {PLAY_MARK_GAP_PX}px;",
-            PlayMark { play: props.play }
+            PlayMark { play: props.play, progress: props.progress }
             {props.children}
         }
     }
@@ -244,11 +264,17 @@ pub struct PlayMarkProps {
     /// the playing Workspace row, which paint the empty slot so their
     /// trailing text stays aligned with the other rows.
     pub play: Option<RowPlay>,
+    /// The row's resume fraction while the slot paints the progress circle in
+    /// place of a mark (user direction 2026-12-07): the in-progress Workspace
+    /// row. `None` on every row that paints a mark.
+    #[props(default)]
+    pub progress: Option<u8>,
 }
 
 /// The play mark (design D1): one `flex-none` slot span, `PLAY_MARK_SLOT_PX`
 /// square, that centres its content and names the state in `data-play-mark`.
-/// An unplayed row paints an 8 px circle; a played row the Lucide check; no
+/// An unplayed row paints an 8 px circle; a played row the Lucide check; a row
+/// that carries a resume fraction the progress circle at that fraction; no
 /// state the empty slot with no role and no label.
 #[component]
 pub fn PlayMark(props: PlayMarkProps) -> Element {
@@ -259,6 +285,20 @@ pub fn PlayMark(props: PlayMarkProps) -> Element {
         "width: {PLAY_DOT_PX}px; height: {PLAY_DOT_PX}px; border-radius: 50%; background: {};",
         ef_var(EfToken::Green)
     );
+    let content: Element = match (props.progress, props.play) {
+        (Some(percent), _) => progress_ring(percent),
+        (None, Some(RowPlay::Unplayed)) => rsx! {
+            span { style: "{dot_style}" }
+        },
+        (None, Some(RowPlay::Played)) => rsx! {
+            Check {
+                size: PLAY_CHECK_PX,
+                color: ef_var(EfToken::Grey1).to_owned(),
+                aria_hidden: true,
+            }
+        },
+        (None, None) => rsx! {},
+    };
     rsx! {
         span {
             class: "flex flex-none items-center justify-center",
@@ -266,21 +306,63 @@ pub fn PlayMark(props: PlayMarkProps) -> Element {
             "data-play-mark": value,
             "role": label.map(|_| "img"),
             "aria-label": label,
-            match props.play {
-                Some(RowPlay::Unplayed) => rsx! {
-                    span { style: "{dot_style}" }
-                },
-                Some(RowPlay::Played) => rsx! {
-                    Check {
-                        size: PLAY_CHECK_PX,
-                        color: ef_var(EfToken::Grey1).to_owned(),
-                        aria_hidden: true,
-                    }
-                },
-                None => rsx! {},
+            {content}
+        }
+    }
+}
+
+/// The progress circle (user direction 2026-12-07): the ring a queue row
+/// paints, at the mark slot's size — the track circle under the played arc,
+/// turned so the arc starts at the top. Each circle names `currentColor` and
+/// carries its token in its own computed `color`: the svg painter cannot parse
+/// a `var()` in a `stroke` attribute, and the serialiser resolves
+/// `currentColor` per element.
+fn progress_ring(percent: u8) -> Element {
+    let arc = progress_arc(percent);
+    let centre = PLAY_MARK_SLOT_PX / 2.0;
+    let track = ef_var(EfToken::Bg2);
+    let fill = ef_var(EfToken::Orange);
+    rsx! {
+        span {
+            class: "flex flex-none",
+            style: "width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px;",
+            "data-progress": "{percent}",
+            svg {
+                class: "-rotate-90",
+                view_box: "0 0 {PLAY_MARK_SLOT_PX} {PLAY_MARK_SLOT_PX}",
+                width: "{PLAY_MARK_SLOT_PX}",
+                height: "{PLAY_MARK_SLOT_PX}",
+                "aria-hidden": "true",
+                circle {
+                    cx: "{centre}",
+                    cy: "{centre}",
+                    r: "{PROGRESS_RING_RADIUS_PX}",
+                    fill: "none",
+                    stroke: "currentColor",
+                    style: "color: {track};",
+                    "stroke-width": "{PROGRESS_RING_STROKE_PX}",
+                }
+                circle {
+                    cx: "{centre}",
+                    cy: "{centre}",
+                    r: "{PROGRESS_RING_RADIUS_PX}",
+                    fill: "none",
+                    stroke: "currentColor",
+                    style: "color: {fill};",
+                    "stroke-width": "{PROGRESS_RING_STROKE_PX}",
+                    "stroke-linecap": "round",
+                    "stroke-dasharray": "{arc} {PROGRESS_RING_CIRCUMFERENCE_PX}",
+                }
             }
         }
     }
+}
+
+/// The played arc's length in logical pixels: the percent of the
+/// circumference, clamped to the circle.
+fn progress_arc(percent: u8) -> f32 {
+    let percent = f32::from(percent.min(100));
+    PROGRESS_RING_CIRCUMFERENCE_PX * percent / 100.0
 }
 
 #[cfg(test)]
