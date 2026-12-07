@@ -18,6 +18,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::actions::action_press;
+use super::art::ART_MAX_HEIGHT_PX;
 use super::meta::entry_press;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
@@ -271,7 +272,9 @@ impl Fixture {
 /// `gui-client` requirement's order, so no part sits beside another. The
 /// artwork and the title are pinned — they paint outside the column's scroll
 /// container — and every part below them, from the meta line through the body,
-/// paints inside it, so the parts scroll under the art and the title.
+/// paints inside it, so the parts scroll under the art and the title. The
+/// pinned header is bounded: the art box carries the height cap, so an
+/// over-tall artwork never takes the scrolling body's room away.
 #[test]
 fn the_hero_paints_its_parts_in_one_stack() {
     let fixture = Fixture::built(hero());
@@ -288,6 +291,14 @@ fn the_hero_paints_its_parts_in_one_stack() {
         fixture.parts_under(Some(scroll)),
         ["meta", "actions", "overview", "rows", "cast", "list"],
         "the scroll container did not hold every part below the title"
+    );
+
+    let art_style = marked_values(&fixture.doc, library_attr("hero", "art"), "style");
+    assert_eq!(art_style.len(), 1, "the Hero painted no one art box");
+    assert!(
+        art_style[0].contains(&format!("max-height: {ART_MAX_HEIGHT_PX}px")),
+        "the art box has no height cap, so the pinned header can starve the body: {:?}",
+        art_style[0]
     );
 
     let pinned_style = marked_values(&fixture.doc, pinned, "style");
