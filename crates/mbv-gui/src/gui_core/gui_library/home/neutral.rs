@@ -17,6 +17,7 @@
 //! | `rows` (`Item`) | a flat `Leaf` row at depth zero |
 //! | a landed list holding no row | the notice, `Empty` with `Nothing to play` |
 //! | the list's title | the header's `Title("Home")` heading |
+//! | the header's Fact column (gui-library-first-layout design D8) | the header's `columns`: `Trailing` alone |
 //! | the header's Refresh control | the header's `refresh` |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //! | the A to Z rail (Home paints none) | `letters: None` |
@@ -28,7 +29,8 @@
 //! | `id` | the row's key, `GuiHomeRowId::row_key` (`home-continue:{item_id}` / `home-recent:{provider}:{value}`) |
 //! | `title` | the row's title cell |
 //! | `subtitle` | the row's subtitle cell |
-//! | `trailing` | the row's trailing segment, typed by the row's section: `Time` on a `Continue` watching row (the time left), `Date` on a `Recently added` row; `None` while the row carries no text |
+//! | `trailing` | the `Trailing` column's cell, typed by the row's section: `Time` on a `Continue` watching row (the time left), `Date` on a `Recently added` row; `None` while the row carries no text |
+//! | `description` | the row's `description`, which the Large layout paints under the title |
 //! | `kind` | the hover controls: `Play` and `Enqueue` on every row, and `Shuffle` on a `Collection` row alone |
 //! | `state` | the row's `play` state, with the Continue Watching resume progress |
 //! | `art` | the row's `art` thumb, with the image's fit and its loading state |
@@ -64,7 +66,7 @@ use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
 };
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
+    GuiFactColumn, GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
     GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
@@ -94,6 +96,11 @@ const LOADING_TEXT: &str = "Loading…";
 
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "Nothing to play";
+
+/// The Fact column Home names (gui-library-first-layout design D8): the row's
+/// trailing text, which is the time left on a `Continue watching` row and the
+/// date on a `Recently added` one.
+const COLUMNS: [GuiFactColumn; 1] = [GuiFactColumn::Trailing];
 
 /// The Home destination's section frames (design D6, D5): the list, the
 /// selected row's Hero, and the Status bar's location segments.
@@ -127,7 +134,7 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
             heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
             sort: None,
             layout,
-            columns: Vec::new(),
+            columns: COLUMNS.to_vec(),
             choices: Vec::new(),
             filter: Some(GuiListFilterFrame {
                 placeholder: "Filter home".to_owned(),
@@ -237,8 +244,9 @@ fn spacer_row(following_heading: &str) -> GuiListRowFrame {
     }
 }
 
-/// One item row: a flat leaf whose trailing text is typed by its section and
-/// whose hover offers play and enqueue, plus shuffle on a collection.
+/// One item row: a flat leaf whose `Trailing` column is typed by its section —
+/// the row's only gutter, so it rides no trailing text — and whose hover offers
+/// play and enqueue, plus shuffle on a collection.
 fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(item.id.row_key()),
@@ -249,10 +257,10 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
             title: item.title.clone(),
             subtitle: item.subtitle.clone(),
             facts: Vec::new(),
-            trailing: trailing_segment(item),
+            trailing: None,
         },
-        columns: Vec::new(),
-        description: None,
+        columns: vec![trailing_segment(item)],
+        description: item.description.clone(),
         play: Some(GuiHomeRowStateFrame::from(&item.state)),
         playing: false,
         span: None,
@@ -268,8 +276,9 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
     }
 }
 
-/// The row's trailing text and its data type (design D6): the time left on a
-/// `Continue watching` row, and the gutter date on a `Recently added` one.
+/// The `Trailing` column's cell and its data type (design D6, D8): the time
+/// left on a `Continue watching` row, and the gutter date on a `Recently added`
+/// one.
 fn trailing_segment(item: &GuiHomeItemRow) -> Option<GuiMetaSegmentFrame> {
     let kind = if item.id.is_continue() {
         GuiMetaKindFrame::Time

@@ -18,7 +18,7 @@ use mbv_ui_model::audiobookshelf_browse::BookRow;
 use mbv_ui_model::audiobookshelf_browse::books::audiobookshelf_book_item;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_book;
-use mbv_ui_model::ui_util::fmt_duration_gutter;
+use mbv_ui_model::ui_util::{clean_overview, fmt_duration_gutter};
 
 use super::GuiLibraryArtwork;
 use super::GuiListSort;
@@ -54,6 +54,18 @@ pub struct GuiAudiobooksRow {
     pub subtitle: Option<String>,
     /// The book's total duration, the TUI row's duration gutter.
     pub duration: String,
+    /// The book's narrator (gui-library-first-layout design D8): the Narrator
+    /// column's fact. `None` when the catalog holds no narrator.
+    pub narrator: Option<String>,
+    /// The book's genres joined with `/`, the user-facing genre-list convention
+    /// (design D8): the Genre column's fact. `None` when the book carries no
+    /// non-empty genre.
+    pub genre: Option<String>,
+    /// The row's description line (design D8): the book's description as the
+    /// shared cleaner leaves it. `None` when it cleans to nothing. Audiobooks
+    /// names no Description column, so the Large layout's line is the only row
+    /// part that paints it.
+    pub description: Option<String>,
     /// The row's rail letter (design D6): the first letter of the key the
     /// list's sort compares — the title under Title, the author sort key
     /// under Author — or `#` for a digit- or symbol-led key. `None` under a
@@ -298,9 +310,11 @@ impl GuiCore {
 
 /// One row of the book list (row 9.1): the TUI book row's labels — the
 /// title primary, the author credit secondary, the duration gutter — with
-/// the rail letter over the key the list's sort compares (design D6), and
-/// the row art the book artwork policy's cover names (gui-delineated-rows
-/// design D5), read from the cache alone.
+/// the rail letter over the key the list's sort compares (design D6), the
+/// narrator and the genres its Fact columns paint (gui-library-first-layout
+/// design D8), the cleaned description, and the row art the book artwork
+/// policy's cover names (gui-delineated-rows design D5), read from the cache
+/// alone.
 fn book_row(
     app: &App,
     book: &mbv_audiobookshelf::AudiobookshelfBook,
@@ -314,10 +328,37 @@ fn book_row(
             .clone()
             .filter(|author| !author.is_empty()),
         duration: gutter(book.duration_seconds),
+        narrator: book
+            .narrator
+            .clone()
+            .filter(|narrator| !narrator.is_empty()),
+        genre: row_genre(book),
+        description: row_description(book),
         sort_letter: book_row_letter(book, sort),
         art: row_art(app, catalog_book_row_source(book).as_ref()),
         media: GuiRowMediaKind::Audio,
     }
+}
+
+/// The book's genres joined with `/` (gui-library-first-layout design D8), the
+/// convention the item's other genre lists follow. `None` when the book carries
+/// no non-empty genre.
+fn row_genre(book: &mbv_audiobookshelf::AudiobookshelfBook) -> Option<String> {
+    let genres = book
+        .genres
+        .iter()
+        .filter(|genre| !genre.is_empty())
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("/");
+    (!genres.is_empty()).then_some(genres)
+}
+
+/// The row's description line (design D8): the book's description, cleaned by
+/// the one shared cleaner, `None` when it cleans to nothing.
+fn row_description(book: &mbv_audiobookshelf::AudiobookshelfBook) -> Option<String> {
+    let overview = clean_overview(book.description.as_deref().unwrap_or_default());
+    (!overview.is_empty()).then_some(overview)
 }
 
 /// The rail letter a book row carries (design D6): the first letter of the

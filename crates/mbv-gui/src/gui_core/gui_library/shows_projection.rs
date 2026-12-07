@@ -34,7 +34,7 @@ pub(crate) fn episode_row_id(episode_id: &str) -> String {
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::{QueueItem, TvContentMode};
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::{fmt_duration_short, premiere_number_label, row_date};
+use mbv_ui_model::ui_util::{clean_overview, fmt_duration_short, premiere_number_label, row_date};
 
 use super::GuiLibraryArtwork;
 use super::GuiListSort;
@@ -55,8 +55,8 @@ use mbv_ui_model::sort_filter::effective_sort_str;
 
 /// One flat row of the New or Upcoming list (gui-collection-dropdown design
 /// D9): the row's stable identity, the two title lines the old Home sections
-/// carried, and its gutter date. An Upcoming row is display-only: a press, a
-/// play, and an enqueue name it but act on nothing.
+/// carried, its date, and its description. An Upcoming row is display-only: a
+/// press, a play, and an enqueue name it but act on nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsRow {
     /// The stable Service id: an episode's item id or a premiere's stable key.
@@ -65,8 +65,14 @@ pub struct GuiShowsRow {
     pub title: String,
     /// The secondary label, the episode's own title.
     pub subtitle: Option<String>,
-    /// The gutter date, the provider date as `day month` text.
+    /// The row's date, the provider date as `day month` text: the New view's
+    /// `Date` column (gui-library-first-layout design D8), and the Upcoming
+    /// view's trailing text, which names no column.
     pub date: Option<String>,
+    /// The row's description line (design D8): the episode's overview as the
+    /// shared cleaner leaves it. `None` when it cleans to nothing, which is
+    /// every Upcoming row, whose premiere carries no overview.
+    pub description: Option<String>,
     /// The row's rail letter (design D6): the first letter of the series name
     /// a New row shows, or `#` for a digit- or symbol-led name. `Some` exactly
     /// on a New row while the list's sort is a name sort; an Upcoming row
@@ -448,12 +454,14 @@ impl GuiCore {
                     None => (parts.title.text.clone(), None),
                 };
                 let art = row_art(&self.app, emby_row_source(&episode).as_ref());
+                let description = row_description(&episode);
                 GuiShowsRow {
                     sort_letter: sort.rail_letter(&title),
                     id: episode.id,
                     title,
                     subtitle,
                     date: row_date(mbv_ui_model::home_latest::provider_timestamp_secs(&item)),
+                    description,
                     display_only: false,
                     art,
                     media: GuiRowMediaKind::Video,
@@ -506,6 +514,10 @@ impl GuiCore {
                         premiere.title
                     )),
                     date: row_date(secs),
+                    // A premiere notice carries no overview, and the Upcoming
+                    // list names no Description column, so its rows carry no
+                    // description line.
+                    description: None,
                     sort_letter: None,
                     display_only: true,
                     art,
@@ -765,6 +777,14 @@ fn shows_new_series_name(item: &EmbyItem) -> &str {
     } else {
         &item.series_name
     }
+}
+
+/// The flat row's description line (gui-library-first-layout design D8): the
+/// episode's overview, cleaned by the one shared cleaner, `None` when it cleans
+/// to nothing.
+fn row_description(episode: &EmbyItem) -> Option<String> {
+    let overview = clean_overview(&episode.overview);
+    (!overview.is_empty()).then_some(overview)
 }
 
 /// One episode row of a season, as the tree and the Workspace paint it

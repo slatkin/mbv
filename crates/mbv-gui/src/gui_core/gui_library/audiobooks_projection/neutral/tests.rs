@@ -132,6 +132,88 @@ fn chapter_spans(book_id: &str) -> Vec<Option<GuiRowSpanFrame>> {
         .collect()
 }
 
+/// The list's row keyed `key`.
+fn row<'a>(list: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
+    list.rows
+        .iter()
+        .find(|row| row.key.as_str() == key)
+        .expect("the list paints the row")
+}
+
+/// The text of each Fact cell of `row`, in column order: `None` for an empty
+/// cell.
+fn column_texts(row: &GuiListRowFrame) -> Vec<Option<&str>> {
+    row.columns
+        .iter()
+        .map(|cell| cell.as_ref().map(|cell| cell.text.as_str()))
+        .collect()
+}
+
+/// Contract (gui-library-first-layout design D8): the book list names the
+/// Duration, Narrator, and Genre columns and fills each from the catalog record
+/// — the duration in the TUI's gutter form — while the author stays the
+/// subtitle. A book that holds no fact keeps its cell empty without shifting
+/// the others, no fact rides the trailing text, and the catalog's cleaned
+/// description is the row's description line.
+#[test]
+fn the_book_rows_fill_the_duration_narrator_and_genre_columns() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = books_app(&lettered_books(), &chapters());
+    app.edit_audiobookshelf_book_state_for_test(0, |state| {
+        let book = &mut state.books[0];
+        book.narrator = Some("Anna Fields".into());
+        book.genres = vec!["Classics".into(), String::new(), "Fiction".into()];
+        book.description = Some("A novel of manners. https://example.test/x".into());
+    });
+
+    let list = section_of(&mut app).list;
+
+    assert_eq!(
+        list.header.columns,
+        [
+            GuiFactColumn::Duration,
+            GuiFactColumn::Narrator,
+            GuiFactColumn::Genre
+        ],
+        "the book list names the duration, narrator, and genre columns"
+    );
+    let filled = row(&list, "book-a");
+    assert_eq!(
+        column_texts(filled),
+        [Some("2:00"), Some("Anna Fields"), Some("Classics/Fiction")],
+        "the catalog's own facts fill one cell each"
+    );
+    assert_eq!(
+        filled.columns[0].as_ref().map(|cell| cell.kind),
+        Some(GuiMetaKindFrame::Time),
+        "the duration cell keeps the gutter's time type"
+    );
+    assert_eq!(
+        filled.cells.subtitle.as_deref(),
+        Some("Jane Austen"),
+        "the author stays the row's subtitle"
+    );
+    assert!(
+        filled.cells.trailing.is_none(),
+        "the duration no longer rides the trailing text"
+    );
+    assert_eq!(
+        filled.description.as_deref(),
+        Some("A novel of manners."),
+        "the catalog's cleaned description is the row's description"
+    );
+    let sparse = row(&list, "book-b");
+    assert_eq!(
+        column_texts(sparse),
+        [Some("1:30"), None, None],
+        "a book with no narrator or genre keeps those cells empty"
+    );
+    assert!(
+        sparse.description.is_none(),
+        "a book with no description fills no description line"
+    );
+}
+
 /// Contract (design D6, D5): a book row is keyed by the book's stable
 /// `library_item_id`, and a chapter row by the chapter's stable Service
 /// discriminator, the value a chapter command names.

@@ -5,10 +5,11 @@
 //! the split title parts, and the gutter date are the TUI's flat projection's
 //! (`crates/mbv-components/src/home_content/flat.rs`), rebuilt over the GUI's
 //! row vocabulary so each row also carries its stable id, row state, trailing
-//! text, and art. A `Continue watching` row's trailing text is the time left
-//! (gui-delineated-rows design D9). The projection reads `App` data only — and
-//! its row art is one cache read per row, never a fetch — so the TUI's own
-//! projections and paint do not change.
+//! text, description, and art. A `Continue watching` row's trailing text is the
+//! time left (gui-delineated-rows design D9), and it is the value the row's
+//! `Trailing` Fact column paints (gui-library-first-layout design D8). The
+//! projection reads `App` data only — and its row art is one cache read per
+//! row, never a fetch — so the TUI's own projections and paint do not change.
 
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_queue::{QueueItem, QueueItemContentId};
@@ -18,7 +19,7 @@ use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource};
 use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_ui_model::targets::HomeItemTarget;
-use mbv_ui_model::ui_util::row_date;
+use mbv_ui_model::ui_util::{clean_overview, row_date};
 
 use super::GuiLibraryArtwork;
 use super::artwork::{
@@ -156,8 +157,8 @@ pub enum GuiHomeRowKind {
 
 /// One item row of the flat Home list (design D12): the stable id, the split
 /// title parts the TUI's flat projection paints, the gutter date, the
-/// Continue Watching progress where the item carries it, and the row's
-/// artwork.
+/// Continue Watching progress where the item carries it, the row's description,
+/// and the row's artwork.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiHomeItemRow {
     /// The row's stable identity: the id a select, play, or enqueue command
@@ -173,8 +174,13 @@ pub struct GuiHomeItemRow {
     /// The row's trailing text (gui-delineated-rows design D2, D9): the time
     /// left on a `Continue watching` row, and the gutter date on a `Recently
     /// added` row. The GUI carries the formatted text — not the raw seconds —
-    /// so the window keeps no time or date rule.
+    /// so the window keeps no time or date rule. The `Trailing` Fact column
+    /// paints it (gui-library-first-layout design D8).
     pub trailing: Option<String>,
+    /// The row's description line (design D8): the queue item's overview as the
+    /// shared cleaner leaves it. `None` when it carries none, which is every
+    /// Feeds, Twitch, and Subsonic row.
+    pub description: Option<String>,
     /// The row's kind.
     pub kind: GuiHomeRowKind,
     /// The row's state: the shared media-list semantic state the queue-item
@@ -427,9 +433,9 @@ pub(in crate::gui_core::gui_library) fn home_projection(
 }
 
 /// One item row beside the queue item that projects it (design D12): the
-/// row's title parts, kind, state, trailing text, and art read the item alone.
-/// `trailing` is the caller's text for a row whose trailing fact is not the
-/// time left (a `Recently added` row's date).
+/// row's title parts, kind, state, trailing text, description, and art read the
+/// item alone. `trailing` is the caller's text for a row whose trailing fact is
+/// not the time left (a `Recently added` row's date).
 fn home_item(
     app: &App,
     item: &QueueItem,
@@ -454,12 +460,21 @@ fn home_item(
             title,
             subtitle,
             trailing,
+            description: item_description(item),
             kind,
             state,
             art,
             media,
         },
     }
+}
+
+/// The row's description line (gui-library-first-layout design D8): the queue
+/// item's overview, cleaned by the one shared cleaner, `None` when it cleans to
+/// nothing — which is every Feeds, Twitch, and Subsonic row.
+fn item_description(item: &QueueItem) -> Option<String> {
+    let overview = clean_overview(item.overview().unwrap_or_default());
+    (!overview.is_empty()).then_some(overview)
 }
 
 /// The selected row's Hero facts (design D12): the item's facts as the D1

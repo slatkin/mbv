@@ -27,6 +27,7 @@
 //! | `upcoming_failed` | the notice, `Failed`, with `Upcoming fetch failed`; the core clears the fact today, so the line never paints |
 //! | `sort` | the header's `sort`, present on the New view alone |
 //! | the List layout | the header's `layout`, present on the New view alone |
+//! | the destination's Fact columns (gui-library-first-layout design D8) | the header's `columns`: `Date` on the New view, and none on the All tree and the Upcoming list |
 //! | `series` | `Root` rows at depth zero, each under the `Heading` row of its rail letter, with `Branch` season rows at depth one and `Leaf` episode rows at depth two |
 //! | `rows` | flat `Leaf` rows at depth zero |
 //! | `favourites` | no neutral field here: the favourites views paint the favourites list, which task 2.6 projects |
@@ -71,7 +72,8 @@
 //! | `id` | the row's key |
 //! | `title` | the row's title cell |
 //! | `subtitle` | the row's subtitle cell |
-//! | `date` | the row's trailing segment, typed as a date |
+//! | `date` | the `Date` column's cell on the New view, typed as a date, and the row's trailing segment on the Upcoming list, which names no column |
+//! | `description` | the row's `description`, which the Large layout paints under the title |
 //! | `sort_letter` | the rail's entry for the letter, on the New view's name sort |
 //! | `display_only` | no hover action: an Upcoming premiere takes no play and no enqueue |
 //! | `art` | the row's `art` thumb |

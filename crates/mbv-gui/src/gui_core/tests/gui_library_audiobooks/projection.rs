@@ -634,7 +634,9 @@ fn the_select_command_stores_the_pick() {
 /// The book Hero keeps the catalog's description as the overview, and its
 /// facts stay the D1 builder's (gui-hero-design-polish design D1): the
 /// narrator and the published year the TUI's Hero restores ride in no GUI
-/// pill or row.
+/// pill or row. The narrator, the genres, and the cleaned description reach the
+/// row instead, as its Fact columns' and description-line facts
+/// (gui-library-first-layout design D8).
 #[test]
 fn the_book_hero_keeps_the_description_and_no_restored_rows() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -654,6 +656,7 @@ fn the_book_hero_keeps_the_description_and_no_restored_rows() {
         let book = &mut state.books[0];
         book.narrator = Some("Anna Fields".into());
         book.published_year = Some("1999".into());
+        book.genres = vec!["Classics".into(), "Fiction".into()];
         book.description = Some("A novel of manners. https://example.test/x".into());
     });
 
@@ -674,6 +677,17 @@ fn the_book_hero_keeps_the_description_and_no_restored_rows() {
         hero.overview.as_deref(),
         Some("A novel of manners."),
         "the description rides as the overview, with its URL stripped"
+    );
+    let row = &projection.rows[0];
+    assert_eq!(
+        (row.narrator.as_deref(), row.genre.as_deref()),
+        (Some("Anna Fields"), Some("Classics/Fiction")),
+        "the narrator and the joined genres ride the row for their columns"
+    );
+    assert_eq!(
+        row.description.as_deref(),
+        Some("A novel of manners."),
+        "the cleaned description rides the row's description line"
     );
 }
 

@@ -9,7 +9,7 @@
 use super::*;
 
 use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
-use crate::bridge::frame::list::GuiMetaKindFrame;
+use crate::bridge::frame::list::{GuiFactColumn, GuiListFrame, GuiMetaKindFrame};
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
@@ -22,6 +22,13 @@ fn painted_hero(app: &mut App) -> GuiHeroFrame {
         .expect("the presented destination paints a section")
         .hero
         .expect("the selected row's Hero paints")
+}
+
+/// The list frame the window paints for the active destination.
+fn painted_list(app: &mut App) -> GuiListFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .list
 }
 
 /// The text of each Hero meta entry, in paint order: the entry's segments
@@ -518,6 +525,104 @@ fn the_upcoming_view_paints_display_only_premieres() {
     assert_eq!(
         projection.rows[0].subtitle.as_deref(),
         Some("S01:E02 — The Episode")
+    );
+}
+
+/// Contract (gui-library-first-layout design D8): the New view names the Date
+/// column and fills it from the episode's own date, so no fact rides the
+/// trailing text, and the episode's cleaned overview is the row's description.
+/// The Upcoming list names no column, so its rows keep the date as their
+/// trailing text and carry no description of their own.
+#[test]
+fn the_new_view_fills_the_date_column_and_the_upcoming_list_keeps_its_trailing_date() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    let later = premiere("series-a", "Show A", "2026-12-01T00:00:00.0000000Z");
+    app.seed_tv_upcoming_snapshot_for_test("lib-a", vec![later]);
+    let mut episode = new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z");
+    episode.overview = "  A quiet http://example.com return.  ".into();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new
+            .insert("lib-a".into(), GuiSectionRequest::Landed(vec![episode]));
+    });
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::New,
+        },
+    );
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+    let new = painted_list(&mut app);
+
+    assert_eq!(
+        new.header.columns,
+        [GuiFactColumn::Date],
+        "the New view names the date column"
+    );
+    let painted = &new.rows[0];
+    let date = painted.columns[0]
+        .as_ref()
+        .expect("the date cell is filled");
+    assert_eq!(
+        Some(date.text.as_str()),
+        projection.rows[0].date.as_deref(),
+        "the date column paints the row's own date"
+    );
+    assert_eq!(
+        date.kind,
+        GuiMetaKindFrame::Date,
+        "the date cell keeps the date type"
+    );
+    assert!(
+        painted.cells.trailing.is_none(),
+        "the date no longer rides the trailing text"
+    );
+    assert_eq!(
+        painted.description.as_deref(),
+        Some("A quiet return."),
+        "the episode's cleaned overview is the row's description"
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::Upcoming,
+        },
+    );
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+    let upcoming = painted_list(&mut app);
+
+    assert!(
+        upcoming.header.columns.is_empty(),
+        "the Upcoming list names no Fact column"
+    );
+    let premiere_row = &upcoming.rows[0];
+    assert!(
+        premiere_row.columns.is_empty(),
+        "an Upcoming row fills no cell"
+    );
+    let trailing = premiere_row
+        .cells
+        .trailing
+        .as_ref()
+        .expect("the Upcoming row keeps its date as trailing text");
+    assert_eq!(
+        Some(trailing.text.as_str()),
+        projection.rows[0].date.as_deref(),
+        "the Upcoming row's trailing text is its own date"
+    );
+    assert_eq!(
+        trailing.kind,
+        GuiMetaKindFrame::Date,
+        "the Upcoming date keeps the date type"
+    );
+    assert!(
+        premiere_row.description.is_none(),
+        "a premiere notice carries no overview, so no description line is invented"
     );
 }
 
