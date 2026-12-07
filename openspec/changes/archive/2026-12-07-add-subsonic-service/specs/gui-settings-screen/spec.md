@@ -2,7 +2,7 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Services shows each Service and its setup
+### Requirement: Services shows each Service on its own page
 
 The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast Services, each with its Service state and an Enable toggle, and SHALL show no connection or subscription form. Each Service entry SHALL lead to that Service's own page. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and Subsonic setup SHALL collect the server URL, username, and password on its own page. Setup SHALL validate and SHALL show progress and error on the Service's page.
 
@@ -33,7 +33,7 @@ The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Sn
 - **WHEN** the user runs the Manage feeds action in the Sources section
 - **THEN** the screen shows the Feeds Service's page
 
-### Requirement: The sidebar groups the Service pages under Sources
+### Requirement: The sidebar groups the Service pages under Services
 
 Sources SHALL be listed as a group with the five Service pages — Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast, in this order — as child entries underneath it; the Feeds and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
 
@@ -43,7 +43,7 @@ Sources SHALL be listed as a group with the five Service pages — Emby, Audiobo
 - **WHEN** the user selects Subsonic underneath Sources in the sidebar
 - **THEN** the content shows the Subsonic Service's page
 
-### Requirement: Each Service has its own page under Sources
+### Requirement: Each Service has its own page under Services
 
 The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry only the connection settings (server URL and credential form with Save, Cancel, Test, and Clear) for now, the Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry the Snapcast setup, play-here preference, and Snapclient settings.
 

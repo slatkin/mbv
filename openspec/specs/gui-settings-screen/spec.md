@@ -10,6 +10,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
 - [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
 - [Service](../../../CONTEXT.md#service)
+- [Subsonic Service](../../../CONTEXT.md#subsonic-service)
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Services view](../../../CONTEXT.md#services-view)
 - [Service state](../../../CONTEXT.md#service-state)
@@ -346,7 +347,7 @@ The Library section SHALL list the routable libraries with each one's assigned d
 
 ### Requirement: Services shows each Service on its own page
 
-The Settings screen SHALL show the Emby, Audiobookshelf, Feeds, and Snapcast Services on their own pages, one page per Service under the Services heading. Each Service's page SHALL show the Service's state, an Enable toggle, and that Service's settings, and SHALL show no other Service's settings. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and SHALL validate and SHALL show progress and error there.
+The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast Services, each with its Service state and an Enable toggle, and SHALL show no connection or subscription form. Each Service entry SHALL lead to that Service's own page. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and Subsonic setup SHALL collect the server URL, username, and password on its own page. Setup SHALL validate and SHALL show progress and error on the Service's page.
 
 #### Scenario: Emby setup succeeds
 
@@ -358,6 +359,22 @@ The Settings screen SHALL show the Emby, Audiobookshelf, Feeds, and Snapcast Ser
 
 - **WHEN** the user submits an Audiobookshelf API key that the server rejects on the Audiobookshelf page
 - **THEN** the page shows the setup error and the previous Audiobookshelf setup is unchanged
+
+#### Scenario: Subsonic setup succeeds
+
+- **GIVEN** Subsonic is Not configured
+- **WHEN** the user submits a server URL, username, and password that the server accepts on the Subsonic page
+- **THEN** the page shows the validation in progress, and then Subsonic as Ready
+
+#### Scenario: Subsonic setup fails
+
+- **WHEN** the user submits a Subsonic password that the server rejects on the Subsonic page
+- **THEN** the page shows the setup error and the previous Subsonic setup is unchanged, and the frame carries no password
+
+#### Scenario: Managing feeds from Services
+
+- **WHEN** the user runs the Manage feeds action in the Sources section
+- **THEN** the screen shows the Feeds Service's page
 
 ### Requirement: Secrets never return to the window
 
@@ -522,23 +539,30 @@ The Settings screen's cursor, keyboard position, scroll, form drafts, choice mar
 
 ### Requirement: The sidebar groups the Service pages under Services
 
-The sidebar SHALL paint Services as a non-selectable group heading over the four Service pages — Emby, Audiobookshelf, Feeds, and Snapcast — which SHALL paint as child entries indented beneath it; the Feeds and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
+Sources SHALL be listed as a group with the five Service pages — Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast, in this order — as child entries underneath it; the Feeds and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
 
 #### Scenario: Selecting a Service page
 
-- **GIVEN** the Settings screen shows Emby
-- **WHEN** the user selects Emby beneath the Services heading in the sidebar
-- **THEN** the content shows the Emby Service's page
+- **GIVEN** the Settings screen shows Sources
+- **WHEN** the user selects Subsonic underneath Sources in the sidebar
+- **THEN** the content shows the Subsonic Service's page
 
 ### Requirement: Each Service has its own page under Services
 
-The Settings screen SHALL provide one page per Service underneath the Services heading: the Emby and Audiobookshelf pages SHALL carry the connection settings (server URL and credential form with Save, Cancel, Test, and Clear), the Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry the Snapcast setup, play-here preference, and Snapclient settings. Each page SHALL carry only its own Service's settings.
+The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry only the connection settings (server URL and credential form with Save, Cancel, Test, and Clear) for now, the Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry the Snapcast setup, play-here preference, and Snapclient settings.
 
 #### Scenario: Opening the Emby page
 
-- **GIVEN** the Settings screen shows Emby
+- **GIVEN** the Settings screen shows Sources
 - **WHEN** the user selects Emby in the sidebar
 - **THEN** the content shows the Emby page with its connection form
+- **THEN** no other Service's form is shown
+
+#### Scenario: Opening the Subsonic page
+
+- **GIVEN** the Settings screen shows Sources
+- **WHEN** the user selects Subsonic in the sidebar
+- **THEN** the content shows the Subsonic page with its URL, username, and password form
 - **THEN** no other Service's form is shown
 
 #### Scenario: The Feeds page manages subscriptions
@@ -550,7 +574,7 @@ The Settings screen SHALL provide one page per Service underneath the Services h
 #### Scenario: The Snapcast page shows the Snapcast settings
 
 - **GIVEN** Snapcast has a saved setup
-- **WHEN** the user selects Snapcast under the Services heading in the sidebar
+- **WHEN** the user selects Snapcast under Sources in the sidebar
 - **THEN** the content shows the Snapcast page with the saved host and port
 
 ### Requirement: The setup fields show the saved values
