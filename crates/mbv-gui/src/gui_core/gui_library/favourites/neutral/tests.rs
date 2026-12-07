@@ -12,6 +12,7 @@ use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
+use crate::gui_core::gui_library::{GuiLayoutList, list_layout};
 
 const LIB_ID: &str = "lib-movies";
 
@@ -44,14 +45,19 @@ fn favourites_app(items: Vec<EmbyItem>) -> App {
     app
 }
 
-/// The Favourites section frames over `app`.
+/// The Favourites section frames over `app`, with the List layout its
+/// library's store holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
-    let projection =
-        crate::gui_core::test_support::with_stub_gui(app, |core| core.gui_favourites_projection(0));
+    let (projection, layout) = crate::gui_core::test_support::with_stub_gui(app, |core| {
+        let projection = core.gui_favourites_projection(0);
+        let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(0));
+        (projection, layout)
+    });
     section(
         Some(&projection),
         0,
         GuiDestinationKind::Library { lib_idx: 0 },
+        layout,
         Some("Movies"),
     )
     .expect("the library carries its Favourites list")

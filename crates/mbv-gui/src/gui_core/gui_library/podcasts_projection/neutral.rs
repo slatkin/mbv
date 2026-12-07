@@ -22,6 +22,7 @@
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `podcasts-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(library_item_id, episode_id)` identity |
 //! | `sort` | the header's `sort` |
+//! | the List layout | the header's `layout` |
 //! | a landed list holding no row | the notice, `Empty` with `No episodes` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
@@ -66,12 +67,13 @@ use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
-use crate::gui_core::{GuiCore, GuiPodcastsHero, GuiPodcastsProjection};
+use crate::gui_core::{GuiCore, GuiListLayout, GuiPodcastsHero, GuiPodcastsProjection};
 
 use super::super::entry_list::neutral_row;
 use crate::bridge::frame::library::collections::{GuiCollectionsFrame as _, collections_choice};
@@ -119,8 +121,9 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection: GuiPodcastsProjection = core.gui_podcasts_projection(lib_idx);
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Podcasts(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(lib_idx, &projection, layout),
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -131,7 +134,11 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Podcasts list's neutral frame (design D6): the selection's episode list
 /// with its header facts, its letter headings, and its one notice.
-fn list_frame(lib_idx: usize, projection: &GuiPodcastsProjection) -> GuiListFrame {
+fn list_frame(
+    lib_idx: usize,
+    projection: &GuiPodcastsProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
@@ -146,6 +153,7 @@ fn list_frame(lib_idx: usize, projection: &GuiPodcastsProjection) -> GuiListFram
         header: Box::new(list_header(
             &projection.collections,
             projection.sort.as_ref(),
+            layout,
         )),
         rows: Arc::from(rows),
         letters,
@@ -176,10 +184,12 @@ fn location(projection: &GuiPodcastsProjection, label: Option<&str>) -> Vec<Stri
 fn list_header(
     collections: &crate::gui_core::GuiCollections,
     sort: Option<&crate::gui_core::GuiListSortFrame>,
+    layout: Option<GuiListLayout>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: sort.cloned(),
+        layout,
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
             placeholder: format!("Filter {}", collections.label()),

@@ -15,6 +15,7 @@ use crate::bridge::frame::list::{
     GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiMetaKindFrame,
     GuiMetaSegmentFrame, GuiRowKey,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::meta_entries;
 use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWorkspace};
@@ -165,11 +166,12 @@ fn body_id(projection: &GuiShowsProjection) -> GuiListId {
 }
 
 /// A Workspace list's header (design D4): the table's name, the season
-/// dropdown, and no sort, filter, refresh, or tree control.
+/// dropdown, and no sort, List layout, filter, refresh, or tree control.
 fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
         sort: None,
+        layout: offered_layout(GuiLayoutList::HeroBody),
         choices: vec![seasons_choice(workspace)],
         filter: None,
         refresh: GuiListRefreshFrame::None,

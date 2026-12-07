@@ -62,6 +62,7 @@ fn frame() -> GuiListFrame {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Audiobooks".to_owned()),
             sort: None,
+            layout: None,
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

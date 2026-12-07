@@ -23,6 +23,7 @@
 //! | `platform` | the header's mark: `Feed(platform)` for the one platform the checked set shares, and `Rss` for All, a mixed set, and a generic one |
 //! | `rows` | `Heading` rows under a name sort, keyed `feeds-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(subscription url, guid)` identity |
 //! | `sort` | the header's `sort` |
+//! | the List layout | the header's `layout`, present on the entry list and on no Hero body |
 //! | a landed list holding no row | the notice, `Empty` with `No entries` |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
@@ -76,12 +77,13 @@ use crate::bridge::frame::list::{
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowKey,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
-use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsHero, GuiFeedsProjection};
+use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsHero, GuiFeedsProjection, GuiListLayout};
 
 use super::super::entry_list::neutral_row;
 use crate::bridge::frame::library::collections::{GuiCollectionsFrame as _, collections_choice};
@@ -132,7 +134,10 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection = core.gui_feeds_projection();
-    let list = list_frame(&projection);
+    let list = list_frame(
+        &projection,
+        list_layout(&core.app, &core.gui, GuiLayoutList::Feeds),
+    );
     GuiLibrarySection {
         hero: hero_frame(&projection),
         location: location(&projection, label),
@@ -182,7 +187,7 @@ fn hero_meta(hero: &GuiFeedsHero) -> Vec<GuiHeroMetaFrame> {
 
 /// The Feeds list's neutral frame (design D6): the selection's entry list with
 /// its header facts, its letter headings, and its one notice.
-fn list_frame(projection: &GuiFeedsProjection) -> GuiListFrame {
+fn list_frame(projection: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
@@ -198,7 +203,7 @@ fn list_frame(projection: &GuiFeedsProjection) -> GuiListFrame {
         id: GuiListId::new("library:feeds"),
         shape: GuiListShape::Flat,
         selected: projection.list.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(projection)),
+        header: Box::new(list_header(projection, layout)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -225,10 +230,11 @@ fn location(projection: &GuiFeedsProjection, label: Option<&str>) -> Vec<String>
 /// the subscription selector, the sort control, the refresh control, and the
 /// `/` filter field, whose placeholder names the selected subscription. Feeds
 /// paints no view dropdown and no tree, so it carries no tree control.
-fn list_header(list: &GuiFeedsProjection) -> GuiListHeaderFrame {
+fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(mark(list)),
         sort: list.list.sort.clone(),
+        layout,
         choices: vec![collections_choice(
             COLLECTIONS_CHOICE_ID,
             &list.list.collections,
@@ -300,6 +306,7 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
+            layout: offered_layout(GuiLayoutList::HeroBody),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

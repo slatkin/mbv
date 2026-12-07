@@ -21,6 +21,7 @@
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this catalog.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `abs-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the book's `library_item_id` |
 //! | `sort` | the header's `sort` |
+//! | the List layout | the header's `layout`, present on the book list and on no Hero body |
 //! | a landed list holding no row | the notice, `Empty` with `No audiobooks` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the header's Refresh control | the header's `refresh` |
@@ -100,6 +101,7 @@ use crate::bridge::frame::list::{
     GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::duration_segment;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -111,6 +113,7 @@ use crate::bridge::frame::library::{
 };
 use crate::gui_core::{
     GuiAudiobooksChapterRow, GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow, GuiCore,
+    GuiListLayout,
 };
 
 /// The heading key prefix of the list's letter headings (design D6): the hook
@@ -158,8 +161,9 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection = core.gui_audiobooks_projection(lib_idx);
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Audiobooks(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(lib_idx, &projection, layout),
         hero: hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
@@ -170,7 +174,11 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Audiobooks list's neutral frame (design D6): the book list with its
 /// header facts, its letter headings, and its one notice.
-fn list_frame(lib_idx: usize, projection: &GuiAudiobooksProjection) -> GuiListFrame {
+fn list_frame(
+    lib_idx: usize,
+    projection: &GuiAudiobooksProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
@@ -182,7 +190,7 @@ fn list_frame(lib_idx: usize, projection: &GuiAudiobooksProjection) -> GuiListFr
         id: GuiListId::new(format!("audiobooks:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(projection)),
+        header: Box::new(list_header(projection, layout)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -234,10 +242,14 @@ fn location(projection: &GuiAudiobooksProjection, label: Option<&str>) -> Vec<St
 /// library's sort control, the refresh control, and the `/` filter field, which
 /// names the books it narrows. Audiobooks has no collection selector, no view
 /// dropdown, and no tree, so it carries no choice and no tree control.
-fn list_header(list: &GuiAudiobooksProjection) -> GuiListHeaderFrame {
+fn list_header(
+    list: &GuiAudiobooksProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: list.sort.clone(),
+        layout,
         choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter books".to_owned(),
@@ -319,6 +331,7 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
+            layout: offered_layout(GuiLayoutList::HeroBody),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

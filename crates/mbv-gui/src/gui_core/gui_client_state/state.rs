@@ -16,9 +16,9 @@ use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
-    GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView, GuiListSort,
-    GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView,
-    GuiTvShowsSelection, MusicDestination,
+    GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView,
+    GuiListLayout, GuiListSort, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
+    GuiShowsOpenInView, GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -208,6 +208,10 @@ pub struct GuiClientState {
     /// stable identity and held in the order the destinations were first
     /// sorted.
     pub(crate) list_sorts: Vec<(TabIdentity, GuiListSort)>,
+    /// The chosen List layout per destination, keyed by the destination's
+    /// stable identity and held in the order the destinations were first laid
+    /// out.
+    pub(crate) list_layouts: Vec<(TabIdentity, GuiListLayout)>,
     /// The search store the GUI fills through `App::drain_gui_search_results`.
     pub(crate) search: GuiSearchStore,
     /// The canvas panel's `z` and `q` toggles.
@@ -322,6 +326,7 @@ impl GuiClientState {
             feeds_selection: GuiFeedsSelection::default(),
             feeds_platform: None,
             list_sorts: Vec::new(),
+            list_layouts: Vec::new(),
             search: GuiSearchStore::default(),
             panel_toggles: PanelToggles::default(),
             overlay: None,

@@ -26,6 +26,7 @@
 //! | `loading` | the list's one notice, `Loading` |
 //! | `upcoming_failed` | the notice, `Failed`, with `Upcoming fetch failed`; the core clears the fact today, so the line never paints |
 //! | `sort` | the header's `sort`, present on the New view alone |
+//! | the List layout | the header's `layout`, present on the New view alone |
 //! | `series` | `Root` rows at depth zero, each under the `Heading` row of its rail letter, with `Branch` season rows at depth one and `Leaf` episode rows at depth two |
 //! | `rows` | flat `Leaf` rows at depth zero |
 //! | `favourites` | no neutral field here: the favourites views paint the favourites list, which task 2.6 projects |
@@ -118,6 +119,7 @@ mod list;
 mod rows;
 
 use crate::bridge::frame::library::GuiLibrarySection;
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::NoticeTexts;
 use crate::gui_core::{GuiCore, GuiDestinationKind, GuiLibraryView, GuiShowsProjection};
 
@@ -186,22 +188,43 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> Option<GuiLibrarySection> {
     let projection = core.gui_shows_projection(lib_idx);
+    let destination = GuiDestinationKind::Shows { lib_idx };
     if projection.view.is_favourites_view() {
+        let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Favourites(destination));
         return super::super::favourites::neutral::section(
             projection.favourites.as_ref(),
             lib_idx,
-            GuiDestinationKind::Shows { lib_idx },
+            destination,
+            layout,
             label,
         );
     }
+    let layout = list_layout(&core.app, &core.gui, shows_list(projection.view, lib_idx));
     Some(GuiLibrarySection {
-        list: list::list_frame(lib_idx, &projection),
+        list: list::list_frame(lib_idx, &projection, layout),
         hero: hero::hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
         location: location(&projection, label),
     })
+}
+
+/// The Shows list a view paints (gui-library-first-layout design D7): the All
+/// series tree and the Upcoming list offer no List layout, and the flat New
+/// list does. A favourites view paints the Favourites list, whose section runs
+/// before the list frame this function's caller builds.
+fn shows_list(view: GuiLibraryView, lib_idx: usize) -> GuiLayoutList {
+    match view {
+        GuiLibraryView::New => GuiLayoutList::ShowsNew(lib_idx),
+        GuiLibraryView::Upcoming => GuiLayoutList::ShowsUpcoming,
+        GuiLibraryView::All => GuiLayoutList::ShowsTree,
+        GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => {
+            GuiLayoutList::Favourites(GuiDestinationKind::Shows { lib_idx })
+        }
+    }
 }
 
 /// The Status bar's location segments (design D10): the destination's tab

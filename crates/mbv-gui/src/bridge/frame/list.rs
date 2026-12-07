@@ -13,7 +13,7 @@ use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_model::meta::{MetaKind, MetaSegment};
 
 use crate::art::GuiArtRef;
-use crate::gui_core::GuiListSortFrame;
+use crate::gui_core::{GuiListLayout, GuiListSortFrame};
 
 /// One typed segment of a meta row: `{ text, kind }` on the wire.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,14 +303,20 @@ pub enum GuiListShape {
 }
 
 /// One list's header facts (design D6): the heading, the flat list's sort
-/// control, the dropdowns as choice data, the refresh control, and the tree
-/// list's Expand all and Collapse all controls.
+/// control, its List layout, the dropdowns as choice data, the refresh control,
+/// and the tree list's Expand all and Collapse all controls.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListHeaderFrame {
     /// What the heading line paints at its left end.
     pub heading: GuiListHeadingFrame,
     /// The flat list's sort control, `None` on a list with no sort.
     pub sort: Option<GuiListSortFrame>,
+    /// The flat list's List layout, and the layout switch's active choice
+    /// (gui-library-first-layout design D7): `Some` exactly on the flat lists
+    /// the `gui-library-layouts` requirement names, `None` on the Music and
+    /// Shows tree lists, the Shows Upcoming view, Search results, a Hero list
+    /// band, and the Playlists screen.
+    pub layout: Option<GuiListLayout>,
     /// The dropdowns the heading line paints, in paint order (the collection
     /// selector and the view selector, when the destination has them).
     pub choices: Vec<GuiChoiceFrame>,

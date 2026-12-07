@@ -125,6 +125,7 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Music".to_owned()),
             sort: None,
+            layout: None,
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

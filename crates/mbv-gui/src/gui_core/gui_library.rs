@@ -30,6 +30,7 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod library_view;
+mod list_layout;
 mod list_notice;
 mod list_sort;
 pub(crate) mod marks;
@@ -107,6 +108,10 @@ pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMe
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
 pub(crate) use self::launch::presented_destinations;
+pub use self::list_layout::GuiListLayout;
+#[cfg(test)]
+pub(crate) use self::list_layout::list_layout;
+pub(crate) use self::list_layout::{GuiLayoutList, offered_layout};
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};

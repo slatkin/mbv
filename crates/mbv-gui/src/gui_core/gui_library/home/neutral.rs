@@ -69,9 +69,11 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::{
     GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowKind,
+    GuiListLayout,
 };
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
@@ -97,8 +99,9 @@ const EMPTY_TEXT: &str = "Nothing to play";
 /// selected row's Hero, and the Status bar's location segments.
 pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrarySection {
     let projection = core.gui_home_projection();
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Home);
     GuiLibrarySection {
-        list: list_frame(&projection),
+        list: list_frame(&projection, layout),
         hero: hero_frame(&projection),
         // The section's chrome (the tabs, the current tab, and the Home fact)
         // is the Library's, not one destination's, so the caller fills it.
@@ -112,7 +115,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
 /// The Home list's neutral frame (design D6): the two sections' heading
 /// rows, the gap between them, and the item rows, with the list's one
 /// notice.
-fn list_frame(projection: &GuiHomeProjection) -> GuiListFrame {
+fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library:home"),
         shape: GuiListShape::Flat,
@@ -123,6 +126,7 @@ fn list_frame(projection: &GuiHomeProjection) -> GuiListFrame {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
             sort: None,
+            layout,
             choices: Vec::new(),
             filter: Some(GuiListFilterFrame {
                 placeholder: "Filter home".to_owned(),

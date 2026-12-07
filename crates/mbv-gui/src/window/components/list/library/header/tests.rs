@@ -30,6 +30,7 @@ fn frame(mark: GuiServiceMarkFrame) -> GuiListFrame {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Mark(mark),
             sort: None,
+            layout: None,
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

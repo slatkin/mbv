@@ -65,6 +65,7 @@ fn body() -> GuiListFrame {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Chapters".to_owned()),
             sort: None,
+            layout: None,
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

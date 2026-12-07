@@ -27,6 +27,7 @@
 //! | the header's view dropdown | the header's one view `GuiChoiceFrame` (id `view`, `Favourites` as its label, and the destination's choices with their checked flags) |
 //! | the header's Refresh control | the header's `refresh` |
 //! | the collection selector, the sort control, the tree controls (the view paints none) | no `GuiChoiceFrame`, no `sort`, no Expand all and Collapse all |
+//! | the List layout | the header's `layout`, present on every Favourites view |
 //! | the A to Z rail (the view paints none) | `letters: None` |
 //!
 //! The location line is the destination's tab label, the view's own label, and
@@ -40,7 +41,7 @@ use crate::bridge::frame::list::{
     GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiRowKey,
     GuiServiceMarkFrame,
 };
-use crate::gui_core::{GuiDestinationKind, GuiFavouritesProjection, GuiLibraryView};
+use crate::gui_core::{GuiDestinationKind, GuiFavouritesProjection, GuiLibraryView, GuiListLayout};
 
 use super::super::emby_projection::neutral::{emby_hero_frame, item_row, view_choice};
 
@@ -52,19 +53,21 @@ const EMPTY_TEXT: &str = "No favourites";
 
 /// The Favourites view's section frames (design D6, D5): the list, the picked
 /// row's Hero, and the Status bar's location segments. `lib_idx` is the library
-/// the list belongs to and `destination` is the destination its view dropdown
-/// names. `None` while the destination carries no Favourites list at all.
-/// The section's chrome is the Library's, not one destination's, so the caller
-/// fills it.
+/// the list belongs to, `destination` is the destination its view dropdown
+/// names, and `layout` is the List layout its destination's store holds — every
+/// Favourites view offers one (gui-library-first-layout design D7). `None`
+/// while the destination carries no Favourites list at all. The section's
+/// chrome is the Library's, not one destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     favourites: Option<&GuiFavouritesProjection>,
     lib_idx: usize,
     destination: GuiDestinationKind,
+    layout: Option<GuiListLayout>,
     label: Option<&str>,
 ) -> Option<GuiLibrarySection> {
     let projection = favourites?;
     Some(GuiLibrarySection {
-        list: list_frame(projection, lib_idx, destination),
+        list: list_frame(projection, lib_idx, destination, layout),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -80,12 +83,13 @@ fn list_frame(
     projection: &GuiFavouritesProjection,
     lib_idx: usize,
     destination: GuiDestinationKind,
+    layout: Option<GuiListLayout>,
 ) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("favourites:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(destination)),
+        header: Box::new(list_header(destination, layout)),
         rows: Arc::from(projection.rows.iter().map(item_row).collect::<Vec<_>>()),
         letters: None,
         notice: list_notice(projection),
@@ -121,10 +125,14 @@ pub(in crate::gui_core::gui_library) fn picked_title(
 /// Favourites checked, the refresh control, and the `/` filter field, which
 /// names the favourites it narrows. The list paints no collection selector, no
 /// sort control, and no tree control.
-fn list_header(destination: GuiDestinationKind) -> GuiListHeaderFrame {
+fn list_header(
+    destination: GuiDestinationKind,
+    layout: Option<GuiListLayout>,
+) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: None,
+        layout,
         choices: vec![view_choice(destination, GuiLibraryView::Favourites)],
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter favourites".to_owned(),

@@ -76,6 +76,7 @@ use crate::bridge::frame::list::{
     GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
@@ -237,6 +238,7 @@ fn list_header(service: ServiceKind, collections: &GuiCollections) -> GuiListHea
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(service_mark(service)),
         sort: None,
+        layout: offered_layout(GuiLayoutList::MusicTree),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(collections),
@@ -593,6 +595,7 @@ fn workspace_header() -> GuiListHeaderFrame {
         // direction 2026-11-26: the Music Hero carries no "Tracklist" label).
         heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
+        layout: offered_layout(GuiLayoutList::HeroBody),
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,

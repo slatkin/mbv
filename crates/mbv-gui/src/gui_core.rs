@@ -49,9 +49,9 @@ pub use self::gui_library::{
 pub use self::gui_library::{
     GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow, GuiFeedsSelection,
     GuiLaunchOpen, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu,
-    GuiLibraryTab, GuiLibraryTabs, GuiListSort, GuiListSortFrame, GuiMusicAlbum, GuiMusicArtist,
-    GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
-    GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId, GuiPodcastsHero,
+    GuiLibraryTab, GuiLibraryTabs, GuiListLayout, GuiListSort, GuiListSortFrame, GuiMusicAlbum,
+    GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection,
+    GuiMusicTrack, GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId, GuiPodcastsHero,
     GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
     MusicRowTarget,
 };

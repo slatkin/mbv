@@ -27,6 +27,7 @@
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `emby-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the row's stable Service id |
 //! | `sort` | the header's `sort`, present on the All view |
+//! | the List layout | the header's `layout`, present in the plain mode and the feed-group mode |
 //! | a landed list holding no row | the notice, `Empty` with `No items` |
 //! | `favourites` | no neutral field here: the Favourites view paints the favourites list, which [`GuiFavouritesList`](super::super::GuiFavouritesList) mints |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
@@ -86,12 +87,13 @@ use crate::bridge::frame::list::{
     GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{letter_heading, meta_entries};
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
-    GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView,
+    GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView, GuiListLayout,
 };
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
@@ -142,16 +144,20 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> Option<GuiLibrarySection> {
     let projection = core.gui_emby_projection(lib_idx);
+    let destination = GuiDestinationKind::Library { lib_idx };
     if projection.view.is_favourites_view() {
+        let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Favourites(destination));
         return super::super::favourites::neutral::section(
             projection.favourites.as_ref(),
             lib_idx,
-            GuiDestinationKind::Library { lib_idx },
+            destination,
+            layout,
             label,
         );
     }
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
     Some(GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(lib_idx, &projection, layout),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -162,13 +168,17 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The plain Emby list's neutral frame (design D6): the active list with its
 /// header facts, its letter headings, and its one notice.
-fn list_frame(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListFrame {
+fn list_frame(
+    lib_idx: usize,
+    projection: &GuiEmbyProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListFrame {
     let (rows, letters) = lettered_rows(&projection.rows);
     GuiListFrame {
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(lib_idx, projection)),
+        header: Box::new(list_header(lib_idx, projection, layout)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -208,7 +218,11 @@ fn selected_title(projection: &GuiEmbyProjection) -> Option<String> {
 /// mode, the view dropdown elsewhere — the All view's sort control, the
 /// refresh control, and the `/` filter field, whose placeholder names the
 /// selected collections.
-fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderFrame {
+fn list_header(
+    lib_idx: usize,
+    projection: &GuiEmbyProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: if projection.view == GuiLibraryView::All {
@@ -216,6 +230,7 @@ fn list_header(lib_idx: usize, projection: &GuiEmbyProjection) -> GuiListHeaderF
         } else {
             None
         },
+        layout,
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
