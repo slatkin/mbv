@@ -487,7 +487,8 @@ fn the_plain_mode_rows_paint_their_row_art() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut tagged = movie_item("m-1", "A Movie", 1999, 0);
     tagged.image_tags.thumb = "t1".into();
-    let key = mbv_images::row::emby_row_request(&tagged, false).cache_key;
+    let key =
+        mbv_images::row::emby_row_request(&tagged, false, mbv_images::RowSize::Compact).cache_key;
     let untagged = movie_item("m-2", "B Movie", 0, 0);
     let mut app = plain_movies_app(vec![tagged, untagged]);
     app.seed_card_image_for_test(key.clone(), row_image());

@@ -5,21 +5,28 @@
 //! same source the Hero policy would (an episode's series image, for example).
 //! Unlike the Hero's chain walk, the row request asks for exactly one kind: the
 //! first in the row chain whose tag the addressed source declares. An item that
-//! declares no tag in the chain asks for the whole chain, untagged.
+//! declares no tag in the chain asks for the whole chain, untagged. A Large or
+//! Tile row asks its item's own `Primary` image alone instead (design D10).
 
 use crate::{
-    ImageFetchReq, ImageRendition, ImageSource, RowEmbyImage, RowRendition, emby_row_cache_key,
+    ImageFetchReq, ImageRendition, ImageSource, RowEmbyImage, RowRendition, RowSize,
+    emby_row_cache_key,
 };
 use mbv_emby_model::{EmbyImageTags, EmbyItem};
 
 /// The fixed row image chain, in preference order (design D6).
 const ROW_IMAGE_KINDS: [&str; 4] = ["Thumb", "Backdrop", "Logo", "Primary"];
 
+/// The kind the Large and Tile size classes ask for (design D10): the item's
+/// own poster or cover, never the chain's series art.
+const ROW_PRIMARY_KIND: &str = "Primary";
+
 /// The `Row` request for one Emby item: its id, its series addressing, and the
-/// image tags it declares. `square` is the item's declared artwork arm.
+/// image tags it declares. `square` is the item's declared artwork arm, and
+/// `size` the painted size class the request serves.
 #[must_use]
-pub fn emby_row_request(item: &EmbyItem, square: bool) -> ImageFetchReq {
-    emby_row_request_for(&item.id, &item.series_id, &item.image_tags, square)
+pub fn emby_row_request(item: &EmbyItem, square: bool, size: RowSize) -> ImageFetchReq {
+    emby_row_request_for(&item.id, &item.series_id, &item.image_tags, square, size)
 }
 
 /// The `Row` request for an Emby item's own `Primary` image, square: an item
@@ -27,14 +34,15 @@ pub fn emby_row_request(item: &EmbyItem, square: bool) -> ImageFetchReq {
 /// chain's `Logo` or `Backdrop` would show a wordmark or a landscape instead of
 /// the artist's picture. The tag is unknown, so the request is untagged.
 #[must_use]
-pub fn emby_row_primary_request(item_id: &str) -> ImageFetchReq {
+pub fn emby_row_primary_request(item_id: &str, size: RowSize) -> ImageFetchReq {
     ImageFetchReq {
-        cache_key: emby_row_cache_key(item_id, None),
+        cache_key: emby_row_cache_key(item_id, None, size),
         item_id: item_id.to_owned(),
         series_id: String::new(),
-        types: vec!["Primary".to_owned()],
+        types: vec![ROW_PRIMARY_KIND.to_owned()],
         source: ImageSource::Emby,
         rendition: ImageRendition::Row(RowRendition {
+            size,
             square: true,
             emby: None,
         }),
@@ -51,31 +59,46 @@ pub fn emby_row_request_for(
     series_id: &str,
     tags: &EmbyImageTags,
     square: bool,
+    size: RowSize,
 ) -> ImageFetchReq {
-    let emby = row_image(tags, series_id);
+    let emby = row_image(tags, series_id, size);
     let types = emby.as_ref().map_or_else(
-        || ROW_IMAGE_KINDS.iter().map(ToString::to_string).collect(),
+        || match size {
+            RowSize::Compact => ROW_IMAGE_KINDS.iter().map(ToString::to_string).collect(),
+            RowSize::Large | RowSize::Tile => vec![ROW_PRIMARY_KIND.to_owned()],
+        },
         |image| vec![image.kind.clone()],
     );
     ImageFetchReq {
-        cache_key: emby_row_cache_key(item_id, emby.as_ref()),
+        cache_key: emby_row_cache_key(item_id, emby.as_ref(), size),
         item_id: item_id.to_owned(),
         series_id: series_id.to_owned(),
         types,
         source: ImageSource::Emby,
-        rendition: ImageRendition::Row(RowRendition { square, emby }),
+        rendition: ImageRendition::Row(RowRendition { size, square, emby }),
     }
 }
 
-/// The first kind in the row chain whose tag the addressed source declares.
-fn row_image(tags: &EmbyImageTags, series_id: &str) -> Option<RowEmbyImage> {
-    ROW_IMAGE_KINDS.iter().find_map(|kind| {
-        let tag = declared_tag(tags, series_id, kind);
-        (!tag.is_empty()).then(|| RowEmbyImage {
-            kind: (*kind).to_owned(),
-            tag: tag.to_owned(),
-        })
-    })
+/// The image the request asks for: the Compact size walks the row chain, and
+/// the Large and Tile sizes ask the item's own `Primary` image alone (design
+/// D10).
+fn row_image(tags: &EmbyImageTags, series_id: &str, size: RowSize) -> Option<RowEmbyImage> {
+    match size {
+        RowSize::Compact => ROW_IMAGE_KINDS.iter().find_map(|kind| {
+            let tag = declared_tag(tags, series_id, kind);
+            (!tag.is_empty()).then(|| RowEmbyImage {
+                kind: (*kind).to_owned(),
+                tag: tag.to_owned(),
+            })
+        }),
+        RowSize::Large | RowSize::Tile => {
+            let tag = declared_tag(tags, "", ROW_PRIMARY_KIND);
+            (!tag.is_empty()).then(|| RowEmbyImage {
+                kind: ROW_PRIMARY_KIND.to_owned(),
+                tag: tag.to_owned(),
+            })
+        }
+    }
 }
 
 /// The tag the row chain's `kind` declares, read from the source the request

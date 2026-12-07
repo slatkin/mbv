@@ -4,7 +4,8 @@
 
 use super::emby::fetch_emby_image;
 use mbv_images::{
-    ImageDecode, ImageFetchOutcome, ImageFetchReq, ImageRendition, ImageSource, SourceImage,
+    ImageDecode, ImageFetchOutcome, ImageFetchReq, ImageRendition, ImageSource, RowRendition,
+    RowSize, SourceImage,
 };
 use std::io::Read as IoRead;
 
@@ -94,20 +95,10 @@ fn fetch_audiobookshelf_image(
     };
     let bound = mbv_audiobookshelf::AudiobookshelfClient::REQUEST_HARD_BOUND;
     let result = match rendition {
-        // The Square arm is a podcast cover, and the landscape/portrait arm a
-        // book cover (design D6): each asks for its row width.
-        ImageRendition::Row(row) if row.square => client.row_cover_bounded(
-            api_key,
-            item_id,
-            mbv_audiobookshelf::ROW_PODCAST_COVER_WIDTH,
-            bound,
-        ),
-        ImageRendition::Row(_) => client.row_cover_bounded(
-            api_key,
-            item_id,
-            mbv_audiobookshelf::ROW_BOOK_COVER_WIDTH,
-            bound,
-        ),
+        // Each size class asks its own row width (design D10).
+        ImageRendition::Row(row) => {
+            client.row_cover_bounded(api_key, item_id, abs_row_cover_width(row), bound)
+        }
         ImageRendition::Hero => client.cover_bounded(api_key, item_id, bound),
     };
     match result {
@@ -125,6 +116,19 @@ fn fetch_audiobookshelf_image(
             FetchedBytes::Interrupted
         }
         Err(_) => FetchedBytes::Missing,
+    }
+}
+
+/// The cover width an Audiobookshelf row request asks for (design D10): twice
+/// the painted box its size class names. The Square arm is a podcast cover and
+/// the landscape/portrait arm a book cover, and the two ask different widths.
+pub(in crate::app) fn abs_row_cover_width(row: &RowRendition) -> u32 {
+    match (row.size, row.square) {
+        (RowSize::Compact, false) => mbv_audiobookshelf::ROW_BOOK_COVER_WIDTH,
+        (RowSize::Compact, true) => mbv_audiobookshelf::ROW_PODCAST_COVER_WIDTH,
+        (RowSize::Large, false) => mbv_audiobookshelf::ROW_LARGE_BOOK_COVER_WIDTH,
+        (RowSize::Large, true) => mbv_audiobookshelf::ROW_LARGE_PODCAST_COVER_WIDTH,
+        (RowSize::Tile, _) => mbv_audiobookshelf::ROW_TILE_COVER_WIDTH,
     }
 }
 

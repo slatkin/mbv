@@ -18,6 +18,9 @@ mod batch_tests;
 #[cfg(test)]
 mod emby_tests;
 
+#[cfg(test)]
+mod transport_tests;
+
 /// At most this many per-album track fetches run at once. A Music album page's
 /// scope can be the whole album list, so arming every album on the page would
 /// issue one request per album in one burst; the queue arms the bound and each

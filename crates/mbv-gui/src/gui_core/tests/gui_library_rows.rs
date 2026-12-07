@@ -20,7 +20,7 @@ fn tagged_movie(id: &str, thumb: &str) -> EmbyItem {
 
 /// The row cache key an Emby row with a `Thumb` tag answers to (design D6).
 fn row_key(item: &EmbyItem) -> String {
-    mbv_images::row::emby_row_request(item, false).cache_key
+    mbv_images::row::emby_row_request(item, false, mbv_images::RowSize::Compact).cache_key
 }
 
 /// A stub `App` on a plain Emby library whose root list holds `items`, with the
@@ -256,7 +256,8 @@ fn an_artist_search_answer_queues_the_row_art_it_unblocks() {
         },
     );
     app.backdate_navigation_for_test(Duration::from_secs(1));
-    let key = mbv_images::row::emby_row_primary_request("artist-9").cache_key;
+    let key = mbv_images::row::emby_row_primary_request("artist-9", mbv_images::RowSize::Compact)
+        .cache_key;
     assert!(
         !app.card_image_loading_for_test(&key),
         "the row has no source until its name resolves"

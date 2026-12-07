@@ -696,7 +696,8 @@ fn an_upcoming_row_shows_its_series_image() {
     let _guard = TestStateDirGuard::new();
     let mut series = series_item("series-a", "Show A", "Show A");
     series.image_tags.thumb = "t1".into();
-    let key = mbv_images::row::emby_row_request(&series, false).cache_key;
+    let key =
+        mbv_images::row::emby_row_request(&series, false, mbv_images::RowSize::Compact).cache_key;
     let mut app = shows_app(vec![series]);
     app.seed_tv_upcoming_snapshot_for_test(
         "lib-a",

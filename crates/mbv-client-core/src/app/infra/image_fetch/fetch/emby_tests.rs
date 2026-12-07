@@ -7,7 +7,9 @@
 use super::emby::{emby_type_url, first_image};
 use super::transport::{FetchedBytes, decode_fetched, request_failure};
 use crate::app::tests::make_app_stub;
-use mbv_images::{ImageDecode, ImageFetchOutcome, ImageRendition, RowEmbyImage, RowRendition};
+use mbv_images::{
+    ImageDecode, ImageFetchOutcome, ImageRendition, RowEmbyImage, RowRendition, RowSize,
+};
 
 fn image(width: u32, height: u32) -> image::DynamicImage {
     image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
@@ -105,8 +107,9 @@ fn a_source_only_completion_caches_the_source_and_no_pixels() {
     assert_eq!(entry.dimensions(), Some((4, 3)));
 }
 
-fn row_rendition(square: bool, image: Option<RowEmbyImage>) -> ImageRendition {
+fn row_rendition(size: RowSize, square: bool, image: Option<RowEmbyImage>) -> ImageRendition {
     ImageRendition::Row(RowRendition {
+        size,
         square,
         emby: image,
     })
@@ -117,6 +120,7 @@ fn row_rendition(square: bool, image: Option<RowEmbyImage>) -> ImageRendition {
 #[test]
 fn a_tagged_row_request_url_carries_the_tag_and_row_width() {
     let rendition = row_rendition(
+        RowSize::Compact,
         false,
         Some(RowEmbyImage {
             kind: "Thumb".into(),
@@ -147,7 +151,7 @@ fn an_untagged_row_request_url_omits_the_tag_parameter() {
         "Backdrop",
         "item-1",
         "",
-        &row_rendition(false, None),
+        &row_rendition(RowSize::Compact, false, None),
         None,
         "https://emby.example",
         "secret",
@@ -167,7 +171,7 @@ fn a_square_row_request_url_asks_for_both_sides() {
         "Primary",
         "item-1",
         "",
-        &row_rendition(true, None),
+        &row_rendition(RowSize::Compact, true, None),
         None,
         "https://emby.example",
         "secret",
@@ -176,5 +180,36 @@ fn a_square_row_request_url_asks_for_both_sides() {
     assert_eq!(
         url,
         "https://emby.example/Items/item-1/Images/Primary?maxWidth=72&maxHeight=72&quality=60&api_key=secret"
+    );
+}
+
+/// Design D10: each row size class asks the Emby `Primary` image at twice its
+/// painted width, and a Square arm asks both sides (Emby forces an exact width
+/// and height).
+#[rstest::rstest]
+#[case::compact_landscape(RowSize::Compact, false, "maxWidth=128")]
+#[case::large_square(RowSize::Large, true, "maxWidth=192&maxHeight=192")]
+#[case::tile_landscape(RowSize::Tile, false, "maxWidth=400")]
+#[case::tile_square(RowSize::Tile, true, "maxWidth=400&maxHeight=400")]
+fn a_row_request_url_asks_the_width_its_size_class_needs(
+    #[case] size: RowSize,
+    #[case] square: bool,
+    #[case] size_param: &str,
+) {
+    let url = emby_type_url(
+        "Primary",
+        "item-1",
+        "",
+        &row_rendition(size, square, None),
+        None,
+        "https://emby.example",
+        "secret",
+    );
+
+    assert_eq!(
+        url,
+        format!(
+            "https://emby.example/Items/item-1/Images/Primary?{size_param}&quality=60&api_key=secret"
+        )
     );
 }

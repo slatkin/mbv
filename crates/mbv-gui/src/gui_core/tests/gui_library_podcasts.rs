@@ -608,7 +608,7 @@ fn a_podcast_row_shows_its_show_cover() {
     let server = app
         .audiobookshelf_server_url()
         .expect("the app names its Audiobookshelf server");
-    let key = mbv_images::abs_row_cache_key(&server, "show-b", 0);
+    let key = mbv_images::abs_row_cache_key(&server, "show-b", 0, mbv_images::RowSize::Compact);
     let cover = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
         72,
         72,

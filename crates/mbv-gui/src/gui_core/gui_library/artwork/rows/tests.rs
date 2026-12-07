@@ -83,7 +83,7 @@ fn a_cached_square_cover_paints_whole() {
     let server = "http://127.0.0.1:1";
     let mut app = app_with_audiobookshelf(server);
     let source = episode_row_source(&episode("show-1"), 7).expect("a podcast cover source");
-    let key = mbv_images::abs_row_cache_key(server, "show-1", 7);
+    let key = mbv_images::abs_row_cache_key(server, "show-1", 7, mbv_images::RowSize::Compact);
     app.seed_card_image_for_test(
         key.clone(),
         image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
@@ -107,7 +107,7 @@ fn an_empty_fetch_paints_missing() {
     let server = "http://127.0.0.1:1";
     let mut app = app_with_audiobookshelf(server);
     let source = episode_row_source(&episode("show-1"), 7).expect("a podcast cover source");
-    let key = mbv_images::abs_row_cache_key(server, "show-1", 7);
+    let key = mbv_images::abs_row_cache_key(server, "show-1", 7, mbv_images::RowSize::Compact);
     app.insert_cached_image_for_test(&key, CachedImage::empty());
 
     assert_eq!(

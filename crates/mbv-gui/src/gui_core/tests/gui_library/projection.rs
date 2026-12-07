@@ -493,6 +493,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
         "",
         &mbv_emby_model::EmbyImageTags::default(),
         true,
+        mbv_images::RowSize::Compact,
     )
     .cache_key;
     let cover = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(

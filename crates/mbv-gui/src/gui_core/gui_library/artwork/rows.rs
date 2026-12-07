@@ -9,7 +9,7 @@
 
 use mbv_audiobookshelf::{AudiobookshelfBook, AudiobookshelfShow};
 use mbv_emby_model::{EmbyImageTags, EmbyItem, UpcomingPremiere};
-use mbv_images::ImageFetchReq;
+use mbv_images::{ImageFetchReq, RowSize};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
     QueueItem,
@@ -278,6 +278,10 @@ impl GuiCore {
     }
 }
 
+/// The size class every row asks until the core reads the destination's List
+/// layout (design D10): a layout change then asks the class the layout names.
+const PAINTED_ROW_SIZE: RowSize = RowSize::Compact;
+
 /// The art `source` resolves to for one row (design D4, D7), over the `App`
 /// the GUI core owns: the cache read alone, so a cached row out of view still
 /// shows its image. A source with no row cache key — the Service setup the key
@@ -314,19 +318,26 @@ fn row_cache_key(app: &App, source: &GuiRowSource) -> Option<String> {
             series_id,
             tags,
             square,
-        } => {
-            Some(mbv_images::row::emby_row_request_for(item_id, series_id, tags, *square).cache_key)
-        }
+        } => Some(
+            mbv_images::row::emby_row_request_for(
+                item_id,
+                series_id,
+                tags,
+                *square,
+                PAINTED_ROW_SIZE,
+            )
+            .cache_key,
+        ),
         GuiRowSource::EmbyPrimary { item_id } => {
-            Some(mbv_images::row::emby_row_primary_request(item_id).cache_key)
+            Some(mbv_images::row::emby_row_primary_request(item_id, PAINTED_ROW_SIZE).cache_key)
         }
         GuiRowSource::Audiobookshelf {
             library_item_id,
             updated_at_ms,
             ..
-        } => app
-            .audiobookshelf_server_url()
-            .map(|url| mbv_images::abs_row_cache_key(&url, library_item_id, *updated_at_ms)),
+        } => app.audiobookshelf_server_url().map(|url| {
+            mbv_images::abs_row_cache_key(&url, library_item_id, *updated_at_ms, PAINTED_ROW_SIZE)
+        }),
     }
 }
 
@@ -340,16 +351,23 @@ pub(crate) fn row_fetch_req(app: &App, source: &GuiRowSource) -> Option<ImageFet
             tags,
             square,
         } => Some(mbv_images::row::emby_row_request_for(
-            item_id, series_id, tags, *square,
+            item_id,
+            series_id,
+            tags,
+            *square,
+            PAINTED_ROW_SIZE,
         )),
-        GuiRowSource::EmbyPrimary { item_id } => {
-            Some(mbv_images::row::emby_row_primary_request(item_id))
-        }
+        GuiRowSource::EmbyPrimary { item_id } => Some(mbv_images::row::emby_row_primary_request(
+            item_id,
+            PAINTED_ROW_SIZE,
+        )),
         GuiRowSource::Audiobookshelf {
             library_item_id,
             book,
             updated_at_ms,
-        } => app.audiobookshelf_row_request(library_item_id, *book, *updated_at_ms),
+        } => {
+            app.audiobookshelf_row_request(library_item_id, *book, *updated_at_ms, PAINTED_ROW_SIZE)
+        }
     }
 }
 

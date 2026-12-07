@@ -1,9 +1,9 @@
-//! Emby image reads (design D6): one URL per image kind. A Hero request keeps
-//! the shared 1280-pixel quality-90 cap; a Row request asks for the declared
-//! kind and tag at the row box's 2x size.
+//! Emby image reads (design D6, D10): one URL per image kind. A Hero request
+//! keeps the shared 1280-pixel quality-90 cap; a Row request asks for the
+//! declared kind and tag at twice its size class's painted width.
 
 use super::transport::{FetchedBytes, fetch_url};
-use mbv_images::ImageRendition;
+use mbv_images::{ImageRendition, RowRendition, RowSize};
 
 /// The Emby image fetch's long-side cap. Every Client shows the cached bytes
 /// as they are — the TUI decodes them for its terminal protocol, and the GUI
@@ -18,12 +18,25 @@ const IMAGE_FETCH_MAX_SIDE: u32 = 1280;
 /// generation any Client paints, so it stays high.
 const IMAGE_FETCH_QUALITY: u8 = 90;
 
-/// A landscape or portrait row image's requested width: 2x the 72 x 40 row
-/// box. No height joins it, because Emby then forces that exact size.
-const ROW_LANDSCAPE_MAX_WIDTH: u32 = 128;
+/// A Compact landscape or portrait row image's requested width: 2x the
+/// 72 x 40 row box. No height joins it, because Emby then forces that exact
+/// size.
+const ROW_COMPACT_WIDTH: u32 = 128;
 
-/// A Square row image's requested sides: about 2x the 40 x 40 painted box.
-const ROW_SQUARE_MAX_SIDE: u32 = 72;
+/// A Compact Square row image's requested sides: about 2x the 40 x 40 painted
+/// box.
+const ROW_COMPACT_SQUARE_SIDE: u32 = 72;
+
+/// A Large landscape or portrait row image's requested width (design D10): 2x
+/// the 64 px wide painted box.
+const ROW_LARGE_WIDTH: u32 = 128;
+
+/// A Large Square row image's requested sides (design D10): 2x the 96 px wide
+/// painted box.
+const ROW_LARGE_SQUARE_SIDE: u32 = 192;
+
+/// A Tile image's requested width (design D10): 2x the 200 px art box.
+const ROW_TILE_SIDE: u32 = 400;
 
 /// A row image's JPEG quality (design D6).
 const ROW_IMAGE_QUALITY: u8 = 60;
@@ -162,11 +175,12 @@ fn emby_image_kind(kind: &str) -> &str {
     }
 }
 
-/// The request URL for one Emby image (design D6): a Hero request keeps the
-/// shared 1280-pixel, quality-90 cap; a Row request asks for 2x the painted row
-/// box — one width for a landscape or portrait arm, both sides for a Square
-/// arm (Emby distorts an image given an exact width and height with a
-/// different aspect). Only a declared row tag rides the URL.
+/// The request URL for one Emby image (design D6, D10): a Hero request keeps
+/// the shared 1280-pixel, quality-90 cap; a Row request asks for twice the
+/// painted box its size class names — one width for a landscape or portrait
+/// arm, both sides for a Square arm (Emby distorts an image given an exact
+/// width and height with a different aspect). Only a declared row tag rides
+/// the URL.
 fn emby_image_url(
     server_url: &str,
     token: &str,
@@ -180,17 +194,25 @@ fn emby_image_url(
             format!("maxWidth={IMAGE_FETCH_MAX_SIDE}&maxHeight={IMAGE_FETCH_MAX_SIDE}"),
             IMAGE_FETCH_QUALITY,
         ),
-        ImageRendition::Row(row) if row.square => (
-            format!("maxWidth={ROW_SQUARE_MAX_SIDE}&maxHeight={ROW_SQUARE_MAX_SIDE}"),
-            ROW_IMAGE_QUALITY,
-        ),
-        ImageRendition::Row(_) => (
-            format!("maxWidth={ROW_LANDSCAPE_MAX_WIDTH}"),
-            ROW_IMAGE_QUALITY,
-        ),
+        ImageRendition::Row(row) => (row_size_param(row), ROW_IMAGE_QUALITY),
     };
     let tag = tag.map_or_else(String::new, |tag| format!("&tag={tag}"));
     format!(
         "{server_url}/Items/{src}/Images/{image_kind}?{size}&quality={quality}{tag}&api_key={token}"
     )
+}
+
+/// The size parameter one row size class asks for (design D10): twice the
+/// painted width, and on both sides for a Square arm.
+fn row_size_param(row: &RowRendition) -> String {
+    let (width, square_side) = match row.size {
+        RowSize::Compact => (ROW_COMPACT_WIDTH, ROW_COMPACT_SQUARE_SIDE),
+        RowSize::Large => (ROW_LARGE_WIDTH, ROW_LARGE_SQUARE_SIDE),
+        RowSize::Tile => (ROW_TILE_SIDE, ROW_TILE_SIDE),
+    };
+    if row.square {
+        format!("maxWidth={square_side}&maxHeight={square_side}")
+    } else {
+        format!("maxWidth={width}")
+    }
 }

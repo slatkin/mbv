@@ -22,7 +22,8 @@ pub(crate) fn display(text: &str) -> String {
 pub use catalog::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfLibrary, AudiobookshelfProgress,
     AudiobookshelfShelf, AudiobookshelfShelfEntry, AudiobookshelfShow, AudiobookshelfShowPage,
-    ROW_BOOK_COVER_WIDTH, ROW_PODCAST_COVER_WIDTH, row_cover_path,
+    ROW_BOOK_COVER_WIDTH, ROW_LARGE_BOOK_COVER_WIDTH, ROW_LARGE_PODCAST_COVER_WIDTH,
+    ROW_PODCAST_COVER_WIDTH, ROW_TILE_COVER_WIDTH, row_cover_path,
 };
 #[cfg(test)]
 pub(crate) use catalog::{

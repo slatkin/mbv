@@ -3,7 +3,8 @@
 //! reaches the key, and the artwork source's `Debug` redacts the password.
 
 use mbv_images::{
-    ImageRendition, ImageSource, RowRendition, subsonic_cover_cache_key, subsonic_cover_size,
+    ImageRendition, ImageSource, RowRendition, RowSize, subsonic_cover_cache_key,
+    subsonic_cover_size,
 };
 use rstest::rstest;
 
@@ -18,6 +19,7 @@ fn a_cover_key_names_the_library_the_cover_and_the_size() {
 #[rstest]
 #[case::row(
     ImageRendition::Row(RowRendition {
+        size: RowSize::Compact,
         square: true,
         emby: None,
     }),
