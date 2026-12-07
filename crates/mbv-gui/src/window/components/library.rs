@@ -1,6 +1,7 @@
 //! The LIBRARY composite (design D1): the column beside the Queue panel. It
-//! paints the shell and the arrangement's regions — the list, and, in Wide,
-//! the Hero pane beside the list; in Narrow the Hero mounts as an overlay over
+//! paints the shell and the arrangement's regions — in Wide the Hero pane, its
+//! divider, and then the list (design D1 of `gui-library-first-layout`); in
+//! Narrow and Mini the list alone, with the Hero mounting as an overlay over
 //! the list once an item is picked. The top bar is the window's global header
 //! above both columns, so the composite mounts none (design D7 of
 //! `move-playback-header-into-queue-footer`). One list and one Hero mount from
@@ -59,15 +60,19 @@ use crate::window::sections::SectionRef;
 
 mod row_menu;
 
+#[cfg(test)]
+mod tests;
+
 /// The props of the Library panel (the `LibraryPanel` props, in
 /// order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryPanelProps {
     /// The arrangement picked from the Library column width (design D4).
     pub arrangement: GuiArrangement,
-    /// The list column's painted width (design D4): the session's dragged
-    /// width, or its default.
-    pub list_width: f32,
+    /// The Hero pane's painted width (design D2 of
+    /// `gui-library-first-layout`): the session's dragged width, or its
+    /// default. Only Wide paints the pane.
+    pub hero_width: f32,
     /// The Library column the list column sits in: the drag's clamp.
     pub library_column: f32,
 }
@@ -183,12 +188,13 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         }
     });
 
-    // Whether the Hero sits beside the list rather than over it.
+    // Whether the arrangement paints the Hero pane beside the list.
     let arrangement = props.arrangement;
     let wide = arrangement == GuiArrangement::Wide;
-    // Whether the section carries a Hero: the Narrow overlay's mount fact
-    // (design D4, D12). The arrangement is the window's own value, the same
-    // one the keys read (design D4), so the paint and Esc cannot disagree.
+    // Whether the section carries a Hero: the Wide pane's and the Narrow
+    // overlay's mount fact (design D1 of `gui-library-first-layout`; design D4,
+    // D12). The arrangement is the window's own value, the same one the keys
+    // read (design D4), so the paint and Esc cannot disagree.
     let hero_presents = neutral
         .as_ref()
         .is_some_and(|section| section.hero.is_some());
@@ -210,10 +216,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let press_library = library.clone();
     let press_lists = lists.clone();
     let backdrop_library = library.clone();
-    // The Hero pane's width, for the backdrop's bake (design D4): the Library
-    // column less the list column while Wide paints both.
-    let hero_pane_width = if wide {
-        (props.library_column - props.list_width).max(1.0)
+    // The Hero pane's width, for the backdrop's bake (design D4): the fixed
+    // Hero region width while Wide paints the pane, the whole Library column
+    // otherwise, since no other arrangement paints the pane beside the list.
+    let hero_pane_width = if wide && hero_presents {
+        props.hero_width.max(1.0)
     } else {
         props.library_column.max(1.0)
     };
@@ -242,40 +249,32 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
             onpointerdown: move |_| press_in_panel(&press_library, &press_lists),
             div {
                 class: "relative flex min-h-0 flex-1",
-                // The list column: the canvas's index in Wide, the whole
-                // Library column in Mini and Narrow. Rows 7.2 and 7.7 paint
-                // the destination lists here. Wide paints the session's width
-                // (design D4) at the left edge; its divider and the Hero pane
-                // sit to its right.
-                div {
-                    "data-library-region": "list",
-                    class: if wide {
-                        "flex min-h-0 flex-col flex-none border-r"
-                    } else {
-                        "flex min-h-0 flex-col min-w-0 flex-1"
-                    },
-                    style: if wide {
-                        format!(
-                            "width: {}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);",
-                            props.list_width
-                        )
-                    } else {
-                        "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
-                    },
-                    // The list region: the neutral section's one list (design
-                    // D6), painted by the level its frame's shape names.
-                    if let Some(section) = list_frame.as_ref() {
-                        { list_painter(section) }
+                // The Wide Hero pane (design D1 of `gui-library-first-layout`):
+                // the canvas's index, at the Hero pane's width (design D2) and
+                // scrolling its own content. While the section carries no
+                // Hero, the pane and its divider are absent and the list
+                // fills the Library column.
+                if wide && hero_presents {
+                    div {
+                        "data-library-region": "hero",
+                        class: "flex min-h-0 flex-none flex-col border-r",
+                        style: format!(
+                            "width: {}px; background: var(--canvas-library-column); border-color: var(--canvas-border); overflow-y: auto;",
+                            props.hero_width
+                        ),
+                        if let Some(section) = neutral.as_deref()
+                            && let Some(hero) = hero_painter(section)
+                        {
+                            { hero }
+                        }
                     }
-                }
-                if wide {
-                    // The Wide list column's divider (design D4): dragging it
-                    // resizes the list column, a double-click returns the
-                    // canvas width.
+                    // The Wide Hero pane's divider (design D1, D2): dragging it
+                    // resizes the pane, a double-click returns its default
+                    // width.
                     PanelDivider {
                         side: DividerSide::Left,
-                        name: DividerName::List,
-                        width: props.list_width,
+                        name: DividerName::Hero,
+                        width: props.hero_width,
                         on_drag: move |width| {
                             drag_widths.drag_hero_width(width, props.library_column);
                         },
@@ -283,16 +282,17 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                             reset_widths.reset_hero_width();
                         },
                     }
-                    // The Wide Hero pane, with the active destination's Hero inside.
-                    div {
-                        "data-library-region": "hero",
-                        class: "flex min-h-0 min-w-0 flex-1 flex-col",
-                        style: "background: var(--canvas-library-column); overflow-y: auto;",
-                        if let Some(section) = neutral.as_deref()
-                            && let Some(hero) = hero_painter(section)
-                        {
-                            { hero }
-                        }
+                }
+                // The list region: the neutral section's one list (design D6),
+                // painted by the level its frame's shape names. It takes the
+                // width the Hero pane leaves, and the whole Library column
+                // while no Hero paints beside it (design D1).
+                div {
+                    "data-library-region": "list",
+                    class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                    style: "background: var(--canvas-library-panel);",
+                    if let Some(section) = list_frame.as_ref() {
+                        { list_painter(section) }
                     }
                 }
                 if overlay_open {

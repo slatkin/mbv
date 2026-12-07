@@ -309,7 +309,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
                 // double-click returns the canvas width.
                 PanelDivider {
                     side: DividerSide::Left,
-                    name: DividerName::List,
+                    name: DividerName::Hero,
                     width: props.list_width,
                     on_drag: move |width| {
                         drag_widths.drag_hero_width(width, props.library_column);

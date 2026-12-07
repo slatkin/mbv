@@ -94,7 +94,7 @@ pub(super) fn library_column(
         rsx! {
             LibraryPanel {
                 arrangement,
-                list_width: widths.hero,
+                hero_width: widths.hero,
                 library_column: widths.library_column,
             }
         }

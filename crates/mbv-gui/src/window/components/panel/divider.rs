@@ -1,7 +1,7 @@
 //! PANEL BASE's column divider (`gui-component-architecture` design D1, D10; the
 //! port of `PanelDivider`, `replace-tauri-with-blitz` task 5.1 / add-gui-library-
-//! panel design D4): the Queue panel's column and the Wide arrangement's list
-//! column are resized by dragging. The drag reports the sized column's new width
+//! panel design D4): the Queue panel's column and the Wide arrangement's Hero
+//! pane are resized by dragging. The drag reports the sized column's new width
 //! in pixels and the session keeps it ([`crate::window::resize`]), so this
 //! component holds nothing beyond the drag itself. A double-click reports the
 //! reset to the default width, and the pointer affordance is the column-resize
@@ -38,8 +38,9 @@ pub enum DividerSide {
 pub enum DividerName {
     /// The Queue panel's column.
     Queue,
-    /// The Wide arrangement's list column.
-    List,
+    /// The Wide arrangement's Hero pane (design D1 of
+    /// `gui-library-first-layout`): the column left of the list.
+    Hero,
 }
 
 impl DividerName {
@@ -48,7 +49,7 @@ impl DividerName {
     pub fn name(self) -> &'static str {
         match self {
             Self::Queue => "queue",
-            Self::List => "list",
+            Self::Hero => "hero",
         }
     }
 
@@ -57,7 +58,7 @@ impl DividerName {
     pub fn label(self) -> &'static str {
         match self {
             Self::Queue => "Resize the Queue panel",
-            Self::List => "Resize the Library list",
+            Self::Hero => "Resize the Hero pane",
         }
     }
 }
