@@ -39,7 +39,7 @@ Rules for every task: run `make format` after each Rust change. Run `make checks
 
 ## 5. Large list layout
 
-- [ ] 5.1 In `components/list/library/heights.rs`, return 112 px root and leaf heights for the Large layout, and paint the Large row in the row host: 64 × 96 px thumb for video, 96 × 96 px for audio, one `Truncate` description line under the title when `description` is `Some` (design D9). Add one painted-structure test of a Large row with and without a description; verify with `make test PKG=mbv-gui` and `make gui-css`.
+- [x] 5.1 In `components/list/library/heights.rs`, return 112 px root and leaf heights for the Large layout, and paint the Large row in the row host: 64 × 96 px thumb for video, 96 × 96 px for audio, one `Truncate` description line under the title when `description` is `Some` (design D9). Add one painted-structure test of a Large row with and without a description; verify with `make test PKG=mbv-gui` and `make gui-css`.
 
 ## 6. Thumbnails layout
 
