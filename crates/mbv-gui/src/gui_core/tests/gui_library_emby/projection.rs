@@ -219,9 +219,10 @@ fn plain_movie_catalog() -> Vec<EmbyItem> {
 
 /// The plain mode's projection (row 8.1, contract a): the rows are the
 /// root-list store's rows in the server's `SortName` order, each with its
-/// rail letter over the article-stripped sort name (`#` past Z), the first
-/// row is the Hero default, the Hero is the D1 builder's facts with no
-/// Workspace, and the mode carries no pill at all.
+/// rail letter over the article-stripped sort name (`#` past Z), each row's
+/// year and runtime as the Fact columns' facts and no subtitle (design D8),
+/// the first row is the Hero default, the Hero is the D1 builder's facts with
+/// no Workspace, and the mode carries no pill at all.
 #[test]
 fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -240,16 +241,32 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         .collect();
     assert_eq!(letters, ['M', 'B', '#'], "the rail letters read the names");
     assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
+        projection.rows[0].year.as_deref(),
         Some("1999"),
-        "a year rides the row's subtitle"
+        "a year rides the row's Year fact"
     );
     assert_eq!(
-        projection.rows[1].subtitle.as_deref(),
-        Some("15:00"),
-        "a runtime rides the row's subtitle when no year exists"
+        projection.rows[0].runtime.as_deref(),
+        Some("1:30:00"),
+        "the runtime rides the row's Runtime fact beside the year"
     );
-    assert!(projection.rows.iter().all(|row| row.date.is_none()));
+    assert_eq!(
+        projection.rows[1].runtime.as_deref(),
+        Some("15:00"),
+        "a runtime rides the row's Runtime fact when no year exists"
+    );
+    assert_eq!(
+        (
+            projection.rows[1].year.as_deref(),
+            projection.rows[2].runtime.as_deref()
+        ),
+        (None, None),
+        "an item with no year or runtime leaves its facts empty"
+    );
+    assert!(
+        projection.rows.iter().all(|row| row.subtitle.is_none()),
+        "the plain rows carry no subtitle: their facts ride the Fact columns"
+    );
     assert!(
         projection.collections.is_none() && !projection.feed_group,
         "the plain mode carries no collection selector"
@@ -322,7 +339,8 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
 /// The feed-group mode's projection (row 8.1, contract b; 2.6, design D2, D3,
 /// D4): the pills are All and each root folder, with the checked set's pill
 /// checked, the checked folders' items are the rows in the stored date order
-/// with the year gutter and no rail letter, and the mode's flag is set.
+/// with the production year as their Date fact, the programme as their
+/// subtitle, and no rail letter, and the mode's flag is set.
 #[test]
 fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -399,9 +417,9 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
         "the date-ordered list shows no rail"
     );
     assert_eq!(
-        projection.rows[1].date.as_deref(),
+        projection.rows[1].year.as_deref(),
         Some("2020"),
-        "the year rides the feed row's gutter"
+        "the production year rides the feed row's Date fact"
     );
     assert_eq!(
         projection.rows[0].subtitle.as_deref(),

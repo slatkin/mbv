@@ -21,12 +21,13 @@
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
 //! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, every root folder with its checked flag, and the Favourites entry that selects the Favourites view), present exactly in the feed-group mode, whose header paints no other dropdown |
 //! | `collection_names` | no neutral field: the Library Status bar's location reads it, not the list |
-//! | `feed_group` | no neutral field: the rows' own subtitles, gutter dates, and letters carry the mode's difference |
+//! | `feed_group` | no neutral field: the rows' own subtitles, Fact columns, and letters carry the mode's difference |
 //! | `view` | the id's view segment, and — in the plain mode alone, whose header carries no collection selector — the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `emby-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the row's stable Service id |
 //! | `sort` | the header's `sort`, present on the All view |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre` in the plain mode and on the Favourites list, `Date, Runtime` in the feed-group mode |
 //! | the List layout | the header's `layout`, present in the plain mode and the feed-group mode |
 //! | a landed list holding no row | the notice, `Empty` with `No items` |
 //! | `favourites` | no neutral field here: the Favourites view paints the favourites list, which [`GuiFavouritesList`](super::super::GuiFavouritesList) mints |
@@ -38,8 +39,11 @@
 //! | --- | --- |
 //! | `id` | the row's key, the stable Service id |
 //! | `title` | the row's title cell, with its folder count decoration |
-//! | `subtitle` | the row's subtitle cell: the plain mode's year or runtime, and the feed-group mode's programme |
-//! | `date` | the row's trailing segment, typed as a date (the feed-group mode's year gutter) |
+//! | `subtitle` | the row's subtitle cell: the feed-group mode's programme; the plain mode and the Favourites list carry none |
+//! | `year` | the `Year` column's cell, and the `Date` column's in the feed-group mode |
+//! | `runtime` | the `Runtime` column's cell |
+//! | `genre` | the `Genre` column's cell |
+//! | `description` | the row's `description`, which the Large layout paints under the title |
 //! | `sort_letter` | the `Heading` row above the first row of the letter, and the rail's entry |
 //! | `kind` | the hover controls: `Play` and `Enqueue` on every row, and `Shuffle` on a `Collection` row alone |
 //! | `state` | the row's `play` state, which is the shared Emby play state in both modes |
@@ -81,11 +85,11 @@ use crate::bridge::frame::library::{
 };
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiChoiceMarkFrame, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame,
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-    GuiServiceMarkFrame,
+    GuiChoiceMarkFrame, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
@@ -107,6 +111,31 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the plain library's headings keep today.
 const HEADING_KEY: &str = "emby-letter";
+
+/// The Fact columns a plain Emby library and its Favourites list name
+/// (gui-library-first-layout design D8), in priority order: the production
+/// year, the runtime, and the genres. The shared Favourites list paints this
+/// same order, whichever destination's items it holds.
+pub(in crate::gui_core::gui_library) const PLAIN_COLUMNS: [GuiFactColumn; 3] = [
+    GuiFactColumn::Year,
+    GuiFactColumn::Runtime,
+    GuiFactColumn::Genre,
+];
+
+/// The Fact columns the feed-group mode names (design D8): the production-year
+/// date and the runtime. Its rows keep the programme (root folder) as their
+/// subtitle.
+const FEED_COLUMNS: [GuiFactColumn; 2] = [GuiFactColumn::Date, GuiFactColumn::Runtime];
+
+/// The Fact columns the active list names (design D8): the feed-group mode's
+/// date and runtime, the plain mode's year, runtime, and genre.
+fn list_columns(projection: &GuiEmbyProjection) -> &'static [GuiFactColumn] {
+    if projection.feed_group {
+        &FEED_COLUMNS
+    } else {
+        &PLAIN_COLUMNS
+    }
+}
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift. The
@@ -173,7 +202,8 @@ fn list_frame(
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
 ) -> GuiListFrame {
-    let (rows, letters) = lettered_rows(&projection.rows);
+    let columns = list_columns(projection);
+    let (rows, letters) = lettered_rows(&projection.rows, columns);
     GuiListFrame {
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
@@ -231,7 +261,7 @@ fn list_header(
             None
         },
         layout,
-        columns: Vec::new(),
+        columns: list_columns(projection).to_vec(),
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
@@ -326,7 +356,10 @@ fn list_notice(projection: &GuiEmbyProjection) -> Option<GuiListNoticeFrame> {
 /// The list's rows in paint order (design D6): one letter heading per run of
 /// rows of the same sort letter, then the rows themselves. A list whose rows
 /// carry no letter paints its rows flat, with no heading and no rail.
-fn lettered_rows(rows: &[GuiEmbyRow]) -> (Vec<GuiListRowFrame>, Option<GuiLettersFrame>) {
+fn lettered_rows(
+    rows: &[GuiEmbyRow],
+    columns: &[GuiFactColumn],
+) -> (Vec<GuiListRowFrame>, Option<GuiLettersFrame>) {
     let mut built = Vec::with_capacity(rows.len());
     let mut heading: Option<char> = None;
     for row in rows {
@@ -336,7 +369,7 @@ fn lettered_rows(rows: &[GuiEmbyRow]) -> (Vec<GuiListRowFrame>, Option<GuiLetter
             heading = Some(letter);
             built.push(heading_row(letter));
         }
-        built.push(item_row(row));
+        built.push(item_row(row, columns));
     }
     let letters = carries_letters(rows).then(|| rail(rows));
     (built, letters)
@@ -370,11 +403,17 @@ fn rail(rows: &[GuiEmbyRow]) -> GuiLettersFrame {
     }
 }
 
-/// One item row (design D6): a flat leaf that carries the shared Emby play
-/// state in both modes, its gutter date as typed trailing text, and the hover
-/// controls its kind offers. The Favourites list paints the same row frame, so
-/// this mapping is the one both lists read.
-pub(in crate::gui_core::gui_library) fn item_row(row: &GuiEmbyRow) -> GuiListRowFrame {
+/// One item row (design D6, D8): a flat leaf that carries the shared Emby play
+/// state in both modes, the row's facts in the Fact columns `columns` names —
+/// one cell per column, a column the row holds no fact for staying empty — the
+/// row's description line, and the hover controls its kind offers. No fact
+/// rides the trailing text any more, so the columns are the row's only gutter.
+/// The Favourites list paints the same row frame over the plain list's columns,
+/// so this mapping is the one both lists read.
+pub(in crate::gui_core::gui_library) fn item_row(
+    row: &GuiEmbyRow,
+    columns: &[GuiFactColumn],
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(row.id.clone()),
         role: GuiRowRole::Leaf,
@@ -384,13 +423,13 @@ pub(in crate::gui_core::gui_library) fn item_row(row: &GuiEmbyRow) -> GuiListRow
             title: row.title.clone(),
             subtitle: row.subtitle.clone(),
             facts: Vec::new(),
-            trailing: row.date.as_ref().map(|date| GuiMetaSegmentFrame {
-                text: date.clone(),
-                kind: GuiMetaKindFrame::Date,
-            }),
+            trailing: None,
         },
-        columns: Vec::new(),
-        description: None,
+        columns: columns
+            .iter()
+            .map(|column| row_fact(row, *column))
+            .collect(),
+        description: row.description.clone(),
         play: Some(GuiHomeRowStateFrame::from(&row.state)),
         playing: false,
         span: None,
@@ -404,6 +443,25 @@ pub(in crate::gui_core::gui_library) fn item_row(row: &GuiEmbyRow) -> GuiListRow
             toggle: false,
         },
     }
+}
+
+/// One Fact cell (design D8): the row's fact for `column` as the typed segment
+/// the column paints, `None` where the row holds no fact for it — an empty cell
+/// keeps its place, so a value never shifts into another column.
+fn row_fact(row: &GuiEmbyRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
+    let (text, kind) = match column {
+        GuiFactColumn::Year | GuiFactColumn::Date => (row.year.as_ref()?, GuiMetaKindFrame::Date),
+        GuiFactColumn::Runtime => (row.runtime.as_ref()?, GuiMetaKindFrame::Time),
+        GuiFactColumn::Genre => (row.genre.as_ref()?, GuiMetaKindFrame::Plain),
+        GuiFactColumn::Duration
+        | GuiFactColumn::Narrator
+        | GuiFactColumn::Description
+        | GuiFactColumn::Trailing => return None,
+    };
+    Some(GuiMetaSegmentFrame {
+        text: text.clone(),
+        kind,
+    })
 }
 
 /// The hover controls an Emby row offers (design D3, D7): play and enqueue on

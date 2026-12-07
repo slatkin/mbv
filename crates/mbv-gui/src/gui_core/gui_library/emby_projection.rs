@@ -26,6 +26,7 @@ use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
 use mbv_ui_model::media_list::MediaSemanticState;
+use mbv_ui_model::ui_util::clean_overview;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
 use super::GuiLibraryArtwork;
@@ -65,12 +66,24 @@ pub struct GuiEmbyRow {
     /// The row's primary label: the TUI browse row's primary, with a
     /// folder's item-count decoration (`Name · N items`, `Name [count]`).
     pub title: String,
-    /// The row's secondary label (plain mode): the production year, else the
-    /// runtime. `None` in feed-group mode, whose row label rides the gutter.
+    /// The row's secondary label: the feed-group mode's programme, the root
+    /// folder the item sits in, which stays under the title (design D8). `None`
+    /// on a plain Emby list and its Favourites, whose facts ride the Fact
+    /// columns.
     pub subtitle: Option<String>,
-    /// The gutter date (feed-group mode): the TUI row's trailing gutter, the
-    /// production year. `None` in plain mode, whose year rides `subtitle`.
-    pub date: Option<String>,
+    /// The row's production year (design D8): the Year column's fact on a plain
+    /// Emby list and its Favourites, and the Date column's fact in the
+    /// feed-group mode. `None` when the item carries no year.
+    pub year: Option<String>,
+    /// The row's runtime in the list's short form (design D8). `None` when the
+    /// item carries no runtime.
+    pub runtime: Option<String>,
+    /// The row's genres joined with `/`, the user-facing genre-list convention
+    /// (design D8). `None` when the item carries no genre.
+    pub genre: Option<String>,
+    /// The row's description line (design D8): the item's overview as the shared
+    /// cleaner leaves it. `None` when that cleans to nothing.
+    pub description: Option<String>,
     /// The row's rail letter (design D6): the first letter of the
     /// article-stripped sort name, or `#`. Set exactly while the list's sort
     /// is a name sort, so a date-ordered list shows no rail.
@@ -338,10 +351,11 @@ impl GuiCore {
     /// The feed-group mode's projection (row 8.1; gui-collection-dropdown
     /// design D2, D3, D4): the All-and-folders pill row over the GUI's
     /// effective set, the checked folders' merged items in the stored date
-    /// order with the gutter and no rail, and the selected row's Hero. The
-    /// effective set is the frame's one read — the items and the pill names
-    /// read the set it borrows — and the programme lookup's id-to-name map is
-    /// built once, so a row's programme is one hash probe.
+    /// order, its production year as the Date column's fact, and no rail, and
+    /// the selected row's Hero. The effective set is the frame's one read —
+    /// the items and the pill names read the set it borrows — and the
+    /// programme lookup's id-to-name map is built once, so a row's programme
+    /// is one hash probe.
     fn emby_feed_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
         let set = super::emby::emby_feed_effective_set(&self.app, &self.gui, lib_idx);
         let folders = root_folder_names(&self.app, lib_idx);
@@ -367,7 +381,6 @@ impl GuiCore {
                 feed_row(
                     app,
                     item,
-                    feed_row_date(item),
                     programme_of(item, &programmes),
                     sort.rail_letter(effective_sort_str(item)),
                 )
@@ -659,15 +672,15 @@ fn gather_feed_target<'a>(
     false
 }
 
-/// One row of the plain list (row 8.1): the TUI browse row's primary label,
-/// with the year on `subtitle` — the plain list's rail replaces the TUI's
-/// letter-range pill row, so the row carries no gutter date.
+/// One row of the plain list (row 8.1): the TUI browse row's primary label, the
+/// item's own facts for the Fact columns, with no subtitle — the plain list's
+/// rail replaces the TUI's letter-range pill row.
 pub(in crate::gui_core::gui_library) fn plain_row(
     app: &App,
     item: &EmbyItem,
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
-    emby_row(app, item, row_secondary(item), None, sort_letter)
+    emby_row(app, item, None, sort_letter)
 }
 
 /// One row of the Favourites list (emby-favourites design D6): the plain
@@ -680,34 +693,35 @@ pub(in crate::gui_core::gui_library) fn favourites_row(app: &App, item: &EmbyIte
 /// One row of the feed-group lists (row 8.1): the TUI row's primary label,
 /// with the programme (root folder) the item sits in on `subtitle` — the user
 /// rule of 2026-12-30, so a flat All row names the programme it belongs to —
-/// and the list's production-year date in the gutter.
+/// and the production year filling the Date column.
 fn feed_row(
     app: &App,
     item: &EmbyItem,
-    date: Option<String>,
     programme: Option<String>,
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
-    emby_row(app, item, programme, date, sort_letter)
+    emby_row(app, item, programme, sort_letter)
 }
 
 /// One row of the active list (row 8.1): the TUI row's primary label and
-/// kind, the mode's own subtitle, date, and rail letter, the row art its
-/// item's Hero artwork policy declares (gui-delineated-rows design D5), read
-/// from the cache alone, and the shared play state the one Emby derivation
-/// gives the item.
+/// kind, the mode's own subtitle, the item's facts for the Fact columns, its
+/// description, its rail letter, the row art its item's Hero artwork policy
+/// declares (gui-delineated-rows design D5), read from the cache alone, and the
+/// shared play state the one Emby derivation gives the item.
 fn emby_row(
     app: &App,
     item: &EmbyItem,
     subtitle: Option<String>,
-    date: Option<String>,
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
     GuiEmbyRow {
         id: item.id.clone(),
         title: row_title(item),
         subtitle,
-        date,
+        year: row_year(item),
+        runtime: row_runtime(item),
+        genre: row_genre(item),
+        description: row_description(item),
         sort_letter,
         kind: row_kind(item),
         art: row_art(app, emby_row_source(item).as_ref()),
@@ -716,10 +730,37 @@ fn emby_row(
     }
 }
 
-/// The All and folder lists' gutter date (row 8.1): the production year, as
-/// the TUI's feed-group rows paint it.
-fn feed_row_date(item: &EmbyItem) -> Option<String> {
+/// The row's production year (design D8): the Year column's fact on a plain
+/// Emby list and its Favourites, and the Date column's in the feed-group mode,
+/// as the TUI's feed-group rows paint it. `None` when the item carries no year.
+fn row_year(item: &EmbyItem) -> Option<String> {
     (item.production_year > 0).then(|| item.production_year.to_string())
+}
+
+/// The row's runtime in the list's short form (design D8): the row's Runtime
+/// column. `None` when the item carries no runtime.
+fn row_runtime(item: &EmbyItem) -> Option<String> {
+    (item.runtime_ticks > 0).then(|| fmt_duration_short(item.runtime_ticks / TICKS_PER_SECOND))
+}
+
+/// The row's genres joined with `/` (design D8), the convention the item's
+/// other genre lists follow. `None` when the item carries no non-empty genre.
+fn row_genre(item: &EmbyItem) -> Option<String> {
+    let genres = item
+        .genres
+        .iter()
+        .filter(|genre| !genre.is_empty())
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("/");
+    (!genres.is_empty()).then_some(genres)
+}
+
+/// The row's description line (design D8): the item's overview, cleaned by the
+/// one shared cleaner, `None` when it cleans to nothing.
+fn row_description(item: &EmbyItem) -> Option<String> {
+    let overview = clean_overview(&item.overview);
+    (!overview.is_empty()).then_some(overview)
 }
 
 /// The programme (root folder) an item sits in (row 8.1): the root listing's
@@ -745,15 +786,6 @@ fn row_title(item: &EmbyItem) -> String {
     } else {
         item.display_name()
     }
-}
-
-/// The row's secondary label (row 8.1): the production year, else the
-/// runtime, as the plain list's row facts.
-fn row_secondary(item: &EmbyItem) -> Option<String> {
-    if item.production_year > 0 {
-        return Some(item.production_year.to_string());
-    }
-    (item.runtime_ticks > 0).then(|| fmt_duration_short(item.runtime_ticks / TICKS_PER_SECOND))
 }
 
 /// The row's kind (row 8.1): a folder or a boxset is the container the

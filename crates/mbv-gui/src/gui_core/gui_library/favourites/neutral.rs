@@ -18,7 +18,7 @@
 //! | projection fact | neutral field |
 //! | --- | --- |
 //! | `loading` | the list's one notice, `Loading` |
-//! | `rows` | flat `Leaf` rows at depth zero, keyed by each row's stable Service id, through the plain library's one row mapping |
+//! | `rows` | flat `Leaf` rows at depth zero, keyed by each row's stable Service id, through the plain library's one row mapping and its `Year, Runtime, Genre` Fact columns |
 //! | `selected` | the list frame's `selected` key, which the window fills the picked row from; the Hero carries the picked row's own facts |
 //! | `hero` | the Hero frame this module mints, through the plain library's own band mapping |
 //! | a landed list holding no row | the notice, `Empty` with `No favourites` |
@@ -26,6 +26,7 @@
 //! | the header's Emby mark | the header's `Mark(Emby)` heading |
 //! | the header's view dropdown | the header's one view `GuiChoiceFrame` (id `view`, `Favourites` as its label, and the destination's choices with their checked flags) |
 //! | the header's Refresh control | the header's `refresh` |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre`, the order the plain library names too |
 //! | the collection selector, the sort control, the tree controls (the view paints none) | no `GuiChoiceFrame`, no `sort`, no Expand all and Collapse all |
 //! | the List layout | the header's `layout`, present on every Favourites view |
 //! | the A to Z rail (the view paints none) | `letters: None` |
@@ -43,7 +44,9 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::{GuiDestinationKind, GuiFavouritesProjection, GuiLibraryView, GuiListLayout};
 
-use super::super::emby_projection::neutral::{emby_hero_frame, item_row, view_choice};
+use super::super::emby_projection::neutral::{
+    PLAIN_COLUMNS, emby_hero_frame, item_row, view_choice,
+};
 
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
@@ -90,7 +93,13 @@ fn list_frame(
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(destination, layout)),
-        rows: Arc::from(projection.rows.iter().map(item_row).collect::<Vec<_>>()),
+        rows: Arc::from(
+            projection
+                .rows
+                .iter()
+                .map(|row| item_row(row, &PLAIN_COLUMNS))
+                .collect::<Vec<_>>(),
+        ),
         letters: None,
         notice: list_notice(projection),
     }
@@ -133,7 +142,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: None,
         layout,
-        columns: Vec::new(),
+        columns: PLAIN_COLUMNS.to_vec(),
         choices: vec![view_choice(destination, GuiLibraryView::Favourites)],
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter favourites".to_owned(),
