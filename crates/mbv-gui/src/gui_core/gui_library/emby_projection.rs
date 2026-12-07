@@ -557,11 +557,14 @@ fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     !movies || item.item_type == "Movie"
 }
 
-/// The artwork source the Hero paints for `item_id`: the shared Emby hero
-/// producer's policy source, and `None` for a row the Hero gate excludes — a
+/// The artwork source the Hero paints for `item_id`: the source the pick's Hero
+/// fetches at the destination's stored List layout (design D11 of
+/// `gui-library-first-layout`), and `None` for a row the Hero gate excludes — a
 /// folder, or a non-`Movie` in a Movies library — or an id the App no longer
-/// holds. It reads only the core's Emby library state, so it is a core
-/// function the Hero's neighbour warm reaches through the App it already has.
+/// holds. It reads the layout and the policy source the Hero's own fetch reads,
+/// so a warmed neighbour lands under the very key the next pick requests. It
+/// reads only the core's Emby library state, so it is a core function the
+/// Hero's neighbour warm reaches through the App it already has.
 fn emby_hero_source(
     app: &App,
     gui: &GuiClientState,
@@ -572,7 +575,9 @@ fn emby_hero_source(
     if !hero_item(app, lib_idx, &item) {
         return None;
     }
-    hero_content_emby(&item).facts.artwork.source
+    let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
+    super::artwork::layout_hero_artwork(layout, &item, hero_content_emby(&item).facts.artwork)
+        .source
 }
 
 /// The root listing's folders as borrowed `(id, name)` pairs (row 8.1): the

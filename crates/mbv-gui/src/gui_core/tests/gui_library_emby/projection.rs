@@ -474,35 +474,48 @@ fn a_folder_or_a_boxset_row_paints_no_hero() {
 /// by.
 const HERO_LIBRARY: &str = "lib-hero";
 
+/// The picked row's id, whose Hero the contract reads, and its neighbour's,
+/// whose art the Hero's warm fills.
+const PICKED: &str = "pick-1";
+const NEIGHBOUR: &str = "pick-2";
+
+/// The chains a case expects, as the suffix each key carries.
+const POSTER_FIRST: &str = ":Primary,Backdrop";
+const BACKDROP_FIRST: &str = ":Backdrop,Primary";
+
 /// A video Hero item that declares its poster alone: the artwork policy's
 /// portrait arm, whose chain a Compact list keeps.
-fn layout_video_item() -> EmbyItem {
-    let mut item = movie_item("m-1", "A Movie", 1999, 0);
+fn layout_video_item(id: &str) -> EmbyItem {
+    let mut item = movie_item(id, "A Movie", 1999, 0);
     item.image_tags.primary = "p-1".into();
     item
 }
 
 /// An album: the artwork policy's cover arm.
-fn layout_audio_item() -> EmbyItem {
+fn layout_audio_item(id: &str) -> EmbyItem {
     let mut item = make_item("An Album", "MusicAlbum");
-    item.id = "al-1".into();
+    item.id = id.into();
     item
 }
 
-/// A stub `App` whose one active Emby library holds `item` as its root list and
-/// names no collection type, so the Hero gate admits a video item and an audio
-/// item alike.
-fn layout_app(item: EmbyItem) -> App {
+/// A stub `App` whose one active Emby library holds `items` as its root list —
+/// the pick first, its neighbour second — and names no collection type, so the
+/// Hero gate admits a video item and an audio item alike. The image protocol is
+/// on and no Emby client is installed, so a fetch reservation stays visible and
+/// no fetch leaves the process.
+fn layout_app(items: Vec<EmbyItem>) -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Library", "CollectionFolder");
     library.id = HERO_LIBRARY.into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.clear_emby_runtime_for_test();
+    app.enable_image_protocol_for_test();
     stub_gui_state(|gui| {
         gui.emby_roots.insert(
             0,
-            crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(vec![item]),
+            crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(items),
         );
     });
     app
@@ -519,43 +532,47 @@ fn set_list_layout(app: &mut App, layout: GuiListLayout) {
 }
 
 /// The Hero's artwork follows the destination's List layout (design D11 of
-/// `gui-library-first-layout`): a Compact list keeps the artwork policy's
-/// chain — the poster a video item declares — while a Thumbnails list requests
-/// the `Backdrop, Primary` chain under its own cache key with the landscape box
-/// a backdrop names, and an audio item's Thumbnails Hero carries no art and
+/// `gui-library-first-layout`), and the warm that fills the cache around the
+/// pick reads the same layout: a Compact list keeps the artwork policy's chain
+/// — the poster a video item declares — while a Thumbnails list requests the
+/// `Backdrop, Primary` chain under its own cache key with the landscape box a
+/// backdrop names, and an audio item's Thumbnails Hero carries no art and
 /// starts no fetch, because the tile beside it already paints its cover.
 #[rstest]
 #[case::compact_video(
     GuiListLayout::Compact,
-    layout_video_item(),
-    Some("m-1:Primary,Backdrop"),
+    vec![layout_video_item(PICKED), layout_video_item(NEIGHBOUR)],
+    Some(POSTER_FIRST),
     GuiArtShape::Portrait
 )]
 #[case::thumbnails_video(
     GuiListLayout::Thumbnails,
-    layout_video_item(),
-    Some("m-1:Backdrop,Primary"),
+    vec![layout_video_item(PICKED), layout_video_item(NEIGHBOUR)],
+    Some(BACKDROP_FIRST),
     GuiArtShape::Landscape
 )]
 #[case::thumbnails_audio(
     GuiListLayout::Thumbnails,
-    layout_audio_item(),
+    vec![layout_audio_item(PICKED), layout_audio_item(NEIGHBOUR)],
     None,
     GuiArtShape::Square
 )]
 fn the_hero_artwork_follows_the_list_layout(
     #[case] layout: GuiListLayout,
-    #[case] item: EmbyItem,
-    #[case] requested: Option<&str>,
+    #[case] items: Vec<EmbyItem>,
+    #[case] chain: Option<&str>,
     #[case] shape: GuiArtShape,
 ) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     // The press paints the list once at the layout it replaces, and that paint
     // requests the replaced layout's art; the contract reads a second `App`,
     // which starts from the stored layout with an empty image cache.
-    let mut pressed = layout_app(item.clone());
+    let mut pressed = layout_app(items.clone());
     set_list_layout(&mut pressed, layout);
-    let mut app = layout_app(item);
+    let mut app = layout_app(items);
+    // The neighbour warm waits out the navigation-idle window, as the Music
+    // Hero's does.
+    app.backdate_navigation_for_test(std::time::Duration::from_secs(1));
     let hero = gui_emby_projection(&mut app, 0)
         .hero
         .expect("the selected item paints a Hero");
@@ -564,15 +581,21 @@ fn the_hero_artwork_follows_the_list_layout(
         hero.art_shape, shape,
         "the Hero's box is the one {layout:?} names"
     );
-    if let Some(key) = requested {
+    if let Some(chain) = chain {
+        let requested = format!("{PICKED}{chain}");
         assert!(
-            app.image_cache().is_loading(key),
-            "the Hero requests {key}, the chain {layout:?} names"
+            app.image_cache().is_loading(&requested),
+            "the Hero requests {requested}, the chain {layout:?} names"
         );
         assert_eq!(
             hero.art,
             Some(GuiLibraryArtwork::Loading),
-            "the Hero paints the loading state until {key} lands"
+            "the Hero paints the loading state until {requested} lands"
+        );
+        let warmed = format!("{NEIGHBOUR}{chain}");
+        assert!(
+            app.image_cache().is_loading(&warmed),
+            "the warm fills {warmed}, the key the next pick's Hero requests"
         );
     } else {
         assert!(
@@ -581,7 +604,7 @@ fn the_hero_artwork_follows_the_list_layout(
         );
         assert!(
             !app.image_cache().has_loading_images(),
-            "an audio item's Thumbnails Hero starts no image fetch"
+            "an audio item's Thumbnails Hero requests no art, and its neighbour warms none"
         );
     }
 }
