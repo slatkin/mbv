@@ -205,6 +205,22 @@ fn append_items_to_queue_extends_queue_without_moving_current_idx() {
 }
 
 #[test]
+fn appending_to_a_single_item_run_promotes_standalone_to_queue() {
+    // A single-item submission starts a Standalone run; its natural EOF then
+    // must advance to the appended item, not end the run (2026-12-07 report:
+    // an ABS podcast episode played alone, enqueued a second item, and the
+    // run still ended at the first item's EOF).
+    let (mut session, _status) = make_queue_session_for_pos_tests(1);
+    session.origin = PlaybackOrigin::Standalone;
+
+    session.append_items_to_queue(owner_paired(vec![QueueItem::Emby(Box::new(
+        make_media_item("ep4"),
+    ))]));
+
+    assert_eq!(session.origin, PlaybackOrigin::Queue);
+}
+
+#[test]
 fn deferred_stop_keeps_the_slot_observed_at_end_file_not_the_one_now_at_that_index() {
     // The Queue+Quit end-file defers its Stopped emit
     // until the mpv Shutdown event. A QueueMove drained in between must not
