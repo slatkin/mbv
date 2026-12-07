@@ -110,6 +110,7 @@ fn a_restored_location_drops_a_group_the_library_no_longer_has() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     })
     .unwrap();
@@ -143,6 +144,7 @@ fn a_restored_location_whose_groups_are_all_gone_selects_the_first_group() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     })
     .unwrap();
@@ -168,6 +170,7 @@ fn every_start_opens_on_home_whatever_destination_was_saved() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     })
     .unwrap();

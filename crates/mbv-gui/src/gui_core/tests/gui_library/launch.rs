@@ -1,8 +1,9 @@
 //! The GUI launch file's tests: one save and restart round trip per
-//! collection dropdown, each destination's list sort, and the stale-id
-//! fallback to All.
+//! collection dropdown, each destination's list sort and List layout, and the
+//! stale-id fallback to All.
 
 use super::*;
+use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
 const FEED_A: &str = "https://example.test/a";
@@ -230,6 +231,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -276,6 +278,7 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -328,6 +331,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -371,6 +375,7 @@ fn a_saved_group_no_longer_held_restores_as_all() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -488,6 +493,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -529,6 +535,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -636,6 +643,7 @@ fn the_shows_view_survives_a_restart() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
     // The Client state belongs to one Client, so the fresh start begins with a
@@ -655,5 +663,63 @@ fn the_shows_view_survives_a_restart() {
         crate::gui_core::test_support::stub_gui_state(|state| state.library_views.get(&0).copied()),
         Some(GuiLibraryView::All),
         "an old file with no view opens on All"
+    );
+}
+
+/// The List layout survives a save and a restart keyed by the destination's
+/// stable identity (gui-library-first-layout design D7): the destination the
+/// session laid out opens in its saved layout, and a destination with no saved
+/// layout opens as Compact.
+#[test]
+fn a_saved_list_layout_survives_a_restart_keyed_by_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = aggregate_launch_app();
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ListLayout {
+            target: GuiLayoutList::Home,
+            layout: GuiListLayout::Thumbnails,
+        },
+    );
+    let saved =
+        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
+    assert_eq!(
+        saved.layouts,
+        vec![mbv_config::GuiLaunchListLayout {
+            destination: mbv_config::TabIdentity::Home,
+            layout: mbv_config::GuiLaunchLayout::Thumbnails,
+        }],
+        "the Home layout saves under the destination's stable identity"
+    );
+
+    mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
+    let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
+
+    // The Client state belongs to one Client, so the fresh start begins with a
+    // fresh one: the restored layout must come from the file.
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        *state = crate::gui_core::GuiClientState::new(false);
+    });
+    let mut restored = aggregate_launch_app();
+    assert!(matches!(
+        crate::gui_core::test_support::open_launch_destination(&mut restored, &loaded),
+        GuiLaunchOpen::Opened(_)
+    ));
+
+    let home = crate::gui_core::test_support::with_stub_gui(&mut restored, |core| {
+        list_layout(&core.app, &core.gui, GuiLayoutList::Home)
+    });
+    assert_eq!(
+        home,
+        Some(GuiListLayout::Thumbnails),
+        "the saved layout installs under the destination's identity"
+    );
+    let library = crate::gui_core::test_support::with_stub_gui(&mut restored, |core| {
+        list_layout(&core.app, &core.gui, GuiLayoutList::Library(0))
+    });
+    assert_eq!(
+        library,
+        Some(GuiListLayout::Compact),
+        "a destination with no saved layout opens as Compact"
     );
 }

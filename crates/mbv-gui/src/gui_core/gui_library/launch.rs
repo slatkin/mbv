@@ -10,8 +10,8 @@
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchDateOrder, GuiLaunchListSort, GuiLaunchShowsView, GuiLaunchSort, GuiLaunchState,
-    TabIdentity,
+    GuiLaunchDateOrder, GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchListSort,
+    GuiLaunchShowsView, GuiLaunchSort, GuiLaunchState, TabIdentity,
 };
 use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::BrowseLevel;
@@ -21,6 +21,7 @@ use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::collection_command::{CollectionOp, GuiCollectionSite};
 use super::emby_aggregate::is_member_aggregate;
 use super::library_view::GuiLibraryView;
+use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored};
 use super::list_sort::GuiListSort;
 use super::tabs::{GuiDestinationKind, MusicDestination};
 use super::{
@@ -31,9 +32,10 @@ use crate::gui_core::GuiCore;
 use mbv_client_core::App;
 
 impl GuiCore {
-    /// The GUI's launch location (design D9, D10): the active destination, the
-    /// selected collections of each destination, and each destination's list
-    /// sort. Read at orderly exit only; nothing writes it while the window is
+    /// The GUI's launch location (design D9, D10; gui-library-first-layout
+    /// design D7): the active destination, the selected collections of each
+    /// destination, each destination's list sort, and each flat list's List
+    /// layout. Read at orderly exit only; nothing writes it while the window is
     /// open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
@@ -43,6 +45,7 @@ impl GuiCore {
             collections: self.gui_launch_collections(),
             shows_view: self.gui_launch_shows_view(),
             sorts: self.gui_launch_sorts(),
+            layouts: self.gui_launch_layouts(),
             pinned: self.gui.pin.pinned,
         }
     }
@@ -57,9 +60,11 @@ impl GuiCore {
     /// means no catalog has landed, so the caller retries on the drain that
     /// delivers one.
     pub fn open_gui_launch_destination(&mut self, state: &GuiLaunchState) -> GuiLaunchOpen {
-        // The saved sorts key by destination identity, so they install before
-        // any catalog lands, and a retry cannot clobber them either.
+        // The saved sorts and List layouts key by destination identity, so they
+        // install before any catalog lands, and a retry cannot clobber them
+        // either.
         self.restore_gui_launch_sorts(state);
+        self.restore_gui_launch_layouts(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
         }
@@ -83,6 +88,21 @@ impl GuiCore {
             .map(|(destination, sort)| GuiLaunchListSort {
                 destination: destination.clone(),
                 sort: launch_list_sort(*sort),
+            })
+            .collect()
+    }
+
+    /// The saved List layouts of the destinations the session laid out
+    /// (gui-library-first-layout design D7), in the store's order: one entry
+    /// per destination whose layout the session changed, so a destination it
+    /// never touched saves nothing and opens as Compact.
+    fn gui_launch_layouts(&self) -> Vec<GuiLaunchListLayout> {
+        self.gui
+            .list_layouts
+            .iter()
+            .map(|(destination, layout)| GuiLaunchListLayout {
+                destination: destination.clone(),
+                layout: launch_list_layout(*layout),
             })
             .collect()
     }
@@ -117,6 +137,26 @@ impl GuiCore {
             return;
         }
         self.install_gui_list_sort(destination.clone(), sort);
+    }
+
+    /// Apply the saved List layouts (gui-library-first-layout design D7): every
+    /// saved layout installs by its stable identity unless the session already
+    /// set that destination's layout, so a restore never clobbers a choice the
+    /// session made, and a saved layout for a destination absent this session
+    /// stays in the store for the next save.
+    pub fn restore_gui_launch_layouts(&mut self, state: &GuiLaunchState) {
+        for saved in &state.layouts {
+            self.install_saved_layout(&saved.destination, list_layout(saved.layout));
+        }
+    }
+
+    /// Install one saved List layout unless the session already set that
+    /// destination's layout (design D7).
+    fn install_saved_layout(&mut self, destination: &TabIdentity, layout: GuiListLayout) {
+        if list_layout_stored(&self.gui, destination).is_some() {
+            return;
+        }
+        install_list_layout(&mut self.gui, destination.clone(), layout);
     }
 
     /// Apply the saved Shows view to every presented Shows destination
@@ -719,6 +759,24 @@ fn list_sort(saved: GuiLaunchSort) -> GuiListSort {
         GuiLaunchSort::Author => GuiListSort::Author,
         GuiLaunchSort::Newest => GuiListSort::Newest,
         GuiLaunchSort::Oldest => GuiListSort::Oldest,
+    }
+}
+
+/// The on-disk form of one List layout (gui-library-first-layout design D7).
+fn launch_list_layout(layout: GuiListLayout) -> GuiLaunchLayout {
+    match layout {
+        GuiListLayout::Compact => GuiLaunchLayout::Compact,
+        GuiListLayout::Large => GuiLaunchLayout::Large,
+        GuiListLayout::Thumbnails => GuiLaunchLayout::Thumbnails,
+    }
+}
+
+/// The core form of one saved List layout.
+fn list_layout(saved: GuiLaunchLayout) -> GuiListLayout {
+    match saved {
+        GuiLaunchLayout::Compact => GuiListLayout::Compact,
+        GuiLaunchLayout::Large => GuiListLayout::Large,
+        GuiLaunchLayout::Thumbnails => GuiListLayout::Thumbnails,
     }
 }
 
