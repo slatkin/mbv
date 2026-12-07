@@ -306,8 +306,15 @@ fn prepare_subsonic_source(
     track: &SubsonicQueueItem,
     context: Option<&SubsonicPlayerContext>,
 ) -> Result<PreparedSource, AudiobookshelfError> {
-    let context = context
-        .ok_or_else(|| AudiobookshelfError::from_class(AudiobookshelfFailureClass::Unavailable))?;
+    // A Subsonic failure must not surface as Audiobookshelf, so the message
+    // names Subsonic even though the shared path carries this crate's error
+    // type.
+    let context = context.ok_or_else(|| {
+        AudiobookshelfError::from_message(
+            AudiobookshelfFailureClass::Unavailable,
+            "no Subsonic server is connected",
+        )
+    })?;
     Ok(PreparedSource {
         url: mbv_subsonic::stream_url(
             &context.setup.server_url,
@@ -536,6 +543,17 @@ mod tests {
             salt_of(&prepare_track().url),
             "a fresh salt per preparation"
         );
+    }
+
+    /// Contract: a Subsonic track without the owner's Subsonic context fails
+    /// with a message that names Subsonic, never Audiobookshelf's generic
+    /// text.
+    #[test]
+    fn subsonic_track_without_context_fails_naming_subsonic() {
+        let Err(error) = prepare_source(&track(), "", "", None, None) else {
+            panic!("a track without a Subsonic context fails");
+        };
+        assert_eq!(error.to_string(), "no Subsonic server is connected");
     }
 
     #[test]

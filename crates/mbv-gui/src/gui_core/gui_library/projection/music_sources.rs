@@ -116,10 +116,7 @@ fn subsonic_music_sources(
                 selected.then(|| MusicSource {
                     store: member,
                     key: folder_id.to_string(),
-                    label: app
-                        .subsonic_music_folder_name(member.lib_idx)
-                        .unwrap_or_default()
-                        .to_string(),
+                    label: super::super::aggregate::subsonic_folder_label(app, member.lib_idx),
                 })
             })
             .collect();

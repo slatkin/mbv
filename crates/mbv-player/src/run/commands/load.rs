@@ -260,8 +260,11 @@ impl PlaybackRun {
         if !self.run_lifecycle.is_active_file()
             && let Some(item) = self.active_item().cloned()
         {
-            self.active_lifecycle =
-                ActiveItemLifecycle::for_item(&item, None, self.subsonic_context.as_ref());
+            self.active_lifecycle = ActiveItemLifecycle::for_item(
+                &item,
+                None,
+                self.subsonic_context.lock().unwrap().as_ref(),
+            );
         }
         // New queue: rebuild the playback correlation span for the incoming
         // slot; the outgoing session's stop report above already ran under the

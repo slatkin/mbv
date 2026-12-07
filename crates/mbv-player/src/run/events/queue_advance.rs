@@ -253,8 +253,11 @@ impl PlaybackRun {
         next_item: &QueueItem,
     ) {
         self.close_prepared_source_at(completed_pos, end);
-        self.active_lifecycle =
-            ActiveItemLifecycle::for_item(next_item, None, self.subsonic_context.as_ref());
+        self.active_lifecycle = ActiveItemLifecycle::for_item(
+            next_item,
+            None,
+            self.subsonic_context.lock().unwrap().as_ref(),
+        );
     }
 
     /// Swallow `EndFiles` displaced by a queue submission while its drain is

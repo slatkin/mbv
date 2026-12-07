@@ -337,7 +337,7 @@ impl PlaybackRun {
             &self.server_url,
             &self.token,
             self.audiobookshelf_context.as_ref(),
-            self.subsonic_context.as_ref(),
+            self.subsonic_context.lock().unwrap().as_ref(),
         )
     }
 
@@ -408,8 +408,11 @@ impl PlaybackRun {
         self.close_prepared_source(PlaybackEnd::Interrupted);
         let prepared_lifecycle = prepared.take_lifecycle();
         self.prepared_source = Some(prepared);
-        self.active_lifecycle =
-            ActiveItemLifecycle::for_item(item, prepared_lifecycle, self.subsonic_context.as_ref());
+        self.active_lifecycle = ActiveItemLifecycle::for_item(
+            item,
+            prepared_lifecycle,
+            self.subsonic_context.lock().unwrap().as_ref(),
+        );
         self.accept_replacement();
         self.pending_initial_playlist_layout = false;
         Ok(())
@@ -553,7 +556,7 @@ impl PlaybackRun {
             prepared_source
                 .as_mut()
                 .and_then(PreparedSource::take_lifecycle),
-            subsonic_context.as_ref(),
+            subsonic_context.lock().unwrap().as_ref(),
         );
         let mut run = PlaybackRun {
             origin,

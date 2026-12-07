@@ -251,12 +251,24 @@ impl SubsonicClient {
     /// its salt, never the password.
     fn get_bytes(&self, url: &str) -> Result<Vec<u8>, SubsonicError> {
         let mut response = self.agent.get(url).call().map_err(|error| {
-            tracing::debug!(
-                name: "subsonic.request.failed",
-                target: "subsonic",
-                error = %error,
-                "request failed"
-            );
+            // ureq's `BadUri` text is the whole request URI, query included, so a
+            // path-only server URL would log the token and salt. The kind alone
+            // is logged, as the mbv-net middleware does.
+            if let ureq::Error::BadUri(_) = &error {
+                tracing::debug!(
+                    name: "subsonic.request.failed",
+                    target: "subsonic",
+                    error = "bad uri",
+                    "request failed"
+                );
+            } else {
+                tracing::debug!(
+                    name: "subsonic.request.failed",
+                    target: "subsonic",
+                    error = %error,
+                    "request failed"
+                );
+            }
             match &error {
                 ureq::Error::StatusCode(401 | 403) => SubsonicError::CredentialRejected,
                 _ => SubsonicError::Unreachable,

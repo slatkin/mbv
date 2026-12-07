@@ -179,7 +179,10 @@ impl Player {
         let shutdown_report_timeout = Arc::clone(&self.shutdown_report_timeout);
         let (server_url, token) = self.credentials.lock().unwrap().clone().unwrap_or_default();
         let audiobookshelf_context = self.audiobookshelf_context.lock().unwrap().clone();
-        let subsonic_context = self.subsonic_context.lock().unwrap().clone();
+        // The Subsonic context is shared, not copied: a credential change or
+        // a server replacement must reach a slot this run prepares later
+        // (add-subsonic-service review).
+        let subsonic_context = Arc::clone(&self.subsonic_context);
         let origin = if items.len() == 1 {
             PlaybackOrigin::Standalone
         } else {
@@ -459,7 +462,9 @@ struct PlayerThreadStart {
     server_url: String,
     token: String,
     audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
-    subsonic_context: Option<SubsonicPlayerContext>,
+    /// The Player's live Subsonic context, shared by `Arc` (see
+    /// `PlaybackRun::subsonic_context`).
+    subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
     client: Option<Arc<EmbyClient>>,
     ws_tx: Option<mbv_ws::WsSender>,
     origin: PlaybackOrigin,
@@ -637,7 +642,7 @@ fn load_queue_sources(
             &start.server_url,
             &start.token,
             start.audiobookshelf_context.as_ref(),
-            start.subsonic_context.as_ref(),
+            start.subsonic_context.lock().unwrap().as_ref(),
         ) {
             Ok(source) => source,
             Err(error) => {

@@ -285,6 +285,17 @@ pub(crate) struct GuiSubsonicDestination {
 /// with `aggregate_name`; otherwise every folder keeps its own destination
 /// under its own name. A Subsonic folder never joins an Emby library, because
 /// this mapping reads the server's folder list alone.
+/// The label a Subsonic Music folder shows: the name the server listed, or a
+/// fixed fallback when it listed the folder without one (`MusicFolder.name`
+/// is optional). The fallback matches `[subsonic.music]`'s default
+/// `aggregate_name`, so an unnamed folder labels like the aggregate.
+#[must_use]
+pub(crate) fn subsonic_folder_label(app: &App, index: usize) -> String {
+    app.subsonic_music_folder_name(index)
+        .unwrap_or("Subsonic")
+        .to_string()
+}
+
 #[must_use]
 pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiSubsonicDestination> {
     app.with_config(|config| {
@@ -300,10 +311,7 @@ pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiSubsonicDestination> {
         (0..count)
             .map(|lead| GuiSubsonicDestination {
                 lead,
-                label: app
-                    .subsonic_music_folder_name(lead)
-                    .unwrap_or_default()
-                    .to_string(),
+                label: subsonic_folder_label(app, lead),
                 members: vec![lead],
             })
             .collect()
@@ -383,11 +391,7 @@ pub(crate) fn subsonic_member_scopes(app: &App, lead: usize) -> Vec<(String, Str
                 .iter()
                 .filter_map(|member| {
                     let id = app.subsonic_music_folder_id(*member)?;
-                    let name = app
-                        .subsonic_music_folder_name(*member)
-                        .unwrap_or_default()
-                        .to_string();
-                    Some((id.to_string(), name))
+                    Some((id.to_string(), subsonic_folder_label(app, *member)))
                 })
                 .collect()
         })

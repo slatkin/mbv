@@ -36,8 +36,13 @@ fn stop_old_emby_run(player: &Player) -> bool {
 }
 
 /// Drop slots matching `drop` from the canonical queue, retaining the active
-/// slot only if it survived. Returns the retained items.
-fn purge_queue(queue: &mut PlaybackQueue, drop: impl Fn(&QueueItem) -> bool) -> Vec<ExecSlot> {
+/// slot only if it survived. Returns the retained items and whether the purge
+/// removed anything: a purge that removed nothing must not resubmit the
+/// retained queue, which restarts the live run (add-subsonic-service review).
+fn purge_queue(
+    queue: &mut PlaybackQueue,
+    drop: impl Fn(&QueueItem) -> bool,
+) -> (Vec<ExecSlot>, bool) {
     let active = queue.active_slot_id();
     let retained: Vec<_> = queue
         .slot_pairs()
@@ -45,7 +50,7 @@ fn purge_queue(queue: &mut PlaybackQueue, drop: impl Fn(&QueueItem) -> bool) -> 
         .filter(|slot| !drop(&slot.item))
         .collect();
     if retained.len() == queue.len() {
-        return retained;
+        return (retained, false);
     }
     let active = active.filter(|id| retained.iter().any(|slot| slot.slot_id == *id));
     *queue = PlaybackQueue::from_slot_items(
@@ -56,7 +61,7 @@ fn purge_queue(queue: &mut PlaybackQueue, drop: impl Fn(&QueueItem) -> bool) -> 
         active,
         queue.revision_mint(),
     );
-    retained
+    (retained, true)
 }
 
 fn update_player_queue(
@@ -118,7 +123,7 @@ pub(super) fn reconcile_packaged_emby(
         if active_old_emby && !stop_old_emby_run(ctx.player) {
             return Err(ServiceSetupRejection::TransitionRejected);
         }
-        let items = purge_queue(queue, |item| matches!(item, QueueItem::Emby(_)));
+        let (items, _) = purge_queue(queue, |item| matches!(item, QueueItem::Emby(_)));
         let active_index = queue.active_index();
         *source = if items.is_empty() {
             QueueSource::Unknown
@@ -211,7 +216,7 @@ pub(super) fn reconcile_packaged_audiobookshelf(
         if !finalize_active_audiobookshelf(ctx.player, queue) {
             return Err(ServiceSetupRejection::TransitionRejected);
         }
-        let items = purge_queue(queue, QueueItem::is_audiobookshelf);
+        let (items, _) = purge_queue(queue, QueueItem::is_audiobookshelf);
         let active_index = queue.active_index();
         *source = if items.is_empty() {
             QueueSource::Unknown
@@ -252,7 +257,7 @@ pub(super) fn reconcile_packaged_audiobookshelf(
         if !finalize_active_audiobookshelf(ctx.player, queue) {
             return Err(ServiceSetupRejection::TransitionRejected);
         }
-        let items = purge_queue(queue, QueueItem::is_audiobookshelf);
+        let (items, _) = purge_queue(queue, QueueItem::is_audiobookshelf);
         let active_index = queue.active_index();
         *source = if items.is_empty() {
             QueueSource::Unknown
@@ -306,6 +311,9 @@ pub(super) fn reconcile_packaged_subsonic(
     current: &mut Option<SubsonicOwnerContext>,
     ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {
+    // `output` binds in the same destructure as the core fields: a later
+    // `ctx.owner.output` access would conflict with the live field borrows
+    // above (borrow checker).
     let DaemonPlayerOwner {
         core:
             PlayerOwnerState {
@@ -314,6 +322,7 @@ pub(super) fn reconcile_packaged_subsonic(
                 transitions,
                 ..
             },
+        output,
         ..
     } = &mut *ctx.owner;
     let owner_config = mbv_config::load_config().map_err(|error| {
@@ -321,10 +330,10 @@ pub(super) fn reconcile_packaged_subsonic(
         ServiceSetupRejection::StorageUnavailable
     })?;
     let Some(setup) = owner_config.subsonic_setup.as_ref() else {
-        if !finalize_active_subsonic(ctx.player, queue) {
+        if !finalize_active_subsonic(ctx.player, output, queue, ctx.ctrl_clients) {
             return Err(ServiceSetupRejection::TransitionRejected);
         }
-        let items = purge_queue(queue, QueueItem::is_subsonic);
+        let (items, purged) = purge_queue(queue, QueueItem::is_subsonic);
         let active_index = queue.active_index();
         *source = if items.is_empty() {
             QueueSource::Unknown
@@ -345,7 +354,12 @@ pub(super) fn reconcile_packaged_subsonic(
             transitions,
             None,
         );
-        update_player_queue(ctx.player, items, active_index, ctx.client);
+        // Resubmitting the retained queue stops and reloads the live run even
+        // when the purge removed nothing, so skip it when every slot survived
+        // (add-subsonic-service review): the player's queue did not change.
+        if purged {
+            update_player_queue(ctx.player, items, active_index, ctx.client);
+        }
         *current = None;
         return Ok(());
     };
@@ -362,10 +376,10 @@ pub(super) fn reconcile_packaged_subsonic(
         .as_ref()
         .is_some_and(|old| !same_subsonic_server(old, setup));
     if is_replacement {
-        if !finalize_active_subsonic(ctx.player, queue) {
+        if !finalize_active_subsonic(ctx.player, output, queue, ctx.ctrl_clients) {
             return Err(ServiceSetupRejection::TransitionRejected);
         }
-        let items = purge_queue(queue, QueueItem::is_subsonic);
+        let (items, purged) = purge_queue(queue, QueueItem::is_subsonic);
         let active_index = queue.active_index();
         *source = if items.is_empty() {
             QueueSource::Unknown
@@ -386,7 +400,12 @@ pub(super) fn reconcile_packaged_subsonic(
             transitions,
             None,
         );
-        update_player_queue(ctx.player, items, active_index, ctx.client);
+        // Resubmitting the retained queue stops and reloads the live run even
+        // when the purge removed nothing, so skip it when every slot survived
+        // (add-subsonic-service review): the player's queue did not change.
+        if purged {
+            update_player_queue(ctx.player, items, active_index, ctx.client);
+        }
     }
     let generation = current
         .as_ref()
@@ -421,7 +440,19 @@ fn finalize_active_audiobookshelf(player: &Player, queue: &PlaybackQueue) -> boo
 /// Finalize any live active Subsonic item within the teardown budget before
 /// its owner context is dropped or replaced, as
 /// [`finalize_active_audiobookshelf`] does for Audiobookshelf.
-fn finalize_active_subsonic(player: &Player, queue: &PlaybackQueue) -> bool {
+///
+/// A Subsonic track loaded on a remote output plays through that output's
+/// device (cast-owner-output design D4), so the local stop above ends only
+/// the Local arm. The active output's own media stop — the receiver's, or an
+/// Emby Session device's — ends the loaded track before its slot is purged
+/// (add-subsonic-service review). `LoadedItemOnly` keeps the scope to the
+/// Owner's own load: this is a service teardown, not a user stop.
+fn finalize_active_subsonic(
+    player: &Player,
+    output: &mut crate::cast::PlaybackOutput,
+    queue: &PlaybackQueue,
+    ctrl_clients: &crate::ctrl::ClientRegistry,
+) -> bool {
     let active_is_subsonic = queue
         .active_slot()
         .is_some_and(|slot| slot.item.is_subsonic());
@@ -431,6 +462,13 @@ fn finalize_active_subsonic(player: &Player, queue: &PlaybackQueue) -> bool {
     let deadline = Instant::now() + SUBSONIC_REPLACEMENT_FINALIZE_HARD_BOUND;
     player.stop_for_shutdown(remaining(deadline));
     player.join_or_timeout(remaining(deadline));
+    crate::cast::stop_active_output(
+        player,
+        output,
+        queue,
+        ctrl_clients,
+        crate::cast::StopScope::LoadedItemOnly,
+    );
     !player.status.lock().unwrap().active
 }
 
@@ -440,6 +478,9 @@ mod tests {
     use mbv_queue::{PlaybackQueue, QueueItem, QueueRevisionMint};
     use std::sync::Arc;
 
+    /// Contract: a purge that removed nothing keeps the queue revision and
+    /// reports it (add-subsonic-service review): the caller skips the player
+    /// resubmission on that report.
     #[test]
     fn purge_that_removes_nothing_keeps_the_queue_revision() {
         let mint = Arc::new(QueueRevisionMint::default());
@@ -452,8 +493,29 @@ mod tests {
         );
         let revision = queue.revision();
 
-        purge_queue(&mut queue, |_| false);
+        let (_, removed) = purge_queue(&mut queue, |_| false);
 
         assert_eq!(queue.revision(), revision);
+        assert!(!removed);
+    }
+
+    /// Contract: a purge that dropped slots reports it (add-subsonic-service
+    /// review): the caller resubmits the retained queue on that report.
+    #[test]
+    fn purge_that_removes_slots_reports_it() {
+        let mint = Arc::new(QueueRevisionMint::default());
+        let mut queue = PlaybackQueue::from_queue_items(
+            vec![
+                QueueItem::Emby(Box::new(crate::tests::item("keep", "Audio", "Audio"))),
+                crate::tests::subsonic_qi("drop"),
+            ],
+            Some(0),
+            mint,
+        );
+
+        let (items, removed) = purge_queue(&mut queue, QueueItem::is_subsonic);
+
+        assert!(removed);
+        assert_eq!(items.len(), 1);
     }
 }
