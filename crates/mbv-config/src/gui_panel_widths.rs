@@ -1,6 +1,6 @@
 //! The GUI's dragged panel widths (`replace-tauri-with-blitz` design D14): the
-//! Queue panel's column width and the Wide arrangement's list column width
-//! that a GUI session dragged leave for the next start. One TOML file in the
+//! Queue panel's column width and the Wide arrangement's Hero pane width that
+//! a GUI session dragged leave for the next start. One TOML file in the
 //! state directory, beside the GUI launch state. The window's saved widths
 //! are not migrated: a first start after the switch reads no file, and the
 //! defaults apply.
@@ -19,10 +19,11 @@ pub struct GuiPanelWidths {
     /// default.
     #[serde(default)]
     pub queue: Option<u32>,
-    /// The Wide arrangement's list column's dragged width in CSS pixels,
-    /// `None` at its default.
+    /// The Wide arrangement's Hero pane width in CSS pixels, `None` at its
+    /// default. An older file's `list` width measured the other column, so it
+    /// is ignored and the Hero pane loads at its default.
     #[serde(default)]
-    pub list: Option<u32>,
+    pub hero: Option<u32>,
     /// The full-view width in CSS pixels, `None` at its default. An older file
     /// without the field loads as `None`.
     #[serde(default)]
