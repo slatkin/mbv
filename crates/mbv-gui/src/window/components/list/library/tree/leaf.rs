@@ -119,7 +119,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     };
     let tone = trail_tone(row_play);
     let trail = plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
-        .map(|text| cluster(row_play, row_play, class, text));
+        .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
     // The row button (design D3): the 28 px face, with the 1 px separator
     // inside its height on the well's inner rows, so the line never blanks a

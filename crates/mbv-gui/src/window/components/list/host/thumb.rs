@@ -21,8 +21,10 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::canvas_var;
 
-/// The thumb box's width in logical pixels (design D3).
-const THUMB_WIDTH_PX: f32 = 72.0;
+/// The thumb box's width in logical pixels (design D3). The row width a flat
+/// list fits its Fact columns into reserves it (gui-library-first-layout design
+/// D8), so the host hands it to the level.
+pub(in crate::window::components::list) const THUMB_WIDTH_PX: f32 = 72.0;
 
 /// The thumb box's height in logical pixels (design D3).
 const THUMB_HEIGHT_PX: f32 = 40.0;

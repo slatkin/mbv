@@ -17,6 +17,7 @@
 //! paints the section tokens instead. Both are the look the destinations paint
 //! today.
 
+mod fact_columns;
 mod header;
 mod heights;
 mod keys;

@@ -39,13 +39,18 @@ pub enum ListMove {
 }
 
 /// One list's scroll position: the native offset in pixels, and the viewport
-/// height the list measured (`0` until it measures).
+/// the list measured (`0` until it measures).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ListScroll {
     /// The list's native scroll offset, in pixels.
     pub scroll_top: f32,
     /// The viewport height the list measured, in pixels.
     pub viewport_height: f32,
+    /// The viewport width the list measured, in pixels: the scroller's border
+    /// box width (gui-library-first-layout design D8). The rows in view follow
+    /// the height, and a flat list's Fact columns and the Large row it paints
+    /// follow this width, so the same `onresize` report carries both.
+    pub viewport_width: f32,
 }
 
 /// The state a list's scroll store starts with: unscrolled and unmeasured.
@@ -74,6 +79,7 @@ pub(super) fn set_scroll_top(store: Signal<ListScroll>, scroll_top: f32) {
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -92,6 +98,7 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
         ListScroll {
             scroll_top: 0.0,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -212,6 +219,7 @@ pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -227,6 +235,7 @@ pub fn scroll_span_to_top(store: Signal<ListScroll>, total: f32, span: (f32, f32
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
     scroll_top

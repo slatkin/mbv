@@ -1,0 +1,154 @@
+//! LIBRARY LIST's Fact column fit (gui-library-first-layout design D8): which
+//! of the destination's columns the measured row width holds, and the width
+//! each one paints at.
+//!
+//! The header names the destination's columns in priority order and every row
+//! carries one value per column. A narrow window cannot hold them all, so the
+//! fit takes them from the front of that order and stops at the first column
+//! that does not fit: a narrower later column never jumps into the place of a
+//! dropped one, so a destination's columns appear in the order it named them.
+//!
+//! The Large layout drops the Description column before the fit, because its
+//! rows paint the description as a line under the title instead (design D9,
+//! task 5.1). Every destination that names Description names it last, so the
+//! columns the fit keeps are still a prefix of the header's own `columns`, and
+//! [`row_column`] builds a cell for each of them.
+//!
+//! ## The width a row has
+//!
+//! `list_width` is the width available to one row *inside* the scroller's
+//! padding: the caller subtracts the scroller's horizontal padding from the
+//! border-box width the shell measured, because the fit already reserves the
+//! row's own horizontal padding (design D8). Every width below is logical
+//! pixels. The row spends, before its first column:
+//!
+//! - its horizontal padding, `2 × ROW_PADDING_PX` — 16 px;
+//! - the art thumb, `THUMB_WIDTH_PX` — 72 px;
+//! - the title's minimum, `TITLE_MINIMUM_PX` — 200 px;
+//! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 12 px, which keeps
+//!   its one place after the columns and never drops with them;
+//! - the two flex gaps either side of the title, `2 × ROW_GAP_PX` — 24 px;
+//!
+//! and then one `ROW_GAP_PX` gap and one column width per shown column. The
+//! Description column fits at its minimum, because it takes the width the
+//! other columns leave.
+//!
+//! The constants are the row host's own, so the fit and the paint cannot drift:
+//! [`ROW_PADDING_PX`], [`ROW_GAP_PX`], [`THUMB_WIDTH_PX`], and
+//! [`TITLE_MINIMUM_PX`] are the host's, and [`PLAY_MARK_SLOT_PX`] is the play
+//! mark's.
+
+use crate::bridge::frame::list::GuiFactColumn;
+use crate::gui_core::GuiListLayout;
+use crate::window::components::list::host::{
+    ROW_GAP_PX, ROW_PADDING_PX, THUMB_WIDTH_PX, TITLE_MINIMUM_PX,
+};
+use crate::window::components::list::row::RowFactColumn;
+use crate::window::components::play_mark::PLAY_MARK_SLOT_PX;
+
+#[cfg(test)]
+mod tests;
+
+/// The Year column's width, in logical pixels (design D8).
+const YEAR_WIDTH_PX: f32 = 48.0;
+
+/// The Date column's width, in logical pixels (design D8).
+const DATE_WIDTH_PX: f32 = 72.0;
+
+/// The Runtime column's width, in logical pixels (design D8).
+const RUNTIME_WIDTH_PX: f32 = 64.0;
+
+/// The Duration column's width, in logical pixels (design D8).
+const DURATION_WIDTH_PX: f32 = 72.0;
+
+/// The Genre column's width, in logical pixels (design D8).
+const GENRE_WIDTH_PX: f32 = 140.0;
+
+/// The Narrator column's width, in logical pixels (design D8).
+const NARRATOR_WIDTH_PX: f32 = 140.0;
+
+/// The Trailing column's width, in logical pixels (design D8).
+const TRAILING_WIDTH_PX: f32 = 88.0;
+
+/// The Description column's minimum width, in logical pixels (design D8): the
+/// column takes the width the others leave, and never less than this.
+const DESCRIPTION_MIN_WIDTH_PX: f32 = 200.0;
+
+/// The width a shown column takes, in logical pixels (design D8): its fixed
+/// width, and the Description column's minimum, which is the width it fits at.
+#[must_use]
+pub(super) const fn column_width(kind: GuiFactColumn) -> f32 {
+    match kind {
+        GuiFactColumn::Year => YEAR_WIDTH_PX,
+        GuiFactColumn::Date => DATE_WIDTH_PX,
+        GuiFactColumn::Runtime => RUNTIME_WIDTH_PX,
+        GuiFactColumn::Duration => DURATION_WIDTH_PX,
+        GuiFactColumn::Genre => GENRE_WIDTH_PX,
+        GuiFactColumn::Narrator => NARRATOR_WIDTH_PX,
+        GuiFactColumn::Trailing => TRAILING_WIDTH_PX,
+        GuiFactColumn::Description => DESCRIPTION_MIN_WIDTH_PX,
+    }
+}
+
+/// The narrowest width a shown column paints at, in logical pixels (design D8):
+/// the Description column's floor, and every other column's own width, which is
+/// fixed.
+#[must_use]
+pub(super) const fn column_min_width(kind: GuiFactColumn) -> f32 {
+    match kind {
+        GuiFactColumn::Description => DESCRIPTION_MIN_WIDTH_PX,
+        fixed => column_width(fixed),
+    }
+}
+
+/// One visible column's cell geometry (design D8): the column's kind with the
+/// width and the minimum its cell paints at.
+#[must_use]
+pub(super) const fn row_column(kind: GuiFactColumn) -> RowFactColumn {
+    RowFactColumn {
+        kind,
+        width: column_width(kind),
+        min_width: column_min_width(kind),
+    }
+}
+
+/// The width a row spends before its first Fact column, in logical pixels
+/// (design D8): the row's horizontal padding, the thumb, the title's minimum,
+/// the mark place, and the two flex gaps either side of the title.
+#[must_use]
+fn base_reserve() -> f32 {
+    2.0 * ROW_PADDING_PX + THUMB_WIDTH_PX + TITLE_MINIMUM_PX + PLAY_MARK_SLOT_PX + 2.0 * ROW_GAP_PX
+}
+
+/// How many of `columns` a row `list_width` pixels wide holds (design D8):
+/// `list_width` is the width inside the scroller's padding (see the module
+/// note), and the answer counts from the front of `columns`, so the caller
+/// paints `columns[..fit]`.
+///
+/// The fit takes the columns in the header's priority order and stops at the
+/// first one that does not fit, so a dropped column never hands its place to a
+/// narrower one behind it. The Large layout drops the Description column before
+/// the fit, because its rows paint the description under the title instead. A
+/// width of zero or less is a scroller the layout has not measured yet, and
+/// holds no column: the first report adds them.
+#[must_use]
+pub(super) fn fit_fact_columns(
+    list_width: f32,
+    columns: &[GuiFactColumn],
+    layout: GuiListLayout,
+) -> usize {
+    let mut used = base_reserve();
+    let mut shown = 0;
+    for column in columns {
+        if layout == GuiListLayout::Large && *column == GuiFactColumn::Description {
+            break;
+        }
+        let needed = column_width(*column) + ROW_GAP_PX;
+        if used + needed > list_width {
+            break;
+        }
+        used += needed;
+        shown += 1;
+    }
+    shown
+}

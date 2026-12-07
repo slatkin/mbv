@@ -14,6 +14,7 @@ fn view(viewport: f32, scroll_top: f32) -> ListScroll {
     ListScroll {
         scroll_top,
         viewport_height: viewport,
+        viewport_width: 0.0,
     }
 }
 

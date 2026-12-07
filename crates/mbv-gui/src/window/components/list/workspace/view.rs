@@ -75,8 +75,15 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
-    let on_measure = Callback::new(move |height: f32| {
-        measure_states.measure(&measure_id, &measure_rows, &measure_layout, None, height);
+    let on_measure = Callback::new(move |(width, height): (f32, f32)| {
+        measure_states.measure(
+            &measure_id,
+            &measure_rows,
+            &measure_layout,
+            None,
+            width,
+            height,
+        );
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();

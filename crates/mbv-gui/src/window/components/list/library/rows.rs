@@ -14,11 +14,21 @@
 //! The rail follows the painted rows, not the frame: a letter anchors on the
 //! first painted row under its heading, so a letter whose rows the filter
 //! dropped paints disabled, exactly as it does today.
+//!
+//! An item row carries the Fact columns the measured row width holds
+//! (gui-library-first-layout design D8): the header names the destination's
+//! columns in priority order, the fit decides how many show, and the row's own
+//! values are zipped onto them by their original index, so a column the width
+//! dropped never shifts the values of the ones that show. A heading and a
+//! spacer carry no column.
 
 use crate::bridge::frame::list::{
-    GuiLettersFrame, GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole,
+    GuiFactColumn, GuiLettersFrame, GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole,
 };
 use crate::window::components::list::ListRow;
+use crate::window::components::list::row::FactColumnCell;
+
+use super::fact_columns::{fit_fact_columns, row_column};
 
 #[cfg(test)]
 mod tests;
@@ -42,14 +52,27 @@ pub(super) fn filter_match(name: &str, filter: &str) -> bool {
     needle.is_empty() || name.to_lowercase().contains(&needle)
 }
 
-/// The rows `frame` paints under `filter`, in paint order (design D6, D11).
+/// The rows `frame` paints under `filter`, at a row width of `row_width`
+/// logical pixels, in paint order (design D6, D8, D11). `row_width` is the
+/// width inside the scroller's padding, which decides the Fact columns the item
+/// rows carry.
 ///
 /// A heading and a spacer are structural: the projection decides where they go,
 /// and the filter keeps one only where the rows it introduces survive. A spacer
 /// paints only between two sections that both kept a row, so a filtered list
 /// never shows a gap with nothing on one side of it.
 #[must_use]
-pub(super) fn painted_rows(frame: &GuiListFrame, filter: &str) -> Vec<ListRow<GuiRowKey, ()>> {
+pub(super) fn painted_rows(
+    frame: &GuiListFrame,
+    filter: &str,
+    row_width: f32,
+) -> Vec<ListRow<GuiRowKey, ()>> {
+    // The columns the row's own width holds (design D8): the fit reads the
+    // destination's order, and the Large layout drops the description column
+    // because its rows paint the description as a line instead.
+    let layout = frame.header.layout.unwrap_or_default();
+    let shown = fit_fact_columns(row_width, &frame.header.columns, layout);
+    let columns = &frame.header.columns[..shown];
     let mut built: Vec<ListRow<GuiRowKey, ()>> = Vec::with_capacity(frame.rows.len());
     // The heading the next kept row paints above itself, until a row keeps it.
     let mut heading: Option<GuiListRowFrame> = None;
@@ -77,11 +100,28 @@ pub(super) fn painted_rows(frame: &GuiListFrame, filter: &str) -> Vec<ListRow<Gu
                 if let Some(heading) = heading.take() {
                     built.push(ListRow::from_frame(heading, ()));
                 }
-                built.push(ListRow::from_frame(row.clone(), ()));
+                built.push(item_row(row, columns));
                 emitted = true;
             }
         }
     }
+    built
+}
+
+/// One item row and the Fact columns `columns` shows (design D8): each column's
+/// cell takes the row's value at that column's own index, so an empty value
+/// keeps its cell and a dropped column never shifts the rest. A heading, a
+/// spacer, and a draft field carry no column.
+fn item_row(row: &GuiListRowFrame, columns: &[GuiFactColumn]) -> ListRow<GuiRowKey, ()> {
+    let mut built = ListRow::from_frame(row.clone(), ());
+    built.fact_columns = columns
+        .iter()
+        .enumerate()
+        .map(|(index, kind)| FactColumnCell {
+            column: row_column(*kind),
+            value: row.columns.get(index).cloned().flatten(),
+        })
+        .collect();
     built
 }
 

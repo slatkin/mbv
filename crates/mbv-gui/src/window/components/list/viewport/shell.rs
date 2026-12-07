@@ -71,8 +71,10 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub store: Signal<ListScroll>,
     /// The scroller's padding.
     pub padding: &'static str,
-    /// The measured viewport height, reported to the list's scroll store.
-    pub on_measure: Callback<f32>,
+    /// The measured viewport, reported to the list's scroll store: the
+    /// scroller's border box as its width and height in pixels, which the
+    /// rows in view, a flat list's Fact columns, and its Large row all read.
+    pub on_measure: Callback<(f32, f32)>,
     /// The native scroll offset, reported to the list's scroll store.
     pub on_scroll: Callback<f32>,
     /// Whether the list reports its rows in view to the core, through its sink.
@@ -262,13 +264,15 @@ where
 /// the one fact a resize event does not carry — comes from the mounted
 /// handle's client rect, re-read on the same event. The box the drag resolves
 /// against is that size at that origin on every resize — a width-only resize
-/// from a divider drag moves the box too — while the height reaches the list's
-/// scroll store and the cursor reveal re-runs (D5) only when the height moves
-/// by more than half a pixel (D5).
+/// from a divider drag moves the box too — while the size reaches the list's
+/// scroll store, and the cursor reveal re-runs (D5) only when the height moves
+/// by more than half a pixel (D5). The width reaches the store beside the
+/// height because a flat list fits its row and its Fact columns to it
+/// (gui-library-first-layout design D8).
 fn measured_height_resize(
     mounted: Signal<Option<Event<MountedData>>>,
     viewport: Signal<ListBox>,
-    on_measure: Callback<f32>,
+    on_measure: Callback<(f32, f32)>,
     mut reveal: Signal<u64>,
 ) -> impl FnMut(Event<ResizeData>) + 'static {
     let mut last_width: Signal<Option<f32>> = use_signal(|| None);
@@ -289,7 +293,9 @@ fn measured_height_resize(
         }
         if height_moved {
             last_height.set(Some(height));
-            on_measure.call(height);
+        }
+        on_measure.call((width, height));
+        if height_moved {
             *reveal.write() += 1;
         }
         let mounted = mounted.cloned();
@@ -316,12 +322,13 @@ fn measured_height_resize(
 /// fires only when its box changes, so a list that opens into the box the
 /// previous list left never reports its height and its window stays empty.
 /// The effect follows the list instance and its unmeasured fact, and reads
-/// the mounted box once for an unmeasured list.
+/// the mounted box once for an unmeasured list; a flat list's Fact columns and
+/// its Large row need the width, so the one read reports both sides.
 fn use_measure_unmeasured(
     mounted: Signal<Option<Event<MountedData>>>,
     list: String,
     view: ListScroll,
-    on_measure: Callback<f32>,
+    on_measure: Callback<(f32, f32)>,
 ) {
     let unmeasured = view.viewport_height <= 0.0;
     use_effect(use_reactive(
@@ -337,7 +344,7 @@ fn use_measure_unmeasured(
                 if let Ok(rect) = event.get_client_rect().await {
                     let height = f32_from_f64(rect.size.height);
                     if height > 0.0 {
-                        on_measure.call(height);
+                        on_measure.call((f32_from_f64(rect.size.width), height));
                     }
                 }
             });

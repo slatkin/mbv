@@ -271,6 +271,8 @@ struct Measure {
     rows: Vec<ListRow<GuiRowKey, ()>>,
     layout: RowLayout,
     selected: GuiRowKey,
+    /// The measured viewport, alternating by one pixel so the reveal path runs.
+    width: f32,
     height: f32,
 }
 
@@ -297,6 +299,7 @@ fn measure_fixture() -> Measure {
         rows,
         layout: laid,
         selected: last,
+        width: VIEWPORT,
         height: VIEWPORT,
     }
 }
@@ -317,6 +320,7 @@ fn measure(c: &mut Criterion) {
                 &fixture.rows,
                 &fixture.layout,
                 Some(&fixture.selected),
+                fixture.width,
                 fixture.height,
             );
         });

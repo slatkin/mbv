@@ -44,6 +44,22 @@ pub(super) const SHELL_PADDING: &str = "8px 8px 8px 8px";
 /// [`SHELL_PADDING`] spells in CSS, in the one place a reader can add it up.
 pub(super) const SHELL_PADDING_PX: f32 = 8.0;
 
+/// The row width a list's scroller leaves, in logical pixels, from the width
+/// the shell measured: the scroller's own horizontal padding comes off, because
+/// the row inside it spends no padding of its own for the fit to reserve
+/// (gui-library-first-layout design D8). A rail list pads its rows off the rail
+/// edge alone — the rail is painted outside the scroller, so its right side
+/// takes none — and a list with no rail pads both sides.
+#[must_use]
+pub(super) fn row_width(measured: f32, lettered: bool) -> f32 {
+    let horizontal = if lettered {
+        SHELL_PADDING_PX
+    } else {
+        2.0 * SHELL_PADDING_PX
+    };
+    (measured - horizontal).max(0.0)
+}
+
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
@@ -120,11 +136,19 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     // rows, narrowed by the list's filter text. Both are a function of the
     // frame's revision and the filter, so a scroll — which re-renders this view
     // through the list map — paints the rows that revision already built.
+    // The row width the columns fit into (design D8): the scroller's measured
+    // border box less its horizontal padding, so a width change rebuilds the
+    // row model in the next frame.
+    let rows_width = row_width(states.scroll(&id).viewport_width, lettered);
     let cached = use_list_rows(
-        (SectionRef::clone(&section), state.filter.clone()),
+        (
+            SectionRef::clone(&section),
+            state.filter.clone(),
+            rows_width,
+        ),
         heights,
         None,
-        || painted_rows(frame, &state.filter),
+        || painted_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
     // The painted facts the window's movement keys measure against (design D3):
@@ -153,12 +177,13 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
     let selected = state.selected.clone();
-    let on_measure = use_callback(move |height: f32| {
+    let on_measure = use_callback(move |(width, height): (f32, f32)| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
             &measure_layout,
             selected.as_ref(),
+            width,
             height,
         );
     });

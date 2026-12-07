@@ -163,6 +163,7 @@ fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
     let held = ListScroll {
         scroll_top: 0.0,
         viewport_height: 20.0 * ROW_HEIGHT,
+        viewport_width: 0.0,
     };
 
     let layout = RowLayout::new(&rows, heights);

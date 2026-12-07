@@ -190,12 +190,13 @@ pub(crate) fn SnapcastView(
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
-    let on_measure = Callback::new(move |height: f32| {
+    let on_measure = Callback::new(move |(width, height): (f32, f32)| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
             &measure_layout,
             selected.as_ref(),
+            width,
             height,
         );
     });

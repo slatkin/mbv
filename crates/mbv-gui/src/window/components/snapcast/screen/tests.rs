@@ -97,6 +97,7 @@ fn built(snapcast: GuiSnapcastFrame) -> Fixture {
         &[] as &[ListRow<GuiRowKey, ()>],
         &RowLayout::default(),
         None,
+        480.0,
         560.0,
     );
     poll_until_idle(&mut doc);
