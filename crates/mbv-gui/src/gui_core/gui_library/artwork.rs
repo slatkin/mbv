@@ -7,10 +7,13 @@
 //! `rows` holds the top-level row art model (gui-delineated-rows design D4): the
 //! art state each row paints, its Hero artwork source, and the row cache read.
 
+use mbv_emby_model::EmbyItem;
 use mbv_music_model::MusicAlbum;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::library_hero::producers::music_album_source;
-use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource, painted_shape_for_pixels};
+use mbv_ui_model::library_hero::{
+    ArtworkShape, ArtworkSource, HeroArtwork, painted_shape_for_pixels,
+};
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use crate::gui_core::GuiCore;
@@ -18,6 +21,7 @@ use mbv_client_core::App;
 use mbv_client_core::dispatch::library::artist_lookup::ArtistNameLookup;
 use mbv_images::SourceImage;
 
+use super::list_layout::GuiListLayout;
 use super::tabs::MusicDestination;
 
 mod rows;
@@ -320,6 +324,64 @@ pub(in crate::gui_core::gui_library) fn emby_hero_art(
         Some(ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. })
         | None => None,
     }
+}
+
+/// The Hero's artwork under the destination's List layout (design D11 of
+/// `gui-library-first-layout`): in Thumbnails a video item requests the
+/// `Backdrop, Primary` chain under its own cache key, so the Hero paints the
+/// still the tile grid paints and takes the box that still's own pixels name,
+/// and an audio item carries no artwork at all, because a tile already shows
+/// its cover and the Hero would repeat it. Every other layout, and a list with
+/// no layout, keeps the artwork policy's arm: the poster for video, the cover
+/// for audio.
+pub(in crate::gui_core::gui_library) fn layout_hero_artwork(
+    layout: Option<GuiListLayout>,
+    item: &EmbyItem,
+    policy: HeroArtwork,
+) -> HeroArtwork {
+    if layout != Some(GuiListLayout::Thumbnails) {
+        return policy;
+    }
+    let mut artwork = policy;
+    if cover_hero_item(item) {
+        artwork.source = None;
+        return artwork;
+    }
+    artwork.shape = ArtworkShape::Landscape;
+    artwork.source = thumbnails_hero_source(item);
+    artwork
+}
+
+/// Whether the Hero's artwork policy paints `item`'s cover rather than a
+/// poster (design D11): the policy's music arm, an album or a track
+/// (`mbv_ui_model::library_hero::producers::emby_artwork_policy`). An artist
+/// is not one: the policy gives it the landscape or poster arm.
+fn cover_hero_item(item: &EmbyItem) -> bool {
+    item.item_type == "MusicAlbum" || item.is_audio()
+}
+
+/// The Thumbnails Hero's artwork source (design D11): the `Backdrop, Primary`
+/// chain under the chain's own cache key, so the request is isolated from the
+/// artwork policy's keys (`{id}:Primary,...`, `{id}:Thumb,...`) and from the
+/// row sizes' (`{id}:C`, `:L`, `:T`) — no consumer's entry serves another's.
+/// A Series keeps its `:ser:` key family, so the image-completion gate
+/// recognises the key as the series' own.
+fn thumbnails_hero_source(item: &EmbyItem) -> Option<ArtworkSource> {
+    const CHAIN: [&str; 2] = ["Backdrop", "Primary"];
+    if item.id.is_empty() {
+        return None;
+    }
+    let cache_key = if item.item_type == "Series" {
+        mbv_images::series_image_cache_key(&item.id, &CHAIN)
+    } else {
+        format!("{}:{}", item.id, CHAIN.join(","))
+    };
+    Some(ArtworkSource::Emby {
+        item_id: item.id.clone(),
+        series_id: item.series_id.clone(),
+        image_types: CHAIN.iter().map(ToString::to_string).collect(),
+        cache_key,
+    })
 }
 
 /// The Hero's artwork for an Audiobookshelf cover source: the Service-scoped

@@ -140,12 +140,15 @@ pub struct GuiEmbyHero {
     pub facts: GuiHeroFacts,
     /// The cleaned overview text, when the item's payload carries one.
     pub overview: Option<String>,
-    /// The artwork box the Hero reserves: the artwork policy's declared
-    /// shape (`emby_artwork_policy`).
+    /// The artwork box the Hero reserves: the shape the destination's List
+    /// layout names (design D11 of `gui-library-first-layout`), else the
+    /// artwork policy's declared shape (`emby_artwork_policy`). The fetched
+    /// image's own pixels re-arm it either way.
     pub art_shape: GuiArtShape,
-    /// The Hero's artwork, fetched through the image cache at the artwork
-    /// policy's chain. `None` when the item declares no image source; the
-    /// window content paints its own placeholder there.
+    /// The Hero's artwork, fetched through the image cache at the chain the
+    /// destination's List layout names. `None` when the item declares no image
+    /// source, and on an audio item's Thumbnails Hero (design D11); the window
+    /// content paints its own placeholder there.
     pub art: Option<GuiLibraryArtwork>,
     /// The movie's cast names (design D6 of `gui-library-first-layout`): the
     /// people that are not directors, in the order Emby gives. Empty when the
@@ -442,43 +445,46 @@ impl GuiCore {
 
     /// The selected row's Hero, when the row paints one (row 8.1): the
     /// resolved row's own Hero gate, and the artwork fetched through the image
-    /// cache at the producer's declared chain.
+    /// cache at the chain the destination's List layout names.
     pub(in crate::gui_core::gui_library) fn emby_hero_for(
         &mut self,
         lib_idx: usize,
         selected: Option<&str>,
     ) -> Option<GuiEmbyHero> {
         let item = emby_item(&self.app, &self.gui, lib_idx, selected?)?;
-        hero_item(&self.app, lib_idx, &item).then(|| self.hero(&item))
+        hero_item(&self.app, lib_idx, &item).then(|| self.hero(lib_idx, &item))
     }
 
     /// The selected row's Hero facts (row 8.1): the item's facts as the D1
     /// builders split them, with the artwork fetched through the image cache
-    /// at the artwork policy's declared chain and the movie's cast built
-    /// through the shared cast helper.
-    fn hero(&mut self, item: &EmbyItem) -> GuiEmbyHero {
-        emby_hero(&mut self.app, item)
+    /// at the chain the destination's List layout names and the movie's cast
+    /// built through the shared cast helper.
+    fn hero(&mut self, lib_idx: usize, item: &EmbyItem) -> GuiEmbyHero {
+        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::Library(lib_idx));
+        emby_hero(&mut self.app, layout, item)
     }
 }
 
 /// The Hero facts for one Emby item (row 8.1; emby-favourites design D6): the
 /// item's facts as the D1 builders split them, the artwork fetched through the
-/// image cache at the artwork policy's declared chain, and the item's cast.
-/// It paints no `hero_item` gate, so a Series, a `BoxSet`, an album, or an artist
-/// paints a Hero — the Favourites list's rule, where every row paints one.
-pub(in crate::gui_core::gui_library) fn emby_hero(app: &mut App, item: &EmbyItem) -> GuiEmbyHero {
+/// image cache at the chain `layout` names (design D11 of
+/// `gui-library-first-layout`), and the item's cast. It paints no `hero_item`
+/// gate, so a Series, a `BoxSet`, an album, or an artist paints a Hero — the
+/// Favourites list's rule, where every row paints one.
+pub(in crate::gui_core::gui_library) fn emby_hero(
+    app: &mut App,
+    layout: Option<GuiListLayout>,
+    item: &EmbyItem,
+) -> GuiEmbyHero {
     let content = hero_content_emby(item);
-    let art = super::artwork::emby_hero_art(app, content.facts.artwork.source.as_ref());
+    let artwork = super::artwork::layout_hero_artwork(layout, item, content.facts.artwork);
+    let art = super::artwork::emby_hero_art(app, artwork.source.as_ref());
     let cast = hero_cast_emby(item);
     GuiEmbyHero {
         title: content.facts.title.clone(),
         facts: hero_facts_emby(item),
         overview: content.overview.clone(),
-        art_shape: artwork_shape(super::artwork::hero_shape(
-            app,
-            content.facts.artwork.shape,
-            art.as_ref(),
-        )),
+        art_shape: artwork_shape(super::artwork::hero_shape(app, artwork.shape, art.as_ref())),
         art,
         cast,
         heart: GuiHeroHeart::of_item(item),

@@ -5,6 +5,8 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::intent::GuiListAct;
+use crate::gui_core::GuiArtShape;
 use mbv_emby_model::EmbyPerson;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_model::meta::MetaKind;
@@ -466,6 +468,122 @@ fn a_folder_or_a_boxset_row_paints_no_hero() {
         projection.hero.is_none(),
         "a BoxSet row names a container, so the Hero paints nothing"
     );
+}
+
+/// The stub's one Emby library id, the destination the Hero's layout is keyed
+/// by.
+const HERO_LIBRARY: &str = "lib-hero";
+
+/// A video Hero item that declares its poster alone: the artwork policy's
+/// portrait arm, whose chain a Compact list keeps.
+fn layout_video_item() -> EmbyItem {
+    let mut item = movie_item("m-1", "A Movie", 1999, 0);
+    item.image_tags.primary = "p-1".into();
+    item
+}
+
+/// An album: the artwork policy's cover arm.
+fn layout_audio_item() -> EmbyItem {
+    let mut item = make_item("An Album", "MusicAlbum");
+    item.id = "al-1".into();
+    item
+}
+
+/// A stub `App` whose one active Emby library holds `item` as its root list and
+/// names no collection type, so the Hero gate admits a video item and an audio
+/// item alike.
+fn layout_app(item: EmbyItem) -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("Library", "CollectionFolder");
+    library.id = HERO_LIBRARY.into();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    stub_gui_state(|gui| {
+        gui.emby_roots.insert(
+            0,
+            crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(vec![item]),
+        );
+    });
+    app
+}
+
+/// Store `layout` for the presented library through the layout switch's own
+/// act, so the layout the Hero reads is the one a press writes.
+fn set_list_layout(app: &mut App, layout: GuiListLayout) {
+    let command = with_stub_gui(app, |core| {
+        core.resolve_library_list(&GuiListAct::Layout(layout))
+    })
+    .expect("the flat Emby list resolves a layout press");
+    apply_gui_library_command(app, command);
+}
+
+/// The Hero's artwork follows the destination's List layout (design D11 of
+/// `gui-library-first-layout`): a Compact list keeps the artwork policy's
+/// chain — the poster a video item declares — while a Thumbnails list requests
+/// the `Backdrop, Primary` chain under its own cache key with the landscape box
+/// a backdrop names, and an audio item's Thumbnails Hero carries no art and
+/// starts no fetch, because the tile beside it already paints its cover.
+#[rstest]
+#[case::compact_video(
+    GuiListLayout::Compact,
+    layout_video_item(),
+    Some("m-1:Primary,Backdrop"),
+    GuiArtShape::Portrait
+)]
+#[case::thumbnails_video(
+    GuiListLayout::Thumbnails,
+    layout_video_item(),
+    Some("m-1:Backdrop,Primary"),
+    GuiArtShape::Landscape
+)]
+#[case::thumbnails_audio(
+    GuiListLayout::Thumbnails,
+    layout_audio_item(),
+    None,
+    GuiArtShape::Square
+)]
+fn the_hero_artwork_follows_the_list_layout(
+    #[case] layout: GuiListLayout,
+    #[case] item: EmbyItem,
+    #[case] requested: Option<&str>,
+    #[case] shape: GuiArtShape,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    // The press paints the list once at the layout it replaces, and that paint
+    // requests the replaced layout's art; the contract reads a second `App`,
+    // which starts from the stored layout with an empty image cache.
+    let mut pressed = layout_app(item.clone());
+    set_list_layout(&mut pressed, layout);
+    let mut app = layout_app(item);
+    let hero = gui_emby_projection(&mut app, 0)
+        .hero
+        .expect("the selected item paints a Hero");
+
+    assert_eq!(
+        hero.art_shape, shape,
+        "the Hero's box is the one {layout:?} names"
+    );
+    if let Some(key) = requested {
+        assert!(
+            app.image_cache().is_loading(key),
+            "the Hero requests {key}, the chain {layout:?} names"
+        );
+        assert_eq!(
+            hero.art,
+            Some(GuiLibraryArtwork::Loading),
+            "the Hero paints the loading state until {key} lands"
+        );
+    } else {
+        assert!(
+            hero.art.is_none(),
+            "an audio item's Thumbnails Hero carries no art"
+        );
+        assert!(
+            !app.image_cache().has_loading_images(),
+            "an audio item's Thumbnails Hero starts no image fetch"
+        );
+    }
 }
 
 /// A row image for the cache, as a thumbnail rendition would decode: a

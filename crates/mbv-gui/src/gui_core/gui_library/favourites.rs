@@ -123,7 +123,7 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     let hero = selected
         .as_deref()
         .and_then(|selected| items.iter().find(|item| item.id == selected))
-        .map(|item| super::emby_projection::emby_hero(app, item));
+        .map(|item| super::emby_projection::emby_hero(app, layout, item));
     GuiFavouritesProjection {
         loading,
         rows,
