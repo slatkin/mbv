@@ -14,6 +14,7 @@ use rstest::rstest;
 use super::keys::take_key;
 
 mod paint;
+mod secret;
 
 /// A `HasKeyboardData` fixture over the fields `take_key` reads.
 struct TestKey {
