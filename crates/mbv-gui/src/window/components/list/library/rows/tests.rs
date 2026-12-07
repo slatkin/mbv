@@ -123,7 +123,11 @@ fn a_rail_letter_press_targets_the_letter_heading() {
     let frame = frame();
     let letters = frame.letters.as_ref().expect("the fixture paints a rail");
 
-    let entries = rail_entries(&painted_rows(&frame, "", 0.0), letters);
+    let entries = rail_entries(
+        &painted_rows(&frame, "", 0.0),
+        letters,
+        GuiListLayout::Compact,
+    );
 
     assert_eq!(
         entries,

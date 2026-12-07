@@ -3,9 +3,15 @@
 //! router. The scroll offset, the `/` filter, and the tree's open fact are the
 //! window's list state and the level's own writes, so no test paints a list,
 //! opens a window, or waits.
+//!
+//! The Thumbnails layout's keys (gui-library-first-layout design D9, task 6.3)
+//! step by the published grid's tile row and leave Left and Right to the
+//! router: those tests publish the level's grid through the base's layout and
+//! measure a viewport, so they open no window either.
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
@@ -15,14 +21,18 @@ use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
 };
 use crate::bridge::intent::GuiListAct;
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::core_thread::CoreInput;
+use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::library::grid::library_rows;
+use crate::window::components::list::library::heights::library_heights;
+use crate::window::components::list::viewport::RowLayout;
 use crate::window::input::KeyOutcome;
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
 use super::route_library_list_key;
@@ -204,4 +214,137 @@ fn a_key_the_map_does_not_name_falls_through() {
     let (outcome, sent) = routed("x", true);
     assert_eq!(outcome, None, "the map claimed a key it does not name");
     assert_eq!(sent, None, "a key the map does not name sent an act");
+}
+
+/// The row width the fixture's grid fits its tiles into, in logical pixels: two
+/// 192 px tiles with the 16 px gap between them.
+const ROW_WIDTH: f32 = 400.0;
+
+/// The height one tile row paints at, in logical pixels (design D9): the 192 px
+/// tile's 2:3 video art, the 36 px title band under it, and the 16 px gap below
+/// it.
+const TILE_ROW_HEIGHT: f32 = 340.0;
+
+/// The viewport the fixture's Thumbnails list measured, in logical pixels: tall
+/// enough that a tile-row step stays inside the list's range.
+const VIEWPORT_HEIGHT: f32 = 300.0;
+
+/// One video tile keyed `key`, its art still loading, so its box takes the 2:3
+/// video shape design D9 gives it.
+fn tile(key: &str) -> GuiListRowFrame {
+    let mut frame = row_frame();
+    frame.key = GuiRowKey::new(key);
+    frame.cells.title = key.to_owned();
+    frame.art = Some(GuiRowThumbFrame::Loading(GuiRowMediaKind::Video));
+    frame
+}
+
+/// The fixture's Thumbnails list: four video tiles, which [`ROW_WIDTH`] fits
+/// two to a tile row. The first tile is the row the pointer marks.
+fn thumbnails_section() -> GuiLibrarySection {
+    let mut section = section(false);
+    section.list.header.layout = Some(GuiListLayout::Thumbnails);
+    section.list.rows = Arc::from([tile(ROW), tile("row-2"), tile("row-3"), tile("row-4")]);
+    section
+}
+
+/// The props the Thumbnails fixture's mounted scope takes: the core link's
+/// sender, the cells the routed key writes its answer and the list's offset
+/// into, and the key to route.
+#[derive(Clone)]
+struct RouteProps {
+    tx: mpsc::Sender<CoreInput>,
+    outcome: Rc<Cell<Option<KeyOutcome>>>,
+    top: Rc<Cell<f32>>,
+    key: &'static str,
+}
+
+/// Route one key over the fixture's Thumbnails list, published and measured the
+/// way the view publishes it, and report the map's outcome, the act the core
+/// link received, and the list's scroll offset afterwards.
+fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAct>, f32) {
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
+    let top: Rc<Cell<f32>> = Rc::new(Cell::new(0.0));
+    let props = RouteProps {
+        tx,
+        outcome: Rc::clone(&outcome),
+        top: Rc::clone(&top),
+        key,
+    };
+    let mut vdom = VirtualDom::new_with_props(
+        |props: RouteProps| {
+            let RouteProps {
+                tx,
+                outcome,
+                top,
+                key,
+            } = props;
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let section = thumbnails_section();
+            let id = section.list.id.clone();
+            let rows = library_rows(&section.list, "", ROW_WIDTH);
+            let layout = RowLayout::new(&rows, library_heights(&section.list));
+            states.publish_painted(
+                &id,
+                PaintedLayout {
+                    layout: layout.clone(),
+                    open: None,
+                },
+            );
+            states.measure(&id, &rows, &layout, None, ROW_WIDTH, VIEWPORT_HEIGHT);
+            outcome.set(route_library_list_key(
+                &dom(key),
+                &pointer(true),
+                Some(&section),
+                &states,
+                &link,
+            ));
+            top.set(states.scroll(&id).scroll_top);
+            rsx! {}
+        },
+        props,
+    );
+    vdom.rebuild_in_place();
+    (outcome.get(), sent_act(&rx), top.get())
+}
+
+/// Contract (gui-library-first-layout design D9, task 6.3): Down over a
+/// Thumbnails list steps by the display row at the top edge, which is a whole
+/// tile row — the tile row's height, not one 56 px item row — and sends no act,
+/// so the Hero does not change.
+#[test]
+fn a_down_key_scrolls_a_thumbnails_list_by_one_tile_row() {
+    let (outcome, sent, top) = routed_thumbnails("ArrowDown");
+
+    assert_eq!(
+        outcome,
+        Some(KeyOutcome::Handled),
+        "the map left the movement key to the router"
+    );
+    assert_eq!(
+        sent, None,
+        "a movement key over a Thumbnails list sent an act"
+    );
+    assert!(
+        (top - TILE_ROW_HEIGHT).abs() < 0.01,
+        "Down scrolled to {top} px, not one {TILE_ROW_HEIGHT} px tile row"
+    );
+}
+
+/// Contract (gui-library-first-layout design D9, task 6.3): Right over a
+/// Thumbnails tile does nothing — no Toggle act, no open or close — and the key
+/// is unconsumed, so it falls through to the router instead of being swallowed
+/// as a handled no-op.
+#[test]
+fn a_right_key_over_thumbnails_sends_no_act_and_is_unconsumed() {
+    let (outcome, sent, top) = routed_thumbnails("ArrowRight");
+
+    assert_eq!(
+        outcome, None,
+        "the map claimed a Thumbnails list's Right key"
+    );
+    assert_eq!(sent, None, "Right over a Thumbnails tile sent an act");
+    assert_eq!(top, 0.0, "Right over a Thumbnails list scrolled it");
 }

@@ -232,7 +232,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
     });
     let rail = frame.letters.as_ref().map(|letters| {
-        let entries = rail_entries(&rows, letters);
+        let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());
         (!entries.is_empty()).then(|| {
             rsx! {
                 LibraryLetterRail {

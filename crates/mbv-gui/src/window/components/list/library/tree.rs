@@ -527,7 +527,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
     // The rail (design D6): a name-sorted tree's letters, each anchored on its
     // first painted row; a press scrolls that row into view.
     let rail = frame.letters.as_ref().map(|letters| {
-        let entries = rail_entries(&rows, letters);
+        let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());
         let jump_states = states.clone();
         let jump_id = id.clone();
         let jump_rows = Arc::clone(&rows);

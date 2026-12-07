@@ -136,9 +136,14 @@ fn item_row(
     built
 }
 
-/// The rail over the painted rows (design D6): every letter of `letters`, with
-/// the first painted row under its heading. A letter a filter emptied keeps its
-/// place and paints disabled.
+/// The rail over the painted rows (design D6, D9): every letter of `letters`,
+/// with the row a press scrolls to. Outside the Thumbnails layout that row is
+/// the letter's heading, so the heading rests at the top with its first row
+/// beneath it. In the Thumbnails layout it is the letter's first item row
+/// itself (gui-library-first-layout design D9): the item row paints inside the
+/// tile row that holds it, so the reveal scrolls to that tile row's top even
+/// where the item is not the row's first tile. A letter a filter emptied keeps
+/// its place and paints disabled.
 ///
 /// A list whose frame carries no rail paints none, so the caller skips this.
 /// The row type is the caller level's own: the rail reads the shared cells
@@ -147,6 +152,7 @@ fn item_row(
 pub(super) fn rail_entries<Extra>(
     rows: &[ListRow<GuiRowKey, Extra>],
     letters: &GuiLettersFrame,
+    layout: GuiListLayout,
 ) -> Vec<RailEntry> {
     let mut anchors: Vec<(char, GuiRowKey)> = Vec::new();
     let mut letter: Option<char> = None;
@@ -168,9 +174,16 @@ pub(super) fn rail_entries<Extra>(
         if let Some(letter) = letter
             && !anchors.iter().any(|(held, _)| *held == letter)
         {
-            // The letter's heading is the anchor, so a press brings the
-            // heading to the top and the first row rests beneath it.
-            let anchor = heading.clone().unwrap_or_else(|| row.key.clone());
+            // A letter's heading is the anchor the other layouts scroll to, so a
+            // press brings the heading to the top and the first row rests
+            // beneath it. A Thumbnails list anchors on the item row instead: the
+            // tile row that holds it is the display row the reveal scrolls to
+            // (gui-library-first-layout design D9), and the heading above it is
+            // a display row of its own that a press must scroll past.
+            let anchor = match layout {
+                GuiListLayout::Thumbnails => row.key.clone(),
+                _ => heading.clone().unwrap_or_else(|| row.key.clone()),
+            };
             anchors.push((letter, anchor));
         }
     }

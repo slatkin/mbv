@@ -1,8 +1,9 @@
 //! LIBRARY LIST's A to Z rail (design D4, D6, D10): the letters beside a
 //! name-sorted list, one 22 px letter a row. A letter no painted row carries is
-//! disabled, so it cannot scroll; a press scrolls the list to the first row
-//! under the letter. The rail marks no letter: the lists that paint it keep no
-//! cursor.
+//! disabled, so it cannot scroll; a press scrolls the list to the row the
+//! entry names — the letter's heading, or its first item row in the Thumbnails
+//! layout (gui-library-first-layout design D9). The rail marks no letter: the
+//! lists that paint it keep no cursor.
 //!
 //! The rail's data is the frame's rail crossed with the painted rows
 //! ([`super::rows::rail_entries`]), so the level owns no letter of its own. Its
