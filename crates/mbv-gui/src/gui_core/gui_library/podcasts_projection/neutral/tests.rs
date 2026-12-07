@@ -31,6 +31,20 @@ fn episode_row_keys(list: &GuiListFrame) -> Vec<&str> {
         .collect()
 }
 
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
+
 /// A stub `App` whose podcast library 1 holds two shows and their cached
 /// episodes, over an Audiobookshelf setup whose closed loopback port never
 /// leaves the process because the stub enables no image protocol: the data a
@@ -94,7 +108,7 @@ fn each_episode_row_is_keyed_by_the_encoded_identity() {
     assert_eq!(keys, expected);
 }
 
-/// Contract (design D6): a date sort carries the projection's order — the
+/// Contract (design D6, D5): a date sort carries the projection's order — the
 /// newest episode first, an undated episode last.
 #[test]
 fn the_date_sort_orders_the_episodes_newest_first_with_the_undated_last() {
@@ -110,5 +124,34 @@ fn the_date_sort_orders_the_episodes_newest_first_with_the_undated_last() {
             episode_key("show-a", "a-old"),
             episode_key("show-a", "a-undated"),
         ]
+    );
+}
+
+/// Contract (design D3, D6): the selected episode's Hero titles itself with the
+/// episode's own name, and its meta line starts with the show's name, then the
+/// episode's own short facts.
+#[test]
+fn the_episode_hero_titles_the_episode_and_opens_the_meta_line_with_the_show() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = podcast_app();
+
+    let hero = section_of(&mut app)
+        .hero
+        .expect("the episode's Hero paints");
+
+    assert_eq!(hero.title, "B New", "the episode's own name is the title");
+    assert!(
+        !hero.title_link,
+        "a Podcasts Hero names no library place, so no title is a link"
+    );
+    assert_eq!(
+        meta_text(&hero.meta),
+        ["Show B".to_owned(), "20:00".to_owned()],
+        "the show's name leads the meta line and the duration follows it"
+    );
+    assert_eq!(
+        hero.body,
+        GuiHeroBodyFrame::None,
+        "Podcasts paints no Hero list band"
     );
 }

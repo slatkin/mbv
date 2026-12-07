@@ -1,6 +1,6 @@
 //! Frame builders that more than one section's neutral projection paints the
-//! same way: the Hero's action row, its short facts as meta entries, a letter
-//! heading, and a duration segment.
+//! same way: the Hero's action row, its larger unit's name and its short facts
+//! as meta entries, a letter heading, and a duration segment.
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroMetaFrame, GuiHeroPillFrame,
@@ -34,6 +34,19 @@ pub(super) fn meta_entries(pills: Vec<GuiHeroPillFrame>) -> Vec<GuiHeroMetaFrame
             place: false,
         })
         .collect()
+}
+
+/// The larger unit's name as one meta entry (design D3, D6): plain text that
+/// opens no URL and names no library place, so a press picks nothing.
+pub(super) fn meta_entry(name: &str) -> GuiHeroMetaFrame {
+    GuiHeroMetaFrame {
+        segments: vec![GuiMetaSegmentFrame {
+            text: name.to_owned(),
+            kind: GuiMetaKindFrame::Plain,
+        }],
+        link: None,
+        place: false,
+    }
 }
 
 /// One letter heading: a `Heading` row under `key` that paints no press.

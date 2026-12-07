@@ -59,13 +59,18 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `title` | the header's title and the detail's label: a book is its own largest unit, so no name line paints |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's `title`: the book's own name; no title is a link |
+//! | `facts.pills` | the meta line, in their old order: a book is its own largest unit, so no unit name leads it |
+//! | `facts.rows` | the Hero's labelled fact rows, the Author row among them |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape`, the portrait box |
 //! | `art` | the Hero's `art` |
 //! | `workspace` | the body's `Workspace` list: the book's chapter rows |
+//!
+//! The spec's larger-unit examples name no author for a book, and its fact rule
+//! puts an author in a label-and-value row, so a book has no larger-unit meta
+//! entry: the `Author` row carries the author, and the meta line is the book's
+//! own short facts.
 //!
 //! [`GuiAudiobooksWorkspaceFrame`] → the body's list:
 //!
@@ -87,8 +92,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
@@ -99,6 +103,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::duration_segment;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::meta_entries;
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, lettered_list_rows,
@@ -184,28 +189,24 @@ fn list_frame(lib_idx: usize, projection: &GuiAudiobooksProjection) -> GuiListFr
     }
 }
 
-/// The book Hero's neutral frame (design D5): the selected book's Hero with its
-/// Chapters body. `None` while no book is selected, which is an empty catalog.
+/// The book Hero's neutral frame (design D3, D5): the book's own name as the
+/// title, its meta line, its labelled rows, and its Chapters body. `None` while
+/// no book is selected, which is an empty catalog.
 fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: hero.title.clone(),
-            // The Audiobooks Hero is already at the book's place.
-            title_link: false,
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: None,
-            name_episode: false,
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        // The picked book's own name titles the Hero (design D3).
+        title: hero.title.clone(),
+        // The Audiobooks Hero is already at the book's place.
+        title_link: false,
+        // A book is its own largest unit, so no unit name leads the line and
+        // its own short facts alone ride it.
+        meta: meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills),
+        rows: GuiHeroFactsFrame::from(&hero.facts).rows,
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
+        // No Audiobooks item carries a cast (design D6).
         cast: Vec::new(),
         actions: hero_actions(),
         menu: Vec::new(),

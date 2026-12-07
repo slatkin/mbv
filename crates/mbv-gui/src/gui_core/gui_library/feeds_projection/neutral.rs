@@ -47,10 +47,10 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `title` | the detail's label, and the header's title while no parent took it |
-//! | `parent` | the header's title, the detail's name line, which is an episode line, and the body's row filter: the entries of the entry's own subscription |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's `title`: the entry's own name; no title is a link |
+//! | `parent` | the meta line's first entry, the feed's name, when the entry belongs to one, and the body's row filter: the entries of the entry's own subscription |
+//! | `facts.pills` | the meta line's remaining entries, in their old order |
+//! | `facts.rows` | the Hero's labelled fact rows |
 //! | `art_shape` | the Hero's `art_shape`: Square for a podcast feed, Landscape otherwise |
 //! | the artwork (a feed entry has no source) | `art: None`, and the Hero paints its placeholder for the shape |
 //! | the overview (a feed entry carries none) | `overview: None` |
@@ -69,8 +69,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
@@ -79,6 +78,7 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
 use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsHero, GuiFeedsProjection};
@@ -143,34 +143,26 @@ pub(in crate::gui_core::gui_library) fn section(
     }
 }
 
-/// The entry Hero's neutral frame (design D5): the selected entry's Hero with
-/// its entries body, which narrows the projection's rows to the entry's own
-/// subscription. `None` while no entry is selected, which is an empty list.
+/// The entry Hero's neutral frame (design D3, D5): the entry's own name as the
+/// title, its meta line, its labelled rows, and its entries body, which narrows
+/// the projection's rows to the entry's own subscription. `None` while no entry
+/// is selected, which is an empty list.
 fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
     {
         let hero = projection.list.hero.as_ref()?;
         Some(GuiHeroFrame {
-            header: GuiHeroHeaderFrame {
-                title: header_title(hero),
-                // The Feeds Hero is already at the entry's place.
-                title_link: false,
-                pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-            },
-            detail: GuiHeroDetailFrame {
-                label: hero.title.clone(),
-                eyebrow: None,
-                name: parent_name(hero).map(|_| hero.title.clone()),
-                // A Feeds Hero's item is an entry, which paints as an episode
-                // does.
-                name_episode: true,
-                pills: Vec::new(),
-                rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-            },
+            // The picked entry's own name titles the Hero (design D3).
+            title: hero.title.clone(),
+            // The Feeds Hero is already at the entry's place.
+            title_link: false,
+            meta: hero_meta(hero),
+            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
             art_shape: GuiArtShapeFrame::from(hero.art_shape),
             // A feed entry has no artwork source, so the Hero paints its own
             // placeholder for the shape.
             art: None,
             overview: None,
+            // No Feeds item carries a cast (design D6).
             cast: Vec::new(),
             actions: hero_actions(),
             menu: Vec::new(),
@@ -178,6 +170,14 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             body: GuiHeroBodyFrame::Workspace(hero_body(hero, projection)),
         })
     }
+}
+
+/// The Hero's meta line (design D3, D6): the feed's name first when the entry
+/// belongs to one, then the entry's own short facts in their old order.
+fn hero_meta(hero: &GuiFeedsHero) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = parent_name(hero).map_or_else(Vec::new, |parent| vec![meta_entry(parent)]);
+    meta.extend(meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills));
+    meta
 }
 
 /// The Feeds list's neutral frame (design D6): the selection's entry list with
@@ -263,12 +263,6 @@ fn list_notice(list: &GuiFeedsProjection) -> Option<GuiListNoticeFrame> {
         list.list.rows.is_empty(),
         &TEXTS,
     )
-}
-
-/// The Hero's header title: the subscription's name when the entry belongs to
-/// one, else the entry's own title — the invariant 30 header title rule.
-fn header_title(hero: &GuiFeedsHero) -> String {
-    parent_name(hero).map_or_else(|| hero.title.clone(), ToString::to_string)
 }
 
 /// The largest unit's name, when the entry belongs to one: `None` for an entry

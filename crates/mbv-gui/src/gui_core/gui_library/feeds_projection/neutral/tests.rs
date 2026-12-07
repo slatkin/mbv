@@ -34,6 +34,20 @@ fn row_keys(list: &GuiListFrame) -> Vec<&str> {
     list.rows.iter().map(|row| row.key.as_str()).collect()
 }
 
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
+
 /// A stub `App` whose two subscriptions' fetches have landed: `Bravo` (300)
 /// and `Alpha` (100) for the first, `Delta` (200) and an undated `Charlie` for
 /// the second. The fetch boundary is the App's own result channel, so no
@@ -134,5 +148,27 @@ fn the_hero_body_narrows_to_the_selected_entrys_subscription() {
         row_keys(&body),
         [entry_key(FEED_B, "Delta"), entry_key(FEED_B, "Charlie")],
         "the body holds only the selected entry's subscription, in list order"
+    );
+}
+
+/// Contract (design D3, D6): the selected entry's Hero titles itself with the
+/// entry's own name, and its meta line starts with the feed's name, then the
+/// entry's own short facts.
+#[test]
+fn the_entry_hero_titles_the_entry_and_opens_the_meta_line_with_the_feed() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = feeds_app();
+
+    let hero = section_of(&mut app).hero.expect("the entry's Hero paints");
+
+    assert_eq!(hero.title, "Bravo", "the entry's own name is the title");
+    assert!(
+        !hero.title_link,
+        "a Feeds Hero names no library place, so no title is a link"
+    );
+    assert_eq!(
+        meta_text(&hero.meta),
+        ["Feed A".to_owned()],
+        "the feed's name leads the meta line; this entry's fetch carries no duration"
     );
 }

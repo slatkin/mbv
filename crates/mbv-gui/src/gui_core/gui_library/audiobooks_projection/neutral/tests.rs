@@ -5,6 +5,7 @@
 //! mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::{GuiHeroFactLabelFrame, GuiHeroMetaFrame};
 use crate::gui_core::test_support::with_stub_gui;
 use mbv_client_core::App;
 use mbv_client_core::SeededAbsBook;
@@ -60,6 +61,20 @@ fn books_app(books: &[SeededAbsBook<'_>], chapters: &[(usize, f64, f64, &str)]) 
 /// The Audiobooks section's neutral frames over `app`.
 fn section_of(app: &mut App) -> GuiLibrarySection {
     with_stub_gui(app, |core| section(core, 0, Some("Audiobooks")))
+}
+
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
 }
 
 /// The two-chapter detail every chapter fixture seeds.
@@ -187,4 +202,37 @@ fn the_chapter_spans_follow_the_book_at_the_playhead() {
         ]
     );
     assert_eq!(chapter_spans("book-b"), [None, None]);
+}
+
+/// Contract (design D3, D6): the selected book's Hero titles itself with the
+/// book's own name, and its meta line carries the book's own short facts alone
+/// — a book has no larger unit — while the author stays a labelled row.
+#[test]
+fn the_book_hero_titles_the_book_and_carries_no_larger_unit() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = books_app(&lettered_books(), &chapters());
+
+    let hero = section_of(&mut app).hero.expect("the book Hero paints");
+
+    assert_eq!(
+        hero.title, "Austen's End",
+        "the book's own name is the title"
+    );
+    assert!(
+        !hero.title_link,
+        "an Audiobooks Hero names no library place, so no title is a link"
+    );
+    assert_eq!(
+        meta_text(&hero.meta),
+        ["02:00:00".to_owned()],
+        "the book's own duration is its whole meta line"
+    );
+    assert_eq!(
+        hero.rows
+            .iter()
+            .map(|row| row.label)
+            .collect::<Vec<GuiHeroFactLabelFrame>>(),
+        [GuiHeroFactLabelFrame::Author],
+        "the author stays a label-and-value row, never a meta entry"
+    );
 }
