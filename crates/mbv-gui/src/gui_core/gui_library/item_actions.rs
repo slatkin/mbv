@@ -67,8 +67,29 @@ impl GuiCore {
     /// Open an album node (design D5, D7): the shared album-track fetch fills
     /// the cache the tracklist reads, and it is a no-op once the cache holds
     /// the album.
-    pub(super) fn open_gui_library_album(&mut self, album_id: String) {
-        self.app.fetch_album_tracks(album_id);
+    pub(super) fn open_gui_library_album(&mut self, dest: MusicDestination, album_id: String) {
+        match dest.service {
+            ServiceKind::Emby => self.app.fetch_album_tracks(album_id),
+            ServiceKind::Subsonic | ServiceKind::Audiobookshelf => {
+                load_music_album_tracks(&mut self.app, dest, vec![album_id]);
+            }
+        }
+    }
+
+    /// Show the Music album `album_id` of `dest` in the Hero (design D2;
+    /// add-subsonic-service design D3): an Emby destination takes the Emby
+    /// item path, and any other Service's album must sit in that destination's
+    /// own album store. An id the store does not hold leaves the Hero as it was.
+    pub(super) fn show_gui_music_album(&mut self, dest: MusicDestination, album_id: &str) {
+        if dest.service == ServiceKind::Emby {
+            show_library_detail(&mut self.app, &mut self.gui, album_id);
+            return;
+        }
+        if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+            super::log_stale_library_item("showAlbum", album_id);
+            return;
+        }
+        pick_music_album(&mut self.app, &mut self.gui, dest, album_id.to_owned());
     }
 
     /// Play the artist whose albums are `album_ids` (design D8;
@@ -195,6 +216,19 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
     // The resolved row is an Emby one, so the destination it names is Emby's
     // (add-subsonic-service design D3).
     let dest = MusicDestination::emby(lib_idx);
+    pick_music_album(app, gui, dest, item_id);
+}
+
+/// Make `item_id` the destination's picked album (gui-collection-dropdown
+/// design D11): one checked group's kept pick, or the session's union pick
+/// while All or several groups are checked. The pick ends the destination's
+/// artist page first, also when the pick itself is unchanged.
+fn pick_music_album(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    item_id: String,
+) {
     gui.music_artist_pages.remove(&dest);
     let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),

@@ -388,6 +388,7 @@ pub(super) fn subsonic_group_albums(
     Ok(children
         .iter()
         .filter(|child| child.is_dir)
+        .filter(|child| !mbv_subsonic::is_hidden_folder_name(child.title.as_deref()))
         .map(mbv_subsonic::music_album_from_folder)
         .collect())
 }

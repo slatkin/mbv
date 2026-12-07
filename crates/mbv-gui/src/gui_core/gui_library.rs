@@ -269,9 +269,20 @@ pub enum GuiLibraryCommand {
     SetFavourite { item_id: String, favourite: bool },
     /// Show the item's detail in the Hero (design D2).
     ShowDetail { item_id: String },
-    /// Open an album node: load its tracks when the cache does not hold them
-    /// (design D5).
-    OpenAlbum { album_id: String },
+    /// Show the Music album `album_id` of `dest` in the Hero (design D2;
+    /// add-subsonic-service design D3): the destination names the Service whose
+    /// album store holds the row, so a Subsonic album is never looked up among
+    /// the Emby libraries. An album pick ends the destination's artist page.
+    ShowAlbum {
+        dest: MusicDestination,
+        album_id: String,
+    },
+    /// Open an album node of `dest`: load its tracks when the cache does not
+    /// hold them (design D5), through the Service that owns the album.
+    OpenAlbum {
+        dest: MusicDestination,
+        album_id: String,
+    },
     /// Play the item (design D8).
     Play { item_id: String },
     /// Add the item to the queue (design D8).
@@ -493,8 +504,11 @@ impl GuiCore {
             GuiLibraryCommand::ShowDetail { item_id } => {
                 self.show_gui_library_detail(&item_id);
             }
-            GuiLibraryCommand::OpenAlbum { album_id } => {
-                self.open_gui_library_album(album_id);
+            GuiLibraryCommand::ShowAlbum { dest, album_id } => {
+                self.show_gui_music_album(dest, &album_id);
+            }
+            GuiLibraryCommand::OpenAlbum { dest, album_id } => {
+                self.open_gui_library_album(dest, album_id);
             }
             GuiLibraryCommand::Play { item_id } => {
                 match item_actions::library_item(&self.app, &self.gui, &item_id) {

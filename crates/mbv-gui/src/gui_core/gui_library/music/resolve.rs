@@ -58,7 +58,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
     match act {
         GuiListAct::Press(key) => press(dest, &projection, key),
         GuiListAct::Activate(key) => activate(dest, &projection, key),
-        GuiListAct::Toggle(key, open) => toggle(&projection, key, *open),
+        GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
         GuiListAct::Menu(key) => menu(dest, &projection, key),
         GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
@@ -131,15 +131,18 @@ fn press(
             artist_key: artist.artist_key.clone(),
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
-            Some(show_detail(&album.album_id))
+            Some(show_album(dest, &album.album_id))
         }
     }
 }
 
-/// The detail command the pick sends.
-fn show_detail(item_id: &str) -> GuiLibraryCommand {
-    GuiLibraryCommand::ShowDetail {
-        item_id: item_id.to_owned(),
+/// The album pick the press sends: the destination names the Service whose
+/// store holds the album, so a Subsonic album's pick never goes through the
+/// Emby item lookup.
+fn show_album(dest: MusicDestination, album_id: &str) -> GuiLibraryCommand {
+    GuiLibraryCommand::ShowAlbum {
+        dest,
+        album_id: album_id.to_owned(),
     }
 }
 
@@ -209,6 +212,7 @@ fn play_music_row(
 /// itself, so closing a node, opening a loaded album, and opening an artist row
 /// send no command.
 fn toggle(
+    dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
     open: bool,
@@ -217,6 +221,7 @@ fn toggle(
         return None;
     };
     (open && album.tracks.is_none()).then(|| GuiLibraryCommand::OpenAlbum {
+        dest,
         album_id: album.album_id.clone(),
     })
 }

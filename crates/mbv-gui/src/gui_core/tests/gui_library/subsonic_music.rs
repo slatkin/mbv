@@ -347,3 +347,45 @@ fn a_failed_reload_keeps_the_held_albums() {
         "the held albums stay painted"
     );
 }
+
+/// Contract (spec `subsonic-music-library`, *Albums, groups, and tracks come
+/// from folders*; regression 2026-12-07): pressing a Subsonic album row ends
+/// the artist page and shows that album in the Hero. `ShowDetail` named no
+/// destination and searched only the Emby libraries, so the Hero stayed on the
+/// artist page for every Subsonic album.
+#[test]
+fn a_subsonic_album_pick_replaces_the_artist_page() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(
+            gui,
+            dest,
+            FOLDER_A,
+            vec![album("al-a", "A"), album("al-b", "B")],
+        );
+    });
+    let artist_key = gui_music_projection_at(&mut app, dest).artists[0]
+        .artist_key
+        .clone();
+    apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, artist_key });
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ShowAlbum {
+            dest,
+            album_id: "al-b".to_string(),
+        },
+    );
+
+    let hero = gui_music_projection_at(&mut app, dest)
+        .hero
+        .expect("the destination has a Hero");
+    assert!(
+        matches!(&hero.subject, GuiMusicHeroSubject::Album(album) if album.album_id == "al-b"),
+        "the Hero shows the picked album and not the artist page: {:?}",
+        hero.subject
+    );
+}

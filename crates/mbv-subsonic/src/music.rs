@@ -17,6 +17,15 @@ use crate::dto::{DirectoryChild, IndexChild};
 /// the Emby fill votes over.
 pub const ARTIST_VOTE_SAMPLE: usize = 5;
 
+/// Whether a folder named `name` is hidden: a name that starts with a dot, as
+/// `.pi` or `.thumbnails`. Folder view has no hidden flag, so the dot is the
+/// whole rule. Every listing of root folders and album folders leaves such a
+/// folder out, so it is never a group or an album.
+#[must_use]
+pub fn is_hidden_folder_name(name: Option<&str>) -> bool {
+    name.is_some_and(|name| name.starts_with('.'))
+}
+
 /// The neutral group row of one `getIndexes` entry at the group level.
 ///
 /// An entry that reports `albumCount` 0 holds no child folder, so it is not a

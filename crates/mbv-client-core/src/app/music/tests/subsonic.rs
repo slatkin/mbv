@@ -33,8 +33,9 @@ const PASSWORD: &str = "sesame";
 /// The one Music folder the runtime lists, as `getMusicFolders` reported it.
 const FOLDER_ID: &str = "folder-1";
 
-/// A `getIndexes` answer with three entries: two album folders and a folder of
-/// loose tracks, which reports no child folder.
+/// A `getIndexes` answer with four entries: two album folders, a folder of
+/// loose tracks, which reports no child folder, and a hidden `.pi` folder,
+/// which no listing keeps (regression 2026-12-07).
 const INDEXES: &str = r#"{
     "subsonic-response": {
         "status": "ok",
@@ -46,7 +47,8 @@ const INDEXES: &str = r#"{
                     "artist": [
                         {"id": "al-1", "name": "First Album", "coverArt": "cov-1", "albumCount": 2},
                         {"id": "al-2", "name": "Second Album"},
-                        {"id": "loose", "name": "Loose Tracks", "albumCount": 0}
+                        {"id": "loose", "name": "Loose Tracks", "albumCount": 0},
+                        {"id": "hidden", "name": ".pi", "albumCount": 1}
                     ]
                 }
             ]
@@ -54,8 +56,8 @@ const INDEXES: &str = r#"{
     }
 }"#;
 
-/// A `getMusicDirectory` answer for one group folder: one album folder and one
-/// loose track. Only the folder is an album.
+/// A `getMusicDirectory` answer for one group folder: one album folder, one
+/// hidden folder, and one loose track. Only the visible folder is an album.
 const GROUP_DIRECTORY: &str = r#"{
     "subsonic-response": {
         "status": "ok",
@@ -64,6 +66,7 @@ const GROUP_DIRECTORY: &str = r#"{
             "id": "grp-1",
             "child": [
                 {"id": "al-3", "parent": "grp-1", "isDir": true, "title": "Third Album", "coverArt": "cov-3"},
+                {"id": "hidden-dir", "parent": "grp-1", "isDir": true, "title": ".hidden"},
                 {"id": "loose-track", "parent": "grp-1", "title": "Loose", "suffix": "mp3"}
             ]
         }

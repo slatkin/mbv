@@ -49,6 +49,7 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 #[case::toggle_album(
     GuiListAct::Toggle(GuiRowKey::new("album:alb-ill"), true),
     Some(GuiLibraryCommand::OpenAlbum {
+        dest: MusicDestination::emby(0),
         album_id: "alb-ill".to_string(),
     }),
 )]

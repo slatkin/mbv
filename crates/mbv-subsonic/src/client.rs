@@ -205,6 +205,7 @@ impl SubsonicClient {
             .index
             .into_iter()
             .flat_map(|section| section.artist)
+            .filter(|entry| !crate::music::is_hidden_folder_name(entry.name.as_deref()))
             .collect())
     }
 
