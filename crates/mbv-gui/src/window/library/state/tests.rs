@@ -1,15 +1,20 @@
 //! Headless tests of the Library interaction state (D16): the popover,
 //! filter, and Narrow Hero overlay contracts the shared store owns. The
-//! harness builds a `DioxusDocument` whose root creates the store and
-//! runs the scenario in one effect, so no test opens a window or sleeps, and
-//! the carried content is mock data: no IPC runs.
+//! harness builds a `DioxusDocument` whose root creates the store and then
+//! either runs the scenario in one effect or hands the store out for the test
+//! to drive (a read that would otherwise subscribe the effect to the fact it
+//! writes). No test opens a window or sleeps, and the carried content is mock
+//! data: no IPC runs.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
+use crate::bridge::frame::list::GuiRowKey;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -76,6 +81,61 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
     panic!("document did not become idle");
 }
 
+/// The handle a driven harness hands its store out through.
+type StoreHandle = Rc<RefCell<Option<LibraryState>>>;
+
+/// The root of the driven harness: it creates the store once, hands the test
+/// its handle, and paints nothing the test reads, so the test drives the store
+/// and reads its facts in its own body.
+fn driven_root((tx, handle): (mpsc::Sender<CoreInput>, StoreHandle)) -> Element {
+    let state = use_hook(|| {
+        let playhead_position = Memo::new(|| 0.0);
+        let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+        LibraryState::new(Sections::new(), CoreLink::new(tx), playhead_position, clock)
+    });
+    handle.borrow_mut().replace(state);
+    rsx! {
+        div { "library-store" }
+    }
+}
+
+/// One mounted store a test drives from its own body: no effect reads it, so a
+/// write cannot re-trigger a render and a read cannot subscribe.
+struct Store {
+    /// The document the store's runtime lives in.
+    _doc: DioxusDocument,
+    state: LibraryState,
+    /// The mock core channel's receiver, held so the link's sends land.
+    _core: mpsc::Receiver<CoreInput>,
+}
+
+impl Store {
+    /// Mount one fresh store.
+    fn built() -> Self {
+        let (tx, rx) = mpsc::channel::<CoreInput>();
+        let handle: StoreHandle = Rc::new(RefCell::new(None));
+        let mut doc = DioxusDocument::new(
+            VirtualDom::new_with_props(driven_root, (tx, Rc::clone(&handle))),
+            DocumentConfig::default(),
+        );
+        doc.initial_build();
+        let state = handle
+            .borrow_mut()
+            .take()
+            .expect("the root created the store");
+        Self {
+            _doc: doc,
+            state,
+            _core: rx,
+        }
+    }
+
+    /// Whether the Hero's overview paints in full for `item`.
+    fn expanded(&self, item: Option<&GuiRowKey>) -> bool {
+        self.state.hero_overview_expanded(item)
+    }
+}
+
 /// Issue 1028: one close point. A popover that joins `close_popovers` is
 /// closed by the root press and by a destination change, so none can stick.
 /// The Search control is no popover: the same close leaves an expansion open
@@ -94,5 +154,56 @@ fn close_popovers_closes_the_destination_dropdown_and_keeps_the_search_expanded(
     assert_eq!(
         facts,
         ["destinations=DropdownState(None)", "search_expanded=true"]
+    );
+}
+
+/// Contract (design D4 of `gui-library-first-layout`, task 2.7): the Hero's
+/// overview control expands the overview of the item on show, and a second
+/// press cuts it again — the expanded fact names no item while cut.
+#[test]
+fn the_overview_toggles_for_the_item_on_show() {
+    let store = Store::built();
+    let item = GuiRowKey::new("show:1");
+
+    store.state.set_hero_overview(Some(&item), true);
+    assert!(
+        store.expanded(Some(&item)),
+        "the press did not expand the overview"
+    );
+
+    store.state.set_hero_overview(Some(&item), false);
+    assert!(
+        !store.expanded(Some(&item)),
+        "the second press did not cut the overview"
+    );
+}
+
+/// Contract (design D4 of `gui-library-first-layout`, task 2.7): a new Hero
+/// item key shows the new overview cut — the former item's expansion is
+/// dropped, so a later pick of that item is cut too, and a Hero that names no
+/// item never expands.
+#[test]
+fn a_new_hero_item_key_shows_the_cut_overview() {
+    let store = Store::built();
+    let first = GuiRowKey::new("show:1");
+    let second = GuiRowKey::new("show:2");
+
+    store.state.set_hero_overview(Some(&first), true);
+    store.state.settle_hero_overview_item(Some(&second));
+    assert!(
+        !store.expanded(Some(&second)),
+        "the new item inherited the former item's expansion"
+    );
+
+    store.state.settle_hero_overview_item(Some(&first));
+    assert!(
+        !store.expanded(Some(&first)),
+        "a re-picked item kept its expansion"
+    );
+
+    store.state.set_hero_overview(None, true);
+    assert!(
+        !store.expanded(None),
+        "a Hero that names no item expanded its overview"
     );
 }

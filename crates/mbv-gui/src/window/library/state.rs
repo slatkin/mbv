@@ -345,6 +345,22 @@ impl LibraryState {
         });
     }
 
+    /// Drop the Hero overview's expanded fact when the Hero paints another item
+    /// (design D4 of `gui-library-first-layout`): the fact names the item the
+    /// press showed, so a Hero on another item shows its cut overview, and a
+    /// later pick of the former item shows its cut overview again. A Hero that
+    /// names no item drops the fact too. A write happens only while the fact
+    /// names some other item, so the paint's own render subscribes to nothing
+    /// here.
+    pub fn settle_hero_overview_item(&self, item: Option<&GuiRowKey>) {
+        let shown = self.ui.peek().overview_expanded.clone();
+        if shown.is_none() || shown.as_ref() == item {
+            return;
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.overview_expanded = None);
+    }
+
     /// Close the right-click item menu: a chosen entry closes it, and so do Esc,
     /// a press outside it, and a scroll of the surface the row painted in.
     pub fn close_library_row_menu(&self) {

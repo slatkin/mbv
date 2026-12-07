@@ -6,7 +6,8 @@
 //! (the `truncate.rs` / `natural_size.rs` measure), so the control paints only
 //! while the text runs past the cut, and a cut box still hears the height it
 //! hides. The expanded fact is the Library's window state, keyed by the Hero's
-//! item, so a new pick shows the new overview cut.
+//! item, and the Hero drops it as soon as it paints another item, so a new
+//! pick shows the new overview cut.
 //!
 //! No line clamp and no transition: Blitz has no `-webkit-line-clamp`, and no
 //! width or height animates.
@@ -56,6 +57,13 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
     props: LibraryHeroOverviewProps,
 ) -> Element {
     let library = consume_context::<LibraryState>();
+    // A new pick shows the new overview cut (design D4): the expanded fact
+    // names the item it showed, so the Hero drops it as soon as it paints
+    // another item — and a later pick of the former item is cut again.
+    let settle_library = library.clone();
+    use_effect(use_reactive(&props.item, move |item| {
+        settle_library.settle_hero_overview_item(item.as_ref());
+    }));
     let expanded = library.hero_overview_expanded(props.item.as_ref());
     // The text block's own height, in CSS pixels: the block reports it on
     // every resize, so the control follows the text at the pane's width.
