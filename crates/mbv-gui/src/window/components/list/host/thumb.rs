@@ -5,10 +5,11 @@
 //!
 //! The thumb takes the neutral [`GuiRowThumbFrame`]: the cached image with its
 //! fit, the fetch in flight, the source's answer of no image, or a row kind with
-//! no art source. The last three carry the media kind the icon names. A whole
-//! (square or portrait) image sits on no fill; a landscape image cover-fills the
-//! box. A played row's thumb dims by its layer alpha, never a `filter`, which
-//! the renderer drops.
+//! no art source. Every state carries the media kind: the icon it names is what
+//! this thumb paints without an image, and the media-shaped layout the row
+//! paints in takes its box shape from it. A whole (square or portrait) image
+//! sits on no fill; a landscape image cover-fills the box. A played row's thumb
+//! dims by its layer alpha, never a `filter`, which the renderer drops.
 
 use std::fmt::Write as _;
 
@@ -63,17 +64,19 @@ fn paint_thumb(thumb: &GuiRowThumbFrame, progress: Option<f32>, opacity: Option<
         let _ = write!(box_style, " opacity: {opacity};");
     }
     let body = match thumb {
-        GuiRowThumbFrame::Image { art, square: true } => {
+        GuiRowThumbFrame::Image {
+            art, square: true, ..
+        } => {
             let square_style = format!(
                 "height: {THUMB_SQUARE_PX}px; width: auto; max-width: {THUMB_WIDTH_PX}px; border-radius: {THUMB_RADIUS_PX}px;"
             );
             thumb_image(art.clone(), "object-contain", &square_style)
         }
-        GuiRowThumbFrame::Image { art, square: false } => {
-            thumb_image(art.clone(), "h-full w-full object-cover", "")
-        }
+        GuiRowThumbFrame::Image {
+            art, square: false, ..
+        } => thumb_image(art.clone(), "h-full w-full object-cover", ""),
         // A fetch in flight paints the well alone, as the loading fill does.
-        GuiRowThumbFrame::Loading => rsx! {},
+        GuiRowThumbFrame::Loading(_) => rsx! {},
         GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media) => thumb_icon(*media),
     };
     rsx! {
@@ -103,7 +106,7 @@ fn paint_thumb(thumb: &GuiRowThumbFrame, progress: Option<f32>, opacity: Option<
 fn thumb_state(thumb: &GuiRowThumbFrame) -> &'static str {
     match thumb {
         GuiRowThumbFrame::Image { .. } => "image",
-        GuiRowThumbFrame::Loading => "loading",
+        GuiRowThumbFrame::Loading(_) => "loading",
         GuiRowThumbFrame::Missing(_) => "missing",
         GuiRowThumbFrame::NoSource(_) => "none",
     }

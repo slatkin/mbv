@@ -52,6 +52,7 @@ fn list() -> GuiListFrame {
             heading: GuiListHeadingFrame::Title("Shows".to_owned()),
             sort: None,
             layout: None,
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

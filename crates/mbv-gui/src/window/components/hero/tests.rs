@@ -66,6 +66,7 @@ fn body() -> GuiListFrame {
             heading: GuiListHeadingFrame::Title("Chapters".to_owned()),
             sort: None,
             layout: None,
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

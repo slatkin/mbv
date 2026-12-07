@@ -144,6 +144,8 @@ pub(super) fn neutral_row(row: &GuiEntryRow) -> crate::bridge::frame::list::GuiL
                 kind: GuiMetaKindFrame::Date,
             }),
         },
+        columns: Vec::new(),
+        description: None,
         play: Some(GuiHomeRowStateFrame::from(&row.state)),
         playing: false,
         span: None,

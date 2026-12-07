@@ -49,6 +49,7 @@ fn mark_header(mark: GuiServiceMarkFrame) -> GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Mark(mark),
         sort: None,
         layout: None,
+        columns: Vec::new(),
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
@@ -69,6 +70,7 @@ fn full_header() -> GuiListHeaderFrame {
             choices: vec![GuiListSort::Title],
         }),
         layout: Some(GuiListLayout::Large),
+        columns: Vec::new(),
         choices: vec![GuiChoiceFrame {
             id: GuiChoiceId::new("collection"),
             label: "Collection".to_owned(),

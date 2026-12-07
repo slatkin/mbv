@@ -190,6 +190,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: sort.cloned(),
         layout,
+        columns: Vec::new(),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
             placeholder: format!("Filter {}", collections.label()),

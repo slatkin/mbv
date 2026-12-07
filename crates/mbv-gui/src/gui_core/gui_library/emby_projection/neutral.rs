@@ -231,6 +231,7 @@ fn list_header(
             None
         },
         layout,
+        columns: Vec::new(),
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
@@ -388,6 +389,8 @@ pub(in crate::gui_core::gui_library) fn item_row(row: &GuiEmbyRow) -> GuiListRow
                 kind: GuiMetaKindFrame::Date,
             }),
         },
+        columns: Vec::new(),
+        description: None,
         play: Some(GuiHomeRowStateFrame::from(&row.state)),
         playing: false,
         span: None,

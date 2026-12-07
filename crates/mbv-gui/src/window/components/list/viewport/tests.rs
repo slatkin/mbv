@@ -33,6 +33,8 @@ fn row(key: &str) -> ListRow<GuiRowKey, ()> {
                 facts: Vec::new(),
                 trailing: None,
             },
+            columns: Vec::new(),
+            description: None,
             play: None,
             playing: false,
             span: None,

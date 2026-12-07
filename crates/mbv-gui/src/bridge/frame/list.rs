@@ -154,8 +154,8 @@ pub struct GuiRowCellsFrame {
     pub trailing: Option<GuiMetaSegmentFrame>,
 }
 
-/// The media kind a row's thumb paints in place of an image (design D6): the
-/// icon the thumb shows while the row's source holds no image.
+/// The media kind a row's thumb is shaped for (design D6): the box shape the
+/// thumb takes, and the icon it shows while the row's source holds no image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiRowMediaKind {
     /// The row's item is audio.
@@ -164,10 +164,11 @@ pub enum GuiRowMediaKind {
     Video,
 }
 
-/// One row's art thumb (design D6): the cached image with its fit, the fetch
-/// in flight, the source's answer of no image, or a row kind with no art
-/// source. The last two carry the media kind, because the thumb paints its
-/// icon in their place.
+/// One row's art thumb (design D6; gui-library-first-layout design D9): the
+/// cached image with its fit, the fetch in flight, the source's answer of no
+/// image, or a row kind with no art source. Every state carries the media kind,
+/// so the thumb's box shape comes from the item's kind before its image
+/// arrives, never from the loaded pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiRowThumbFrame {
     /// The row's cached image. `square` says the image shows whole instead of
@@ -177,9 +178,12 @@ pub enum GuiRowThumbFrame {
         art: GuiArtRef,
         /// Whether the image shows whole.
         square: bool,
+        /// The media kind the thumb's box is shaped for.
+        media: GuiRowMediaKind,
     },
-    /// The row's image fetch is in flight or awaits its retry.
-    Loading,
+    /// The row's image fetch is in flight or awaits its retry; the media kind
+    /// shapes the box the image arrives in.
+    Loading(GuiRowMediaKind),
     /// The row's source answered with no image: final, and the thumb paints
     /// the media kind's icon.
     Missing(GuiRowMediaKind),
@@ -232,8 +236,9 @@ pub struct GuiRowSpanFrame {
 }
 
 /// One row of a neutral list (design D6): the identity, the role, the depth,
-/// the text cells, the play state, whether it plays at the playhead, the art
-/// thumb, whether the row opens, and the hover controls it offers.
+/// the text cells, the Fact cells, the description, the play state, whether it
+/// plays at the playhead, the art thumb, whether the row opens, and the hover
+/// controls it offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListRowFrame {
     /// The row's stable identity.
@@ -244,6 +249,14 @@ pub struct GuiListRowFrame {
     pub depth: usize,
     /// The row's text cells.
     pub cells: GuiRowCellsFrame,
+    /// The row's Fact cells (gui-library-first-layout design D8), aligned to
+    /// the header's `columns`: `None` is an empty cell. Empty on every row
+    /// until the destination's projection fills it.
+    pub columns: Vec<Option<GuiMetaSegmentFrame>>,
+    /// The row's description line, which the Large layout paints under the
+    /// title (gui-library-first-layout design D8), `None` on a row that paints
+    /// no description.
+    pub description: Option<String>,
     /// The row's played or resume state, `None` on a list that carries none.
     pub play: Option<GuiHomeRowStateFrame>,
     /// Whether the row is the one playing at the playhead: the Workspace
@@ -302,9 +315,34 @@ pub enum GuiListShape {
     Tree,
 }
 
+/// One Fact column a flat list's header names and its rows fill
+/// (gui-library-first-layout design D8): the destination's columns in priority
+/// order, each holding the fact of its kind. The window decides how many show
+/// from the list's measured width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiFactColumn {
+    /// The item's release year.
+    Year,
+    /// The item's date.
+    Date,
+    /// The item's runtime.
+    Runtime,
+    /// The item's duration, or the time it has left.
+    Duration,
+    /// The item's genre.
+    Genre,
+    /// The book's narrator.
+    Narrator,
+    /// The item's description: a column on the layouts that show it as one,
+    /// and the row's own line on the Large layout.
+    Description,
+    /// The row's trailing text, the gutter value a plain row shows alone.
+    Trailing,
+}
+
 /// One list's header facts (design D6): the heading, the flat list's sort
-/// control, its List layout, the dropdowns as choice data, the refresh control,
-/// and the tree list's Expand all and Collapse all controls.
+/// control, its List layout, its Fact columns, the dropdowns as choice data, the
+/// refresh control, and the tree list's Expand all and Collapse all controls.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListHeaderFrame {
     /// What the heading line paints at its left end.
@@ -317,6 +355,10 @@ pub struct GuiListHeaderFrame {
     /// Shows tree lists, the Shows Upcoming view, Search results, a Hero list
     /// band, and the Playlists screen.
     pub layout: Option<GuiListLayout>,
+    /// The destination's Fact columns in priority order
+    /// (gui-library-first-layout design D8), which the rows' `columns` align
+    /// to. Empty until the destinations name their columns.
+    pub columns: Vec<GuiFactColumn>,
     /// The dropdowns the heading line paints, in paint order (the collection
     /// selector and the view selector, when the destination has them).
     pub choices: Vec<GuiChoiceFrame>,

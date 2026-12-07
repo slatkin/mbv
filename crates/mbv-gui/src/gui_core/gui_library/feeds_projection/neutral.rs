@@ -235,6 +235,7 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
         heading: GuiListHeadingFrame::Mark(mark(list)),
         sort: list.list.sort.clone(),
         layout,
+        columns: Vec::new(),
         choices: vec![collections_choice(
             COLLECTIONS_CHOICE_ID,
             &list.list.collections,
@@ -307,6 +308,7 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
             layout: offered_layout(GuiLayoutList::HeroBody),
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,

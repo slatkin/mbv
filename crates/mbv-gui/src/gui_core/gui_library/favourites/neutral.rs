@@ -133,6 +133,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: None,
         layout,
+        columns: Vec::new(),
         choices: vec![view_choice(destination, GuiLibraryView::Favourites)],
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter favourites".to_owned(),

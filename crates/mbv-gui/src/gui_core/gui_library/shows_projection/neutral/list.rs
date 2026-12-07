@@ -77,6 +77,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
         sort: projection.sort.clone(),
         layout,
+        columns: Vec::new(),
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter shows".to_owned(),

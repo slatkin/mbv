@@ -250,6 +250,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: list.sort.clone(),
         layout,
+        columns: Vec::new(),
         choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter books".to_owned(),
@@ -284,6 +285,8 @@ fn item_row(row: &GuiAudiobooksRow) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: duration_segment(&row.duration),
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -332,6 +335,7 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
             layout: offered_layout(GuiLayoutList::HeroBody),
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
@@ -373,6 +377,8 @@ fn chapter_row(row: &GuiAudiobooksChapterRow, playing: bool) -> GuiListRowFrame 
             facts: Vec::new(),
             trailing: duration_segment(&row.duration),
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: playing.then_some(GuiRowSpanFrame {

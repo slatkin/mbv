@@ -172,6 +172,7 @@ fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
         sort: None,
         layout: offered_layout(GuiLayoutList::HeroBody),
+        columns: Vec::new(),
         choices: vec![seasons_choice(workspace)],
         filter: None,
         refresh: GuiListRefreshFrame::None,

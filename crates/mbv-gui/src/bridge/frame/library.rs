@@ -177,9 +177,10 @@ impl From<GuiRowMediaKind> for GuiRowMediaKindFrame {
 }
 
 /// One row's neutral thumb frame (design D6): the row's art state with its
-/// fit, and the media kind the thumb paints while the row holds no image. The
-/// one conversion every destination's row projection reads, so no destination
-/// restates which states fall back to the icon.
+/// fit, and the media kind every state carries, which shapes the thumb's box
+/// before the image arrives and picks the icon the thumb paints while the row
+/// holds no image. The one conversion every destination's row projection
+/// reads, so no destination restates which states fall back to the icon.
 #[must_use]
 pub fn row_thumb_frame(art: &GuiRowArtFrame, media: GuiRowMediaKindFrame) -> GuiRowThumbFrame {
     let media = match media {
@@ -190,8 +191,9 @@ pub fn row_thumb_frame(art: &GuiRowArtFrame, media: GuiRowMediaKindFrame) -> Gui
         GuiRowArtFrame::Image { art, square } => GuiRowThumbFrame::Image {
             art: art.clone(),
             square: *square,
+            media,
         },
-        GuiRowArtFrame::Loading => GuiRowThumbFrame::Loading,
+        GuiRowArtFrame::Loading => GuiRowThumbFrame::Loading(media),
         GuiRowArtFrame::Missing => GuiRowThumbFrame::Missing(media),
         GuiRowArtFrame::NoSource => GuiRowThumbFrame::NoSource(media),
     }
@@ -253,6 +255,8 @@ fn letter_heading_row(heading_key: &str, letter: char) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,

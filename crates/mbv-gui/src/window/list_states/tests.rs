@@ -51,6 +51,8 @@ fn row(name: &str, role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
                 facts: Vec::new(),
                 trailing: None,
             },
+            columns: Vec::new(),
+            description: None,
             play: None,
             playing: false,
             span: None,

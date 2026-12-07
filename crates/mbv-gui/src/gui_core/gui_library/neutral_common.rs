@@ -62,6 +62,8 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
