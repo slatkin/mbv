@@ -39,7 +39,7 @@ use crate::window::components::library_attr::library_attr;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{attribute_values, poll_until_idle};
 
 /// The Hero's item key: the picked row the fixture's Hero shows.
 const ITEM: &str = "show:1";
@@ -116,15 +116,25 @@ fn hero() -> GuiHeroFrame {
     }
 }
 
-/// The root's props: the Hero's frame.
+/// The handles the root hands the test: the Library store and the Hero's own
+/// props, which a pick changes.
+type FixtureHandles = (
+    LibraryState,
+    Signal<GuiHeroFrame>,
+    Signal<Option<GuiRowKey>>,
+);
+
+/// The root's props: the Hero's first frame and the handle the test drives the
+/// pick through.
 #[derive(Clone)]
 struct FixtureProps {
     frame: GuiHeroFrame,
+    handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
 /// The root: the contexts the Hero reads, then the Hero itself.
 fn painted(props: FixtureProps) -> Element {
-    let FixtureProps { frame } = props;
+    let FixtureProps { frame, handle } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
@@ -136,12 +146,19 @@ fn painted(props: FixtureProps) -> Element {
     let library = use_hook(|| {
         LibraryState::new(Sections::new(), link, Memo::new(|| 0.0), Arc::clone(&clock))
     });
-    provide_context(library);
+    provide_context(library.clone());
+    // The Hero's own props as the core's next section carries them: a pick
+    // changes the frame and the item key together.
+    let held_frame = use_signal(|| frame);
+    let held_item = use_signal(|| Some(GuiRowKey::new(ITEM)));
+    handle
+        .borrow_mut()
+        .replace((library, held_frame, held_item));
     rsx! {
         HeroView {
-            frame,
+            frame: held_frame.cloned(),
             list: GuiListId::new("library"),
-            item: Some(GuiRowKey::new(ITEM)),
+            item: held_item.cloned(),
         }
     }
 }
@@ -149,6 +166,10 @@ fn painted(props: FixtureProps) -> Element {
 /// One mounted Hero.
 struct Fixture {
     doc: DioxusDocument,
+    /// The Library store the Hero settles the overview's expanded fact in.
+    library: LibraryState,
+    frame: Signal<GuiHeroFrame>,
+    item: Signal<Option<GuiRowKey>>,
     _core: Receiver<CoreInput>,
 }
 
@@ -156,8 +177,15 @@ impl Fixture {
     /// Mount the Hero over `frame`.
     fn built(frame: GuiHeroFrame) -> Self {
         let (sender, core) = mpsc::channel();
+        let handle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
-            VirtualDom::new_with_props(painted, FixtureProps { frame }),
+            VirtualDom::new_with_props(
+                painted,
+                FixtureProps {
+                    frame,
+                    handle: Rc::clone(&handle),
+                },
+            ),
             DocumentConfig {
                 viewport: Some(Viewport::new(1200, 800, 1.0, ColorScheme::Light)),
                 ..DocumentConfig::default()
@@ -166,7 +194,35 @@ impl Fixture {
         doc.initial_build();
         let _ = sender;
         poll_until_idle(&mut doc);
-        Self { doc, _core: core }
+        let (library, frame, item) = handle
+            .borrow_mut()
+            .take()
+            .expect("the root handed its handles over");
+        Self {
+            doc,
+            library,
+            frame,
+            item,
+            _core: core,
+        }
+    }
+
+    /// Run `f` inside the virtual dom's runtime, so its writes mark their
+    /// subscribers, and let the re-render land.
+    fn in_runtime(&mut self, f: impl FnOnce() + 'static) {
+        self.doc.vdom.in_runtime(f);
+        poll_until_idle(&mut self.doc);
+    }
+
+    /// Pick another item: the Hero paints `frame` for `item`, and the change's
+    /// effects run to their re-renders.
+    fn pick(&mut self, frame: GuiHeroFrame, item: Option<GuiRowKey>) {
+        let mut hero = self.frame;
+        let mut key = self.item;
+        self.in_runtime(move || {
+            hero.set(frame);
+            key.set(item);
+        });
     }
 
     /// The Hero's painted parts, top to bottom: each part's own hook, read in
@@ -201,6 +257,60 @@ fn the_hero_paints_its_parts_in_one_stack() {
     let fixture = Fixture::built(hero());
 
     assert_eq!(fixture.parts(), PARTS);
+}
+
+/// Contract (design D3 of `gui-library-first-layout`): the artwork part paints
+/// for every Hero — the frame's `art` promises the window's own placeholder
+/// while the item obtains no art from the image cache, so an item without art
+/// keeps the column's first part instead of starting the stack at the title.
+#[test]
+fn a_hero_without_art_still_paints_the_art_part() {
+    let fixture = Fixture::built(GuiHeroFrame {
+        art: None,
+        ..hero()
+    });
+
+    assert_eq!(fixture.parts(), PARTS);
+    assert_eq!(
+        attribute_values(&fixture.doc, library_attr("hero", "art")),
+        ["none".to_owned()],
+        "the art box painted the placeholder reserve"
+    );
+}
+
+/// Contract (design D4 of `gui-library-first-layout`): a new pick shows the new
+/// overview cut even when the item between two picks carries no overview. The
+/// Hero settles the expanded fact, not the overview part — an item without an
+/// overview paints no overview part — so the former item is cut when it is
+/// picked again.
+#[test]
+fn an_item_without_an_overview_settles_the_expanded_overview() {
+    let mut fixture = Fixture::built(hero());
+    let series = GuiRowKey::new(ITEM);
+    let episode = GuiRowKey::new("episode:1");
+    let library = fixture.library.clone();
+    let expanded_item = series.clone();
+    fixture.in_runtime(move || library.set_hero_overview(Some(&expanded_item), true));
+    assert!(
+        fixture.library.hero_overview_expanded(Some(&series)),
+        "the press did not expand the overview"
+    );
+
+    let overviewless = GuiHeroFrame {
+        overview: None,
+        ..hero()
+    };
+    fixture.pick(overviewless, Some(episode));
+    assert!(
+        !fixture.parts().iter().any(|part| part == "overview"),
+        "the item without an overview painted an overview part"
+    );
+
+    fixture.pick(hero(), Some(GuiRowKey::new(ITEM)));
+    assert!(
+        !fixture.library.hero_overview_expanded(Some(&series)),
+        "a re-picked item kept the expansion the Hero did not settle"
+    );
 }
 
 /// Contract (design D3, D6 of `gui-library-first-layout`): a press on the meta

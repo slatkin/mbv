@@ -44,6 +44,7 @@ use crate::bridge::frame::hero::GuiHeroFrame;
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListIntent};
 use crate::window::channel::CoreLink;
+use crate::window::library::state::LibraryState;
 
 use frame::LibraryHeroFrame;
 
@@ -70,6 +71,16 @@ pub struct HeroViewProps {
 #[component]
 pub fn HeroView(props: HeroViewProps) -> Element {
     let HeroViewProps { frame, list, item } = props;
+
+    // A new pick shows the new overview cut (design D4 of
+    // `gui-library-first-layout`): the settle rides the Hero, which mounts for
+    // every item, not the overview part, which an item without an overview
+    // never paints — so an item between two picks drops the former item's
+    // expanded fact too, and the former item is cut when it is picked again.
+    let library = consume_context::<LibraryState>();
+    use_effect(use_reactive(&item, move |item| {
+        library.settle_hero_overview_item(item.as_ref());
+    }));
 
     // The Hero's acts (design D7): one channel, each act stamped with the list
     // the Hero paints for.

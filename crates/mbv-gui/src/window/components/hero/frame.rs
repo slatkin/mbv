@@ -2,8 +2,9 @@
 //! stacked column every Hero paints — Music, Shows, Emby, Audiobooks,
 //! Podcasts, Feeds, and Home. Top to bottom:
 //!
-//!   1. the artwork (`art.rs`), while the frame carries art, at the Hero's
-//!      maximum image width;
+//!   1. the artwork (`art.rs`), always — the art while the frame carries it,
+//!      the box's placeholder while it carries none — at the Hero's maximum
+//!      image width;
 //!   2. the title, a link to the item's place while the frame says so;
 //!   3. the meta line (`meta.rs`): the item's short facts, the larger unit's
 //!      name first, the external links and the place link pressable;
@@ -219,17 +220,17 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
             class: "flex flex-col",
             style: "padding: {STACK_PADDING}; gap: {STACK_GAP}px;",
             ..root_attrs,
-            // The artwork at the Hero's maximum image width: an absent
-            // reference leaves the column's first part to the title, and a
-            // loading one keeps the shape's reserve.
-            if frame.art.is_some() {
-                LibraryHeroArt {
-                    shape: frame.art_shape,
-                    art: frame.art.clone(),
-                    title: art_title,
-                    attr,
-                    placeholder: art_placeholder,
-                }
+            // The artwork at the Hero's maximum image width: the column's
+            // first part paints for every item — the art while the frame
+            // carries it, and the box's placeholder while it carries none, so
+            // an item without art keeps its reserve instead of dropping the
+            // part.
+            LibraryHeroArt {
+                shape: frame.art_shape,
+                art: frame.art.clone(),
+                title: art_title,
+                attr,
+                placeholder: art_placeholder,
             }
             if !frame.title.is_empty() {
                 { title_line(attr, &frame.title, frame.title_link, send) }
