@@ -22,10 +22,15 @@ components (documented in the TUI repository).
    Passing type checks and unit tests prove attributes and commands, not
    appearance. Do not report a look-sharing change as done until someone has
    seen it.
-5. The Hero header's big title is always the largest unit's name: the podcast,
-   the feed, the series, the artist. The block beside the art holds the
-   selected smaller unit (episode, entry, season, album). A movie or a book is
-   its own largest unit.
+5. The Hero's title is the picked item's own name, and the meta line under it
+   starts with the larger unit when the item has one: the podcast, the feed,
+   the series, the artist. A movie or a book is its own largest unit, so its
+   meta line starts with its own facts. The Hero's parts tell that one story
+   in one column: no part sits beside another, and the pinned artwork and
+   title hold the top of the GUI Library Hero while the meta line down
+   through the list band scrolls under them. A destination that wants a
+   second column of text has no arm for it; it supplies meta entries and fact
+   rows, and adds no block of its own.
 6. The shared GUI bases live under `crates/mbv-gui/src/window/components/`
    (gui-component-architecture design D1) and are: the CONTROL base
    (`components/control.rs`), the FIELD base (`components/field.rs`), the
@@ -55,8 +60,9 @@ a screen-specific copy.
 ## How the code maintains it today
 
 - `LibraryHeroFrame` takes a required `header`. `heroLayout` in
-  `$lib/library/hero.ts` maps a Hero's facts onto the header (the largest unit
-  as the title) and the block (the selected unit), and Podcasts, Audiobooks,
+  `$lib/library/hero.ts` maps a Hero's facts onto the header (the picked
+  item's own name as the title, the larger unit first on the meta line), and
+  Podcasts, Audiobooks,
   Feeds, Shows Latest, and Movies use it — a movie is its own largest unit, so
   the item titles the header, its kind word is the kicker, its credits table
   and IMDb button are the list band and the header action, and the `IMDb` meta

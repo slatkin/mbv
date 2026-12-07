@@ -1722,19 +1722,21 @@ inside every arrangement, and a resize across a threshold moves no active
 row, collection selection, or picked item, because those live in the window
 content and the core.
 
-Both columns are resizable (`src/window/resize.rs`). A drag on either
-divider (`src/window/components/panel_divider.rs`) captures the pointer on
-the divider's own press and reports the sized column's new width in
-pixels — the Queue panel's column, or the Wide arrangement's list column —
+Both dividers are draggable (`src/window/resize.rs`). A drag on either one
+(`src/window/components/panel/divider.rs`) captures the pointer on the
+divider's own press and reports the sized column's new width in
+pixels — the Queue panel's column, or the Wide arrangement's Hero pane —
 and the window content keeps it for the session. A width survives tab and
-breakpoint changes because the store is module state, and every drag is saved
-to `gui-panel-widths.toml` in the state directory, so the next launch
-reads the widths back; a corrupt value falls back to the defaults. The list
-column defaults to 368 px, the canvas's 320 px index 15 % wider. The Queue
-column holds between its 400 px artboard and the lesser of its 800 px cap
-and the width that leaves the Library column its 480 px Mini threshold, and
-the list column holds between
-320 px and 640 px, short enough to leave the Hero pane its minimum.
+breakpoint changes because the store sits at the window root, and every drag is
+saved to `gui-panel-widths.toml` in the state directory, so the next launch
+reads the widths back; a corrupt value falls back to the defaults, and a `list`
+width an earlier window saved loads as no width, because it measured the other
+column. The Hero pane defaults to 260 px, and the list takes every pixel the
+pane leaves. The Queue column holds between its 400 px artboard and the lesser
+of its 800 px cap and the width that leaves the Library column its 480 px Mini
+threshold, and the Hero pane holds between 220 px and 368 px, never wider than
+the room the list keeps at its 320 px minimum, so a drag squeezes no pane
+away.
 `panelWidths` resolves the two painted widths and the Library column they
 leave, and the arrangement classifies that same value, so a drag paints the
 geometry the thresholds measure and the two never disagree. A divider takes
