@@ -3,8 +3,8 @@
 //! Podcasts, Feeds, and Home. Top to bottom:
 //!
 //!   1. the artwork (`art.rs`), always — the art while the frame carries it,
-//!      the box's placeholder while it carries none — at the Hero's maximum
-//!      image width;
+//!      the box's placeholder while it carries none — at the column's inner
+//!      width, the pane less this stack's padding;
 //!   2. the title, a link to the item's place while the frame says so;
 //!   3. the meta line (`meta.rs`): the item's short facts, the larger unit's
 //!      name first, the external links and the place link pressable;
@@ -220,11 +220,11 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
             class: "flex flex-col",
             style: "padding: {STACK_PADDING}; gap: {STACK_GAP}px;",
             ..root_attrs,
-            // The artwork at the Hero's maximum image width: the column's
-            // first part paints for every item — the art while the frame
-            // carries it, and the box's placeholder while it carries none, so
-            // an item without art keeps its reserve instead of dropping the
-            // part.
+            // The artwork at the column's inner width, the pane less this
+            // stack's padding: the column's first part paints for every item
+            // — the art while the frame carries it, and the box's placeholder
+            // while it carries none, so an item without art keeps its reserve
+            // instead of dropping the part.
             LibraryHeroArt {
                 shape: frame.art_shape,
                 art: frame.art.clone(),

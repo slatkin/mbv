@@ -117,24 +117,24 @@ fn a_dragged_width_is_saved_and_read_back_on_the_next_start() {
     let mut store = fixture.store.clone();
     let _doc = &mut fixture.doc;
 
-    store.drag_hero_width(420.0, 1400.0);
+    store.drag_hero_width(300.0, 1400.0);
 
     assert_eq!(
         fixture.saved(),
         vec![GuiPanelWidths {
             queue: None,
-            hero: Some(420),
+            hero: Some(300),
             full_view: None,
         }]
     );
     // The next start reads the saved widths back (D14).
     let mut next_start = built_store(GuiPanelWidths {
         queue: None,
-        hero: Some(420),
+        hero: Some(300),
         full_view: None,
     });
     let _doc = &mut next_start.doc;
-    assert_eq!(next_start.store.dragged().hero, Some(420.0));
+    assert_eq!(next_start.store.dragged().hero, Some(300.0));
 }
 
 /// Contract 9 (the `gui-settings-screen` reset): a new `uiResetEpoch` — the
@@ -186,13 +186,15 @@ fn a_pinned_queue_drag_clamps_to_the_queue_panel_range(
     assert_eq!(store.dragged().queue, Some(expected));
 }
 
-/// Design D2: the Hero pane width is held between the pane's own minimum and
-/// the room the list column keeps at its minimum, so a drag narrows neither
-/// pane away.
+/// Design D2, and user direction 2026-12-07: the Hero pane width is held
+/// between the pane's own minimum and its 368 px cap, and never past the room
+/// the list column keeps at its minimum, so a drag narrows neither pane away,
+/// and a wide window leaves the extra width to the list.
 #[rstest]
 #[case::below_the_minimum(100.0, 1000.0, 220.0)]
 #[case::inside_the_range(300.0, 1000.0, 300.0)]
-#[case::above_the_maximum(600.0, 880.0, 560.0)]
+#[case::above_the_fixed_cap(600.0, 1400.0, 368.0)]
+#[case::above_the_columns_room(300.0, 560.0, 240.0)]
 #[case::a_narrow_column(260.0, 500.0, 220.0)]
 fn a_hero_drag_clamps_to_the_pane_range(
     #[case] dragged_width: f32,

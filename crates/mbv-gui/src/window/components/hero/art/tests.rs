@@ -17,7 +17,8 @@ use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 
-/// The available width the test offers the artwork arm, in CSS pixels.
+/// The width the test offers the artwork arm, in CSS pixels: the pane's inner
+/// width, the pane less the stack's padding, which the art box fills.
 const OFFERED_WIDTH: f32 = 640.0;
 
 #[derive(Clone, Copy)]
@@ -84,23 +85,21 @@ fn built(shape: GuiArtShapeFrame) -> DioxusDocument {
     doc
 }
 
-/// Contract (2026-11-29 regression): the Hero does not cap paintable art at
-/// the file's natural pixel size. Landscape art fills the width the column
-/// offers; square and portrait art stop at the Hero's 300 px maximum image
-/// width. No bezel takes a share of that width.
+/// Contract (2026-11-29 regression; user direction 2026-12-07): the Hero's
+/// art box is the column's inner width — the pane width less its padding — for
+/// every shape, so paintable art fills that width instead of stopping at the
+/// file's natural pixel size or at a narrower cap. No bezel takes a share of
+/// that width.
 #[rstest]
-#[case::landscape(GuiArtShapeFrame::Landscape, OFFERED_WIDTH)]
-#[case::square(GuiArtShapeFrame::Square, 300.0)]
-#[case::portrait(GuiArtShapeFrame::Portrait, 300.0)]
-fn paintable_art_fills_the_arm_the_shape_reserves(
-    #[case] shape: GuiArtShapeFrame,
-    #[case] expected_width: f32,
-) {
+#[case::landscape(GuiArtShapeFrame::Landscape)]
+#[case::square(GuiArtShapeFrame::Square)]
+#[case::portrait(GuiArtShapeFrame::Portrait)]
+fn paintable_art_fills_the_arm_the_shape_reserves(#[case] shape: GuiArtShapeFrame) {
     let doc = built(shape);
 
     let width = painted_image_width(&doc);
     assert!(
-        (width - expected_width).abs() < 1.0,
-        "the image painted {width}px wide, expected {expected_width}px"
+        (width - OFFERED_WIDTH).abs() < 1.0,
+        "the {shape:?} image painted {width}px wide, expected the offered {OFFERED_WIDTH}px"
     );
 }

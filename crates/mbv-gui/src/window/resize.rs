@@ -36,6 +36,12 @@ pub const HERO_PANE_DEFAULT_WIDTH_PX: f32 = 260.0;
 /// the list.
 pub const HERO_PANE_MIN_WIDTH_PX: f32 = 220.0;
 
+/// The Hero pane's widest: 368 px, the width the list column started from
+/// before the Hero took its place (user direction 2026-12-07). The pane holds
+/// one image and one column of facts, so a wider pane only stretches them,
+/// and the list takes every pixel above this.
+pub const HERO_PANE_MAX_WIDTH_PX: f32 = 368.0;
+
 /// The list column's narrowest: the canvas's 320 px index.
 pub const LIBRARY_LIST_MIN_WIDTH_PX: f32 = 320.0;
 
@@ -71,12 +77,13 @@ pub fn clamp_queue_width(width: f32, container_width: f32) -> f32 {
     width.round().clamp(QUEUE_PANEL_WIDTH_PX, max)
 }
 
-/// A Hero pane width held between the pane's own minimum and the room the list
-/// column keeps at its minimum. A Library column too narrow for both panes
-/// gives the Hero its minimum.
+/// A Hero pane width held between the pane's own minimum and its 368 px cap,
+/// and never wider than the room the list column keeps at its minimum. A
+/// Library column too narrow for both panes gives the Hero its minimum.
 #[must_use]
 pub fn clamp_hero_width(width: f32, library_column: f32) -> f32 {
-    let max = HERO_PANE_MIN_WIDTH_PX.max(library_column.round() - LIBRARY_LIST_MIN_WIDTH_PX);
+    let room = library_column.round() - LIBRARY_LIST_MIN_WIDTH_PX;
+    let max = HERO_PANE_MIN_WIDTH_PX.max(HERO_PANE_MAX_WIDTH_PX.min(room));
     width.round().clamp(HERO_PANE_MIN_WIDTH_PX, max)
 }
 

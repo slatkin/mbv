@@ -2,8 +2,9 @@
 //! rework of `LibraryHeroArt`): every art paints inside a rounded frame, with
 //! no bezel or stroke around it. The box is the first part of the stacked
 //! column (`gui-library-first-layout` design D3), so it takes the column's
-//! width up to the Hero's maximum image width. Once art paints, it fills
-//! that width instead of shrinking to the image file's own pixel count.
+//! inner width — the pane width less the stack's padding — whatever the item's
+//! shape (user direction 2026-12-07). Once art paints, it fills that width
+//! instead of shrinking to the image file's own pixel count.
 //!
 //! `attr` names the destination's own attributes (`data-library-shows-hero-art`),
 //! so a destination's tests keep their hook.
@@ -17,10 +18,6 @@ use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
 use crate::window::theme::canvas_var;
-
-/// The Hero's maximum image width, in CSS pixels: the Music Hero's 300 px
-/// side, which the square and portrait boxes keep.
-const ART_WIDTH: f32 = 300.0;
 
 /// The box height per arm while art loads, in CSS pixels: the aspect the
 /// artwork shape reserves. Paintable art takes its height from its own aspect
@@ -123,13 +120,10 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     let art_height = ART_HEIGHT[height_index(props.shape)];
 
     // The root's placement in the Hero's stacked column (design D3 of
-    // `gui-library-first-layout`): the box takes the column's width, and a
-    // square or portrait cover stops at the Hero's maximum image width.
-    let root_style = if band {
-        "position: relative; flex: none; min-width: 0; width: 100%;".to_owned()
-    } else {
-        format!("position: relative; flex: none; width: 100%; max-width: {ART_WIDTH}px;")
-    };
+    // `gui-library-first-layout`): the box takes the column's inner width, so
+    // it fills the pane between the stack's padding whatever the art's shape
+    // (user direction 2026-12-07).
+    let root_style = "position: relative; flex: none; min-width: 0; width: 100%;";
 
     // The frame's width: every arm fills the box its root sized. A loaded
     // image fills this frame instead of stopping at its own pixel count, so a
