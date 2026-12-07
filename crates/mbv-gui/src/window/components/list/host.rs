@@ -70,7 +70,7 @@ pub(super) use cells::{
     flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class,
 };
 pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
-pub(super) use thumb::thumb_width;
+pub(super) use thumb::{media_of, thumb_width};
 
 /// The row box's left and right padding, in logical pixels (design D3).
 pub(super) const ROW_PADDING_PX: f32 = 8.0;

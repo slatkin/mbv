@@ -22,10 +22,11 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
+use crate::window::components::list::library::grid::library_rows;
 use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
-use crate::window::components::list::library::rows::{painted_rows, rail_entries};
+use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
     ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
@@ -69,7 +70,10 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 /// padding. A consumer that shows a list in a card sizes the card to this
 /// height, so the card holds the rows it painted and the list's own scroller
 /// holds the rest — the Search results dropdown's rule, which paints a list in
-/// the dropdown instead of a scroller of its own.
+/// the dropdown instead of a scroller of its own. A Thumbnails list's heights
+/// come from its measured width ([`grid`](super::grid)), which this rule holds
+/// none of, so it sizes no Thumbnails list; the lists it sizes offer no List
+/// layout.
 #[must_use]
 pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     let heights = library_heights(frame);
@@ -138,7 +142,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     // through the list map — paints the rows that revision already built.
     // The row width the columns fit into (design D8): the scroller's measured
     // border box less its horizontal padding, so a width change rebuilds the
-    // row model in the next frame.
+    // row model in the next frame. A Thumbnails list reads the same width for
+    // its grid (design D9): its rows are display rows, and a display row states
+    // its own height from that width.
     let rows_width = row_width(states.scroll(&id).viewport_width, lettered);
     let cached = use_list_rows(
         (
@@ -148,7 +154,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         ),
         heights,
         None,
-        || painted_rows(frame, &state.filter, rows_width),
+        || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
     // The painted facts the window's movement keys measure against (design D3):

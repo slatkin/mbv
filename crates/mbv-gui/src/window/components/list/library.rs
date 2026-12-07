@@ -18,6 +18,7 @@
 //! today.
 
 mod fact_columns;
+mod grid;
 mod header;
 mod heights;
 mod keys;

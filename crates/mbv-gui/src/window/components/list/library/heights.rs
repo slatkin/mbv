@@ -12,7 +12,10 @@
 //! The Large List layout paints taller item rows (gui-library-first-layout
 //! design D9): a flat list in it takes 112 px for its top-level and leaf rows,
 //! while a heading, a spacer, a draft field row, a tree's branch, and a tree's
-//! nested leaf keep the heights above. The Compact layout keeps 56 px.
+//! nested leaf keep the heights above. The Compact layout keeps 56 px. The
+//! Thumbnails layout is the grid's ([`grid`](super::grid)): its role heights are
+//! zero and every display row states its own height, because a tile row's
+//! height comes from the measured width.
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::gui_core::GuiListLayout;
@@ -27,6 +30,14 @@ const LIBRARY_ROW_HEIGHT: f32 = 56.0;
 /// (gui-library-first-layout design D9): the 96 px art box and the padding
 /// either side of the title block.
 const LARGE_ROW_HEIGHT: f32 = 112.0;
+
+/// The height a Thumbnails list's item roles state, in logical pixels
+/// (gui-library-first-layout design D9): none, because each display row states
+/// its own height — the grid's tile row height, from the measured width
+/// ([`grid`](super::grid)) — as the row's extra height. A non-zero base would
+/// have to be subtracted from every tile row, and a width no scroller has
+/// measured would leave that subtraction negative.
+const THUMBNAILS_ROW_BASE: f32 = 0.0;
 
 /// A letter heading's height, in logical pixels.
 const LETTER_HEADING_HEIGHT: f32 = 24.0;
@@ -48,11 +59,12 @@ pub(super) fn library_heights(frame: &GuiListFrame) -> RowHeights {
     let letters = frame.letters.is_some();
     // The Large List layout's item rows (gui-library-first-layout design D9):
     // the frame's header names the layout, and only a flat list offers one, so
-    // a tree list's own heights stay as they are.
-    let item = if frame.header.layout == Some(GuiListLayout::Large) {
-        LARGE_ROW_HEIGHT
-    } else {
-        LIBRARY_ROW_HEIGHT
+    // a tree list's own heights stay as they are. The Thumbnails layout states
+    // every display row's height itself, so its item roles carry no base height.
+    let item = match frame.header.layout {
+        Some(GuiListLayout::Large) => LARGE_ROW_HEIGHT,
+        Some(GuiListLayout::Thumbnails) => THUMBNAILS_ROW_BASE,
+        _ => LIBRARY_ROW_HEIGHT,
     };
     RowHeights {
         root: item,

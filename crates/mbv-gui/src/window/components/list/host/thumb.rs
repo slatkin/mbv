@@ -168,8 +168,9 @@ fn paint_thumb(
 }
 
 /// The media kind every thumb state carries: the icon a thumb with no image
-/// paints, and the shape the Large layout's box takes.
-fn media_of(thumb: &GuiRowThumbFrame) -> GuiRowMediaKind {
+/// paints, the shape the Large layout's box takes, and the shape a Thumbnails
+/// tile's art box takes (gui-library-first-layout design D9).
+pub(in crate::window::components::list) fn media_of(thumb: &GuiRowThumbFrame) -> GuiRowMediaKind {
     match thumb {
         GuiRowThumbFrame::Image { media, .. }
         | GuiRowThumbFrame::Loading(media)
