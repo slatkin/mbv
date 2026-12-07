@@ -39,16 +39,16 @@
 //!
 //! | projection fact | neutral field |
 //! | --- | --- |
-//! | `title` | the detail's label, and the header's title while no parent took it |
-//! | `parent` | the header's title, and the detail's name line (which also makes it an episode line) |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's title: the item's own name (design D3) |
+//! | `parent` | the meta line's first entry: the larger unit's name |
+//! | `facts.pills` | the meta entries after the larger unit's name, in their old order |
+//! | `facts.rows` | the Hero's labelled fact rows |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape` |
 //! | `art` | the Hero's `art` |
-//! | `cast` | the Hero's `cast` |
+//! | `cast` | the Hero's `cast`: the names alone (design D6) |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
-//! | `library_target` | the header's `title_link`: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation |
+//! | `library_target` | `place` on the larger unit's meta entry: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation. The title links there instead while the item has no larger unit |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (Home paints none) | `body: None` |
 //!
@@ -57,8 +57,8 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroCastMemberFrame, GuiHeroDetailFrame,
-    GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
+    GuiHeroMetaFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -305,36 +305,65 @@ fn list_notice(projection: &GuiHomeProjection) -> Option<GuiListNoticeFrame> {
     })
 }
 
-/// The Home Hero's bands (design D5): the split title's parent titles the
-/// header and the item's own name paints in the detail's name line, one step
-/// smaller.
+/// The Home Hero's frame (design D3, D6): the selected item's own name as the
+/// title, the larger unit's name as the meta line's first entry — the
+/// library-place link while the row has one — then the item's short facts in
+/// their old order, and its labelled rows.
 fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
     let parent = hero.parent.as_deref().filter(|parent| !parent.is_empty());
+    let facts = GuiHeroFactsFrame::from(&hero.facts);
     GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: parent.map_or_else(|| hero.title.clone(), ToString::to_string),
-            // The title links to the item's place in its library (user request
-            // 2026-11-29): only an item that has one paints a link.
-            title_link: hero.library_target.is_some(),
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: parent.map(|_| hero.title.clone()),
-            name_episode: parent.is_some(),
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        title: hero.title.clone(),
+        // The item's place in its library opens from the larger unit's name
+        // while it has one (user request 2026-11-29), its own title otherwise.
+        title_link: parent.is_none() && hero.library_target.is_some(),
+        meta: hero_meta(parent, hero.library_target.is_some(), facts.pills),
+        rows: facts.rows,
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        cast: hero.cast.iter().map(GuiHeroCastMemberFrame::from).collect(),
+        cast: hero.cast.iter().map(|member| member.name.clone()).collect(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),
         body: GuiHeroBodyFrame::None,
     }
+}
+
+/// The Hero's meta line (design D3, D6): the larger unit's name first, as the
+/// place entry while the item has a library place, then the item's own short
+/// facts in their old order.
+fn hero_meta(
+    parent: Option<&str>,
+    has_place: bool,
+    pills: Vec<GuiHeroPillFrame>,
+) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = Vec::new();
+    if let Some(parent) = parent {
+        meta.push(GuiHeroMetaFrame {
+            segments: vec![GuiMetaSegmentFrame {
+                text: parent.to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            }],
+            link: None,
+            place: has_place,
+        });
+    }
+    meta.extend(meta_entries(pills));
+    meta
+}
+
+/// The item's own short facts as meta entries (design D3): each pill's
+/// segments and its external link, and no place entry.
+fn meta_entries(pills: Vec<GuiHeroPillFrame>) -> Vec<GuiHeroMetaFrame> {
+    pills
+        .into_iter()
+        .map(|pill| GuiHeroMetaFrame {
+            segments: pill.segments,
+            link: pill.link,
+            place: false,
+        })
+        .collect()
 }
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.

@@ -43,9 +43,13 @@
 //! | projection fact | neutral field |
 //! | --- | --- |
 //! | `hero` (`None`) | no Hero frame |
-//! | `hero.artist` | the header's title, and the artist page's detail label |
-//! | `hero.subject`, album | the detail's label and name (the album's name), its eyebrow (the year as a date segment), and its pills (the album's track count and total time) |
-//! | `hero.subject`, artist page | the header's pills (the selected collections, the album count, the year span, and the artist's track count and total time), and the detail's label (the artist's name) |
+//! | `hero.subject`, album | the title: the album's own name |
+//! | `hero.subject`, artist page | the title: the artist's name |
+//! | `hero.artist` | the album Hero's first meta entry |
+//! | the album's `year` | the album Hero's next meta entry, typed as a date |
+//! | the album's track count and total time | the album Hero's remaining meta entries |
+//! | `hero.album_count`, the artist page's year span, and `hero.artist_tracks` | the artist page's meta entries, in that order |
+//! | `hero.collections` | none: the Library's Status bar carries the selected collections |
 //! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
 //! | the picked item's artwork | the Hero's `art`, in the square shape |
 //! | the playing track's id | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
@@ -60,8 +64,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame, GuiHeroHeaderFrame,
-    GuiHeroMenuEntryFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -179,8 +182,12 @@ fn hero_frame(
 ) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(GuiHeroFrame {
-        header: hero_header(hero),
-        detail: hero_detail(hero),
+        // The picked album's or artist's own name titles the Hero (design D3).
+        title: picked_name(hero),
+        // The Music Hero names no library place, so no title is a link.
+        title_link: false,
+        meta: hero_meta(hero),
+        rows: Vec::new(),
         art_shape: GuiArtShapeFrame::Square,
         art,
         overview: None,
@@ -212,7 +219,8 @@ fn location(projection: &GuiMusicProjection, label: Option<&str>) -> Vec<String>
 
 /// The picked row's name (gui-music-artist-page design D6): the album's name
 /// for an album subject, the artist's name for an artist page, so a reader
-/// never matches on the subject.
+/// never matches on the subject. The location line ends with it, and it is
+/// the Hero's title (design D3).
 fn picked_name(hero: &GuiMusicHero) -> String {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album.name.clone(),
@@ -459,41 +467,54 @@ fn list_letters(artists: &[GuiMusicArtist]) -> GuiLettersFrame {
     }
 }
 
-/// The Hero's header band (design D5): the artist's name, and the artist
-/// page's fact pills. An album subject's header carries no pill.
-fn hero_header(hero: &GuiMusicHero) -> GuiHeroHeaderFrame {
-    GuiHeroHeaderFrame {
-        title: hero.artist.clone(),
-        // The Music Hero is already at the artist's or album's place.
-        title_link: false,
-        pills: artist_page_pills(hero),
+/// The Hero's meta line (design D3, D6): the larger unit's name first, then
+/// the picked item's own short facts. An album belongs to its artist, so the
+/// artist leads and the album's year, track count, and total time follow; the
+/// artist page belongs to no larger unit, so its album count, release year
+/// span, and total track count and time lead. The selected collections stay
+/// out of the Hero: the Library's Status bar carries them.
+fn hero_meta(hero: &GuiMusicHero) -> Vec<GuiHeroMetaFrame> {
+    match &hero.subject {
+        GuiMusicHeroSubject::Album(album) => album_meta(hero, album),
+        GuiMusicHeroSubject::Artist(page) => artist_page_meta(hero, page),
     }
 }
 
-/// The Hero's detail block (design D5): the album block for an album subject,
-/// and the artist's name alone for an artist page.
-fn hero_detail(hero: &GuiMusicHero) -> GuiHeroDetailFrame {
-    match &hero.subject {
-        GuiMusicHeroSubject::Album(album) => GuiHeroDetailFrame {
-            label: album.name.clone(),
-            eyebrow: Some(vec![GuiMetaSegmentFrame {
-                text: album.year.clone(),
-                kind: GuiMetaKindFrame::Date,
-            }]),
-            name: Some(album.name.clone()),
-            name_episode: false,
-            pills: album_pills(hero),
-            rows: Vec::new(),
-        },
-        GuiMusicHeroSubject::Artist(_) => GuiHeroDetailFrame {
-            label: hero.artist.clone(),
-            eyebrow: None,
-            name: None,
-            name_episode: false,
-            pills: Vec::new(),
-            rows: Vec::new(),
-        },
+/// The album Hero's meta line (design D3): the artist's name, then the
+/// album's year while the Service names one, then its track count and total
+/// time once the album's tracklist lands.
+fn album_meta(hero: &GuiMusicHero, album: &GuiMusicAlbum) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = vec![meta_entry(vec![GuiMetaSegmentFrame {
+        text: hero.artist.clone(),
+        kind: GuiMetaKindFrame::Plain,
+    }])];
+    if !album.year.is_empty() {
+        meta.push(meta_entry(vec![GuiMetaSegmentFrame {
+            text: album.year.clone(),
+            kind: GuiMetaKindFrame::Date,
+        }]));
     }
+    if let Some(total) = album.total.as_ref() {
+        meta.extend(track_total_meta(total));
+    }
+    meta
+}
+
+/// The artist page's meta line (design D3, D6): the artist's album count in
+/// the union, the span of the artist's release years, and the track count and
+/// total time once every album of the artist has loaded its tracks.
+fn artist_page_meta(hero: &GuiMusicHero, page: &GuiMusicArtistPage) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = vec![album_count_meta(hero.album_count)];
+    if let Some((first, last)) = page.years.as_ref() {
+        meta.push(meta_entry(vec![GuiMetaSegmentFrame {
+            text: year_span_text(first, last),
+            kind: GuiMetaKindFrame::Date,
+        }]));
+    }
+    if let Some(total) = hero.artist_tracks.as_ref() {
+        meta.extend(track_total_meta(total));
+    }
+    meta
 }
 
 /// The Hero's action row (design D5): the album's or the artist page's Play,
@@ -637,11 +658,13 @@ fn album_label(album: &GuiMusicAlbum) -> String {
     }
 }
 
-/// One fact pill over its typed segments (design D1): a plain fact, no link.
-fn fact_pill(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroPillFrame {
-    GuiHeroPillFrame {
+/// One meta entry over its typed segments (design D3, D6): a plain fact, no
+/// external link and no place entry.
+fn meta_entry(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroMetaFrame {
+    GuiHeroMetaFrame {
         segments,
         link: None,
+        place: false,
     }
 }
 
@@ -679,15 +702,16 @@ fn track_total_parts(
     (count, time)
 }
 
-/// `13 tracks` and `44:25` as two pills: the count, then the total time.
-fn track_total_pills(total: &GuiMusicTrackTotal) -> Vec<GuiHeroPillFrame> {
+/// `13 tracks` and `44:25` as two meta entries: the count, then the total
+/// time.
+fn track_total_meta(total: &GuiMusicTrackTotal) -> Vec<GuiHeroMetaFrame> {
     let (count, time) = track_total_parts(total);
-    vec![fact_pill(count), fact_pill(vec![time])]
+    vec![meta_entry(count), meta_entry(vec![time])]
 }
 
-/// An album count's pill, `3 albums` in the singular when the count is one.
-fn album_count_pill(count: usize) -> GuiHeroPillFrame {
-    fact_pill(vec![
+/// An album count's entry, `3 albums` in the singular when the count is one.
+fn album_count_meta(count: usize) -> GuiHeroMetaFrame {
+    meta_entry(vec![
         GuiMetaSegmentFrame {
             text: count.to_string(),
             kind: GuiMetaKindFrame::Count,
@@ -711,46 +735,4 @@ fn year_span_text(first: &str, last: &str) -> String {
     } else {
         format!("{first}\u{2013}{last}")
     }
-}
-
-/// The album block's pills (design D5): the album's track count and total
-/// time, empty while the album's tracklist has not landed and while the
-/// subject is the artist page.
-fn album_pills(hero: &GuiMusicHero) -> Vec<GuiHeroPillFrame> {
-    match &hero.subject {
-        GuiMusicHeroSubject::Album(album) => album
-            .total
-            .as_ref()
-            .map_or_else(Vec::new, track_total_pills),
-        GuiMusicHeroSubject::Artist(_) => Vec::new(),
-    }
-}
-
-/// The artist page header's pills (gui-music-artist-page design D6, design
-/// D5): the selected collections as a label pill, the artist's album count in
-/// the union, the span of the artist's release years, and the track count and
-/// total time once every album of the artist has loaded its tracks. Empty
-/// while the subject is an album.
-fn artist_page_pills(hero: &GuiMusicHero) -> Vec<GuiHeroPillFrame> {
-    let GuiMusicHeroSubject::Artist(page) = &hero.subject else {
-        return Vec::new();
-    };
-    let mut pills = Vec::new();
-    if !hero.collections.is_empty() {
-        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
-            text: hero.collections.join(" + "),
-            kind: GuiMetaKindFrame::Label,
-        }]));
-    }
-    pills.push(album_count_pill(hero.album_count));
-    if let Some((first, last)) = page.years.as_ref() {
-        pills.push(fact_pill(vec![GuiMetaSegmentFrame {
-            text: year_span_text(first, last),
-            kind: GuiMetaKindFrame::Date,
-        }]));
-    }
-    if let Some(total) = hero.artist_tracks.as_ref() {
-        pills.extend(track_total_pills(total));
-    }
-    pills
 }
