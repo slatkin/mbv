@@ -2220,11 +2220,11 @@ every list, and the three GUI trees — the Music artist→album→track tree, t
 Shows All series→season→episode tree, and the Playlists playlist→item tree —
 are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
 whose role is `Root`, `Branch`, or `Leaf`, beside the level's `Heading`,
-`Spacer`, and `Field` rows, and the host paints each role through its role
-painters: `flat()` for the row at depth 0, `branch()`
-(`list/host/branch.rs`) for a nested parent, and `leaf()`
-(`list/host/leaf.rs`) for a nested leaf, with `rails` (`list/host/rails.rs`)
-and the one `TreeRail` part
+`Spacer`, and `Field` rows. The host paints the structural rows and the shared
+`flat()` body, and the level paints its own two roles through its sealed
+`paint_row` hook: `branch()` (`list/library/tree/branch.rs`) for a nested
+parent and `leaf()` (`list/library/tree/leaf.rs`) for a nested leaf, with
+`row_rails` (`list/host/rails.rs`) and the one `TreeRail` part
 (`crates/mbv-gui/src/window/components/tree_rail.rs`) for the rails. A
 destination supplies its hook prefix (`data-library-<attr>-*`), its text, its
 thumb, and its handlers, and never restates the look.
@@ -2244,8 +2244,8 @@ design D1, D2): Home, the Emby lists, the Music artist rows, the Shows series
 rows, the New and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
 list's rows at depth 0. The row is 56 px high with square corners, an 8 px
 inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
-`LibraryVirtualList` paints the matching rule over the list's first row, so the
-list frame has one top rule in every destination.
+the viewport's shell (`list/viewport/shell.rs`) paints the matching rule over
+the list's first row, so the list frame has one top rule in every destination.
 
 The thumb is a 72 × 40 box on `--canvas-well`: a landscape image cover-fills
 it, a square or portrait image shows whole at the box's height, centred, on no
