@@ -49,6 +49,8 @@ pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
 #[cfg(test)]
+pub(crate) use self::aggregate::sync_destination_members;
+#[cfg(test)]
 pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destinations, members};
 #[cfg(test)]
 pub(crate) use self::aggregate::{music_destination_of, music_members, subsonic_destinations};

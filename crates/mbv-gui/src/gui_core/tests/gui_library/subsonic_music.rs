@@ -2,14 +2,16 @@
 //! design D13, row 9.6): one folder presents one Music destination after the
 //! Audiobookshelf libraries and before Feeds, two folders aggregate into one
 //! destination that never mixes Services, aggregation off keeps one
-//! destination per folder, and a refresh keeps the albums the destination
-//! holds until the reloaded list lands. The Service boundary is the in-memory
-//! mock transport, so no request leaves the process.
+//! destination per folder, a membership change clears only its own Service's
+//! destination, and a refresh keeps the albums the destination holds until the
+//! reloaded list lands. The Service boundary is the in-memory mock transport,
+//! so no request leaves the process.
 
 use super::*;
 use crate::gui_core::gui_library::store::refetch_group_albums;
 use crate::gui_core::gui_library::{
     music_destination_of, music_members, presented_destinations, subsonic_destinations,
+    sync_destination_members,
 };
 use mbv_subsonic::{MusicFolder, SubsonicClient};
 
@@ -487,5 +489,80 @@ fn a_folder_that_leaves_an_aggregate_keeps_the_configured_shape() {
         painted_group_keys(&mut app, MusicDestination::subsonic(0)),
         vec!["al-1".to_string(), "al-2".to_string()],
         "the surviving folder's destination paints the group shape"
+    );
+}
+
+/// Run the frame path's one destination reconcile over the stub `App` and the
+/// state a test seeded beside it.
+fn reconcile_destinations(app: &mut App) {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        sync_destination_members(app, gui);
+    });
+}
+
+/// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
+/// on their own*; change `add-subsonic-service` design D13): the reconcile
+/// clears only the Service whose mapping changed, so an Emby Music destination
+/// and a Subsonic folder at equal indexes keep their own selection state.
+///
+/// Regression guard for the PR 1100 review finding of 2026-12-07: the clear
+/// took a bare library index across both Services, so a Subsonic membership
+/// change reset the Emby destination at the same index — index 0 in nearly
+/// every install.
+#[test]
+fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_music_groups(&http);
+    app.install_subsonic_music_for_test(
+        vec![
+            MusicFolder {
+                id: FOLDER_A.to_string(),
+                name: Some(format!("Music {FOLDER_A}")),
+            },
+            MusicFolder {
+                id: FOLDER_B.to_string(),
+                name: Some(format!("Music {FOLDER_B}")),
+            },
+        ],
+        subsonic_client(&http),
+    );
+    let emby = MusicDestination::emby(0);
+    let subsonic = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.library_groups.insert(
+            emby,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
+            },
+        );
+        gui.library_groups.insert(
+            subsonic,
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec![FOLDER_A.to_string()]),
+            },
+        );
+    });
+    // The first pass takes the two-folder aggregate as its observation.
+    reconcile_destinations(&mut app);
+
+    app.config_for_test(|config| config.subsonic_music.aggregate_libraries = false);
+    reconcile_destinations(&mut app);
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .library_groups
+            .get(&emby)
+            .map(|selection| selection.set.clone())),
+        Some(GuiCollectionSet::Checked(vec![HIPHOP.to_string()])),
+        "the Emby destination at the same index keeps its group selection"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .library_groups
+            .get(&subsonic)
+            .map(|selection| selection.set.clone())),
+        None,
+        "the Subsonic destination whose membership changed is cleared"
     );
 }

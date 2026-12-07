@@ -228,7 +228,13 @@ fn sync_emby_destination_members(app: &mut App, gui: &mut GuiClientState) {
                 .iter()
                 .filter_map(|member| app.emby_library_id(*member).map(str::to_string))
                 .collect();
-            clear_destination_state(app, gui, lead, &member_ids, &live_members);
+            clear_destination_state(
+                app,
+                gui,
+                MusicDestination::emby(lead),
+                &member_ids,
+                &live_members,
+            );
         }
     }
     gui.destination_members = current;
@@ -264,28 +270,36 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
                 .iter()
                 .filter_map(|member| app.subsonic_music_folder_id(*member).map(str::to_string))
                 .collect();
-            clear_destination_state(app, gui, lead, &member_ids, &live_members);
+            clear_destination_state(
+                app,
+                gui,
+                MusicDestination::subsonic(lead),
+                &member_ids,
+                &live_members,
+            );
         }
     }
     gui.subsonic_destination_members = current;
 }
 
-/// Clear one destination's per-destination GUI state, by its lead library
-/// index (design D2), and end the album-only shape its former members took
-/// (change `aggregate-libraries` design D3): the member libraries' content
-/// caches stay, because a landed album or root list is still the library's own
-/// content; only the state that names a destination's selection goes, and a
-/// library no aggregate holds any more keeps its configured shape again.
-/// `member_ids` are the former members' library ids, whichever Service's
-/// catalog named them.
+/// Clear one destination's per-destination GUI state, by its Music destination
+/// — the lead and the Service whose mapping named it (design D2) — and end the
+/// album-only shape its former members took (change `aggregate-libraries`
+/// design D3): the member libraries' content caches stay, because a landed
+/// album or root list is still the library's own content; only the state that
+/// names a destination's selection goes, and a library no aggregate holds any
+/// more keeps its configured shape again. The clear is Service-qualified, so a
+/// Subsonic membership change leaves every Emby destination's selection alone
+/// at an equal index, and the reverse. `member_ids` are the former members'
+/// library ids, whichever Service's catalog named them.
 fn clear_destination_state(
     app: &mut App,
     gui: &mut GuiClientState,
-    lead: usize,
+    dest: MusicDestination,
     member_ids: &[String],
     live_members: &HashSet<String>,
 ) {
-    gui.clear_destination_selections(lead);
+    gui.clear_destination_selections(dest);
     for member_id in member_ids {
         if !live_members.contains(member_id) {
             app.clear_library_music_album_only(member_id);

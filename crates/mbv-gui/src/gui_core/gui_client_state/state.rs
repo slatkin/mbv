@@ -252,23 +252,24 @@ impl Default for GuiClientState {
 }
 
 impl GuiClientState {
-    /// Clear one destination's selection state, by its lead library index:
-    /// the collection selections, the group and union picks, the landed track
-    /// picks, and the artist page. Every lead-keyed selection map is cleared
-    /// here, so a new one joins this list beside its field. The Music maps key
-    /// by Music destination, so every destination of the lead's index clears,
-    /// whichever Service it names (add-subsonic-service design D3).
-    pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
-        self.library_groups.retain(|dest, _| dest.lib_idx != lead);
-        self.emby_library_sets.remove(&lead);
-        self.library_picks
-            .retain(|(dest, _), _| dest.lib_idx != lead);
-        self.music_union_picks
-            .retain(|dest, _| dest.lib_idx != lead);
-        self.music_track_picks
-            .retain(|(dest, _), _| dest.lib_idx != lead);
-        self.music_artist_pages
-            .retain(|dest, _| dest.lib_idx != lead);
+    /// Clear one destination's selection state, by its Music destination: the
+    /// collection selections, the group and union picks, the landed track
+    /// picks, and the artist page. Every destination-keyed selection map is
+    /// cleared here, so a new one joins this list beside its field. The Music
+    /// maps key by Music destination, so the clear names the Service as well
+    /// as the index (add-subsonic-service design D3): an Emby library and a
+    /// Subsonic folder whose indexes are equal keep their own state, and only
+    /// the cleared destination's Service loses it. The Emby library sets key by
+    /// bare Emby index, so they clear only for an Emby destination.
+    pub(crate) fn clear_destination_selections(&mut self, dest: MusicDestination) {
+        self.library_groups.retain(|key, _| *key != dest);
+        if let Some(lib_idx) = dest.emby_library_index() {
+            self.emby_library_sets.remove(&lib_idx);
+        }
+        self.library_picks.retain(|(key, _), _| *key != dest);
+        self.music_union_picks.retain(|key, _| *key != dest);
+        self.music_track_picks.retain(|(key, _), _| *key != dest);
+        self.music_artist_pages.retain(|key, _| *key != dest);
     }
 
     /// Clear every destination's selection state, as a UI reset does.
