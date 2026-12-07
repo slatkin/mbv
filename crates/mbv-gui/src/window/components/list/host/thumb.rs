@@ -10,6 +10,13 @@
 //! paints in takes its box shape from it. A whole (square or portrait) image
 //! sits on no fill; a landscape image cover-fills the box. A played row's thumb
 //! dims by its layer alpha, never a `filter`, which the renderer drops.
+//!
+//! The Large List layout's rows paint a media-shaped box instead (gui-library-
+//! first-layout design D9): 64 × 96 px for a video item and 96 × 96 px for an
+//! audio one, on every thumb state, so the box is the item's shape before its
+//! image arrives. The box never reads the loaded image's pixels: a Large image
+//! cover-fills the box even while the cached image was fetched for the Compact
+//! box (the row image sizes are design D10's own work).
 
 use std::fmt::Write as _;
 
@@ -17,13 +24,14 @@ use dioxus_native::prelude::*;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
+use crate::gui_core::GuiListLayout;
 use crate::window::components::art_image::ArtImage;
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::canvas_var;
 
-/// The thumb box's width in logical pixels (design D3). The row width a flat
-/// list fits its Fact columns into reserves it (gui-library-first-layout design
-/// D8), so the host hands it to the level.
+/// The Compact thumb box's width in logical pixels (design D3). The row width a
+/// flat list fits its Fact columns into reserves it through [`thumb_width`]
+/// (gui-library-first-layout design D8), so the host hands it to the level.
 pub(in crate::window::components::list) const THUMB_WIDTH_PX: f32 = 72.0;
 
 /// The thumb box's height in logical pixels (design D3).
@@ -32,6 +40,16 @@ const THUMB_HEIGHT_PX: f32 = 40.0;
 /// The side of a square image inside the thumb box: the box's height, centred,
 /// so the image shows whole.
 const THUMB_SQUARE_PX: f32 = THUMB_HEIGHT_PX;
+
+/// The Large layout's art box for a video item, in logical pixels: the item's
+/// portrait shape (gui-library-first-layout design D9).
+const LARGE_VIDEO_WIDTH_PX: f32 = 64.0;
+const LARGE_VIDEO_HEIGHT_PX: f32 = 96.0;
+
+/// The Large layout's art box for an audio item, in logical pixels: the item's
+/// square shape (gui-library-first-layout design D9).
+const LARGE_AUDIO_WIDTH_PX: f32 = 96.0;
+const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
 
 /// The thumb box's corner radius (design D3).
 const THUMB_RADIUS_PX: f32 = 3.0;
@@ -42,44 +60,89 @@ const THUMB_ICON_PX: u16 = 16;
 /// The thumb's progress track and fill height, along the box's bottom edge.
 const THUMB_PROGRESS_PX: f32 = 3.0;
 
-/// One row's art thumb, `None` on a row that paints none.
+/// The width a layout's art box reserves in a row's cell layout, in logical
+/// pixels (design D3; gui-library-first-layout design D8, D9): the Compact
+/// box's 72 px, and the Large layout's widest box, the 96 px audio one.
+///
+/// The reservation is the widest box the layout paints, not the box of the row
+/// at hand: a list's Fact column fit is one fit for every row, so a Large row's
+/// 64 px video box leaves 32 px spare and the 96 px audio box cannot push the
+/// title below its minimum.
+#[must_use]
+pub(in crate::window::components::list) const fn thumb_width(layout: GuiListLayout) -> f32 {
+    match layout {
+        GuiListLayout::Large => LARGE_AUDIO_WIDTH_PX,
+        GuiListLayout::Compact | GuiListLayout::Thumbnails => THUMB_WIDTH_PX,
+    }
+}
+
+/// The art box's width and height, in logical pixels (design D3;
+/// gui-library-first-layout design D9): the Compact layout's 72 × 40 landscape
+/// box, and the Large layout's media-shaped box, which takes the item's kind on
+/// every thumb state.
+#[must_use]
+const fn box_size(layout: GuiListLayout, media: GuiRowMediaKind) -> (f32, f32) {
+    match (layout, media) {
+        (GuiListLayout::Large, GuiRowMediaKind::Video) => {
+            (LARGE_VIDEO_WIDTH_PX, LARGE_VIDEO_HEIGHT_PX)
+        }
+        (GuiListLayout::Large, GuiRowMediaKind::Audio) => {
+            (LARGE_AUDIO_WIDTH_PX, LARGE_AUDIO_HEIGHT_PX)
+        }
+        (GuiListLayout::Compact | GuiListLayout::Thumbnails, _) => {
+            (THUMB_WIDTH_PX, THUMB_HEIGHT_PX)
+        }
+    }
+}
+
+/// One row's art thumb in `layout`, `None` on a row that paints none.
 pub(super) fn row_thumb(
     thumb: Option<&GuiRowThumbFrame>,
+    layout: GuiListLayout,
     progress: Option<f32>,
     opacity: Option<f32>,
 ) -> Option<Element> {
-    Some(paint_thumb(thumb?, progress, opacity))
+    Some(paint_thumb(thumb?, layout, progress, opacity))
 }
 
-/// The thumb box: the fixed landscape shape every row shares.
-fn paint_thumb(thumb: &GuiRowThumbFrame, progress: Option<f32>, opacity: Option<f32>) -> Element {
-    let whole = matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
+/// The thumb box: the fixed landscape shape a Compact row paints, and the
+/// media-shaped one a Large row paints.
+fn paint_thumb(
+    thumb: &GuiRowThumbFrame,
+    layout: GuiListLayout,
+    progress: Option<f32>,
+    opacity: Option<f32>,
+) -> Element {
+    let media = media_of(thumb);
+    let (width, height) = box_size(layout, media);
+    // Only the Compact box shows a whole image: a Large box is the item's own
+    // shape, so its image cover-fills the box whatever shape it was fetched in.
+    let whole = layout != GuiListLayout::Large
+        && matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
     let box_fill = if whole {
         "transparent".to_owned()
     } else {
         canvas_var("well")
     };
     let mut box_style = format!(
-        "width: {THUMB_WIDTH_PX}px; height: {THUMB_HEIGHT_PX}px; border-radius: {THUMB_RADIUS_PX}px; background: {box_fill};"
+        "width: {width}px; height: {height}px; border-radius: {THUMB_RADIUS_PX}px; background: {box_fill};"
     );
     if let Some(opacity) = opacity {
         let _ = write!(box_style, " opacity: {opacity};");
     }
     let body = match thumb {
-        GuiRowThumbFrame::Image {
-            art, square: true, ..
-        } => {
+        GuiRowThumbFrame::Image { art, .. } if whole => {
             let square_style = format!(
                 "height: {THUMB_SQUARE_PX}px; width: auto; max-width: {THUMB_WIDTH_PX}px; border-radius: {THUMB_RADIUS_PX}px;"
             );
             thumb_image(art.clone(), "object-contain", &square_style)
         }
-        GuiRowThumbFrame::Image {
-            art, square: false, ..
-        } => thumb_image(art.clone(), "h-full w-full object-cover", ""),
+        GuiRowThumbFrame::Image { art, .. } => {
+            thumb_image(art.clone(), "h-full w-full object-cover", "")
+        }
         // A fetch in flight paints the well alone, as the loading fill does.
         GuiRowThumbFrame::Loading(_) => rsx! {},
-        GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media) => thumb_icon(*media),
+        GuiRowThumbFrame::Missing(_) | GuiRowThumbFrame::NoSource(_) => thumb_icon(media),
     };
     rsx! {
         span {
@@ -101,6 +164,17 @@ fn paint_thumb(thumb: &GuiRowThumbFrame, progress: Option<f32>, opacity: Option<
                 }
             }
         }
+    }
+}
+
+/// The media kind every thumb state carries: the icon a thumb with no image
+/// paints, and the shape the Large layout's box takes.
+fn media_of(thumb: &GuiRowThumbFrame) -> GuiRowMediaKind {
+    match thumb {
+        GuiRowThumbFrame::Image { media, .. }
+        | GuiRowThumbFrame::Loading(media)
+        | GuiRowThumbFrame::Missing(media)
+        | GuiRowThumbFrame::NoSource(media) => *media,
     }
 }
 

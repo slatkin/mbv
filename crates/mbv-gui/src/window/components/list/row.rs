@@ -16,6 +16,7 @@ use crate::bridge::frame::list::{
     GuiFactColumn, GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
     GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
 };
+use crate::gui_core::GuiListLayout;
 
 use super::host::{RowHandlers, SubtreeFacts};
 use super::private;
@@ -182,6 +183,11 @@ pub struct ListRow<Key, Extra> {
     /// title (gui-library-first-layout design D8), `None` on a row that paints
     /// no description.
     pub description: Option<String>,
+    /// The List layout the row paints in (gui-library-first-layout design D9):
+    /// the level's own layout fact, which the Library level fills from its
+    /// frame's header. Compact everywhere else, so a row of a list that offers
+    /// no List layout keeps the compact cells.
+    pub layout: GuiListLayout,
     /// The row's played or resume state, `None` on a list that carries none.
     pub play: Option<GuiHomeRowStateFrame>,
     /// Whether the playhead is on this row.
@@ -216,6 +222,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             cells: frame.cells,
             fact_columns: Vec::new(),
             description: frame.description,
+            layout: GuiListLayout::Compact,
             play: frame.play,
             playing: frame.playing,
             span: frame.span,
@@ -241,6 +248,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             cells: self.cells,
             fact_columns: self.fact_columns,
             description: self.description,
+            layout: self.layout,
             play: self.play,
             playing: self.playing,
             span: self.span,

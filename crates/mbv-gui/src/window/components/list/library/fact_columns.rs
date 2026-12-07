@@ -23,7 +23,8 @@
 //! pixels. The row spends, before its first column:
 //!
 //! - its horizontal padding, `2 × ROW_PADDING_PX` — 16 px;
-//! - the art thumb, `THUMB_WIDTH_PX` — 72 px;
+//! - the art thumb, `thumb_width(layout)` — 72 px in the Compact layout and
+//!   96 px in the Large one;
 //! - the title's minimum, `TITLE_MINIMUM_PX` — 200 px;
 //! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 12 px, which keeps
 //!   its one place after the columns and never drops with them;
@@ -31,17 +32,24 @@
 //!
 //! and then one `ROW_GAP_PX` gap and one column width per shown column. The
 //! Description column fits at its minimum, because it takes the width the
-//! other columns leave.
+//! other columns leave. So a Compact row spends 324 px before its first column
+//! (16 + 72 + 200 + 12 + 24) and a Large one 348 px (16 + 96 + 200 + 12 + 24).
+//!
+//! The Large layout's thumb is media-shaped, 64 × 96 px for a video item and
+//! 96 × 96 px for an audio one, and the fit is one fit for the whole list: it
+//! reserves the widest box the layout paints, the 96 px audio one. A Large row's
+//! 64 px video box therefore leaves 32 px spare, and an audio row's 96 px box
+//! can never push the title below its minimum.
 //!
 //! The constants are the row host's own, so the fit and the paint cannot drift:
-//! [`ROW_PADDING_PX`], [`ROW_GAP_PX`], [`THUMB_WIDTH_PX`], and
+//! [`ROW_PADDING_PX`], [`ROW_GAP_PX`], [`thumb_width`], and
 //! [`TITLE_MINIMUM_PX`] are the host's, and [`PLAY_MARK_SLOT_PX`] is the play
 //! mark's.
 
 use crate::bridge::frame::list::GuiFactColumn;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::{
-    ROW_GAP_PX, ROW_PADDING_PX, THUMB_WIDTH_PX, TITLE_MINIMUM_PX,
+    ROW_GAP_PX, ROW_PADDING_PX, TITLE_MINIMUM_PX, thumb_width,
 };
 use crate::window::components::list::row::RowFactColumn;
 use crate::window::components::play_mark::PLAY_MARK_SLOT_PX;
@@ -112,12 +120,17 @@ pub(super) const fn row_column(kind: GuiFactColumn) -> RowFactColumn {
     }
 }
 
-/// The width a row spends before its first Fact column, in logical pixels
-/// (design D8): the row's horizontal padding, the thumb, the title's minimum,
-/// the mark place, and the two flex gaps either side of the title.
+/// The width a row of `layout` spends before its first Fact column, in logical
+/// pixels (design D8, D9): the row's horizontal padding, the art box the
+/// layout's widest thumb paints, the title's minimum, the mark place, and the
+/// two flex gaps either side of the title.
 #[must_use]
-fn base_reserve() -> f32 {
-    2.0 * ROW_PADDING_PX + THUMB_WIDTH_PX + TITLE_MINIMUM_PX + PLAY_MARK_SLOT_PX + 2.0 * ROW_GAP_PX
+fn base_reserve(layout: GuiListLayout) -> f32 {
+    2.0 * ROW_PADDING_PX
+        + thumb_width(layout)
+        + TITLE_MINIMUM_PX
+        + PLAY_MARK_SLOT_PX
+        + 2.0 * ROW_GAP_PX
 }
 
 /// How many of `columns` a row `list_width` pixels wide holds (design D8):
@@ -137,7 +150,7 @@ pub(super) fn fit_fact_columns(
     columns: &[GuiFactColumn],
     layout: GuiListLayout,
 ) -> usize {
-    let mut used = base_reserve();
+    let mut used = base_reserve(layout);
     let mut shown = 0;
     for column in columns {
         if layout == GuiListLayout::Large && *column == GuiFactColumn::Description {

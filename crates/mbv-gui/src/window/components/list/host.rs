@@ -13,6 +13,12 @@
 //! A level's own cells paint through its [`RowExtra`], which the host composes
 //! inside the row.
 //!
+//! The row's art box and its description line follow the row's own List layout
+//! fact (gui-library-first-layout design D9): a Large row paints a media-shaped
+//! art box and one description line under the title block's content, and a
+//! Compact row paints the 72 × 40 box and no line. The host reads the fact; it
+//! never infers a layout from the row's shape.
+//!
 //! Every fact the host paints is data: the neutral row the core minted, the
 //! window's [`RowState`] (design D11), and the two subtree facts the shell
 //! derives from the rows — a row that closes an open subtree takes the divider
@@ -43,6 +49,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiPressMode;
+use crate::gui_core::GuiListLayout;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
@@ -63,7 +70,7 @@ pub(super) use cells::{
     flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class,
 };
 pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
-pub(super) use thumb::THUMB_WIDTH_PX;
+pub(super) use thumb::thumb_width;
 
 /// The row box's left and right padding, in logical pixels (design D3).
 pub(super) const ROW_PADDING_PX: f32 = 8.0;
@@ -229,17 +236,26 @@ fn flat<Extra: RowExtra>(
     // The title block gives up its flexing while a Description column takes the
     // row's remaining width (gui-library-first-layout design D8): it keeps its
     // own minimum as a basis instead, so the description truly takes the rest.
-    let description = row
+    let description_column = row
         .fact_columns
         .iter()
         .any(|cell| cell.column.is_flexible());
-    let title_basis = description.then_some(TITLE_MINIMUM_PX);
+    let title_basis = description_column.then_some(TITLE_MINIMUM_PX);
+    // The Large layout's description line (gui-library-first-layout design D9):
+    // one line under the title block's content, on a Large item row that carries
+    // a description, and on no other row. The layout is the row's own fact, so
+    // the line never follows a description alone.
+    let description = (row.layout == GuiListLayout::Large)
+        .then_some(row.description.as_deref())
+        .flatten()
+        .filter(|text| !text.is_empty());
     let title = flat_title_block(
         &row.cells,
         &title_css,
         title_weight,
         &subtitle_tone,
         title_basis,
+        description,
     );
     let mark = play.and_then(RowPlay::mark_of_row);
     let trail = {
@@ -255,6 +271,7 @@ fn flat<Extra: RowExtra>(
     };
     let thumb = thumb::row_thumb(
         row.art.as_ref(),
+        row.layout,
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );

@@ -18,6 +18,7 @@ use crate::bridge::frame::list::{
     GuiRowRole,
 };
 use crate::bridge::frame::queue::{GuiMediaKind, GuiQueue, GuiQueueRow, GuiSemanticState};
+use crate::gui_core::GuiListLayout;
 use crate::window::components::list::ListRow;
 use mbv_queue::QueueSlotId;
 
@@ -63,6 +64,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
             },
             fact_columns: Vec::new(),
             description: None,
+            layout: GuiListLayout::Compact,
             play: None,
             playing: matches!(state, GuiSemanticState::NowPlaying { .. }),
             span: None,
@@ -82,63 +84,47 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 music: *kind == GuiMediaKind::Music,
             },
         },
-        GuiQueueRow::Heading { text } => ListRow {
-            key: structural_key(index),
-            role: GuiRowRole::Heading,
-            depth: 0,
-            cells: GuiRowCellsFrame {
-                number: None,
-                title: text.clone(),
-                subtitle: None,
-                facts: Vec::new(),
-                trailing: None,
-            },
-            fact_columns: Vec::new(),
-            description: None,
-            play: None,
-            playing: false,
-            span: None,
-            art: None,
-            expandable: false,
-            hover_actions: GuiRowActionsFrame {
-                actions: Vec::new(),
-                toggle: false,
-            },
-            extra_height: 0.0,
-            extra: QueueCells {
-                slot: structural_key(index),
-                state: GuiSemanticState::Ordinary,
-                music: false,
-            },
+        GuiQueueRow::Heading { text } => structural_row(index, GuiRowRole::Heading, text.clone()),
+        GuiQueueRow::Spacer => structural_row(index, GuiRowRole::Spacer, String::new()),
+    }
+}
+
+/// One structural row the level places (design D4): a heading over a group or
+/// the gap between two of them, with no cell of its own, no press, and no
+/// slot — its key is [`structural_key`]'s.
+fn structural_row(
+    index: usize,
+    role: GuiRowRole,
+    title: String,
+) -> ListRow<QueueSlotId, QueueCells> {
+    ListRow {
+        key: structural_key(index),
+        role,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title,
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
         },
-        GuiQueueRow::Spacer => ListRow {
-            key: structural_key(index),
-            role: GuiRowRole::Spacer,
-            depth: 0,
-            cells: GuiRowCellsFrame {
-                number: None,
-                title: String::new(),
-                subtitle: None,
-                facts: Vec::new(),
-                trailing: None,
-            },
-            fact_columns: Vec::new(),
-            description: None,
-            play: None,
-            playing: false,
-            span: None,
-            art: None,
-            expandable: false,
-            hover_actions: GuiRowActionsFrame {
-                actions: Vec::new(),
-                toggle: false,
-            },
-            extra_height: 0.0,
-            extra: QueueCells {
-                slot: structural_key(index),
-                state: GuiSemanticState::Ordinary,
-                music: false,
-            },
+        fact_columns: Vec::new(),
+        description: None,
+        layout: GuiListLayout::Compact,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+        extra_height: 0.0,
+        extra: QueueCells {
+            slot: structural_key(index),
+            state: GuiSemanticState::Ordinary,
+            music: false,
         },
     }
 }

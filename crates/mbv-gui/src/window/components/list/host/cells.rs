@@ -46,19 +46,23 @@ pub(in crate::window::components::list) fn title(
 }
 
 /// The top-level row's title block: the title, its subtitle while it carries
-/// one, and its typed facts while it carries any. `basis` names the width the
-/// block keeps while a Description column takes the row's remaining width
-/// (gui-library-first-layout design D8), and `None` keeps its equal share of
-/// the row.
+/// one, its typed facts while it carries any, and the Large layout's description
+/// line under them. `basis` names the width the block keeps while a Description
+/// column takes the row's remaining width (gui-library-first-layout design D8),
+/// and `None` keeps its equal share of the row. `description` is the one line
+/// the Large layout paints under the block's content (design D9), cut by
+/// [`Truncate`] like the title; `None` paints no node at all.
 pub(in crate::window::components::list) fn flat_title_block(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
     subtitle_tone: &str,
     basis: Option<f32>,
+    description: Option<&str>,
 ) -> Element {
     let title_css = format!("color: {tone}; font-weight: {weight};");
     let subtitle_css = format!("font-size: {SMALL_TEXT_PX}px; color: {subtitle_tone};");
+    let description_css = format!("font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted);");
     let subtitle = cells.subtitle.clone().filter(|text| !text.is_empty());
     let (class, basis) = match basis {
         Some(basis) => ("flex min-w-0 flex-col", format!(" flex: 0 1 {basis}px;")),
@@ -86,6 +90,14 @@ pub(in crate::window::components::list) fn flat_title_block(
                 span {
                     "data-list-facts": "",
                     TypedText { segments: cells.facts.clone(), repeat: true }
+                }
+            }
+            if let Some(description) = description {
+                Truncate {
+                    text: description.to_owned(),
+                    css: description_css,
+                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    attrs: vec![Attribute::new("data-list-description", "", None, false)],
                 }
             }
         }

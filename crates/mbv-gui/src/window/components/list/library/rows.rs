@@ -25,6 +25,7 @@
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiLettersFrame, GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole,
 };
+use crate::gui_core::GuiListLayout;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::row::FactColumnCell;
 
@@ -100,7 +101,7 @@ pub(super) fn painted_rows(
                 if let Some(heading) = heading.take() {
                     built.push(ListRow::from_frame(heading, ()));
                 }
-                built.push(item_row(row, columns));
+                built.push(item_row(row, columns, layout));
                 emitted = true;
             }
         }
@@ -112,8 +113,18 @@ pub(super) fn painted_rows(
 /// cell takes the row's value at that column's own index, so an empty value
 /// keeps its cell and a dropped column never shifts the rest. A heading, a
 /// spacer, and a draft field carry no column.
-fn item_row(row: &GuiListRowFrame, columns: &[GuiFactColumn]) -> ListRow<GuiRowKey, ()> {
+///
+/// The row takes `layout` as its own fact (gui-library-first-layout design D9):
+/// the host paints the row's art box and its description line from it, so the
+/// layout a frame names reaches the paint instead of being inferred from the
+/// row's own shape.
+fn item_row(
+    row: &GuiListRowFrame,
+    columns: &[GuiFactColumn],
+    layout: GuiListLayout,
+) -> ListRow<GuiRowKey, ()> {
     let mut built = ListRow::from_frame(row.clone(), ());
+    built.layout = layout;
     built.fact_columns = columns
         .iter()
         .enumerate()
