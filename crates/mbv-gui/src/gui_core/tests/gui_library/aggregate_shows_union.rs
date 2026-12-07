@@ -386,10 +386,10 @@ fn an_unchecked_members_new_row_does_not_resolve_as_current() {
     );
 
     let filtered = crate::gui_core::test_support::stub_gui_state(|gui| {
-        crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, "ep-a")
+        crate::gui_core::gui_library::shows_projection::items::shows_item(&app, gui, 0, "ep-a")
     });
     let kept = crate::gui_core::test_support::stub_gui_state(|gui| {
-        crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, "ep-b")
+        crate::gui_core::gui_library::shows_projection::items::shows_item(&app, gui, 0, "ep-b")
     });
 
     assert!(

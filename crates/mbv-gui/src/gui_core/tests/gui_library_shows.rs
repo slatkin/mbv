@@ -653,7 +653,7 @@ fn an_upcoming_row_resolves_no_playable_item() {
 
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, &id)
+            crate::gui_core::gui_library::shows_projection::items::shows_item(&app, gui, 0, &id)
         }),
         None
     );

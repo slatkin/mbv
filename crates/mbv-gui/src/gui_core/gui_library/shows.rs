@@ -330,7 +330,7 @@ pub(in crate::gui_core::gui_library) fn play_shows_item(
     lib_idx: usize,
     item_id: &str,
 ) {
-    match super::shows_projection::shows_item_member(app, gui, lib_idx, item_id) {
+    match super::shows_projection::items::shows_item_member(app, gui, lib_idx, item_id) {
         Some((member, item)) => app.play_or_activate_lib_item(member, item),
         None => super::log_stale_library_item("showsPlay", item_id),
     }
@@ -345,7 +345,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_shows_item(
     lib_idx: usize,
     item_id: &str,
 ) {
-    match super::shows_projection::shows_item_member(app, gui, lib_idx, item_id) {
+    match super::shows_projection::items::shows_item_member(app, gui, lib_idx, item_id) {
         Some((member, item)) => app.enqueue_lib_item(member, item),
         None => super::log_stale_library_item("showsQueue", item_id),
     }

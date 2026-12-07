@@ -216,7 +216,9 @@ fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gui
 /// episode, as the New list's projection builds it.
 fn shows_new_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<GuiRowSource> {
     let lib_idx = active_shows_library_index(app)?;
-    emby_row_source(&super::shows_projection::shows_item(app, gui, lib_idx, id)?)
+    emby_row_source(&super::shows_projection::items::shows_item(
+        app, gui, lib_idx, id,
+    )?)
 }
 
 /// The row art source of a Favourites row (emby-favourites design D6): the
