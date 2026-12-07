@@ -1734,6 +1734,19 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SubsonicQueueItem",
+          "properties": {
+            "kind": {
+              "const": "Subsonic",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1896,6 +1909,11 @@
           "const": "Audiobookshelf",
           "description": "Reserved; not yet implemented. Added now to establish the pattern\nand the per-Service secret path. No Audiobookshelf auth, browsing,\nplayback, or credential logic is introduced here.",
           "type": "string"
+        },
+        {
+          "const": "Subsonic",
+          "description": "Reserved; the Subsonic Service identity only. Its setup, runtime, and\nqueue items arrive in the later tasks of `add-subsonic-service`\n(design D9).",
+          "type": "string"
         }
       ]
     },
@@ -1971,6 +1989,70 @@
           "type": "string"
         }
       ]
+    },
+    "SubsonicQueueItem": {
+      "description": "One queued Subsonic track.",
+      "properties": {
+        "album": {
+          "description": "The album folder's name.",
+          "type": "string"
+        },
+        "album_id": {
+          "description": "The album folder of the track.",
+          "type": "string"
+        },
+        "artist": {
+          "description": "The track's artist, as its file tag reports it.",
+          "type": "string"
+        },
+        "cover_id": {
+          "description": "The album's cover id, absent when the album has no cover.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "duration_secs": {
+          "description": "The track's length in whole seconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_id": {
+          "description": "The folder the album sits in; empty in the album-only shape.",
+          "type": "string"
+        },
+        "library_id": {
+          "description": "The Music library folder the track was listed under.",
+          "type": "string"
+        },
+        "suffix": {
+          "description": "The extension the server reports for the stored file, with no dot. The\nCast output maps it to a receiver content type.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The track's title, as its file tag reports it.",
+          "type": "string"
+        },
+        "track_id": {
+          "description": "The track's own id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "library_id",
+        "group_id",
+        "album_id",
+        "track_id",
+        "title",
+        "artist",
+        "album",
+        "duration_secs"
+      ],
+      "type": "object"
     },
     "TransitionSummary": {
       "description": "Summary of a pending playback transition carried in the owner snapshot.\nKept independent of internal queue types — the target slot is a raw u64,\nmatching `UnifiedQueueSlot::slot_id`.",

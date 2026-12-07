@@ -147,6 +147,7 @@ pub(super) fn read_server_hello(
     compatibility.supports_output_switch = info.supports_output_switch();
     compatibility.supports_twitch_queue = info.supports_twitch_queue();
     compatibility.supports_snapclient_host = info.supports_snapclient_host();
+    compatibility.supports_subsonic_queue = info.supports_subsonic_queue();
     tracing::info!(name: "remote.daemon_protocol_validation.succeeded", target: "remote", protocol_version = info.protocol_version, app_version = %info.app_version, capabilities = ?info.capabilities, "daemon protocol validated");
     Ok(ServerHello {
         compatibility,

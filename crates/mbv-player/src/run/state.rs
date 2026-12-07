@@ -1,4 +1,4 @@
-use super::{Mpv, PlaybackRun, PlayerEvent, ProgressGuard, StopOutcome};
+use super::{Mpv, PlaybackEnd, PlaybackRun, PlayerEvent, ProgressGuard, StopOutcome};
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum LoadState {
@@ -124,7 +124,7 @@ impl PlaybackRun {
             let _ = self.reporter.report_stopped(old_pos);
             self.mark_reported(StopReport::Sent);
         }
-        self.close_prepared_source_at(old_pos);
+        self.close_prepared_source_at(old_pos, PlaybackEnd::Interrupted);
         let _ = mpv.command("stop", &[]);
         let _ = mpv.command("playlist-clear", &[]);
         self.begin_item_lifecycle(StopAction::ReportedNow(self.stop_report()));

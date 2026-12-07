@@ -16,10 +16,10 @@ use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
 use super::{
     AudiobookshelfSetupDraft, EmbySetupDraft, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm,
-    SettingsState, feed_name_rule,
+    SettingsState, SubsonicSetupDraft, feed_name_rule,
 };
 use crate::window::settings::service_setup::{
-    self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft,
+    self, FooterAction, SetupCard, audiobookshelf_draft, emby_draft, subsonic_draft,
 };
 
 impl SettingsState {
@@ -302,6 +302,30 @@ impl SettingsState {
         clear_refused_setup_field(self, GuiSetupService::Audiobookshelf, field, refused);
     }
 
+    /// Change one Subsonic setup field (change `add-subsonic-service`, design
+    /// D9), as [`Self::update_emby_setup`] does for Emby.
+    pub fn update_subsonic_setup(&self, update: impl FnOnce(&mut SubsonicSetupDraft)) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            update(
+                ui.subsonic_setup
+                    .get_or_insert_with(SubsonicSetupDraft::empty),
+            );
+        });
+    }
+
+    /// Change one Subsonic setup field with the field's own keystroke, as
+    /// [`Self::edit_emby_setup`] does for Emby.
+    pub fn edit_subsonic_setup(
+        &self,
+        field: &'static str,
+        refused: Option<&str>,
+        update: impl FnOnce(&mut SubsonicSetupDraft),
+    ) {
+        self.update_subsonic_setup(update);
+        clear_refused_setup_field(self, GuiSetupService::Subsonic, field, refused);
+    }
+
     /// Drop a setup form's refusal at the refused field's own keystroke (change
     /// `per-source-settings-pages`, design D11 *Timing*). The refusal lives in
     /// the core's form, so only the core can drop it.
@@ -325,6 +349,13 @@ impl SettingsState {
     #[must_use]
     pub fn audiobookshelf_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
         service_setup::audiobookshelf_dirty(&self.ui.peek(), committed)
+    }
+
+    /// Whether the Subsonic form's draft differs from the committed values, as
+    /// [`Self::emby_setup_dirty`] reads Emby's.
+    #[must_use]
+    pub fn subsonic_setup_dirty(&self, committed: &GuiSettingsSetup) -> bool {
+        service_setup::subsonic_dirty(&self.ui.peek(), committed)
     }
 
     /// Submit the Emby form (the Emby page's Save button): the draft rides
@@ -367,6 +398,26 @@ impl SettingsState {
         });
     }
 
+    /// Submit the Subsonic form (the Subsonic page's Save button), as
+    /// [`Self::submit_emby_setup_form`] does for Emby.
+    pub fn submit_subsonic_setup_form(&self) {
+        let draft = self.ui.peek().subsonic_setup.clone();
+        let Some(draft) = draft else {
+            return;
+        };
+        self.link.settings(GuiSettingsCommand::SubsonicSetup {
+            server_url: draft.server_url,
+            username: draft.username,
+            password: draft.password,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            if let Some(draft) = &mut state.subsonic_setup {
+                draft.password.clear();
+            }
+        });
+    }
+
     /// Cancel the Emby form (the Emby page's Cancel button and the form's
     /// Esc): the command reverts the core's form, and the draft reverts to the
     /// committed server URL with the typed username and password cleared —
@@ -393,6 +444,18 @@ impl SettingsState {
         });
     }
 
+    /// Cancel the Subsonic form, as [`Self::cancel_emby_setup_form`] does for
+    /// Emby.
+    pub fn cancel_subsonic_setup_form(&self, committed: &GuiSettingsSetup) {
+        self.link.settings(GuiSettingsCommand::CancelSetup {
+            service: GuiSetupService::Subsonic,
+        });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.subsonic_setup = Some(subsonic_draft(committed));
+        });
+    }
+
     /// Empty the Emby form's draft (the Emby page's Clear button, which
     /// also raises the removal confirmation): every field goes empty, the
     /// state a removal leaves the committed setup in.
@@ -407,6 +470,15 @@ impl SettingsState {
         let mut ui = self.ui;
         ui.with_mut(|state| {
             state.audiobookshelf_setup = Some(AudiobookshelfSetupDraft::empty());
+        });
+    }
+
+    /// Empty the Subsonic form's draft, as
+    /// [`Self::clear_emby_setup_draft`] does for Emby.
+    pub fn clear_subsonic_setup_draft(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.subsonic_setup = Some(SubsonicSetupDraft::empty());
         });
     }
 
@@ -428,6 +500,12 @@ impl SettingsState {
                     return;
                 }
                 self.submit_audiobookshelf_setup_form();
+            }
+            Some(SettingsForm::SubsonicSetup) => {
+                if setup_busy(content, GuiSetupService::Subsonic) {
+                    return;
+                }
+                self.submit_subsonic_setup_form();
             }
             Some(SettingsForm::Feed) => self.submit_feed_form(),
             Some(SettingsForm::SnapcastSetup) => {
@@ -500,6 +578,10 @@ impl SettingsState {
                 self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
                 self.blur_settings_field(SettingsForm::AudiobookshelfSetup);
             }
+            Some(SettingsForm::SubsonicSetup) => {
+                self.cancel_subsonic_setup_form(content.subsonic_setup());
+                self.blur_settings_field(SettingsForm::SubsonicSetup);
+            }
             Some(SettingsForm::Feed) => {
                 let mut ui = self.ui;
                 ui.with_mut(|state| {
@@ -545,6 +627,7 @@ impl SettingsState {
         match card {
             SetupCard::Emby => self.submit_emby_setup_form(),
             SetupCard::Audiobookshelf => self.submit_audiobookshelf_setup_form(),
+            SetupCard::Subsonic => self.submit_subsonic_setup_form(),
             SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
                 SnapcastSettingsCommand::Submit,
             )),
@@ -561,6 +644,9 @@ impl SettingsState {
             }
             SetupCard::Audiobookshelf => {
                 self.cancel_audiobookshelf_setup_form(content.audiobookshelf_setup());
+            }
+            SetupCard::Subsonic => {
+                self.cancel_subsonic_setup_form(content.subsonic_setup());
             }
             SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
                 SnapcastSettingsCommand::CancelSetup,
@@ -597,6 +683,19 @@ impl SettingsState {
                     api_key: draft.api_key,
                 }
             }
+            SetupCard::Subsonic => {
+                let draft = self
+                    .ui
+                    .peek()
+                    .subsonic_setup
+                    .clone()
+                    .unwrap_or_else(SubsonicSetupDraft::empty);
+                GuiSettingsCommand::SubsonicSetupTest {
+                    server_url: draft.server_url,
+                    username: draft.username,
+                    password: draft.password,
+                }
+            }
             SetupCard::Snapcast => {
                 let setup = &content.snapcast().setup;
                 GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::Test {
@@ -621,6 +720,10 @@ impl SettingsState {
             SetupCard::Audiobookshelf => {
                 self.clear_audiobookshelf_setup_draft();
                 self.run_service_action(GuiServiceActionIntent::RemoveAudiobookshelf);
+            }
+            SetupCard::Subsonic => {
+                self.clear_subsonic_setup_draft();
+                self.run_service_action(GuiServiceActionIntent::RemoveSubsonic);
             }
             SetupCard::Snapcast => {
                 // The form's fields empty through the fill command, and the
@@ -679,5 +782,6 @@ fn setup_busy(content: &GuiSettingsContent, service: GuiSetupService) -> bool {
     match service {
         GuiSetupService::Emby => content.emby_setup().busy,
         GuiSetupService::Audiobookshelf => content.audiobookshelf_setup().busy,
+        GuiSetupService::Subsonic => content.subsonic_setup().busy,
     }
 }

@@ -188,6 +188,55 @@ fn unified_queue_replace_round_trips_a_twitch_item() {
     assert!(matches!(&slots[0].item, QueueItem::Twitch(_)));
 }
 
+// add-subsonic-service task 6.3: a Subsonic item rides the existing unified
+// queue shapes unchanged; the round trip pins the `Subsonic` serde tag and the
+// item's field shape on the command path (the conformance fixture pins the
+// same shape as a corpus row).
+#[test]
+fn unified_queue_replace_round_trips_a_subsonic_item() {
+    let item = QueueItem::Subsonic(Box::new(mbv_queue::SubsonicQueueItem {
+        library_id: "subsonic-library-1".into(),
+        group_id: String::new(),
+        album_id: "subsonic-album-1".into(),
+        track_id: "subsonic-track-1".into(),
+        title: "Some Track".into(),
+        artist: "Some Artist".into(),
+        album: "Some Album".into(),
+        duration_secs: 180,
+        cover_id: Some("subsonic-cover-1".into()),
+        suffix: Some("flac".into()),
+    }));
+    let cmd = CtrlCmd::UnifiedQueueReplace {
+        items: vec![item.clone()],
+        slots: vec![UnifiedQueueSlot {
+            slot_id: 1,
+            item: item.clone(),
+        }],
+        start_idx: Some(0),
+        source: QueueSource::Unknown,
+        start_position_secs: None,
+        op: None,
+        queue: None,
+    };
+
+    let wire = serde_json::to_string(&cmd).unwrap();
+    let decoded: CtrlCmd = serde_json::from_str(&wire).unwrap();
+
+    // The decode re-encodes to the same wire bytes, so no field was dropped.
+    assert_eq!(wire, serde_json::to_string(&decoded).unwrap());
+
+    let CtrlCmd::UnifiedQueueReplace { items, slots, .. } = decoded else {
+        panic!("expected UnifiedQueueReplace")
+    };
+    let [QueueItem::Subsonic(subsonic)] = items.as_slice() else {
+        panic!("expected a Subsonic item")
+    };
+    assert_eq!(subsonic.track_id, "subsonic-track-1");
+    assert_eq!(subsonic.suffix.as_deref(), Some("flac"));
+    assert_eq!(slots.len(), 1);
+    assert!(matches!(&slots[0].item, QueueItem::Subsonic(_)));
+}
+
 // gui-hero-design-polish task 1.4: the Emby person `id` and `primary_image_tag`
 // are additive on the unified queue item payload (design D3) — a person with
 // image identity round-trips unchanged through a queue command, and a payload

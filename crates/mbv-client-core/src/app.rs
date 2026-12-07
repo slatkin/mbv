@@ -51,14 +51,10 @@ pub use self::app_stub::{
     stub_app_with_queue, stub_app_with_queue_and_cmd_rx, stub_app_with_rebound_quit,
     stub_app_with_track_choices, stub_app_with_unsaved_queue,
 };
-/// The artist-artwork cache key a Client's test names when it asserts the
-/// shared image boundary's key for a typed artist artwork request.
-#[cfg(any(test, feature = "test"))]
-#[doc(hidden)]
-pub use self::state::music_artist_detail::artist_artwork_cache_key;
 mod image_cache;
 mod infra;
 pub mod input;
+pub(crate) mod music;
 pub mod open_token;
 pub mod owner_link;
 pub(crate) mod queue_card_artwork;

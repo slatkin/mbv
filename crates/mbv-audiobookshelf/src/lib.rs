@@ -225,6 +225,14 @@ impl AudiobookshelfError {
         Self::new(class)
     }
 
+    /// A failure a shared path reports under another service's own name: the
+    /// class stays this crate's taxonomy, the message carries that service's
+    /// text, so the failure never surfaces as Audiobookshelf. The message is
+    /// redaction-safe caller text: no URL, header, or credential.
+    pub fn from_message(class: AudiobookshelfFailureClass, message: impl Into<String>) -> Self {
+        Self::with_message(class, message)
+    }
+
     fn new(class: AudiobookshelfFailureClass) -> Self {
         Self {
             class,

@@ -52,7 +52,9 @@ pub(in crate::gui_core::gui_library) fn emby_view_destination(
 ) -> Option<super::GuiDestinationKind> {
     let collection_type = app.emby_library_collection_type(lib_idx)?;
     Some(if app.is_grouped_music_library(lib_idx) {
-        super::GuiDestinationKind::Music { lib_idx }
+        super::GuiDestinationKind::Music {
+            dest: super::MusicDestination::emby(lib_idx),
+        }
     } else if collection_type == "tvshows" {
         super::GuiDestinationKind::Shows { lib_idx }
     } else {

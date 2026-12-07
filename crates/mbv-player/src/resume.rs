@@ -49,8 +49,9 @@ pub(crate) fn resume_source(item: &QueueItem) -> ResumeSource {
         }
         QueueItem::Feed(_) => ResumeSource::Local,
         // A Twitch item keeps no playback state anywhere, so it always starts
-        // from the beginning.
-        QueueItem::Twitch(_) => ResumeSource::Beginning,
+        // from the beginning. So does a Subsonic track: it keeps no resume
+        // position (design D10, D11).
+        QueueItem::Twitch(_) | QueueItem::Subsonic(_) => ResumeSource::Beginning,
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(_) | AudiobookshelfItem::Book(_)) => {
             ResumeSource::Session
         }
@@ -245,8 +246,12 @@ fn server_item(item: &mut QueueItem) -> Option<&mut EmbyItem> {
     match resume_source(item) {
         ResumeSource::Server => match item {
             QueueItem::Emby(emby) => Some(emby),
-            // A Twitch item keeps no playback state, so no server refresh.
-            QueueItem::Feed(_) | QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => None,
+            // A Twitch item and a Subsonic track keep no playback state Emby
+            // reports, so there is no server refresh to make.
+            QueueItem::Feed(_)
+            | QueueItem::Audiobookshelf(_)
+            | QueueItem::Twitch(_)
+            | QueueItem::Subsonic(_) => None,
         },
         ResumeSource::Session
         | ResumeSource::Local

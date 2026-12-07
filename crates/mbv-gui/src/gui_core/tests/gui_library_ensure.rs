@@ -111,7 +111,6 @@ fn level(parent_id: &str, title: &str, items: Vec<EmbyItem>) -> BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 
@@ -220,7 +219,9 @@ fn a_landed_album_becomes_the_music_pick() {
     reanchor_landed_item(&mut app, &mut gui, 0);
 
     assert_eq!(
-        gui.music_union_picks.get(&0).map(String::as_str),
+        gui.music_union_picks
+            .get(&MusicDestination::emby(0))
+            .map(String::as_str),
         Some("album-b")
     );
 }

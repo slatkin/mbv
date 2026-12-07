@@ -7,6 +7,7 @@
 
 use mbv_client_core::make_app_stub;
 use mbv_images::CachedImage;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::{artist_artwork, backdrop_source};
@@ -63,7 +64,11 @@ fn the_artist_page_fetches_the_primary_alone() {
     let mut app = make_app_stub();
     app.enable_image_protocol_for_test();
 
-    let artwork = artist_artwork(&mut app, &ArtistKey::Service("artist-1".to_owned()));
+    let artwork = artist_artwork(
+        &mut app,
+        ServiceKind::Emby,
+        &ArtistKey::Service("artist-1".to_owned()),
+    );
 
     assert!(matches!(artwork, super::GuiLibraryArtwork::Loading));
     assert!(

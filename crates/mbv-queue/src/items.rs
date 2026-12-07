@@ -5,6 +5,8 @@ pub use super::audiobookshelf::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem,
 };
 #[doc(inline)]
+pub use super::subsonic::SubsonicQueueItem;
+#[doc(inline)]
 pub use super::twitch::TwitchItem;
 
 // ---------------------------------------------------------------------------
@@ -27,6 +29,10 @@ pub enum QueueItemContentId {
         library_item_id: String,
     },
     Twitch(String),
+    Subsonic {
+        library_id: String,
+        track_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,6 +42,7 @@ pub enum QueueItemKind {
     Audiobookshelf,
     AudiobookshelfBook,
     Twitch,
+    Subsonic,
 }
 
 // ---------------------------------------------------------------------------
@@ -98,6 +105,14 @@ pub(super) fn duration_ticks_as_i64(ticks: u64) -> i64 {
     i64::from_ne_bytes(ticks.to_ne_bytes())
 }
 
+/// Whole seconds as ticks, saturating rather than wrapping: a server-reported
+/// length is never trusted to be small.
+pub(super) fn duration_ticks_from_secs(seconds: u64) -> i64 {
+    i64::try_from(seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(mbv_emby_model::TICKS_PER_SECOND)
+}
+
 // ---------------------------------------------------------------------------
 // FeedEntry — identity, playback, and resume fields for RSS/podcast/YouTube
 // items. Identity (`feed_id`) and progress (`position_ticks`, `played`) are
@@ -158,6 +173,7 @@ pub enum QueueItem {
     Feed(FeedEntry),
     Audiobookshelf(AudiobookshelfItem),
     Twitch(TwitchItem),
+    Subsonic(Box<SubsonicQueueItem>),
 }
 
 /// A queued source that can be resolved directly to an mpv URL.
@@ -185,6 +201,8 @@ enum QueueItemSerialize<'a> {
     AudiobookshelfBook(&'a AudiobookshelfBookQueueItem),
     #[serde(rename = "Twitch")]
     Twitch(&'a TwitchItem),
+    #[serde(rename = "Subsonic")]
+    Subsonic(&'a SubsonicQueueItem),
 }
 
 impl schemars::JsonSchema for QueueItem {
@@ -218,6 +236,7 @@ impl serde::Serialize for QueueItem {
                 QueueItemSerialize::AudiobookshelfBook(item)
             }
             Self::Twitch(item) => QueueItemSerialize::Twitch(item),
+            Self::Subsonic(item) => QueueItemSerialize::Subsonic(item),
         };
         proxy.serialize(serializer)
     }
@@ -259,6 +278,10 @@ impl<'de> serde::Deserialize<'de> for QueueItem {
                     let item = TwitchItem::deserialize(value).map_err(de::Error::custom)?;
                     Ok(QueueItem::Twitch(item))
                 }
+                "Subsonic" => {
+                    let item = SubsonicQueueItem::deserialize(value).map_err(de::Error::custom)?;
+                    Ok(QueueItem::Subsonic(Box::new(item)))
+                }
                 other => Err(de::Error::unknown_variant(
                     other,
                     &[
@@ -267,6 +290,7 @@ impl<'de> serde::Deserialize<'de> for QueueItem {
                         "Audiobookshelf",
                         "AudiobookshelfBook",
                         "Twitch",
+                        "Subsonic",
                     ],
                 )),
             };
@@ -285,8 +309,20 @@ impl QueueItem {
             Self::Emby(item) => Some(MpvUrlSource::Emby(item)),
             Self::Feed(entry) => Some(MpvUrlSource::Feed(entry)),
             Self::Twitch(item) => Some(MpvUrlSource::Twitch(item)),
-            Self::Audiobookshelf(_) => None,
+            // The Player owner builds both sources from its own setup, so
+            // neither reaches mpv as a URL from here.
+            Self::Audiobookshelf(_) | Self::Subsonic(_) => None,
         }
+    }
+
+    /// True when the Player owner builds this item's source when its slot
+    /// becomes active — a fresh Subsonic stream request, or an opened
+    /// Audiobookshelf session — rather than baking a direct mpv URL at
+    /// submission. A run holding one plays through the active-file
+    /// projection, whose per-slot preparation rebuilds that source.
+    #[must_use]
+    pub fn needs_active_file_projection(&self) -> bool {
+        self.mpv_url_source().is_none()
     }
 
     #[must_use]
@@ -296,6 +332,7 @@ impl QueueItem {
             Self::Feed(entry) => &entry.title,
             Self::Audiobookshelf(item) => item.title(),
             Self::Twitch(item) => &item.title,
+            Self::Subsonic(item) => &item.title,
         }
     }
 
@@ -309,6 +346,7 @@ impl QueueItem {
             Self::Audiobookshelf(item) => item.duration(),
             // mpv reports a live stream's runtime; the item carries none.
             Self::Twitch(_) => None,
+            Self::Subsonic(item) => item.duration(),
         }
     }
 
@@ -324,6 +362,7 @@ impl QueueItem {
             Self::Audiobookshelf(item) => item.media_kind(),
             // A Twitch stream is video, so audio-only owners refuse it.
             Self::Twitch(_) => "Video",
+            Self::Subsonic(_) => "Audio",
         }
     }
 
@@ -338,6 +377,7 @@ impl QueueItem {
             },
             Self::Audiobookshelf(item) => item.is_audio(),
             Self::Twitch(_) => false,
+            Self::Subsonic(_) => true,
         }
     }
 
@@ -349,6 +389,7 @@ impl QueueItem {
             // Feeds and Twitch streams are not music.
             Self::Feed(_) | Self::Twitch(_) => false,
             Self::Audiobookshelf(item) => item.is_music(),
+            Self::Subsonic(_) => true,
         }
     }
 
@@ -363,6 +404,7 @@ impl QueueItem {
             },
             Self::Audiobookshelf(item) => item.is_video(),
             Self::Twitch(_) => true,
+            Self::Subsonic(_) => false,
         }
     }
 
@@ -376,7 +418,9 @@ impl QueueItem {
     #[must_use]
     pub fn artwork_url(&self) -> Option<&str> {
         match self {
-            Self::Emby(_) | Self::Feed(_) | Self::Twitch(_) => None,
+            // A Subsonic item holds a cover id, not a URL: its artwork source
+            // builds the request (design D10).
+            Self::Emby(_) | Self::Feed(_) | Self::Twitch(_) | Self::Subsonic(_) => None,
             Self::Audiobookshelf(item) => item.artwork_url(),
         }
     }
@@ -390,6 +434,7 @@ impl QueueItem {
             Self::Audiobookshelf(item) => item.id(),
             // The URL is the only identity a Twitch item carries.
             Self::Twitch(item) => &item.url,
+            Self::Subsonic(item) => &item.track_id,
         }
     }
 
@@ -400,6 +445,7 @@ impl QueueItem {
             Self::Audiobookshelf(item) => item.display_name_parts(),
             other @ Self::Feed(_) => (other.display_name(), None),
             Self::Twitch(item) => (item.title.clone(), None),
+            Self::Subsonic(item) => (item.title.clone(), None),
         }
     }
 
@@ -440,6 +486,15 @@ impl QueueItem {
             }
             Self::Audiobookshelf(item) => item.playback_title_parts(),
             Self::Twitch(item) => PlaybackTitleParts::single(item.title.clone()),
+            // A track's own artist is its context part; a track with no
+            // artist tag carries the title alone.
+            Self::Subsonic(item) => {
+                if item.artist.is_empty() {
+                    PlaybackTitleParts::single(item.title.clone())
+                } else {
+                    PlaybackTitleParts::two(item.title.clone(), item.artist.clone())
+                }
+            }
         }
     }
 
@@ -450,6 +505,7 @@ impl QueueItem {
             Self::Feed(entry) => entry.title.clone(),
             Self::Audiobookshelf(item) => item.display_name(),
             Self::Twitch(item) => item.title.clone(),
+            Self::Subsonic(item) => item.title.clone(),
         }
     }
 
@@ -459,7 +515,7 @@ impl QueueItem {
     pub fn overview(&self) -> Option<&str> {
         match self {
             Self::Emby(item) => (!item.overview.is_empty()).then_some(item.overview.as_str()),
-            Self::Feed(_) | Self::Twitch(_) => None,
+            Self::Feed(_) | Self::Twitch(_) | Self::Subsonic(_) => None,
             Self::Audiobookshelf(item) => item.overview(),
         }
     }
@@ -471,6 +527,7 @@ impl QueueItem {
             Self::Feed(entry) => duration_ticks_as_i64(entry.duration_ticks.unwrap_or(0)),
             Self::Audiobookshelf(item) => item.runtime_ticks(),
             Self::Twitch(_) => 0,
+            Self::Subsonic(item) => item.duration_ticks(),
         }
     }
 
@@ -480,7 +537,8 @@ impl QueueItem {
             Self::Emby(item) => item.playback_position_ticks,
             Self::Feed(entry) => entry.position_ticks,
             Self::Audiobookshelf(item) => item.playback_position_ticks(),
-            Self::Twitch(_) => 0,
+            // A Twitch stream and a Subsonic track keep no position.
+            Self::Twitch(_) | Self::Subsonic(_) => 0,
         }
     }
 
@@ -490,7 +548,8 @@ impl QueueItem {
             Self::Emby(item) => item.played,
             Self::Feed(entry) => entry.played,
             Self::Audiobookshelf(item) => item.played(),
-            Self::Twitch(_) => false,
+            // A Twitch stream and a Subsonic track record no played state.
+            Self::Twitch(_) | Self::Subsonic(_) => false,
         }
     }
 
@@ -545,12 +604,18 @@ impl QueueItem {
     }
 
     #[must_use]
+    pub fn is_subsonic(&self) -> bool {
+        matches!(self, Self::Subsonic(_))
+    }
+
+    #[must_use]
     pub fn kind(&self) -> QueueItemKind {
         match self {
             Self::Emby(_) => QueueItemKind::Emby,
             Self::Feed(_) => QueueItemKind::Feed,
             Self::Audiobookshelf(item) => item.kind(),
             Self::Twitch(_) => QueueItemKind::Twitch,
+            Self::Subsonic(_) => QueueItemKind::Subsonic,
         }
     }
 
@@ -563,6 +628,7 @@ impl QueueItem {
             Self::Feed(entry) => QueueItemContentId::Feed(entry.guid.clone()),
             Self::Audiobookshelf(item) => item.content_id(),
             Self::Twitch(item) => QueueItemContentId::Twitch(item.url.clone()),
+            Self::Subsonic(item) => item.content_id(),
         }
     }
 
@@ -579,6 +645,7 @@ impl QueueItem {
     pub fn required_service(&self) -> Option<crate::ServiceKind> {
         match self {
             Self::Audiobookshelf(_) => Some(crate::ServiceKind::Audiobookshelf),
+            Self::Subsonic(_) => Some(crate::ServiceKind::Subsonic),
             Self::Emby(_) | Self::Feed(_) | Self::Twitch(_) => None,
         }
     }
@@ -607,16 +674,17 @@ impl QueueItem {
     pub fn playlist_item_id(&self) -> &str {
         match self {
             Self::Emby(item) => &item.playlist_item_id,
-            Self::Feed(_) | Self::Twitch(_) => "",
             Self::Audiobookshelf(item) => item.playlist_item_id(),
+            Self::Feed(_) | Self::Twitch(_) | Self::Subsonic(_) => "",
         }
     }
 
     /// Clear every Service-owned resume position: the Emby
     /// `playback_position_ticks` and the Audiobookshelf episode or book
-    /// `position_ticks`. A Feed entry keeps its locally recorded position and
-    /// a Twitch item keeps no playback state. Persisted queue state applies
-    /// this, so no Service position is written to or restored from disk.
+    /// `position_ticks`. A Feed entry keeps its locally recorded position; a
+    /// Twitch item and a Subsonic track keep no playback state. Persisted
+    /// queue state applies this, so no Service position is written to or
+    /// restored from disk.
     pub fn clear_service_positions(&mut self) {
         match self {
             Self::Emby(item) => item.playback_position_ticks = 0,
@@ -624,7 +692,7 @@ impl QueueItem {
                 episode.position_ticks = 0;
             }
             Self::Audiobookshelf(AudiobookshelfItem::Book(book)) => book.position_ticks = 0,
-            Self::Feed(_) | Self::Twitch(_) => {}
+            Self::Feed(_) | Self::Twitch(_) | Self::Subsonic(_) => {}
         }
     }
 }

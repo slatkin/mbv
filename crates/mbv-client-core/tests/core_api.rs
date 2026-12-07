@@ -10,10 +10,12 @@
 //! `tests/core_api/` (one binary per crate; no `mod.rs`).
 
 mod core_api {
+    mod card_title;
     mod client_capabilities;
     mod feeds_manage;
     mod forms;
     mod library_route;
+    mod music_fetch;
     mod owner_restart;
     mod player_volume;
     mod queue_view;

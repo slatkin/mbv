@@ -45,7 +45,7 @@ pub use self::gui_library::{
     GuiFavouritesProjection, GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts,
     GuiHeroHeart, GuiHeroPill, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero,
     GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeasonPill, GuiShowsSeries,
-    GuiShowsWorkspace,
+    GuiShowsWorkspace, MusicDestination,
 };
 pub use self::gui_library::{
     GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow, GuiFeedsSelection,
@@ -54,6 +54,7 @@ pub use self::gui_library::{
     GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
     GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId, GuiPodcastsHero,
     GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
+    MusicRowTarget,
 };
 pub use self::gui_library::{
     GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowDestination, GuiRowMediaKind, GuiRowSource,

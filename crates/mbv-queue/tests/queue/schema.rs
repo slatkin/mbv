@@ -1,11 +1,12 @@
 //! ctrl-protocol-conformance task 1.3: the `QueueItem` JSON Schema must
-//! offer all four `kind` tags, so every queue-item kind validates inside the
+//! offer every `kind` tag, so each queue-item kind validates inside the
 //! shapes that carry it (slots, snapshots, queue commands).
 
 use super::*;
 
-/// The `QueueItem` schema's variant branches pin the four `kind` tags —
-/// `Emby`, `Feed`, `Audiobookshelf`, `AudiobookshelfBook` — one per branch.
+/// The `QueueItem` schema's variant branches pin one `kind` tag per branch:
+/// `Emby`, `Feed`, `Audiobookshelf`, `AudiobookshelfBook`, `Twitch`, and
+/// `Subsonic`.
 #[test]
 fn queue_item_schema_offers_all_kind_tags() {
     let schema = schemars::schema_for!(QueueItem);
@@ -31,6 +32,7 @@ fn queue_item_schema_offers_all_kind_tags() {
             "Audiobookshelf".to_owned(),
             "AudiobookshelfBook".to_owned(),
             "Twitch".to_owned(),
+            "Subsonic".to_owned(),
         ])
     );
 }

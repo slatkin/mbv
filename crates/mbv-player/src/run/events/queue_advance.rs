@@ -1,10 +1,10 @@
 use mbv_audiobookshelf::{AudiobookshelfError, AudiobookshelfFailureClass};
 
 use super::super::{
-    AdvanceDecisionInput, CompletedMedia, EndFileReason, FinishReason, Mpv, PlaybackOrigin,
-    PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId, StopOutcome, StopReport,
-    advance_decision, is_near_end, mpv_position_ticks, retry_mark_played, send_ep_info,
-    spawn_progress_reporter,
+    ActiveItemLifecycle, AdvanceDecisionInput, CompletedMedia, EndFileReason, FinishReason, Mpv,
+    PlaybackEnd, PlaybackOrigin, PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId,
+    StopOutcome, StopReport, advance_decision, is_near_end, mpv_position_ticks, retry_mark_played,
+    send_ep_info, spawn_progress_reporter,
 };
 use super::event_classifiers::{is_superseded_jump_end_file, provider_lifecycle_close_pos};
 use mbv_ids::ItemId;
@@ -18,6 +18,9 @@ struct QueueEndStop<'a> {
     played_out: bool,
     consume_track: bool,
     natural: bool,
+    /// Why mpv ended the completed entry, reduced to what the completion
+    /// verdict of a provider lifecycle cares about (design D11).
+    end: PlaybackEnd,
     completed_runtime: i64,
 }
 
@@ -115,6 +118,7 @@ impl PlaybackRun {
             played_out,
             consume_track,
             natural,
+            end: PlaybackEnd::of_end_file(reason),
             completed_runtime,
         };
         if next_idx >= self.queue_len() {
@@ -153,14 +157,20 @@ impl PlaybackRun {
         // Update UI to the next track immediately, before slow network calls.
         // next_idx < queue_len() was already checked above, so set_active_index
         // (which only fails when the index is out of bounds) cannot fail here.
+        // The completed entry's own last valid position: `load_active_item_state`
+        // below replaces it with the next entry's.
+        let completed_pos = self.last_valid_pos;
         let next_slot_id = self.slot_id_at(next_idx);
         let advanced = if self.run_lifecycle.is_active_file() {
-            self.close_prepared_source_at(provider_lifecycle_close_pos(
-                end.completed_item,
-                end.natural,
-                end.completed_runtime,
-                self.last_valid_pos,
-            ));
+            self.close_prepared_source_at(
+                provider_lifecycle_close_pos(
+                    end.completed_item,
+                    end.natural,
+                    end.completed_runtime,
+                    completed_pos,
+                ),
+                end.end,
+            );
             let selected =
                 next_slot_id.is_some_and(|slot_id| self.select_active_slot(slot_id, mpv).is_ok());
             if selected {
@@ -186,6 +196,13 @@ impl PlaybackRun {
         self.load_active_item_state();
         if self.run_lifecycle.is_active_file() && !advanced {
             return self.stop_for_failed_advance(end.completed_slot_id, progress);
+        }
+        // The playlist projection loads every entry up front, so nothing else
+        // closes the completed entry's provider lifecycle or opens the next
+        // one's (design D11): the active-file projection does both in
+        // `select_active_slot`.
+        if !self.run_lifecycle.is_active_file() {
+            self.turn_playlist_lifecycle(completed_pos, end.end, &next_item);
         }
         self.tracks_initialized = false;
         self.set_next_item_status(&next_item);
@@ -220,6 +237,27 @@ impl PlaybackRun {
             self.emit_track_changed(next_slot_id, settling_transition);
         }
         false
+    }
+
+    /// Close the completed playlist entry's provider lifecycle at
+    /// `completed_pos`, then open the next entry's, which reports its own
+    /// start (design D11). `end` is why the completed entry ended, so its
+    /// completion verdict sees an end of file or the 95% point. The playlist
+    /// projection loads every entry up front, so the run opens a lifecycle only
+    /// where it starts an entry: at a submitted queue's start
+    /// (`initialize_queue_start`), and here.
+    fn turn_playlist_lifecycle(
+        &mut self,
+        completed_pos: i64,
+        end: PlaybackEnd,
+        next_item: &QueueItem,
+    ) {
+        self.close_prepared_source_at(completed_pos, end);
+        self.active_lifecycle = ActiveItemLifecycle::for_item(
+            next_item,
+            None,
+            self.subsonic_context.lock().unwrap().as_ref(),
+        );
     }
 
     /// Swallow `EndFiles` displaced by a queue submission while its drain is
@@ -331,12 +369,15 @@ impl PlaybackRun {
         progress.stop_and_join(Self::progress_join_budget());
         let _ = self.reporter.report_stopped(stop.completed_pos);
         self.mark_reported(StopReport::Sent);
-        self.close_prepared_source_at(provider_lifecycle_close_pos(
-            stop.completed_item,
-            stop.natural,
-            stop.completed_runtime,
-            self.last_valid_pos,
-        ));
+        self.close_prepared_source_at(
+            provider_lifecycle_close_pos(
+                stop.completed_item,
+                stop.natural,
+                stop.completed_runtime,
+                self.last_valid_pos,
+            ),
+            stop.end,
+        );
         self.mark_played_or_retry(stop.played_out, stop.completed_item);
         self.end_run(StopOutcome {
             slot_id: stop.completed_slot_id,

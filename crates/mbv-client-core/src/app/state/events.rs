@@ -1,6 +1,7 @@
 use crate::app::state::playback::{DestinationLatestSource, HomeContent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::{MusicKey, MusicLibraryRef};
 use mbv_queue::QueueItem;
 use mbv_ui_model::browse::{AlbumPathPart, AlbumSearchEntry, BrowseLevel};
 
@@ -37,6 +38,27 @@ pub enum NavigateLanding {
         /// the reveal was resolved from an Audio track.
         track_id: Option<String>,
     },
+}
+
+/// A Subsonic Music landing a "Go to Library" resolved (change
+/// `add-subsonic-service`, design D13): the queue item's own ids name the
+/// folder, the album, and the track, so the resolution needs no request. The
+/// core settles the tab on the folder and holds this for the Client, which
+/// presents the destination and selects the album and its track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicLanding {
+    /// The listed folder's index: the index its destination and its cache keys
+    /// carry.
+    pub folder_index: usize,
+    /// The folder's own library id, the member key of an aggregate
+    /// destination's member selection.
+    pub library_id: String,
+    /// The group the level was listed under; empty in the album-only shape.
+    pub group_id: String,
+    /// The album folder the track sits in.
+    pub album_id: String,
+    /// The track to select in the album's tracklist.
+    pub track_id: String,
 }
 
 /// A `NavigateLanding::Series` the target library's corpus could not satisfy
@@ -159,11 +181,16 @@ pub enum MusicEvent {
     },
     /// One level-fill request resolved (design D4 of
     /// `fix-music-artist-resolution-batching`): `artists` bulk-fills the
-    /// album-artist cache for every album bucket in the level. Empty on HTTP
-    /// failure (or a trackless level), which marks the level `Failed`; the
-    /// handler otherwise marks `Filled` on arrival.
+    /// album-artist cache for every album bucket in the level. Empty on a
+    /// failed request, or on a level that named no artist at all, which marks
+    /// the level `Failed`; the handler otherwise marks `Filled` on arrival.
+    /// `level` carries the level's `MusicKey`, so the Service that owns the
+    /// library qualifies the filled level and its album rows (design D3 of
+    /// `add-subsonic-service`), and `generation` drops a fill the replaced
+    /// setup outlived.
     AlbumArtistLevelFetched {
-        level_id: String,
+        level: MusicKey,
+        generation: SetupGeneration,
         artists: Vec<(String, String)>,
     },
     /// The Service artist item ids a level fill's tracks named for its voted
@@ -182,12 +209,14 @@ pub enum MusicEvent {
     /// a music library's group-level listing (its root children), fetched in
     /// the background once the Service became Ready. The handler queues one
     /// level fill per listed child and drains the bounded warm-up scheduler,
-    /// deduped through the shared level-fill state. Not presentation-affecting
-    /// (no shell arm): it only mutates App
+    /// deduped through the shared level-fill state; `library` names the
+    /// library that read the listing, so each level keys by its own Service.
+    /// Not presentation-affecting (no shell arm): it only mutates App
     /// caches, and failures arrive as empty `AlbumArtistLevelFetched`
     /// artists that merely mark the level `Failed`.
     GroupWarmupListed {
         generation: SetupGeneration,
+        library: MusicLibraryRef,
         groups: Vec<EmbyItem>,
     },
     /// Track list for the album currently highlighted in the
@@ -202,26 +231,51 @@ pub enum MusicEvent {
     /// the view keeps painting the tracks it already had. A failure is never
     /// cached.
     AlbumTracksRefreshFailed { album_id: String },
-    /// Completion of the typed `ArtistItems`-ID Audio query (design D7,
-    /// task 6.1). The destination, Service setup generation, and settled
-    /// revision all ride the completion so the shell can reject a response
-    /// from a navigated-away or replaced source instead of painting it.
-    ArtistTracksFetched {
-        destination: mbv_ui_model::library::LibraryKey,
-        generation: mbv_core::service_runtime::SetupGeneration,
-        artist_id: String,
-        revision: u64,
-        result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
+    /// One Subsonic music folder's `getIndexes` listing landed (change
+    /// `add-subsonic-service`, task 9.2): the collection selector's rows in the
+    /// `["group", "album"]` shape. A failure caches nothing, so a later load
+    /// starts again; `generation` drops a listing the replaced setup outlived.
+    SubsonicGroupsFetched {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        result: Result<Vec<mbv_subsonic::IndexChild>, mbv_subsonic::SubsonicError>,
     },
-    /// Completion notification emitted after the shared image/cache boundary
-    /// has stored an artist's stable-ID artwork (task 6.2).
-    ArtistArtworkFetched {
-        destination: mbv_ui_model::library::LibraryKey,
-        generation: mbv_core::service_runtime::SetupGeneration,
-        artist_id: String,
-        revision: u64,
-        cache_key: String,
-        available: bool,
+    /// One Subsonic music folder's `getIndexes` listing landed for the startup
+    /// warm-up (design D7): the handler queues one level fill per entry that is
+    /// a group, deduped through the shared level-fill state. The collection
+    /// selector's own landing is [`MusicEvent::SubsonicGroupsFetched`]; this
+    /// one only feeds the bounded warm-up, and `generation` drops a listing the
+    /// replaced setup outlived.
+    SubsonicGroupWarmupListed {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        entries: Vec<mbv_subsonic::IndexChild>,
+    },
+    /// One Subsonic album's assembled track listing landed (design D6): its
+    /// folder's tracks and its disc folders', in disc and track order. A
+    /// failure keeps the listing the cache holds, if any, and frees the
+    /// album's in-flight mark; `generation` drops a listing the replaced setup
+    /// outlived.
+    SubsonicAlbumTracksFetched {
+        generation: SetupGeneration,
+        album_id: String,
+        result: Result<Vec<mbv_subsonic::SubsonicTrack>, mbv_subsonic::SubsonicError>,
+    },
+    /// One Subsonic album-level listing's rows landed (design D12): the album
+    /// folders of a group, or the library folder's own entries in the
+    /// album-only shape. The cache keys each row by its album folder id, so a
+    /// play or an enqueue names the album its queue items carry. `listing` is
+    /// the key the cache files the rows under: the group id in the
+    /// `["group", "album"]` shape, and the library folder id in the album-only
+    /// shape, whose one implicit group is the folder itself, so two folders'
+    /// album-only rows never share one key. `group` is the group the listing's
+    /// queue items name, absent in the album-only shape, and `generation`
+    /// drops a listing the replaced setup outlived.
+    SubsonicAlbumRowsFetched {
+        generation: SetupGeneration,
+        listing: String,
+        group: Option<String>,
+        albums: Vec<mbv_music_model::MusicAlbum>,
     },
 }
 

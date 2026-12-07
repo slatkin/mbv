@@ -97,17 +97,20 @@ pub enum HttpService {
     Emby,
     Audiobookshelf,
     Feeds,
+    Subsonic,
 }
 
 impl HttpService {
     /// The lowercase service name as it appears in log fields
-    /// (`service=emby`, `service=audiobookshelf`, `service=feeds`).
+    /// (`service=emby`, `service=audiobookshelf`, `service=feeds`,
+    /// `service=subsonic`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
             Self::Feeds => "feeds",
+            Self::Subsonic => "subsonic",
         }
     }
 }
@@ -157,18 +160,31 @@ impl ureq::middleware::Middleware for HttpRequestLogging {
             span.record("http.response.status_code", status);
         }
         span.record("duration_ms", duration_ms);
-        match &result {
-            Ok(_) => tracing::debug!(
-                name: "http.request.done", target: "http",
-                "request done"
-            ),
-            Err(error) => tracing::warn!(
-                name: "http.request.failed", target: "http",
-                error = %error,
-                "request failed"
-            ),
-        }
+        log_request_outcome(&result);
         result
+    }
+}
+
+/// The outcome log of one middleware round-trip: `done` with the recorded
+/// span fields, or `failed` with the error's text.
+fn log_request_outcome(result: &Result<ureq::http::Response<ureq::Body>, ureq::Error>) {
+    match result {
+        Ok(_) => tracing::debug!(
+            name: "http.request.done", target: "http",
+            "request done"
+        ),
+        // ureq's `BadUri` text is the whole request URI, query included, so a
+        // path-only server URL would log the token and salt. The kind alone is logged.
+        Err(ureq::Error::BadUri(_)) => tracing::warn!(
+            name: "http.request.failed", target: "http",
+            error = "bad uri",
+            "request failed"
+        ),
+        Err(error) => tracing::warn!(
+            name: "http.request.failed", target: "http",
+            error = %error,
+            "request failed"
+        ),
     }
 }
 

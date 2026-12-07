@@ -61,6 +61,7 @@ fn stale_client_jump_to_index_is_rejected_visibly() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),

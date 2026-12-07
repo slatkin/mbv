@@ -17,8 +17,9 @@ use mbv_queue::{PlaybackQueue, QueueItem};
 use std::sync::{Arc, Mutex, mpsc};
 
 use super::control_queue::{
-    abs_queue_transport_rejection, admit_queue_items, admit_queue_slots, broadcast_queue_state,
-    daemon_admits, project_queue_state, twitch_queue_transport_rejection,
+    DaemonAdmission, OwnerServices, abs_queue_transport_rejection, admit_queue_items,
+    admit_queue_slots, broadcast_queue_state, daemon_admits, project_queue_state,
+    subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
     unified_queue_state_for_peer,
 };
 
@@ -80,6 +81,10 @@ pub(super) struct CtrlContext<'a> {
     pub(super) shared_queue: &'a SharedQueueState,
     pub(super) ctrl_clients: &'a ClientRegistry,
     pub(super) audiobookshelf: Option<&'a crate::AudiobookshelfOwnerContext>,
+    /// Owner-local Subsonic state (add-subsonic-service design D10). It gates
+    /// item admission only; `None` still leaves the `subsonic-queue`
+    /// capability advertised.
+    pub(super) subsonic: Option<&'a crate::SubsonicOwnerContext>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D12); `None` on the packaged role and in direct-caller tests
     /// that never send `ApplySnapclientSetup`.
@@ -94,6 +99,20 @@ impl CtrlContext<'_> {
     /// Whether the Emby service is configured.
     pub(crate) fn has_emby(&self) -> bool {
         crate::control::has_emby(self.client)
+    }
+
+    /// Every input `daemon_admits` reads for this command (add-subsonic-service
+    /// design D10): the audio-only rule and the Service runtimes the Owner
+    /// holds.
+    pub(super) fn admission(&self) -> DaemonAdmission {
+        DaemonAdmission {
+            audio_only: self.audio_only,
+            services: OwnerServices {
+                emby: self.has_emby(),
+                audiobookshelf: self.audiobookshelf.is_some(),
+                subsonic: self.subsonic.is_some(),
+            },
+        }
     }
 
     /// Rejection context valid before any handler has taken mutable borrows
@@ -594,7 +613,10 @@ pub(crate) fn owner_admin_transport_allowed(
     kind: mbv_queue::ServiceKind,
     transport: Option<CtrlTransport>,
 ) -> bool {
-    let role_allowed =
-        role == crate::DaemonRole::Packaged || kind == mbv_queue::ServiceKind::Audiobookshelf;
+    let role_allowed = role == crate::DaemonRole::Packaged
+        || matches!(
+            kind,
+            mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
+        );
     role_allowed && transport == Some(CtrlTransport::Local)
 }

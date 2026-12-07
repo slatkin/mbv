@@ -21,9 +21,9 @@ use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero,
-    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, artist_rows_in_view_id,
+    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, MusicDestination, MusicRowTarget,
+    artist_rows_in_view_id,
 };
-use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 use super::{album_row_id, artist_row_id};
@@ -51,16 +51,16 @@ enum MusicListRow<'a> {
 /// at all (`Rename`).
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     match act {
-        GuiListAct::Press(key) => press(lib_idx, &projection, key),
-        GuiListAct::Activate(key) => activate(&projection, key),
-        GuiListAct::Toggle(key, open) => toggle(&projection, key, *open),
-        GuiListAct::Menu(key) => menu(&projection, key),
-        GuiListAct::RowAction(key, action) => row_action(&projection, key, *action),
+        GuiListAct::Press(key) => press(dest, &projection, key),
+        GuiListAct::Activate(key) => activate(dest, &projection, key),
+        GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
+        GuiListAct::Menu(key) => menu(dest, &projection, key),
+        GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
         GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
@@ -121,36 +121,43 @@ fn artist_row<'a>(
 /// the artist page, and an album or track row picks its album — a track's pick
 /// is its album.
 fn press(
-    lib_idx: usize,
+    dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
     match list_row(projection, key)? {
         MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
-            lib_idx,
+            dest,
             artist_key: artist.artist_key.clone(),
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
-            Some(show_detail(&album.album_id))
+            Some(show_album(dest, &album.album_id))
         }
     }
 }
 
-/// The detail command the pick sends.
-fn show_detail(item_id: &str) -> GuiLibraryCommand {
-    GuiLibraryCommand::ShowDetail {
-        item_id: item_id.to_owned(),
+/// The album pick the press sends: the destination names the Service whose
+/// store holds the album, so a Subsonic album's pick never goes through the
+/// Emby item lookup.
+fn show_album(dest: MusicDestination, album_id: &str) -> GuiLibraryCommand {
+    GuiLibraryCommand::ShowAlbum {
+        dest,
+        album_id: album_id.to_owned(),
     }
 }
 
 /// A double-click runs the row's activate path (design D3, D7): a track plays,
 /// and a parent row flips its open node, which the window owns — the `Toggle`
 /// act carries the state it wants.
-fn activate(projection: &GuiMusicProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+fn activate(
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    key: &GuiRowKey,
+) -> Option<GuiLibraryCommand> {
     match list_row(projection, key)? {
         MusicListRow::Artist(_) | MusicListRow::Album(_) => None,
-        MusicListRow::Track { track, .. } => {
-            Some(play_track(projection.hero.as_ref(), &track.track_id))
+        MusicListRow::Track { track, album } => {
+            Some(play_track(dest, projection.hero.as_ref(), album, track))
         }
     }
 }
@@ -158,25 +165,46 @@ fn activate(projection: &GuiMusicProjection, key: &GuiRowKey) -> Option<GuiLibra
 /// The list's track activate (gui-music-artist-page design D6): the picked
 /// subject decides it. While the Hero shows the artist page, the command is
 /// `PlayArtistTrack` over the page's albums in their shown order; otherwise it
-/// is the track's own play, the command Enter sends.
-fn play_track(hero: Option<&GuiMusicHero>, track_id: &str) -> GuiLibraryCommand {
+/// is the track's own play, which the row's own destination names
+/// (add-subsonic-service design D3).
+fn play_track(
+    dest: MusicDestination,
+    hero: Option<&GuiMusicHero>,
+    album: &GuiMusicAlbum,
+    track: &GuiMusicTrack,
+) -> GuiLibraryCommand {
     let page = hero.and_then(|hero| match &hero.subject {
         GuiMusicHeroSubject::Artist(page) => Some(page),
         GuiMusicHeroSubject::Album(_) => None,
     });
     page.map_or_else(
-        || GuiLibraryCommand::Play {
-            item_id: track_id.to_owned(),
-        },
+        || play_music_row(dest, album, track),
         |page| GuiLibraryCommand::PlayArtistTrack {
+            dest,
             album_ids: page
                 .albums
                 .iter()
                 .map(|album| album.album_id.clone())
                 .collect(),
-            track_id: track_id.to_owned(),
+            track_id: track.track_id.clone(),
         },
     )
+}
+
+/// A Music row's own play (design D3, D12): the album the row is, or the track
+/// of its album, inside the destination that painted the row.
+fn play_music_row(
+    dest: MusicDestination,
+    album: &GuiMusicAlbum,
+    track: &GuiMusicTrack,
+) -> GuiLibraryCommand {
+    GuiLibraryCommand::PlayMusic {
+        dest,
+        target: MusicRowTarget::Track {
+            album_id: album.album_id.clone(),
+            track_id: track.track_id.clone(),
+        },
+    }
 }
 
 /// The open control's press: opening an album whose tracklist the projection
@@ -184,6 +212,7 @@ fn play_track(hero: Option<&GuiMusicHero>, track_id: &str) -> GuiLibraryCommand 
 /// itself, so closing a node, opening a loaded album, and opening an artist row
 /// send no command.
 fn toggle(
+    dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
     open: bool,
@@ -192,38 +221,68 @@ fn toggle(
         return None;
     };
     (open && album.tracks.is_none()).then(|| GuiLibraryCommand::OpenAlbum {
+        dest,
         album_id: album.album_id.clone(),
     })
 }
 
 /// The context menu's press: the core builds the row's entries, and the window
-/// keeps the position it paints the menu at. A row that names no item — a
-/// fallback artist, a letter heading — opens no menu.
-fn menu(projection: &GuiMusicProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    row_item_id(&list_row(projection, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Emby(item_id),
+/// keeps the position it paints the menu at. A letter heading, and an artist row
+/// whose union holds no album, names no Music target and opens no menu.
+fn menu(
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    key: &GuiRowKey,
+) -> Option<GuiLibraryCommand> {
+    music_row_target(&list_row(projection, key)?).map(|target| GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Music { dest, target },
     })
 }
 
+/// The Music target a row names (add-subsonic-service design D3): an album, a
+/// track of one, or the albums an artist row groups. A letter heading, and an
+/// artist row whose union holds no album, names no target, so the row offers no
+/// menu, play, enqueue, or shuffle.
+fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
+    match row {
+        MusicListRow::Album(album) => Some(MusicRowTarget::Album(album.album_id.clone())),
+        MusicListRow::Track { track, album } => Some(MusicRowTarget::Track {
+            album_id: album.album_id.clone(),
+            track_id: track.track_id.clone(),
+        }),
+        MusicListRow::Artist(artist) => {
+            let album_ids: Vec<String> = artist
+                .albums
+                .iter()
+                .map(|album| album.album_id.clone())
+                .collect();
+            (!album_ids.is_empty()).then_some(MusicRowTarget::Artist(album_ids))
+        }
+    }
+}
+
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and
-/// Enqueue run the commands the row's keys run, and Shuffle runs the row's own
-/// menu entry. A track is no collection, so its row offers no Shuffle, and a row
-/// that names no item offers none of the three.
+/// Enqueue run the Music seam's own intents over the row's target, and Shuffle
+/// runs the row's own menu entry. A track is no collection, so its row offers
+/// no Shuffle, and a row that names no Music target offers none of the three.
 fn row_action(
+    dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
     let row = list_row(projection, key)?;
-    let item_id = row_item_id(&row)?;
+    let target = music_row_target(&row)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::Play { item_id }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue { item_id }),
-        GuiRowActionId::Shuffle => match row {
-            MusicListRow::Artist(_) | MusicListRow::Album(_) => Some(GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Emby(item_id),
-            }),
-            MusicListRow::Track { .. } => None,
+        GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic { dest, target }),
+        GuiRowActionId::Shuffle => match target {
+            MusicRowTarget::Album(_) | MusicRowTarget::Artist(_) => {
+                Some(GuiLibraryCommand::Shuffle {
+                    row: GuiLibraryMenuRow::Music { dest, target },
+                })
+            }
+            MusicRowTarget::Track { .. } => None,
         },
         // Music offers no delete control on a row.
         GuiRowActionId::Delete => None,
@@ -255,20 +314,6 @@ fn choose(
     key: &GuiChoiceKey,
 ) -> Option<GuiLibraryCommand> {
     (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| projection.collections.pressed(key.as_str()))
-}
-
-/// The item a row names for a command (gui-row-hover-actions design D3, D8): a
-/// Service artist's own item, an album's id, or a track's id. A fallback artist
-/// and a letter heading name none.
-fn row_item_id(row: &MusicListRow<'_>) -> Option<String> {
-    match row {
-        MusicListRow::Artist(artist) => match &artist.artist_key {
-            ArtistKey::Service(id) => Some(id.clone()),
-            ArtistKey::Fallback(_) => None,
-        },
-        MusicListRow::Album(album) => Some(album.album_id.clone()),
-        MusicListRow::Track { track, .. } => Some(track.track_id.clone()),
-    }
 }
 
 /// The row a key names in the tree (design D6): the key encodings the
@@ -310,19 +355,19 @@ fn list_row<'a>(projection: &'a GuiMusicProjection, key: &GuiRowKey) -> Option<M
 /// paints no heart for.
 pub(in crate::gui_core::gui_library) fn resolve_hero(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     let hero = projection.hero.as_ref()?;
     match act {
-        GuiHeroAct::Action(id) => hero_action(hero, id),
-        GuiHeroAct::MenuEntry(index) => hero_menu_entry(hero, *index),
+        GuiHeroAct::Action(id) => hero_action(dest, hero, id),
+        GuiHeroAct::MenuEntry(index) => hero_menu_entry(dest, hero, *index),
         // The Music Hero is already at the artist's or album's place, so its
         // title is no link; it paints no favourite heart either, so no press
         // sends one.
         GuiHeroAct::Title | GuiHeroAct::SetFavourite(_) => None,
-        GuiHeroAct::Body(act) => body_act(hero, act),
+        GuiHeroAct::Body(act) => body_act(dest, hero, act),
     }
 }
 
@@ -331,13 +376,20 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 /// own shared-builder index, never a position in the filtered list the Hero
 /// paints. An artist page paints no More actions control, so no press names
 /// one.
-fn hero_menu_entry(hero: &GuiMusicHero, index: usize) -> Option<GuiLibraryCommand> {
+fn hero_menu_entry(
+    dest: MusicDestination,
+    hero: &GuiMusicHero,
+    index: usize,
+) -> Option<GuiLibraryCommand> {
     let album = match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album,
         GuiMusicHeroSubject::Artist(_) => return None,
     };
     Some(GuiLibraryCommand::MenuEntry {
-        row: GuiLibraryMenuRow::Emby(album.album_id.clone()),
+        row: GuiLibraryMenuRow::Music {
+            dest,
+            target: MusicRowTarget::Album(album.album_id.clone()),
+        },
         index,
     })
 }
@@ -345,25 +397,35 @@ fn hero_menu_entry(hero: &GuiMusicHero, index: usize) -> Option<GuiLibraryComman
 /// The Hero's action row (design D8, gui-music-artist-page design D6): the
 /// album branch acts on the picked album, and the artist branch on every album
 /// of the page in the page's order.
-fn hero_action(hero: &GuiMusicHero, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
+fn hero_action(
+    dest: MusicDestination,
+    hero: &GuiMusicHero,
+    id: &GuiHeroActionId,
+) -> Option<GuiLibraryCommand> {
     match &hero.subject {
-        GuiMusicHeroSubject::Album(album) => album_action(&album.album_id, id.as_str()),
-        GuiMusicHeroSubject::Artist(page) => artist_action(page, id.as_str()),
+        GuiMusicHeroSubject::Album(album) => album_action(dest, &album.album_id, id.as_str()),
+        GuiMusicHeroSubject::Artist(page) => artist_action(dest, page, id.as_str()),
     }
 }
 
 /// The album branch's actions: Play, Shuffle, and Enqueue over the album's own
-/// stable id.
-fn album_action(album_id: &str, id: &str) -> Option<GuiLibraryCommand> {
+/// stable id, inside the destination that paints the Hero.
+fn album_action(dest: MusicDestination, album_id: &str, id: &str) -> Option<GuiLibraryCommand> {
+    let target = || MusicRowTarget::Album(album_id.to_owned());
     match id {
-        HERO_PLAY => Some(GuiLibraryCommand::Play {
-            item_id: album_id.to_owned(),
+        HERO_PLAY => Some(GuiLibraryCommand::PlayMusic {
+            dest,
+            target: target(),
         }),
         HERO_SHUFFLE => Some(GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Emby(album_id.to_owned()),
+            row: GuiLibraryMenuRow::Music {
+                dest,
+                target: target(),
+            },
         }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::AddToQueue {
-            item_id: album_id.to_owned(),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::EnqueueMusic {
+            dest,
+            target: target(),
         }),
         _ => None,
     }
@@ -371,7 +433,11 @@ fn album_action(album_id: &str, id: &str) -> Option<GuiLibraryCommand> {
 
 /// The artist branch's actions: Play, Shuffle, and Enqueue over every album of
 /// the page, in the page's order.
-fn artist_action(page: &GuiMusicArtistPage, id: &str) -> Option<GuiLibraryCommand> {
+fn artist_action(
+    dest: MusicDestination,
+    page: &GuiMusicArtistPage,
+    id: &str,
+) -> Option<GuiLibraryCommand> {
     let album_ids = || {
         page.albums
             .iter()
@@ -380,12 +446,15 @@ fn artist_action(page: &GuiMusicArtistPage, id: &str) -> Option<GuiLibraryComman
     };
     match id {
         HERO_PLAY => Some(GuiLibraryCommand::PlayArtist {
+            dest,
             album_ids: album_ids(),
         }),
         HERO_SHUFFLE => Some(GuiLibraryCommand::ShuffleArtist {
+            dest,
             album_ids: album_ids(),
         }),
         HERO_ENQUEUE => Some(GuiLibraryCommand::AddArtistToQueue {
+            dest,
             album_ids: album_ids(),
         }),
         _ => None,
@@ -397,13 +466,26 @@ fn artist_action(page: &GuiMusicArtistPage, id: &str) -> Option<GuiLibraryComman
 /// and the hover Play play the track under the picked subject, the hover Add
 /// appends it, and the right press opens its menu. A press selects nothing in a
 /// tracklist, and an album label is no track.
-fn body_act(hero: &GuiMusicHero, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+fn body_act(
+    dest: MusicDestination,
+    hero: &GuiMusicHero,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
     match act {
-        GuiListAct::Activate(key) => body_play(hero, key),
-        GuiListAct::RowAction(key, action) => body_row_action(hero, key, *action),
-        GuiListAct::Menu(key) => body_track(hero, key).map(|track_id| GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby(track_id.to_owned()),
-        }),
+        GuiListAct::Activate(key) => body_play(dest, hero, key),
+        GuiListAct::RowAction(key, action) => body_row_action(dest, hero, key, *action),
+        GuiListAct::Menu(key) => {
+            let (album, track) = body_track(hero, key)?;
+            Some(GuiLibraryCommand::RowMenu {
+                row: GuiLibraryMenuRow::Music {
+                    dest,
+                    target: MusicRowTarget::Track {
+                        album_id: album.album_id.clone(),
+                        track_id: track.track_id.clone(),
+                    },
+                },
+            })
+        }
         // A tracklist keeps no cursor, so a press changes nothing, and the body
         // carries no open control, no rename draft, no header control, no
         // dropdown, and no rows-in-view report of its own.
@@ -420,43 +502,58 @@ fn body_act(hero: &GuiMusicHero, act: &GuiListAct) -> Option<GuiLibraryCommand> 
 
 /// The body's play: the track's own command under the picked subject, which
 /// the list's track activate sends too.
-fn body_play(hero: &GuiMusicHero, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    body_track(hero, key).map(|track_id| play_track(Some(hero), track_id))
+fn body_play(
+    dest: MusicDestination,
+    hero: &GuiMusicHero,
+    key: &GuiRowKey,
+) -> Option<GuiLibraryCommand> {
+    body_track(hero, key).map(|(album, track)| play_track(dest, Some(hero), album, track))
 }
 
 /// The body's hover controls: Play plays the track, Enqueue appends it, and a
 /// track is no collection, so it offers no Shuffle and no Delete.
 fn body_row_action(
+    dest: MusicDestination,
     hero: &GuiMusicHero,
     key: &GuiRowKey,
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
-    let track_id = body_track(hero, key)?;
+    let (album, track) = body_track(hero, key)?;
     match action {
-        GuiRowActionId::Play => Some(play_track(Some(hero), track_id)),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue {
-            item_id: track_id.to_owned(),
+        GuiRowActionId::Play => Some(play_track(dest, Some(hero), album, track)),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
+            dest,
+            target: MusicRowTarget::Track {
+                album_id: album.album_id.clone(),
+                track_id: track.track_id.clone(),
+            },
         }),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
 
-/// The track the Hero's body carries under `key` (design D5): the album
-/// branch's tracklist, or the artist page's per-album tracks. An album label
-/// and a key the projected tracklists no longer hold name no track.
-fn body_track<'a>(hero: &'a GuiMusicHero, key: &GuiRowKey) -> Option<&'a str> {
+/// The track the Hero's body carries under `key`, with its album (design D5):
+/// the album branch's tracklist, or the artist page's per-album tracks. An
+/// album label and a key the projected tracklists no longer hold name no
+/// track.
+fn body_track<'a>(
+    hero: &'a GuiMusicHero,
+    key: &GuiRowKey,
+) -> Option<(&'a GuiMusicAlbum, &'a GuiMusicTrack)> {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album
             .tracks
             .iter()
             .flatten()
             .find(|track| track.track_id == key.as_str())
-            .map(|track| track.track_id.as_str()),
-        GuiMusicHeroSubject::Artist(page) => page
-            .albums
-            .iter()
-            .flat_map(|album| album.tracks.iter().flatten())
-            .find(|track| track.track_id == key.as_str())
-            .map(|track| track.track_id.as_str()),
+            .map(|track| (album, track)),
+        GuiMusicHeroSubject::Artist(page) => page.albums.iter().find_map(|album| {
+            album
+                .tracks
+                .iter()
+                .flatten()
+                .find(|track| track.track_id == key.as_str())
+                .map(|track| (album, track))
+        }),
     }
 }

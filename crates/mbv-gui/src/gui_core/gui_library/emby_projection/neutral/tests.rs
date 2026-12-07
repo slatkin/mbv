@@ -82,7 +82,6 @@ fn home_video_app(folders: &[(&str, &str)]) -> App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
     });
     app

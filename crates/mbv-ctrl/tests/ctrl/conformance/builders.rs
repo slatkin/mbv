@@ -7,7 +7,8 @@
 use mbv_emby_model::{EmbyImageTags, EmbyItem};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
-    NamedQueueId, QueueItem, QueueItemContentId, QueueLineage, QueueSource, TwitchItem,
+    NamedQueueId, QueueItem, QueueItemContentId, QueueLineage, QueueSource, SubsonicQueueItem,
+    TwitchItem,
 };
 
 use super::*;
@@ -22,6 +23,9 @@ pub(crate) const FEED_TITLE: &str = "Conformance Feed Entry";
 pub(crate) const FEED_URL: &str = "https://feeds.example/conformance/episode-1.mp3";
 pub(crate) const FEED_ID: &str = "https://feeds.example/conformance.xml";
 pub(crate) const TWITCH_URL: &str = "https://twitch.tv/conformance";
+pub(crate) const SUBSONIC_LIBRARY_ID: &str = "subsonic-library-1";
+pub(crate) const SUBSONIC_ALBUM_ID: &str = "subsonic-album-1";
+pub(crate) const SUBSONIC_TRACK_ID: &str = "subsonic-track-1";
 pub(crate) const PLAYLIST_NAME: &str = "Conformance Playlist";
 pub(crate) const REQUEST_ID: u64 = 7;
 pub(crate) const GENERATION: u64 = 3;
@@ -134,6 +138,23 @@ pub(crate) fn feed_queue_item() -> QueueItem {
 /// The canonical Twitch item: a fixed Twitch URL the prompt could submit.
 pub(crate) fn twitch_queue_item() -> QueueItem {
     QueueItem::Twitch(TwitchItem::from_url(TWITCH_URL).expect("conformance URL is a Twitch URL"))
+}
+
+/// The canonical Subsonic track: one Music-library track with an album cover
+/// and the server-reported file suffix, in the album-only shape.
+pub(crate) fn subsonic_queue_item() -> QueueItem {
+    QueueItem::Subsonic(Box::new(SubsonicQueueItem {
+        library_id: SUBSONIC_LIBRARY_ID.to_owned(),
+        group_id: String::new(),
+        album_id: SUBSONIC_ALBUM_ID.to_owned(),
+        track_id: SUBSONIC_TRACK_ID.to_owned(),
+        title: "Conformance Track".to_owned(),
+        artist: "Conformance Artist".to_owned(),
+        album: "Conformance Album".to_owned(),
+        duration_secs: 180,
+        cover_id: Some("subsonic-cover-1".to_owned()),
+        suffix: Some("flac".to_owned()),
+    }))
 }
 
 /// The two-slot list both `UnifiedQueueReplace` fixture rows carry.

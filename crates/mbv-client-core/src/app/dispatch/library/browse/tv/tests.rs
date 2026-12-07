@@ -81,7 +81,6 @@ mod tv_latest_tests {
                 all_items: None,
                 letter_filter: None,
                 tv_content_mode: Some(mode.clone()),
-                music_grouping: None,
             }],
             tv_content_mode: Some(mode),
             ..LibraryTab::new(mbv_emby_model::test_support::make_item(
@@ -252,7 +251,6 @@ mod tv_pill_stale_key_tests {
                 all_items: None,
                 letter_filter: None,
                 tv_content_mode: Some(mbv_queue::TvContentMode::Latest),
-                music_grouping: None,
             }],
             tv_content_mode: Some(mbv_queue::TvContentMode::Latest),
             // A captured total keeps the first-capture default-pill refetch

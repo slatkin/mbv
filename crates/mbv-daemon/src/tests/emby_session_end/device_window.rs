@@ -487,6 +487,7 @@ fn shuffle_with_seeded_rng(t: &mut TestLoop, client_id: u64) {
             shared_queue,
             ctrl_clients,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),

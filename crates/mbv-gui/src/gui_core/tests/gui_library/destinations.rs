@@ -380,16 +380,21 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     let mut app = app_with_two_music_libraries();
     stub_gui_state(|gui| {
         gui.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec!["grp-a".to_string()]),
             },
         );
-        gui.library_picks
-            .insert((0, "grp-a".to_string()), "alb-a".to_string());
-        gui.music_union_picks.insert(0, "alb-union".to_string());
-        gui.music_artist_pages
-            .insert(0, ArtistKey::Fallback("An Artist".to_string()));
+        gui.library_picks.insert(
+            (MusicDestination::emby(0), "grp-a".to_string()),
+            "alb-a".to_string(),
+        );
+        gui.music_union_picks
+            .insert(MusicDestination::emby(0), "alb-union".to_string());
+        gui.music_artist_pages.insert(
+            MusicDestination::emby(0),
+            ArtistKey::Fallback("An Artist".to_string()),
+        );
         gui.emby_library_sets.insert(
             0,
             GuiCollectionSelection {
@@ -417,16 +422,18 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     );
     stub_gui_state(|gui| {
         assert!(
-            !gui.library_groups.contains_key(&0),
+            !gui.library_groups.contains_key(&MusicDestination::emby(0)),
             "the member selector's checked set cleared"
         );
         assert!(gui.library_picks.is_empty(), "the group picks cleared");
         assert!(
-            !gui.music_union_picks.contains_key(&0),
+            !gui.music_union_picks
+                .contains_key(&MusicDestination::emby(0)),
             "the union pick cleared"
         );
         assert!(
-            !gui.music_artist_pages.contains_key(&0),
+            !gui.music_artist_pages
+                .contains_key(&MusicDestination::emby(0)),
             "the artist page cleared"
         );
         assert!(
@@ -456,12 +463,11 @@ fn hiding_the_active_library_lands_on_a_presented_destination() {
     );
 }
 
-/// A Music item's right-click item menu offers the played-state entries no
-/// item kind (the context-menu spec's music rule, through the GUI's menu
-/// builder): music ignores its played state everywhere, so the mark entries
-/// would name changes the UI never shows. An album-folder music item carries
-/// the standard folder entries — Play All, Shuffle, Enqueue — and
-/// nothing else.
+/// A Music row's right-click item menu offers the played-state entries no
+/// item kind (the context-menu spec's music rule, through the Music seam): the
+/// destination is excluded from favourites everywhere, and a neutral album row
+/// carries no played state, so the row's menu is the seam's own Play, Shuffle,
+/// and Enqueue and nothing else (add-subsonic-service design D3, D12).
 #[test]
 fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -479,7 +485,10 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby("alb-ill".into()),
+            row: GuiLibraryMenuRow::Music {
+                dest: MusicDestination::emby(0),
+                target: MusicRowTarget::Album("alb-ill".into()),
+            },
         },
     );
 
@@ -492,8 +501,10 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     assert!(!labels.iter().any(|label| label.contains("Mark")));
     // A Grouped Music library's rows offer no favourites entry either
     // (emby-favourites design D11): the destination is excluded from
-    // favourites everywhere.
-    assert_eq!(labels, ["Play", "Enqueue"]);
+    // favourites everywhere. Shuffle sits between Play and Enqueue, and the
+    // album's Play keeps the label the pre-seam album menu carried (change
+    // `add-subsonic-service` design D3): Play All, Shuffle, Enqueue.
+    assert_eq!(labels, ["Play All", "Shuffle", "Enqueue"]);
 }
 
 /// A destination row's menu resolves through the provider that painted the

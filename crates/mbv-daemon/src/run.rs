@@ -4,9 +4,9 @@ use super::core::{
 use super::{
     AudiobookshelfOwnerContext, CtrlTransport, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner,
     DaemonRole, DaemonRuntimeHooks, DaemonStartupContext, EmbyOwnerContext, LocalOutputHooks,
-    LoopFlow, SharedQueueState, TrayState, broadcast_queue_state,
-    install_daemon_audiobookshelf_context, pid_file, project_queue_state, setup_shutdown_signal,
-    spawn_ctrl_client, start_queue_enrichment,
+    LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState, broadcast_queue_state,
+    install_daemon_audiobookshelf_context, install_daemon_subsonic_context, pid_file,
+    project_queue_state, setup_shutdown_signal, spawn_ctrl_client, start_queue_enrichment,
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
@@ -59,6 +59,7 @@ struct DaemonStarted {
     role: DaemonRole,
     emby_runtime: Option<EmbyOwnerContext>,
     audiobookshelf_runtime: Option<AudiobookshelfOwnerContext>,
+    subsonic_runtime: Option<SubsonicOwnerContext>,
     client: Arc<Mutex<EmbyClient>>,
     control_credential: Option<String>,
     player: Player,
@@ -161,6 +162,7 @@ fn start_daemon(
     let owner_settings = crate::owner_settings::reader(role, &config);
     let emby_runtime = startup.emby;
     let audiobookshelf_runtime = startup.audiobookshelf;
+    let subsonic_runtime = startup.subsonic;
     let (cast_connector, emby_session_output) = local_outputs.map_or((None, false), |o| {
         (Some(o.cast_connector), o.emby_session_output)
     });
@@ -265,11 +267,17 @@ fn start_daemon(
     // acknowledged-progress sender into the daemon event loop.
     install_daemon_audiobookshelf_context(&player, audiobookshelf_runtime.as_ref(), &merged_tx);
 
+    // Install the owner's Subsonic context on the daemon player so an admitted
+    // track slot can build its stream request from the owner's setup (design
+    // D11). A track carries no progress updates, so no sender is wired.
+    install_daemon_subsonic_context(&player, subsonic_runtime.as_ref());
+
     Ok(DaemonStarted {
         config,
         role,
         emby_runtime,
         audiobookshelf_runtime,
+        subsonic_runtime,
         client,
         control_credential,
         player,
@@ -573,6 +581,7 @@ fn run_with_owner_outputs(
         role,
         emby_runtime,
         audiobookshelf_runtime,
+        subsonic_runtime,
         client,
         control_credential,
         player,
@@ -596,6 +605,7 @@ fn run_with_owner_outputs(
         audio_only,
         playback_output: cast_connector.is_some(),
         emby_session_output,
+        subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
     };
     // Owner restore runs the same progress refresh as cold adoption and a
     // manual queue refresh: the restored queue carries no Service positions
@@ -651,6 +661,7 @@ fn run_with_owner_outputs(
         client,
         emby_runtime,
         audiobookshelf_runtime,
+        subsonic_runtime,
         merged_tx,
         ws_send_tx,
         direct_commands,

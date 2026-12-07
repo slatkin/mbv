@@ -400,6 +400,8 @@ pub enum GuiServiceMarkFrame {
     Emby,
     /// Audiobookshelf.
     Audiobookshelf,
+    /// Subsonic.
+    Subsonic,
     /// A generic feed, painted with the RSS mark.
     Rss,
     /// A feed on a known Feed platform.

@@ -24,14 +24,6 @@ impl App {
         self.album_tracks_cache.insert(album_id.to_string(), tracks);
     }
 
-    /// Whether the album-track cache holds no album, as a browse that fetched
-    /// none leaves it.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn album_tracks_cache_is_empty_for_test(&self) -> bool {
-        self.album_tracks_cache.is_empty()
-    }
-
     /// Hold `state` as the recursive album index of the library with
     /// `library_id`, as a started or settled rebuild leaves it.
     #[cfg(any(test, feature = "test"))]

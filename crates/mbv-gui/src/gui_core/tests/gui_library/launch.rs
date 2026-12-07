@@ -85,8 +85,8 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(lib_idx) => {
-            state.library_groups.insert(*lib_idx, selection);
+        GuiCollectionTarget::Music(dest) => {
+            state.library_groups.insert(*dest, selection);
         }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             state.podcast_libs.entry(*lib_idx).or_default().selection = selection;
@@ -107,9 +107,9 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(lib_idx) => state
+        GuiCollectionTarget::Music(dest) => state
             .library_groups
-            .get(lib_idx)
+            .get(dest)
             .expect("the set was restored")
             .set
             .clone(),
@@ -146,7 +146,11 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 /// survive a save and a restart (bug fix: only Music used to persist;
 /// gui-flat-list-sort design D10).
 #[rstest]
-#[case::music(GuiCollectionTarget::Music(0), &[SOUL, HIPHOP], None)]
+#[case::music(
+    GuiCollectionTarget::Music(MusicDestination::emby(0)),
+    &[SOUL, HIPHOP],
+    None
+)]
 #[case::podcasts(
     GuiCollectionTarget::Podcasts(1),
     &["show-a", "show-b"],
@@ -283,7 +287,7 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
     let stored = crate::gui_core::test_support::stub_gui_state(|state| {
         state
             .library_groups
-            .get(&0)
+            .get(&MusicDestination::emby(0))
             .expect("the saved resting set installs with no group list to retain against")
             .set
             .clone()
@@ -379,7 +383,7 @@ fn a_saved_group_no_longer_held_restores_as_all() {
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|state| state
             .library_groups
-            .contains_key(&0)),
+            .contains_key(&MusicDestination::emby(0))),
         "the vanished group restores as All: no entry is stored"
     );
     assert!(app.try_recv_lib_event().is_none(), "All fetches nothing");

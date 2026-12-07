@@ -18,7 +18,7 @@ use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
     GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView, GuiListSort,
     GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView,
-    GuiTvShowsSelection,
+    GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -75,28 +75,48 @@ pub struct GuiClientState {
     /// catalog's current mapping against it, so a membership change clears
     /// that destination's per-destination state once and only then.
     pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
-    /// The library tab's collection selection, by library index.
-    pub(crate) library_groups: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The music library's album-list state, by library index, then by group
-    /// key.
-    pub(crate) music_albums:
-        std::collections::HashMap<usize, std::collections::HashMap<String, GuiGroupAlbums>>,
+    /// The Subsonic destinations' member sets the GUI last observed, by lead
+    /// folder index (change `aggregate-libraries` design D2; change
+    /// `add-subsonic-service` design D13): the same observation for the folder
+    /// mapping, which the Emby one never holds, so a folder that leaves an
+    /// aggregate keeps no album-only override and its own destination paints
+    /// the configured shape again.
+    pub(crate) subsonic_destination_members: Vec<(usize, Vec<usize>)>,
+    /// The library tab's collection selection, by Music destination
+    /// (add-subsonic-service design D3).
+    pub(crate) library_groups: std::collections::HashMap<MusicDestination, GuiCollectionSelection>,
+    /// The music library's album-list state, by Music destination, then by
+    /// group key.
+    pub(crate) music_albums: std::collections::HashMap<
+        MusicDestination,
+        std::collections::HashMap<String, GuiGroupAlbums>,
+    >,
     /// The groups whose refetch is in flight (gui-list-header-buttons design
-    /// D8), by library index and group key: a refetch of a loaded group keeps
-    /// its albums in place because of this mark, and a second refetch of the
-    /// same group starts nothing.
-    pub(crate) music_albums_refreshing: std::collections::HashSet<(usize, String)>,
-    /// The chosen collection-group key, by library index and group key.
-    pub(crate) library_picks: std::collections::HashMap<(usize, String), String>,
-    /// The chosen Music union-group key, by library index.
-    pub(crate) music_union_picks: std::collections::HashMap<usize, String>,
-    /// The Music artist page pick, by library index (gui-music-artist-page
+    /// D8), by Music destination and group key: a refetch of a loaded group
+    /// keeps its albums in place because of this mark, and a second refetch of
+    /// the same group starts nothing. The key names the Service, so a Subsonic
+    /// folder and an Emby library of equal indexes never share a mark (change
+    /// `add-subsonic-service`, design D13).
+    pub(crate) music_albums_refreshing: std::collections::HashSet<(MusicDestination, String)>,
+    /// The chosen collection-group key, by Music destination and group key.
+    pub(crate) library_picks: std::collections::HashMap<(MusicDestination, String), String>,
+    /// The chosen Music union-group key, by Music destination.
+    pub(crate) music_union_picks: std::collections::HashMap<MusicDestination, String>,
+    /// The track a "Go to Library" landing selects in an album's tracklist, by
+    /// Music destination and album id (change `add-subsonic-service`, design
+    /// D13). The album id keys the pick, so a landing on one album never
+    /// selects a track of another, and the album's own pick decides whether
+    /// the row paints at all. Session state: nothing saves it.
+    pub(crate) music_track_picks: std::collections::HashMap<(MusicDestination, String), String>,
+    /// The Music artist page pick, by Music destination (gui-music-artist-page
     /// design D1): the artist whose page the Hero shows while the union still
-    /// holds it. Session state — the launch file never saves it, and a pick
-    /// of an artist writes no album pick, so the group keeps the album shown
-    /// before the page.
+    /// holds it. The key names the Service, so an Emby library and a Subsonic
+    /// folder of equal indexes never share a page (change
+    /// `add-subsonic-service`, design D13). Session state — the launch file
+    /// never saves it, and a pick of an artist writes no album pick, so the
+    /// group keeps the album shown before the page.
     pub(crate) music_artist_pages:
-        std::collections::HashMap<usize, mbv_ui_model::music_grouping::ArtistKey>,
+        std::collections::HashMap<MusicDestination, mbv_ui_model::music_grouping::ArtistKey>,
     /// The row a library row menu was opened on.
     pub(crate) library_row_menu_target: Option<GuiLibraryMenuRow>,
     /// The artwork rows the GUI last had in view, by row-art scope.
@@ -232,17 +252,24 @@ impl Default for GuiClientState {
 }
 
 impl GuiClientState {
-    /// Clear one destination's selection state, by its lead library index:
-    /// the collection selections, the group and union picks, and the artist
-    /// page. Every lead-keyed selection map is cleared here, so a new one
-    /// joins this list beside its field.
-    pub(crate) fn clear_destination_selections(&mut self, lead: usize) {
-        self.library_groups.remove(&lead);
-        self.emby_library_sets.remove(&lead);
-        self.library_picks
-            .retain(|(lib_idx, _), _| *lib_idx != lead);
-        self.music_union_picks.remove(&lead);
-        self.music_artist_pages.remove(&lead);
+    /// Clear one destination's selection state, by its Music destination: the
+    /// collection selections, the group and union picks, the landed track
+    /// picks, and the artist page. Every destination-keyed selection map is
+    /// cleared here, so a new one joins this list beside its field. The Music
+    /// maps key by Music destination, so the clear names the Service as well
+    /// as the index (add-subsonic-service design D3): an Emby library and a
+    /// Subsonic folder whose indexes are equal keep their own state, and only
+    /// the cleared destination's Service loses it. The Emby library sets key by
+    /// bare Emby index, so they clear only for an Emby destination.
+    pub(crate) fn clear_destination_selections(&mut self, dest: MusicDestination) {
+        self.library_groups.retain(|key, _| *key != dest);
+        if let Some(lib_idx) = dest.emby_library_index() {
+            self.emby_library_sets.remove(&lib_idx);
+        }
+        self.library_picks.retain(|(key, _), _| *key != dest);
+        self.music_union_picks.retain(|key, _| *key != dest);
+        self.music_track_picks.retain(|(key, _), _| *key != dest);
+        self.music_artist_pages.retain(|key, _| *key != dest);
     }
 
     /// Clear every destination's selection state, as a UI reset does.
@@ -251,6 +278,7 @@ impl GuiClientState {
         self.emby_library_sets.clear();
         self.library_picks.clear();
         self.music_union_picks.clear();
+        self.music_track_picks.clear();
         self.music_artist_pages.clear();
     }
 
@@ -260,11 +288,13 @@ impl GuiClientState {
         Self {
             player_auto_hide,
             destination_members: Vec::new(),
+            subsonic_destination_members: Vec::new(),
             library_groups: std::collections::HashMap::new(),
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
             library_picks: std::collections::HashMap::new(),
             music_union_picks: std::collections::HashMap::new(),
+            music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),

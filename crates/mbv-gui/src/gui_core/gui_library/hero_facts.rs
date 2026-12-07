@@ -10,6 +10,7 @@ use mbv_client_core::App;
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem,
+    SubsonicQueueItem,
 };
 use mbv_ui_model::library_hero::{seasons_label, series_years_range};
 use mbv_ui_model::meta::{MetaKind, MetaSegment};
@@ -214,7 +215,19 @@ pub fn hero_facts_queue(item: &QueueItem) -> GuiHeroFacts {
         QueueItem::Audiobookshelf(AudiobookshelfItem::Book(book)) => hero_facts_abs_book(book),
         QueueItem::Feed(entry) => hero_facts_feed(entry),
         QueueItem::Twitch(_) => GuiHeroFacts::default(),
+        QueueItem::Subsonic(item) => hero_facts_subsonic(item),
     }
+}
+
+/// A Subsonic track's facts (add-subsonic-service design D10): the duration
+/// pill, present only when the server reported a length.
+#[must_use]
+pub fn hero_facts_subsonic(item: &SubsonicQueueItem) -> GuiHeroFacts {
+    let mut facts = GuiHeroFacts::default();
+    if let Some(seconds) = duration_seconds(item.duration()) {
+        facts.pills.push(duration_pill(seconds));
+    }
+    facts
 }
 
 /// One member of a movie's cast section (design D3): the person's name and

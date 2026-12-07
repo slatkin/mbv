@@ -1,11 +1,12 @@
 mod error;
+mod reconcile;
 
 pub use error::DaemonError;
 use mbv_config as config;
 use mbv_core::applog;
 use mimalloc::MiMalloc;
-use std::io::{self, BufRead, BufReader, IsTerminal, Write};
-use std::os::unix::net::UnixStream;
+use reconcile::reconcile_running_owner;
+use std::io::{self, IsTerminal, Write};
 use std::time::Duration;
 
 #[global_allocator]
@@ -27,7 +28,7 @@ fn cap_glibc_arenas() {
 
 fn print_usage() {
     eprintln!(
-        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--connect abs] [--disconnect abs] [--version]"
+        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--connect abs] [--connect subsonic] [--disconnect abs] [--disconnect subsonic] [--version]"
     );
     eprintln!(
         "  --log-level accepts a level (error, warn, info, debug, trace; default info) optionally followed by target overrides, e.g. info,player=debug"
@@ -52,7 +53,9 @@ enum Action {
     },
     ConnectEmby,
     ConnectAbs,
+    ConnectSubsonic,
     DisconnectAbs,
+    DisconnectSubsonic,
     Quit,
     Help,
     Version,
@@ -83,7 +86,13 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
     if audio_only
         && matches!(
             action,
-            Some(Action::ConnectEmby | Action::ConnectAbs | Action::DisconnectAbs)
+            Some(
+                Action::ConnectEmby
+                    | Action::ConnectAbs
+                    | Action::ConnectSubsonic
+                    | Action::DisconnectAbs
+                    | Action::DisconnectSubsonic
+            )
         )
     {
         return Err(DaemonError::usage(
@@ -114,15 +123,16 @@ fn parse_connect_action(
     *i += 1;
     let Some(service) = args.get(*i) else {
         return Err(DaemonError::usage(
-            "mbvd: --connect requires a Service (supported: emby, abs)",
+            "mbvd: --connect requires a Service (supported: emby, abs, subsonic)",
         ));
     };
     let next = match service.as_str() {
         "emby" => Action::ConnectEmby,
         "abs" => Action::ConnectAbs,
+        "subsonic" => Action::ConnectSubsonic,
         _ => {
             return Err(DaemonError::usage(
-                "mbvd: unsupported Service; supported Services: emby, abs",
+                "mbvd: unsupported Service; supported Services: emby, abs, subsonic",
             ));
         }
     };
@@ -137,15 +147,19 @@ fn parse_disconnect_action(
     *i += 1;
     let Some(service) = args.get(*i) else {
         return Err(DaemonError::usage(
-            "mbvd: --disconnect requires a Service (supported: abs)",
+            "mbvd: --disconnect requires a Service (supported: abs, subsonic)",
         ));
     };
-    if service != "abs" {
-        return Err(DaemonError::usage(
-            "mbvd: unsupported Service; supported Services: abs",
-        ));
-    }
-    select_action(action, Action::DisconnectAbs)
+    let next = match service.as_str() {
+        "abs" => Action::DisconnectAbs,
+        "subsonic" => Action::DisconnectSubsonic,
+        _ => {
+            return Err(DaemonError::usage(
+                "mbvd: unsupported Service; supported Services: abs, subsonic",
+            ));
+        }
+    };
+    select_action(action, next)
 }
 
 fn select_action(action: &mut Option<Action>, next: Action) -> Result<(), DaemonError> {
@@ -370,6 +384,15 @@ fn connect_abs() -> Result<(), DaemonError> {
     Ok(())
 }
 
+/// A removal keeps its durable effect when the running owner cannot reread its
+/// storage: the files are gone, but the live process may still hold the deleted
+/// credential in memory, so the command reports that a restart is required.
+fn removal_reconcile_error(error: &DaemonError) -> DaemonError {
+    DaemonError::restart_required(format!(
+        "{error}; the running process may retain the deleted key in memory"
+    ))
+}
+
 fn disconnect_abs() -> Result<(), DaemonError> {
     if !interactive_terminal() {
         return Err(DaemonError::usage(
@@ -397,9 +420,7 @@ fn disconnect_abs() -> Result<(), DaemonError> {
         // A revision of 0 signals removal: the running owner rereads its own
         // storage, sees no setup, and drops its context.
         if let Err(error) = reconcile_running_owner(mbv_queue::ServiceKind::Audiobookshelf, 0) {
-            return Err(DaemonError::restart_required(format!(
-                "{error}; the running process may retain the deleted key in memory"
-            )));
+            return Err(removal_reconcile_error(&error));
         }
         println!("mbvd: Audiobookshelf setup removed and active");
     } else {
@@ -408,120 +429,148 @@ fn disconnect_abs() -> Result<(), DaemonError> {
     Ok(())
 }
 
-fn reconcile_event_outcome(event: &mbv_ctrl::CtrlEvent) -> Option<Result<(), DaemonError>> {
-    match event {
-        mbv_ctrl::CtrlEvent::ServiceSetupApplied { .. } => Some(Ok(())),
-        mbv_ctrl::CtrlEvent::ServiceSetupRejected { reason, .. } => {
-            Some(Err(DaemonError::restart_required(format!(
-                "mbvd: restart required (live setup rejected: {reason:?})"
-            ))))
+fn classified_subsonic_error(error: &mbv_subsonic::SubsonicError) -> String {
+    match error {
+        mbv_subsonic::SubsonicError::CredentialRejected => {
+            "mbvd: Subsonic authentication rejected".into()
         }
-        _ => None,
+        // A malformed candidate or response names what was wrong with it. Its
+        // detail carries no candidate value.
+        mbv_subsonic::SubsonicError::Malformed { .. } => format!("mbvd: {error}"),
+        _ => "mbvd: Subsonic server unavailable or returned an invalid response".into(),
     }
 }
 
-fn wait_for_reconcile_outcome(reader: impl BufRead) -> Result<(), DaemonError> {
-    for next in reader.lines() {
-        let line = next.map_err(|error| {
-            DaemonError::restart_context(
-                "mbvd: restart required (setup acknowledgement unavailable)",
-                error,
-            )
-        })?;
-        let event = serde_json::from_str::<mbv_ctrl::CtrlEvent>(&line).map_err(|error| {
-            DaemonError::restart_context(
-                "mbvd: restart required (invalid setup acknowledgement)",
-                error,
-            )
-        })?;
-        if let Some(outcome) = reconcile_event_outcome(&event) {
-            return outcome;
+fn clear_subsonic_owned_state() -> Result<(), DaemonError> {
+    match config::load_queue_state() {
+        Some(state) if !state.items.is_empty() => {
+            Ok(config::save_queue_state(&state.without_subsonic())?)
         }
+        _ => Ok(config::clear_queue_state()?),
     }
-    Err(DaemonError::restart_required(
-        "mbvd: restart required (setup acknowledgement unavailable)",
-    ))
 }
 
-fn connect_running_owner() -> Result<(UnixStream, BufReader<UnixStream>), DaemonError> {
-    let stream = UnixStream::connect(config::control_socket_path()).map_err(|error| {
-        DaemonError::restart_context(
-            "mbvd: restart required (packaged daemon ctrl unavailable)",
-            error,
-        )
+/// The validate-and-commit half of `--connect subsonic`: `ping` the candidate
+/// the client holds, then persist its setup and password transactionally. A
+/// candidate that names a different server clears the queue state the previous
+/// setup owned before it commits. Returns the committed revision for a running
+/// owner's reconcile.
+///
+/// `client` is the seam: production builds it from the prompted values, a test
+/// builds one over a mock transport.
+fn validate_and_commit_subsonic(
+    client: &mbv_subsonic::SubsonicClient,
+    password: &str,
+) -> Result<u64, DaemonError> {
+    let config = config::load_config().map_err(|error| {
+        DaemonError::failure_context("mbvd: could not load owner configuration", error)
     })?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(6)))
+    let existing = config.subsonic_setup.clone();
+    let setup = client.validate_setup_bounded(Duration::from_secs(10))?;
+    let same_server = existing
+        .as_ref()
+        .is_some_and(|old| old.server_url == setup.server_url);
+    if existing.is_none() || same_server {
+        return config::persist_subsonic_setup_and_secret(&setup, password).map_err(|error| {
+            DaemonError::failure_context("mbvd: could not persist Subsonic setup", error)
+        });
+    }
+    let old_queue = config::load_queue_state();
+    config::replace_subsonic_setup_and_secret(
+        &setup,
+        password,
+        clear_subsonic_owned_state,
+        move || {
+            let Some(old) = old_queue.as_ref() else {
+                return;
+            };
+            if let Err(error) = config::save_queue_state(old) {
+                // The setup replace failed after the previous queue state was
+                // cleared, and restoring it failed too: the operator has to
+                // know the queue they had is gone (the app log is not open yet
+                // on this pre-startup path, so stderr carries it as well).
+                tracing::warn!(
+                    name: "mbvd.subsonic.rollback.failed",
+                    target: "subsonic",
+                    error = %error,
+                    "could not restore the queue state the replaced Subsonic setup owned"
+                );
+                eprintln!(
+                    "mbvd: could not restore the queue state after the failed Subsonic replace: {error}"
+                );
+            }
+        },
+    )
+    .map_err(|error| DaemonError::failure_context("mbvd: could not replace Subsonic setup", error))
+}
+
+fn connect_subsonic() -> Result<(), DaemonError> {
+    if !interactive_terminal() {
+        return Err(DaemonError::usage(
+            "mbvd: --connect subsonic requires an interactive terminal",
+        ));
+    }
+    let _lock = administration_lock("subsonic")?;
+    let server_url = prompt("Subsonic server URL")?;
+    let username = prompt("Username")?;
+    let password = prompt_secret("Password")?;
+    let client = mbv_subsonic::SubsonicClient::new(&server_url, &username, &password)?;
+    let revision = validate_and_commit_subsonic(&client, &password)?;
+    if daemon_running() {
+        reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, revision)?;
+        println!(
+            "mbvd: Subsonic setup committed and active for {}",
+            client.server_url()
+        );
+    } else {
+        println!(
+            "mbvd: Subsonic setup committed for {}; loaded on next startup",
+            client.server_url()
+        );
+    }
+    Ok(())
+}
+
+/// The removal half of `--disconnect subsonic`: clear the setup, the password,
+/// and the queue state the setup owned, with no confirmation prompt. Answers
+/// whether a setup was installed, so an absent one reports the missing state
+/// without an error for the missing files.
+fn remove_subsonic_setup_and_owned_state() -> Result<bool, DaemonError> {
+    let config = config::load_config().map_err(|error| {
+        DaemonError::failure_context("mbvd: could not load owner configuration", error)
+    })?;
+    let was_installed = config.subsonic_setup.is_some();
+    config::remove_subsonic_setup_and_secret_with_owned_state(clear_subsonic_owned_state, || {})
         .map_err(|error| {
-            DaemonError::restart_context(
-                "mbvd: restart required (cannot read packaged daemon ctrl)",
-                error,
-            )
+            DaemonError::failure_context("mbvd: could not remove Subsonic setup", error)
         })?;
-    let writer = stream.try_clone().map_err(|error| {
-        DaemonError::restart_context(
-            "mbvd: restart required (cannot write packaged daemon ctrl)",
-            error,
-        )
-    })?;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    reader.read_line(&mut line).map_err(|error| {
-        DaemonError::restart_context(
-            "mbvd: restart required (packaged daemon did not acknowledge)",
-            error,
-        )
-    })?;
-    match serde_json::from_str::<mbv_ctrl::CtrlEvent>(&line) {
-        Ok(mbv_ctrl::CtrlEvent::Hello(hello)) => hello.validate_peer().map_err(|error| {
-            DaemonError::restart_context("mbvd: restart required (ctrl protocol mismatch)", error)
-        })?,
-        _ => {
-            return Err(DaemonError::restart_required(
-                "mbvd: restart required (invalid packaged daemon ctrl hello)",
-            ));
+    Ok(was_installed)
+}
+
+fn disconnect_subsonic() -> Result<(), DaemonError> {
+    if !interactive_terminal() {
+        return Err(DaemonError::usage(
+            "mbvd: --disconnect subsonic requires an interactive terminal",
+        ));
+    }
+    let _lock = administration_lock("subsonic")?;
+    let was_installed = remove_subsonic_setup_and_owned_state()?;
+    if was_installed {
+        println!("mbvd: Subsonic credential removed");
+    } else {
+        println!("mbvd: no Subsonic setup was installed");
+    }
+    if daemon_running() {
+        // A revision of 0 signals removal: the running owner rereads its own
+        // storage, sees no setup, and drops its context.
+        if let Err(error) = reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, 0) {
+            return Err(removal_reconcile_error(&error));
         }
+        println!("mbvd: Subsonic setup removed and active");
+    } else {
+        println!("mbvd: Subsonic setup removed; cleared on next startup");
     }
-    Ok((writer, reader))
-}
-
-fn send_reconcile_request(
-    writer: &mut UnixStream,
-    kind: mbv_queue::ServiceKind,
-    revision: u64,
-) -> Result<(), DaemonError> {
-    let hello = serde_json::to_string(&mbv_ctrl::CtrlCmd::Hello(mbv_ctrl::CtrlHello::current()))
-        .map_err(|error| {
-            DaemonError::restart_context(
-                "mbvd: restart required (cannot serialize ctrl hello)",
-                error,
-            )
-        })?;
-    writeln!(writer, "{hello}")
-        .and_then(|()| {
-            serde_json::to_string(&mbv_ctrl::CtrlCmd::ApplyServiceSetup { kind, revision })
-                .map_err(|error| {
-                    io::Error::other(format!("cannot serialize setup request: {error}"))
-                })
-                .and_then(|request| writeln!(writer, "{request}"))
-        })
-        .map_err(|error| {
-            DaemonError::restart_context(
-                "mbvd: restart required (cannot send setup request)",
-                error,
-            )
-        })?;
-    writer.flush().map_err(|error| {
-        DaemonError::restart_required(format!(
-            "mbvd: restart required (cannot flush setup request): {error}"
-        ))
-    })
-}
-
-fn reconcile_running_owner(kind: mbv_queue::ServiceKind, revision: u64) -> Result<(), DaemonError> {
-    let (mut writer, reader) = connect_running_owner()?;
-    send_reconcile_request(&mut writer, kind, revision)?;
-    wait_for_reconcile_outcome(reader)
+    Ok(())
 }
 
 fn log_path() -> std::path::PathBuf {
@@ -590,7 +639,9 @@ fn run() -> Result<(), DaemonError> {
         }
         Action::ConnectEmby => return connect_emby(),
         Action::ConnectAbs => return connect_abs(),
+        Action::ConnectSubsonic => return connect_subsonic(),
         Action::DisconnectAbs => return disconnect_abs(),
+        Action::DisconnectSubsonic => return disconnect_subsonic(),
         Action::Quit => {
             println!("{}", stop_daemon()?);
             return Ok(());

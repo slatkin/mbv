@@ -1,5 +1,6 @@
 use crate::app::dispatch::library::artist_lookup::ArtistNameLookup;
 use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
+use crate::app::music::music_key;
 use crate::app::state::app_struct::{LevelFillState, MAX_ALBUM_TRACKS_CACHE, insert_capped};
 use crate::app::state::events::{
     FeedHomeVideoSelectionFailed, LibEvent, ModelContentEvent, MusicEvent, NavigateLanding,
@@ -9,10 +10,12 @@ use crate::app::{
     AlbumIndex, AlbumIndexState, AlbumSearchEntry, App, dispatch::notify::ToastSeverity,
 };
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicKey;
 use mbv_ui_model::ui_util::sort_audio_tracks;
 
 mod audiobookshelf;
 mod browse_loads;
+mod music;
 
 /// Each variant keeps its own documented arm so a future
 /// `ModelContentEvent` variant that must reach the shell drain cannot
@@ -96,9 +99,11 @@ impl App {
                 library_id,
                 nav_stack,
             } => self.handle_recursive_album_activated(&library_id, nav_stack),
-            MusicEvent::AlbumArtistLevelFetched { level_id, artists } => {
-                self.handle_album_artist_level_fetched(level_id, artists);
-            }
+            MusicEvent::AlbumArtistLevelFetched {
+                level,
+                generation,
+                artists,
+            } => self.handle_album_artist_level_fetched(level, generation, artists),
             MusicEvent::ArtistItemIdsFetched { artist_items } => {
                 for (name, id) in artist_items {
                     ArtistNameLookup::record(self, &name, id);
@@ -123,46 +128,38 @@ impl App {
                     &[ClientLibraryEffect::RowArtSourcesChanged],
                 );
             }
-            MusicEvent::GroupWarmupListed { generation, groups } => {
-                self.handle_music_group_warmup_listed(generation, groups);
-            }
+            MusicEvent::GroupWarmupListed {
+                generation,
+                library,
+                groups,
+            } => self.handle_music_group_warmup_listed(generation, &library, groups),
             MusicEvent::AlbumTracksFetched { album_id, tracks } => {
                 self.handle_album_tracks_fetched(album_id, tracks);
             }
             MusicEvent::AlbumTracksRefreshFailed { album_id } => {
                 self.handle_album_tracks_refresh_failed(&album_id);
             }
-            MusicEvent::ArtistTracksFetched {
-                destination,
+            MusicEvent::SubsonicGroupsFetched {
                 generation,
-                artist_id,
-                revision,
+                library,
                 result,
-            } => {
-                let result: Result<Vec<mbv_emby_model::EmbyItem>, mbv_emby::EmbyError> = result;
-                self.handle_artist_tracks_fetched(
-                    &destination,
-                    generation,
-                    &artist_id,
-                    revision,
-                    result,
-                );
-            }
-            MusicEvent::ArtistArtworkFetched {
-                destination,
+            } => self.handle_subsonic_groups_fetched(generation, &library, result),
+            MusicEvent::SubsonicGroupWarmupListed {
                 generation,
-                artist_id,
-                revision,
-                cache_key,
-                available,
-            } => self.handle_artist_artwork_fetched(
-                destination,
+                library,
+                entries,
+            } => self.handle_subsonic_group_warmup_listed(generation, &library, &entries),
+            MusicEvent::SubsonicAlbumTracksFetched {
                 generation,
-                &artist_id,
-                revision,
-                &cache_key,
-                available,
-            ),
+                album_id,
+                result,
+            } => self.handle_subsonic_album_tracks_fetched(generation, &album_id, result),
+            MusicEvent::SubsonicAlbumRowsFetched {
+                generation,
+                listing,
+                group,
+                albums,
+            } => self.handle_subsonic_album_rows_fetched(generation, listing, group, albums),
         }
     }
 
@@ -280,40 +277,43 @@ impl App {
         self.retry_pending_series_landing(lib_idx, parent_id);
     }
 
-    fn cache_nonempty_album_artist(&mut self, album_id: &str, artist: &str) {
+    fn cache_nonempty_album_artist(&mut self, key: &MusicKey, artist: &str) {
         if !artist.is_empty() {
             self.album_artist_cache
-                .insert(album_id.to_string(), artist.to_string());
+                .insert(key.clone(), artist.to_string());
         }
     }
 
     fn handle_album_artist_level_fetched(
         &mut self,
-        level_id: String,
+        level: MusicKey,
+        generation: mbv_core::service_runtime::SetupGeneration,
         artists: Vec<(String, String)>,
     ) {
-        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level_id);
+        // The slot frees either way: a result the replaced setup outlived
+        // lands nothing, and the queue it would drain was cleared with it.
+        let warmup_completed = self.level_artist_warmups_in_flight.remove(&level);
+        if !self.music_generation_accepts(level.service, generation) {
+            return;
+        }
         let orphan_risk = matches!(
-            self.album_artist_levels.get(&level_id),
+            self.album_artist_levels.get(&level),
             Some(LevelFillState::Loading { orphan_risk: true })
         );
         if artists.is_empty() {
             // HTTP failure (or a trackless level): no fill, the level's
             // albums resolve via the existing settle/fallback path.
             self.album_artist_levels
-                .insert(level_id, LevelFillState::Failed);
+                .insert(level, LevelFillState::Failed);
         } else {
             for (album_id, artist) in artists {
                 // An empty artist is never cached: an empty cache row
                 // is terminal for readers, and the album must stay
-                // free to settle via the fallback path instead. It
-                // still advances candidates (as a known-unknown) so
-                // one arrival resolves every waiting album at once.
-                self.cache_nonempty_album_artist(&album_id, &artist);
-                self.advance_music_grouping_candidates(&album_id, &artist);
+                // free to settle via the fallback path instead.
+                self.cache_nonempty_album_artist(&music_key(level.service, &album_id), &artist);
             }
             self.album_artist_levels
-                .insert(level_id, LevelFillState::Filled { orphan_risk });
+                .insert(level, LevelFillState::Filled { orphan_risk });
         }
         if warmup_completed {
             self.drain_level_artist_warmups();
@@ -323,13 +323,14 @@ impl App {
     fn handle_music_group_warmup_listed(
         &mut self,
         generation: mbv_core::service_runtime::SetupGeneration,
+        library: &mbv_music_model::MusicLibraryRef,
         groups: Vec<mbv_emby_model::EmbyItem>,
     ) {
         // One level fill per group-level child (design D5), deduped through
         // the same `LevelFillState::action_for` decision candidate creation
-        // uses (`spawn_level_artist_fetch`'s guard). `albums` stays empty:
-        // warm-up holds only the group listing, so orphan-`Path` attribution
-        // (design D3) has no in-hand album paths. A successful warm-up is
+        // uses (`music_fill_level`'s guard). The level has no album items in
+        // hand: warm-up holds only the group listing, so orphan-`Path`
+        // attribution (design D3) has no album paths. A successful warm-up is
         // marked with orphan risk and receives one path-aware upgrade when
         // that level is later browsed. A fill failure arrives as an empty
         // `AlbumArtistLevelFetched`, marking the level `Failed` (retryable)
@@ -338,7 +339,7 @@ impl App {
             return;
         }
         for group in groups {
-            self.enqueue_level_artist_warmup(group.id);
+            self.enqueue_level_artist_warmup(library, &group.id);
         }
     }
 
@@ -359,18 +360,18 @@ impl App {
         album_id: String,
         mut tracks: Vec<mbv_emby_model::EmbyItem>,
     ) {
-        // A fallback artist fetch frees its bounded slot here, and the drain
-        // arms the next in-scope album so rows keep appearing progressively;
+        // A queued album fetch frees its bounded slot here, and the drain arms
+        // the next queued album so rows keep appearing progressively;
         // selection-driven fetches share the cache but hold no slot.
-        let fallback_completed = self.artist_album_track_fetches_in_flight.remove(&album_id);
+        let queued_completed = self.album_track_fetches_in_flight.remove(&album_id);
         self.album_tracks_loading.remove(&album_id);
         // The cache is also the cursor's source of truth while the album is
         // open, so normalize it once before rendering or resolving the
         // focused track for playback.
         sort_audio_tracks(&mut tracks);
         self.cache_album_tracks(album_id, tracks);
-        if fallback_completed {
-            self.drain_artist_album_track_fetches();
+        if queued_completed {
+            self.drain_album_track_fetches();
         }
     }
 

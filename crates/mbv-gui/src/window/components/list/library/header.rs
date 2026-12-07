@@ -125,6 +125,7 @@ fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
     match mark {
         GuiServiceMarkFrame::Emby => ServiceMark::Emby,
         GuiServiceMarkFrame::Audiobookshelf => ServiceMark::Audiobookshelf,
+        GuiServiceMarkFrame::Subsonic => ServiceMark::Subsonic,
         GuiServiceMarkFrame::Rss => ServiceMark::Rss,
         GuiServiceMarkFrame::Feed(platform) => ServiceMark::Feed(platform),
     }
@@ -389,3 +390,6 @@ fn on_cancel(states: &ListStates, id: &GuiListId) -> Callback<()> {
         cancel_states.close_filter(&cancel_id);
     })
 }
+
+#[cfg(test)]
+mod tests;

@@ -15,7 +15,7 @@
 //!
 //! | projection fact | neutral field |
 //! | --- | --- |
-//! | `lib_idx` | the list's `GuiListId`, `music:{lib_idx}`; the index itself is the core's |
+//! | `lib_idx` | the list's `GuiListId`, `music:{service}:{lib_idx}`; the index and the Service are the destination's |
 //! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the checkbox its entries paint, the filter row that narrows them, the All row, and every collection with its checked flag) |
 //! | `loading` | the list's one notice, `Loading`, while no failure line outranks it |
 //! | `failure` | the notice, `Failed`, with the line's own text: the highest priority |
@@ -78,7 +78,9 @@ use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
+    MusicDestination, MusicRowTarget,
 };
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::super::music::{album_row_id, artist_row_id, track_row_id};
@@ -119,10 +121,10 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
 /// Library's, not one destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
-    lib_idx: usize,
+    dest: MusicDestination,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    let projection = core.gui_music_projection(lib_idx);
+    let projection = core.gui_music_projection(dest);
     // The Hero's art and menu follow the subject (gui-music-artist-page design
     // D5): the album subject keeps the album's art and the picked item's menu;
     // the artist page paints the artist's art and has no More actions, so its
@@ -130,13 +132,13 @@ pub(in crate::gui_core::gui_library) fn section(
     let (art, menu) = match projection.hero.as_ref().map(|hero| &hero.subject) {
         Some(GuiMusicHeroSubject::Album(album)) => (
             Some(crate::art::GuiArtRef::from(
-                &core.gui_library_artwork(&album.album_id),
+                &core.gui_library_artwork(dest, &album.album),
             )),
-            core.gui_library_menu(&album.album_id),
+            core.gui_library_menu(dest, &MusicRowTarget::Album(album.album_id.clone())),
         ),
         Some(GuiMusicHeroSubject::Artist(page)) => (
             Some(crate::art::GuiArtRef::from(
-                &core.gui_artist_artwork(&page.artist_key),
+                &core.gui_artist_artwork(dest.service, &page.artist_key),
             )),
             Vec::new(),
         ),
@@ -144,7 +146,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(dest, &projection),
         hero: hero_frame(&projection, art, &menu, playing_track_id.as_deref()),
         tabs: Vec::new(),
         current_tab: None,
@@ -155,12 +157,12 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Music list's neutral frame (design D6): the union's artist tree with
 /// its letter headings and rail, the header facts, and the one notice.
-fn list_frame(lib_idx: usize, projection: &GuiMusicProjection) -> GuiListFrame {
+fn list_frame(dest: MusicDestination, projection: &GuiMusicProjection) -> GuiListFrame {
     GuiListFrame {
-        id: GuiListId::new(format!("music:{lib_idx}")),
+        id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(&projection.collections)),
+        header: Box::new(list_header(dest.service, &projection.collections)),
         rows: Arc::from(list_rows(&projection.artists)),
         letters: Some(list_letters(&projection.artists)),
         notice: list_notice(projection),
@@ -186,7 +188,11 @@ fn hero_frame(
         actions: hero_actions(),
         menu: hero_menu(hero, menu),
         favourite: None,
-        body: GuiHeroBodyFrame::Workspace(hero_body(hero, playing_track_id)),
+        body: GuiHeroBodyFrame::Workspace(hero_body(
+            hero,
+            playing_track_id,
+            projection.track.as_deref(),
+        )),
     })
 }
 
@@ -214,13 +220,14 @@ fn picked_name(hero: &GuiMusicHero) -> String {
     }
 }
 
-/// The list header's facts (design D6): the Emby mark, the collection
-/// dropdown, the refresh control, a tree list's Expand all and Collapse all
-/// controls, and the `/` filter field, whose placeholder names the selection
-/// the filter narrows. Music sorts by name, so it carries no sort control.
-fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
+/// The list header's facts (design D6): the owning Service's mark, the
+/// collection dropdown, the refresh control, a tree list's Expand all and
+/// Collapse all controls, and the `/` filter field, whose placeholder names the
+/// selection the filter narrows. Music sorts by name, so it carries no sort
+/// control.
+fn list_header(service: ServiceKind, collections: &GuiCollections) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: GuiListHeadingFrame::Mark(service_mark(service)),
         sort: None,
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
@@ -230,6 +237,20 @@ fn list_header(collections: &GuiCollections) -> GuiListHeaderFrame {
         refresh: GuiListRefreshFrame::Idle,
         expand_all: true,
         collapse_all: true,
+    }
+}
+
+/// The destination's Service mark (design D6; change `add-subsonic-service`
+/// design D13): the mark of the Service that owns the library, so an Emby
+/// destination paints the Emby mark and a Subsonic destination the Subsonic
+/// one.
+fn service_mark(service: ServiceKind) -> GuiServiceMarkFrame {
+    match service {
+        ServiceKind::Emby => GuiServiceMarkFrame::Emby,
+        ServiceKind::Subsonic => GuiServiceMarkFrame::Subsonic,
+        // The Audiobookshelf Service holds books and podcasts, never Music, so
+        // no Music destination of its kind reaches this header.
+        ServiceKind::Audiobookshelf => GuiServiceMarkFrame::Audiobookshelf,
     }
 }
 
@@ -501,15 +522,22 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
 
 /// The Hero's body band (design D5): the picked album's tracklist, or the
 /// artist page's tracks grouped by album. Both are one Workspace list, and
-/// `playing` names the track that plays at the playhead.
-fn hero_body(hero: &GuiMusicHero, playing: Option<&str>) -> GuiListFrame {
+/// `playing` names the track that plays at the playhead. `picked_track` is the
+/// track a "Go to Library" landing selected (change `add-subsonic-service`,
+/// design D13): the album body fills that row, and a track the body does not
+/// paint fills nothing.
+fn hero_body(
+    hero: &GuiMusicHero,
+    playing: Option<&str>,
+    picked_track: Option<&str>,
+) -> GuiListFrame {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", album_row_id(&album.album_id))),
             shape: GuiListShape::Flat,
-            // A Hero body paints no pick: the rows it marks are the ones the
-            // playhead plays.
-            selected: None,
+            // The album body fills the track a landing selected; every other
+            // row it marks is the one the playhead plays.
+            selected: picked_track.map(GuiRowKey::new),
             header: Box::new(workspace_header()),
             rows: Arc::from(
                 album

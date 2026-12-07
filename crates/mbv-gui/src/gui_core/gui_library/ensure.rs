@@ -22,9 +22,11 @@ use crate::gui_core::GuiCollectionSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
+use mbv_queue::ServiceKind;
 
 use super::GuiDestinationKind;
 use super::store::GuiGroupAlbums;
+use super::tabs::MusicDestination;
 
 /// What one load step leaves for the rest of the pass (design D3): the step
 /// that calls for a load ends the pass, so the driver never starts two
@@ -74,8 +76,8 @@ impl GuiCore {
         let gui = &mut self.gui;
         match kind {
             GuiDestinationKind::Home => run_gui_destination_loads(app, gui, &HomeLoads),
-            GuiDestinationKind::Music { lib_idx } => {
-                run_gui_destination_loads(app, gui, &MusicLoads { lib_idx });
+            GuiDestinationKind::Music { dest } => {
+                run_gui_destination_loads(app, gui, &MusicLoads { dest });
             }
             GuiDestinationKind::Shows { lib_idx } => {
                 run_gui_destination_loads(app, gui, &ShowsLoads { lib_idx });
@@ -125,10 +127,47 @@ impl GuiCore {
             super::aggregate::check_navigated_member(&mut self.app, &mut self.gui, landed);
             reanchor_landed_item(&mut self.app, &mut self.gui, landed);
         }
+        // A Subsonic item's "Go to Library" resolved from the item alone
+        // (change `add-subsonic-service`, design D13): the core settled the tab
+        // on the item's folder, and the landing names its album and track.
+        if let Some(landing) = self.app.take_music_landing() {
+            apply_music_landing(&mut self.app, &mut self.gui, landing);
+        }
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
         Some(kind)
     }
+}
+
+/// Present a Subsonic Music landing (change `add-subsonic-service`, design
+/// D13): the item's album becomes the destination's pick and its track the
+/// selected row of the album's tracklist, so the next frame paints the album
+/// the queue row named with that track filled.
+///
+/// An aggregate destination opens with the item's folder as its only checked
+/// member. A destination that names one folder already holds that folder, so
+/// its own collection selection stays as the user left it. The album's
+/// tracklist loads through the destination's Service, so the selected row
+/// paints once the tracks are available.
+pub(crate) fn apply_music_landing(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    landing: mbv_client_core::state::events::MusicLanding,
+) {
+    let member = MusicDestination::subsonic(landing.folder_index);
+    let dest = super::aggregate::music_destination_of(app, member);
+    if super::aggregate::music_aggregate_members(app, dest).is_some() {
+        super::store::install_library_collection(
+            app,
+            gui,
+            dest,
+            GuiCollectionSet::Checked(vec![landing.library_id.clone()]),
+        );
+    }
+    install_navigated_album(app, gui, dest, landing.album_id.clone());
+    gui.music_track_picks
+        .insert((dest, landing.album_id.clone()), landing.track_id.clone());
+    super::item_actions::load_music_album_tracks(app, member, vec![landing.album_id]);
 }
 
 /// Re-anchor the destination's own selection to the item an item-targeted
@@ -159,8 +198,8 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
             }
             entry.series_id = Some(item_id);
         }
-        GuiDestinationKind::Music { lib_idx } => {
-            install_navigated_album(app, gui, lib_idx, item_id);
+        GuiDestinationKind::Music { dest } => {
+            install_navigated_album(app, gui, dest, item_id);
         }
         GuiDestinationKind::Library { lib_idx } => {
             gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id);
@@ -181,20 +220,20 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
 fn install_navigated_album(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     album_id: String,
 ) {
-    gui.music_artist_pages.remove(&lib_idx);
-    let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
+    gui.music_artist_pages.remove(&dest);
+    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
         _ => None,
     };
     match single_group {
         Some(group_id) => {
-            gui.library_picks.insert((lib_idx, group_id), album_id);
+            gui.library_picks.insert((dest, group_id), album_id);
         }
         None => {
-            gui.music_union_picks.insert(lib_idx, album_id);
+            gui.music_union_picks.insert(dest, album_id);
         }
     }
 }
@@ -255,9 +294,14 @@ impl GuiDestinationLoads for HomeLoads {}
 /// aggregate's members under each member's own index and library id
 /// (change `aggregate-libraries` design D3). The shared startup fetch owns a
 /// single library's groups catalog, so its root keeps the no-op.
+///
+/// The Service decides what a group and an album load is (change
+/// `add-subsonic-service` design D13): an Emby destination opens its members
+/// through the core's library intents, and a Subsonic one takes the album-only
+/// shape of its aggregate members and reads a folder's own group listing.
 #[derive(Debug)]
 struct MusicLoads {
-    lib_idx: usize,
+    dest: MusicDestination,
 }
 
 impl GuiDestinationLoads for MusicLoads {
@@ -272,22 +316,12 @@ impl GuiDestinationLoads for MusicLoads {
     /// pass that opened a member ends here, so the members' album fetches
     /// start on later passes, one at a time.
     fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        if super::aggregate::aggregate_members(app, self.lib_idx).is_none() {
-            return GuiStepOutcome::Continue;
-        }
-        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
-        let mut opened = false;
-        for (member_idx, member_id) in sources {
-            app.set_library_music_album_only(&member_id);
-            if app.emby_library_level(member_idx).is_none() {
-                app.activate_library_position(member_idx);
-                opened = true;
-            }
-        }
-        if opened {
-            GuiStepOutcome::LoadStarted
-        } else {
-            GuiStepOutcome::Continue
+        match self.dest.service {
+            ServiceKind::Emby => emby_music_root(app, gui, self.dest),
+            ServiceKind::Subsonic => subsonic_music_root(app, self.dest),
+            // The Audiobookshelf Service holds books and podcasts and never a
+            // Music library, so its root has no Music work.
+            ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
         }
     }
 
@@ -295,34 +329,35 @@ impl GuiDestinationLoads for MusicLoads {
     /// for them (design D5, gui-collection-dropdown design D1): the frame path
     /// runs this for the Music destination, so All's and every checked
     /// collection's list loads without a pick. A single library's sources are
-    /// its groups under the library's index; an aggregate's are its selected
-    /// members under each member's own index and library id, so the fetches
-    /// fan out per member source. One fetch runs at a time per source: the
-    /// next source's fetch starts on a later pass, when the previous one
-    /// landed. A failed fetch is not retried here: a pass never re-issues it,
-    /// so a hard failure does not retry on every paint; a selection change
-    /// through [`GuiCore::install_gui_library_collection`] drops the selection's
-    /// failed marks, so the next pass starts their fetches again.
+    /// its groups under the library's own destination; an aggregate's are its
+    /// selected members under each member's own destination and library id, so
+    /// the fetches fan out per member source. One fetch runs at a time per
+    /// source: the next source's fetch starts on a later pass, when the
+    /// previous one landed. A failed fetch is not retried here: a pass never
+    /// re-issues it, so a hard failure does not retry on every paint; a
+    /// selection change through
+    /// [`GuiCore::install_gui_library_collection`] drops the selection's failed
+    /// marks, so the next pass starts their fetches again.
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let sources = super::projection::music_source_keys(app, gui, self.lib_idx);
-        let store = |store_lib: usize, key: &str| {
+        let sources = super::projection::music_source_keys(app, gui, self.dest);
+        let stored = |store: MusicDestination, key: &str| {
             gui.music_albums
-                .get(&store_lib)
+                .get(&store)
                 .and_then(|groups| groups.get(key))
         };
         if sources
             .iter()
-            .any(|(store_lib, key)| matches!(store(*store_lib, key), Some(GuiGroupAlbums::Loading)))
+            .any(|(store, key)| matches!(stored(*store, key), Some(GuiGroupAlbums::Loading)))
         {
             return GuiStepOutcome::Continue;
         }
-        let Some((store_lib, key)) = sources
+        let Some((store_dest, key)) = sources
             .into_iter()
-            .find(|(store_lib, key)| store(*store_lib, key).is_none())
+            .find(|(store, key)| stored(*store, key).is_none())
         else {
             return GuiStepOutcome::Continue;
         };
-        super::store::fetch_group_albums(app, gui, store_lib, key);
+        super::store::fetch_group_albums(app, gui, store_dest, &key);
         GuiStepOutcome::LoadStarted
     }
 
@@ -333,11 +368,73 @@ impl GuiDestinationLoads for MusicLoads {
     /// grew by. Nothing loads while no page shows — the album rows' own
     /// opens and the pick's fetch own their loads.
     fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
-        let album_ids = super::projection::artist_page_album_ids(app, gui, self.lib_idx);
-        if !album_ids.is_empty() {
-            app.request_albums_tracks(album_ids);
+        let album_ids = super::projection::artist_page_album_ids(app, gui, self.dest);
+        if album_ids.is_empty() {
+            return;
+        }
+        super::item_actions::load_music_album_tracks(app, self.dest, album_ids);
+    }
+}
+
+/// The Emby Music destination's root step (change `aggregate-libraries` design
+/// D3): each selected member of an aggregate takes the album-only shape and
+/// the core's own open intent, one member per pass. A single library has no
+/// root work, because the shared startup fetch owns its groups catalog.
+fn emby_music_root(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+) -> GuiStepOutcome {
+    let Some(lib_idx) = dest.emby_library_index() else {
+        return GuiStepOutcome::Continue;
+    };
+    if super::aggregate::aggregate_members(app, lib_idx).is_none() {
+        return GuiStepOutcome::Continue;
+    }
+    let sources = super::projection::music_source_keys(app, gui, dest);
+    let mut opened = false;
+    for (member, member_id) in sources {
+        let Some(member_idx) = member.emby_library_index() else {
+            continue;
+        };
+        app.set_library_music_album_only(&member_id);
+        if app.emby_library_level(member_idx).is_none() {
+            app.activate_library_position(member_idx);
+            opened = true;
         }
     }
+    if opened {
+        GuiStepOutcome::LoadStarted
+    } else {
+        GuiStepOutcome::Continue
+    }
+}
+
+/// The Subsonic Music destination's root step (change `add-subsonic-service`
+/// design D13): an aggregate's member folders take the album-only shape, and a
+/// single folder in the group shape starts its own `getIndexes` read, which
+/// names the groups the selection lists. The album-only shape's one group is
+/// the folder itself, so the read never runs for it. The core owns both marks
+/// the step reads: a landed listing — a folder the server reports no group for
+/// included — is settled, and the core's in-flight mark makes the start one
+/// request per folder.
+fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
+    let Some(library) = dest.library_ref(app) else {
+        return GuiStepOutcome::Continue;
+    };
+    if let Some(members) = super::aggregate::music_aggregate_members(app, dest) {
+        for member in members {
+            if let Some(member_library) = member.library_ref(app) {
+                app.set_library_music_album_only(&member_library.library_id);
+            }
+        }
+        return GuiStepOutcome::Continue;
+    }
+    if app.music_groups_landed(&library) {
+        return GuiStepOutcome::Continue;
+    }
+    app.music_fetch_groups(&library);
+    GuiStepOutcome::LoadStarted
 }
 
 /// The Shows destination's site (design D3): the root step starts the All

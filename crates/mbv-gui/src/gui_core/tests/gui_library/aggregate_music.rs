@@ -58,7 +58,7 @@ fn checking_an_aggregate_member_stores_the_member_library() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );
@@ -67,7 +67,7 @@ fn checking_an_aggregate_member_stores_the_member_library() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
@@ -114,21 +114,18 @@ fn a_single_music_library_still_lists_its_groups() {
 /// A stub `App` whose aggregate Music destination holds both members' loaded
 /// album lists, each keyed by its member library index and library id (the
 /// member's implicit group id once it is album-only).
-fn app_with_aggregate_albums(
-    first: Vec<mbv_emby_model::EmbyItem>,
-    second: Vec<mbv_emby_model::EmbyItem>,
-) -> App {
+fn app_with_aggregate_albums(first: Vec<MusicAlbum>, second: Vec<MusicAlbum>) -> App {
     let http = MockHttp::new();
     let app = app_with_aggregate_music(&http);
     crate::gui_core::test_support::stub_gui_state(|state| {
         state
             .music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
             .insert(LIB_ID.to_string(), GuiGroupAlbums::Loaded(first));
         state
             .music_albums
-            .entry(1)
+            .entry(MusicDestination::emby(1))
             .or_default()
             .insert("lib-music-b".to_string(), GuiGroupAlbums::Loaded(second));
     });
@@ -189,7 +186,7 @@ fn a_checked_member_narrows_the_union_to_its_albums() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );
@@ -265,7 +262,9 @@ fn app_with_unopened_member(http: &MockHttp) -> App {
 fn ensure_aggregate_music(app: &mut App) {
     crate::gui_core::test_support::ensure_gui_destination(
         app,
-        GuiDestinationKind::Music { lib_idx: 0 },
+        GuiDestinationKind::Music {
+            dest: MusicDestination::emby(0),
+        },
     );
 }
 
@@ -292,7 +291,7 @@ fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Music(0),
+            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
             key: "lib-music-b".to_string(),
         },
     );
@@ -315,7 +314,7 @@ fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
         assert!(
             matches!(
                 gui.music_albums
-                    .get(&1)
+                    .get(&MusicDestination::emby(1))
                     .and_then(|groups| groups.get("lib-music-b")),
                 Some(GuiGroupAlbums::Loading)
             ),
@@ -365,14 +364,14 @@ fn all_fans_the_members_album_fetches_out_under_their_own_member_keys() {
         assert!(
             matches!(
                 gui.music_albums
-                    .get(&0)
+                    .get(&MusicDestination::emby(0))
                     .and_then(|groups| groups.get(LIB_ID)),
                 Some(GuiGroupAlbums::Loading)
             ),
             "the first member's fetch runs under its own member key"
         );
         assert!(
-            !gui.music_albums.contains_key(&1),
+            !gui.music_albums.contains_key(&MusicDestination::emby(1)),
             "the second member's fetch waits for the first to land"
         );
     });
@@ -459,7 +458,7 @@ fn navigation_to_the_second_member_checks_only_that_member() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
@@ -494,7 +493,7 @@ fn opening_the_aggregate_keeps_all_checked() {
         crate::gui_core::test_support::stub_gui_state(|state| {
             state
                 .library_groups
-                .get(&0)
+                .get(&MusicDestination::emby(0))
                 .map(|stored| stored.set.clone())
         }),
         None,
@@ -556,4 +555,38 @@ fn pressing_a_non_lead_members_album_heroes_it() {
             GuiMusicHeroSubject::Artist(_) => None,
         });
     assert_eq!(picked, Some("alb-b".to_string()));
+}
+
+/// An album row plays and adds inside the member library that holds the album
+/// (change `aggregate-libraries` "Playback routes follow the item's own
+/// library"): the destination's lead decides nothing, so the second member's
+/// album routes with the second member's library index — the index the
+/// playback route and the `PlayOrigin` carry.
+#[test]
+fn a_non_lead_members_album_routes_in_its_own_member_library() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let app = app_with_aggregate_albums(
+        vec![stored_album(
+            "alb-ill",
+            "Licensed to Ill",
+            "Beastie Boys",
+            1986,
+        )],
+        vec![stored_album("alb-b", "Member B Album", "Artist B", 1990)],
+    );
+
+    let routed = crate::gui_core::test_support::stub_gui_state(|gui| {
+        crate::gui_core::gui_library::music_row_destination(
+            &app,
+            gui,
+            MusicDestination::emby(0),
+            &MusicRowTarget::Album("alb-b".into()),
+        )
+    });
+
+    assert_eq!(
+        routed,
+        MusicDestination::emby(1),
+        "the album's own member library routes its play, not the destination lead"
+    );
 }

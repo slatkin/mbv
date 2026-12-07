@@ -92,8 +92,9 @@ impl SlotProgress {
                 position_ticks: item.playback_position_ticks(),
                 played: item.played(),
             },
-            // A Twitch item keeps no playback state (design D4).
-            QueueItem::Twitch(_) => Self {
+            // A Twitch item keeps no playback state (design D4), and a
+            // Subsonic track keeps no resume position (design D10).
+            QueueItem::Twitch(_) | QueueItem::Subsonic(_) => Self {
                 position_ticks: 0,
                 played: false,
             },
@@ -127,7 +128,8 @@ pub(crate) fn apply_progress_to_queue_item(
             book.played = played;
             book.is_finished = played;
         }
-        // A Twitch item keeps no playback state, so progress never writes it.
-        QueueItem::Twitch(_) => {}
+        // A Twitch item and a Subsonic track keep no playback state, so
+        // progress never writes them.
+        QueueItem::Twitch(_) | QueueItem::Subsonic(_) => {}
     }
 }

@@ -4,7 +4,8 @@
 //!
 //! The paths are simple-icons' own (<https://simpleicons.org>, CC0, release
 //! 16.38.0), except Snapcast's, which simple-icons has none of: that path is
-//! traced from Snapcast's own logo (see `SNAPCAST_PATH`). Most marks paint
+//! traced from Snapcast's own logo (see `SNAPCAST_PATH`), and Subsonic's,
+//! which is drawn for `mbv` (see `SUBSONIC_PATH`). Most marks paint
 //! their brand hex; Patreon and the Lucide RSS mark
 //! paint the theme's heading colour, because the brand black does not show on a
 //! dark theme. The colour goes on the svg's computed `color` and the path
@@ -39,6 +40,15 @@ pub(crate) const CAST_PATH: &str = "M0 18.5455v3.2727h3.2727c0-1.811-1.4618-3.27
 pub(crate) const CAST_COLOR: &str = "#4285F4";
 
 const AUDIOBOOKSHELF_PATH: &str = "M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0Zm-.023.402A11.598 11.598 0 0 1 23.575 12a11.598 11.598 0 0 1-11.598 11.598A11.598 11.598 0 0 1 .378 12 11.598 11.598 0 0 1 11.977.402Zm0 1.776a7.093 7.093 0 0 0-7.092 7.093v1.536a6.395 6.395 0 0 0-.439.33.35.35 0 0 0-.126.27v1.84a.36.36 0 0 0 .126.272c.22.182.722.564 1.504.956v.179c0 .483.31.873.694.873.384 0 .694-.392.694-.873v-4.415c0-.483-.31-.873-.694-.873-.369 0-.67.359-.694.812h-.002v-.91a6.027 6.027 0 1 1 12.054.003v.91c-.025-.454-.326-.813-.695-.813-.384 0-.694.391-.694.873v4.415c0 .483.31.873.694.873.384 0 .695-.392.695-.873v-.179a7.964 7.964 0 0 0 1.503-.956.35.35 0 0 0 .126-.272v-1.843a.342.342 0 0 0-.124-.27 5.932 5.932 0 0 0-.438-.329V9.271a7.093 7.093 0 0 0-7.092-7.093zm-3.34 5.548a.84.84 0 0 0-.84.84v9.405c0 .464.376.84.84.84h.866a.84.84 0 0 0 .84-.84V8.566a.84.84 0 0 0-.84-.84Zm2.905 0a.84.84 0 0 0-.84.84v9.405c0 .464.377.84.84.84h.867a.84.84 0 0 0 .84-.84V8.566a.84.84 0 0 0-.84-.84zm2.908 0a.84.84 0 0 0-.84.84v9.405c0 .464.376.84.84.84h.867a.84.84 0 0 0 .84-.84V8.566a.84.84 0 0 0-.84-.84zM8.112 9.983h1.915v.2H8.112Zm2.906 0h1.915v.2h-1.915Zm2.908 0h1.915v.2h-1.915zm-7.58 9.119a.633.633 0 0 0 0 1.265h11.26a.632.632 0 0 0 0-1.265z";
+
+/// The Subsonic path, on a 24 × 24 view box: a ring with a play mark in the
+/// hole, drawn for `mbv` (change `add-subsonic-service` design D13 asks for one
+/// SVG path and copies no third-party logo asset). The ring is two circles
+/// whose arcs sweep opposite ways, so the non-zero fill rule cuts the hole; the
+/// play mark then fills it again, and no subpath direction can merge the three
+/// into one disc. The brand blue is this mark's own choice, as the design
+/// leaves it to the implementer.
+pub(crate) const SUBSONIC_PATH: &str = "M12 0A12 12 0 1 0 12 24A12 12 0 1 0 12 0ZM12 2.6A9.4 9.4 0 1 1 12 21.4A9.4 9.4 0 1 1 12 2.6ZM9.8 7.6L17 12L9.8 16.4Z";
 
 /// The Snapcast path, on a 24 × 24 view box: the brand's disc with its
 /// speaker and the three wave groups cut out. Simple-icons has no Snapcast
@@ -79,6 +89,8 @@ pub enum ServiceMark {
     Emby,
     /// Audiobookshelf.
     Audiobookshelf,
+    /// Subsonic.
+    Subsonic,
     /// Snapcast.
     Snapcast,
     /// A generic feed, painted with the Lucide `rss` icon.
@@ -113,6 +125,7 @@ impl ServiceMark {
                 AUDIOBOOKSHELF_PATH,
             ),
             Self::Snapcast => MarkPaint::brand("snapcast", "Snapcast", "#FFC107", SNAPCAST_PATH),
+            Self::Subsonic => MarkPaint::brand("subsonic", "Subsonic", "#33B5E5", SUBSONIC_PATH),
             Self::Rss => MarkPaint::new("rss", "RSS", Fill::Lucide),
             Self::Feed(platform) => match platform {
                 FeedPlatform::YouTube => {

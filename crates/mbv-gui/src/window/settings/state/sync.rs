@@ -10,7 +10,9 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{SetupCard, audiobookshelf_draft, emby_draft};
+use crate::window::settings::service_setup::{
+    SetupCard, audiobookshelf_draft, emby_draft, subsonic_draft,
+};
 
 use super::{
     FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
@@ -100,6 +102,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
             Some(
                 SettingsForm::EmbySetup
                     | SettingsForm::AudiobookshelfSetup
+                    | SettingsForm::SubsonicSetup
                     | SettingsForm::SnapcastSetup
                     | SettingsForm::SnapcastPreferences
             )
@@ -112,6 +115,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         // Another page shows: no setup draft rides the screen.
         next.emby_setup = None;
         next.audiobookshelf_setup = None;
+        next.subsonic_setup = None;
         return next;
     }
     if next.emby_setup.is_none() {
@@ -131,6 +135,9 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         next.audiobookshelf_setup = Some(audiobookshelf_draft(
             settings.content.audiobookshelf_setup(),
         ));
+    }
+    if next.subsonic_setup.is_none() {
+        next.subsonic_setup = Some(subsonic_draft(settings.content.subsonic_setup()));
     }
     next
 }
@@ -179,15 +186,19 @@ fn frame_refusal(content: &GuiSettingsContent) -> Option<(SetupCard, &FormRefusa
             .refusal
             .as_ref()
             .map(|refusal| (SetupCard::Snapcast, refusal)),
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => setup
+            .refusal
+            .as_ref()
+            .map(|refusal| (SetupCard::Subsonic, refusal)),
         _ => None,
     }
 }
 
 /// Whether `content` paints a setup well, whose text field the keyboard can
-/// hold (change `per-source-settings-pages`, design D5): the Emby and
-/// Audiobookshelf setup forms and the Snapcast card's two wells — its setup
-/// form and its Snapclient preferences. A page keeps the hold across an
-/// arriving frame, because its painter echoes the typed values back into the
+/// hold (change `per-source-settings-pages`, design D5): the Emby,
+/// Audiobookshelf, and Subsonic setup forms and the Snapcast card's two wells —
+/// its setup form and its Snapclient preferences. A page keeps the hold across
+/// an arriving frame, because its painter echoes the typed values back into the
 /// frame and a dropped hold would take the keyboard out of the field
 /// mid-edit.
 #[must_use]
@@ -196,17 +207,20 @@ fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
         content,
         GuiSettingsContent::ServiceEmby { .. }
             | GuiSettingsContent::ServiceAudiobookshelf { .. }
+            | GuiSettingsContent::ServiceSubsonic { .. }
             | GuiSettingsContent::ServiceSnapcast { .. }
     )
 }
 
 /// Whether `content` seeds a setup draft (change `per-source-settings-pages`,
-/// design D5): only the Emby and Audiobookshelf pages carry the committed
-/// values a draft starts from, so no other page keeps one.
+/// design D5): only the Emby, Audiobookshelf, and Subsonic pages carry the
+/// committed values a draft starts from, so no other page keeps one.
 #[must_use]
 fn carries_setup_draft(content: &GuiSettingsContent) -> bool {
     matches!(
         content,
-        GuiSettingsContent::ServiceEmby { .. } | GuiSettingsContent::ServiceAudiobookshelf { .. }
+        GuiSettingsContent::ServiceEmby { .. }
+            | GuiSettingsContent::ServiceAudiobookshelf { .. }
+            | GuiSettingsContent::ServiceSubsonic { .. }
     )
 }

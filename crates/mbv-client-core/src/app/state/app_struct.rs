@@ -9,7 +9,9 @@ use crate::app::state::playback::{
 };
 use crate::app::state::queue_owner::QueueEpoch;
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime};
+use crate::app::state::service_runtime::{
+    AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
+};
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -27,15 +29,18 @@ use mbv_ws::WsEvent;
 use std::sync::mpsc;
 use std::time::Instant;
 
+mod app_impls;
 mod fill_state;
 mod home_content;
 mod home_recently_added;
+mod subsonic_music;
 mod waker;
 
 pub(in crate::app) use self::fill_state::{
     LevelFillAction, LevelFillState, MAX_ALBUM_TRACKS_CACHE, MAX_SERIES_DETAIL_CACHE,
     TvUpcomingFetchState, insert_capped,
 };
+pub(in crate::app) use self::subsonic_music::SubsonicMusicCache;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -48,6 +53,11 @@ pub struct App {
     pub(in crate::app) emby_runtime: EmbyRuntime,
     pub(in crate::app) audiobookshelf_runtime: AudiobookshelfRuntime,
     pub(in crate::app) snapcast_runtime: SnapcastRuntime,
+    pub(in crate::app) subsonic_runtime: SubsonicRuntime,
+    /// The Subsonic Music cache (design D2 of `add-subsonic-service`): the
+    /// folder listings of the collection selector and the album listings the
+    /// reads map. Cleared on a setup replacement or a removal.
+    pub(in crate::app) subsonic_music: SubsonicMusicCache,
     pub(in crate::app) setup: crate::app::state::service_setup::ServiceSetup,
     pub(in crate::app) audiobookshelf_libraries: Vec<mbv_audiobookshelf::AudiobookshelfLibrary>,
     /// Most-recent `Newest Episodes` shelf per podcast library (async shelf
@@ -511,6 +521,10 @@ pub struct App {
     /// that maps libraries to its own destinations reads it once to present
     /// the item's own library.
     pub(in crate::app) navigated_library: Option<usize>,
+    /// The Subsonic Music landing a "Go to Library" resolved, until a Client
+    /// takes it with `App::take_music_landing` (change `add-subsonic-service`,
+    /// design D13).
+    pub(in crate::app) music_landing: Option<crate::app::state::events::MusicLanding>,
     /// Emby libraries whose Wide TV series Workspace the Client last painted
     /// wide. The breakpoint is terminal geometry, so only a Client computes
     /// it; this set is the Client's write-back, and the core reads it for the
@@ -557,13 +571,16 @@ pub struct App {
     /// today; test stubs set it to a past instant to model an already-focused
     /// window.
     pub(in crate::app) refocus_at: Option<Instant>,
-    /// Album id to album artist, bulk-filled per level by the fetches that
-    /// group views read. Uncapped on purpose: it holds one short row per album
-    /// in the library, and warm-up fills every group level at startup, so the
-    /// library is the bound. Rows are never evicted, because a `Filled` level
-    /// never refetches; an evicted album would keep its fallback label. Cleared
-    /// on Service swap.
-    pub(in crate::app) album_artist_cache: std::collections::HashMap<String, String>,
+    /// `MusicKey` to album artist, bulk-filled per level by the fetches that
+    /// group views read. The key carries the owning Service, so two Services'
+    /// album ids never collide (design D3 of `add-subsonic-service`). Uncapped
+    /// on purpose: it holds one short row per album in the library, and
+    /// warm-up fills every group level at startup, so the library is the
+    /// bound. Rows are never evicted, because a `Filled` level never
+    /// refetches; an evicted album would keep its fallback label. Cleared on
+    /// Service swap.
+    pub(in crate::app) album_artist_cache:
+        std::collections::HashMap<mbv_music_model::MusicKey, String>,
     /// Normalized artist name -> Service artist item id, from the level fills'
     /// tracks (`ArtistItemIdsFetched`). Addresses a folder-based artist row's
     /// `Primary` image; never an artist key. Cleared on Service swap.
@@ -576,15 +593,22 @@ pub struct App {
         crate::app::dispatch::library::artist_lookup::ArtistNameLookupEntry,
     >,
     /// Per-level album-artist fill lifecycle: one background request fills
-    /// every album bucket in a level, so the fill state is keyed by level id
-    /// rather than album id. Concurrent candidate creations and startup
+    /// every album bucket in a level, so the fill state is keyed by the
+    /// level's `MusicKey` rather than by album id (design D3 of
+    /// `add-subsonic-service`). Concurrent candidate creations and startup
     /// warm-up dedupe on this state.
-    pub(in crate::app) album_artist_levels: std::collections::HashMap<String, LevelFillState>,
-    /// Group-level artist fills waiting for one of the bounded warm-up slots.
-    pub(in crate::app) pending_level_artist_warmups: std::collections::VecDeque<String>,
-    /// Group-level artist fills currently occupying warm-up slots. Candidate
-    /// requests share the level state but do not consume these slots.
-    pub(in crate::app) level_artist_warmups_in_flight: std::collections::HashSet<String>,
+    pub(in crate::app) album_artist_levels:
+        std::collections::HashMap<mbv_music_model::MusicKey, LevelFillState>,
+    /// Group-level artist fills waiting for one of the bounded warm-up slots:
+    /// each names the library that owns the level and the level id, and the
+    /// level's `MusicKey` derives from both (design D3).
+    pub(in crate::app) pending_level_artist_warmups:
+        std::collections::VecDeque<(mbv_music_model::MusicLibraryRef, String)>,
+    /// Group-level artist fills currently occupying warm-up slots, keyed by the
+    /// level's `MusicKey` (design D3). Candidate requests share the level state
+    /// but do not consume these slots.
+    pub(in crate::app) level_artist_warmups_in_flight:
+        std::collections::HashSet<mbv_music_model::MusicKey>,
     /// Track lists for the album currently highlighted in the
     /// album-folder listing, fetched proactively so the inline album detail
     /// pane (#145) has data without requiring the user to drill in first.
@@ -593,33 +617,14 @@ pub struct App {
     /// session cannot keep every fetched list reachable.
     pub(in crate::app) album_tracks_cache: IndexMap<String, Vec<EmbyItem>>,
     pub(in crate::app) album_tracks_loading: std::collections::HashSet<String>,
-    /// Fallback artist per-album track fetches waiting for a bounded slot.
-    /// A fallback root's scope can be the whole
-    /// settled catalog, so `enqueue_artist_album_tracks` arms at most
-    /// `MAX_ARTIST_FALLBACK_TRACK_FETCHES` at a time and each arrival frees
-    /// a slot for the next album.
-    pub(in crate::app) pending_artist_album_track_fetches: std::collections::VecDeque<String>,
-    /// Fallback artist per-album fetches currently occupying a bounded slot.
-    /// Selection-driven album fetches share `album_tracks_cache` but not
-    /// these slots.
-    pub(in crate::app) artist_album_track_fetches_in_flight: std::collections::HashSet<String>,
-    /// Artist detail tracks keyed by destination, Service setup generation,
-    /// stable `ArtistItems` identity, and settled catalog revision. Shell-owned;
-    /// the component never sees the cache.
-    pub(in crate::app) artist_detail_cache: std::collections::HashMap<
-        mbv_ui_model::music_artist_detail::ArtistDetailKey,
-        mbv_ui_model::music_artist_detail::ArtistDetailCacheEntry,
-    >,
-    pub(in crate::app) artist_detail_loading:
-        std::collections::HashSet<mbv_ui_model::music_artist_detail::ArtistDetailKey>,
-    /// Typed identity hand-off for artist artwork fetched by the shared image
-    /// worker. The image cache itself remains provider/generic.
-    pub(in crate::app) artist_artwork_requests:
-        std::collections::HashMap<String, mbv_ui_model::music_artist_detail::ArtistDetailKey>,
-    pub(in crate::app) artist_artwork_status: std::collections::HashMap<
-        mbv_ui_model::music_artist_detail::ArtistDetailKey,
-        mbv_ui_model::music_artist_detail::ArtistArtworkStatus,
-    >,
+    /// Per-album track fetches waiting for a bounded slot. A Music album page
+    /// can cover a whole album list, so `enqueue_album_tracks` arms at most
+    /// `MAX_ALBUM_TRACK_FETCHES` at a time and each arrival frees a slot for
+    /// the next album.
+    pub(in crate::app) pending_album_track_fetches: std::collections::VecDeque<String>,
+    /// Per-album fetches currently occupying a bounded slot. Selection-driven
+    /// album fetches share `album_tracks_cache` but not these slots.
+    pub(in crate::app) album_track_fetches_in_flight: std::collections::HashSet<String>,
     /// TV series detail cache for inline rendering.
     /// When a Series is selected, we proactively fetch seasons and episodes
     /// so the inline detail pane can render without drilling in.
@@ -700,6 +705,25 @@ pub struct App {
     /// error type is the flashed text, so the seam carries `String`. A test
     /// installs its own recording closure, so no test touches a real socket.
     pub(in crate::app) snapclient_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Subsonic-setup signal seam (change `add-subsonic-service`, task
+    /// 8.2): after a Subsonic setup commit, replacement, or removal the core
+    /// calls this with the persisted revision, and the closure signals the
+    /// local Owner over its own control socket — never the attached Player
+    /// owner. Production builds it over
+    /// `mbv_remote_player::signal_local_daemon_service_setup`, which sends
+    /// `ApplyServiceSetup` only to an Owner that advertised `subsonic-queue`;
+    /// the error type is the flashed text, so the seam carries `String`. A
+    /// test installs its own recording closure, so no test touches a real
+    /// socket.
+    pub(in crate::app) subsonic_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Subsonic setup validation seam (change `add-subsonic-service`, task
+    /// 8.3), whose shape is [`SubsonicSetupValidation`]: a submit validates the
+    /// typed values off the core thread, so no test opens a real connection.
+    pub(in crate::app) subsonic_setup_validation:
+        crate::app::state::service_setup::SubsonicSetupValidation,
+    /// The Subsonic setup Test seam (the Service page's Test button), as
+    /// [`App::emby_setup_test`] is for Emby.
+    pub(in crate::app) subsonic_setup_test: crate::app::state::service_setup::SubsonicSetupTest,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
     /// calls this with the parsed form (host, port, and TLS), the attempt
     /// generation, and the rollback target the submit captured, and it
@@ -757,40 +781,4 @@ pub struct App {
     /// discovery began without waiting on a real browse.
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) cast_discovery_starts: usize,
-}
-
-impl App {
-    /// The newest toast's text, whether or not its duration has run out, or
-    /// `""` when there is none (design D5). A test read: the presented toasts
-    /// come from `toast_presentation` and `toast_cards`.
-    #[cfg(any(test, feature = "test"))]
-    pub fn newest_toast_text(&self) -> &str {
-        self.toasts.newest().map_or("", |toast| toast.text.as_str())
-    }
-
-    /// The newest toast's severity, whether or not its duration has run out,
-    /// or the default when there is none (design D5). A test read.
-    #[cfg(any(test, feature = "test"))]
-    pub fn newest_toast_severity(&self) -> crate::app::dispatch::notify::ToastSeverity {
-        self.toasts
-            .newest()
-            .map_or_else(Default::default, |toast| toast.severity)
-    }
-
-    /// Declare that this Client presents no letter-range pill row. Every
-    /// library list then holds its whole listing: no first-load default pill,
-    /// and no navigation landing narrows the list to the landed item's letter
-    /// group. The TUI Client never calls it, so its pills do not change.
-    pub fn disable_letter_pills(&mut self) {
-        self.letter_pills = false;
-    }
-}
-
-/// `App` carries the shell's whole state machine, including live Player,
-/// protocol, and channel handles, so its `Debug` names the type and stops
-/// there instead of walking that state.
-impl std::fmt::Debug for App {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("App").finish_non_exhaustive()
-    }
 }

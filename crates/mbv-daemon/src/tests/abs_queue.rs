@@ -23,7 +23,9 @@ pub fn abs_qi(library_item_id: &str, episode_id: &str) -> QueueItem {
     ))
 }
 
-fn connect_old_unified_peer(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOutbound>) {
+pub(super) fn connect_old_unified_peer(
+    clients: &mut CtrlClients,
+) -> (u64, mpsc::Receiver<CtrlOutbound>) {
     let (tx, rx) = mpsc::channel();
     // abs_episode=false, abs_progress=false, abs_book_*=false
     let id = clients.connect_with_role(

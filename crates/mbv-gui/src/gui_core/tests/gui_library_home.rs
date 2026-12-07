@@ -559,3 +559,21 @@ fn the_home_heros_parent_is_the_split_titles_context(
         expected,
     );
 }
+
+/// Contract: a Home row key names one row. Two `Recently added` rows whose
+/// provider fields differ but whose joined text agrees (`1` + `23` against
+/// `12` + `3`) must not take the same key, or a select and a menu command
+/// land on the other row.
+#[test]
+fn two_recent_rows_with_swapped_field_boundaries_keep_distinct_keys() {
+    let left = GuiHomeRowId::Recent(QueueItemContentId::Subsonic {
+        library_id: "1".into(),
+        track_id: "23".into(),
+    });
+    let right = GuiHomeRowId::Recent(QueueItemContentId::Subsonic {
+        library_id: "12".into(),
+        track_id: "3".into(),
+    });
+
+    assert_ne!(left.row_key(), right.row_key());
+}

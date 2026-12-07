@@ -15,7 +15,8 @@ use strum::IntoEnumIterator;
 
 use super::builders::{
     GENERATION, POSITION_TICKS, abs_book_queue_item, abs_episode_queue_item, emby_queue_item,
-    feed_queue_item, player_status, twitch_queue_item, unified_queue_state_with_transitions,
+    feed_queue_item, player_status, subsonic_queue_item, twitch_queue_item,
+    unified_queue_state_with_transitions,
 };
 use super::*;
 
@@ -30,6 +31,7 @@ enum ItemKind {
     Audiobookshelf,
     AudiobookshelfBook,
     Twitch,
+    Subsonic,
 }
 
 impl ItemKind {
@@ -42,6 +44,7 @@ impl ItemKind {
             QueueItemKind::Audiobookshelf => ItemKind::Audiobookshelf,
             QueueItemKind::AudiobookshelfBook => ItemKind::AudiobookshelfBook,
             QueueItemKind::Twitch => ItemKind::Twitch,
+            QueueItemKind::Subsonic => ItemKind::Subsonic,
         }
     }
 
@@ -53,6 +56,7 @@ impl ItemKind {
             ItemKind::Audiobookshelf => "Audiobookshelf",
             ItemKind::AudiobookshelfBook => "AudiobookshelfBook",
             ItemKind::Twitch => "Twitch",
+            ItemKind::Subsonic => "Subsonic",
         }
     }
 
@@ -64,6 +68,7 @@ impl ItemKind {
             ItemKind::Audiobookshelf => abs_episode_queue_item(),
             ItemKind::AudiobookshelfBook => abs_book_queue_item(),
             ItemKind::Twitch => twitch_queue_item(),
+            ItemKind::Subsonic => subsonic_queue_item(),
         }
     }
 }

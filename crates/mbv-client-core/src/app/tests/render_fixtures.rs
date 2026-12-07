@@ -54,7 +54,6 @@ pub fn make_movie_app() -> App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..LibraryTab::new(library)
     });
@@ -120,7 +119,6 @@ pub fn make_music_group_app() -> App {
                 all_items: None,
                 letter_filter: None,
                 tv_content_mode: None,
-                music_grouping: None,
             },
             BrowseLevel {
                 rows: ServerRows::new(1),
@@ -137,7 +135,6 @@ pub fn make_music_group_app() -> App {
                 all_items: None,
                 letter_filter: None,
                 tv_content_mode: None,
-                music_grouping: None,
             },
         ],
         ..LibraryTab::new(library)

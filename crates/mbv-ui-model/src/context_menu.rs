@@ -95,6 +95,12 @@ pub enum ContextAction {
     PlayQueue(usize),
     PlayFolder(String),
     ShuffleFolder(String),
+    /// Shuffle the Music row the menu belongs to (change
+    /// `add-subsonic-service` design D3, D12): an album of the shared Music
+    /// flow, or the artist an artist row groups. The row's own
+    /// `MusicRowTarget` names what plays, so the entry carries no folder id and
+    /// the seam's executor runs it.
+    ShuffleMusicRow,
     Enqueue,
     EnqueueFolder(Box<EmbyItem>),
     MarkPlayed(String),
@@ -111,6 +117,17 @@ pub enum ContextAction {
     /// sends it; the TUI's row menu does not list it today.
     ClearQueue,
     GoToLibrary(String, String), // (item_id, item_type)
+    /// "Go to Library" on a queued Subsonic track (change
+    /// `add-subsonic-service`, design D13): the item carries its own library,
+    /// group, album, and track ids, so the landing resolves with no request.
+    /// `group_id` is empty in the album-only shape. A folder the server no
+    /// longer lists flashes the library error and leaves the view unchanged.
+    SubsonicGoToLibrary {
+        library_id: String,
+        group_id: String,
+        album_id: String,
+        track_id: String,
+    },
     FeedsPlay(Vec<FeedEntry>),
     FeedsShuffle(Vec<FeedEntry>),
     FeedsEnqueue(Vec<FeedEntry>),
@@ -155,6 +172,7 @@ impl ContextAction {
         match self {
             Self::ShuffleSelection(_)
             | Self::ShuffleFolder(_)
+            | Self::ShuffleMusicRow
             | Self::FeedsShuffle(_)
             | Self::AudiobookshelfShuffle(_) => true,
             Self::Play
@@ -175,6 +193,7 @@ impl ContextAction {
             | Self::RemoveFromQueue(_)
             | Self::ClearQueue
             | Self::GoToLibrary(..)
+            | Self::SubsonicGoToLibrary { .. }
             | Self::FeedsPlay(_)
             | Self::FeedsEnqueue(_)
             | Self::FeedsMarkPlayed(_)

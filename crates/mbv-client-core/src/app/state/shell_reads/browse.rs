@@ -85,6 +85,66 @@ impl App {
             .position(|tab| tab.library.id == library_id)
     }
 
+    /// The position of the Subsonic Music folder whose id is `folder_id` in the
+    /// server's folder list: the `SubsonicLibrary` index a tab, a destination,
+    /// and a fetch event all address the folder by (change
+    /// `add-subsonic-service`, design D3).
+    #[must_use]
+    pub fn subsonic_folder_index_of(&self, folder_id: &str) -> Option<usize> {
+        self.subsonic_runtime
+            .folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+    }
+
+    /// How many Subsonic Music folders the server listed: the count the tab
+    /// strip places after the Audiobookshelf libraries (change
+    /// `add-subsonic-service`, design D13).
+    #[must_use]
+    pub fn subsonic_music_folder_count(&self) -> usize {
+        self.subsonic_runtime.folders.len()
+    }
+
+    /// The id of the Subsonic Music folder at `index`: the library id its
+    /// destination, its cache keys, and its queue items carry.
+    #[must_use]
+    pub fn subsonic_music_folder_id(&self, index: usize) -> Option<&str> {
+        self.subsonic_runtime
+            .folders
+            .get(index)
+            .map(|folder| folder.id.as_str())
+    }
+
+    /// The name the Subsonic Music folder at `index` shows, or `None` for a
+    /// folder the server listed without one.
+    #[must_use]
+    pub fn subsonic_music_folder_name(&self, index: usize) -> Option<&str> {
+        self.subsonic_runtime
+            .folders
+            .get(index)
+            .and_then(|folder| folder.name.as_deref())
+    }
+
+    /// The ids of the Subsonic Music folders the server listed, in its own
+    /// order: the list a stored folder id resolves against
+    /// (`TabSelection::from_subsonic_folder_id`).
+    #[must_use]
+    pub fn subsonic_music_folder_ids(&self) -> Vec<String> {
+        self.subsonic_runtime
+            .folders
+            .iter()
+            .map(|folder| folder.id.clone())
+            .collect()
+    }
+
+    /// Whether the committed Subsonic setup holds a client, so its Music
+    /// reads and fetches can run: the Service's own version of the Emby
+    /// client snapshot's presence gate.
+    #[must_use]
+    pub fn subsonic_music_client_ready(&self) -> bool {
+        self.subsonic_runtime.client.is_some()
+    }
+
     /// The TV Latest root the restored position landed on, as the Latest strip
     /// captures it: the library id and its root rows, when the library is a TV
     /// library sitting one level deep in its Latest mode.

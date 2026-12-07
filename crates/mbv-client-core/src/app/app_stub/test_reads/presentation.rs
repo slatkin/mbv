@@ -1,6 +1,6 @@
 //! The presentation fixtures a TUI-staying test drives (`split-tui-gui-clients`
 //! design D4b rule 5): the Home Latest launch window the markers are read
-//! against, a queued owner's transfers, and the music grouping's terminal
+//! against, a queued owner's transfers, and the album-artist fill's terminal
 //! states.
 //!
 //! The tests drove those shapes by writing the fields directly; each seam
@@ -8,10 +8,10 @@
 //! the launch, a level whose fill already landed — so those tests keep their
 //! claims and reach no field.
 
-use std::time::{Duration, Instant};
-
 use super::super::App;
-use mbv_queue::FeedEntry;
+use crate::app::music::emby_music_key;
+use mbv_music_model::MusicLibraryRef;
+use mbv_queue::{FeedEntry, ServiceKind};
 
 impl App {
     /// Take the launched GUI Client core's capability gate into this `App`, as the
@@ -151,30 +151,35 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn mark_album_artist_level_filled_for_test(&mut self, level_id: &str, orphan_risk: bool) {
         self.album_artist_levels.insert(
-            level_id.to_string(),
+            emby_music_key(level_id),
             crate::app::state::app_struct::LevelFillState::Filled { orphan_risk },
         );
     }
 
     /// Seed the album-artist caches and the queued warm-ups a Service removal
-    /// clears.
+    /// clears. `queued_warmup` is the queued level's library id and level id.
     #[cfg(any(test, feature = "test"))]
     pub fn seed_album_artist_state_for_test(
         &mut self,
         cached: &[(&str, &str)],
         filled_level: &str,
-        queued_warmup: &str,
+        queued_warmup: (&str, &str),
         in_flight_warmup: &str,
     ) {
         for (album_id, artist) in cached {
             self.album_artist_cache
-                .insert((*album_id).to_string(), (*artist).to_string());
+                .insert(emby_music_key(album_id), (*artist).to_string());
         }
         self.mark_album_artist_level_filled_for_test(filled_level, false);
-        self.pending_level_artist_warmups
-            .push_back(queued_warmup.to_string());
+        self.pending_level_artist_warmups.push_back((
+            MusicLibraryRef {
+                service: ServiceKind::Emby,
+                library_id: queued_warmup.0.to_owned(),
+            },
+            queued_warmup.1.to_owned(),
+        ));
         self.level_artist_warmups_in_flight
-            .insert(in_flight_warmup.to_string());
+            .insert(emby_music_key(in_flight_warmup));
     }
 
     /// The artist cache, level fills, queued warm-ups, and in-flight warm-ups a
@@ -195,7 +200,9 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn album_artist_cache_for_test(&self, album_id: &str) -> Option<&str> {
-        self.album_artist_cache.get(album_id).map(String::as_str)
+        self.album_artist_cache
+            .get(&emby_music_key(album_id))
+            .map(String::as_str)
     }
 
     /// Whether the album-artist cache holds nothing.
@@ -211,94 +218,9 @@ impl App {
     #[must_use]
     pub fn album_artist_level_filled_for_test(&self, level_id: &str) -> bool {
         matches!(
-            self.album_artist_levels.get(level_id),
+            self.album_artist_levels.get(&emby_music_key(level_id)),
             Some(crate::app::state::app_struct::LevelFillState::Filled { .. })
         )
-    }
-
-    /// Start or supersede the Emby library at `index`'s music grouping pass
-    /// through the production path, as a browse into the grouped album level
-    /// does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn start_or_supersede_music_grouping_for_test(&mut self, index: usize) {
-        self.start_or_supersede_music_grouping(index);
-    }
-
-    /// Advance the music grouping candidate with an artist answer through the
-    /// production path, as a landed artist lookup does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn advance_music_grouping_candidates_for_test(&mut self, album_id: &str, artist: &str) {
-        self.advance_music_grouping_candidates(album_id, artist);
-    }
-
-    /// Force-settle the expired music grouping candidates through the
-    /// production path, as the shell's tick does.
-    #[cfg(any(test, feature = "test"))]
-    pub fn expire_music_grouping_candidates_for_test(&mut self) {
-        self.expire_music_grouping_candidates();
-    }
-
-    /// The music grouping state of the Emby library at `index`'s open browse
-    /// level: the catalogue a start or an advance of the grouping pass
-    /// leaves.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn open_music_grouping_state_for_test(
-        &self,
-        index: usize,
-    ) -> Option<&mbv_ui_model::music_grouping::MusicGroupingState> {
-        self.libs
-            .get(index)?
-            .nav_stack
-            .last()?
-            .music_grouping
-            .as_ref()
-    }
-
-    /// Hold a music grouping candidate whose lookup window has already
-    /// elapsed, as a silent artist lookup that started `by` ago sits: the
-    /// state the expiry pass force-settles.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the platform clock cannot reach back by `by`, which a
-    /// test's lookup window never causes.
-    #[cfg(any(test, feature = "test"))]
-    pub fn backdate_music_grouping_candidate_for_test(&mut self, index: usize, by: Duration) {
-        if let Some(candidate) = self
-            .libs
-            .get_mut(index)
-            .and_then(|tab| tab.nav_stack.last_mut())
-            .and_then(|level| level.music_grouping.as_mut())
-            .and_then(|state| state.candidate.as_mut())
-        {
-            candidate.created_at = Instant::now()
-                .checked_sub(by)
-                .expect("the clock reaches back by the test's lookup window");
-        }
-    }
-
-    /// Note that `level_id`'s artist fill is in flight with `orphan_risk` as
-    /// the warm-up reported it, as a browse-triggered fill that got no answer
-    /// yet sits.
-    #[cfg(any(test, feature = "test"))]
-    pub fn mark_album_artist_level_loading_for_test(&mut self, level_id: &str, orphan_risk: bool) {
-        self.album_artist_levels.insert(
-            level_id.to_string(),
-            crate::app::state::app_struct::LevelFillState::Loading { orphan_risk },
-        );
-    }
-
-    /// The terminal state of `level_id`'s artist fill itself, as a browse
-    /// upgrade and its answer leave it: the exact fill the next candidate
-    /// reads.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn album_artist_level_fill_for_test(
-        &self,
-        level_id: &str,
-    ) -> Option<crate::app::state::app_struct::LevelFillState> {
-        self.album_artist_levels.get(level_id).copied()
     }
 
     /// Rebuild the Emby library tabs from `all_views` through the production

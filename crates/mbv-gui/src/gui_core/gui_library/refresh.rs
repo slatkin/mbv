@@ -17,9 +17,11 @@
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
+use mbv_queue::ServiceKind;
 
 use super::GuiDestinationKind;
 use super::library_view::{GuiLibraryView, library_view, paints_favourites};
+use super::tabs::MusicDestination;
 use super::{emby, emby_aggregate, favourites, projection, shows, shows_open_loads, store};
 
 impl GuiCore {
@@ -57,14 +59,14 @@ impl GuiCore {
             // inside the dispatch, so only the two Services' Recently added
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
-            Some(GuiDestinationKind::Music { lib_idx }) => {
-                if paints_favourites(&self.gui, lib_idx) {
-                    favourites_refreshing(&self.app, &self.gui, lib_idx)
+            Some(GuiDestinationKind::Music { dest }) => {
+                if dest.service == ServiceKind::Emby && paints_favourites(&self.gui, dest.lib_idx) {
+                    favourites_refreshing(&self.app, &self.gui, dest.lib_idx)
                 } else {
                     self.gui
                         .music_albums_refreshing
                         .iter()
-                        .any(|(refresh_lib_idx, _)| *refresh_lib_idx == lib_idx)
+                        .any(|(refresh_dest, _)| *refresh_dest == dest)
                 }
             }
             Some(GuiDestinationKind::Shows { lib_idx }) => {
@@ -151,11 +153,14 @@ impl GuiCore {
         // An Emby destination's refresh also refetches the library catalog, so
         // a library added on the server joins the drop-down. The rebuild can
         // move library indices, so the destination resolves again afterwards.
+        // A Subsonic destination names no Emby library, so its refresh never
+        // rebuilds that catalog.
         if matches!(
             kind,
-            GuiDestinationKind::Music { .. }
-                | GuiDestinationKind::Shows { .. }
-                | GuiDestinationKind::Library { .. }
+            GuiDestinationKind::Shows { .. } | GuiDestinationKind::Library { .. }
+        ) || matches!(
+            kind,
+            GuiDestinationKind::Music { dest } if dest.service == ServiceKind::Emby
         ) {
             self.app.refresh_library_catalog();
             let Some(resolved) = self.gui_active_destination() else {
@@ -165,13 +170,13 @@ impl GuiCore {
         }
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
-            GuiDestinationKind::Music { lib_idx } => {
-                if paints_favourites(&self.gui, lib_idx) {
+            GuiDestinationKind::Music { dest } => {
+                if dest.service == ServiceKind::Emby && paints_favourites(&self.gui, dest.lib_idx) {
                     // The Favourites view's refresh refetches the favourites
                     // list (emby-favourites design D5, D6).
-                    favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
+                    favourites::refetch_favourites(&mut self.app, &mut self.gui, dest.lib_idx);
                 } else {
-                    refresh_music(&mut self.app, &mut self.gui, lib_idx, album_ids);
+                    refresh_music(&mut self.app, &mut self.gui, dest, album_ids);
                 }
             }
             GuiDestinationKind::Shows { lib_idx } => {
@@ -217,17 +222,32 @@ impl GuiCore {
     }
 }
 
-/// Refresh the Music destination (design D7): each selected collection's
-/// album list — a single library's groups under the library's index, an
-/// aggregate's selected members under each member's own index and library id
-/// (change `aggregate-libraries` design D3) — then the tracks of each open
-/// album row the window paints in view.
-fn refresh_music(app: &mut App, gui: &mut GuiClientState, lib_idx: usize, album_ids: &[String]) {
-    for (store_lib, key) in projection::music_source_keys(app, gui, lib_idx) {
-        store::refetch_group_albums(app, gui, store_lib, key);
+/// Refresh the Music destination (design D7; change `add-subsonic-service`
+/// design D13): each selected collection's album list — a single library's
+/// groups under the library's index, an aggregate's selected members under
+/// each member's own index and library id (change `aggregate-libraries` design
+/// D3) — then the tracks of each open album row the window paints in view. The
+/// reload keeps the rows the destination holds until the reloaded ones land.
+fn refresh_music(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+) {
+    for (store, key) in projection::music_source_keys(app, gui, dest) {
+        store::refetch_group_albums(app, gui, store, &key);
+    }
+    let Some(library) = dest.library_ref(app) else {
+        return;
+    };
+    // A destination that names its own groups reloads that list too, so a
+    // failed first read is retried by the user's refresh alone (change
+    // `add-subsonic-service`, design D13).
+    if super::aggregate::music_aggregate_members(app, dest).is_none() {
+        app.music_refetch_groups(&library);
     }
     for album_id in album_ids {
-        app.refetch_album_tracks(album_id.clone());
+        app.music_refetch_album_tracks(&library, album_id);
     }
 }
 

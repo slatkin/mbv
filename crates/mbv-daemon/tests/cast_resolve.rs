@@ -2,11 +2,16 @@
 //! uncastable item with the item's name and the reason (design D6, scenario
 //! "Item is uncastable"). Both classifications happen before any client or
 //! session is touched, so the resolve context stays empty and the test is
-//! hermetic.
+//! hermetic. The Subsonic arm (change `add-subsonic-service` task 7.4) is
+//! local too: it builds the track's stream URL and its receiver content type
+//! from the context's own setup.
 
-use mbv_daemon::{CastResolveContext, prepare_cast_source};
+use mbv_daemon::{
+    CastProgressTarget, CastResolveContext, SubsonicCastContext, prepare_cast_source,
+};
 use mbv_queue::{
-    AudiobookshelfBookQueueItem, AudiobookshelfItem, FeedEntry, QueueItem, TwitchItem,
+    AudiobookshelfBookQueueItem, AudiobookshelfItem, FeedEntry, QueueItem, SubsonicQueueItem,
+    TwitchItem,
 };
 use rstest::rstest;
 
@@ -46,6 +51,34 @@ fn twitch_item() -> QueueItem {
     })
 }
 
+/// One Subsonic track whose stored file the server reports as `suffix`.
+fn subsonic_track(suffix: Option<&str>) -> QueueItem {
+    QueueItem::Subsonic(Box::new(SubsonicQueueItem {
+        library_id: "library-1".into(),
+        group_id: String::new(),
+        album_id: "album-1".into(),
+        track_id: "track-1".into(),
+        title: "A Track".into(),
+        artist: "An Artist".into(),
+        album: "An Album".into(),
+        duration_secs: 200,
+        cover_id: None,
+        suffix: suffix.map(str::to_owned),
+    }))
+}
+
+/// A resolve context that holds the owner's Subsonic setup and secret.
+fn subsonic_context() -> CastResolveContext {
+    CastResolveContext {
+        subsonic: Some(SubsonicCastContext {
+            server_url: "https://music.example.test".into(),
+            username: "listener".into(),
+            credential: "sesame".into(),
+        }),
+        ..CastResolveContext::default()
+    }
+}
+
 #[rstest]
 #[case::abs_book(book_item(), "A Long Book", "multi-file audiobook")]
 #[case::feed_without_media_url(feed_item_without_url(), "An Episode", "no media URL to cast")]
@@ -62,5 +95,44 @@ fn an_uncastable_item_is_classified_with_its_name_and_reason(
         uncastable.reason.contains(reason_fragment),
         "reason: {}",
         uncastable.reason
+    );
+}
+
+/// Contract: change `add-subsonic-service` task 7.4 and design D11 (spec
+/// `subsonic-playback` "A track's stream is built just in time" and "Outputs
+/// admit Subsonic items by what they can fetch") — the resolve returns the
+/// track's stream URL, carrying no password, labelled with the receiver
+/// content type of the file's suffix; an unknown suffix falls back to
+/// `audio/mpeg`, the same fallback the Feed Cast arm uses.
+#[rstest]
+#[case::flac_suffix(Some("flac"), "audio/flac")]
+#[case::unknown_suffix(Some("ape"), "audio/mpeg")]
+fn a_subsonic_track_resolves_to_its_stream_url_and_receiver_content_type(
+    #[case] suffix: Option<&str>,
+    #[case] content_type: &str,
+) {
+    let source = prepare_cast_source(&subsonic_track(suffix), &subsonic_context())
+        .expect("the owner's setup resolves the track");
+
+    assert_eq!(source.media.content_type, content_type);
+    assert!(
+        source
+            .media
+            .url
+            .starts_with("https://music.example.test/rest/stream.view?")
+    );
+    assert!(
+        source.media.url.contains("&id=track-1"),
+        "url: {}",
+        source.media.url
+    );
+    assert!(source.media.url.contains("&format=raw"));
+    assert!(
+        !source.media.url.contains("sesame"),
+        "the URL holds no password"
+    );
+    assert!(
+        matches!(source.progress, CastProgressTarget::Subsonic),
+        "the track's progress is the Subsonic scrobble target"
     );
 }

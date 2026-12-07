@@ -239,9 +239,14 @@ fn admission_verdict(daemon: &DaemonLoop, candidate: &QueueItem) -> AdmissionVer
     };
     let admitted = crate::control_queue::daemon_admits(
         candidate,
-        daemon.audio_only,
-        crate::control::has_emby(&daemon.client),
-        daemon.audiobookshelf_runtime.is_some(),
+        crate::control_queue::DaemonAdmission {
+            audio_only: daemon.audio_only,
+            services: crate::control_queue::OwnerServices {
+                emby: crate::control::has_emby(&daemon.client),
+                audiobookshelf: daemon.audiobookshelf_runtime.is_some(),
+                subsonic: daemon.subsonic_runtime.is_some(),
+            },
+        },
     );
     if !admitted {
         return AdmissionVerdict::Reject("the owner does not admit the item".to_string());

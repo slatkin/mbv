@@ -1,6 +1,11 @@
 use super::*;
+use crate::library_hero::{ArtworkShape, ArtworkSource};
 use crate::meta::meta_rows_text;
+use crate::meta::{MetaKind, MetaSegment};
 use mbv_emby_model::test_support::make_item;
+use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
 use rstest::rstest;
 
 const MINUTE: i64 = 60 * TICKS_PER_SECOND;
@@ -146,4 +151,71 @@ fn episode_hero_art_leads_with_its_own_still() {
             "Logo".to_string(),
         ]
     );
+}
+
+/// The Emby arm of the Service-neutral album source keeps the shared
+/// `AudioChild` chain under the album's `{id}:P` key (add-subsonic-service
+/// design D2): a row retyped to a neutral album row fetches the art the
+/// Emby-typed row fetched, so its cache entry is the one that already painted.
+#[test]
+fn an_emby_album_row_keeps_the_album_card_key() {
+    let album = MusicAlbum {
+        id: "album-1".into(),
+        name: "Licensed to Ill".into(),
+        artist: "Beastie Boys".into(),
+        artist_refs: Vec::new(),
+        year: 1986,
+        child_count: Some(13),
+        cover_id: Some("album-1".into()),
+    };
+
+    let Some(ArtworkSource::Emby {
+        cache_key,
+        image_types,
+        ..
+    }) = music_album_source(&album, ServiceKind::Emby)
+    else {
+        panic!("emby album source");
+    };
+    assert_eq!(cache_key, "album-1:P");
+    assert_eq!(image_types, vec!["AudioChild".to_string()]);
+}
+
+/// The Subsonic arm of the Service-neutral album source names the cover the
+/// server puts on the album's folder entry (add-subsonic-service design D13).
+#[test]
+fn a_subsonic_album_row_names_its_folder_cover() {
+    let album = MusicAlbum {
+        id: "folder-1".into(),
+        name: "Licensed to Ill".into(),
+        artist: "Beastie Boys".into(),
+        artist_refs: Vec::new(),
+        year: 1986,
+        child_count: Some(13),
+        cover_id: Some("cover-1".into()),
+    };
+
+    assert_eq!(
+        music_album_source(&album, ServiceKind::Subsonic),
+        Some(ArtworkSource::SubsonicCover {
+            cover_id: "cover-1".into(),
+        })
+    );
+}
+
+/// An album the server gives no cover id declares no source, so its row and
+/// Hero issue no fetch and paint the media-kind placeholder.
+#[test]
+fn a_subsonic_album_row_with_no_cover_names_no_source() {
+    let album = MusicAlbum {
+        id: "folder-1".into(),
+        name: "Untitled".into(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    };
+
+    assert_eq!(music_album_source(&album, ServiceKind::Subsonic), None);
 }

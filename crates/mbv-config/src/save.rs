@@ -2,6 +2,10 @@ use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
+mod subsonic;
+
+use subsonic::write_subsonic_section;
+
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
     Ok(read_config_doc_if_present(path)?.unwrap_or_else(empty_doc))
 }
@@ -45,6 +49,7 @@ pub(super) fn save_config_settings_at(
 
     write_server_section(table, cfg);
     write_audiobookshelf_section(table, cfg);
+    write_subsonic_section(table, cfg);
     write_services_section(table, cfg);
     // `[snapcast]` is NOT written here (add-snapcast-service): the record has
     // its own save (`save_snapcast_setup`) and removal
@@ -75,7 +80,7 @@ pub(super) fn save_config_settings_at(
     write_config_text_at(path, &s)
 }
 
-fn section<'a>(
+pub(super) fn section<'a>(
     table: &'a mut toml::map::Map<String, toml::Value>,
     name: &str,
 ) -> &'a mut toml::map::Map<String, toml::Value> {

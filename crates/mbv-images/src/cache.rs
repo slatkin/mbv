@@ -55,7 +55,10 @@ pub struct ImageCache {
 pub enum FetchReservation {
     Duplicate,
     Queued,
-    Start(ImageFetchReq),
+    /// A request to start now. Boxed because a request carries its Service
+    /// credential and its chain, so the request outgrew this enum's other
+    /// variants.
+    Start(Box<ImageFetchReq>),
 }
 
 impl ImageCache {
@@ -260,6 +263,25 @@ impl ImageCache {
             .retain(|req| !matches!(req.source, super::ImageSource::Audiobookshelf { .. }));
     }
 
+    /// Drop every `Subsonic` cover entry and pending fetch: a Service setup
+    /// change replaces the server and the account, so no cover of the old one
+    /// survives the swap (change `add-subsonic-service`, design D13).
+    pub fn clear_subsonic_images(&mut self) {
+        fn subsonic(key: &str) -> bool {
+            key.starts_with(crate::SUBSONIC_CACHE_KEY_PREFIX)
+        }
+        self.card_image_states.retain(|key, _| !subsonic(key));
+        self.entry_generations.retain(|key, _| !subsonic(key));
+        self.card_image_loading.retain(|key| !subsonic(key));
+        self.interrupted_fetches.retain(|key, _| !subsonic(key));
+        self.image_lru.retain(|key| !subsonic(key));
+        self.row_image_lru.retain(|key| !subsonic(key));
+        self.pending_image_fetches
+            .retain(|req| !matches!(req.source, super::ImageSource::Subsonic { .. }));
+        self.pending_row_fetches
+            .retain(|req| !matches!(req.source, super::ImageSource::Subsonic { .. }));
+    }
+
     pub fn clear_session_image_work(&mut self) {
         self.clear_images_and_loading();
         self.image_lru.clear();
@@ -282,7 +304,7 @@ impl ImageCache {
             self.pending_image_fetches.push_back(req);
             FetchReservation::Queued
         } else {
-            FetchReservation::Start(req)
+            FetchReservation::Start(Box::new(req))
         }
     }
 

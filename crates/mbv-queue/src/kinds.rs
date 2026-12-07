@@ -61,6 +61,10 @@ pub enum ServiceKind {
     /// and the per-Service secret path. No Audiobookshelf auth, browsing,
     /// playback, or credential logic is introduced here.
     Audiobookshelf,
+    /// Reserved; the Subsonic Service identity only. Its setup, runtime, and
+    /// queue items arrive in the later tasks of `add-subsonic-service`
+    /// (design D9).
+    Subsonic,
 }
 
 impl ServiceKind {
@@ -71,6 +75,7 @@ impl ServiceKind {
         match self {
             ServiceKind::Emby => "emby",
             ServiceKind::Audiobookshelf => "audiobookshelf",
+            ServiceKind::Subsonic => "subsonic",
         }
     }
 }

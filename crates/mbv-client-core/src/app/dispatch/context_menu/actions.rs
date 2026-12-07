@@ -458,6 +458,17 @@ impl App {
                     .collect();
                 self.spawn_navigate_to_item(item_id, item_type, libs);
             }
+            // A Subsonic queue item names its own folder, album, and track, so
+            // its landing needs no request (change `add-subsonic-service`,
+            // design D13).
+            Some(ContextAction::SubsonicGoToLibrary {
+                library_id,
+                group_id,
+                album_id,
+                track_id,
+            }) => {
+                self.navigate_to_subsonic_music(&library_id, &group_id, &album_id, &track_id);
+            }
             None
             | Some(
                 ContextAction::Play
@@ -470,6 +481,7 @@ impl App {
                 | ContextAction::PlayQueue(_)
                 | ContextAction::PlayFolder(_)
                 | ContextAction::ShuffleFolder(_)
+                | ContextAction::ShuffleMusicRow
                 | ContextAction::Enqueue
                 | ContextAction::EnqueueFolder(_)
                 | ContextAction::MarkPlayed(_)
@@ -545,8 +557,9 @@ impl App {
                 self.start_audiobookshelf_mark(vec![target], !finished);
             }
             // A Twitch row offers the generic queue actions only: played
-            // state is a Service concept it does not carry (design D8).
-            QueueItem::Twitch(_) => {}
+            // state is a Service concept it does not carry (design D8). A
+            // Subsonic track carries no played state either (design D10).
+            QueueItem::Twitch(_) | QueueItem::Subsonic(_) => {}
         }
     }
 }

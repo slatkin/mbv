@@ -21,6 +21,7 @@ fn a_settings_save_round_trips_the_services_enabled_flags() {
 
     let mut cfg = Config::default();
     cfg.set_service_enabled(Service::Snapcast, false);
+    cfg.set_service_enabled(Service::Subsonic, false);
     crate::save_config_settings_at(&cfg, &path).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
@@ -29,10 +30,12 @@ fn a_settings_save_round_trips_the_services_enabled_flags() {
         .as_table()
         .expect("the first toggle writes [services]");
     assert_eq!(services["snapcast"].as_bool(), Some(false));
+    assert_eq!(services["subsonic"].as_bool(), Some(false));
     assert_eq!(services.get("emby"), None);
 
     let reparsed = crate::parse_config(&text).unwrap();
     assert!(!reparsed.service_enabled(Service::Snapcast));
+    assert!(!reparsed.service_enabled(Service::Subsonic));
     assert!(reparsed.service_enabled(Service::Emby));
 
     // Turning the Service back on removes its key, then the empty table.

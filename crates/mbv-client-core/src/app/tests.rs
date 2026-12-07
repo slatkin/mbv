@@ -38,8 +38,6 @@ mod library_navigate_reveal;
 #[cfg(test)]
 mod library_position;
 #[cfg(test)]
-mod music_grouping;
-#[cfg(test)]
 mod named_queues;
 #[cfg(test)]
 mod output_handoff;
@@ -70,6 +68,12 @@ mod snapcast_intents;
 mod snapcast_setup;
 #[cfg(test)]
 mod split_browse_state_browse_level_tests;
+#[cfg(test)]
+mod subsonic_go_to_library;
+#[cfg(test)]
+mod subsonic_setup;
+#[cfg(test)]
+mod subsonic_startup;
 pub use mbv_emby::test_support::make_session;
 // `TestBackend`, `Terminal`, and `confirm_replace_queue` moved to the TUI
 // shell's `test_support` (task 4.6c): they name the toolkit.

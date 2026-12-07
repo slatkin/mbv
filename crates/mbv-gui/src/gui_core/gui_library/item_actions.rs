@@ -4,19 +4,32 @@
 //! Each step reads and writes the GUI Client's own state, so it takes the
 //! `App` and that state explicitly and the GUI core's `impl GuiCore` block
 //! hands it both (design D4): the item lookups the projections also read stay
-//! free functions, so no caller needs a GUI core for a plain read.
+//! free functions, so no caller needs a GUI core for a plain read. The Music
+//! destination's own artist and album actions are the `music` child module's,
+//! re-exported here so every caller keeps naming this module's one surface.
+
+mod music;
 
 use mbv_client_core::PlayOrigin;
 use mbv_emby_model::EmbyItem;
-use mbv_queue::FeedEntry;
+use mbv_music_model::MusicAlbum;
+use mbv_queue::{FeedEntry, ServiceKind};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::music_grouping::ArtistKey;
-use mbv_ui_model::ui_util::{is_playable, sort_audio_tracks};
+use mbv_ui_model::ui_util::is_playable;
 
+#[cfg(test)]
+pub(crate) use self::music::music_row_destination;
+use self::music::{enqueue_artist, play_artist};
+pub(in crate::gui_core::gui_library) use self::music::{
+    enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
+};
 use super::GuiGroupAlbums;
 use super::collection::GuiCollectionSet;
+use super::music::MusicRowTarget;
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
+use super::tabs::MusicDestination;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -29,6 +42,14 @@ pub(in crate::gui_core::gui_library) enum GuiLibraryMenuTarget {
     /// An Emby Library destination row (Music, Shows, or a plain Emby
     /// library), with the library its item resolves in.
     Library { lib_idx: usize, item: EmbyItem },
+    /// A Music row of the destination `dest` (add-subsonic-service design D2,
+    /// D3): the album or the track `target` names, which the destination's own
+    /// album store holds. A Music row is a neutral row, so it resolves here
+    /// and never through `library_item`.
+    Music {
+        dest: MusicDestination,
+        target: MusicRowTarget,
+    },
     /// A Home Emby row: its item, and whether it is a Continue Watching row,
     /// whose menu adds the Continue Watching removal.
     Home {
@@ -55,42 +76,93 @@ impl GuiCore {
     /// Open an album node (design D5, D7): the shared album-track fetch fills
     /// the cache the tracklist reads, and it is a no-op once the cache holds
     /// the album.
-    pub(super) fn open_gui_library_album(&mut self, album_id: String) {
-        self.app.fetch_album_tracks(album_id);
+    pub(super) fn open_gui_library_album(&mut self, dest: MusicDestination, album_id: String) {
+        match dest.service {
+            ServiceKind::Emby => self.app.fetch_album_tracks(album_id),
+            ServiceKind::Subsonic | ServiceKind::Audiobookshelf => {
+                load_music_album_tracks(&mut self.app, dest, vec![album_id]);
+            }
+        }
     }
 
-    /// Shuffle the artist whose albums are `album_ids` (design D8): the
-    /// albums the window content's union holds, played through the shared
-    /// album expansion with shuffle on, replacing the queue directly — the
-    /// explicit Library shuffle behaves like the Library play, whose
-    /// replace-confirm is skipped (the saved-playlist prompt still gates the
-    /// replacement). Ids the store and the navigation state no longer hold
-    /// are skipped.
-    pub(super) fn shuffle_gui_artist(&mut self, album_ids: &[String]) {
-        shuffle_artist(&mut self.app, &self.gui, album_ids);
+    /// Show the Music album `album_id` of `dest` in the Hero (design D2;
+    /// add-subsonic-service design D3): an Emby destination takes the Emby
+    /// item path, and any other Service's album must sit in that destination's
+    /// own album store. An id the store does not hold leaves the Hero as it was.
+    pub(super) fn show_gui_music_album(&mut self, dest: MusicDestination, album_id: &str) {
+        if dest.service == ServiceKind::Emby {
+            show_library_detail(&mut self.app, &mut self.gui, album_id);
+            return;
+        }
+        if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+            super::log_stale_library_item("showAlbum", album_id);
+            return;
+        }
+        pick_music_album(&mut self.app, &mut self.gui, dest, album_id.to_owned());
+    }
+
+    /// Play the artist whose albums are `album_ids` (design D8;
+    /// gui-music-artist-page design D2): the albums the window content's union
+    /// holds, in their given order, through the Music seam's album fan-out —
+    /// with shuffle on for Shuffle artist, whose queue replacement the explicit
+    /// Library shuffle skips the replace-confirm for (the saved-playlist prompt
+    /// still gates the replacement). Ids the store no longer holds are skipped.
+    pub(super) fn play_gui_artist(
+        &mut self,
+        dest: MusicDestination,
+        album_ids: &[String],
+        shuffle: bool,
+    ) {
+        play_artist(&mut self.app, &self.gui, dest, album_ids, shuffle);
     }
 
     /// Show the artist's page in the Hero (gui-music-artist-page design D1,
-    /// D2): the page pick replaces any earlier entry of the library, the
-    /// artist page's album track loads start through the core's bounded
-    /// intent, and navigation is stamped as an album pick stamps it, so the
-    /// pick move warms no neighbour art. A key the union does not hold still
-    /// stores: the union test in the projection is the one rule that drops
-    /// the page, and its album list then loads nothing.
-    pub(super) fn show_gui_artist_page(&mut self, lib_idx: usize, artist_key: ArtistKey) {
-        self.gui.music_artist_pages.insert(lib_idx, artist_key);
-        let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, lib_idx);
-        self.app.request_albums_tracks(album_ids);
+    /// D2): the page pick replaces any earlier entry of the destination, the
+    /// artist page's album track loads start through the Service's own load,
+    /// and navigation is stamped as an album pick stamps it, so the pick move
+    /// warms no neighbour art. A key the union does not hold still stores: the
+    /// union test in the projection is the one rule that drops the page, and
+    /// its album list then loads nothing.
+    pub(super) fn show_gui_artist_page(&mut self, dest: MusicDestination, artist_key: ArtistKey) {
+        self.gui.music_artist_pages.insert(dest, artist_key);
+        let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
+        load_music_album_tracks(&mut self.app, dest, album_ids);
         self.app.stamp_navigation();
     }
 
-    /// Play the artist whose albums are `album_ids` (gui-music-artist-page
-    /// design D2): the albums the window content's union holds, played
-    /// through the shared album expansion in the given order with shuffle
-    /// off — the same blocking walk Shuffle artist runs with shuffle on. A
-    /// stale frame's album id is skipped and logged.
-    pub(super) fn play_gui_artist(&mut self, album_ids: &[String]) {
-        play_artist(&mut self.app, &self.gui, album_ids);
+    /// Add the artist whose albums are `album_ids` to the queue
+    /// (gui-music-artist-page design D2): the Music seam's album append, which
+    /// concatenates each album's playable tracks in the caller's order.
+    pub(super) fn enqueue_gui_artist(&mut self, dest: MusicDestination, album_ids: &[String]) {
+        enqueue_artist(&mut self.app, &self.gui, dest, album_ids);
+    }
+
+    /// Play the artist page's track `track_id` (gui-music-artist-page design
+    /// D4), inside the first album's own member library.
+    pub(super) fn play_gui_artist_track(
+        &mut self,
+        dest: MusicDestination,
+        album_ids: &[String],
+        track_id: &str,
+    ) {
+        play_artist_track(&mut self.app, &self.gui, dest, album_ids, track_id);
+    }
+
+    /// Play the Music row `target` of `dest` (add-subsonic-service design D2,
+    /// D12): the album fan-out or the row's track through `App::play_music`,
+    /// inside the album's own member library.
+    pub(super) fn play_gui_music_row(&mut self, dest: MusicDestination, target: &MusicRowTarget) {
+        play_music_row(&mut self.app, &self.gui, dest, target, false);
+    }
+
+    /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
+    /// design D2, D12), through `App::enqueue_music`.
+    pub(super) fn add_gui_music_row_to_queue(
+        &mut self,
+        dest: MusicDestination,
+        target: &MusicRowTarget,
+    ) {
+        enqueue_music_row(&mut self.app, &self.gui, dest, target);
     }
 
     /// Play the item (design D8), as the GUI Library's explicit play: the
@@ -125,9 +197,16 @@ impl GuiCore {
 /// or several groups are checked. An album pick ends the library's artist
 /// page (gui-music-artist-page design D1): the page entry leaves first, also
 /// when the pick itself is unchanged, so a press on the album the page hides
-/// still ends the page.
+/// still ends the page. A Music album is one of the Service's neutral rows, so
+/// the album store names its library when `library_item` resolves none
+/// (add-subsonic-service design D2, D3).
 fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
-    let Some((lib_idx, item)) = library_item(app, gui, item_id) else {
+    let resolved = library_item(app, gui, item_id)
+        .map(|(lib_idx, item)| (lib_idx, item.id))
+        .or_else(|| {
+            album_member_library(app, gui, item_id).map(|lib_idx| (lib_idx, item_id.to_string()))
+        });
+    let Some((lib_idx, item_id)) = resolved else {
         super::log_stale_library_item("showDetail", item_id);
         return;
     };
@@ -135,138 +214,50 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
     // it never writes the Music pick, so pressing All finds the album the
     // Music list showed.
     if super::library_view::paints_favourites(gui, lib_idx) {
-        if !super::favourites::select_favourites_row(app, gui, lib_idx, item_id) {
-            super::log_stale_library_item("showDetail", item_id);
+        if !super::favourites::select_favourites_row(app, gui, lib_idx, &item_id) {
+            super::log_stale_library_item("showDetail", &item_id);
         }
         return;
     }
     // The pick lives on the destination's lead, which the Music projection
     // reads; an aggregate's album belongs to a member that may not be the lead.
     let lib_idx = super::aggregate::destination_of(app, lib_idx).unwrap_or(lib_idx);
-    gui.music_artist_pages.remove(&lib_idx);
-    let single_group = match super::projection::effective_music_set(app, gui, lib_idx).as_ref() {
+    // The resolved row is an Emby one, so the destination it names is Emby's
+    // (add-subsonic-service design D3).
+    let dest = MusicDestination::emby(lib_idx);
+    pick_music_album(app, gui, dest, item_id);
+}
+
+/// Make `item_id` the destination's picked album (gui-collection-dropdown
+/// design D11): one checked group's kept pick, or the session's union pick
+/// while All or several groups are checked. The pick ends the destination's
+/// artist page first, also when the pick itself is unchanged.
+fn pick_music_album(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    item_id: String,
+) {
+    gui.music_artist_pages.remove(&dest);
+    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),
         _ => None,
     };
     if let Some(group_id) = single_group {
-        let key = (lib_idx, group_id);
-        if gui.library_picks.get(&key) == Some(&item.id) {
+        let key = (dest, group_id);
+        if gui.library_picks.get(&key) == Some(&item_id) {
             return;
         }
-        gui.library_picks.insert(key, item.id);
+        gui.library_picks.insert(key, item_id);
     } else {
-        if gui.music_union_picks.get(&lib_idx) == Some(&item.id) {
+        if gui.music_union_picks.get(&dest) == Some(&item_id) {
             return;
         }
-        gui.music_union_picks.insert(lib_idx, item.id);
+        gui.music_union_picks.insert(dest, item_id);
     }
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();
-}
-
-/// Shuffle the artist whose albums are `album_ids` (design D8).
-fn shuffle_artist(app: &mut App, gui: &GuiClientState, album_ids: &[String]) {
-    play_artist_albums(app, gui, album_ids, true, "shuffleArtist");
-}
-
-/// Play the artist whose albums are `album_ids` in the given order
-/// (gui-music-artist-page design D2): the shuffle walk with shuffle off.
-fn play_artist(app: &mut App, gui: &GuiClientState, album_ids: &[String]) {
-    play_artist_albums(app, gui, album_ids, false, "playArtist");
-}
-
-/// The one album walk Shuffle artist and the artist page's Play share (design
-/// D8; gui-music-artist-page design D2): the ids resolve in their given order,
-/// an id the store no longer holds is skipped and logged as a stale frame's
-/// id always is, and the albums play through `play_music_albums` with the
-/// caller's shuffle.
-fn play_artist_albums(
-    app: &mut App,
-    gui: &GuiClientState,
-    album_ids: &[String],
-    shuffle: bool,
-    command: &'static str,
-) {
-    let mut albums: Vec<EmbyItem> = Vec::new();
-    // The sequence starts at the first resolved album, so its member library
-    // is the one the fan-out's route follows (`aggregate-libraries` design
-    // D7): an aggregate destination's lead member never decides it.
-    let mut origin_lib: Option<usize> = None;
-    for album_id in album_ids {
-        match library_item(app, gui, album_id) {
-            Some((lib_idx, album)) => {
-                origin_lib.get_or_insert(lib_idx);
-                albums.push(album);
-            }
-            None => super::log_stale_library_item(command, album_id),
-        }
-    }
-    if albums.is_empty() {
-        super::log_ignored_library_command(
-            command,
-            format_args!("the album ids name no album the Service data holds"),
-        );
-        return;
-    }
-    match origin_lib {
-        Some(lib_idx) => app.play_music_albums_in_library(lib_idx, albums, shuffle),
-        None => app.play_music_albums(albums, shuffle),
-    }
-}
-
-/// Play the artist page's track `track_id` (gui-music-artist-page design
-/// D4): the sequence is each album's cached playable tracks in `album_ids`
-/// order, every album sorted in disc and track order, concatenated, and
-/// playback starts at the track through the shared artist-tracks play path.
-/// An album the cache does not hold yet adds nothing to the sequence — its
-/// miss logs and the concatenation continues; only a `track_id` the
-/// sequence does not hold logs and plays nothing.
-pub(in crate::gui_core::gui_library) fn play_gui_artist_track(
-    app: &mut App,
-    gui: &GuiClientState,
-    album_ids: &[String],
-    track_id: &str,
-) {
-    let mut tracks: Vec<EmbyItem> = Vec::new();
-    // The sequence starts at the first album's member library, which decides
-    // the fan-out's route (`aggregate-libraries` design D7), never the
-    // aggregate destination's lead member.
-    let mut origin_lib: Option<usize> = None;
-    for album_id in album_ids {
-        if origin_lib.is_none() {
-            origin_lib = library_item(app, gui, album_id).map(|(lib_idx, _)| lib_idx);
-        }
-        let Some(cached) = app.album_tracks(album_id) else {
-            super::log_ignored_library_command(
-                "playArtistTrack",
-                format_args!("the album {album_id} holds no cached tracklist"),
-            );
-            continue;
-        };
-        let mut album_tracks: Vec<EmbyItem> = cached
-            .iter()
-            .filter(|track| is_playable(track))
-            .cloned()
-            .collect();
-        sort_audio_tracks(&mut album_tracks);
-        tracks.extend(album_tracks);
-    }
-    let Some(start_idx) = tracks.iter().position(|track| track.id == track_id) else {
-        super::log_ignored_library_command(
-            "playArtistTrack",
-            format_args!("the track {track_id} is not in the page's cached tracks"),
-        );
-        return;
-    };
-    match origin_lib {
-        Some(lib_idx) => {
-            app.play_artist_tracks_in_library(lib_idx, tracks, start_idx);
-        }
-        None => {
-            app.play_artist_tracks(tracks, start_idx);
-        }
-    }
 }
 
 /// Play `item` as the GUI Library's explicit play (design D8): the row menu's
@@ -369,11 +360,13 @@ pub(in crate::gui_core::gui_library) fn track_album_id(
 }
 
 /// The item a command names, with the library it belongs to: the library's
-/// Favourites list while its view is Favourites, then the album lists the GUI
-/// store holds, then the plain Emby libraries' root lists, then the navigation
-/// levels the TUI also loads, then the Shows New fetch's landed rows, then the
-/// picked album's cached tracks (design D5, row 8.1, D9; emby-favourites
-/// design D6).
+/// Favourites list while its view is Favourites, then the plain Emby
+/// libraries' root lists, then the navigation levels the TUI also loads, then
+/// the Shows New fetch's landed rows, then the picked album's cached tracks
+/// (design D5, row 8.1, D9; emby-favourites design D6). The Music album store
+/// holds the Service's neutral rows (add-subsonic-service design D2, D3), so a
+/// Music target resolves through its own `MusicLibraryRef`, never here
+/// (add-subsonic-service task 3.9).
 pub(crate) fn library_item(
     app: &App,
     gui: &GuiClientState,
@@ -389,7 +382,6 @@ pub(crate) fn library_item(
         {
             return Some((lib_idx, item));
         }
-        let stored = stored_albums(gui, lib_idx).find(|album| album.id == item_id);
         let emby_root =
             || super::emby::stored_emby_root_items(gui, lib_idx).find(|item| item.id == item_id);
         let browsed = || {
@@ -415,8 +407,7 @@ pub(crate) fn library_item(
                 .flat_map(|state| state.items.values().flatten())
                 .find(|item| item.id == item_id)
         };
-        if let Some(item) = stored
-            .or_else(emby_root)
+        if let Some(item) = emby_root()
             .or_else(browsed)
             .or_else(shows_new)
             .or_else(feed_video)
@@ -447,8 +438,22 @@ fn album_member_library(app: &App, gui: &GuiClientState, album_id: &str) -> Opti
     if album_id.is_empty() {
         return None;
     }
-    (0..app.emby_libraries().len())
-        .find(|&lib_idx| stored_albums(gui, lib_idx).any(|album| album.id == album_id))
+    (0..app.emby_libraries().len()).find(|&lib_idx| {
+        stored_albums(gui, MusicDestination::emby(lib_idx)).any(|album| album.id == album_id)
+    })
+}
+
+/// Whether the destination's own album store holds an album `target` names
+/// (add-subsonic-service design D3): a row a repaint dropped names nothing, so
+/// its menu, play, and enqueue change nothing. An artist row names every album
+/// it groups, so the store settling it on one of them is enough.
+pub(in crate::gui_core::gui_library) fn music_row_known(
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> bool {
+    let album_ids = target.album_ids();
+    stored_albums(gui, dest).any(|album| album_ids.iter().any(|id| *id == album.id))
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`
@@ -491,13 +496,14 @@ pub(in crate::gui_core::gui_library) fn shows_tree_item(
     app.series_detail_item(item_id)
 }
 
-/// The albums the GUI store loaded for `lib_idx`'s selected groups.
+/// The albums the GUI store loaded for the Music destination's selected
+/// groups, as the Service's neutral rows (add-subsonic-service design D2, D3).
 pub(in crate::gui_core::gui_library) fn stored_albums(
     gui: &GuiClientState,
-    lib_idx: usize,
-) -> impl Iterator<Item = &EmbyItem> {
+    dest: MusicDestination,
+) -> impl Iterator<Item = &MusicAlbum> {
     gui.music_albums
-        .get(&lib_idx)
+        .get(&dest)
         .into_iter()
         .flat_map(|groups| groups.values())
         .filter_map(|state| match state {

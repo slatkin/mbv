@@ -22,7 +22,7 @@ use crate::window::components::settings_row::SettingsWellField;
 use super::entries::entry_id;
 use super::state::{
     AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
-    SettingsForm, SettingsState, SettingsUiState,
+    SettingsForm, SettingsState, SettingsUiState, SubsonicSetupDraft,
 };
 
 /// The Snapclient player control's name, as the well's pick and the content
@@ -126,12 +126,13 @@ pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastS
 }
 
 /// One Service page that paints the setup footer (the page's visible
-/// fields): Emby, Audiobookshelf, and the Snapcast card. Feeds paints no
-/// footer, so it names no setup card.
+/// fields): Emby, Audiobookshelf, Subsonic, and the Snapcast card. Feeds paints
+/// no footer, so it names no setup card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupCard {
     Emby,
     Audiobookshelf,
+    Subsonic,
     Snapcast,
 }
 
@@ -142,6 +143,7 @@ impl SetupCard {
         match self {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
+            Self::Subsonic => "subsonic",
             Self::Snapcast => "snapcast",
         }
     }
@@ -153,6 +155,7 @@ impl SetupCard {
         match self {
             Self::Emby => SettingsForm::EmbySetup,
             Self::Audiobookshelf => SettingsForm::AudiobookshelfSetup,
+            Self::Subsonic => SettingsForm::SubsonicSetup,
             Self::Snapcast => SettingsForm::SnapcastSetup,
         }
     }
@@ -264,6 +267,14 @@ pub fn setup_facts(
                 dirty: audiobookshelf_dirty(ui, setup),
             }
         }
+        SetupCard::Subsonic => {
+            let setup = content.subsonic_setup();
+            SetupFacts {
+                configured: setup.saved.configured(),
+                busy: setup.busy,
+                dirty: subsonic_dirty(ui, setup),
+            }
+        }
         SetupCard::Snapcast => {
             let snapcast = content.snapcast();
             SetupFacts {
@@ -284,6 +295,7 @@ pub fn service_enabled(card: SetupCard, content: &GuiSettingsContent) -> bool {
     match card {
         SetupCard::Emby => content.emby_setup().enabled,
         SetupCard::Audiobookshelf => content.audiobookshelf_setup().enabled,
+        SetupCard::Subsonic => content.subsonic_setup().enabled,
         SetupCard::Snapcast => content.snapcast().enabled,
     }
 }
@@ -368,6 +380,20 @@ pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) 
     }
 }
 
+/// The Subsonic form's dirty rule, as [`emby_dirty`] reads Emby's: the form is
+/// Emby's shape, a server URL, an account name, and a password.
+#[must_use]
+pub fn subsonic_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
+    match &ui.subsonic_setup {
+        Some(draft) => {
+            draft.server_url != committed.committed_server_url
+                || draft.username != committed.committed_username
+                || !draft.password.is_empty()
+        }
+        None => false,
+    }
+}
+
 /// Whether the Snapcast form's fields differ from the committed setup (the
 /// Snapcast page's dirty rule): any of the five typed fields differs from the
 /// committed setup's, where no saved setup commits empty values. The Snapcast
@@ -407,5 +433,17 @@ pub fn audiobookshelf_draft(committed: &GuiSettingsSetup) -> AudiobookshelfSetup
     AudiobookshelfSetupDraft {
         server_url: committed.committed_server_url.clone(),
         api_key: String::new(),
+    }
+}
+
+/// The empty Subsonic form over the committed server URL and account name, as
+/// [`emby_draft`] builds Emby's (change `add-subsonic-service`, design D9). The
+/// password never seeds: an empty field keeps the saved credential.
+#[must_use]
+pub fn subsonic_draft(committed: &GuiSettingsSetup) -> SubsonicSetupDraft {
+    SubsonicSetupDraft {
+        server_url: committed.committed_server_url.clone(),
+        username: committed.committed_username.clone(),
+        password: String::new(),
     }
 }

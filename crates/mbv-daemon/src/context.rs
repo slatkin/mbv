@@ -83,6 +83,44 @@ impl AudiobookshelfOwnerContext {
     }
 }
 
+/// Owner-local Subsonic state. Constructing this value never authenticates;
+/// the daemon may start even when the configured server is unavailable. The
+/// context gates Subsonic item admission only, never the capability: the
+/// `subsonic-queue` transport is static, so an Owner with no stored setup
+/// still advertises it and can receive its first `ApplyServiceSetup`
+/// (add-subsonic-service design D10).
+#[derive(Clone, Debug)]
+pub struct SubsonicOwnerContext {
+    pub setup: mbv_config::SubsonicSetup,
+    pub generation: mbv_core::service_runtime::SetupGeneration,
+}
+
+impl SubsonicOwnerContext {
+    pub fn from_packaged_storage_result(
+        config: &mbv_config::Config,
+    ) -> Result<Self, crate::DaemonLibError> {
+        let setup = config.subsonic_setup.clone().ok_or_else(|| {
+            crate::DaemonLibError::owner_context("Subsonic setup is missing from owner storage")
+        })?;
+        let password = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)
+            .ok_or_else(|| {
+                crate::DaemonLibError::owner_context("Subsonic Service secret is unavailable")
+            })?;
+        if setup.server_url.trim().is_empty()
+            || setup.username.trim().is_empty()
+            || password.trim().is_empty()
+        {
+            return Err(crate::DaemonLibError::owner_context(
+                "Subsonic setup is incomplete in owner storage",
+            ));
+        }
+        Ok(Self {
+            setup,
+            generation: mbv_core::service_runtime::SetupGeneration::default(),
+        })
+    }
+}
+
 /// Common startup input for Local and packaged daemons.
 #[derive(Clone, Debug)]
 pub struct DaemonStartupContext {
@@ -90,6 +128,7 @@ pub struct DaemonStartupContext {
     pub config: mbv_config::Config,
     pub emby: Option<EmbyOwnerContext>,
     pub audiobookshelf: Option<AudiobookshelfOwnerContext>,
+    pub subsonic: Option<SubsonicOwnerContext>,
 }
 
 impl DaemonStartupContext {
@@ -97,11 +136,13 @@ impl DaemonStartupContext {
     pub fn new(config: mbv_config::Config, role: DaemonRole) -> Self {
         let emby = EmbyOwnerContext::from_packaged_storage_result(&config).ok();
         let audiobookshelf = AudiobookshelfOwnerContext::from_packaged_storage_result(&config).ok();
+        let subsonic = SubsonicOwnerContext::from_packaged_storage_result(&config).ok();
         Self {
             role,
             config,
             emby,
             audiobookshelf,
+            subsonic,
         }
     }
 }

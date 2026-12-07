@@ -26,6 +26,10 @@ pub enum SettingsPane {
 pub enum SettingsForm {
     EmbySetup,
     AudiobookshelfSetup,
+    /// The Subsonic setup form; its Save, Cancel, Test, and Clear are the
+    /// Service page's four footer actions (change `add-subsonic-service`,
+    /// design D9).
+    SubsonicSetup,
     Feed,
     /// The Snapcast setup form, whose Enter submits it and whose Esc cancels it.
     SnapcastSetup,
@@ -98,6 +102,28 @@ impl AudiobookshelfSetupDraft {
         Self {
             server_url: String::new(),
             api_key: String::new(),
+        }
+    }
+}
+
+/// The Subsonic setup form's fields (change `add-subsonic-service`, design D9):
+/// the Emby form's shape, as the core's Subsonic form is. The password lives
+/// here until the submit carries it to the core; no frame brings it back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubsonicSetupDraft {
+    pub server_url: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl SubsonicSetupDraft {
+    /// The draft an untyped form starts from.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            server_url: String::new(),
+            username: String::new(),
+            password: String::new(),
         }
     }
 }
@@ -275,6 +301,9 @@ pub struct SettingsUiState {
     /// The Audiobookshelf setup draft; `None` while the frame opens no
     /// Audiobookshelf form.
     pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
+    /// The Subsonic setup draft; `None` while the frame opens no Subsonic form
+    /// (change `add-subsonic-service`, design D9).
+    pub subsonic_setup: Option<SubsonicSetupDraft>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
     /// The refusal a setup form reported and the content cursor and the DOM
@@ -305,6 +334,7 @@ impl SettingsUiState {
             focus_request: None,
             emby_setup: None,
             audiobookshelf_setup: None,
+            subsonic_setup: None,
             feed_form: None,
             focused_refusal: None,
             snapclient_choice_menu: None,

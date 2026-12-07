@@ -138,6 +138,13 @@ pub const CTRL_CAP_ANSWERED_QUEUE_OPS: &str = "answered-queue-ops";
 /// owner is eligible to bind or play the item. Additive — no protocol-version
 /// bump.
 pub const CTRL_CAP_TWITCH_QUEUE: &str = "twitch-queue";
+/// Peer can decode `QueueItem::Subsonic` in unified queue commands, snapshots,
+/// and broadcasts. A static transport capability: every binary of the
+/// `add-subsonic-service` change advertises it, whether or not a Subsonic setup
+/// is stored, so a fresh Owner can receive its first `ApplyServiceSetup`.
+/// Static protocol support only — does not imply a daemon owner is eligible to
+/// bind or play the item. Additive — no protocol-version bump.
+pub const CTRL_CAP_SUBSONIC_QUEUE: &str = "subsonic-queue";
 /// The Owner holds several Named queues and serves the `NamedQueue*` commands
 /// and events; with it, every queue edit names its queue in `queue`. Only the
 /// local Owner advertises it — a packaged `mbvd` keeps one queue (design D3 of

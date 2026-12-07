@@ -127,6 +127,18 @@ impl From<mbv_audiobookshelf::AudiobookshelfError> for DaemonError {
     }
 }
 
+impl From<mbv_subsonic::SubsonicError> for DaemonError {
+    fn from(source: mbv_subsonic::SubsonicError) -> Self {
+        let message = crate::classified_subsonic_error(&source);
+        Self {
+            kind: DaemonErrorKind::Failure,
+            message,
+            source: Some(Box::new(source)),
+            backtrace: Backtrace::capture(),
+        }
+    }
+}
+
 impl From<mbv_config::ConfigError> for DaemonError {
     fn from(source: mbv_config::ConfigError) -> Self {
         Self {

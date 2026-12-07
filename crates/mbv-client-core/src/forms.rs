@@ -156,6 +156,15 @@ pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
     FormFieldRule::new("apiKey", "API key", Requirement::RequiredUnlessSaved),
 ];
 
+/// The Subsonic setup form's fields, in paint order: the server URL, the
+/// username, and the password, which a saved credential covers while the
+/// connection is unchanged.
+pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 3] = [
+    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
+    FormFieldRule::new("username", "Username", Requirement::Required),
+    FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+];
+
 /// The Snapcast setup form's fields, in paint order: the host and the port
 /// (indexes 0 and 1, as `snapcast_setup_input` names them), then the three
 /// certificate paths, which only a TLS host uses.

@@ -295,7 +295,6 @@ impl ClientCore {
             // drains and maintenance, before the finish phase.
             host.tick_input(&mut outcome);
 
-            host.app_mut().expire_music_grouping_candidates();
             host.app_mut().sync_volume_from_player();
             host.app_mut().advance_idle_feed_rotation();
         }

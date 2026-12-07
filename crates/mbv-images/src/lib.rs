@@ -126,6 +126,38 @@ pub fn snapcast_art_cache_key(art_url: &str) -> String {
     format!("{SNAPCAST_CACHE_KEY_PREFIX}{:016x}", url_hash(art_url))
 }
 
+/// Prefix of every `Subsonic` artwork cache key, so a Service setup change can
+/// drop them with the other Subsonic entries.
+pub const SUBSONIC_CACHE_KEY_PREFIX: &str = "subsonic:";
+
+/// The pixel size a `Subsonic` cover fetch asks for in a `Row` rendition: the
+/// row width the other Services' square row covers ask for.
+pub const SUBSONIC_ROW_COVER_SIZE: u32 = 128;
+
+/// The pixel size a `Subsonic` cover fetch asks for in a `Hero` or `Backdrop`
+/// rendition: a square large enough for the Hero artwork box at 2x, and still
+/// a cheap transfer.
+pub const SUBSONIC_HERO_COVER_SIZE: u32 = 600;
+
+/// The `size` a `Subsonic` cover fetch asks for in one rendition (design D13).
+/// Album art has no small backdrop of its own, so a `Backdrop` request asks for
+/// the Hero size and the Hero's own art serves the blur.
+#[must_use]
+pub fn subsonic_cover_size(rendition: &ImageRendition) -> u32 {
+    match rendition {
+        ImageRendition::Row(_) => SUBSONIC_ROW_COVER_SIZE,
+        ImageRendition::Hero | ImageRendition::Backdrop => SUBSONIC_HERO_COVER_SIZE,
+    }
+}
+
+/// Cache key for a `Subsonic` cover: `subsonic:{library_id}:{cover_id}:{size}`
+/// (design D13). Only the server's own ids and the requested size enter, so no
+/// credential, token, or salt reaches the key or a log that names it.
+#[must_use]
+pub fn subsonic_cover_cache_key(library_id: &str, cover_id: &str, size: u32) -> String {
+    format!("{SUBSONIC_CACHE_KEY_PREFIX}{library_id}:{cover_id}:{size}")
+}
+
 /// The infix opening a Series artwork key: `{id}{SERIES_IMAGE_CACHE_KEY_INFIX}{types}`.
 /// No other cache-key namespace uses it, which is what lets the image-completion
 /// gate recognise the whole Series family from the key alone.
@@ -361,7 +393,7 @@ pub struct RowEmbyImage {
     pub tag: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum ImageSource {
     Emby,
     Audiobookshelf {
@@ -373,6 +405,46 @@ pub enum ImageSource {
     Snapcast {
         art_url: String,
     },
+    /// A `Subsonic` cover (`getCoverArt`, design D13): the Service credential
+    /// travels in-process, as the Audiobookshelf key does, and reaches no cache
+    /// key and no log line.
+    Subsonic {
+        server_url: String,
+        username: String,
+        password: String,
+    },
+}
+
+/// The word a credential renders as.
+const REDACTED: &str = "<redacted>";
+
+/// No credential renders: the `Subsonic` password and the Audiobookshelf key
+/// print as [`REDACTED`], as the Service clients' own `Debug` renderings do.
+impl std::fmt::Debug for ImageSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Emby => f.write_str("Emby"),
+            Self::Audiobookshelf { server_url, .. } => f
+                .debug_struct("Audiobookshelf")
+                .field("server_url", server_url)
+                .field("api_key", &REDACTED)
+                .finish_non_exhaustive(),
+            Self::Snapcast { art_url } => f
+                .debug_struct("Snapcast")
+                .field("art_url", art_url)
+                .finish(),
+            Self::Subsonic {
+                server_url,
+                username,
+                ..
+            } => f
+                .debug_struct("Subsonic")
+                .field("server_url", server_url)
+                .field("username", username)
+                .field("password", &REDACTED)
+                .finish_non_exhaustive(),
+        }
+    }
 }
 
 /// Cover fit for a hero artwork box (design D5, task 5.4): the decoded

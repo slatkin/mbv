@@ -81,6 +81,9 @@ pub enum GuiSettingsSection {
     Services,
     ServiceEmby,
     ServiceAudiobookshelf,
+    /// The Subsonic Service's own page (change `add-subsonic-service`, design
+    /// D9).
+    ServiceSubsonic,
     ServiceFeeds,
     ServiceSnapcast,
     Playback,
@@ -100,6 +103,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::Services => Self::Services,
             CoreSettingsSection::ServiceEmby => Self::ServiceEmby,
             CoreSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
+            CoreSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
             CoreSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             CoreSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             CoreSettingsSection::Playback => Self::Playback,
@@ -121,6 +125,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::Services => Self::Services,
             GuiSettingsSection::ServiceEmby => Self::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
+            GuiSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
             GuiSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             GuiSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             GuiSettingsSection::Playback => Self::Playback,
@@ -162,6 +167,12 @@ pub enum GuiSettingsContent {
     },
     /// The Audiobookshelf page, as [`Self::ServiceEmby`] is for Emby.
     ServiceAudiobookshelf {
+        state: String,
+        setup: GuiSettingsSetup,
+    },
+    /// The Subsonic page, as [`Self::ServiceEmby`] is for Emby (change
+    /// `add-subsonic-service`, design D9). The form never carries a password.
+    ServiceSubsonic {
         state: String,
         setup: GuiSettingsSetup,
     },
@@ -220,6 +231,16 @@ impl GuiSettingsContent {
         }
     }
 
+    /// The Subsonic page's connection form's facts, as
+    /// [`Self::emby_setup`] is for Emby.
+    #[must_use]
+    pub fn subsonic_setup(&self) -> &GuiSettingsSetup {
+        match self {
+            Self::ServiceSubsonic { setup, .. } => setup,
+            _ => &EMPTY_SETUP,
+        }
+    }
+
     /// The Snapcast page's card's facts, or an empty stand-in for a section
     /// that carries none: no saved setup, no typed values.
     #[must_use]
@@ -264,6 +285,7 @@ impl GuiSettingsContent {
         match section {
             CoreSettingsSection::ServiceEmby => Self::service_emby(core),
             CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
+            CoreSettingsSection::ServiceSubsonic => Self::service_subsonic(core),
             CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
             CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
             CoreSettingsSection::Library => Self::library(core),
@@ -321,6 +343,16 @@ impl GuiSettingsContent {
         Self::ServiceAudiobookshelf {
             state: row.state.to_owned(),
             setup: GuiSettingsSetup::page(&core.gui_settings_audiobookshelf_setup(), row.enabled),
+        }
+    }
+
+    /// The Subsonic page's content, as [`Self::service_emby`] is for Emby
+    /// (change `add-subsonic-service`, design D9).
+    fn service_subsonic(core: &GuiCore) -> Self {
+        let row = core.gui_settings_service(ServiceEntry::Subsonic);
+        Self::ServiceSubsonic {
+            state: row.state.to_owned(),
+            setup: GuiSettingsSetup::page(&core.gui_settings_subsonic_setup(), row.enabled),
         }
     }
 

@@ -145,6 +145,15 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+// `cache_dir()` gets the same treatment: the image disk cache lives under it,
+// and a Service setup change clears entries by key prefix. An unguarded test
+// that reaches that clear deletes the developer's real cached covers.
+#[cfg(any(test, feature = "test"))]
+thread_local! {
+    pub(super) static TEST_CACHE_DIR_OVERRIDE: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 #[cfg(test)]
 pub(super) static TEST_DEFAULT_STATE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -166,15 +175,17 @@ impl TestStateDirGuard {
         Self::new_at(dir)
     }
 
-    /// Points `state_dir()` (and `config_dir()`) at `dir` for the lifetime
-    /// of this guard. Both point at the same directory -- their file names
-    /// never collide (`config.toml` vs. `prefs.json`/`token.json`/
-    /// `queue_state.json`) -- so one guard, one tempdir, one cleanup.
+    /// Points `state_dir()`, `config_dir()`, and `cache_dir()` at `dir` for the
+    /// lifetime of this guard. All three point at the same directory -- their
+    /// file names never collide (`config.toml` vs. `prefs.json`/`token.json`/
+    /// `queue_state.json` vs. `images/`) -- so one guard, one tempdir, one
+    /// cleanup.
     pub fn new_at(dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
         let _ = std::fs::create_dir_all(&dir);
         TEST_STATE_DIR_OVERRIDE.with(|c| *c.borrow_mut() = Some(dir.clone()));
-        TEST_CONFIG_DIR_OVERRIDE.with(|c| *c.borrow_mut() = Some(dir));
+        TEST_CONFIG_DIR_OVERRIDE.with(|c| *c.borrow_mut() = Some(dir.clone()));
+        TEST_CACHE_DIR_OVERRIDE.with(|c| *c.borrow_mut() = Some(dir));
         TestStateDirGuard
     }
 
@@ -201,13 +212,14 @@ impl Default for TestStateDirGuard {
 #[cfg(any(test, feature = "test"))]
 impl Drop for TestStateDirGuard {
     fn drop(&mut self) {
-        // Both overrides point at the same physical directory (see
-        // `new_at`) and are always set/cleared together, so only one
-        // `take()` needs to delete the directory -- but both thread-locals
-        // must be cleared regardless, or the config override would keep
-        // pointing at a directory this guard is about to delete.
+        // All overrides point at the same physical directory (see `new_at`)
+        // and are always set/cleared together, so only one `take()` needs to
+        // delete the directory -- but every thread-local must be cleared
+        // regardless, or the config and cache overrides would keep pointing
+        // at a directory this guard is about to delete.
         let dir = TEST_STATE_DIR_OVERRIDE.with(|c| c.borrow_mut().take());
         TEST_CONFIG_DIR_OVERRIDE.with(|c| c.borrow_mut().take());
+        TEST_CACHE_DIR_OVERRIDE.with(|c| c.borrow_mut().take());
         if let Some(dir) = dir {
             let _ = std::fs::remove_dir_all(&dir);
         }

@@ -15,14 +15,15 @@ pub(crate) use types_paths::config_dir;
 #[doc(inline)]
 pub use types_paths::{
     Config, DEFAULT_SYSTEM_DAEMON_TCP_LISTEN, DEFAULT_VIDEO_CACHE_BACK_MB,
-    DEFAULT_VIDEO_CACHE_FORWARD_MB, LibraryAggregation, Service, ServicesEnabled, cache_dir,
-    default_daemon_server_tcp_listen, is_system_instance, is_valid_audio_device, state_dir,
+    DEFAULT_VIDEO_CACHE_FORWARD_MB, LibraryAggregation, Service, ServicesEnabled,
+    SubsonicMusicSettings, cache_dir, default_daemon_server_tcp_listen, is_system_instance,
+    is_valid_audio_device, state_dir,
 };
 mod types_setup;
 #[doc(inline)]
 pub use types_setup::{
     AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup,
-    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup,
+    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup, SubsonicSetup,
 };
 mod snapcast_tls;
 #[doc(inline)]
@@ -49,7 +50,9 @@ mod test_support;
 #[cfg(test)]
 pub(crate) use test_support::TEST_DEFAULT_STATE_DIR;
 #[cfg(any(test, feature = "test"))]
-pub(crate) use test_support::{TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
+pub(crate) use test_support::{
+    TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE,
+};
 #[cfg(any(test, feature = "test"))]
 #[doc(inline)]
 pub use test_support::{TestStateDirGuard, TestTempDir, remove_test_env_var, set_test_env_var};
@@ -145,6 +148,14 @@ pub use audiobookshelf_lifecycle::{
     remove_audiobookshelf_setup_and_secret_with_owned_state,
     replace_audiobookshelf_setup_and_secret,
 };
+mod subsonic_lifecycle;
+#[doc(inline)]
+pub use subsonic_lifecycle::{
+    persist_subsonic_setup_and_secret, remove_subsonic_setup_and_secret,
+    remove_subsonic_setup_and_secret_with_owned_state, replace_subsonic_setup_and_secret,
+};
+#[cfg(test)]
+pub(crate) use subsonic_lifecycle::{save_subsonic_setup_unlocked_at, subsonic_transaction};
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{

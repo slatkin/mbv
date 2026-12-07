@@ -274,7 +274,7 @@ impl PlaybackRun {
                 if let Some(t) = mpv_log_text(
                     self.prepared_source
                         .as_ref()
-                        .is_some_and(PreparedSource::has_sensitive_lifecycle),
+                        .is_some_and(PreparedSource::has_sensitive_source),
                     &text,
                 ) {
                     tracing::warn!(name: "player.mpv.message", target: "mpv", prefix = prefix.as_str(), mpv_level = level.as_str(), message = %t, "mpv log message");

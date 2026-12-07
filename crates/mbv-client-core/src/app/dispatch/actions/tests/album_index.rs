@@ -151,7 +151,6 @@ fn recursive_activation_keeps_panel_focus_and_installs_path() {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
     });
     let default_position = app.libs_for_test()[0].library_position_snapshot(&[]);
@@ -171,7 +170,6 @@ fn recursive_activation_keeps_panel_focus_and_installs_path() {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     };
 
     app.handle_lib_event(

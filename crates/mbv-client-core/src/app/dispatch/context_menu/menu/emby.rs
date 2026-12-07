@@ -64,6 +64,13 @@ impl App {
                     home_cw_selected,
                 );
             }
+        } else if let Some(cursor) = queue_cursor
+            && let Some(QueueItem::Subsonic(track)) = self.displayed_queue().item_at(cursor)
+        {
+            // A queued Subsonic track is no Emby item, so its menu carries the
+            // go-to entry alone (change `add-subsonic-service`, design D13);
+            // the queue's own Shuffle entry below joins it.
+            Self::push_subsonic_queue_context_actions(&mut entries, track);
         }
 
         // The Queue list Shuffle entry (queue-content-shuffle design D6):
@@ -166,9 +173,9 @@ impl App {
     ) -> Option<(Option<EmbyItem>, Option<usize>)> {
         // Exhaustive dispatch by panel and destination (design §5): a context
         // menu opens only for Home (library focus), an explicitly selected
-        // Emby library, or an Emby queue item. Audiobookshelf and Feeds browse
-        // rows, non-Emby queue items, and absent or stale targets produce no
-        // Emby menu.
+        // Emby library, or an Emby queue item. Audiobookshelf, Subsonic, and
+        // Feeds browse rows, non-Emby queue items, and absent or stale targets
+        // produce no Emby menu.
         // On the queue, the resolved index (the right-clicked slot, written by
         // `handle_mouse_single_click_queue` before the menu opens) is retained
         // once and carried into every menu action that targets it (D2): the
@@ -195,6 +202,7 @@ impl App {
             (
                 mbv_ui_model::settings::PanelFocus::Library,
                 mbv_ui_model::tab_selection::TabSelection::AudiobookshelfLibrary(_)
+                | mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(_)
                 | mbv_ui_model::tab_selection::TabSelection::Feeds,
             ) => return None,
             (mbv_ui_model::settings::PanelFocus::Queue, _) => {

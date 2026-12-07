@@ -25,6 +25,7 @@ use crate::window::components::field::look::FieldLook;
 use crate::window::components::field::style::{
     field_attrs, field_error_style, field_frame_style, field_input_style,
     field_invalid_input_style, field_placeholder_style, field_required_style,
+    field_secret_input_style,
 };
 
 /// The props of the field.
@@ -139,11 +140,13 @@ pub fn Field(props: FieldProps) -> Element {
     if error.is_some() {
         attrs.push(Attribute::new("data-field-invalid", "", None, false));
     }
-    let input_style = if error.is_some() {
-        format!("{}{}", field_input_style(), field_invalid_input_style())
-    } else {
-        field_input_style().to_owned()
-    };
+    let mut input_style = field_input_style().to_owned();
+    if secret {
+        input_style.push_str(field_secret_input_style());
+    }
+    if error.is_some() {
+        input_style.push_str(field_invalid_input_style());
+    }
     let holds_text = !value.is_empty();
     // A Settings field's placeholder names its label, as the field painted
     // before FIELD BASE owned it; a look with no label paints what it is given.
@@ -181,6 +184,7 @@ pub fn Field(props: FieldProps) -> Element {
             }
             input {
                 "type": if secret { "password" } else { "text" },
+                "data-field-secret": if secret { "true" } else { "false" },
                 "data-field-input": "",
                 "aria-required": if required { "true" } else { "false" },
                 "aria-invalid": if error.is_some() { "true" } else { "false" },

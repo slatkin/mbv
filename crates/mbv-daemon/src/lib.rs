@@ -10,20 +10,23 @@
 //! tray lives in the Local process too.
 
 pub(crate) mod ctrl;
-#[cfg(test)]
-pub(crate) use ctrl::CtrlOutbound;
 #[doc(inline)]
 pub use ctrl::CtrlTransport;
 pub(crate) use ctrl::{
     AuthorityHolder, ClientRegistry, CtrlClientId, CtrlClients, CtrlSender, QueueTransport,
     send_to, serialize_ctrl_event, take_authority_for_emby_remote,
 };
+#[cfg(test)]
+pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
 
 mod context;
 mod error;
 mod owner_settings;
 #[doc(inline)]
-pub use context::{AudiobookshelfOwnerContext, DaemonRole, DaemonStartupContext, EmbyOwnerContext};
+pub use context::{
+    AudiobookshelfOwnerContext, DaemonRole, DaemonStartupContext, EmbyOwnerContext,
+    SubsonicOwnerContext,
+};
 #[doc(inline)]
 pub use error::{DaemonLibError, LocalStartupError};
 #[cfg(test)]
@@ -49,8 +52,8 @@ mod emby_session;
 mod output;
 #[doc(inline)]
 pub use cast_resolve::{
-    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, Uncastable,
-    prepare_cast_source, spawn_cast_resolve,
+    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, SubsonicCastContext,
+    Uncastable, prepare_cast_source, spawn_cast_resolve,
 };
 mod owner_lock;
 #[doc(inline)]
@@ -82,6 +85,8 @@ pub(crate) use audiobookshelf::{
     apply_audiobookshelf_book_progress, apply_audiobookshelf_progress,
     apply_audiobookshelf_progress_refresh, install_daemon_audiobookshelf_context,
 };
+mod subsonic;
+pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
@@ -89,12 +94,14 @@ pub(crate) use control::{
     start_queue_enrichment,
 };
 mod control_queue;
+#[cfg(test)]
+pub(crate) use control_queue::{
+    DaemonAdmission, OwnerServices, daemon_admits, unified_queue_state_for_peer,
+};
 pub(crate) use control_queue::{
     broadcast_queue_state, persist_stay_alive_owner_queue, project_queue_state,
     stay_alive_owner_queue_snapshot,
 };
-#[cfg(test)]
-pub(crate) use control_queue::{daemon_admits, unified_queue_state_for_peer};
 mod ws;
 pub(crate) use ws::handle_ws;
 mod reconciliation;
@@ -102,7 +109,9 @@ mod reconciliation;
 pub use reconciliation::{
     ABS_REPLACEMENT_FINALIZE_HARD_BOUND, EMBY_REPLACEMENT_FINALIZE_HARD_BOUND,
 };
-pub(crate) use reconciliation::{reconcile_packaged_audiobookshelf, reconcile_packaged_emby};
+pub(crate) use reconciliation::{
+    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+};
 
 #[cfg(test)]
 mod tests;

@@ -24,7 +24,10 @@ use sections::{
     parse_display_section, parse_idle_feed_section, parse_mbvd_section, parse_playback_section,
     parse_queue_section, parse_session_section,
 };
-use service_sections::{parse_audiobookshelf_section, parse_server_section};
+use service_sections::{
+    parse_audiobookshelf_section, parse_server_section, parse_subsonic_music_section,
+    parse_subsonic_section,
+};
 
 pub fn load_config() -> Result<Config, ConfigError> {
     let path = config_path();
@@ -63,6 +66,8 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let panel = parse_panel_section(doc.get("panel"));
     let (server_url, emby_setup) = parse_server_section(doc.get("server"));
     let audiobookshelf_setup = parse_audiobookshelf_section(doc.get("audiobookshelf"));
+    let subsonic_setup = parse_subsonic_section(doc.get("subsonic"));
+    let subsonic_music = parse_subsonic_music_section(doc.get("subsonic"));
     let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
     let services = parse_services_section(doc.get("services"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
@@ -83,6 +88,8 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     Ok(Config {
         emby_setup,
         audiobookshelf_setup,
+        subsonic_setup,
+        subsonic_music,
         snapcast_setup,
         services,
         server_url,

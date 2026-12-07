@@ -17,4 +17,5 @@ mod config {
     mod script_source;
     mod settings;
     mod snapcast;
+    mod subsonic;
 }

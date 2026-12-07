@@ -1,0 +1,166 @@
+//! The Music reads themselves (add-subsonic-service D2): one exhaustive
+//! `match` per read on the Service that owns the library or the row, and one
+//! arm per Service. Emby maps its own cached items and Subsonic its own
+//! listings; Audiobookshelf holds no Music library and answers nothing.
+
+use crate::app::App;
+use mbv_music_model::{MusicGroup, MusicKey, MusicLibraryRef, MusicTrack};
+use mbv_queue::ServiceKind;
+use mbv_ui_model::browse::BrowseLevel;
+use std::collections::HashMap;
+
+impl App {
+    /// The group rows of `library`: the collection selector's catalog. Emby
+    /// maps the items of the library's own group level and Subsonic its folder
+    /// listing. A stale library identity answers no rows and logs nothing,
+    /// because the reads run per painted frame.
+    #[must_use]
+    pub fn music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
+        match library.service {
+            ServiceKind::Emby => self.emby_music_groups(library),
+            // Audiobookshelf holds books and podcasts and never a Music
+            // library, so it has no group level to read.
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Subsonic => self.subsonic_music_groups(library),
+        }
+    }
+
+    /// The tracks of the album a `MusicKey` addresses, as its Service cached
+    /// them. Emby maps the cached `EmbyItem` track list of the open album; an
+    /// album whose list has not landed answers no tracks.
+    #[must_use]
+    pub fn music_album_tracks(&self, key: &MusicKey) -> Vec<MusicTrack> {
+        match key.service {
+            ServiceKind::Emby => self.emby_music_album_tracks(key),
+            // Audiobookshelf caches no album tracks: its books carry chapters.
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Subsonic => self.subsonic_music_album_tracks(key),
+        }
+    }
+
+    /// The album-artist rows of `library`'s Service cache, keyed by the bare
+    /// album id the grouped plan reads. The cache holds one row per album of
+    /// the Service — an album id is unique inside its Service — so the ref
+    /// only selects the Service, and only a live library answers rows.
+    #[must_use]
+    pub fn music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
+        match library.service {
+            ServiceKind::Emby => self.emby_music_album_artists(library),
+            // Audiobookshelf fills no album-artist rows.
+            ServiceKind::Audiobookshelf => HashMap::new(),
+            ServiceKind::Subsonic => self.subsonic_music_album_artists(library),
+        }
+    }
+
+    /// Whether `library`'s group listing has landed, so a per-frame load starts
+    /// no request for it: an Emby library's groups arrive with its own library
+    /// load and an Audiobookshelf library holds none, so both are settled; a
+    /// Subsonic library reads its folder's `getIndexes` listing in the
+    /// `["group", "album"]` shape, and a listing that named no group has landed
+    /// just as a full one has. The album-only shape's one implicit group is the
+    /// library folder itself, so it is settled with the folder.
+    #[must_use]
+    pub fn music_groups_landed(&self, library: &MusicLibraryRef) -> bool {
+        match library.service {
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => true,
+            ServiceKind::Subsonic => {
+                self.subsonic_album_only_for(&library.library_id)
+                    || self.subsonic_music.roots_landed(&library.library_id)
+            }
+        }
+    }
+
+    fn emby_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
+        let Some(lib_idx) = self.emby_library_index_of(&library.library_id) else {
+            return Vec::new();
+        };
+        if !self.is_grouped_music_library(lib_idx) {
+            return Vec::new();
+        }
+        self.emby_music_group_level(lib_idx)
+            .map_or_else(Vec::new, |level| {
+                level.items.iter().map(mbv_emby::music_group).collect()
+            })
+    }
+
+    /// The Emby library's own group level: the level whose parent is the
+    /// library itself, which both the grouped shape and the implicit-group
+    /// shape produce.
+    fn emby_music_group_level(&self, lib_idx: usize) -> Option<&BrowseLevel> {
+        let lib = self.libs.get(lib_idx)?;
+        lib.nav_stack
+            .iter()
+            .find(|level| level.parent_id == lib.library.id)
+    }
+
+    fn emby_music_album_tracks(&self, key: &MusicKey) -> Vec<MusicTrack> {
+        self.album_tracks(&key.id).map_or_else(Vec::new, |tracks| {
+            tracks.iter().map(mbv_emby::music_track).collect()
+        })
+    }
+
+    fn emby_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
+        if self.emby_library_index_of(&library.library_id).is_none() {
+            return HashMap::new();
+        }
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == ServiceKind::Emby)
+            .map(|(key, artist)| (key.id.clone(), artist.clone()))
+            .collect()
+    }
+
+    /// The Subsonic group rows (design D6): in the `["group", "album"]` shape
+    /// the library folder's `getIndexes` entries, each one group the server
+    /// reports a child folder for; in the `["album"]` shape the one implicit
+    /// group, which is the library folder itself, as Emby's album-only shape
+    /// names its own. A folder the server no longer lists answers no rows.
+    fn subsonic_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
+        let Some(index) = self.subsonic_folder_index_of(&library.library_id) else {
+            return Vec::new();
+        };
+        if self.subsonic_album_only_for(&library.library_id) {
+            return vec![MusicGroup {
+                id: library.library_id.clone(),
+                name: self.subsonic_runtime.folders[index]
+                    .name
+                    .clone()
+                    .unwrap_or_default(),
+                child_count: None,
+            }];
+        }
+        self.subsonic_music
+            .roots(&library.library_id)
+            .map_or_else(Vec::new, |entries| {
+                entries
+                    .iter()
+                    .filter_map(mbv_subsonic::music_group)
+                    .collect()
+            })
+    }
+
+    /// The Subsonic album-artist rows its level fills voted (design D7): the
+    /// cache rows of this Service, keyed by the bare album id the grouped plan
+    /// reads. An album whose listing failed, or whose tracks named no artist,
+    /// has no row, so the read leaves it on the artist its folder name gives.
+    fn subsonic_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
+        if self.subsonic_folder_index_of(&library.library_id).is_none() {
+            return HashMap::new();
+        }
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == ServiceKind::Subsonic)
+            .map(|(key, artist)| (key.id.clone(), artist.clone()))
+            .collect()
+    }
+
+    /// The Subsonic tracks of one album, from the listing the album load
+    /// cached. An album whose listing has not landed answers no tracks.
+    fn subsonic_music_album_tracks(&self, key: &MusicKey) -> Vec<MusicTrack> {
+        self.subsonic_music
+            .album_tracks(&key.id)
+            .map_or_else(Vec::new, |tracks| {
+                tracks.iter().map(|track| track.track.clone()).collect()
+            })
+    }
+}

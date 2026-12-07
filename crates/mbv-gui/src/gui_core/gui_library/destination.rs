@@ -67,10 +67,13 @@ impl GuiCore {
             | GuiLibraryCommand::ListSort { .. }
             | GuiLibraryCommand::LibrarySetView { .. }
             | GuiLibraryCommand::ShowDetail { .. }
+            | GuiLibraryCommand::ShowAlbum { .. }
             | GuiLibraryCommand::SetFavourite { .. }
             | GuiLibraryCommand::OpenAlbum { .. }
             | GuiLibraryCommand::Play { .. }
             | GuiLibraryCommand::AddToQueue { .. }
+            | GuiLibraryCommand::PlayMusic { .. }
+            | GuiLibraryCommand::EnqueueMusic { .. }
             | GuiLibraryCommand::ShuffleArtist { .. }
             | GuiLibraryCommand::ShowArtist { .. }
             | GuiLibraryCommand::PlayArtist { .. }

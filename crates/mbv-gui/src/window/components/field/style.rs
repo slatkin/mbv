@@ -56,6 +56,14 @@ pub(super) fn field_input_style() -> &'static str {
     )
 }
 
+/// A secret input's face, appended to the look's own input style: every
+/// character paints as a disc while the input keeps the typed text. Blitz
+/// paints a password input's text as typed, so the mask is the face's, and every
+/// secret field takes it from this one place.
+pub(super) fn field_secret_input_style() -> &'static str {
+    "font-family: var(--field-secret-font-family); "
+}
+
 /// A required field's mark: the ` *` after the label, in the required mark's
 /// own ink. The mark takes no press, so a press on it reaches the field's frame
 /// and hands the input the focus.

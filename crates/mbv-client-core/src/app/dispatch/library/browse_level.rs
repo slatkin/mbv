@@ -49,7 +49,6 @@ impl App {
         });
         self.normalize_current_browse_level_items(lib_idx);
         self.snap_grouped_album_cursor_to_display_order(lib_idx);
-        self.start_or_supersede_music_grouping(lib_idx);
     }
 
     pub(in crate::app) fn maybe_auto_push_tv_season_level(&mut self, lib_idx: usize) {
@@ -89,7 +88,6 @@ impl App {
                         all_items: None,
                         letter_filter: None,
                         tv_content_mode: None,
-                        music_grouping: None,
                     });
                 }
                 self.spawn_browse(

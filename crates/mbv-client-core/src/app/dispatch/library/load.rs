@@ -104,7 +104,8 @@ impl App {
     }
 
     /// Refresh the selected browse destination (Home, an Emby library, an
-    /// Audiobookshelf library, or Feeds) regardless of Panel focus or whether
+    /// Audiobookshelf library, a Subsonic Music folder, or Feeds) regardless
+    /// of Panel focus or whether
     /// the Library panel is painted. A stale selected library index normalizes
     /// to Home and stops without a fetch. This is a data refresh only: it never
     /// resets presentation state, writes preferences, or clears a saved
@@ -132,6 +133,10 @@ impl App {
                 }
             }
             TabSelection::Feeds => self.refresh_feeds(),
+            // A Subsonic Music destination reloads its own folders, which
+            // land with the destination (change `add-subsonic-service`,
+            // design D13).
+            TabSelection::SubsonicLibrary(_) => {}
         }
     }
 
@@ -351,7 +356,6 @@ impl App {
                             all_items: lvl.all_items.clone(),
                             letter_filter: lvl.letter_filter.clone(),
                             tv_content_mode: lvl.tv_content_mode.clone(),
-                            music_grouping: lvl.music_grouping.clone(),
                         })
                         .collect()
                 })
@@ -457,6 +461,10 @@ impl App {
             mbv_queue::ServiceKind::Audiobookshelf => {
                 self.spawn_home_audiobookshelf_recently_added(epoch);
             }
+            // Subsonic's Home shelf arrives with its Client-core runtime in
+            // task 7.x of add-subsonic-service: no fetch goes out, so no
+            // pending mark is taken for it either.
+            mbv_queue::ServiceKind::Subsonic => {}
         }
     }
 

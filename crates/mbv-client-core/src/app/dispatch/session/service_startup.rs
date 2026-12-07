@@ -1,6 +1,7 @@
 mod audiobookshelf;
 mod emby;
 mod snapcast;
+mod subsonic;
 
 pub use self::audiobookshelf::{
     AudiobookshelfCatalogOutcome, AudiobookshelfSetupTestCompletion, start_audiobookshelf_shelves,
@@ -29,6 +30,12 @@ pub(in crate::app) use self::emby::{
     start_emby_setup_test, start_saved_credential_setup, start_setup, startup_status,
 };
 pub(in crate::app) use self::snapcast::{start_snapcast_setup_test, start_snapcast_validation};
+pub(in crate::app) use self::subsonic::{
+    SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicSetupRequest,
+    SubsonicSetupTestCompletion, SubsonicStartupCompletion, SubsonicStartupReceiver,
+    SubsonicValidatedCandidate, classify_subsonic_failure, start_subsonic_setup,
+    start_subsonic_setup_test, start_subsonic_startup, subsonic_initial_state,
+};
 
 use mbv_config::Service;
 
@@ -42,7 +49,8 @@ use mbv_config::Service;
 pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) -> bool {
     let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
         || (config.audiobookshelf_setup.is_some()
-            && config.service_enabled(Service::Audiobookshelf));
+            && config.service_enabled(Service::Audiobookshelf))
+        || (config.subsonic_setup.is_some() && config.service_enabled(Service::Subsonic));
     !remote_enabled && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
 }
 
@@ -85,6 +93,12 @@ mod tests {
                     "https://abs.example.test",
                 ));
             }
+            Service::Subsonic => {
+                config.subsonic_setup = Some(mbv_config::SubsonicSetup::new(
+                    "https://music.example.test",
+                    "alice",
+                ));
+            }
             Service::Feeds | Service::Snapcast => {}
         }
         config.set_service_enabled(service, enabled);
@@ -101,6 +115,8 @@ mod tests {
     #[case::emby_enabled(Service::Emby, true, false)]
     #[case::audiobookshelf_disabled(Service::Audiobookshelf, false, true)]
     #[case::audiobookshelf_enabled(Service::Audiobookshelf, true, false)]
+    #[case::subsonic_disabled(Service::Subsonic, false, true)]
+    #[case::subsonic_enabled(Service::Subsonic, true, false)]
     fn a_remote_service_counts_once_it_is_enabled(
         #[case] service: Service,
         #[case] enabled: bool,

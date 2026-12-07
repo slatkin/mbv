@@ -1,7 +1,8 @@
 //! The per-Service setup sections: `[server]`, `[audiobookshelf]`,
-//! `[snapcast]`, and the `[services]` enabled flags.
+//! `[subsonic]`, `[snapcast]`, and the `[services]` enabled flags.
 use crate::{
     AudiobookshelfSetup, EmbySetup, Mixer, Player, Service, ServicesEnabled, SnapcastSetup,
+    SubsonicMusicSettings, SubsonicSetup,
 };
 
 /// Parse `[services]` (change `per-source-settings-pages`, design D2): one
@@ -56,6 +57,89 @@ pub(super) fn parse_audiobookshelf_section(
             .unwrap_or(setup.revision);
         setup
     })
+}
+
+/// Parse `[subsonic]` (change `add-subsonic-service`, design D8): a setup
+/// exists only with both a server URL and a username, because every request
+/// carries the username and a committed setup came from a validated `ping`.
+pub(super) fn parse_subsonic_section(subsonic: Option<&toml::Value>) -> Option<SubsonicSetup> {
+    let server_url = subsonic
+        .map(|section| get_str(section, "url"))
+        .unwrap_or_default();
+    let username = subsonic
+        .map(|section| get_str(section, "username"))
+        .unwrap_or_default();
+    (!server_url.trim().is_empty() && !username.trim().is_empty()).then(|| {
+        let mut setup = SubsonicSetup::new(server_url, username);
+        setup.revision = subsonic
+            .and_then(|s| s.get("revision"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u64::try_from(v).ok())
+            .filter(|revision| *revision > 0)
+            .unwrap_or(setup.revision);
+        setup
+    })
+}
+
+/// Parse `[subsonic.music]` (change `add-subsonic-service`, design D6 and D8).
+/// `levels` accepts only `["album"]` and `["group", "album"]`;
+/// `aggregate_libraries` defaults to on and `aggregate_name` to `Subsonic`.
+pub(super) fn parse_subsonic_music_section(
+    subsonic: Option<&toml::Value>,
+) -> SubsonicMusicSettings {
+    let music = subsonic.and_then(|section| section.get("music"));
+    let mut settings = SubsonicMusicSettings::default();
+    if let Some(levels) = music.and_then(|section| section.get("levels")) {
+        settings.levels = subsonic_levels(levels);
+    }
+    if let Some(aggregate_libraries) = music
+        .and_then(|section| section.get("aggregate_libraries"))
+        .and_then(toml::Value::as_bool)
+    {
+        settings.aggregate_libraries = aggregate_libraries;
+    }
+    if let Some(aggregate_name) = music
+        .and_then(|section| section.get("aggregate_name"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        settings.aggregate_name = aggregate_name.to_string();
+    }
+    settings
+}
+
+/// The levels `[subsonic.music]` may name (design D6). Any other value logs one
+/// warning and presents the albums alone, so a typo never hides the library.
+fn subsonic_levels(levels: &toml::Value) -> Vec<String> {
+    let named: Vec<String> = levels
+        .as_array()
+        .map(|array| {
+            array
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let settings = SubsonicMusicSettings {
+        levels: named,
+        ..SubsonicMusicSettings::default()
+    };
+    let group_and_album = matches!(
+        settings.levels.as_slice(),
+        [group, album] if group == "group" && album == "album"
+    );
+    if settings.is_album_only() || group_and_album {
+        return settings.levels;
+    }
+    tracing::warn!(
+        name: "config.subsonic.levels",
+        target: "config",
+        levels = %settings.levels.join(", "),
+        "unsupported [subsonic.music] levels; using the album level alone"
+    );
+    SubsonicMusicSettings::default().levels
 }
 
 /// Parse `[snapcast]` (change `add-snapcast-service`, design D7): an

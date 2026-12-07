@@ -181,28 +181,6 @@ impl App {
             .find(|track| track.id == track_id)
     }
 
-    /// Album id to album artist, as the level fills recorded it: the lookup the
-    /// grouped views label their album rows from.
-    #[must_use]
-    pub fn album_artists(&self) -> &std::collections::HashMap<String, String> {
-        &self.album_artist_cache
-    }
-
-    /// Whether the artist detail for `key` is in flight.
-    #[must_use]
-    pub fn artist_detail_pending(
-        &self,
-        key: &mbv_ui_model::music_artist_detail::ArtistDetailKey,
-    ) -> bool {
-        self.artist_detail_loading.contains(key)
-    }
-
-    /// Whether any artist detail is in flight.
-    #[must_use]
-    pub fn artist_detail_any_pending(&self) -> bool {
-        !self.artist_detail_loading.is_empty()
-    }
-
     /// The user's playlists, as the last load reported them.
     #[must_use]
     pub fn playlists(&self) -> &[EmbyItem] {
@@ -389,6 +367,12 @@ impl App {
     #[must_use]
     pub fn audiobookshelf_setup_generation(&self) -> mbv_core::service_runtime::SetupGeneration {
         self.audiobookshelf_runtime.generation()
+    }
+
+    /// The Subsonic service state the status row and the Sessions panel paint.
+    #[must_use]
+    pub fn subsonic_service_state(&self) -> mbv_core::service_runtime::ServiceState {
+        self.subsonic_runtime.state
     }
 
     /// The queue card's visual-slot projection.
@@ -636,6 +620,14 @@ impl App {
     /// own library, so a Client reads each landing exactly once.
     pub fn take_navigated_library(&mut self) -> Option<usize> {
         self.navigated_library.take()
+    }
+
+    /// Take the Subsonic Music landing a "Go to Library" resolved, clearing
+    /// it (change `add-subsonic-service`, design D13). The core raises it where
+    /// it settles the tab on the item's own folder, so a Client reads each
+    /// landing exactly once and presents the album and its track from it.
+    pub fn take_music_landing(&mut self) -> Option<crate::app::state::events::MusicLanding> {
+        self.music_landing.take()
     }
 
     /// Take the pending tab-strip reveal request, clearing it: the core raises

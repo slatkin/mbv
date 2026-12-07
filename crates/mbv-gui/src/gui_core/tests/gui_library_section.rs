@@ -28,7 +28,6 @@ fn level(parent_id: &str, title: &str, items: Vec<mbv_emby_model::EmbyItem>) -> 
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 
@@ -97,15 +96,18 @@ fn destinations_app() -> App {
     app.seed_music_levels_for_test(&["group", "album"]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.library_groups.insert(
-            0,
+            MusicDestination::emby(0),
             GuiCollectionSelection {
                 set: GuiCollectionSet::Checked(vec![GROUP.to_string()]),
             },
         );
         gui.music_albums
-            .entry(0)
+            .entry(MusicDestination::emby(0))
             .or_default()
-            .insert(GROUP.to_string(), GuiGroupAlbums::Loaded(vec![album]));
+            .insert(
+                GROUP.to_string(),
+                GuiGroupAlbums::Loaded(vec![mbv_emby::music_album(&album)]),
+            );
         gui.emby_roots.insert(
             2,
             GuiEmbyRootItems::Loaded(vec![item("movie-a", "A Movie", "Movie")]),
@@ -154,7 +156,7 @@ fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection
 /// so a section minted for another destination fails the case.
 #[rstest]
 #[case::home(TabSelection::Home, "library:home")]
-#[case::music(TabSelection::EmbyLibrary(0), "music:0")]
+#[case::music(TabSelection::EmbyLibrary(0), "music:emby:0")]
 #[case::shows(TabSelection::EmbyLibrary(1), "shows:1")]
 #[case::emby(TabSelection::EmbyLibrary(2), "emby:2")]
 #[case::audiobooks(TabSelection::AudiobookshelfLibrary(0), "audiobooks:0")]

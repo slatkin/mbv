@@ -5,7 +5,7 @@
 //! leaves the process.
 
 use super::*;
-use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
 use rstest::rstest;
 
@@ -29,27 +29,77 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
     with_stub_gui(&mut app, |core| core.resolve_library_list(act))
 }
 
-/// Contract (design D7): a double-click on a track row plays that track; an
-/// open press on an album whose tracklist the projection does not hold loads
-/// the album's tracks; and a right press on an album row opens the menu keyed
-/// by the album's stable id.
+/// Contract (design D7; change `add-subsonic-service` design D3): a
+/// double-click on a track row plays that track; an open press on an album
+/// whose tracklist the projection does not hold loads the album's tracks; and a
+/// right press on an album row opens the menu keyed by the album's stable id.
+/// An artist row groups albums, so its menu, Play, Enqueue, and Shuffle all
+/// name the artist's albums in the union's order.
 #[rstest]
 #[case::activate_track(
     GuiListAct::Activate(GuiRowKey::new("track:trk-2")),
-    Some(GuiLibraryCommand::Play {
-        item_id: "trk-2".to_string(),
+    Some(GuiLibraryCommand::PlayMusic {
+        dest: MusicDestination::emby(0),
+        target: MusicRowTarget::Track {
+            album_id: "alb-paul".to_string(),
+            track_id: "trk-2".to_string(),
+        },
     }),
 )]
 #[case::toggle_album(
     GuiListAct::Toggle(GuiRowKey::new("album:alb-ill"), true),
     Some(GuiLibraryCommand::OpenAlbum {
+        dest: MusicDestination::emby(0),
         album_id: "alb-ill".to_string(),
     }),
 )]
 #[case::menu_album(
     GuiListAct::Menu(GuiRowKey::new("album:alb-paul")),
     Some(GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Emby("alb-paul".to_string()),
+        row: GuiLibraryMenuRow::Music {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Album("alb-paul".to_string()),
+        },
+    }),
+)]
+#[case::menu_artist(
+    GuiListAct::Menu(GuiRowKey::new("artist:fallback:Beastie Boys")),
+    Some(GuiLibraryCommand::RowMenu {
+        row: GuiLibraryMenuRow::Music {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Artist(vec![
+                "alb-ill".to_string(),
+                "alb-paul".to_string(),
+            ]),
+        },
+    }),
+)]
+#[case::play_artist(
+    GuiListAct::RowAction(
+        GuiRowKey::new("artist:fallback:Beastie Boys"),
+        GuiRowActionId::Play,
+    ),
+    Some(GuiLibraryCommand::PlayMusic {
+        dest: MusicDestination::emby(0),
+        target: MusicRowTarget::Artist(vec![
+            "alb-ill".to_string(),
+            "alb-paul".to_string(),
+        ]),
+    }),
+)]
+#[case::shuffle_artist(
+    GuiListAct::RowAction(
+        GuiRowKey::new("artist:fallback:Beastie Boys"),
+        GuiRowActionId::Shuffle,
+    ),
+    Some(GuiLibraryCommand::Shuffle {
+        row: GuiLibraryMenuRow::Music {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Artist(vec![
+                "alb-ill".to_string(),
+                "alb-paul".to_string(),
+            ]),
+        },
     }),
 )]
 fn music_list_acts_resolve_to_the_commands_their_rows_run(

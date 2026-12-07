@@ -1,8 +1,10 @@
 #[cfg(test)]
 use super::TEST_DEFAULT_STATE_DIR;
-use super::{AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig, SnapcastSetup};
+use super::{
+    AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig, SnapcastSetup, SubsonicSetup,
+};
 #[cfg(any(test, feature = "test"))]
-use super::{TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
+use super::{TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
 use std::env;
 use std::path::PathBuf;
 
@@ -22,6 +24,13 @@ pub struct Config {
     /// `add-snapcast-service`, design D7). There is no secret file: the
     /// Snapcast API is unauthenticated.
     pub snapcast_setup: Option<SnapcastSetup>,
+    /// Singleton Subsonic setup from `[subsonic]` (change
+    /// `add-subsonic-service`, design D8). Its password lives only in the
+    /// Subsonic Service secret file.
+    pub subsonic_setup: Option<SubsonicSetup>,
+    /// The Subsonic Music library's settings from `[subsonic.music]` (change
+    /// `add-subsonic-service`, design D6 and D8).
+    pub subsonic_music: SubsonicMusicSettings,
     /// Per-Service enabled flags from `[services]` (change
     /// `per-source-settings-pages`, design D2). Read and write one flag
     /// through [`Config::service_enabled`] / [`Config::set_service_enabled`],
@@ -141,6 +150,8 @@ impl Default for Config {
             emby_setup: None,
             audiobookshelf_setup: None,
             snapcast_setup: None,
+            subsonic_setup: None,
+            subsonic_music: SubsonicMusicSettings::default(),
             services: ServicesEnabled::default(),
             server_url: String::new(),
             username: String::new(),
@@ -194,23 +205,25 @@ impl Default for Config {
 
 /// One of the singleton Services (`CONTEXT.md`: *Service*). The `[services]`
 /// table holds one enabled flag per kind (change `per-source-settings-pages`,
-/// design D2). This crate names its own identifier for the four flags: the
-/// Client's `ServiceEntry` row set names three of them (Snapcast has its own
-/// settings path), and `mbv-ui-model` depends on this crate, so the row type
-/// cannot be named here.
+/// design D2). This crate names its own identifier for the flags: the Client's
+/// `ServiceEntry` row set names its own subset (Snapcast has its own settings
+/// path), and `mbv-ui-model` depends on this crate, so the row type cannot be
+/// named here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Service {
     Emby,
     Audiobookshelf,
+    Subsonic,
     Feeds,
     Snapcast,
 }
 
 impl Service {
     /// Every Service kind, in the order the `[services]` table writes them.
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Emby,
         Self::Audiobookshelf,
+        Self::Subsonic,
         Self::Feeds,
         Self::Snapcast,
     ];
@@ -220,6 +233,7 @@ impl Service {
         match self {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
+            Self::Subsonic => "subsonic",
             Self::Feeds => "feeds",
             Self::Snapcast => "snapcast",
         }
@@ -283,6 +297,40 @@ impl LibraryAggregation {
     /// nothing for it.
     pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+/// The Subsonic Music library's settings from `[subsonic.music]` (change
+/// `add-subsonic-service`, design D6 and D8): which levels the folder view
+/// presents, whether its folders become one destination, and that
+/// destination's label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubsonicMusicSettings {
+    /// `["album"]` (the default: one implicit group) or `["group", "album"]`.
+    /// The parser answers the default for any other list, so no other shape
+    /// reaches a reader.
+    pub levels: Vec<String>,
+    /// Whether the folders are presented as one destination. Default on.
+    pub aggregate_libraries: bool,
+    /// The aggregate destination's label. Default `Subsonic`.
+    pub aggregate_name: String,
+}
+
+impl Default for SubsonicMusicSettings {
+    fn default() -> Self {
+        Self {
+            levels: vec!["album".to_string()],
+            aggregate_libraries: true,
+            aggregate_name: "Subsonic".to_string(),
+        }
+    }
+}
+
+impl SubsonicMusicSettings {
+    /// True when the levels name the album level alone, the default and the
+    /// value `save.rs` writes nothing for.
+    pub(crate) fn is_album_only(&self) -> bool {
+        matches!(self.levels.as_slice(), [only] if only == "album")
     }
 }
 
@@ -391,6 +439,14 @@ pub(crate) fn config_dir() -> PathBuf {
 }
 
 pub fn cache_dir() -> PathBuf {
+    // See `TEST_CACHE_DIR_OVERRIDE` / `TestStateDirGuard`: the image disk cache
+    // lives under this path, and a Service setup change clears its entries. A
+    // test build that reaches that clear must not delete the developer's real
+    // cached covers.
+    #[cfg(any(test, feature = "test"))]
+    if let Some(dir) = TEST_CACHE_DIR_OVERRIDE.with(|c| c.borrow().clone()) {
+        return dir;
+    }
     if is_system_instance() {
         return PathBuf::from("/var/cache/mbv");
     }

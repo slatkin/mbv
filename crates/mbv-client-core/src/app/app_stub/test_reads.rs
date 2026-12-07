@@ -86,6 +86,10 @@ mod search;
 /// 3.3) sit in their own child module for the same reason.
 mod settings;
 
+/// The Subsonic Service's setup answers (`add-subsonic-service` row 8.3) sit in
+/// their own child module for the same reason.
+mod subsonic;
+
 /// The visual slot's test facts and seeds (`split-tui-gui-clients` design
 /// D4b rule 5) sit in their own child module for the same reason.
 mod visualizer;
@@ -154,8 +158,10 @@ impl App {
         self.libs = vec![tab];
         self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
         for album_id in ["alb-ill", "alb-paul"] {
-            self.album_artist_cache
-                .insert(album_id.to_string(), "Beastie Boys".to_string());
+            self.album_artist_cache.insert(
+                crate::app::music::emby_music_key(album_id),
+                "Beastie Boys".to_string(),
+            );
         }
     }
 
@@ -187,7 +193,6 @@ impl App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
         self.libs = vec![tab];
         self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
@@ -294,7 +299,6 @@ impl App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
         tab.feed_home_video = Some(mbv_ui_model::feed::FeedHomeVideoState {
             folder_counts: [("folder-1".to_string(), 2_usize)].into_iter().collect(),

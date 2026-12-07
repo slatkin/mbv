@@ -34,8 +34,9 @@ fn lock_path(path: &std::path::Path) -> std::path::PathBuf {
 /// The advisory exclusive lock around one whole-doc `config.toml`
 /// read-modify-write. Every writer shares this one lock file — the
 /// `[snapcast]` paths here, the settings and section saves in `save`, and
-/// the Emby and Audiobookshelf setup writers (`emby_admin`,
-/// `emby_lifecycle`, `audiobookshelf_lifecycle`) — so a whole-doc save
+/// the Emby, Audiobookshelf, and Subsonic setup writers (`emby_admin`,
+/// `emby_lifecycle`, `audiobookshelf_lifecycle`, `subsonic_lifecycle`) — so a
+/// whole-doc save
 /// that read the file before a `[snapcast]` write commits waits instead of
 /// putting the stale table back; the lock releases when the guard drops.
 /// The lock file's directory is created, as the save itself would, so a

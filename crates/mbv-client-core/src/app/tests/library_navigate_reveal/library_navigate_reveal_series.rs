@@ -77,7 +77,6 @@ fn app_with_paginated_tv_library() -> App {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     });
     app
 }
@@ -226,7 +225,6 @@ fn first_all_series_page() -> BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: Some(mbv_queue::TvContentMode::All),
-        music_grouping: None,
     }
 }
 

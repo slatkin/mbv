@@ -1,5 +1,11 @@
-use super::{AudiobookshelfBookProgressUpdate, AudiobookshelfProgressUpdate, QueueItem};
+use super::{
+    AudiobookshelfBookProgressUpdate, AudiobookshelfProgressUpdate, QueueItem,
+    SubsonicPlayerContext,
+};
 use mbv_queue::AudiobookshelfItem;
+
+mod subsonic;
+pub use subsonic::{PlaybackEnd, ScrobbleReporter, subsonic_occurrence_completed};
 
 const AUDIOBOOKSHELF_REPORT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -254,6 +260,7 @@ pub(crate) enum ActiveItemLifecycle {
     Emby,
     Audiobookshelf(Box<AudiobookshelfPlaybackLifecycle>),
     AudiobookshelfBook(Box<AudiobookshelfBookPlaybackLifecycle>),
+    Subsonic(Box<ScrobbleReporter>),
     None,
 }
 
@@ -275,7 +282,11 @@ impl PreparedLifecycle {
 }
 
 impl ActiveItemLifecycle {
-    pub(super) fn for_item(item: &QueueItem, lifecycle: Option<PreparedLifecycle>) -> Self {
+    pub(super) fn for_item(
+        item: &QueueItem,
+        lifecycle: Option<PreparedLifecycle>,
+        subsonic_context: Option<&SubsonicPlayerContext>,
+    ) -> Self {
         match item {
             QueueItem::Emby(_) => Self::Emby,
             QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(_)) => match lifecycle {
@@ -290,6 +301,19 @@ impl ActiveItemLifecycle {
                 }
                 _ => Self::None,
             },
+            // A track reports its start here and its completion at close
+            // (design D11); with no owner context it plays unreported.
+            QueueItem::Subsonic(track) => {
+                let Some(reporter) = subsonic_context
+                    .and_then(SubsonicPlayerContext::client)
+                    .and_then(|client| ScrobbleReporter::new(client, track))
+                else {
+                    return Self::None;
+                };
+                let mut reporter = reporter;
+                reporter.start();
+                Self::Subsonic(Box::new(reporter))
+            }
             // Neither a Feed entry nor a Twitch item owns a playback
             // lifecycle: a Twitch item keeps no playback state.
             QueueItem::Feed(_) | QueueItem::Twitch(_) => Self::None,
@@ -300,7 +324,9 @@ impl ActiveItemLifecycle {
         match self {
             Self::Audiobookshelf(lifecycle) => lifecycle.observe(now, playing),
             Self::AudiobookshelfBook(lifecycle) => lifecycle.observe(now, playing),
-            Self::Emby | Self::None => {}
+            // A track reports nothing while it plays: its one verdict is taken
+            // at close, from the end reason and the last valid position.
+            Self::Emby | Self::Subsonic(_) | Self::None => {}
         }
     }
 
@@ -308,15 +334,20 @@ impl ActiveItemLifecycle {
         match self {
             Self::Audiobookshelf(lifecycle) => lifecycle.sync(position_ticks, now, force),
             Self::AudiobookshelfBook(lifecycle) => lifecycle.sync(position_ticks, now, force),
-            Self::Emby | Self::None => {}
+            // A track keeps no server progress position (design D11).
+            Self::Emby | Self::Subsonic(_) | Self::None => {}
         }
     }
 
-    pub(super) fn close(&mut self, position_ticks: i64) {
+    /// Close the item's provider lifecycle at `position_ticks`. `end` is why
+    /// playback ended, and only a Subsonic track judges it: an Audiobookshelf
+    /// lifecycle always closes at its full length instead.
+    pub(super) fn close(&mut self, position_ticks: i64, end: PlaybackEnd) {
         let lifecycle = std::mem::replace(self, Self::None);
         match lifecycle {
             Self::Audiobookshelf(mut lifecycle) => lifecycle.close(position_ticks),
             Self::AudiobookshelfBook(mut lifecycle) => lifecycle.close(position_ticks),
+            Self::Subsonic(mut reporter) => reporter.close(position_ticks, end),
             Self::Emby | Self::None => {}
         }
     }
@@ -324,7 +355,7 @@ impl ActiveItemLifecycle {
 
 #[cfg(test)]
 mod reporting_tests {
-    use super::{ActiveItemLifecycle, ListeningTime};
+    use super::{ActiveItemLifecycle, ListeningTime, PlaybackEnd};
     use mbv_emby_model::EmbyItem;
     use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem};
     use std::time::{Duration, Instant};
@@ -434,15 +465,15 @@ mod reporting_tests {
     #[test]
     fn active_item_lifecycle_is_closed_over_item_kinds() {
         assert!(matches!(
-            ActiveItemLifecycle::for_item(&emby(), None),
+            ActiveItemLifecycle::for_item(&emby(), None, None),
             ActiveItemLifecycle::Emby
         ));
         assert!(matches!(
-            ActiveItemLifecycle::for_item(&feed(), None),
+            ActiveItemLifecycle::for_item(&feed(), None, None),
             ActiveItemLifecycle::None
         ));
         assert!(matches!(
-            ActiveItemLifecycle::for_item(&audiobook(), None),
+            ActiveItemLifecycle::for_item(&audiobook(), None, None),
             ActiveItemLifecycle::None
         ));
         let lifecycle = episode_lifecycle(0.0, 10.0);
@@ -451,7 +482,8 @@ mod reporting_tests {
         assert!(matches!(
             ActiveItemLifecycle::for_item(
                 &audiobook(),
-                Some(super::PreparedLifecycle::Episode(lifecycle))
+                Some(super::PreparedLifecycle::Episode(lifecycle)),
+                None
             ),
             ActiveItemLifecycle::Audiobookshelf(_)
         ));
@@ -473,9 +505,9 @@ mod reporting_tests {
     fn close_is_idempotent_and_clears_state_when_reporting_fails() {
         let lifecycle = episode_lifecycle(0.0, 10.0);
         let mut active = ActiveItemLifecycle::Audiobookshelf(Box::new(lifecycle));
-        active.close(42);
+        active.close(42, PlaybackEnd::Interrupted);
         assert!(matches!(active, ActiveItemLifecycle::None));
-        active.close(84);
+        active.close(84, PlaybackEnd::Interrupted);
         assert!(matches!(active, ActiveItemLifecycle::None));
     }
 

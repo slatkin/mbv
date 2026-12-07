@@ -15,10 +15,15 @@ impl App {
     }
 
     /// The 1-based tab position of the Feeds tab, or `None` when no
-    /// subscriptions exist.
+    /// subscriptions exist. The Subsonic Music folders sit between the
+    /// Audiobookshelf libraries and Feeds (change `add-subsonic-service`,
+    /// design D13).
     pub fn feeds_tab_pos(&self) -> Option<usize> {
-        self.has_feeds_subscriptions()
-            .then(|| 1 + self.libs.len() + self.audiobookshelf_libraries.len())
+        self.has_feeds_subscriptions().then(|| {
+            1 + self.libs.len()
+                + self.audiobookshelf_libraries.len()
+                + self.subsonic_runtime.folders.len()
+        })
     }
 
     /// Copy configured subscriptions from the client config into the

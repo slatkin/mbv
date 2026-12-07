@@ -37,11 +37,29 @@ struct HelloClassification {
 /// `playback-output` only when the runtime supplies a Cast connector;
 /// emby-session-owner-output design D2: `emby-session-output` only when the
 /// runtime hook enables it).
-#[derive(Clone, Copy, Debug, Default)]
+///
+/// `subsonic-queue` is a static transport capability of the build
+/// (add-subsonic-service design D10): it says the binary decodes
+/// `QueueItem::Subsonic`, never that a Subsonic setup is stored, so the
+/// default is `Supported` and a fresh Owner still receives its first
+/// `ApplyServiceSetup`.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct DaemonHelloCaps {
     pub(crate) audio_only: bool,
     pub(crate) playback_output: bool,
     pub(crate) emby_session_output: bool,
+    pub(crate) subsonic_queue: crate::ctrl::SubsonicQueueTransport,
+}
+
+impl Default for DaemonHelloCaps {
+    fn default() -> Self {
+        Self {
+            audio_only: false,
+            playback_output: false,
+            emby_session_output: false,
+            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
+        }
+    }
 }
 
 fn ctrl_client_capabilities(
@@ -72,6 +90,9 @@ fn ctrl_client_capabilities(
                         abs_episode: audiobookshelf.queue,
                         abs_book: audiobookshelf.book_queue,
                         twitch: info.supports_twitch_queue(),
+                        subsonic: crate::ctrl::SubsonicQueueTransport::of(
+                            info.supports_subsonic_queue(),
+                        ),
                     },
                 },
                 role,
@@ -481,6 +502,14 @@ fn daemon_hello(
         daemon_hello
             .capabilities
             .retain(|cap| cap != mbv_ctrl::CTRL_CAP_CONTROL_AUTH);
+    }
+    // A static transport capability of the build (add-subsonic-service design
+    // D10): `CtrlHello::current()` advertises it for every runtime that
+    // decodes `QueueItem::Subsonic`, so only such a runtime keeps it.
+    if !caps.subsonic_queue.is_supported() {
+        daemon_hello
+            .capabilities
+            .retain(|cap| cap != mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE);
     }
     if caps.audio_only {
         daemon_hello

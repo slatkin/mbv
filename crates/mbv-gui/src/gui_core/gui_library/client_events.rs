@@ -9,9 +9,11 @@
 use super::GuiEmbyRootItems;
 use super::request::GuiSectionRequest;
 use super::store::GuiGroupAlbums;
+use super::tabs::MusicDestination;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicAlbum;
 
 /// What one installed Client-only fetch result left in the store (design D8).
 /// A first load lands its value, and a refresh keeps the value the store
@@ -37,18 +39,26 @@ pub fn install_client_event(
     match event {
         LibraryFetchEvent::GroupAlbums {
             lib_idx,
+            // The library the rows came from: the store key names it
+            // (add-subsonic-service design D3), so an album list lands under
+            // the destination whose Service fetched it.
+            library,
             group_id,
             result,
         } => {
+            let dest = MusicDestination {
+                service: library.service,
+                lib_idx,
+            };
             let refreshing = gui
                 .music_albums_refreshing
-                .remove(&(lib_idx, group_id.clone()));
+                .remove(&(dest, group_id.clone()));
             let mark = group_albums_mark(result);
             if refreshing && matches!(mark, GuiGroupAlbums::Failed) {
                 return ClientEventLanding::RefreshFailed;
             }
             gui.music_albums
-                .entry(lib_idx)
+                .entry(dest)
                 .or_default()
                 .insert(group_id, mark);
             ClientEventLanding::Installed
@@ -86,9 +96,12 @@ pub fn install_client_event(
 }
 
 /// The store mark one group's album fetch lands (design D5): a loaded list
-/// replaces the loading mark, and a failure marks only that group.
+/// replaces the loading mark, and a failure marks only that group. The rows
+/// are the neutral rows of the core's group album intent
+/// (`add-subsonic-service` design D2); the store takes them as its own rows at
+/// task 3.7 of that change.
 pub(crate) fn group_albums_mark(
-    result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
+    result: Result<Vec<MusicAlbum>, mbv_client_core::MusicFetchError>,
 ) -> GuiGroupAlbums {
     match result {
         Ok(albums) => GuiGroupAlbums::Loaded(albums),

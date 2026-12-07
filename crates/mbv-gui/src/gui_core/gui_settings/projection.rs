@@ -473,6 +473,40 @@ impl GuiCore {
         }
     }
 
+    /// The Subsonic page's content (change `add-subsonic-service`, design D9):
+    /// its setup form's facts, as [`GuiCore::gui_settings_emby_setup`] is for
+    /// Emby. The password never crosses it.
+    #[must_use]
+    pub fn gui_settings_subsonic_setup(&self) -> GuiSettingsSetupProjection {
+        let committed = self.app.subsonic_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            busy: false,
+            error: String::new(),
+            refusal: None,
+            success: String::new(),
+        };
+        match self.app.subsonic_setup_draft() {
+            Some(SetupFormDraft::Subsonic {
+                busy,
+                error,
+                refusal,
+                success,
+                ..
+            }) => GuiSettingsSetupProjection {
+                busy,
+                error,
+                refusal,
+                success,
+                ..base
+            },
+            _ => base,
+        }
+    }
+
     /// The Feeds section's content (design D9): the subscriptions from the
     /// config, and whether an add is in flight.
     #[must_use]

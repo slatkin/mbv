@@ -19,3 +19,4 @@ pub(in crate::app) mod queue;
 pub mod run_loop;
 pub mod session;
 pub(in crate::app) mod settings;
+pub(in crate::app) mod subsonic;

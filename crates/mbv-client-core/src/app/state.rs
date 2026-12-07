@@ -11,8 +11,6 @@ pub mod context_menu_capabilities;
 pub mod library_fetch_events;
 pub(in crate::app) mod library_position;
 pub(in crate::app) mod library_route;
-pub(crate) mod music_artist_detail;
-pub(in crate::app) mod music_grouping;
 pub(in crate::app) mod named_queues;
 pub(in crate::app) mod overlay_requests;
 pub(crate) mod panel_focus;

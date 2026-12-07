@@ -238,6 +238,7 @@ mod sources;
 #[doc(inline)]
 pub use sources::{
     AudiobookshelfBookProgressUpdate, AudiobookshelfPlayerContext, AudiobookshelfProgressUpdate,
+    SubsonicPlayerContext,
 };
 pub(crate) use sources::{PreparedSource, prepare_source};
 mod runtime;
@@ -260,6 +261,11 @@ pub(crate) use reporting::{
 /// design D9): the local run promotes it from its prepared source, the Cast
 /// output builds it around the session the resolve opened.
 pub use reporting::{AudiobookshelfPlaybackLifecycle, SessionProgressUpdate};
+/// The one completion verdict of a Subsonic occurrence and the reporter that
+/// sends its scrobble reports (change `add-subsonic-service`, design D11): the
+/// local run and the Cast output both reach this verdict, and the Cast output
+/// drives this reporter.
+pub use reporting::{PlaybackEnd, ScrobbleReporter, subsonic_occurrence_completed};
 mod run;
 #[cfg(test)]
 pub(crate) use run::{

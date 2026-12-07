@@ -15,8 +15,9 @@ mod items;
 pub use items::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry,
     MpvUrlSource, PlaybackTitlePart, PlaybackTitlePartRole, PlaybackTitleParts, QueueItem,
-    QueueItemContentId, QueueItemKind,
+    QueueItemContentId, QueueItemKind, SubsonicQueueItem,
 };
+mod subsonic;
 mod twitch;
 #[doc(inline)]
 pub use twitch::{TwitchItem, TwitchUrlError};

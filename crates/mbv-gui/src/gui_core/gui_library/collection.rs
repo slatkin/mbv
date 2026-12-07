@@ -10,6 +10,8 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
+use super::tabs::MusicDestination;
+
 /// The paint key the All row carries (design D6): no collection's stable
 /// Service id is empty, so the row keeps All and the entries in one key space
 /// and a press names one row's command.
@@ -160,8 +162,10 @@ pub enum GuiDateOrder {
 /// Audiobookshelf libraries', as the destination kinds key them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiCollectionTarget {
-    /// The Grouped Music library at the Emby library index.
-    Music(usize),
+    /// The Music destination itself (change `add-subsonic-service` design
+    /// D13): the Service and its library index, so an Emby library and a
+    /// Subsonic folder never share one dropdown.
+    Music(MusicDestination),
     /// The Audiobookshelf podcast library at its index.
     Podcasts(usize),
     /// The Feeds tab.

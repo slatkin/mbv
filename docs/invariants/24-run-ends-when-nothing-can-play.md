@@ -54,7 +54,7 @@ failed active-file replacement let a later quit send a second one.
 - One module owns the state. `RunLifecycle` (`run/lifecycle.rs`) holds the
   "has playback begun" boundary (`began`), the projection (`Projection`, read
   through `is_active_file()` and seeded by `for_queue` from
-  `ExecutionSequence::has_audiobookshelf_entries` in `PlaybackRun::init_from_queue`),
+  `ExecutionSequence::needs_active_file_projection` in `PlaybackRun::init_from_queue`),
   the jump arm (`JumpArm`: `Idle`, `Pending(ForcedJump)`, `ResumeOnly { slot_id,
   resume_ticks }`), and the identity that already ended (`ended`). It is a pure
   state machine: no `Mpv`, no channel, no lock, and it borrows no queue — the

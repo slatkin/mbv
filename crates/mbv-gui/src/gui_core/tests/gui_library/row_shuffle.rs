@@ -30,7 +30,6 @@ fn level(parent_id: &str, title: &str, items: Vec<EmbyItem>) -> BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 
@@ -139,5 +138,72 @@ fn a_rows_menu_without_a_shuffle_entry_changes_nothing() {
     assert!(
         sent_replacement(&cmd_rx).is_none(),
         "no replacement reaches the Owner"
+    );
+}
+
+/// The album's playable tracks, as the mock transport returns the fan-out.
+const ALBUM_TRACKS: &str = r#"{"Items":[{"Id":"t-1","Name":"First","Type":"Audio","MediaType":"Audio"},{"Id":"t-2","Name":"Second","Type":"Audio","MediaType":"Audio"}],"TotalRecordCount":2}"#;
+
+/// A stub `App` attached to a local daemon Owner, whose one Grouped Music
+/// library's store holds the album `album_id`: the album row's menu builds and
+/// its entries run through the Music seam.
+fn music_shuffle_app(
+    http: &MockHttp,
+    album_id: &str,
+) -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
+    let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    let mut config = app.config_for_test(|config| config.clone());
+    config.server_url = "http://127.0.0.1:1".into();
+    install_test_emby(&mut app, config);
+    let client = app
+        .cached_emby_client_for_test()
+        .expect("the installed setup holds a client")
+        .with_test_agent(http.agent());
+    app.adopt_ready_emby_client_for_test(client);
+    app.seed_music_levels_for_test(&["group", "album"]);
+    let mut library = make_item("Music", "CollectionFolder");
+    library.id = LIB_ID.to_string();
+    library.collection_type = "music".to_string();
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    let album = stored_album(album_id, "Licensed to Ill", "Beastie Boys", 1986);
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(HIPHOP.to_string(), GuiGroupAlbums::Loaded(vec![album]));
+    });
+    app.set_panel_focus(PanelFocus::Library);
+    (app, cmd_rx)
+}
+
+/// Contract (design D3, D4): a Music album row's Shuffle runs the row menu's
+/// Shuffle entry, which plays the album through the Music seam with shuffle
+/// on, so the replacement reaches the Owner as the shuffle's. A seam without
+/// that entry made the row's hover Shuffle a logged no-op.
+#[test]
+fn a_music_album_rows_shuffle_plays_the_album_shuffled() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=alb-ill", 200, ALBUM_TRACKS);
+    let (mut app, cmd_rx) = music_shuffle_app(&http, "alb-ill");
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Shuffle {
+            row: GuiLibraryMenuRow::Music {
+                dest: MusicDestination::emby(0),
+                target: MusicRowTarget::Album("alb-ill".to_string()),
+            },
+        },
+    );
+
+    let (mut ids, source) = sent_replacement(&cmd_rx).expect("the shuffle replaced the queue");
+    ids.sort();
+    assert_eq!(ids, ["t-1", "t-2"]);
+    assert!(
+        matches!(source, mbv_queue::QueueSource::Shuffle),
+        "the replacement is the album shuffle's source: {source:?}"
     );
 }

@@ -58,6 +58,11 @@ pub enum ArtworkSource {
     /// An Audiobookshelf cover (podcast episode/show `:cover:`, book
     /// `:bookcover:`).
     AudiobookshelfCover { library_item_id: String, book: bool },
+    /// A Subsonic album cover (add-subsonic-service design D13): the cover id
+    /// the server names on the album's folder entry, fetched with
+    /// `getCoverArt`. The library id joins the cache key at the fetch, so this
+    /// source needs no request of its own.
+    SubsonicCover { cover_id: String },
 }
 
 /// Declared artwork for one hero (design D3/D5). `source: None` means no

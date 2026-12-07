@@ -26,6 +26,7 @@ fn packaged_owner_keeps_per_user_queue_persistence_on_shutdown() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),

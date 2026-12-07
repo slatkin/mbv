@@ -64,6 +64,7 @@ impl DaemonLoop {
                     ctrl_clients: &self.ctrl_clients,
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                    subsonic: self.subsonic_runtime.as_ref(),
                 },
                 observed_request_id,
                 resolved_slot_id,

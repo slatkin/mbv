@@ -153,6 +153,16 @@ fn apply_app_stub_defaults(app: &mut App) {
         drop(tx);
         rx
     });
+    app.subsonic_setup_validation = Box::new(|_request| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.subsonic_setup_test = Box::new(|_server_url, _username, _password| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
     // The PipeWire output worker never starts in a stub: a test that drives a
     // start or a runtime failure installs its own seam, and every other
     // stubbed tick must not open a real PipeWire connection
@@ -449,7 +459,6 @@ pub fn push_movies_library_for_test(app: &mut App) {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         }],
         ..mbv_ui_model::library_tab::LibraryTab::new(library)
     });
@@ -657,7 +666,6 @@ fn music_group_level(groups: Vec<mbv_emby_model::EmbyItem>) -> mbv_ui_model::bro
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

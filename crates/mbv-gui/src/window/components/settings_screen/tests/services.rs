@@ -27,6 +27,10 @@ fn connection_frame(section: GuiSettingsSection, setup: GuiSettingsSetup) -> Gui
             state: "Not configured".to_owned(),
             setup,
         },
+        GuiSettingsSection::ServiceSubsonic => GuiSettingsContent::ServiceSubsonic {
+            state: "Not configured".to_owned(),
+            setup,
+        },
         _ => GuiSettingsContent::ServiceEmby {
             state: "Not configured".to_owned(),
             setup,
@@ -118,6 +122,12 @@ fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
     SetupCard::Audiobookshelf,
     &["serverUrl", "apiKey"][..]
 )]
+#[case::subsonic(
+    GuiSettingsSection::ServiceSubsonic,
+    GuiServiceEntry::Subsonic,
+    SetupCard::Subsonic,
+    &["serverUrl", "username", "password"][..]
+)]
 fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order(
     #[case] section: GuiSettingsSection,
     #[case] entry: GuiServiceEntry,
@@ -160,6 +170,7 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
     "apiKey",
     "emby"
 )]
+#[case::subsonic(GuiSettingsSection::ServiceSubsonic, "subsonic", "password", "emby")]
 fn a_connection_page_paints_its_own_form(
     #[case] section: GuiSettingsSection,
     #[case] card: &str,

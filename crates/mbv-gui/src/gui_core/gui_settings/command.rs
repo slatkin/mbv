@@ -15,11 +15,13 @@ use super::snapcast::SnapcastSettingsCommand;
 use crate::gui_core::GuiCore;
 
 /// One setup form a Services section can show (design D5's `cancelSetup`
-/// carries it): the Emby form, or the Audiobookshelf form.
+/// carries it): the Emby form, the Audiobookshelf form, or the Subsonic form
+/// (change `add-subsonic-service`, design D9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
+    Subsonic,
 }
 
 /// The text a setup form's secret field shows in the command's `Debug` output
@@ -108,6 +110,13 @@ pub enum GuiSettingsCommand {
         server_url: String,
         api_key: SetupSecret,
     },
+    /// Fill the Subsonic setup form and submit it (change
+    /// `add-subsonic-service`, row 8.3).
+    SubsonicSetup {
+        server_url: String,
+        username: String,
+        password: SetupSecret,
+    },
     /// Test the typed Emby setup against the Service without saving it (the
     /// page's Test button): the committed record, the worker, and the
     /// Owner signal are untouched.
@@ -121,6 +130,13 @@ pub enum GuiSettingsCommand {
     AudiobookshelfSetupTest {
         server_url: String,
         api_key: SetupSecret,
+    },
+    /// Test the typed Subsonic setup against its server without saving it, as
+    /// [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
+    SubsonicSetupTest {
+        server_url: String,
+        username: String,
+        password: SetupSecret,
     },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
@@ -245,6 +261,15 @@ impl GuiCore {
                 api_key,
             } => self
                 .apply_gui_settings_audiobookshelf_setup(server_url, api_key.expose().to_string()),
+            GuiSettingsCommand::SubsonicSetup {
+                server_url,
+                username,
+                password,
+            } => self.apply_gui_settings_subsonic_setup(
+                server_url,
+                username,
+                password.expose().to_string(),
+            ),
             GuiSettingsCommand::EmbySetupTest {
                 server_url,
                 username,
@@ -254,6 +279,15 @@ impl GuiCore {
                 server_url,
                 api_key,
             } => self.apply_gui_settings_audiobookshelf_setup_test(&server_url, api_key.expose()),
+            GuiSettingsCommand::SubsonicSetupTest {
+                server_url,
+                username,
+                password,
+            } => self.apply_gui_settings_subsonic_setup_test(
+                &server_url,
+                &username,
+                password.expose(),
+            ),
             GuiSettingsCommand::ServiceAction { action } => {
                 self.apply_gui_settings_service_action(action);
             }

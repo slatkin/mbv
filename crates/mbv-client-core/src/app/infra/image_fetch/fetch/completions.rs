@@ -9,7 +9,6 @@
 use super::super::super::super::App;
 use super::super::{CardImageDrain, MAX_IMAGE_FETCHES};
 use super::transport::{FetchedBytes, decode_fetched, fetch_image_bytes};
-use crate::app::MusicEvent;
 use mbv_images::{CachedImage, ImageFetchOutcome, ImageFetchReq, ImageSource};
 
 impl App {
@@ -53,25 +52,7 @@ impl App {
                 cover_box: None,
                 applied_logo_key: None,
             };
-            // Artist artwork: a fetch reserved through the typed artist
-            // request identity completes as its own typed event; the generic
-            // image cache stays provider/generic.
-            let artist_completion =
-                self.artist_artwork_requests
-                    .remove(&cache_key)
-                    .map(|identity| {
-                        crate::app::LibEvent::Music(MusicEvent::ArtistArtworkFetched {
-                            destination: identity.destination,
-                            generation: mbv_core::service_runtime::SetupGeneration::new(
-                                identity.generation,
-                            ),
-                            artist_id: identity.artist_id,
-                            revision: identity.revision,
-                            cache_key: cache_key.clone(),
-                            available: entry.has_art(),
-                        })
-                    });
-            if interrupted && artist_completion.is_none() {
+            if interrupted {
                 self.images.fetch_interrupted(cache_key);
             } else {
                 // The shell encodes a key once its entry is in place; only the
@@ -81,9 +62,6 @@ impl App {
                 if has_art {
                     self.queue_protocol_encode(&cache_key);
                 }
-            }
-            if let Some(event) = artist_completion {
-                let _ = self.channels.lib_tx.send(event);
             }
         }
         drained

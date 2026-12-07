@@ -46,20 +46,23 @@ impl App {
         self.playlists_open_items.clear();
         self.library_route_cache.clear();
         self.library_routes.clear();
-        self.album_artist_cache.clear();
+        // The album-artist cache and its level fills key by `MusicKey`, so
+        // Subsonic's rows share them: only Emby's go, as `clear_subsonic_catalog`
+        // keeps only Emby's (change `add-subsonic-service`, design D7).
+        self.album_artist_cache
+            .retain(|key, _| key.service != ServiceKind::Emby);
         self.artist_name_item_ids.clear();
         self.artist_name_lookups.clear();
-        self.album_artist_levels.clear();
-        self.pending_level_artist_warmups.clear();
-        self.level_artist_warmups_in_flight.clear();
+        self.album_artist_levels
+            .retain(|key, _| key.service != ServiceKind::Emby);
+        self.pending_level_artist_warmups
+            .retain(|(library, _)| library.service != ServiceKind::Emby);
+        self.level_artist_warmups_in_flight
+            .retain(|key| key.service != ServiceKind::Emby);
         self.album_tracks_cache.clear();
         self.album_tracks_loading.clear();
-        self.pending_artist_album_track_fetches.clear();
-        self.artist_album_track_fetches_in_flight.clear();
-        self.artist_detail_cache.clear();
-        self.artist_detail_loading.clear();
-        self.artist_artwork_requests.clear();
-        self.artist_artwork_status.clear();
+        self.pending_album_track_fetches.clear();
+        self.album_track_fetches_in_flight.clear();
         self.series_detail_cache.clear();
         self.series_detail_loading.clear();
         self.series_detail_fetches_in_flight.clear();

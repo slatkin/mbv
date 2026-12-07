@@ -425,6 +425,7 @@ fn spawn_handoff_resolve(daemon: &mut DaemonLoop, handoff: HandoffPlayback) {
     let resolve_ctx = crate::cast_resolve::owner_resolve_context(
         &daemon.client,
         daemon.audiobookshelf_runtime.as_ref(),
+        daemon.subsonic_runtime.as_ref(),
     );
     let merged_tx = daemon.merged_tx.clone();
     let slot_id = handoff.slot;

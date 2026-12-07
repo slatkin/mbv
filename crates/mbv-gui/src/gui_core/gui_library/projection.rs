@@ -6,10 +6,15 @@
 //! The projection reads `App` data only, so the TUI's own projections and paint
 //! do not change.
 
+mod music_sources;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use self::music_sources::{MusicSource, music_sources};
+use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
+use mbv_queue::ServiceKind;
+use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::music_grouping::{ArtistKey, group_album_plan, sorted_group_album_order};
 use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::fmt_duration_short;
@@ -17,6 +22,7 @@ use mbv_ui_model::ui_util::fmt_duration_short;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, artist_row_source, row_art};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::collection_command::GuiCollectionSite;
+use super::tabs::MusicDestination;
 use super::{GuiGroupAlbums, GuiMusicCollectionSite};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -46,6 +52,10 @@ pub struct GuiMusicArtist {
 /// One album row of the Music list, and the Hero's picked album (design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiMusicAlbum {
+    /// The Service-neutral row this album is built from (add-subsonic-service
+    /// design D1, D2): the Hero art and the track reads address it, so a
+    /// display field and the row it came from cannot disagree.
+    pub album: MusicAlbum,
     /// The album's stable Service id: a command names it, and the track
     /// fetch and the artwork are keyed by it.
     pub album_id: String,
@@ -159,6 +169,12 @@ pub struct GuiMusicProjection {
     /// page's artist row, or the picked album's row. The window fills that row
     /// from it, so the filled row and the Hero's subject cannot disagree.
     pub selected: Option<String>,
+    /// The track a "Go to Library" landing selects in the picked album's
+    /// tracklist (change `add-subsonic-service`, design D13): the landing's
+    /// own track id while the picked subject is the album it landed on, so the
+    /// Hero's tracklist fills that row once its tracks are available. `None`
+    /// for an artist page, and for an album no landing armed a track of.
+    pub track: Option<String>,
 }
 
 /// The de-duplicated union of the selected groups' albums, with each album's
@@ -166,7 +182,7 @@ pub struct GuiMusicProjection {
 /// D5), plus the groups that failed or are still loading.
 #[derive(Default)]
 struct GuiMusicUnion<'a> {
-    albums: Vec<&'a EmbyItem>,
+    albums: Vec<&'a MusicAlbum>,
     facts: Vec<(String, String, String)>,
     keys: Vec<ArtistKey>,
     failed: Vec<String>,
@@ -174,9 +190,10 @@ struct GuiMusicUnion<'a> {
 }
 
 impl GuiCore {
-    /// The active destination's Grouped Music library index (design D2, D5).
+    /// The active destination's Music library (design D2, D5; the
+    /// Service-qualified address of add-subsonic-service design D3).
     #[must_use]
-    pub fn gui_music_destination(&self) -> Option<usize> {
+    pub fn gui_music_destination(&self) -> Option<MusicDestination> {
         music_destination(&self.app)
     }
 
@@ -184,20 +201,37 @@ impl GuiCore {
     /// Grouped Music library's pills, the union of the checked groups' artists
     /// with their albums and cached tracklists, and the Hero's facts for the
     /// picked album (gui-collection-dropdown design D1, D2, D11).
-    pub fn gui_music_projection(&mut self, lib_idx: usize) -> GuiMusicProjection {
-        music_projection(&mut self.app, &mut self.gui, lib_idx)
+    pub fn gui_music_projection(&mut self, dest: MusicDestination) -> GuiMusicProjection {
+        music_projection(&mut self.app, &mut self.gui, dest)
     }
 }
 
-/// The active destination's Grouped Music library index (design D2, D5): the
-/// destination whose Music content the GUI Library panel paints. `None` for
-/// every other destination, which presents no Music section.
+/// The active destination's Music library (design D2, D5; the
+/// Service-qualified address of add-subsonic-service design D3, D13): the
+/// Music destination the Library panel paints. `None` for every other
+/// destination, which presents no Music section.
 #[must_use]
-pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<usize> {
-    let mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx) = app.active_tab() else {
-        return None;
-    };
-    (lib_idx < app.emby_library_count() && app.is_grouped_music_library(lib_idx)).then_some(lib_idx)
+pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<MusicDestination> {
+    match app.active_tab() {
+        mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx) => {
+            (lib_idx < app.emby_library_count() && app.is_grouped_music_library(lib_idx))
+                .then(|| MusicDestination::emby(lib_idx))
+        }
+        // A Subsonic Music tab resolves to the destination that holds its
+        // folder, which is the aggregate's lead for a member of one.
+        mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(index)
+            if index < app.subsonic_music_folder_count() =>
+        {
+            Some(super::aggregate::music_destination_of(
+                app,
+                MusicDestination::subsonic(index),
+            ))
+        }
+        mbv_ui_model::tab_selection::TabSelection::Home
+        | mbv_ui_model::tab_selection::TabSelection::Feeds
+        | mbv_ui_model::tab_selection::TabSelection::AudiobookshelfLibrary(_)
+        | mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(_) => None,
+    }
 }
 
 /// The Music projection over the `App` the GUI core owns (design D5): the
@@ -208,18 +242,19 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<u
 pub(in crate::gui_core::gui_library) fn music_projection(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
 ) -> GuiMusicProjection {
     // The one effective-set read the frame takes: the helpers read the set it
     // borrows, so the frame never recomputes the retention.
-    let set = effective_music_set(app, gui, lib_idx);
+    let set = effective_music_set(app, gui, dest);
     let collections =
-        super::collection_command::collections(app, gui, GuiCollectionTarget::Music(lib_idx));
-    let sources = music_sources(app, lib_idx, set.as_ref());
-    let union = music_union(app, gui, &sources);
-    let artists = music_artists(app, &union);
-    let hero = music_hero(app, gui, lib_idx, set.as_ref(), &artists, &collections);
+        super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest));
+    let sources = music_sources(app, dest, set.as_ref());
+    let union = music_union(app, gui, dest, &sources);
+    let artists = music_artists(app, dest, &union);
+    let hero = music_hero(app, gui, dest, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
+    let track = music_picked_track(gui, dest, hero.as_ref());
     let projection = GuiMusicProjection {
         collections,
         loading: union.loading,
@@ -227,8 +262,9 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         artists,
         hero,
         selected,
+        track,
     };
-    warm_music_hero_neighbours(app, &projection);
+    warm_music_hero_neighbours(app, dest, &projection);
     projection
 }
 
@@ -237,7 +273,11 @@ pub(in crate::gui_core::gui_library) fn music_projection(
 /// the TUI's grouped-Music neighbour window over the GUI's own projection,
 /// through the shared navigation-idle gate. The pick's own art is the frame's
 /// fetch, so the picked album is never warmed here.
-fn warm_music_hero_neighbours(app: &mut App, projection: &GuiMusicProjection) {
+fn warm_music_hero_neighbours(
+    app: &mut App,
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+) {
     let Some(picked) = projection.hero.as_ref() else {
         return;
     };
@@ -246,41 +286,42 @@ fn warm_music_hero_neighbours(app: &mut App, projection: &GuiMusicProjection) {
     let GuiMusicHeroSubject::Album(picked_album) = &picked.subject else {
         return;
     };
-    let albums: Vec<&str> = projection
+    let albums: Vec<&MusicAlbum> = projection
         .artists
         .iter()
         .flat_map(|artist| &artist.albums)
-        .map(|album| album.album_id.as_str())
+        .map(|album| &album.album)
         .collect();
     let Some(picked_index) = albums
         .iter()
-        .position(|album_id| *album_id == picked_album.album_id)
+        .position(|album| album.id == picked_album.album_id)
     else {
         return;
     };
-    super::artwork::warm_hero_neighbours(app, &albums, picked_index, |_app, album_id| {
-        Some(super::artwork::music_album_source(album_id))
+    let ids: Vec<&str> = albums.iter().map(|album| album.id.as_str()).collect();
+    super::artwork::warm_hero_neighbours(app, &ids, picked_index, |_app, album_id| {
+        albums
+            .iter()
+            .copied()
+            .find(|album| album.id == album_id)
+            .and_then(|album| music_album_source(album, dest.service))
     });
 }
 
 /// The Grouped Music library's groups as the collection selector's catalog in
 /// the group level's order (design D5, D6): each group's stable Service id and
-/// its display name. The group level is the library's own level in
-/// `nav_stack`.
+/// its display name, read through the App's Service-dispatched group read
+/// (add-subsonic-service D2).
 pub(in crate::gui_core::gui_library) fn music_groups(
     app: &App,
-    lib_idx: usize,
+    dest: MusicDestination,
 ) -> Vec<(String, String)> {
-    if lib_idx >= app.emby_library_count() || !app.is_grouped_music_library(lib_idx) {
-        return Vec::new();
-    }
-    let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
+    let Some(library) = dest.library_ref(app) else {
         return Vec::new();
     };
-    group_level
-        .items
-        .iter()
-        .map(|group| (group.id.clone(), group.name.clone()))
+    app.music_groups(&library)
+        .into_iter()
+        .map(|group| (group.id, group.name))
         .collect()
 }
 
@@ -293,108 +334,57 @@ pub(in crate::gui_core::gui_library) fn music_groups(
 pub(crate) fn effective_music_set<'a>(
     app: &'a App,
     gui: &'a GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
 ) -> Cow<'a, GuiCollectionSet> {
-    GuiMusicCollectionSite(lib_idx).effective_set(app, gui)
+    GuiMusicCollectionSite(dest).effective_set(app, gui)
 }
 
 /// The selected collections of a Music destination as the album store keys
-/// them (design D3): `(store lib, key)` pairs in pill order — a single
-/// library's `(lib_idx, group id)` pairs, an aggregate's per-member
-/// `(member lib_idx, member library id)` pairs. The ensure pass's selection
-/// step, the install's failed-mark clearing, and the header refresh share it,
-/// so the three album-fetch sites fan out under one mapping.
+/// them (design D3): `(store destination, key)` pairs in pill order — a single
+/// library's `(itself, group id)` pairs, an aggregate's per-member
+/// `(member destination, member library id)` pairs. The ensure pass's
+/// selection step, the install's failed-mark clearing, and the header refresh
+/// share it, so the three album-fetch sites fan out under one mapping.
 pub(in crate::gui_core::gui_library) fn music_source_keys(
     app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
-) -> Vec<(usize, String)> {
-    let set = effective_music_set(app, gui, lib_idx);
-    music_sources(app, lib_idx, set.as_ref())
+    dest: MusicDestination,
+) -> Vec<(MusicDestination, String)> {
+    let set = effective_music_set(app, gui, dest);
+    music_sources(app, dest, set.as_ref())
         .into_iter()
-        .map(|source| (source.store_lib, source.key.to_owned()))
-        .collect()
-}
-
-/// One selected collection of a Music destination as the album store keys it
-/// (design D3): the library index whose `music_albums` entry holds the list,
-/// the group or member key inside it, and the display name a failure line
-/// paints. A single library reads its own entry under each group id; an
-/// aggregate reads each member's own entry under that member's library id,
-/// which is the member's implicit group id once it is album-only.
-struct MusicSource<'a> {
-    store_lib: usize,
-    key: &'a str,
-    label: String,
-}
-
-/// The selected collections of a Music destination in pill order (design D1,
-/// D2, D3): a single library's groups, or an aggregate destination's member
-/// libraries, whose album-only shape makes each library its own implicit
-/// group. All selects every collection and a checked set narrows the list to
-/// its keys. `None`'s case for a single library — the group list has not
-/// landed or the library holds no group — selects nothing, so the frame path
-/// starts no fetch until the list lands.
-fn music_sources<'a>(app: &'a App, lib_idx: usize, set: &GuiCollectionSet) -> Vec<MusicSource<'a>> {
-    if let Some(members) = super::aggregate::aggregate_members(app, lib_idx) {
-        return members
-            .into_iter()
-            .filter_map(|member| {
-                let id = app.emby_library_id(member)?;
-                let selected = match set {
-                    GuiCollectionSet::All => true,
-                    GuiCollectionSet::Checked(keys) => keys.iter().any(|key| key == id),
-                };
-                selected.then(|| MusicSource {
-                    store_lib: member,
-                    key: id,
-                    label: app.emby_library_name(member).unwrap_or(id).to_string(),
-                })
-            })
-            .collect();
-    }
-    let Some(group_level) = super::launch::music_group_level(app, lib_idx) else {
-        return Vec::new();
-    };
-    group_level
-        .items
-        .iter()
-        .filter(|group| match set {
-            GuiCollectionSet::All => true,
-            GuiCollectionSet::Checked(keys) => keys.contains(&group.id),
-        })
-        .map(|group| MusicSource {
-            store_lib: lib_idx,
-            key: group.id.as_str(),
-            label: group.name.clone(),
-        })
+        .map(|source| (source.store, source.key))
         .collect()
 }
 
 /// The albums of the selected collections (design D1, D2, D3): each source's
 /// whole album list, with the `(artist, year, name)` facts and stable
-/// `ArtistKey` that `group_album_plan` derives from `album_artist_cache`. All
-/// is every collection's list; a failed fetch names the collection in the
-/// failure line.
+/// `ArtistKey` that `group_album_plan` derives from the App's album-artist
+/// read (add-subsonic-service D2). All is every collection's list; a failed
+/// fetch names the collection in the failure line.
 fn music_union<'a>(
     app: &App,
     gui: &'a GuiClientState,
-    sources: &[MusicSource<'_>],
+    dest: MusicDestination,
+    sources: &[MusicSource],
 ) -> GuiMusicUnion<'a> {
+    let artists = dest
+        .library_ref(app)
+        .map_or_else(HashMap::new, |library| app.music_album_artists(&library));
     let mut union = GuiMusicUnion::default();
     let mut seen: HashSet<&str> = HashSet::new();
     for source in sources {
         let Some(state) = gui
             .music_albums
-            .get(&source.store_lib)
-            .and_then(|groups| groups.get(source.key))
+            .get(&source.store)
+            .and_then(|groups| groups.get(&source.key))
         else {
             union.loading = true;
             continue;
         };
         match state {
             GuiGroupAlbums::Loaded(albums) => {
-                extend_music_union(app, &mut union, &mut seen, albums);
+                extend_music_union(&artists, &mut union, &mut seen, albums);
             }
             GuiGroupAlbums::Failed => union.failed.push(source.label.clone()),
             GuiGroupAlbums::Loading => union.loading = true,
@@ -404,19 +394,16 @@ fn music_union<'a>(
 }
 
 /// Append one loaded group's albums to the union, de-duplicated by album id,
-/// with the facts and stable identity `group_album_plan` derives from
-/// `album_artist_cache` (design D5).
+/// with the facts and stable identity `group_album_plan` derives from the
+/// album-artist rows the App read returned (design D5; add-subsonic-service
+/// design D2, D3).
 fn extend_music_union<'a>(
-    app: &App,
+    artists: &HashMap<String, String>,
     union: &mut GuiMusicUnion<'a>,
     seen: &mut HashSet<&'a str>,
-    albums: &'a [EmbyItem],
+    albums: &'a [MusicAlbum],
 ) {
-    let (facts, keys) = group_album_plan(
-        app.album_artists(),
-        &albums.iter().map(mbv_emby::music_album).collect::<Vec<_>>(),
-        None,
-    );
+    let (facts, keys) = group_album_plan(artists, albums);
     for ((facts, key), album) in facts.into_iter().zip(keys).zip(albums) {
         if seen.insert(album.id.as_str()) {
             union.albums.push(album);
@@ -429,7 +416,11 @@ fn extend_music_union<'a>(
 /// The union's artist rows in artist sort-name order (design D5): the
 /// `sorted_group_album_order` order of the union's facts, grouped into one row
 /// per `ArtistKey` at its first occurrence.
-fn music_artists(app: &App, union: &GuiMusicUnion<'_>) -> Vec<GuiMusicArtist> {
+fn music_artists(
+    app: &App,
+    dest: MusicDestination,
+    union: &GuiMusicUnion<'_>,
+) -> Vec<GuiMusicArtist> {
     let order = sorted_group_album_order(&union.facts);
     let mut artists: Vec<GuiMusicArtist> = Vec::new();
     let mut positions: HashMap<&ArtistKey, usize> = HashMap::new();
@@ -450,7 +441,7 @@ fn music_artists(app: &App, union: &GuiMusicUnion<'_>) -> Vec<GuiMusicArtist> {
                 name: artist.clone(),
                 sort_letter: sort_letter(artist),
                 albums: Vec::new(),
-                art: music_artist_row_art(app, key),
+                art: music_artist_row_art(app, dest.service, key),
                 media: GuiRowMediaKind::Audio,
             });
             let position = artists.len() - 1;
@@ -459,35 +450,62 @@ fn music_artists(app: &App, union: &GuiMusicUnion<'_>) -> Vec<GuiMusicArtist> {
         };
         artists[position]
             .albums
-            .push(music_album(app, album, year, name));
+            .push(music_album(app, dest, album, year, name));
     }
     artists
 }
 
-/// One album row of the union, with its cached tracklist when
-/// `album_tracks_cache` holds it (design D5). An opened album's fetch fills
-/// that cache, and its drain sorts it into disc and track order.
-fn music_album(app: &App, album: &EmbyItem, year: &str, name: &str) -> GuiMusicAlbum {
-    let tracks = app.album_tracks(&album.id);
+/// One album row of the union, with its cached tracklist when the Service's
+/// track cache holds it (design D5; add-subsonic-service design D2, D3). An
+/// opened album's fetch fills that cache, and its drain sorts it into disc and
+/// track order. The App read answers no track for an album whose list has not
+/// landed, and such an album paints no block.
+fn music_album(
+    app: &App,
+    dest: MusicDestination,
+    album: &MusicAlbum,
+    year: &str,
+    name: &str,
+) -> GuiMusicAlbum {
+    let tracks = app.music_album_tracks(&album_key(dest, &album.id));
+    let landed = (!tracks.is_empty()).then_some(tracks.as_slice());
     GuiMusicAlbum {
+        album: album.clone(),
         album_id: album.id.clone(),
         name: name.to_string(),
         year: year.to_string(),
-        tracks: tracks.map(gui_music_tracks),
-        total: tracks.map(track_total),
+        total: landed.map(track_total),
+        tracks: landed.map(gui_music_tracks),
     }
 }
 
-/// One artist row's art (gui-delineated-rows design D5): a Service-named
-/// artist shows its own `Primary` image, read from the row cache alone, and
-/// the fallback identity — a name the Service never named — has no source.
-pub(crate) fn music_artist_row_art(app: &App, key: &ArtistKey) -> GuiRowArt {
-    match key {
-        ArtistKey::Service(id) => row_art(app, Some(&artist_row_source(id))),
-        ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
-            .map_or(GuiRowArt::NoSource, |id| {
-                row_art(app, Some(&artist_row_source(id)))
-            }),
+/// The identity one album row's Service cache is read by: the destination's
+/// Service and the album's own id (add-subsonic-service design D3).
+fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
+    MusicKey {
+        service: dest.service,
+        id: album_id.to_string(),
+    }
+}
+
+/// One artist row's art (gui-delineated-rows design D5; add-subsonic-service
+/// design D2): a Service-named artist shows its own `Primary` image, read from
+/// the row cache alone, and the fallback identity — a name the Service never
+/// named — has no source. The Service owns the source, so an artist of a
+/// Service that holds no Music paints no art.
+pub(crate) fn music_artist_row_art(app: &App, service: ServiceKind, key: &ArtistKey) -> GuiRowArt {
+    match service {
+        ServiceKind::Emby => match key {
+            ArtistKey::Service(id) => row_art(app, Some(&artist_row_source(id))),
+            ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
+                .map_or(GuiRowArt::NoSource, |id| {
+                    row_art(app, Some(&artist_row_source(id)))
+                }),
+        },
+        // The Audiobookshelf Service holds books and podcasts, never Music, so
+        // it names no artist row with art. Subsonic artist row art arrives
+        // with its `ImageSource` in task 9.5.
+        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => GuiRowArt::NoSource,
     }
 }
 
@@ -500,7 +518,7 @@ pub(crate) fn music_artist_row_art(app: &App, key: &ArtistKey) -> GuiRowArt {
 fn picked_album_id(
     _app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: &GuiCollectionSet,
     artists: &[GuiMusicArtist],
 ) -> Option<String> {
@@ -514,13 +532,13 @@ fn picked_album_id(
         _ => None,
     };
     if let Some(group_id) = single_group
-        && let Some(pick) = library_group_pick(gui, lib_idx, group_id)
+        && let Some(pick) = library_group_pick(gui, dest, group_id)
         && holds(pick.as_str())
     {
         return Some(pick.clone());
     }
     if single_group.is_none()
-        && let Some(pick) = gui.music_union_picks.get(&lib_idx)
+        && let Some(pick) = gui.music_union_picks.get(&dest)
         && holds(pick.as_str())
     {
         return Some(pick.clone());
@@ -537,12 +555,12 @@ fn picked_album_id(
 /// instead of cloning the id for a key.
 fn library_group_pick<'a>(
     gui: &'a GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     group_id: &str,
 ) -> Option<&'a String> {
     gui.library_picks
         .iter()
-        .find(|((idx, id), _)| *idx == lib_idx && id == group_id)
+        .find(|((pick_dest, id), _)| *pick_dest == dest && id == group_id)
         .map(|(_, pick)| pick)
 }
 
@@ -556,21 +574,21 @@ fn library_group_pick<'a>(
 fn music_hero(
     app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: &GuiCollectionSet,
     artists: &[GuiMusicArtist],
     collections: &GuiCollections,
 ) -> Option<GuiMusicHero> {
     if let Some(artist) = gui
         .music_artist_pages
-        .get(&lib_idx)
+        .get(&dest)
         .and_then(|key| artists.iter().find(|artist| &artist.artist_key == key))
     {
         return Some(GuiMusicHero {
             artist: artist.name.clone(),
             collections: collections.selected_names(),
             album_count: artist.albums.len(),
-            artist_tracks: artist_tracks(app, artist),
+            artist_tracks: artist_tracks(app, dest, artist),
             subject: GuiMusicHeroSubject::Artist(GuiMusicArtistPage {
                 artist_key: artist.artist_key.clone(),
                 albums: artist.albums.clone(),
@@ -578,7 +596,7 @@ fn music_hero(
             }),
         });
     }
-    let picked = picked_album_id(app, gui, lib_idx, set, artists)?;
+    let picked = picked_album_id(app, gui, dest, set, artists)?;
     let (artist, album) = artists.iter().find_map(|artist| {
         artist
             .albums
@@ -590,7 +608,7 @@ fn music_hero(
         artist: artist.name.clone(),
         collections: collections.selected_names(),
         album_count: artist.albums.len(),
-        artist_tracks: artist_tracks(app, artist),
+        artist_tracks: artist_tracks(app, dest, artist),
         subject: GuiMusicHeroSubject::Album(album.clone()),
     })
 }
@@ -605,6 +623,24 @@ fn music_picked_row(hero: Option<&GuiMusicHero>) -> Option<String> {
     }
 }
 
+/// The track a landing armed for the picked album (change
+/// `add-subsonic-service`, design D13): the stored track whose album key names
+/// the picked subject's album, so a landing on one album never fills a row of
+/// another. `None` for an artist page, and for an album no landing named.
+fn music_picked_track(
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    hero: Option<&GuiMusicHero>,
+) -> Option<String> {
+    let GuiMusicHeroSubject::Album(album) = &hero?.subject else {
+        return None;
+    };
+    gui.music_track_picks
+        .iter()
+        .find(|((pick_dest, album_id), _)| *pick_dest == dest && album_id == &album.album_id)
+        .map(|(_, track_id)| track_id.clone())
+}
+
 /// The album ids of the shown artist page, in the union's order
 /// (gui-music-artist-page design D3): the albums whose track loads the
 /// `ShowArtist` command and the Music ensure pass start. Empty while no page
@@ -613,15 +649,15 @@ fn music_picked_row(hero: Option<&GuiMusicHero>) -> Option<String> {
 pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
 ) -> Vec<String> {
-    let Some(key) = gui.music_artist_pages.get(&lib_idx) else {
+    let Some(key) = gui.music_artist_pages.get(&dest) else {
         return Vec::new();
     };
-    let set = effective_music_set(app, gui, lib_idx);
-    let sources = music_sources(app, lib_idx, set.as_ref());
-    let union = music_union(app, gui, &sources);
-    let artists = music_artists(app, &union);
+    let set = effective_music_set(app, gui, dest);
+    let sources = music_sources(app, dest, set.as_ref());
+    let union = music_union(app, gui, dest, &sources);
+    let artists = music_artists(app, dest, &union);
     artists
         .iter()
         .find(|artist| &artist.artist_key == key)
@@ -650,32 +686,44 @@ fn artist_years(artist: &GuiMusicArtist) -> Option<(String, String)> {
 }
 
 /// The picked artist's track count and total time, once every one of its union
-/// albums holds a cached tracklist (design D5).
-fn artist_tracks(app: &App, artist: &GuiMusicArtist) -> Option<GuiMusicTrackTotal> {
+/// albums holds a cached tracklist (design D5; add-subsonic-service design D2).
+fn artist_tracks(
+    app: &App,
+    dest: MusicDestination,
+    artist: &GuiMusicArtist,
+) -> Option<GuiMusicTrackTotal> {
     let mut count = 0;
-    let mut ticks = 0;
+    let mut secs: i64 = 0;
     for album in &artist.albums {
-        let tracks = app.album_tracks(&album.album_id)?;
+        let tracks = app.music_album_tracks(&album_key(dest, &album.album_id));
+        if tracks.is_empty() {
+            return None;
+        }
         count += tracks.len();
-        ticks += tracks.iter().map(|track| track.runtime_ticks).sum::<i64>();
+        secs += tracks.iter().map(duration_secs).sum::<i64>();
     }
     Some(GuiMusicTrackTotal {
         count,
-        duration: fmt_duration_short(ticks / TICKS_PER_SECOND),
+        duration: fmt_duration_short(secs),
     })
 }
 
-/// The album's tracklist rows (design D5, D7).
-fn gui_music_tracks(tracks: &[EmbyItem]) -> Vec<GuiMusicTrack> {
+/// One track's runtime in whole seconds, clamped to the formatter's range.
+fn duration_secs(track: &MusicTrack) -> i64 {
+    i64::try_from(track.duration_secs).unwrap_or(i64::MAX)
+}
+
+/// The album's tracklist rows (design D5, D7; add-subsonic-service design D2).
+fn gui_music_tracks(tracks: &[MusicTrack]) -> Vec<GuiMusicTrack> {
     tracks
         .iter()
         .enumerate()
         .map(|(position, track)| GuiMusicTrack {
             track_id: track.id.clone(),
-            name: track.name.clone(),
+            name: track.title.clone(),
             number: track_number(track, position),
-            duration: if track.runtime_ticks > 0 {
-                fmt_duration_short(track.runtime_ticks / TICKS_PER_SECOND)
+            duration: if track.duration_secs > 0 {
+                fmt_duration_short(duration_secs(track))
             } else {
                 String::new()
             },
@@ -685,9 +733,9 @@ fn gui_music_tracks(tracks: &[EmbyItem]) -> Vec<GuiMusicTrack> {
 
 /// The track number a row paints: the Service's index number, or the track's
 /// position when the Service holds none (the TUI's row rule).
-fn track_number(track: &EmbyItem, position: usize) -> i64 {
-    if track.index_number > 0 {
-        track.index_number
+fn track_number(track: &MusicTrack, position: usize) -> i64 {
+    if track.number > 0 {
+        i64::from(track.number)
     } else {
         i64::try_from(position)
             .unwrap_or(i64::MAX)
@@ -696,11 +744,11 @@ fn track_number(track: &EmbyItem, position: usize) -> i64 {
 }
 
 /// An album's track count and total time.
-fn track_total(tracks: &[EmbyItem]) -> GuiMusicTrackTotal {
-    let ticks: i64 = tracks.iter().map(|track| track.runtime_ticks).sum();
+fn track_total(tracks: &[MusicTrack]) -> GuiMusicTrackTotal {
+    let secs: i64 = tracks.iter().map(duration_secs).sum();
     GuiMusicTrackTotal {
         count: tracks.len(),
-        duration: fmt_duration_short(ticks / TICKS_PER_SECOND),
+        duration: fmt_duration_short(secs),
     }
 }
 

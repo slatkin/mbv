@@ -1,8 +1,8 @@
 use super::core::NamedQueuesSaved;
 use super::{
     AudiobookshelfOwnerContext, ClientRegistry, DaemonEvent, DaemonPlayerOwner, DaemonRole,
-    EmbyOwnerContext, SharedQueueState, broadcast_queue_state, expire_and_redispatch,
-    persist_stay_alive_owner_queue, reset_slot_jumps,
+    EmbyOwnerContext, SharedQueueState, SubsonicOwnerContext, broadcast_queue_state,
+    expire_and_redispatch, persist_stay_alive_owner_queue, reset_slot_jumps,
 };
 use mbv_ctrl::CtrlEvent;
 use mbv_emby::EmbyClient;
@@ -72,6 +72,10 @@ pub(crate) struct DaemonLoop {
     pub(super) client: Arc<Mutex<EmbyClient>>,
     pub(super) emby_runtime: Option<EmbyOwnerContext>,
     pub(super) audiobookshelf_runtime: Option<AudiobookshelfOwnerContext>,
+    /// Owner-local Subsonic state, which gates Subsonic item admission only
+    /// (add-subsonic-service design D10). `None` until a setup is stored, and
+    /// the `subsonic-queue` capability stays advertised meanwhile.
+    pub(super) subsonic_runtime: Option<SubsonicOwnerContext>,
     pub(super) merged_tx: mpsc::Sender<DaemonEvent>,
     pub(super) ws_send_tx: Option<mbv_ws::WsSender>,
     pub(super) direct_commands: Vec<String>,
@@ -372,7 +376,7 @@ impl DaemonLoop {
                 &self.shared_queue,
             );
             if tx
-                .send(super::QueuePersistenceRequest::Save(snapshot))
+                .send(super::QueuePersistenceRequest::Save(Box::new(snapshot)))
                 .is_err()
             {
                 tracing::error!(name: "daemon.queue_state_persist.failed", target: "queue", "queue persistence worker is unavailable");

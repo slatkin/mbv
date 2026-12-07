@@ -101,6 +101,7 @@ impl App {
         self.pending_series_landing = None;
         self.pending_series_handoff = None;
         self.pending_track_selection = None;
+        self.music_landing = None;
         self.pending_queue_cursor_reanchor = None;
         self.pending_queue_surface_reset = false;
         self.pending_overlay = None;

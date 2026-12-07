@@ -27,6 +27,7 @@ fn abs_queue_projection_includes_abs_slots_for_capable_peer_only() {
             abs_episode: true,
             abs_book: false,
             twitch: true,
+            subsonic: SubsonicQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");
@@ -47,6 +48,7 @@ fn abs_queue_projection_includes_abs_slots_for_capable_peer_only() {
             abs_episode: true,
             abs_book: false,
             twitch: false,
+            subsonic: SubsonicQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");
@@ -197,6 +199,7 @@ fn broadcast_projects_abs_slots_per_connection_capability() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -273,6 +276,7 @@ fn old_peer_submitting_abs_items_is_transport_rejected() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -338,6 +342,7 @@ fn old_peer_submitting_a_twitch_item_is_transport_rejected() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -405,6 +410,7 @@ fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_mutation() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -464,6 +470,7 @@ fn capable_peer_submitting_abs_items_passes_transport_gate() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: None,
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),
@@ -531,6 +538,7 @@ fn capable_peer_abs_item_is_admitted_with_installed_runtime() {
             shared_queue: &shared_queue_state(),
             ctrl_clients: &registry,
             audiobookshelf: Some(&abs_runtime),
+            subsonic: None,
             snapclient: None,
             merged_tx: &dummy_merged_tx,
             owner_settings: crate::owner_settings::fixed_reader(false),

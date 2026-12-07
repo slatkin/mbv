@@ -136,6 +136,7 @@ pub(super) fn test_loop_with_queue(
         client: Arc::new(Mutex::new(EmbyClient::new(Config::default()))),
         emby_runtime: None,
         audiobookshelf_runtime: None,
+        subsonic_runtime: None,
         merged_tx,
         ws_send_tx: None,
         direct_commands: Vec::new(),

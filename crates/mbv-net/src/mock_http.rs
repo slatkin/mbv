@@ -4,6 +4,8 @@
 //! same wire bytes ureq would put on a socket) and responses are served from a
 //! script, so client code (headers, paths, bodies, failure classification) is
 //! exercised without a real server, per the AGENTS.md mocks-only test policy.
+//! A scripted response larger than the input buffer arrives over several reads,
+//! as a socket delivers it, so a caller's body limit can be tested too.
 
 use std::collections::VecDeque;
 use std::io;
@@ -171,6 +173,32 @@ impl MockHttp {
         !result.timed_out()
     }
 
+    /// Blocks until every needle of `needles` appears in a recorded request, or
+    /// until `timeout` passes. Returns whether every needle was seen.
+    ///
+    /// A test with concurrent fetch workers waits for the requests it expects,
+    /// not for a count of them: the workers' interleaving decides which request
+    /// is the third, but not whether the ones the test names were sent.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `requests` mutex is poisoned: a previous holder panicked
+    /// while holding the lock.
+    #[must_use]
+    pub fn wait_for_requests_containing(&self, needles: &[&str], timeout: Duration) -> bool {
+        let requests = self.shared.requests.lock().unwrap();
+        let (_requests, result) = self
+            .shared
+            .requests_changed
+            .wait_timeout_while(requests, timeout, |requests| {
+                !needles
+                    .iter()
+                    .all(|needle| requests.iter().any(|request| request.contains(needle)))
+            })
+            .unwrap();
+        !result.timed_out()
+    }
+
     fn push(&self, scripted: Scripted) {
         self.shared.script.lock().unwrap().push_back(scripted);
     }
@@ -241,6 +269,8 @@ impl<In: Transport> Connector<In> for MockConnector {
             received: String::new(),
             request_logged: false,
             response_served: false,
+            pending: Vec::new(),
+            delivered: 0,
         }))
     }
 }
@@ -253,6 +283,11 @@ struct MockTransport {
     received: String,
     request_logged: bool,
     response_served: bool,
+    /// The response bytes, and how many of them the input buffer has taken: a
+    /// body larger than the buffer arrives over several `await_input` calls,
+    /// exactly as a socket delivers it.
+    pending: Vec<u8>,
+    delivered: usize,
 }
 
 /// True once `wire` holds the full request: headers plus `Content-Length` body.
@@ -293,6 +328,9 @@ impl Transport for MockTransport {
     }
 
     fn await_input(&mut self, _timeout: NextTimeout) -> Result<bool, Error> {
+        if self.delivered < self.pending.len() {
+            return Ok(self.deliver_pending());
+        }
         if self.response_served {
             // Connection: close — there is nothing after the response body.
             return Err(Error::Io(io::Error::new(
@@ -302,15 +340,13 @@ impl Transport for MockTransport {
         }
         match self.shared.next_response(&self.received) {
             Scripted::Respond(raw) => {
-                self.response_served = true;
-                self.serve(&raw);
-                Ok(true)
+                self.start_response(raw);
+                Ok(self.deliver_pending())
             }
             Scripted::Delayed(duration, raw) => {
-                self.response_served = true;
                 std::thread::sleep(duration);
-                self.serve(&raw);
-                Ok(true)
+                self.start_response(raw);
+                Ok(self.deliver_pending())
             }
             Scripted::Fail(kind) => {
                 self.response_served = true;
@@ -333,10 +369,28 @@ impl Transport for MockTransport {
 }
 
 impl MockTransport {
-    fn serve(&mut self, raw: &str) {
-        let bytes = raw.as_bytes();
-        let input = self.buffers.input_append_buf();
-        input[..bytes.len()].copy_from_slice(bytes);
-        self.buffers.input_appended(bytes.len());
+    /// Take `raw` as the response to deliver.
+    fn start_response(&mut self, raw: String) {
+        self.pending = raw.into_bytes();
+        self.delivered = 0;
+    }
+
+    /// Copy as much of the pending response as the input buffer takes, and
+    /// close the connection once all of it is delivered. Returns whether any
+    /// byte was delivered.
+    fn deliver_pending(&mut self) -> bool {
+        let rest = &self.pending[self.delivered..];
+        let count = {
+            let input = self.buffers.input_append_buf();
+            let count = rest.len().min(input.len());
+            input[..count].copy_from_slice(&rest[..count]);
+            count
+        };
+        self.buffers.input_appended(count);
+        self.delivered += count;
+        if self.delivered == self.pending.len() {
+            self.response_served = true;
+        }
+        count > 0
     }
 }

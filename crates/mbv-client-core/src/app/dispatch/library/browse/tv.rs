@@ -126,7 +126,6 @@ fn build_tv_latest_level<S: TvLatestSource>(
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     })
 }
 
@@ -155,7 +154,6 @@ fn build_tv_upcoming_level<S: TvUpcomingSource>(
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     };
     Ok((level, premieres))
 }

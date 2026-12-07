@@ -1,5 +1,6 @@
+use crate::app::state::app_struct::SubsonicMusicCache;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime};
+use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
 use crate::app::{App, AppInit, spawn_waking_relay};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
@@ -58,6 +59,15 @@ fn independent_audiobookshelf_runtime(
     runtime
 }
 
+fn independent_subsonic_runtime(configured: bool, credential_present: bool) -> SubsonicRuntime {
+    let mut runtime = SubsonicRuntime::new(configured);
+    runtime.state = crate::app::dispatch::session::service_startup::subsonic_initial_state(
+        configured,
+        credential_present,
+    );
+    runtime
+}
+
 fn detached_socket_rx() -> mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent> {
     let (_, rx) = mpsc::channel();
     rx
@@ -89,6 +99,19 @@ impl App {
                 mbv_remote_player::signal_local_snapclient_setup(revision)
                     .map_err(|error| error.to_string())
             }),
+            subsonic_setup_signal: Box::new(|revision| {
+                mbv_remote_player::signal_local_daemon_service_setup(
+                    mbv_queue::ServiceKind::Subsonic,
+                    revision,
+                )
+                .map_err(|error| error.to_string())
+            }),
+            subsonic_setup_validation: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_setup,
+            ),
+            subsonic_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_setup_test,
+            ),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),
@@ -109,6 +132,7 @@ impl App {
             emby_runtime: init.emby_runtime,
             audiobookshelf_runtime: init.audiobookshelf_runtime,
             snapcast_runtime: init.snapcast_runtime,
+            subsonic_runtime: init.subsonic_runtime,
             setup,
             channels: init.channels,
             audiobookshelf_libraries: Vec::new(),
@@ -282,6 +306,7 @@ impl App {
             queue_filter_active: false,
             tab_reveal_requested: false,
             navigated_library: None,
+            music_landing: None,
             tv_workspace_wide: std::collections::HashSet::new(),
             last_nav_at: Instant::now()
                 .checked_sub(Duration::from_secs(1))
@@ -294,13 +319,10 @@ impl App {
             pending_level_artist_warmups: std::collections::VecDeque::new(),
             level_artist_warmups_in_flight: std::collections::HashSet::new(),
             album_tracks_cache: IndexMap::new(),
+            subsonic_music: SubsonicMusicCache::default(),
             album_tracks_loading: std::collections::HashSet::new(),
-            pending_artist_album_track_fetches: std::collections::VecDeque::new(),
-            artist_album_track_fetches_in_flight: std::collections::HashSet::new(),
-            artist_detail_cache: std::collections::HashMap::new(),
-            artist_detail_loading: std::collections::HashSet::new(),
-            artist_artwork_requests: std::collections::HashMap::new(),
-            artist_artwork_status: std::collections::HashMap::new(),
+            pending_album_track_fetches: std::collections::VecDeque::new(),
+            album_track_fetches_in_flight: std::collections::HashSet::new(),
             series_detail_cache: IndexMap::new(),
             series_detail_loading: std::collections::HashSet::new(),
             series_detail_fetches_in_flight: std::collections::HashSet::new(),

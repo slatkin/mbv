@@ -57,17 +57,28 @@ pub use self::app::handoff_app;
 
 pub use self::app::LibraryFetchEvent;
 
+/// The shared Music flow's group album fetch (add-subsonic-service row 3.3):
+/// the paged listing the core fetches, and the landing rule a Client's store
+/// applies to the rows that arrive or to the list it already holds.
+pub use self::app::music::fetch::{
+    GroupAlbumsLanding, fetch_all_pages, music_group_albums_landing,
+};
+
+/// Why a Music listing fetch failed (add-subsonic-service design D2): the
+/// Service's own error under the one result the group album fetch reports.
+pub use self::app::music::MusicFetchError;
+
+/// The Music target a Client's play or enqueue addresses (add-subsonic-service
+/// row 3.5, design D12): albums by id, or a resolved track sequence with its
+/// start slot, always inside the `MusicLibraryRef` the intent takes.
+pub use self::app::music::intents::MusicTarget;
+
 /// The core modules a Client reaches by their own path. The crate root
 /// re-exports them so that a Client names one crate for the whole core, and the
 /// move changes only paths (design D4c).
 pub use self::app::{config, dispatch, input, open_token, owner_link};
 pub use self::app::{queue_playback_projection, state};
 
-/// The artist-artwork cache key a Client's test names when it asserts the shared
-/// image boundary's key for a typed artist artwork request.
-#[cfg(any(test, feature = "test"))]
-#[doc(hidden)]
-pub use self::app::artist_artwork_cache_key;
 /// The connect, session-load, and URL-open overrides a dependent Client's
 /// tests install (design D4e): the core reads them, and a Client's test target
 /// enables the `test` feature to name them.

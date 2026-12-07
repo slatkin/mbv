@@ -27,7 +27,6 @@ fn movie_level(items: Vec<EmbyItem>, total_count: usize, cursor: usize) -> Brows
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

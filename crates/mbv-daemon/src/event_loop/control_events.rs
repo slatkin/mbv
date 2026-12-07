@@ -4,8 +4,9 @@
 use super::super::{
     CtrlClientId, CtrlContext, CtrlSender, DaemonLoop, DaemonOwnerContext, DaemonRole,
     audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
-    owner_admin_transport_allowed, play_resolved_items, reconcile_packaged_audiobookshelf,
-    reconcile_packaged_emby, reset_slot_jumps, send_to,
+    install_daemon_subsonic_context, owner_admin_transport_allowed, play_resolved_items,
+    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+    reset_slot_jumps, send_to,
 };
 use super::EventOutcome;
 use crate::control::intent_span;
@@ -100,6 +101,7 @@ impl DaemonLoop {
                 shared_queue: &self.shared_queue,
                 ctrl_clients: &self.ctrl_clients,
                 audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                subsonic: self.subsonic_runtime.as_ref(),
                 snapclient: self.snapclient.as_deref(),
                 merged_tx: &self.merged_tx,
                 owner_settings: Arc::clone(&self.owner_settings),
@@ -145,6 +147,7 @@ impl DaemonLoop {
                         ctrl_clients: &self.ctrl_clients,
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                        subsonic: self.subsonic_runtime.as_ref(),
                     },
                 ),
                 mbv_queue::ServiceKind::Audiobookshelf => reconcile_packaged_audiobookshelf(
@@ -162,6 +165,28 @@ impl DaemonLoop {
                         ctrl_clients: &self.ctrl_clients,
                         merged_tx: &self.merged_tx,
                         audiobookshelf: None,
+                        subsonic: self.subsonic_runtime.as_ref(),
+                    },
+                ),
+                // The context gates Subsonic item admission only; the
+                // `subsonic-queue` capability is advertised either way, so a
+                // fresh Owner with no stored setup receives this first
+                // `ApplyServiceSetup` (add-subsonic-service design D10). A
+                // replacement or a removal also purges Subsonic Bound slots.
+                mbv_queue::ServiceKind::Subsonic => reconcile_packaged_subsonic(
+                    revision,
+                    // The runtime is being replaced here, so the context
+                    // cannot borrow it immutably at the same time.
+                    &mut self.subsonic_runtime,
+                    &mut DaemonOwnerContext {
+                        player: &self.player,
+                        client: &self.client,
+                        owner: &mut self.owner,
+                        shared_queue: &self.shared_queue,
+                        ctrl_clients: &self.ctrl_clients,
+                        merged_tx: &self.merged_tx,
+                        audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                        subsonic: None,
                     },
                 ),
             }
@@ -185,6 +210,12 @@ impl DaemonLoop {
                 self.audiobookshelf_runtime.as_ref(),
                 &self.merged_tx,
             );
+        }
+        // An applied Subsonic setup, or its removal, reinstalls the daemon
+        // player's Subsonic context so a track slot's stream request uses the
+        // current setup and credential (design D11).
+        if result.is_ok() && kind == mbv_queue::ServiceKind::Subsonic {
+            install_daemon_subsonic_context(&self.player, self.subsonic_runtime.as_ref());
         }
         EventOutcome::CONTINUE
     }
@@ -287,6 +318,7 @@ impl DaemonLoop {
                     ctrl_clients: &self.ctrl_clients,
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+                    subsonic: self.subsonic_runtime.as_ref(),
                 },
                 fetched_items,
                 start_idx,

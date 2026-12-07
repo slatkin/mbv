@@ -71,7 +71,6 @@ fn push_top_level(lib: &mut LibraryTab, item_count: usize) {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     });
 }
 
@@ -168,7 +167,6 @@ fn push_top_level_tv(lib: &mut LibraryTab, item_count: usize) {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     });
 }
 

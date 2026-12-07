@@ -6,7 +6,7 @@ use super::{
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
     CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,
     CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
-    CTRL_CAP_STATUS_ONLY, CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +64,7 @@ impl CtrlHello {
                 CTRL_CAP_QUEUE_SHUFFLE.to_string(),
                 CTRL_CAP_QUEUE_REPLACE_START_POSITION.to_string(),
                 CTRL_CAP_TWITCH_QUEUE.to_string(),
+                CTRL_CAP_SUBSONIC_QUEUE.to_string(),
                 CTRL_CAP_EMBY_PERSON_IMAGES.to_string(),
             ],
             control_token: None,
@@ -216,6 +217,17 @@ impl CtrlHello {
         self.capabilities
             .iter()
             .any(|cap| cap == CTRL_CAP_TWITCH_QUEUE)
+    }
+
+    /// The peer can decode `QueueItem::Subsonic` in unified queue commands,
+    /// snapshots, and broadcasts. A static transport capability: it says the
+    /// peer decodes the wire shape, never that a Subsonic setup is stored
+    /// (add-subsonic-service design D10).
+    #[must_use]
+    pub fn supports_subsonic_queue(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == CTRL_CAP_SUBSONIC_QUEUE)
     }
 
     /// The peer holds several Named queues and serves the `NamedQueue*`
@@ -400,6 +412,12 @@ pub struct CtrlCompatibility {
     /// set from the peer Hello's `snapclient-host` capability by the
     /// Client's handshake.
     pub supports_snapclient_host: bool,
+    /// The peer decodes `QueueItem::Subsonic` in unified queue commands,
+    /// snapshots, and broadcasts, and serves `CtrlCmd::ApplyServiceSetup` for
+    /// the kind (add-subsonic-service design D10); set from the peer Hello's
+    /// `subsonic-queue` capability by the Client's handshake. A static
+    /// transport capability: it never says a Subsonic setup is stored.
+    pub supports_subsonic_queue: bool,
 }
 
 impl CtrlCompatibility {
@@ -428,6 +446,7 @@ impl CtrlCompatibility {
                 supports_output_switch: false,
                 supports_twitch_queue: false,
                 supports_snapclient_host: false,
+                supports_subsonic_queue: false,
             }),
             _ => Err(CtrlError::incompatible_protocol(peer_protocol_version)),
         }

@@ -475,6 +475,15 @@ impl RemotePlayer {
         self.ctrl_compatibility.audiobookshelf.book_queue
     }
 
+    /// The Owner decodes `QueueItem::Subsonic` in unified queue commands,
+    /// snapshots, and broadcasts (add-subsonic-service design D10). A static
+    /// transport capability, so a false answer means an Owner built before the
+    /// capability existed: the Client sends it no Subsonic item.
+    #[must_use]
+    pub fn supports_subsonic_queue(&self) -> bool {
+        self.ctrl_compatibility.supports_subsonic_queue
+    }
+
     #[must_use]
     pub fn supports_queue_append(&self) -> bool {
         self.ctrl_compatibility.supports_queue_append

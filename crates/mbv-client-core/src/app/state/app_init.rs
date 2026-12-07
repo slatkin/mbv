@@ -1,5 +1,7 @@
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime};
+use crate::app::state::service_runtime::{
+    AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
+};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_player::PlayerProxy;
 use mbv_ui_model::feed::IdleFeed;
@@ -11,6 +13,7 @@ pub(in crate::app) struct AppInit {
     pub(in crate::app) emby_runtime: EmbyRuntime,
     pub(in crate::app) audiobookshelf_runtime: AudiobookshelfRuntime,
     pub(in crate::app) snapcast_runtime: SnapcastRuntime,
+    pub(in crate::app) subsonic_runtime: SubsonicRuntime,
     pub(in crate::app) player: PlayerProxy,
     pub(in crate::app) player_rx: mpsc::Receiver<PlayerEvent>,
     pub(in crate::app) ws_rx: mpsc::Receiver<WsEvent>,

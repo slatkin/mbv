@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::ws::all_audio;
-use crate::AudiobookshelfOwnerContext;
 use crate::ctrl::{ClientRegistry, CtrlClientId, CtrlSender, serialize_ctrl_event};
+use crate::{AudiobookshelfOwnerContext, SubsonicOwnerContext};
 use mbv_audiobookshelf::{AudiobookshelfBookProgress, AudiobookshelfProgress};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_ctrl::{
@@ -50,7 +50,7 @@ pub(super) fn bind_ctrl_listener() -> Option<UnixListener> {
 }
 
 pub(super) enum QueuePersistenceRequest {
-    Save(mbv_config::StayAliveQueueState),
+    Save(Box<mbv_config::StayAliveQueueState>),
     /// The whole Named-queue state (gui-named-queues design D6): every queue's
     /// name, source, lineage, start slot, and slots with their identities, and
     /// the current queue's identity.
@@ -480,6 +480,10 @@ pub(super) struct DaemonOwnerContext<'a> {
     /// The Audiobookshelf owner runtime, when connected: a Cast resolve for
     /// an episode needs its setup to open the playback session (design D6).
     pub(super) audiobookshelf: Option<&'a AudiobookshelfOwnerContext>,
+    /// The Subsonic owner runtime, when connected: a Cast resolve for a track
+    /// needs its setup and the Service secret to build the stream URL
+    /// (add-subsonic-service design D11).
+    pub(super) subsonic: Option<&'a SubsonicOwnerContext>,
 }
 
 /// Route one slot-jump transition through the owner's one-in-flight dispatch

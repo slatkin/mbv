@@ -65,11 +65,12 @@ impl QueueState {
             .iter()
             .filter_map(|qi| match qi {
                 crate::QueueItem::Emby(e) => Some((**e).clone()),
-                // Feed, Audiobookshelf, and Twitch items have no Emby
-                // counterpart.
+                // Feed, Audiobookshelf, Twitch, and Subsonic items have no
+                // Emby counterpart.
                 crate::QueueItem::Feed(_)
                 | crate::QueueItem::Audiobookshelf(_)
-                | crate::QueueItem::Twitch(_) => None,
+                | crate::QueueItem::Twitch(_)
+                | crate::QueueItem::Subsonic(_) => None,
             })
             .collect()
     }
@@ -160,6 +161,15 @@ impl QueueState {
     #[must_use]
     pub fn without_audiobookshelf(&self) -> Self {
         self.without_items(|item| !item.is_audiobookshelf())
+    }
+
+    /// Remove only Subsonic slots and their keyed positions. Emby, Feed, and
+    /// Audiobookshelf items remain intact. Used on confirmed Subsonic Service
+    /// replacement/removal to purge Service-owned persisted queue state
+    /// without affecting other Services.
+    #[must_use]
+    pub fn without_subsonic(&self) -> Self {
+        self.without_items(|item| !item.is_subsonic())
     }
 
     /// Returns a copy with every Service-owned resume position cleared: the

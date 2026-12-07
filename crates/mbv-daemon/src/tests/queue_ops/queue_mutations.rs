@@ -21,6 +21,7 @@ pub(super) fn connect_op_requester(
                 abs_episode: true,
                 abs_book: true,
                 twitch: true,
+                subsonic: SubsonicQueueTransport::Supported,
             },
             ..Default::default()
         },

@@ -1,21 +1,21 @@
 //! The GUI Library's Music collection store (add-gui-library-panel design D5):
 //! per Grouped Music library, the selected collection set and the album list
-//! each group loaded. The fetch runs off the Client core thread and lands in
-//! the store rather than in `nav_stack`, so the TUI's navigation state and
-//! fetches do not change. The selection is All or a set of checked groups
+//! each group loaded. The fetch itself is the core's group album intent
+//! (add-subsonic-service design D2), which lands its neutral rows in the store
+//! rather than in `nav_stack`, so the TUI's navigation state and fetches do not
+//! change. The selection is All or a set of checked groups
 //! (gui-collection-dropdown design D1, D2, D11).
 
 use mbv_config::GuiGroupPick;
-use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
 
-use super::aggregate::{aggregate_members, member_scopes};
+use super::aggregate::member_scopes;
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
-use super::emby_aggregate::member_keys;
-use super::tabs::GuiDestinationKind;
+use super::tabs::{GuiDestinationKind, MusicDestination};
 use crate::gui_core::gui_client_state::GuiClientState;
-use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
-use mbv_client_core::{App, PAGE_SIZE};
+use mbv_client_core::App;
 
 /// One group's album list in the store (design D5): a group's first selection
 /// starts its fetch, a loaded list lives for the session, and a failed list
@@ -26,8 +26,9 @@ use mbv_client_core::{App, PAGE_SIZE};
 pub(crate) enum GuiGroupAlbums {
     /// The group's album fetch is in flight.
     Loading,
-    /// The whole album list, paged to completion.
-    Loaded(Vec<EmbyItem>),
+    /// The whole album list, paged to completion, as the Service's neutral
+    /// rows (add-subsonic-service design D2, D3).
+    Loaded(Vec<MusicAlbum>),
     /// The group's fetch failed.
     Failed,
 }
@@ -43,21 +44,21 @@ pub(crate) enum GuiGroupAlbums {
 pub(crate) fn install_library_collection(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: GuiCollectionSet,
 ) {
     // The previous selection as the projection paints it: the effective set,
     // not the raw stored entry, so a set the catalog trimmed (one of two
     // checked groups dropped) carries through the one group's kept pick.
-    let previous = super::projection::effective_music_set(app, gui, lib_idx);
+    let previous = super::projection::effective_music_set(app, gui, dest);
     let next_single = matches!(&set, GuiCollectionSet::Checked(keys) if keys.len() == 1);
-    if !next_single && let Some(album_id) = hero_album_under(app, gui, lib_idx, &previous) {
-        gui.music_union_picks.insert(lib_idx, album_id);
+    if !next_single && let Some(album_id) = hero_album_under(app, gui, dest, &previous) {
+        gui.music_union_picks.insert(dest, album_id);
     }
     gui.library_groups
-        .insert(lib_idx, GuiCollectionSelection { set });
-    clear_failed_music_groups(app, gui, lib_idx);
-    run_destination_open(app, gui, GuiDestinationKind::Music { lib_idx });
+        .insert(dest, GuiCollectionSelection { set });
+    clear_failed_music_groups(app, gui, dest);
+    run_destination_open(app, gui, GuiDestinationKind::Music { dest });
 }
 
 /// Run one destination's ordered load pass (gui-one-destination-ensure design
@@ -82,9 +83,9 @@ fn run_destination_open(app: &mut App, gui: &mut GuiClientState, kind: GuiDestin
 /// are its groups under the library's index; an aggregate's are its selected
 /// members under each member's own index (change `aggregate-libraries`
 /// design D3).
-fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, lib_idx: usize) {
-    for (store_lib, key) in super::projection::music_source_keys(app, gui, lib_idx) {
-        let Some(groups) = gui.music_albums.get_mut(&store_lib) else {
+fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, dest: MusicDestination) {
+    for (store, key) in super::projection::music_source_keys(app, gui, dest) {
+        let Some(groups) = gui.music_albums.get_mut(&store) else {
             continue;
         };
         if matches!(groups.get(&key), Some(GuiGroupAlbums::Failed)) {
@@ -106,20 +107,20 @@ fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, lib_idx: usize
 fn hero_album_under(
     app: &App,
     gui: &GuiClientState,
-    lib_idx: usize,
+    dest: MusicDestination,
     set: &GuiCollectionSet,
 ) -> Option<String> {
     match set {
         GuiCollectionSet::Checked(keys) if keys.len() == 1 => {
-            if let Some(pick) = gui.library_picks.get(&(lib_idx, keys[0].clone())) {
+            if let Some(pick) = gui.library_picks.get(&(dest, keys[0].clone())) {
                 return Some(pick.clone());
             }
-            let (store_lib, key) = super::projection::music_source_keys(app, gui, lib_idx)
+            let (store, key) = super::projection::music_source_keys(app, gui, dest)
                 .into_iter()
                 .find(|(_, key)| key == &keys[0])?;
             match gui
                 .music_albums
-                .get(&store_lib)
+                .get(&store)
                 .and_then(|groups| groups.get(&key))
             {
                 Some(GuiGroupAlbums::Loaded(albums)) => {
@@ -128,66 +129,122 @@ fn hero_album_under(
                 Some(GuiGroupAlbums::Loading | GuiGroupAlbums::Failed) | None => None,
             }
         }
-        _ => gui.music_union_picks.get(&lib_idx).cloned(),
+        _ => gui.music_union_picks.get(&dest).cloned(),
     }
 }
 
-/// Why a collection command cannot apply to `lib_idx` at all (design D5, D6):
-/// the library index names no tab, or the destination is not a Grouped Music
-/// library. The key-level rule is [`collection_reject_reason`]'s own.
-fn library_collection_target_reject_reason(app: &App, lib_idx: usize) -> Option<&'static str> {
-    if lib_idx >= app.emby_library_count() {
-        return Some("the library index names no tab");
+/// Why a collection command cannot apply to `dest` at all (design D5, D6;
+/// change `add-subsonic-service` design D13): the destination names no library
+/// its Service holds, or an Emby destination is not a Grouped Music library.
+/// The key-level rule is [`collection_reject_reason`]'s own.
+fn library_collection_target_reject_reason(
+    app: &App,
+    dest: MusicDestination,
+) -> Option<&'static str> {
+    match dest.service {
+        ServiceKind::Emby => {
+            if dest.lib_idx >= app.emby_library_count() {
+                return Some("the library index names no tab");
+            }
+            if !app.is_grouped_music_library(dest.lib_idx) {
+                return Some("the destination is not a Grouped Music library");
+            }
+            None
+        }
+        // A Subsonic folder the server no longer lists names no destination,
+        // so a stale frame's command changes nothing.
+        ServiceKind::Subsonic => dest
+            .library_ref(app)
+            .is_none()
+            .then_some("the destination names no listed music folder"),
+        ServiceKind::Audiobookshelf => Some("the Audiobookshelf Service holds no Music library"),
     }
-    if !app.is_grouped_music_library(lib_idx) {
-        return Some("the destination is not a Grouped Music library");
-    }
-    None
 }
 
-/// Why the collection key `group_id` cannot apply to `lib_idx` (design D5,
-/// D6): the library itself cannot serve a collection command, or the catalog
-/// holds no collection `group_id` (a stale frame's key). For an aggregate the
-/// key is a member library id; for a single library it is a group id. A group
-/// list that has not landed yet admits the key, because the list is what would
-/// name it stale.
-fn collection_reject_reason(app: &App, lib_idx: usize, group_id: &str) -> Option<&'static str> {
-    if let Some(reason) = library_collection_target_reject_reason(app, lib_idx) {
+/// Why the collection key `group_id` cannot apply to `dest` (design D5, D6;
+/// change `add-subsonic-service` design D13): the destination itself cannot
+/// serve a collection command, or its catalog holds no collection `group_id`
+/// (a stale frame's key). For an aggregate the key is a member library id or a
+/// member folder id; for a single library it is a group id. A group list that
+/// has not landed yet admits the key, because the list is what would name it
+/// stale.
+fn collection_reject_reason(
+    app: &App,
+    dest: MusicDestination,
+    group_id: &str,
+) -> Option<&'static str> {
+    if let Some(reason) = library_collection_target_reject_reason(app, dest) {
         return Some(reason);
     }
-    if aggregate_members(app, lib_idx).is_some() {
-        return if member_keys(app, lib_idx).contains(&group_id) {
+    if super::aggregate::music_aggregate_members(app, dest).is_some() {
+        let keys: Vec<String> = super::aggregate::music_members(app, dest)
+            .into_iter()
+            .filter_map(|member| match member.service {
+                ServiceKind::Emby => app.emby_library_id(member.lib_idx).map(str::to_string),
+                ServiceKind::Subsonic => app
+                    .subsonic_music_folder_id(member.lib_idx)
+                    .map(str::to_string),
+                ServiceKind::Audiobookshelf => None,
+            })
+            .collect();
+        return if keys.iter().any(|key| key == group_id) {
             None
         } else {
             Some("the library is not one of the aggregate's members")
         };
     }
-    let level = super::launch::music_group_level(app, lib_idx)?;
-    if level.items.iter().any(|group| group.id == group_id) {
-        None
-    } else {
-        Some("the group is not one of the library's collections")
+    match dest.service {
+        ServiceKind::Emby => {
+            let level = super::launch::music_group_level(app, dest.lib_idx)?;
+            if level.items.iter().any(|group| group.id == group_id) {
+                None
+            } else {
+                Some("the group is not one of the library's collections")
+            }
+        }
+        // A Subsonic folder's groups are its own `getIndexes` listing, which
+        // has no rows until it lands.
+        ServiceKind::Subsonic => {
+            let Some(library) = dest.library_ref(app) else {
+                return Some("the destination names no listed music folder");
+            };
+            let groups = app.music_groups(&library);
+            if groups.is_empty() || groups.iter().any(|group| group.id == group_id) {
+                None
+            } else {
+                Some("the group is not one of the folder's collections")
+            }
+        }
+        ServiceKind::Audiobookshelf => Some("the Audiobookshelf Service holds no Music library"),
     }
 }
 
 /// Start `group_id`'s album fetch when the store holds no list for it over the
 /// `App` the GUI core owns (design D5): the Client core thread never fetches,
-/// and the completion lands in the store outside `nav_stack`.
+/// and the completion lands in the store outside `nav_stack`. The fetch itself
+/// is the core's group album intent, which names the library it reads
+/// (add-subsonic-service design D2).
 pub(crate) fn fetch_group_albums(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
-    group_id: String,
+    dest: MusicDestination,
+    group_id: &str,
 ) {
     if matches!(
         gui.music_albums
-            .get(&lib_idx)
-            .and_then(|groups| groups.get(&group_id)),
+            .get(&dest)
+            .and_then(|groups| groups.get(group_id)),
         Some(GuiGroupAlbums::Loading | GuiGroupAlbums::Loaded(_))
     ) {
         return;
     }
-    let Some(client) = app.emby_snapshot() else {
+    let Some(library) = dest.library_ref(app) else {
+        // The destination names no library the Service still holds
+        // (add-subsonic-service design D3), so there is no library to read and
+        // the store takes no mark.
+        return;
+    };
+    if !music_client_ready(app, dest) {
         // The no-client condition is not a fetch failure (design D5): the
         // group stays un-fetched, with no store mark, and a later frame's
         // ensure starts the fetch once the client exists. A mark here would
@@ -195,12 +252,28 @@ pub(crate) fn fetch_group_albums(
         // synchronous store change inside the Library section's build would
         // change the built content between collects with no mark.
         return;
-    };
+    }
     gui.music_albums
-        .entry(lib_idx)
+        .entry(dest)
         .or_default()
-        .insert(group_id.clone(), GuiGroupAlbums::Loading);
-    spawn_group_albums_fetch(app, client, lib_idx, group_id);
+        .insert(group_id.to_string(), GuiGroupAlbums::Loading);
+    app.music_fetch_group_albums(&library, group_id);
+}
+
+/// Whether the Service that owns `dest` holds the client its Music reads need
+/// (design D5; change `add-subsonic-service` design D13): the Emby client
+/// snapshot, or the committed Subsonic setup's client. A Service without one
+/// is not a fetch failure: the fetch waits for the client to exist, and a
+/// later frame's ensure starts it.
+#[must_use]
+fn music_client_ready(app: &App, dest: MusicDestination) -> bool {
+    match dest.service {
+        ServiceKind::Emby => app.emby_snapshot().is_some(),
+        ServiceKind::Subsonic => app.subsonic_music_client_ready(),
+        // The Audiobookshelf Service holds no Music library, so it holds no
+        // Music client either.
+        ServiceKind::Audiobookshelf => false,
+    }
 }
 
 /// Refetch `group_id`'s album list over the `App` the GUI core owns (design
@@ -212,39 +285,45 @@ pub(crate) fn fetch_group_albums(
 pub(crate) fn refetch_group_albums(
     app: &mut App,
     gui: &mut GuiClientState,
-    lib_idx: usize,
-    group_id: String,
+    dest: MusicDestination,
+    group_id: &str,
 ) {
-    let Some(client) = app.emby_snapshot() else {
+    if !music_client_ready(app, dest) {
         // The no-client condition is not a fetch failure (design D5, D8): the
         // refetch stores no mark and starts nothing.
         return;
-    };
+    }
     let loaded = matches!(
         gui.music_albums
-            .get(&lib_idx)
-            .and_then(|groups| groups.get(&group_id)),
+            .get(&dest)
+            .and_then(|groups| groups.get(group_id)),
         Some(GuiGroupAlbums::Loaded(_))
     );
     if !loaded {
-        clear_failed_group_albums(gui, lib_idx, &group_id);
-        fetch_group_albums(app, gui, lib_idx, group_id);
+        clear_failed_group_albums(gui, dest, group_id);
+        fetch_group_albums(app, gui, dest, group_id);
         return;
     }
+    let Some(library) = dest.library_ref(app) else {
+        // The destination names no library the Service still holds
+        // (add-subsonic-service design D3), so nothing refreshes and the
+        // in-flight set takes no entry.
+        return;
+    };
     if !gui
         .music_albums_refreshing
-        .insert((lib_idx, group_id.clone()))
+        .insert((dest, group_id.to_string()))
     {
         return;
     }
-    spawn_group_albums_fetch(app, client, lib_idx, group_id);
+    app.music_fetch_group_albums(&library, group_id);
 }
 
 /// Clear one group's failed mark (design D8): a refetch of a store with no
 /// loaded list is the user's retry, so the first-load path starts the group
 /// again.
-fn clear_failed_group_albums(gui: &mut GuiClientState, lib_idx: usize, group_id: &str) {
-    let Some(groups) = gui.music_albums.get_mut(&lib_idx) else {
+fn clear_failed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, group_id: &str) {
+    let Some(groups) = gui.music_albums.get_mut(&dest) else {
         return;
     };
     if matches!(groups.get(group_id), Some(GuiGroupAlbums::Failed)) {
@@ -252,32 +331,15 @@ fn clear_failed_group_albums(gui: &mut GuiClientState, lib_idx: usize, group_id:
     }
 }
 
-/// Start `group_id`'s album fetch worker (design D5, D8): the one spawn body
-/// the first load and the refetch share, so both send the same result event,
-/// whose landing replaces the store's value or reports a failed refresh.
-fn spawn_group_albums_fetch(
-    app: &App,
-    client: mbv_emby::EmbyClient,
-    lib_idx: usize,
-    group_id: String,
-) {
-    let tx = app.library_fetch_event_sender();
-    std::thread::spawn(move || {
-        let result = fetch_all_pages(&client, &group_id, None);
-        tx.send(LibraryFetchEvent::GroupAlbums {
-            lib_idx,
-            group_id,
-            result,
-        });
-    });
-}
-
-/// The Grouped Music destination's collection-command site
+/// The Music destination's collection-command site
 /// (gui-collection-dropdown design D5): the destination-level and stale-key
 /// rejects, the group or member catalog, and the one selection install the
 /// shared collection path calls. An aggregate destination's members replace
-/// its groups (change `aggregate-libraries` design D3).
-pub(super) struct GuiMusicCollectionSite(pub(super) usize);
+/// its groups (change `aggregate-libraries` design D3). The selection stores
+/// key by the destination itself, and the catalog reads dispatch on the
+/// destination's Service, so an Emby library and a Subsonic folder never name
+/// each other's collections (change `add-subsonic-service` design D13).
+pub(super) struct GuiMusicCollectionSite(pub(super) MusicDestination);
 
 impl GuiCollectionSite for GuiMusicCollectionSite {
     fn noun(&self) -> GuiCollectionNoun {
@@ -285,7 +347,7 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn noun_for(&self, app: &App) -> GuiCollectionNoun {
-        if aggregate_members(app, self.0).is_some() {
+        if super::aggregate::music_aggregate_members(app, self.0).is_some() {
             GuiCollectionNoun::Libraries
         } else {
             GuiCollectionNoun::Groups
@@ -295,21 +357,53 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
         // A single library's groups, or an aggregate destination's member
         // libraries (design D3): the keys a group id or a member library id.
-        let keys: Vec<&str> = if aggregate_members(app, self.0).is_some() {
-            member_keys(app, self.0)
+        let keys: Vec<String> = if super::aggregate::music_aggregate_members(app, self.0).is_some()
+        {
+            super::aggregate::music_members(app, self.0)
+                .into_iter()
+                .filter_map(|member| match member.service {
+                    ServiceKind::Emby => app.emby_library_id(member.lib_idx).map(str::to_string),
+                    ServiceKind::Subsonic => app
+                        .subsonic_music_folder_id(member.lib_idx)
+                        .map(str::to_string),
+                    ServiceKind::Audiobookshelf => None,
+                })
+                .collect()
         } else {
-            let level = super::launch::music_group_level(app, self.0)?;
-            if level.loading {
-                return None;
+            match self.0.service {
+                ServiceKind::Emby => {
+                    let level = super::launch::music_group_level(app, self.0.lib_idx)?;
+                    if level.loading {
+                        return None;
+                    }
+                    level.items.iter().map(|group| group.id.clone()).collect()
+                }
+                // A Subsonic folder's groups are its own listing, which
+                // answers nothing until it lands.
+                ServiceKind::Subsonic => {
+                    let library = self.0.library_ref(app)?;
+                    let groups = app.music_groups(&library);
+                    if groups.is_empty() {
+                        return None;
+                    }
+                    groups.into_iter().map(|group| group.id).collect()
+                }
+                ServiceKind::Audiobookshelf => return None,
             }
-            level.items.iter().map(|group| group.id.as_str()).collect()
         };
-        Some(move |key: &str| keys.contains(&key))
+        Some(move |key: &str| keys.iter().any(|present| present == key))
     }
 
     fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        if aggregate_members(app, self.0).is_some() {
-            return member_scopes(app, self.0);
+        if super::aggregate::music_aggregate_members(app, self.0).is_some() {
+            return match self.0.service {
+                ServiceKind::Emby => member_scopes(app, self.0.lib_idx),
+                ServiceKind::Subsonic => {
+                    super::aggregate::subsonic_member_scopes(app, self.0.lib_idx)
+                }
+                // An Audiobookshelf destination presents no Music collections.
+                ServiceKind::Audiobookshelf => Vec::new(),
+            };
         }
         super::projection::music_groups(app, self.0)
     }
@@ -325,14 +419,14 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
             || gui
                 .library_picks
                 .keys()
-                .any(|(lib_idx, _)| *lib_idx == self.0)
+                .any(|(pick_dest, _)| *pick_dest == self.0)
     }
 
     fn saved_picks(&self, gui: &GuiClientState) -> Vec<GuiGroupPick> {
         let mut picks: Vec<GuiGroupPick> = gui
             .library_picks
             .iter()
-            .filter(|((pick_lib, _), _)| *pick_lib == self.0)
+            .filter(|((pick_dest, _), _)| *pick_dest == self.0)
             .map(|((_, group_id), album_id)| GuiGroupPick {
                 group_id: group_id.clone(),
                 album_id: album_id.clone(),
@@ -351,22 +445,31 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
     }
 
     fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        library_collection_target_reject_reason(app, self.0)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
+        library_collection_target_reject_reason(app, self.0).map(|reason| {
+            CollectionRejection::Ignored(format!(
+                "library {:?}:{}: {reason}",
+                self.0.service, self.0.lib_idx
+            ))
+        })
     }
 
     fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
         // A group list that has not landed admits the key: the list is what
         // would name it stale.
-        collection_reject_reason(app, self.0, key)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
+        collection_reject_reason(app, self.0, key).map(|reason| {
+            CollectionRejection::Ignored(format!(
+                "library {:?}:{}: {reason}",
+                self.0.service, self.0.lib_idx
+            ))
+        })
     }
 
     fn log_toggle(&self, key: &str) {
         tracing::info!(
             name: "gui_library.collections.toggle",
             target: "gui_library",
-            library_index = self.0,
+            service = ?self.0.service,
+            library_index = self.0.lib_idx,
             group = %key,
             "the selected collection changed"
         );
@@ -379,36 +482,5 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
         // the aggregate's selected members and starts their fetches (change
         // `aggregate-libraries` design D3).
         install_library_collection(app, gui, self.0, set);
-    }
-}
-
-/// Fetch every page of `parent_id`'s listing (design D5, row 8.1): the
-/// `get_items_sorted` call `App::spawn_browse` makes with the given parent
-/// and item-type filter and the name sort, paged until the server's total is
-/// reached. The Music collection store and the plain Emby library's
-/// root-list store share it.
-pub(in crate::gui_core::gui_library) fn fetch_all_pages(
-    client: &mbv_emby::EmbyClient,
-    parent_id: &str,
-    item_types: Option<&str>,
-) -> Result<Vec<EmbyItem>, mbv_emby::EmbyError> {
-    let mut albums: Vec<EmbyItem> = Vec::new();
-    loop {
-        let (page, total) = client.get_items_sorted(
-            parent_id,
-            item_types,
-            false,
-            albums.len(),
-            PAGE_SIZE,
-            "SortName",
-            "Ascending",
-        )?;
-        if page.is_empty() {
-            return Ok(albums);
-        }
-        albums.extend(page);
-        if albums.len() >= total {
-            return Ok(albums);
-        }
     }
 }

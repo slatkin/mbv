@@ -661,7 +661,7 @@ fn spawn_emby_root_items_fetch(
     let (parent_id, item_types) = listing;
     let tx = app.library_fetch_event_sender();
     std::thread::spawn(move || {
-        let result = super::store::fetch_all_pages(&client, &parent_id, item_types.as_deref());
+        let result = mbv_client_core::fetch_all_pages(&client, &parent_id, item_types.as_deref());
         tx.send(LibraryFetchEvent::EmbyRootItems { lib_idx, result });
     });
 }

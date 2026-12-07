@@ -25,6 +25,7 @@ mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-config = { path = "../mbv-config" }
 mbv-queue = { path = "../mbv-queue" }
+mbv-subsonic = { path = "../mbv-subsonic" }
 mbv-ids = { path = "../mbv-ids" }
 mbv-net = { path = "../mbv-net" }
 mbv-ws = { path = "../mbv-ws" }

@@ -34,6 +34,14 @@ impl PlayerProxy {
             && self.remote.supports_audiobookshelf_book_queue()
     }
 
+    /// Whether the attached Owner accepts Subsonic queue items
+    /// (add-subsonic-service design D10): the Client sends it no Subsonic item
+    /// when it does not advertise the `subsonic-queue` capability.
+    #[must_use]
+    pub fn can_admit_subsonic(&self) -> bool {
+        self.remote.supports_subsonic_queue()
+    }
+
     #[must_use]
     pub fn owner_is_audio_only(&self) -> bool {
         self.remote.supports_audio_only()

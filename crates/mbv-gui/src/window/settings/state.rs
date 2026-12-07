@@ -35,7 +35,8 @@ use super::service_setup;
 pub use ui::{
     AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_URL_RULE,
     FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane,
-    SettingsState, SettingsUiState, feed_kind_at, feed_name_rule, snapclient_choice_index,
+    SettingsState, SettingsUiState, SubsonicSetupDraft, feed_kind_at, feed_name_rule,
+    snapclient_choice_index,
 };
 
 mod ui;
@@ -252,6 +253,11 @@ impl SettingsState {
         let audiobookshelf = settings.content.audiobookshelf_setup();
         if self.audiobookshelf_setup_dirty(audiobookshelf) {
             self.cancel_audiobookshelf_setup_form(audiobookshelf);
+            return;
+        }
+        let subsonic = settings.content.subsonic_setup();
+        if self.subsonic_setup_dirty(subsonic) {
+            self.cancel_subsonic_setup_form(subsonic);
             return;
         }
         let mut ui = self.ui;

@@ -46,7 +46,6 @@ fn level(items: Vec<EmbyItem>) -> mbv_ui_model::browse::BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

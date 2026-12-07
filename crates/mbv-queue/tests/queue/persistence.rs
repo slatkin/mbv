@@ -84,7 +84,7 @@ fn queue_item_deserializes(
         (QueueItem::Emby(_), true) | (QueueItem::Feed(_), false) => {}
         (QueueItem::Emby(_), false) => panic!("expected Feed variant"),
         (QueueItem::Feed(_), true) => panic!("expected Emby variant"),
-        (QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_), _) => {
+        (QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) | QueueItem::Subsonic(_), _) => {
             panic!("unexpected queue item variant")
         }
     }
@@ -144,14 +144,17 @@ fn queue_state_round_trip_preserves_item_kind() {
     match &restored[0] {
         QueueItem::Emby(e) => assert_eq!(e.id, "emby-1"),
         QueueItem::Feed(_) => panic!("expected Emby variant"),
-        QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => {
+        QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) | QueueItem::Subsonic(_) => {
             panic!("expected Emby variant")
         }
     }
 
     // Feed kind preserved
     match &restored[1] {
-        QueueItem::Emby(_) | QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => {
+        QueueItem::Emby(_)
+        | QueueItem::Audiobookshelf(_)
+        | QueueItem::Twitch(_)
+        | QueueItem::Subsonic(_) => {
             panic!("expected Feed variant")
         }
         QueueItem::Feed(f) => {

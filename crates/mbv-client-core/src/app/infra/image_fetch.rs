@@ -76,6 +76,39 @@ impl App {
         Some(cache_key)
     }
 
+    /// Triggers the `Subsonic` cover fetch of the album whose folder names
+    /// `cover_id` in the Music folder `library_id`, and returns its image cache
+    /// key (change `add-subsonic-service`, design D13). The key carries the
+    /// folder and cover ids and the requested size alone, so no credential
+    /// reaches it; the Service credential travels in-process with the request,
+    /// as the Audiobookshelf key does. `None` while the Service holds no
+    /// client, so a destination of a removed setup fetches nothing.
+    pub fn subsonic_music_cover_key(
+        &mut self,
+        library_id: &str,
+        cover_id: &str,
+        rendition: &mbv_images::ImageRendition,
+    ) -> Option<String> {
+        let client = self.subsonic_runtime.client.as_ref()?;
+        let server_url = client.server_url().to_owned();
+        let username = client.username().to_owned();
+        let cache_key = mbv_images::subsonic_cover_cache_key(
+            library_id,
+            cover_id,
+            mbv_images::subsonic_cover_size(rendition),
+        );
+        if self.images.protocol_enabled() {
+            self.fetch_subsonic_cover_image(
+                cache_key.clone(),
+                server_url,
+                username,
+                cover_id.to_owned(),
+                rendition.clone(),
+            );
+        }
+        Some(cache_key)
+    }
+
     /// The configured Audiobookshelf server's URL, or `None` with no Service
     /// setup: the row cache key's server identity (design D6).
     ///

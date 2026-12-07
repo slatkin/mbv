@@ -94,7 +94,8 @@ impl GuiHomeRowId {
 
 /// The content id's provider and value parts as the row key carries them (the
 /// wire form's `provider` and `value`): a scalar value as itself, and a struct
-/// value as its field list.
+/// value as its field list, its library id length-prefixed so that two field
+/// lists cannot join into the same text.
 fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
     match id {
         QueueItemContentId::Emby(value) => ("Emby", value.clone()),
@@ -102,11 +103,21 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
         QueueItemContentId::Audiobookshelf {
             library_item_id,
             episode_id,
-        } => ("Audiobookshelf", format!("{library_item_id}:{episode_id}")),
+        } => (
+            "Audiobookshelf",
+            format!("{}:{library_item_id}:{episode_id}", library_item_id.len()),
+        ),
         QueueItemContentId::AudiobookshelfBook { library_item_id } => {
             ("AudiobookshelfBook", library_item_id.clone())
         }
         QueueItemContentId::Twitch(value) => ("Twitch", value.clone()),
+        QueueItemContentId::Subsonic {
+            library_id,
+            track_id,
+        } => (
+            "Subsonic",
+            format!("{}:{library_id}:{track_id}", library_id.len()),
+        ),
     }
 }
 
@@ -127,6 +138,10 @@ fn content_id_text(id: &QueueItemContentId) -> String {
             format!("audiobookshelfBook:{library_item_id}")
         }
         QueueItemContentId::Twitch(value) => format!("twitch:{value}"),
+        QueueItemContentId::Subsonic {
+            library_id,
+            track_id,
+        } => format!("subsonic:{}:{library_id}:{track_id}", library_id.len()),
     }
 }
 
@@ -496,7 +511,12 @@ fn home_hero(
             item_id: emby.id.clone(),
             item_type: emby.item_type.clone(),
         }),
-        QueueItem::Feed(_) | QueueItem::Audiobookshelf(_) | QueueItem::Twitch(_) => None,
+        // A track's library target arrives with the Subsonic Music library
+        // (task 9.1), so no Home hero of another kind names one.
+        QueueItem::Feed(_)
+        | QueueItem::Audiobookshelf(_)
+        | QueueItem::Twitch(_)
+        | QueueItem::Subsonic(_) => None,
     };
     Some(GuiHomeHero {
         title: content.facts.title.clone(),

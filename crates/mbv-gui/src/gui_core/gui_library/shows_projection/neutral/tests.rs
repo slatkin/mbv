@@ -6,6 +6,7 @@
 //! mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::gui_core::test_support::with_stub_gui;
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -45,7 +46,6 @@ fn level(items: Vec<EmbyItem>) -> BrowseLevel {
         all_items: None,
         letter_filter: None,
         tv_content_mode: None,
-        music_grouping: None,
     }
 }
 

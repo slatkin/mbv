@@ -348,7 +348,6 @@ fn build_chain_nav_stack(
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
-            music_grouping: None,
         });
     }
     Ok(nav_stack)

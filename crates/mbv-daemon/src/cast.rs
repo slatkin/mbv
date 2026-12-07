@@ -171,7 +171,9 @@ impl std::fmt::Debug for CastLoadedItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CastLoadedItem")
             .field("slot", &self.slot)
-            .field("content_id", &self.content_id)
+            // Path only: a Subsonic stream URL carries its replayable token,
+            // salt, and user in the query string.
+            .field("content_id", &mbv_core::applog::UrlPath(&self.content_id))
             .field("progress", &self.progress)
             .field("end_handled", &self.end_handled)
             .field("reporting", &self.reporting.is_some())
@@ -333,6 +335,7 @@ pub(super) fn owner_context(daemon: &mut DaemonLoop) -> super::core::DaemonOwner
         ctrl_clients: &daemon.ctrl_clients,
         merged_tx: &daemon.merged_tx,
         audiobookshelf: daemon.audiobookshelf_runtime.as_ref(),
+        subsonic: daemon.subsonic_runtime.as_ref(),
     }
 }
 
@@ -362,7 +365,8 @@ pub(super) fn dispatch_cast_load(
     // The queue's own active marker follows the target: the snapshot that
     // the caller broadcasts resolves it once the status confirms the load.
     let _ = ctx.owner.core.queue.set_active_slot(transition.target);
-    let resolve_ctx = crate::cast_resolve::owner_resolve_context(ctx.client, ctx.audiobookshelf);
+    let resolve_ctx =
+        crate::cast_resolve::owner_resolve_context(ctx.client, ctx.audiobookshelf, ctx.subsonic);
     ctx.owner.pending_cast_resolve = Some(PendingCastResolve {
         transition,
         start_ticks,
@@ -558,7 +562,7 @@ pub(super) fn stop_active_output(
                 && loaded.start_reported
                 && let Some(reporting) = loaded.reporting.as_ref()
             {
-                reporting.report_stop(position_ticks);
+                reporting.report_stop(position_ticks, mbv_player::PlaybackEnd::Interrupted);
             }
             // The loaded Feed slot's `Stopped` goes out for the presented
             // position before the presentation is replaced (design D9): the

@@ -13,11 +13,16 @@ use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_gui::sections::{Section, SentRevisions};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 
 use crate::{TestCore, queue_key, test_core, test_core_with, test_emby_client};
+
+/// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
+const MUSIC_LIB: &str = "lib-music";
 
 /// The attached core's first batch carries `attach: null` (design D4): the
 /// window's pre-attach state clears.
@@ -217,14 +222,24 @@ fn seed_empty_group_albums(test: &mut TestCore) {
 /// Land one `GroupAlbums` result on the App's Client-only fetch channel, as a
 /// fetch worker would (design D5): a scripted send with no worker and no wait.
 fn land_group_albums(test: &mut TestCore) {
-    let mut album = make_item("alb-new", "MusicAlbum");
-    "alb-new".clone_into(&mut album.id);
     test.core
         .app_mut()
         .send_library_fetch_event_for_test(LibraryFetchEvent::GroupAlbums {
             lib_idx: 0,
+            library: MusicLibraryRef {
+                service: ServiceKind::Emby,
+                library_id: MUSIC_LIB.to_string(),
+            },
             group_id: "grp-hiphop".to_owned(),
-            result: Ok(vec![album]),
+            result: Ok(vec![MusicAlbum {
+                id: "alb-new".to_string(),
+                name: "MusicAlbum".to_string(),
+                artist: String::new(),
+                artist_refs: Vec::new(),
+                year: 0,
+                child_count: None,
+                cover_id: None,
+            }]),
         });
 }
 

@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCompletionKind, audiobookshelf_initial_state, initial_state,
+    subsonic_initial_state,
 };
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
@@ -141,6 +142,22 @@ impl App {
                 // feed it already holds, so this never discards loaded items.
                 self.init_idle_feed();
             }
+            Service::Subsonic => {
+                let state = subsonic_initial_state(
+                    config.subsonic_setup.is_some(),
+                    mbv_config::load_service_secret(ServiceKind::Subsonic).is_some(),
+                );
+                if state != ServiceState::Connecting {
+                    self.subsonic_runtime.state = state;
+                    return;
+                }
+                let generation = self.subsonic_runtime.begin_setup();
+                self.setup.subsonic_startup_rx = Some(
+                    crate::app::dispatch::session::service_startup::start_subsonic_startup(
+                        config, generation,
+                    ),
+                );
+            }
         }
     }
 
@@ -172,6 +189,10 @@ impl App {
                 // A disabled Service loads no content, so its idle feed goes
                 // with the fetches. Enabling builds a fresh one.
                 self.idle_feed = None;
+            }
+            Service::Subsonic => {
+                self.subsonic_runtime.remove_setup();
+                self.subsonic_runtime.state = ServiceState::Disabled;
             }
         }
     }
@@ -206,6 +227,7 @@ const fn service_name(service: Service) -> &'static str {
     match service {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",
+        Service::Subsonic => "Subsonic",
         Service::Feeds => "Feeds",
         Service::Snapcast => "Snapcast",
     }

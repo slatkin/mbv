@@ -33,9 +33,13 @@ impl App {
             ConfirmAction::RemoveEmby => self.confirm_remove_emby(key),
             ConfirmAction::ReplaceEmby(generation) => self.confirm_replace_emby(generation, key),
             ConfirmAction::RemoveAudiobookshelf => self.confirm_remove_audiobookshelf(key),
+            ConfirmAction::RemoveSubsonic => self.confirm_remove_subsonic(key),
             ConfirmAction::RemoveSnapcast => self.confirm_remove_snapcast(key),
             ConfirmAction::ReplaceAudiobookshelf(generation) => {
                 self.confirm_replace_audiobookshelf(generation, key);
+            }
+            ConfirmAction::ReplaceSubsonic(generation) => {
+                self.confirm_replace_subsonic(generation, key);
             }
             ConfirmAction::PlayLocallyInstead => self.confirm_play_locally(key),
             // queue-handoff-and-take design D1: the confirmed transfer runs its
@@ -141,6 +145,24 @@ impl App {
     fn confirm_remove_snapcast(&mut self, key: KeyEvent) {
         if key.code == Key::Enter {
             self.remove_snapcast_confirmed();
+        }
+    }
+
+    fn confirm_remove_subsonic(&mut self, key: KeyEvent) {
+        if key.code == Key::Enter {
+            self.remove_subsonic_confirmed();
+        }
+    }
+
+    fn confirm_replace_subsonic(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        key: KeyEvent,
+    ) {
+        if key.code == Key::Esc {
+            self.setup.pending_subsonic_replacement = None;
+        } else if key.code == Key::Enter {
+            self.replace_subsonic_confirmed(generation);
         }
     }
 

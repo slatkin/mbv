@@ -275,6 +275,25 @@ fn hello_current_advertises_twitch_queue_capability() {
     );
 }
 
+// add-subsonic-service task 6.3: the Subsonic queue transport is additive and
+// static — `current()` advertises `subsonic-queue` beside `twitch-queue` and
+// `abs-queue`, so a fresh Owner with no stored Subsonic setup still advertises
+// it (design D10).
+#[test]
+fn hello_current_advertises_subsonic_queue_capability() {
+    let hello = CtrlHello::current();
+    assert!(
+        hello.supports_subsonic_queue(),
+        "hello must advertise subsonic-queue"
+    );
+    assert!(
+        hello
+            .capabilities
+            .iter()
+            .any(|c| c == CTRL_CAP_SUBSONIC_QUEUE)
+    );
+}
+
 #[test]
 fn ctrl_compatibility_current_supports_abs_capabilities() {
     let compat = CtrlCompatibility::current();
