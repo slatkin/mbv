@@ -716,7 +716,7 @@ The *List base* level for every Hero list band and the Music artist page. It add
 _Avoid_: workspace table, detail table, track table
 
 ### Hero base
-The GUI component level that paints one `GuiHeroFrame`: the header band, the detail block, the artwork, the overview, the cast, the actions, the favourite heart, the backdrop, and the optional *Workspace list* body. A Hero carries data only, never an `Element` or a child slot. It is `crates/mbv-gui/src/window/components/hero.rs` and `hero/`.
+The GUI component level that paints one `GuiHeroFrame` as one stacked column: the artwork, the title, the *Hero meta line*, the actions with the favourite heart, the overview, the fact rows, the cast, and the optional *Workspace list* body. A Hero carries data only, never an `Element` or a child slot. It is `crates/mbv-gui/src/window/components/hero.rs` and `hero/`.
 _Avoid_: hero component, hero painter, hero frame (the frame is the data)
 
 ### Control base
