@@ -204,6 +204,46 @@ fn opens<Key, Extra>(row: &ListRow<Key, Extra>) -> bool {
     row.tile.is_none_or(|tile| tile.head)
 }
 
+/// The scroll offset that keeps the row nearest the top in view across a change
+/// of the display rows (gui-library-first-layout design D9): the first row in
+/// view of `layout`'s window anchors the new offset by its *key*, so a width or
+/// a layout change that rebuilds the row model — which moves every row's index,
+/// display row, and height — still shows the row the user was looking at.
+///
+/// The anchor's place inside its own display row is kept as a fraction of that
+/// display row's height, so an offset part way through a tile row stays part way
+/// through the tile row that holds the row now, and a row that a new grid puts
+/// inside another row's tile row is placed by that tile row's box. The key is
+/// the whole identity: no content, index, or height is compared.
+///
+/// `None` when there is no usable anchor — an unmeasured viewport, a list whose
+/// window holds no row, or a key the new model does not hold (a row the new
+/// model filtered out) — and the caller then keeps its own clamped offset.
+#[must_use]
+pub fn remap_scroll_top<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    layout: &RowLayout,
+    next: &[ListRow<Key, Extra>],
+    next_layout: &RowLayout,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> Option<f32> {
+    if viewport_height <= 0.0 {
+        return None;
+    }
+    let window = layout.window(scroll_top, viewport_height);
+    let anchor = rows.get(window.start)?;
+    let (top, height) = layout.span(window.start)?;
+    let place = if height > 0.0 {
+        ((scroll_top.max(0.0) - top) / height).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let index = next.iter().position(|row| row.key == anchor.key)?;
+    let (next_top, next_height) = next_layout.span(index)?;
+    Some(next_top + place * next_height)
+}
+
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows
 /// plus [`ROWS_IN_VIEW_OVERSCAN`] rows above and below it. An unmeasured
 /// viewport reports no row, so the set arrives once the list is measured. Every

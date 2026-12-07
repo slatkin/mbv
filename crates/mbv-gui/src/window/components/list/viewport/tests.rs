@@ -13,8 +13,8 @@ use crate::bridge::frame::list::{
 
 use super::RowHeights;
 use super::scroll::{ListScroll, measure_scroll_top};
-use super::window::{ListWindow, RowLayout, in_view_span};
-use crate::window::components::list::ListRow;
+use super::window::{ListWindow, RowLayout, in_view_span, remap_scroll_top};
+use crate::window::components::list::{ListRow, TileBox};
 
 /// The height every row of a fixture list paints at.
 const ROW_HEIGHT: f32 = 20.0;
@@ -172,4 +172,58 @@ fn a_shrinking_viewport_keeps_the_selected_row_in_view() {
 
     assert_eq!(scroll_top, 19.0 * ROW_HEIGHT);
     assert!(window.start <= 19 && 19 < window.end);
+}
+
+/// A Thumbnails list's rows (gui-library-first-layout design D9): `keys` laid
+/// out `cols` to a tile row, each tile row `height` tall. The tile that opens a
+/// tile row carries the display row's height, and the tiles after it carry none,
+/// so a tile row is one display row of the viewport.
+fn tiles(keys: &[&str], cols: usize, height: f32) -> Vec<ListRow<GuiRowKey, ()>> {
+    keys.iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let head = index % cols == 0;
+            ListRow {
+                extra_height: if head { height } else { 0.0 },
+                tile: Some(TileBox {
+                    head,
+                    width: 100.0,
+                    height,
+                    art_height: 64.0,
+                    gap: 0.0,
+                }),
+                ..row(key)
+            }
+        })
+        .collect()
+}
+
+/// A resize that changes the grid keeps the row nearest the top in view
+/// (gui-library-first-layout design D9, task 6.4): the anchor is the first
+/// in-view row's key, and its place is read from the *display* rows — the tile
+/// row it opened before and the tile row that holds it now — not from a per-item
+/// row top, which a grid's later tiles do not each have.
+#[test]
+fn a_resize_remaps_the_first_in_view_row_through_its_display_row() {
+    // Two tiles to a tile row before the resize, three after: the anchor opens
+    // the second tile row before, and a quarter of the way into it; after, the
+    // same key sits inside the first tile row, which another tile opens.
+    let before = tiles(&["a", "b", "c", "d", "e", "f"], 2, 96.0);
+    let after = tiles(&["a", "b", "c", "d", "e", "f"], 3, 64.0);
+    let before_layout = RowLayout::new(&before, RowHeights::uniform(0.0));
+    let after_layout = RowLayout::new(&after, RowHeights::uniform(0.0));
+    let scroll_top = 96.0 + 24.0;
+
+    let remapped = remap_scroll_top(
+        &before,
+        &before_layout,
+        &after,
+        &after_layout,
+        scroll_top,
+        240.0,
+    );
+
+    // The first tile row's top plus the quarter of its own height the anchor
+    // kept: a per-item row top would name 96 px instead.
+    assert_eq!(remapped, Some(16.0));
 }

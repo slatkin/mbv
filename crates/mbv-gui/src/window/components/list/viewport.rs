@@ -47,4 +47,6 @@ pub use scroll::{
     reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
 };
 pub use shell::{ViewportWiring, list_viewport};
-pub use window::{ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, rows_in_view_keys};
+pub use window::{
+    ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, remap_scroll_top, rows_in_view_keys,
+};

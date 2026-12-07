@@ -19,8 +19,9 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::library::grid::library_rows;
 use crate::window::components::list::library::header::library_list_header;
@@ -29,9 +30,10 @@ use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
-    ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
+    RowLayout, ViewportWiring, list_viewport, remap_scroll_top, reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::layout::length_moved;
 use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
@@ -157,6 +159,19 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    // A width or a List layout change rebuilds the grid (design D9): the display
+    // row that holds a row moves, so the offset the user held is remapped by row
+    // key before the viewport below windows the rows and reports them.
+    use_grid_remap(
+        &states,
+        &id,
+        PaintedModel {
+            kind: frame.header.layout,
+            row_width: rows_width,
+            rows: Arc::clone(&rows),
+            layout: cached.layout.clone(),
+        },
+    );
     // The painted facts the window's movement keys measure against (design D3):
     // a flat list has no open facts, so the key step reads the layout alone.
     states.publish_painted(
@@ -264,4 +279,65 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             {shell}
         }
     }
+}
+
+/// The row model one render painted (gui-library-first-layout design D9): the
+/// List layout, the row width its rows were built from, and the rows and their
+/// layout. A Thumbnails list's display rows come from the measured width, so a
+/// width change moves every row after the first tile row and the offset the user
+/// held then points at a different row; the view keeps the previous model to map
+/// the row it showed onto the row model this render built.
+#[derive(Clone)]
+struct PaintedModel {
+    /// The List layout the rows were built for, `None` on a list that offers
+    /// none.
+    kind: Option<GuiListLayout>,
+    /// The row width the grid and the Fact columns were built at, in logical
+    /// pixels.
+    row_width: f32,
+    /// The rows this render paints, in paint order.
+    rows: Arc<[ListRow<GuiRowKey, ()>]>,
+    /// Their display rows' top edges and heights.
+    layout: RowLayout,
+}
+
+/// Whether `after` is a new grid than `before` (gui-library-first-layout design
+/// D9): a row width change while either model is the Thumbnails layout's, or a
+/// List layout change into or out of it. A filter and a frame refresh rebuild the
+/// rows without moving them between display rows, and the Compact and Large
+/// layouts' rows keep the display rows they had, so neither remaps an offset.
+fn grid_changed(before: &PaintedModel, after: &PaintedModel) -> bool {
+    let thumbnails = |kind: Option<GuiListLayout>| kind == Some(GuiListLayout::Thumbnails);
+    let held = thumbnails(before.kind);
+    if held != thumbnails(after.kind) {
+        return true;
+    }
+    held && length_moved(Some(before.row_width), after.row_width)
+}
+
+/// Keep the row nearest the top in view across a change of the grid
+/// (gui-library-first-layout design D9): the row model of the render before is
+/// the model the user saw, so when this render's is a new grid the offset is
+/// remapped by the first in-view row's key ([`remap_scroll_top`]) and written
+/// through the list's own scroll path, which holds it inside the new range. The
+/// write lands before the viewport built below reads the offset, so the base
+/// windows the corrected grid — and reports its rows in view — in the same
+/// render; a key the new model does not hold leaves the clamped offset alone.
+fn use_grid_remap(states: &ListStates, id: &GuiListId, model: PaintedModel) {
+    let mut previous: CopyValue<Option<PaintedModel>> = use_hook(|| CopyValue::new(None));
+    let before = previous.peek().as_ref().cloned();
+    if let Some(before) = before.filter(|before| grid_changed(before, &model)) {
+        let scroll = states.scroll(id);
+        if let Some(scroll_top) = remap_scroll_top(
+            &before.rows,
+            &before.layout,
+            &model.rows,
+            &model.layout,
+            scroll.scroll_top,
+            scroll.viewport_height,
+        ) {
+            states.set_scroll(id, model.layout.total(), scroll_top);
+        }
+    }
+    previous.set(Some(model));
 }
