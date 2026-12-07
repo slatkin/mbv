@@ -30,7 +30,8 @@ use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
-    RowLayout, ViewportWiring, list_viewport, remap_scroll_top, reset_scroll_top, use_list_rows,
+    RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
+    reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::layout::length_moved;
@@ -159,9 +160,13 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    // The row this list paints as its pick (design D6): the core's pick where
+    // the frame carries one, else the row the window's press picked.
+    let picked = painted_pick(frame, &state);
     // A width or a List layout change rebuilds the grid (design D9): the display
-    // row that holds a row moves, so the offset the user held is remapped by row
-    // key before the viewport below windows the rows and reports them.
+    // row that holds a row moves, so a layout change follows the frame's pick
+    // and a width change remaps the offset by row key before the viewport below
+    // windows the rows and reports them.
     use_grid_remap(
         &states,
         &id,
@@ -171,6 +176,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             rows: Arc::clone(&rows),
             layout: cached.layout.clone(),
         },
+        frame.selected.as_ref(),
     );
     // The painted facts the window's movement keys measure against (design D3):
     // a flat list has no open facts, so the key step reads the layout alone.
@@ -185,7 +191,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
-        painted_pick(frame, &state),
+        picked.clone(),
         state.clone(),
         lettered,
         sink,
@@ -197,7 +203,10 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
-    let selected = state.selected.clone();
+    // The resize keeps the picked row in view (design D2, D9): the layout's span
+    // is the display row that holds it, so a Thumbnails tile is revealed with
+    // its whole tile row.
+    let selected = picked;
     let on_measure = use_callback(move |(width, height): (f32, f32)| {
         measure_states.measure(
             &measure_id,
@@ -301,42 +310,84 @@ struct PaintedModel {
     layout: RowLayout,
 }
 
-/// Whether `after` is a new grid than `before` (gui-library-first-layout design
-/// D9): a row width change while either model is the Thumbnails layout's, or a
-/// List layout change into or out of it. A filter and a frame refresh rebuild the
-/// rows without moving them between display rows, and the Compact and Large
-/// layouts' rows keep the display rows they had, so neither remaps an offset.
-fn grid_changed(before: &PaintedModel, after: &PaintedModel) -> bool {
-    let thumbnails = |kind: Option<GuiListLayout>| kind == Some(GuiListLayout::Thumbnails);
-    let held = thumbnails(before.kind);
-    if held != thumbnails(after.kind) {
-        return true;
-    }
-    held && length_moved(Some(before.row_width), after.row_width)
+/// What a render changed about the list's grid (gui-library-first-layout design
+/// D9): the List layout itself, the row width its display rows were built at, or
+/// nothing at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GridChange {
+    /// Neither moved: every row paints in the display row it did.
+    None,
+    /// The List layout is not the one the render before painted (design D9): the
+    /// display rows, their widths, and their heights are all new, so the offset
+    /// follows the frame's pick.
+    Layout,
+    /// The List layout is the same and its Thumbnails row width moved (design
+    /// D9): every row after the first tile row paints in another display row, so
+    /// the first in-view row anchors the offset.
+    Width,
 }
 
-/// Keep the row nearest the top in view across a change of the grid
-/// (gui-library-first-layout design D9): the row model of the render before is
-/// the model the user saw, so when this render's is a new grid the offset is
-/// remapped by the first in-view row's key ([`remap_scroll_top`]) and written
-/// through the list's own scroll path, which holds it inside the new range. The
-/// write lands before the viewport built below reads the offset, so the base
-/// windows the corrected grid — and reports its rows in view — in the same
-/// render; a key the new model does not hold leaves the clamped offset alone.
-fn use_grid_remap(states: &ListStates, id: &GuiListId, model: PaintedModel) {
+/// What `after` is against `before` (gui-library-first-layout design D9): a List
+/// layout change into, out of, or between layouts; a row width change while the
+/// layout is the Thumbnails grid's; or no change. A filter and a frame refresh
+/// rebuild the rows without moving them between display rows, and the Compact
+/// and Large layouts' rows share one row model, so neither moves the offset.
+fn grid_change(before: &PaintedModel, after: &PaintedModel) -> GridChange {
+    if before.kind != after.kind {
+        return GridChange::Layout;
+    }
+    let thumbnails = after.kind == Some(GuiListLayout::Thumbnails);
+    if thumbnails && length_moved(Some(before.row_width), after.row_width) {
+        return GridChange::Width;
+    }
+    GridChange::None
+}
+
+/// Keep the list on the row the user was looking at across a change of the grid
+/// (gui-library-first-layout design D9). A List layout change rebuilds every
+/// row, so the offset follows `picked` — the display row that holds it, scrolled
+/// fully into view, else the list's top ([`layout_change_scroll_top`]). A width
+/// change keeps the row order, so the first in-view row anchors the offset by
+/// its key ([`remap_scroll_top`]). Either write goes through the list's own
+/// scroll path, which holds it inside the new range, and lands before the
+/// viewport built below reads the offset, so the base windows the corrected grid
+/// — and reports its rows in view — in the same render; a width change whose new
+/// model holds no anchor leaves the clamped offset alone.
+fn use_grid_remap(
+    states: &ListStates,
+    id: &GuiListId,
+    model: PaintedModel,
+    picked: Option<&GuiRowKey>,
+) {
     let mut previous: CopyValue<Option<PaintedModel>> = use_hook(|| CopyValue::new(None));
     let before = previous.peek().as_ref().cloned();
-    if let Some(before) = before.filter(|before| grid_changed(before, &model)) {
+    if let Some(before) = before {
         let scroll = states.scroll(id);
-        if let Some(scroll_top) = remap_scroll_top(
-            &before.rows,
-            &before.layout,
-            &model.rows,
-            &model.layout,
-            scroll.scroll_top,
-            scroll.viewport_height,
-        ) {
-            states.set_scroll(id, model.layout.total(), scroll_top);
+        let total = model.layout.total();
+        match grid_change(&before, &model) {
+            GridChange::None => {}
+            GridChange::Layout => {
+                let scroll_top = layout_change_scroll_top(
+                    &model.rows,
+                    &model.layout,
+                    picked,
+                    scroll.scroll_top,
+                    scroll.viewport_height,
+                );
+                states.set_scroll(id, total, scroll_top);
+            }
+            GridChange::Width => {
+                if let Some(scroll_top) = remap_scroll_top(
+                    &before.rows,
+                    &before.layout,
+                    &model.rows,
+                    &model.layout,
+                    scroll.scroll_top,
+                    scroll.viewport_height,
+                ) {
+                    states.set_scroll(id, total, scroll_top);
+                }
+            }
         }
     }
     previous.set(Some(model));

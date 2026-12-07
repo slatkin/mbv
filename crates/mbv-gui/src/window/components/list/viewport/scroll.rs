@@ -178,6 +178,25 @@ fn show_row(
     scroll_top_to_show_span(span, layout.total(), scroll_top, viewport_height)
 }
 
+/// The scroll offset a List layout change leaves (gui-library-first-layout
+/// design D9): the display row that holds the picked key, scrolled fully into
+/// view, else the list's top. A layout change rebuilds every row's display row,
+/// width, and height, so the offset the user held names no row the new model
+/// paints and the pick is the one row worth keeping on screen. A key the new
+/// model does not hold — a pick the filter cut — leaves the list at its top.
+#[must_use]
+pub fn layout_change_scroll_top<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    layout: &RowLayout,
+    picked: Option<&Key>,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> f32 {
+    selected_index(rows, picked).map_or(0.0, |index| {
+        show_row(layout, Some(index), scroll_top, viewport_height)
+    })
+}
+
 /// The scroll offset that keeps the row at `span` fully visible (design D3):
 /// the row's top when it sits above the viewport, its bottom edge when it sits
 /// below, and an unchanged, clamped offset while it already shows. `total` is

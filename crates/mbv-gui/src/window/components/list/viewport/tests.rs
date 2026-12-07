@@ -12,7 +12,7 @@ use crate::bridge::frame::list::{
 };
 
 use super::RowHeights;
-use super::scroll::{ListScroll, measure_scroll_top};
+use super::scroll::{ListScroll, layout_change_scroll_top, measure_scroll_top};
 use super::window::{ListWindow, RowLayout, in_view_span, remap_scroll_top};
 use crate::window::components::list::{ListRow, TileBox};
 
@@ -226,4 +226,25 @@ fn a_resize_remaps_the_first_in_view_row_through_its_display_row() {
     // The first tile row's top plus the quarter of its own height the anchor
     // kept: a per-item row top would name 96 px instead.
     assert_eq!(remapped, Some(16.0));
+}
+
+/// A List layout change scrolls to the display row that holds the pick
+/// (gui-library-first-layout design D9, task 6.4): the tile row a later tile
+/// paints in, not that tile's own top, so the pick rests fully in view; and the
+/// list's top when the new model holds no row for the pick — a filter cut it.
+#[rstest]
+#[case::pick_present("e", 0.0, 96.0)]
+#[case::pick_filtered_out("z", 96.0, 0.0)]
+fn a_layout_change_scrolls_to_the_display_row_that_holds_the_pick(
+    #[case] pick: &str,
+    #[case] scroll_top: f32,
+    #[case] expected: f32,
+) {
+    let rows = tiles(&["a", "b", "c", "d", "e", "f"], 3, 96.0);
+    let layout = RowLayout::new(&rows, RowHeights::uniform(0.0));
+    let pick = GuiRowKey::new(pick);
+
+    let scroll_top = layout_change_scroll_top(&rows, &layout, Some(&pick), scroll_top, 96.0);
+
+    assert_eq!(scroll_top, expected);
 }
