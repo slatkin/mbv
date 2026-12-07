@@ -43,10 +43,14 @@ pub struct TabWindow {
 /// One tab of a strip.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarTab {
-    /// The tab's visible label.
+    /// The tab's visible label, or the accessible name of a tab that paints a
+    /// glyph instead.
     pub label: String,
     /// Whether this tab is the picked one.
     pub current: bool,
+    /// The glyph the tab paints in place of its visible label, which stays its
+    /// accessible name; the label paints when this is `None`.
+    pub glyph: Option<ControlGlyph>,
     /// A press on the tab.
     pub onpress: Callback<()>,
     /// The tab's own attributes: its position marker and its accessible name.
@@ -169,6 +173,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                 {
                     let current = tab.current;
                     let label = tab.label.clone();
+                    let glyph = tab.glyph;
                     let attrs = tab.attrs.clone();
                     let onpress = tab.onpress;
                     rsx! {
@@ -176,6 +181,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                             label,
                             current,
                             kind: TabKind::Bar,
+                            glyph,
                             attrs,
                             onpress,
                         }
@@ -224,6 +230,7 @@ pub fn BarSegment(props: BarSegmentProps) -> Element {
                 {
                     let label = choice.label.clone();
                     let current = choice.current;
+                    let glyph = choice.glyph;
                     let attrs = choice.attrs.clone();
                     let onpress = choice.onpress;
                     rsx! {
@@ -231,6 +238,7 @@ pub fn BarSegment(props: BarSegmentProps) -> Element {
                             label,
                             current,
                             kind: TabKind::Segment,
+                            glyph,
                             attrs,
                             onpress,
                         }

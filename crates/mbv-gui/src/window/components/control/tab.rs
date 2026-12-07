@@ -10,9 +10,15 @@
 //! a segment is one `radio` of its group. A consumer composes the tabs' group
 //! — the tab strip, or the segmented control's box — and passes each tab's own
 //! hooks as attributes.
+//!
+//! A tab that carries a glyph paints the glyph in place of its visible label,
+//! and its label stays its accessible name (`gui-library-first-layout` design
+//! D7's List layout switch): the mark is data the control paints, so the
+//! consumer hands no markup in.
 
 use dioxus_native::prelude::*;
 
+use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
 
 /// The tab's kind: its look and its role.
@@ -33,18 +39,39 @@ impl TabKind {
             Self::Segment => "segment",
         }
     }
+
+    /// The kind's glyph box and stroke: a segment's glyph sits in the header
+    /// control's 14 px box beside it, and a bar tab's in the top bar's 18 px
+    /// one.
+    fn glyph(self) -> GlyphPaint {
+        match self {
+            Self::Bar => GlyphPaint {
+                size: 18,
+                stroke: 2.0,
+            },
+            Self::Segment => GlyphPaint {
+                size: 14,
+                stroke: 1.6,
+            },
+        }
+    }
 }
 
 /// The props of the tab.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct TabProps {
-    /// The tab's visible label.
+    /// The tab's visible label, or the accessible name of a tab that paints a
+    /// glyph instead.
     pub label: String,
     /// Whether this tab is the picked one.
     pub current: bool,
     /// The tab's kind; the bar kind is the default.
     #[props(default)]
     pub kind: TabKind,
+    /// The glyph the tab paints in place of its visible label, which stays its
+    /// accessible name; the label paints when this is `None`.
+    #[props(default)]
+    pub glyph: Option<ControlGlyph>,
     /// A press on the tab: the consumer picks it.
     pub onpress: Callback<()>,
     /// The consumer's own attributes: its hooks and its position.
@@ -67,16 +94,23 @@ pub fn Tab(props: TabProps) -> Element {
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
     let page = kind == TabKind::Bar;
+    let glyph = props.glyph.map(|glyph| glyph.paint(kind.glyph(), ""));
+    let named = glyph.is_some();
     rsx! {
         button {
             "type": "button",
             style: control_style(),
             "aria-current": (page && current).then_some("page"),
             "aria-checked": (kind == TabKind::Segment).then(|| current.to_string()),
+            "aria-label": named.then(|| props.label.clone()),
             role: (kind == TabKind::Segment).then_some("radio"),
             onclick: move |_| onpress.call(()),
             ..attrs,
-            span { "data-control-run": "", "{props.label}" }
+            if let Some(glyph) = glyph {
+                {glyph_box(glyph)}
+            } else {
+                span { "data-control-run": "", "{props.label}" }
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 51 icons the window
+//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 56 icons the window
 //! paints, as inline `svg` components over the child elements of
 //! `@lucide/svelte` 1.70.0. Lucide is ISC-licensed; the notice is
 //! `assets/vendor/lucide-ISC.txt`.
@@ -267,12 +267,46 @@ lucide_icons! {
         rect { width: "20", height: "16", x: "2", y: "4", rx: "2" }
     }
 
+    /// The Lucide `layout-grid` icon: the List layout switch's Thumbnails
+    /// choice (gui-library-first-layout design D7). A hand addition
+    /// (2026-12-07), from Lucide main's `icons/layout-grid.svg`.
+    LayoutGrid("layout-grid") {
+        rect { width: "7", height: "7", x: "3", y: "3", rx: "1" }
+        rect { width: "7", height: "7", x: "14", y: "3", rx: "1" }
+        rect { width: "7", height: "7", x: "14", y: "14", rx: "1" }
+        rect { width: "7", height: "7", x: "3", y: "14", rx: "1" }
+    }
+
+    /// The Lucide `layout-list` icon: the List layout switch's Large list
+    /// choice (gui-library-first-layout design D7). A hand addition
+    /// (2026-12-07), from Lucide main's `icons/layout-list.svg`.
+    LayoutList("layout-list") {
+        rect { width: "7", height: "7", x: "3", y: "3", rx: "1" }
+        rect { width: "7", height: "7", x: "3", y: "14", rx: "1" }
+        path { d: "M14 4h7" }
+        path { d: "M14 9h7" }
+        path { d: "M14 15h7" }
+        path { d: "M14 20h7" }
+    }
+
     /// The Lucide `library` icon.
     Library("library") {
         path { d: "m16 6 4 14" }
         path { d: "M12 6v14" }
         path { d: "M8 8v12" }
         path { d: "M4 4v16" }
+    }
+
+    /// The Lucide `list` icon: the List layout switch's Compact list choice
+    /// (gui-library-first-layout design D7). A hand addition (2026-12-07),
+    /// from Lucide main's `icons/list.svg`.
+    List("list") {
+        path { d: "M3 5h.01" }
+        path { d: "M3 12h.01" }
+        path { d: "M3 19h.01" }
+        path { d: "M8 5h13" }
+        path { d: "M8 12h13" }
+        path { d: "M8 19h13" }
     }
 
     /// The Lucide `list-end` icon.
