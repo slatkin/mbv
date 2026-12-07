@@ -37,9 +37,9 @@ so a Subsonic folder gives the same Grouped Music behaviour as an Emby Music lib
   `ApplyServiceSetup` and its answers gain the Subsonic kind.
 - New: **`mbvd --connect subsonic` and `mbvd --disconnect subsonic`**, so a packaged `mbvd` can play
   Subsonic items.
-- New: **Subsonic under Services in Settings**: its own Subsonic page beneath the Services heading,
-  between Audiobookshelf and Feeds, with its state, the Enable toggle, and the connection form (URL,
-  username, password; Save, Cancel, Test, Clear). Subsonic gets a `subsonic`
+- New: **Subsonic under Sources in Settings**: a row on the Sources overview with its state and an
+  Enable toggle, and its own Subsonic page with the connection form (URL, username, password; Save,
+  Cancel, Test, Clear). The page sits between Audiobookshelf and Feeds. Subsonic gets a `subsonic`
   key in `[services]`; a disabled Subsonic is not started and shows Disabled.
 - Changed: **Emby library settings move out of `[library]`** so that each Service owns its own
   tables. `[library.<type>]` becomes `[emby.<type>]`. `hidden_libraries` and `feed_view_libraries`
@@ -84,8 +84,8 @@ so a Subsonic folder gives the same Grouped Music behaviour as an Emby Music lib
   refresh. Browse models stay Service-specific.
 - `ctrl-protocol`: Subsonic item transport is additively negotiated. Owner-service reconciliation
   covers the Subsonic kind.
-- `gui-settings-screen`: a Subsonic page beneath the Services heading carries its state, its Enable
-  toggle, and its setup form.
+- `gui-settings-screen`: the Sources overview shows Subsonic with its Enable toggle, and a Subsonic
+  page under Sources holds its setup form.
 - `mbvd-service-administration`: `mbvd` connects, replaces, and removes Subsonic.
 - `item-library-navigation`: a Subsonic queue item navigates to its album.
 

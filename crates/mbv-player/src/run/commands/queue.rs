@@ -1,6 +1,6 @@
 use super::{
-    ExecSlot, Mpv, PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId, StopOutcome,
-    mpv_load_opts, mpv_url_for_queue_item, reject_stale_jump, resolve_jump_target,
+    ExecSlot, Mpv, PlaybackOrigin, PlaybackRun, PlayerEvent, ProgressGuard, QueueItem, QueueSlotId,
+    StopOutcome, mpv_load_opts, mpv_url_for_queue_item, reject_stale_jump, resolve_jump_target,
     spawn_progress_reporter,
 };
 use crate::resume::{EMBY_RESUME_RETRY_DELAYS, ResumeSeam, resume_source};
@@ -155,6 +155,16 @@ impl PlaybackRun {
     pub(crate) fn append_items_to_queue(&mut self, items: Vec<ExecSlot>) {
         for slot in items {
             self.queue.append_with_id(slot.slot_id, slot.item);
+        }
+        // A single-item submission starts a Standalone run. Once the run's
+        // queue holds more than that one item, the end-file decision must
+        // advance, so promote the origin to Queue here: leaving Standalone
+        // sent a natural EOF through `on_end_file_standalone`, which ended
+        // the run and stranded the appended item (2026-12-07 report). Every
+        // origin consumer treats Queue as "advance past the active file",
+        // which is what the grown queue now means.
+        if self.queue_len() > 1 {
+            self.origin = PlaybackOrigin::Queue;
         }
         self.status.lock().unwrap().queue_len = self.queue_len();
     }
