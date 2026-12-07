@@ -1,27 +1,33 @@
 //! The neutral Hero vocabulary (design D5 of `gui-component-architecture`):
-//! one `GuiHeroFrame` carries the header, the detail block, the artwork, the
-//! overview, the cast, the actions, the favourite heart, and the body. The core mints the frame; the window paints it and sends a
-//! `GuiHeroAct` back (design D7). The facts, pills, and cast member frames
-//! that the per-destination Heroes already shared move here with the one
-//! frame, so the window holds no destination Hero.
+//! one `GuiHeroFrame` carries the title and meta band, the artwork, the
+//! overview, the cast, the actions, the favourite heart, and the body. The
+//! core mints the frame; the window paints it and sends a `GuiHeroAct` back
+//! (design D7). The facts and pills that the per-destination Heroes already
+//! shared move here with the one frame, so the window holds no destination
+//! Hero.
 
 use crate::art::GuiArtRef;
-use crate::gui_core::{
-    GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
-};
+use crate::gui_core::{GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill};
 
 use super::library::{GuiArtShapeFrame, GuiMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
 
-/// One Hero (design D5): the header band, the detail block, the artwork box,
-/// the overview and cast bands, the action row, the favourite heart, and the
-/// body.
+/// One Hero (design D5): the title and meta band, the artwork box, the
+/// overview and cast bands, the action row, the favourite heart, and the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiHeroFrame {
-    /// The header band's title and fact pills.
-    pub header: GuiHeroHeaderFrame,
-    /// The detail block's text, beside the artwork.
-    pub detail: GuiHeroDetailFrame,
+    /// The picked item's own name, as the Hero's title.
+    pub title: String,
+    /// Whether the title is a link to the item's place in its library (user
+    /// request 2026-11-29): a press sends `GuiHeroAct::Title`, and the core
+    /// navigates to the item. True only when the item has a place and no
+    /// larger unit took the meta band's place entry (design D6).
+    pub title_link: bool,
+    /// The meta band's entries, in paint order: the item's own short facts,
+    /// then the larger unit's name.
+    pub meta: Vec<GuiHeroMetaFrame>,
+    /// The labelled fact rows, in paint order.
+    pub rows: Vec<GuiHeroFactRowFrame>,
     /// The artwork box the Hero reserves.
     pub art_shape: GuiArtShapeFrame,
     /// The Hero's artwork, present exactly while the item obtains art from
@@ -29,10 +35,10 @@ pub struct GuiHeroFrame {
     pub art: Option<GuiArtRef>,
     /// The cleaned overview text, when the item's payload carries one.
     pub overview: Option<String>,
-    /// The movie's cast, in the order Emby gives. Empty on every other item
-    /// kind.
-    pub cast: Vec<GuiHeroCastMemberFrame>,
-    /// The detail block's actions, painted by CONTROL BASE.
+    /// The movie's cast names, in the order Emby gives. Empty on every other
+    /// item kind.
+    pub cast: Vec<String>,
+    /// The action row, painted by CONTROL BASE.
     pub actions: Vec<GuiHeroActionFrame>,
     /// The picked item's menu entries the More-actions control paints (design
     /// D8): the core builds what its own action buttons do not already offer,
@@ -46,37 +52,19 @@ pub struct GuiHeroFrame {
     pub body: GuiHeroBodyFrame,
 }
 
-/// The Hero's header band (design D5): the title and the fact pills, in paint
-/// order.
+/// One Hero meta entry (design D6): one short fact the band paints under the
+/// title, as typed segments with an optional external URL, or the larger
+/// unit's name as the Home library-place link.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiHeroHeaderFrame {
-    /// The big title: the largest unit.
-    pub title: String,
-    /// Whether the title is a link to the item's place in its library (user
-    /// request 2026-11-29): a press sends `GuiHeroAct::Title`, and the core
-    /// navigates to the item. A title with no such place is plain text.
-    pub title_link: bool,
-    /// The fact pills, in paint order.
-    pub pills: Vec<GuiHeroPillFrame>,
-}
-
-/// The Hero's detail block (design D5): the label, the eyebrow, the selected
-/// item's name when a parent took the header, the block's pills, and the
-/// labelled fact rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiHeroDetailFrame {
-    /// The block's label.
-    pub label: String,
-    /// The block's label line, when the item has one.
-    pub eyebrow: Option<Vec<GuiMetaSegmentFrame>>,
-    /// The selected item's name, only when a parent took the header.
-    pub name: Option<String>,
-    /// Whether the name line names an episode.
-    pub name_episode: bool,
-    /// The block's pills, in paint order.
-    pub pills: Vec<GuiHeroPillFrame>,
-    /// The labelled fact rows, in paint order.
-    pub rows: Vec<GuiHeroFactRowFrame>,
+pub struct GuiHeroMetaFrame {
+    /// The entry's typed runs of text.
+    pub segments: Vec<GuiMetaSegmentFrame>,
+    /// The external URL a press opens (`None` on plain text and on the place
+    /// entry).
+    pub link: Option<String>,
+    /// Whether the entry's text is the larger unit's name as the Home
+    /// library-place link: a press navigates to that unit.
+    pub place: bool,
 }
 
 /// One Hero action (design D5): the action's stable identity and the label
@@ -202,25 +190,6 @@ pub enum GuiHeroFactLabelFrame {
     Published,
 }
 
-/// One member of a movie's cast section (design D3 of
-/// `gui-hero-design-polish`), mirroring `crate::gui_core::GuiHeroCastMember`:
-/// the person's name and role, the initials the photo's round box falls back
-/// to, and the photo reference the window paints — `None` when the person
-/// carries no photo.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiHeroCastMemberFrame {
-    /// The person's name.
-    pub name: String,
-    /// The role painted beside the name: the person's role, else their kind.
-    pub role: String,
-    /// The initials the photo box paints when no photo shows: the first
-    /// letter of the name's first two words, upper case.
-    pub initials: String,
-    /// The person's Primary photo as the window paints it. `None` with no id
-    /// or no tag; `Some` holds the fetch's loading state while it runs.
-    pub photo: Option<GuiArtRef>,
-}
-
 impl From<&GuiHeroFacts> for GuiHeroFactsFrame {
     fn from(facts: &GuiHeroFacts) -> Self {
         Self {
@@ -235,6 +204,16 @@ impl From<&GuiHeroPill> for GuiHeroPillFrame {
         Self {
             segments: gui_meta_segments(&pill.segments),
             link: pill.link.clone(),
+        }
+    }
+}
+
+impl From<&GuiHeroPill> for GuiHeroMetaFrame {
+    fn from(pill: &GuiHeroPill) -> Self {
+        Self {
+            segments: gui_meta_segments(&pill.segments),
+            link: pill.link.clone(),
+            place: false,
         }
     }
 }
@@ -257,17 +236,6 @@ impl From<GuiHeroFactLabel> for GuiHeroFactLabelFrame {
             GuiHeroFactLabel::Network => Self::Network,
             GuiHeroFactLabel::Author => Self::Author,
             GuiHeroFactLabel::Published => Self::Published,
-        }
-    }
-}
-
-impl From<&GuiHeroCastMember> for GuiHeroCastMemberFrame {
-    fn from(member: &GuiHeroCastMember) -> Self {
-        Self {
-            name: member.name.clone(),
-            role: member.role.clone(),
-            initials: member.initials.clone(),
-            photo: member.photo.as_ref().map(GuiArtRef::from),
         }
     }
 }
