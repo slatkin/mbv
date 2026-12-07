@@ -616,7 +616,7 @@ The recessed block that holds the leaf rows of one open parent in a *GUI Library
 _Avoid_: tray (the *Tray* is the desktop status icon), card
 
 ### Hero header
-The Wide Library panel slot for selected-item facts and artwork. Its closed content-derived shapes are Landscape (artwork above text), Portrait and Square (text beside artwork). The panel derives the shape from the artwork policy. A destination never selects an arm.
+The Hero's top: the artwork and the title, one above the other and never beside each other. The artwork box takes the shape the artwork policy declares — Landscape, Portrait, or Square — and the panel derives it; a destination never selects an arm. In the GUI Library panel the header is pinned above the Hero's one scrolling body, so the meta line, the actions, the overview, the fact rows, the cast, and the list band scroll under it while the artwork and the title stay.
 _Avoid_: hero variant
 
 ### Workspace

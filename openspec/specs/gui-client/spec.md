@@ -2488,12 +2488,12 @@ In the Shows All view, an open series row in view whose seasons are not loaded S
 
 ### Requirement: Every GUI Library list header shows a refresh button
 
-The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows in all three views, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. On a tree list it SHALL sit directly to the left of Expand all. On another list it SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, and it SHALL be the line's rightmost item where there is neither.
+The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows in all three views, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. On a tree list it SHALL sit directly to the left of Expand all. On another list it SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
 
 #### Scenario: Home title line
 
 - **WHEN** Home paints
-- **THEN** the refresh button is the rightmost item of the title line
+- **THEN** the refresh button sits directly to the left of the List layout switch
 
 #### Scenario: Shows Upcoming title line
 
