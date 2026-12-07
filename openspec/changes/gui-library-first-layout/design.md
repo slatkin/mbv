@@ -134,6 +134,20 @@ The Workspace header and rows (`components/list/workspace/`) read the Hero pane'
 
 `List layout` and `Fact column` are new terms. `Hero pane` keeps its name and gets its new place. `Fact pill (GUI)` becomes `Hero meta line`. `Hero backdrop (GUI)` goes. The `gui-client` spec's `## Related` links update at archive.
 
+### D14. User-directed Hero pane polish (2026-12-07)
+
+A real-window look directed five appearance changes, all in the window code:
+
+The Hero pane caps at 368 px: `resize.rs` adds `HERO_PANE_MAX_WIDTH_PX = 368.0` and `clamp_hero_width` clamps between 220 px and `min(368, library_column − 320)`, so a narrow Library column still clamps to the column and the list keeps its 320 px.
+
+The Hero pins its header over a scrolling body: `hero/frame.rs` paints the art box and the title outside the body's scroll, so they never leave the pane's top, and the meta line through the body band scrolls under them. The art box fills the pane's inner width (the pane width less the column's padding) and caps at `ART_MAX_HEIGHT_PX = 320.0` px tall; taller art crops inside the rounded box, never stretched. The body keeps a minimum of 120 px of scroll room at every supported pane height (worst case 126 px under a three-line title at the shortest Wide pane, 560 px tall). The 120 px is a stated budget: an art-box or title change that eats the body below it is a defect, not a look.
+
+The cast keeps D6's names-only content but paints in the old cast card's presentation: one bordered, rounded card, a padded row per name, the rows alternating the artboard's two opaque fills, one column.
+
+An in-progress Workspace row in the Hero's list band paints the progress circle the queue rows paint, in its mark slot at the row's own fraction; the played and unplayed arms stay as they were.
+
+The Shows episode band paints bare, as the Music track band does, without the "Episodes" label rule; the Audiobooks and Feeds bands keep their titled headers.
+
 ## Risks / Trade-offs
 
 - [A 260 px Hero crowds the action row (Play, Shuffle, Enqueue, More actions, heart).] → The row wraps to a second line; the user resizes the Hero pane; values are the user's to tune after implementation (user direction 2026-12-07).

@@ -322,7 +322,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 ### Requirement: The Hero paints one stacked column
 
-The Hero SHALL paint its parts stacked in this order, with no part beside another: the artwork, the title, the meta line, the actions with the favourite heart, the overview, the labelled fact rows, the cast, and the list band. An absent part SHALL leave no space. The Wide Hero pane and the Narrow Hero overlay SHALL paint the same stack. The Hero SHALL paint no header band and no backdrop.
+The Hero SHALL paint its parts stacked in this order, with no part beside another: the artwork, the title, the meta line, the actions with the favourite heart, the overview, the labelled fact rows, the cast, and the list band. An absent part SHALL leave no space. The artwork and the title SHALL be pinned above the rest: they never scroll, and the meta line through the list band scroll under them as one scrolling body, which SHALL keep at least 120 px of scroll room at every supported pane height. The Wide Hero pane and the Narrow Hero overlay SHALL paint the same stack. The Hero SHALL paint no header band and no backdrop.
 
 #### Scenario: A movie's Hero
 
@@ -363,7 +363,7 @@ The Hero's title SHALL be the picked item's own name. When the item belongs to a
 
 ### Requirement: The Hero artwork follows the List layout
 
-In the Compact and Large list layouts and in a list with no List layout, the Hero SHALL show a video item's poster and an audio item's cover. In the Thumbnails layout, the Hero SHALL show a video item's backdrop, or its poster when it has no backdrop, and SHALL show no artwork for an audio item. The artwork SHALL keep the Hero's maximum image width.
+In the Compact and Large list layouts and in a list with no List layout, the Hero SHALL show a video item's poster and an audio item's cover. In the Thumbnails layout, the Hero SHALL show a video item's backdrop, or its poster when it has no backdrop, and SHALL show no artwork for an audio item. The artwork SHALL fill the Hero pane's inner width (the pane width less the column's padding) and SHALL be capped at 320 px tall, cropping taller art inside the rounded box.
 
 #### Scenario: A movie in Thumbnails
 
@@ -401,7 +401,7 @@ The Hero SHALL show at most about six lines of the overview. When the overview i
 
 ### Requirement: The Hero cast is a list of names
 
-The cast section SHALL show each person who is not a director by name only, as a plain list, with no photo, no initials, and no role. A director SHALL show in a director fact row and not in the cast. The Client core SHALL fetch no cast photo.
+The cast section SHALL show each person who is not a director by name only, as a names-only carded list: one bordered, rounded card with a padded row per name, the rows alternating fills, one column, with no photo, no initials, and no role. A director SHALL show in a director fact row and not in the cast. The Client core SHALL fetch no cast photo.
 
 #### Scenario: A movie's cast
 
@@ -420,7 +420,7 @@ Each Hero fact SHALL show in one place only. The short facts (a year, a genre, a
 
 ### Requirement: The Hero list bands follow the destination
 
-Music, a Shows series, Audiobooks, and Feeds SHALL show their Hero list band under the cast. Home, Podcasts, plain Emby libraries, and a flat Shows episode Hero SHALL NOT show a list band. Each present band except the Music list band SHALL have a titled section header. A destination SHALL map its facts onto the stacked column and SHALL NOT add a layout or paint its own copy of a part.
+Music, a Shows series, Audiobooks, and Feeds SHALL show their Hero list band under the cast. Home, Podcasts, plain Emby libraries, and a flat Shows episode Hero SHALL NOT show a list band. The Music track band and a Shows series' episode band SHALL paint bare, with no titled section header. The Audiobooks chapter band and the Feeds entry band SHALL have a titled section header. A destination SHALL map its facts onto the stacked column and SHALL NOT add a layout or paint its own copy of a part.
 
 #### Scenario: A Feeds entry's Hero
 
@@ -445,7 +445,7 @@ No Hero SHALL show playback progress: no progress bar, no resume position, and n
 
 ### Requirement: The Hero pane width stays in its range
 
-The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width between 220 px and the Library column width less 320 px, so the list keeps 320 px. A double-click on the Hero divider SHALL reset the width to 260 px. A saved width SHALL be held in the same range again when the Library column narrows.
+The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width between 220 px and 368 px, and never wider than the Library column width less 320 px, so the list keeps its 320 px in a narrow Library column. A double-click on the Hero divider SHALL reset the width to 260 px. A saved width SHALL be held in the same range again when the Library column narrows.
 
 #### Scenario: A double-click resets the Hero pane
 
@@ -455,9 +455,15 @@ The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width 
 
 #### Scenario: The Hero pane keeps the list its minimum
 
+- **GIVEN** the Library column is 660 px wide
+- **WHEN** the user drags the Hero divider far to the right
+- **THEN** the Hero pane stops at 340 px and the list keeps 320 px
+
+#### Scenario: The Hero pane stops at its cap
+
 - **GIVEN** the Library column is 900 px wide
 - **WHEN** the user drags the Hero divider far to the right
-- **THEN** the Hero pane stops at 580 px and the list keeps 320 px
+- **THEN** the Hero pane stops at 368 px
 
 #### Scenario: The Hero pane stops at its minimum
 
