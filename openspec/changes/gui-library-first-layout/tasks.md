@@ -57,7 +57,7 @@ Rules for every task: run `make format` after each Rust change. Run `make checks
 ## 8. Integration checks
 
 - [x] 8.1 Run `make checks`, `make test`, `make format-check`, `make docs-links`, and `openspec validate gui-library-first-layout` in the foreground, and fix every failure, whoever introduced it.
-- [ ] 8.2 Run `make check-code-file-lines` just before the push and split any file over 800 lines along its responsibility seam (`hero/frame.rs`, `list/library/header.rs`, `viewport/shell.rs` are near the limit).
+- [x] 8.2 Run `make check-code-file-lines` just before the push and split any file over 800 lines along its responsibility seam (`hero/frame.rs`, `list/library/header.rs`, `viewport/shell.rs` are near the limit).
 
 ## Workflow follow-up
 
