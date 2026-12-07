@@ -24,6 +24,7 @@
 //! | `rows` | `Heading` rows under a name sort, keyed `feeds-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(subscription url, guid)` identity |
 //! | `sort` | the header's `sort` |
 //! | the List layout | the header's `layout`, present on the entry list and on no Hero body |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Date, Duration` on the entry list, none on a Hero body |
 //! | a landed list holding no row | the notice, `Empty` with `No entries` |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
@@ -32,9 +33,10 @@
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
 //! [`GuiEntryRowFrame`] → one flat `Leaf` row: the shared entry-list mapping,
-//! which carries the row's title and subtitle cells, its gutter date as typed
-//! trailing text, its played or resume state, its art thumb, and the hover
-//! controls an entry offers. The Podcasts list paints the same mapping.
+//! which carries the row's title and subtitle cells — the subscription's name
+//! stays under the title — its facts in the `Date, Duration` Fact columns, its
+//! played or resume state, its art thumb, and the hover controls an entry
+//! offers. The Podcasts list paints the same mapping over its own columns.
 //!
 //! [`GuiFeedsDetail`] → [`GuiHeroFrame`]:
 //!
@@ -63,9 +65,11 @@
 //! The body's rows are the entry rows the list carries, numbered by their
 //! place in the subscription's own list: `id` is the row's key, the ordinal is
 //! the number cell, the title is the title cell, and the gutter date is the
-//! trailing segment typed as a date. A press selects, a double-click plays, and
-//! the hover offers `Play` and `Enqueue`. The Workspace band paints no thumb, so
-//! a body row carries no art even where the lettered list's row does.
+//! trailing segment typed as a date. The body is no main list, so its header
+//! names no Fact column and its rows keep the date in that trailing cell. A
+//! press selects, a double-click plays, and the hover offers `Play` and
+//! `Enqueue`. The Workspace band paints no thumb, so a body row carries no art
+//! even where the lettered list's row does.
 
 use std::sync::Arc;
 
@@ -73,9 +77,9 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowKey,
-    GuiServiceMarkFrame,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
+    GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
@@ -96,6 +100,11 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the entry list's headings keep today.
 const HEADING_KEY: &str = "feeds-letter";
+
+/// The Fact columns the Feeds list names (design D8), in priority order: the
+/// publish date and the entry's total duration. The subscription's name stays
+/// under the title, not in a column.
+const ENTRY_COLUMNS: [GuiFactColumn; 2] = [GuiFactColumn::Date, GuiFactColumn::Duration];
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -194,7 +203,7 @@ fn list_frame(projection: &GuiFeedsProjection, layout: Option<GuiListLayout>) ->
             .list
             .rows
             .iter()
-            .map(|row| (row.sort_letter, neutral_row(row))),
+            .map(|row| (row.sort_letter, neutral_row(row, &ENTRY_COLUMNS))),
     );
     GuiListFrame {
         // The id carries the `library:` prefix because the list marker's value
@@ -235,7 +244,7 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
         heading: GuiListHeadingFrame::Mark(mark(list)),
         sort: list.list.sort.clone(),
         layout,
-        columns: Vec::new(),
+        columns: ENTRY_COLUMNS.to_vec(),
         choices: vec![collections_choice(
             COLLECTIONS_CHOICE_ID,
             &list.list.collections,
@@ -332,12 +341,18 @@ fn body_id(parent: Option<&str>) -> GuiListId {
 
 /// One entry row of the Hero's body (design D5): a leaf whose key is the
 /// entry's own stable identity, whose number cell is its place in the
-/// subscription's list, and whose gutter date paints the trailing cell. The
-/// row that plays at the playhead keeps its own mark. The body band paints no
-/// thumb, so the row carries no art, unlike the lettered list's row.
+/// subscription's list, and whose gutter date paints the trailing cell — the
+/// body is no main list, so it carries no Fact column and keeps its date in
+/// the trailing text. The row that plays at the playhead keeps its own mark.
+/// The body band paints no thumb, so the row carries no art, unlike the
+/// lettered list's row.
 fn body_row(index: usize, row: &GuiEntryRow, playing: Option<&str>) -> GuiListRowFrame {
-    let mut neutral = neutral_row(row);
+    let mut neutral = neutral_row(row, &[]);
     neutral.cells.number = Some((index + 1).to_string());
+    neutral.cells.trailing = row.date.as_ref().map(|date| GuiMetaSegmentFrame {
+        text: date.clone(),
+        kind: GuiMetaKindFrame::Date,
+    });
     neutral.playing = playing == Some(row.id.as_str());
     neutral.art = None;
     neutral

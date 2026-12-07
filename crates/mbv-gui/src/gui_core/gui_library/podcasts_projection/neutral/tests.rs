@@ -5,12 +5,13 @@
 //! seed a stub `App` alone, so no Service, worker, or mock transport runs.
 
 use super::*;
-use crate::bridge::frame::list::GuiRowRole;
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowRole};
 use crate::gui_core::test_support::{set_gui_list_sort, with_stub_gui};
 use crate::gui_core::{GuiListSort, GuiPodcastEpisodeId, GuiSortTarget};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
+use mbv_ui_model::ui_util::fmt_publish_date_short;
 
 /// The Podcasts section's neutral frames over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
@@ -20,6 +21,23 @@ fn section_of(app: &mut App) -> GuiLibrarySection {
 /// The row id one episode's frame carries: its encoded identity.
 fn episode_key(show: &str, episode: &str) -> String {
     GuiPodcastEpisodeId::new(show.to_owned(), episode.to_owned()).encode()
+}
+
+/// The one leaf row whose key is `key`.
+fn row<'a>(list: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
+    list.rows
+        .iter()
+        .find(|row| row.role == GuiRowRole::Leaf && row.key.as_str() == key)
+        .expect("the list carries the row")
+}
+
+/// The text of each Fact cell of `row`, in column order: `None` for an empty
+/// cell.
+fn column_texts(row: &GuiListRowFrame) -> Vec<Option<&str>> {
+    row.columns
+        .iter()
+        .map(|cell| cell.as_ref().map(|cell| cell.text.as_str()))
+        .collect()
 }
 
 /// The keys of the episode rows, in frame order: every heading row skipped.
@@ -153,5 +171,56 @@ fn the_episode_hero_titles_the_episode_and_opens_the_meta_line_with_the_show() {
         hero.body,
         GuiHeroBodyFrame::None,
         "Podcasts paints no Hero list band"
+    );
+}
+
+/// Contract (gui-library-first-layout design D8): the Podcasts list names the
+/// Date, Duration, and Description columns and fills each from its episode — the
+/// Duration with the time left while the row resumes — a fact the episode does
+/// not hold leaves its cell empty without shifting the others, the show's name
+/// stays under the title, and no fact rides the trailing text.
+#[test]
+fn the_episode_rows_fill_the_date_duration_and_description_columns() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.seed_gui_podcast_progress_for_test(1, "show-a", "a-old", 300.0, false);
+
+    let list = section_of(&mut app).list;
+
+    assert_eq!(
+        list.header.columns,
+        [
+            GuiFactColumn::Date,
+            GuiFactColumn::Duration,
+            GuiFactColumn::Description
+        ],
+        "the list names the date, duration, and description columns"
+    );
+    let resuming = row(&list, &episode_key("show-a", "a-old"));
+    assert_eq!(
+        column_texts(resuming),
+        [
+            Some(fmt_publish_date_short(1_700_000_000).as_str()),
+            Some("5:00"),
+            Some("The A show's older episode.")
+        ],
+        "the publish date, the time the resuming episode has left, and its \
+         description fill the columns"
+    );
+    assert_eq!(
+        resuming.cells.subtitle.as_deref(),
+        Some("Show A"),
+        "the show's name stays under the title"
+    );
+    assert!(
+        resuming.cells.trailing.is_none(),
+        "the date no longer rides the trailing text"
+    );
+    let sparse = row(&list, &episode_key("show-a", "a-undated"));
+    assert_eq!(
+        column_texts(sparse),
+        [None, Some("10:00"), None],
+        "an episode with no date and no description keeps those cells empty, \
+         so the duration never shifts out of its column"
     );
 }

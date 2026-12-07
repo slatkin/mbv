@@ -14,6 +14,7 @@ use mbv_ui_model::media_list::MediaSemanticState;
 use super::GuiListSortFrame;
 use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
+use crate::bridge::frame::list::{GuiFactColumn, GuiMetaKindFrame, GuiMetaSegmentFrame};
 
 /// One row of a collection-scoped destination's entry list (rows 10.1,
 /// 11.1). The identity is the entry's stable Service identity, encoded as one
@@ -28,11 +29,22 @@ pub struct GuiEntryRow {
     /// The row's secondary label — the fact that names the row's scope (the
     /// subscription, the show) in the merged Latest view.
     pub subtitle: Option<String>,
-    /// The gutter date: the TUI row's fixed right-aligned `day month` text
-    /// (`fmt_publish_date_short` over the publish instant). `None` on an
-    /// undated entry, and `Some("")` never rides here — the TUI's rows drop
-    /// an empty gutter too.
+    /// The row's publish date (design D8): the Date column's fact, the TUI
+    /// row's `day month` text (`fmt_publish_date_short` over the publish
+    /// instant), which the Feeds Hero body keeps as its trailing gutter. `None`
+    /// on an undated entry, and `Some("")` never rides here — the TUI's rows
+    /// drop an empty gutter too.
     pub date: Option<String>,
+    /// The row's duration in the list's short form (design D8): the Duration
+    /// column's fact. Podcasts paint the total, or the time left while the row
+    /// resumes; Feeds paint the total alone. `None` when the entry carries no
+    /// duration.
+    pub duration: Option<String>,
+    /// The row's description line (design D8): the Description column's fact,
+    /// the episode's cleaned description. `None` when the entry carries none or
+    /// it cleans to nothing, and every Feeds row, whose entries have no
+    /// description.
+    pub description: Option<String>,
     /// The row's played state, the shared media-list semantic state its
     /// provider's constructor derives: `Played` for an item Play would not
     /// resume, `Active` with the resume percent exactly when Play would
@@ -118,16 +130,22 @@ pub(in crate::gui_core::gui_library) fn picked_or_first(
     picked.filter(|picked| listed(picked)).or_else(first)
 }
 
-/// One entry row's neutral frame (design D6): a flat `Leaf` at depth zero that
-/// carries the entry's played or resume state, its gutter date as typed
-/// trailing text, its art thumb, and the hover controls an entry offers. The
-/// Podcasts and Feeds lists paint the same row, so this is the one mapping both
-/// read; a press, a play, and an enqueue name the row's stable identity.
-pub(super) fn neutral_row(row: &GuiEntryRow) -> crate::bridge::frame::list::GuiListRowFrame {
+/// One entry row's neutral frame (design D6, D8): a flat `Leaf` at depth zero
+/// that carries the entry's played or resume state, its facts in the Fact
+/// columns `columns` names — one cell per column, a column the row holds no
+/// fact for staying empty — its description line, its art thumb, and the hover
+/// controls an entry offers. No fact rides the trailing text: the columns are
+/// the row's only gutter. The Podcasts and Feeds lists paint the same row, so
+/// this is the one mapping both read; a press, a play, and an enqueue name the
+/// row's stable identity.
+pub(super) fn neutral_row(
+    row: &GuiEntryRow,
+    columns: &[GuiFactColumn],
+) -> crate::bridge::frame::list::GuiListRowFrame {
     use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
     use crate::bridge::frame::list::{
-        GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
-        GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+        GuiHomeRowStateFrame, GuiListRowFrame, GuiRowActionId, GuiRowActionsFrame,
+        GuiRowCellsFrame, GuiRowKey, GuiRowRole,
     };
 
     GuiListRowFrame {
@@ -139,13 +157,13 @@ pub(super) fn neutral_row(row: &GuiEntryRow) -> crate::bridge::frame::list::GuiL
             title: row.title.clone(),
             subtitle: row.subtitle.clone(),
             facts: Vec::new(),
-            trailing: row.date.as_ref().map(|date| GuiMetaSegmentFrame {
-                text: date.clone(),
-                kind: GuiMetaKindFrame::Date,
-            }),
+            trailing: None,
         },
-        columns: Vec::new(),
-        description: None,
+        columns: columns
+            .iter()
+            .map(|column| row_fact(row, *column))
+            .collect(),
+        description: row.description.clone(),
         play: Some(GuiHomeRowStateFrame::from(&row.state)),
         playing: false,
         span: None,
@@ -159,4 +177,24 @@ pub(super) fn neutral_row(row: &GuiEntryRow) -> crate::bridge::frame::list::GuiL
             toggle: false,
         },
     }
+}
+
+/// One Fact cell (design D8): the row's fact for `column` as the typed segment
+/// the column paints, `None` where the row holds no fact for it — an empty cell
+/// keeps its place, so a value never shifts into another column.
+fn row_fact(row: &GuiEntryRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
+    let (text, kind) = match column {
+        GuiFactColumn::Date => (row.date.as_ref()?, GuiMetaKindFrame::Date),
+        GuiFactColumn::Duration => (row.duration.as_ref()?, GuiMetaKindFrame::Time),
+        GuiFactColumn::Description => (row.description.as_ref()?, GuiMetaKindFrame::Plain),
+        GuiFactColumn::Year
+        | GuiFactColumn::Runtime
+        | GuiFactColumn::Genre
+        | GuiFactColumn::Narrator
+        | GuiFactColumn::Trailing => return None,
+    };
+    Some(GuiMetaSegmentFrame {
+        text: text.clone(),
+        kind,
+    })
 }

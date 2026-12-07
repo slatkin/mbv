@@ -23,6 +23,7 @@
 //! | `rows` | `Heading` rows under a name sort, keyed `podcasts-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(library_item_id, episode_id)` identity |
 //! | `sort` | the header's `sort` |
 //! | the List layout | the header's `layout` |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Date, Duration, Description` |
 //! | a landed list holding no row | the notice, `Empty` with `No episodes` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
@@ -32,9 +33,11 @@
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
 //! [`GuiEntryRowFrame`] → one flat `Leaf` row: the shared entry-list mapping,
-//! which carries the row's title and subtitle cells, its gutter date as typed
-//! trailing text, its played or resume state, its art thumb, and the hover
-//! controls an entry offers. The Feeds list paints the same mapping.
+//! which carries the row's title and subtitle cells — the show's name stays
+//! under the title — its facts in the `Date, Duration, Description` Fact
+//! columns, its description line, its played or resume state, its art thumb,
+//! and the hover controls an entry offers. The Feeds list paints the same
+//! mapping over its own columns.
 //!
 //! [`GuiPodcastsDetail`] → [`GuiHeroFrame`]:
 //!
@@ -64,8 +67,9 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
+    GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
@@ -86,6 +90,15 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the episode list's headings keep today.
 const HEADING_KEY: &str = "podcasts-letter";
+
+/// The Fact columns the Podcasts list names (design D8), in priority order: the
+/// publish date, the episode's duration (the time left while it resumes), and
+/// the description. The show's name stays under the title, not in a column.
+const PODCAST_COLUMNS: [GuiFactColumn; 3] = [
+    GuiFactColumn::Date,
+    GuiFactColumn::Duration,
+    GuiFactColumn::Description,
+];
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -144,7 +157,7 @@ fn list_frame(
         projection
             .rows
             .iter()
-            .map(|row| (row.sort_letter, neutral_row(row))),
+            .map(|row| (row.sort_letter, neutral_row(row, &PODCAST_COLUMNS))),
     );
     GuiListFrame {
         id: GuiListId::new(format!("podcasts:{lib_idx}")),
@@ -190,7 +203,7 @@ fn list_header(
         heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
         sort: sort.cloned(),
         layout,
-        columns: Vec::new(),
+        columns: PODCAST_COLUMNS.to_vec(),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
             placeholder: format!("Filter {}", collections.label()),

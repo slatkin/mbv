@@ -13,6 +13,8 @@ use crate::gui_core::{GuiFeedEntryId, GuiListSort, GuiSortTarget};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
+use mbv_emby_model::TICKS_PER_SECOND;
+use mbv_ui_model::ui_util::fmt_publish_date_short;
 
 /// The two subscriptions the fixture configures: the feed identity is the
 /// URL, as the fetch stamps it on every entry.
@@ -32,6 +34,23 @@ fn entry_key(feed: &str, guid: &str) -> String {
 /// The row keys a list frame carries, in paint order.
 fn row_keys(list: &GuiListFrame) -> Vec<&str> {
     list.rows.iter().map(|row| row.key.as_str()).collect()
+}
+
+/// The one row whose key is `key`.
+fn row<'a>(list: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
+    list.rows
+        .iter()
+        .find(|row| row.key.as_str() == key)
+        .expect("the list carries the row")
+}
+
+/// The text of each Fact cell of `row`, in column order: `None` for an empty
+/// cell.
+fn column_texts(row: &GuiListRowFrame) -> Vec<Option<&str>> {
+    row.columns
+        .iter()
+        .map(|cell| cell.as_ref().map(|cell| cell.text.as_str()))
+        .collect()
 }
 
 /// The text of each Hero meta entry, in paint order: the entry's segments
@@ -62,6 +81,43 @@ fn feeds_app() -> App {
         "both results drained"
     );
     app
+}
+
+/// A stub `App` whose one subscription's fetch landed the entries a test
+/// builds, so the test owns the durations and positions the Duration column
+/// reads.
+fn feeds_app_with(entries: &[mbv_queue::FeedEntry]) -> App {
+    let mut app = make_app_stub();
+    app.seed_gui_feeds_for_test(&[("Feed A", FEED_A)]);
+    app.send_gui_feed_entries_for_test(0, entries);
+    assert!(
+        app.drain_feed_tab_results_for_test(),
+        "the fetch's result drained"
+    );
+    app
+}
+
+/// One feed entry the fixture lands, titled by its guid: its publish instant in
+/// unix seconds, its duration in seconds, and the position in seconds it keeps.
+fn feed_entry(
+    guid: &str,
+    pub_date_secs: Option<u64>,
+    duration_secs: Option<u64>,
+    position_secs: u64,
+) -> mbv_queue::FeedEntry {
+    mbv_queue::FeedEntry {
+        guid: guid.to_owned(),
+        title: guid.to_owned(),
+        enclosure_url: Some(format!("https://example.test/{guid}.mp3")),
+        link: None,
+        mime_type: Some("audio/mpeg".to_owned()),
+        duration_ticks: duration_secs.map(|secs| secs * TICKS_PER_SECOND as u64),
+        pub_date_secs,
+        feed_kind: Some(mbv_queue::FeedKind::Audio),
+        feed_id: None,
+        position_ticks: i64::try_from(position_secs).unwrap_or(0) * TICKS_PER_SECOND,
+        played: false,
+    }
 }
 
 /// Contract (design D6): a name sort emits a letter `Heading` before each
@@ -123,6 +179,54 @@ fn the_date_sorted_frame_orders_the_rows_newest_first_with_the_undated_last() {
     );
 }
 
+/// Contract (gui-library-first-layout design D8): the Feeds list names the Date
+/// and Duration columns and fills each from its entry — the Duration with the
+/// entry's total whatever position it keeps — an entry that holds no fact leaves
+/// its cell empty without shifting the other, the subscription's name stays
+/// under the title, and no fact rides the trailing text.
+#[test]
+fn the_entry_rows_fill_the_date_and_duration_columns() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = feeds_app_with(&[
+        feed_entry("Dated", Some(300), Some(1200), 0),
+        feed_entry("Started", Some(200), Some(600), 300),
+        feed_entry("Bare", None, None, 0),
+    ]);
+
+    let list = section_of(&mut app).list;
+
+    assert_eq!(
+        list.header.columns,
+        [GuiFactColumn::Date, GuiFactColumn::Duration],
+        "the list names the date and duration columns"
+    );
+    let dated = row(&list, &entry_key(FEED_A, "Dated"));
+    assert_eq!(
+        column_texts(dated),
+        [Some(fmt_publish_date_short(300).as_str()), Some("20:00")],
+        "the publish date and the total duration fill the columns"
+    );
+    assert_eq!(
+        dated.cells.subtitle.as_deref(),
+        Some("Feed A"),
+        "the subscription's name stays under the title"
+    );
+    assert!(
+        dated.cells.trailing.is_none(),
+        "the date no longer rides the trailing text"
+    );
+    assert_eq!(
+        column_texts(row(&list, &entry_key(FEED_A, "Started"))),
+        [Some(fmt_publish_date_short(200).as_str()), Some("10:00")],
+        "a started entry still shows its total duration, never its time left"
+    );
+    assert_eq!(
+        column_texts(row(&list, &entry_key(FEED_A, "Bare"))),
+        [None, None],
+        "an entry with no date and no duration keeps both cells empty"
+    );
+}
+
 /// Contract (design D5, D6): the selected entry's Hero body is one Workspace
 /// list per subscription, keyed by that subscription, and it holds only that
 /// subscription's entries, each keyed by its own entry identity.
@@ -148,6 +252,24 @@ fn the_hero_body_narrows_to_the_selected_entrys_subscription() {
         row_keys(&body),
         [entry_key(FEED_B, "Delta"), entry_key(FEED_B, "Charlie")],
         "the body holds only the selected entry's subscription, in list order"
+    );
+    assert!(
+        body.header.columns.is_empty() && body.rows.iter().all(|row| row.columns.is_empty()),
+        "the body is no main list: its header names no Fact column and no row fills one"
+    );
+    assert_eq!(
+        row(&body, &entry_key(FEED_B, "Delta"))
+            .cells
+            .trailing
+            .as_ref()
+            .map(|trailing| trailing.text.as_str()),
+        Some(fmt_publish_date_short(200).as_str()),
+        "a body row keeps its gutter date in the trailing cell"
+    );
+    assert_eq!(
+        row(&body, &entry_key(FEED_B, "Charlie")).cells.trailing,
+        None,
+        "an undated body row keeps its trailing cell empty"
     );
 }
 
