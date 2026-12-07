@@ -14,6 +14,11 @@
 //! the shared [`RowPlay`] parts, and paints the one trailing cluster — the
 //! play mark, then the duration — that the controls hide together. No colour,
 //! size, or radius is named outside a token or a part constant.
+//!
+//! The grid follows the table's fit (design D12): a Hero pane too narrow for
+//! every column drops the resume run first and the duration next, and keeps the
+//! number and the title. The fit is the level's own, carried on the row's
+//! cells, so the rows and the column header above them cannot disagree.
 
 use dioxus_native::prelude::*;
 
@@ -30,12 +35,6 @@ use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::source::WorkspaceCells;
-
-/// The row grid the column header and every data row paint: the number, the
-/// title, and the trailing cell that holds the duration and the hover
-/// controls.
-pub(super) const GRID_COLUMNS: &str =
-    "grid-template-columns: 16px minmax(0, 1fr) 88px; column-gap: 14px;";
 
 /// The card's height and the gap above it, in logical pixels: the level's row
 /// height holds both, and the card paints the gap as its own top margin so the
@@ -156,16 +155,15 @@ fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     }
 }
 
-/// The trailing cell: the duration the controls hide, and the hover controls
-/// over it. A row that carries a play state paints the one trailing cluster —
-/// the play mark, then the duration — and the cluster carries the hover swap,
-/// so the mark and the text hide together. The playing row paints the mark's
-/// empty slot, so its duration stays aligned with the other rows. A played
-/// row's duration is a plain span in the played trail tone, because
-/// [`TypedText`] paints each segment in its kind's colour and cannot dim; an
-/// unplayed row keeps `TypedText`. A row that carries no play state keeps the
-/// bare duration at the repeat opacity.
-fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+/// The duration the controls hide, in the row's own look. A row that carries a
+/// play state paints the one trailing cluster — the play mark, then the
+/// duration — and the cluster carries the hover swap, so the mark and the text
+/// hide together. The playing row paints the mark's empty slot, so its duration
+/// stays aligned with the other rows. A played row's duration is a plain span
+/// in the played trail tone, because [`TypedText`] paints each segment in its
+/// kind's colour and cannot dim; an unplayed row keeps `TypedText`. A row that
+/// carries no play state keeps the bare duration at the repeat opacity.
+fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     let duration = row
         .row
         .cells
@@ -177,7 +175,7 @@ fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
         text: duration.clone(),
         kind: GuiMetaKindFrame::Time,
     }];
-    let trailing: Element = match row.row.play.as_ref().map(RowPlay::of_row) {
+    match row.row.play.as_ref().map(RowPlay::of_row) {
         Some(row_play) => {
             // An in-progress row keeps the empty mark slot, because its own
             // resume run carries the state (user request 2026-11-26).
@@ -217,11 +215,25 @@ fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
                 TypedText { segments, repeat: true }
             }
         },
-    };
+    }
+}
+
+/// The trailing cell: the duration the controls hide, and the hover controls
+/// over it. The cell paints the controls alone once the table's fit drops the
+/// duration (design D12); the fit's own grid then collapses the cell to their
+/// width, and the stylesheet still overlays them on the row's trailing end, so
+/// the controls work at every width.
+fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+    let duration = row
+        .row
+        .extra
+        .fit()
+        .shows_duration()
+        .then(|| duration_trail(row));
     rsx! {
         span {
             class: "flex items-center justify-end",
-            {trailing}
+            {duration}
             {row.actions.clone()}
         }
     }
@@ -232,12 +244,14 @@ fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 /// height, so the painted rows read apart as the former table's did.
 pub(super) fn workspace_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let fill = row_fill(paint.state, false);
+    let fit = paint.row.extra.fit();
     let card_height = paint.height - CARD_GAP_PX;
     let row_style = format!(
-        "{GRID_COLUMNS} height: {card_height}px; margin-top: {CARD_GAP_PX}px; padding: 8px 12px; border-radius: 6px; overflow: hidden; background: var(--row-fill); {}",
+        "{} height: {card_height}px; margin-top: {CARD_GAP_PX}px; padding: 8px 12px; border-radius: 6px; overflow: hidden; background: var(--row-fill); {}",
+        fit.grid(),
         row_host_style(&fill, 0.0)
     );
-    let resume = resume_progress(paint);
+    let resume = resume_progress(paint).filter(|_| fit.shows_run());
     let context = paint.handlers.context;
 
     rsx! {

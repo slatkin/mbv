@@ -20,16 +20,19 @@ use crate::window::components::library_dropdown::{LibraryDropdown, LibraryDropdo
 use crate::window::components::list::library::choice_dropdown;
 use crate::window::list_states::{ListState, ListStates};
 
+use super::fit::WorkspaceFit;
 use super::heights::WORKSPACE_HEADER_HEIGHT;
-use super::row::GRID_COLUMNS;
 
 /// The header band and the column header row (design D4): the frame's
 /// dropdowns, then the columns' names. The columns' names yield to a notice
-/// line; the dropdowns never do.
+/// line; the dropdowns never do. The names follow the table's own fit (design
+/// D12), so `TIME` goes exactly when the rows' duration goes, and `#` and
+/// `TITLE` always stay.
 pub(super) fn workspace_header(
     frame: &GuiListFrame,
     state: &ListState,
     states: &ListStates,
+    fit: WorkspaceFit,
     send: Callback<GuiListAct>,
 ) -> Element {
     let dropdowns: Vec<LibraryDropdownProps> = frame
@@ -55,11 +58,13 @@ pub(super) fn workspace_header(
             if frame.notice.is_none() {
                 div {
                     class: "grid items-center font-mono",
-                    style: "{GRID_COLUMNS} height: {WORKSPACE_HEADER_HEIGHT}px; padding: 0 12px; border-bottom: 1px solid var(--canvas-border); font-size: 12px; letter-spacing: 0.08em; color: var(--canvas-type-label);",
+                    style: "{fit.grid()} height: {WORKSPACE_HEADER_HEIGHT}px; padding: 0 12px; border-bottom: 1px solid var(--canvas-border); font-size: 12px; letter-spacing: 0.08em; color: var(--canvas-type-label);",
                     "data-workspace-columns": "",
                     span { "#" }
                     span { "TITLE" }
-                    span { style: "text-align: right;", "TIME" }
+                    if fit.shows_duration() {
+                        span { style: "text-align: right;", "TIME" }
+                    }
                 }
             }
         }

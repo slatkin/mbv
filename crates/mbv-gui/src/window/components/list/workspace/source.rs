@@ -27,6 +27,7 @@ use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 
+use super::fit::WorkspaceFit;
 use super::row::workspace_row;
 
 /// The mechanics a Workspace table turns on: the playing row's active fill
@@ -35,9 +36,28 @@ pub(super) const WORKSPACE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 
 /// The level's own cells (design D2): a table row paints no cells beside the
 /// shared ones — the row's own painter replaces the shared cells, because the
-/// table's column grid is the level's look.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct WorkspaceCells;
+/// table's column grid is the level's look. The cells carry the table's fit
+/// (design D12), so every row paints the columns the table's measured width
+/// holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct WorkspaceCells {
+    /// Which columns the table's measured width holds (design D12).
+    fit: WorkspaceFit,
+}
+
+impl WorkspaceCells {
+    /// The cells of a table whose measured width holds `fit`'s columns.
+    #[must_use]
+    pub(super) fn new(fit: WorkspaceFit) -> Self {
+        Self { fit }
+    }
+
+    /// Which columns the table paints (design D12).
+    #[must_use]
+    pub(super) fn fit(self) -> WorkspaceFit {
+        self.fit
+    }
+}
 
 impl private::Sealed for WorkspaceCells {}
 

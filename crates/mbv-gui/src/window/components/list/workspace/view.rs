@@ -1,4 +1,4 @@
-//! WORKSPACE's view (design D1, D2, D4, D6, D7, D10, D11): the level's one
+//! WORKSPACE's view (design D1, D2, D4, D6, D7, D10, D11, D12): the level's one
 //! entry, over one neutral body frame.
 //!
 //! The view builds the table's data — its rows, its stripes, its heights, its
@@ -8,6 +8,10 @@
 //! back into it: the measured viewport and the native offset. The table
 //! reports no rows in view (its rows paint no art and open nothing), and it
 //! paints no filter, sort, or tree control — a body's header carries none.
+//!
+//! The view also reads the table's own width (design D12) and hands the fit it
+//! holds to the header and to every row, so a narrow Hero pane drops the resume
+//! run and then the duration as one decision.
 //!
 //! The sink is the consumer's (design D2): a table paints inside a HERO BASE
 //! body, whose send wraps every [`GuiListAct`] into the Hero's own
@@ -24,6 +28,7 @@ use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_v
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 
+use super::fit::WorkspaceFit;
 use super::header::workspace_header;
 use super::heights::workspace_heights;
 use super::source::{WorkspaceCells, WorkspaceSource};
@@ -42,6 +47,13 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     let state = states.state(&id);
     let heights = workspace_heights();
 
+    // The table's own width (design D12): the root box reports its border-box
+    // width, deduped at half a pixel, and the columns follow the fit that width
+    // holds. An unreported box is zero wide and holds every column, so the
+    // table never loses one before its first report.
+    let mut width = use_signal(|| 0.0_f64);
+    let fit = WorkspaceFit::of(width.cloned());
+
     // The table's acts (design D7): the sink stamps the body list's identity
     // into every act, and the consumer's send carries each one to the core.
     let sink = ListSink::new(id.clone(), send, Callback::new(|key: GuiRowKey| key));
@@ -51,7 +63,7 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     let built: Vec<ListRow<GuiRowKey, WorkspaceCells>> = frame
         .rows
         .iter()
-        .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells))
+        .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells::new(fit)))
         .collect();
     let cached = ListRows::new(built, heights, None);
     let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = Arc::clone(&cached.rows);
@@ -93,7 +105,16 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{TOKENS}",
             "data-workspace-list": "",
-            {workspace_header(&frame, &state, &states, header_send)}
+            onresize: move |event: Event<ResizeData>| {
+                let Ok(border) = event.data().get_border_box_size() else {
+                    return;
+                };
+                let measured = border.width;
+                if (*width.peek() - measured).abs() > 0.5 {
+                    width.set(measured);
+                }
+            },
+            {workspace_header(&frame, &state, &states, fit, header_send)}
             {list_viewport(&wiring)}
         }
     }
