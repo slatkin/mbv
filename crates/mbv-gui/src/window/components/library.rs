@@ -245,8 +245,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
             div {
                 class: "relative flex min-h-0 flex-1",
                 // The Wide Hero pane (design D1 of `gui-library-first-layout`):
-                // the canvas's index, at the Hero pane's width (design D2) and
-                // scrolling its own content. While the section carries no
+                // the canvas's index, at the Hero pane's width (design D2).
+                // The pane scrolls nothing itself (task 8.3, user direction
+                // 2026-12-07): the Hero's frame pins its artwork and title and
+                // scrolls the parts under them, so the pane holds the one
+                // scroll site the frame paints. While the section carries no
                 // Hero, the pane and its divider are absent and the list
                 // fills the Library column.
                 if wide && hero_presents {
@@ -254,7 +257,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         "data-library-region": "hero",
                         class: "flex min-h-0 flex-none flex-col border-r",
                         style: format!(
-                            "width: {}px; background: var(--canvas-library-column); border-color: var(--canvas-border); overflow-y: auto;",
+                            "width: {}px; background: var(--canvas-library-column); border-color: var(--canvas-border);",
                             props.hero_width
                         ),
                         if let Some(section) = neutral.as_deref()
@@ -296,11 +299,14 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     // the Wide pane uses, so the two cannot drift. The
                     // backdrop press and Esc close it (design D3), so a picked
                     // item never leaves an overlay no input dismisses; the
-                    // card scrolls its own content and swallows the presses
-                    // that land on it. The overlay sits at `z-20`, above
-                    // the root's Queue divider (`z-10`), whose band overlaps
-                    // the Library column's edge by 3 px: a press there closes
-                    // the overlay, it never starts a Queue resize.
+                    // card swallows the presses that land on it. It scrolls
+                    // nothing itself: the Hero's frame pins the artwork and the
+                    // title and scrolls the parts under them (task 8.3, user
+                    // direction 2026-12-07), so the overlay and the Wide pane
+                    // hold the one scroll the frame paints. The overlay sits at
+                    // `z-20`, above the root's Queue divider (`z-10`), whose
+                    // band overlaps the Library column's edge by 3 px: a press
+                    // there closes the overlay, it never starts a Queue resize.
                     div {
                         "data-library-region": "heroOverlay",
                         class: "absolute inset-0 z-20 flex",
@@ -314,7 +320,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                             onclick: move |_| backdrop_library.close_library_hero(),
                         }
                         div {
-                            class: "relative m-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
+                            class: "relative m-3 flex min-h-0 min-w-0 flex-1 flex-col",
                             style: "background: var(--canvas-library-column); border: 1px solid var(--canvas-border); border-radius: 8px;",
                             "data-library-hero-card": "",
                             if let Some(section) = neutral.as_deref()

@@ -234,10 +234,14 @@ impl Fixture {
     }
 
     /// The Hero's painted parts, top to bottom: each part's own hook, read in
-    /// document order.
-    fn parts(&self) -> Vec<String> {
+    /// document order, and only those under a node carrying `scope` while one
+    /// is named.
+    fn parts_under(&self, scope: Option<&str>) -> Vec<String> {
         let selector = PARTS
-            .map(|part| format!("[{}]", library_attr("hero", part)))
+            .map(|part| match scope {
+                Some(scope) => format!("[{scope}] [{}]", library_attr("hero", part)),
+                None => format!("[{}]", library_attr("hero", part)),
+            })
             .join(", ");
         let dom = self.doc.inner();
         let Ok(nodes) = dom.query_selector_all(&selector) else {
@@ -255,16 +259,60 @@ impl Fixture {
             .map(str::to_owned)
             .collect()
     }
+
+    /// The Hero's painted parts, top to bottom, wherever they paint.
+    fn parts(&self) -> Vec<String> {
+        self.parts_under(None)
+    }
 }
 
-/// Contract (design D3 of `gui-library-first-layout`): the Hero paints its
-/// parts as one stacked column, in the `gui-client` requirement's order, so no
-/// part sits beside another.
+/// Contract (design D3 of `gui-library-first-layout`, task 8.3, user direction
+/// 2026-12-07): the Hero paints its parts as one stacked column, in the
+/// `gui-client` requirement's order, so no part sits beside another. The
+/// artwork and the title are pinned — they paint outside the column's scroll
+/// container — and every part below them, from the meta line through the body,
+/// paints inside it, so the parts scroll under the art and the title.
 #[test]
 fn the_hero_paints_its_parts_in_one_stack() {
     let fixture = Fixture::built(hero());
+    let pinned = library_attr("hero", "pinned");
+    let scroll = library_attr("hero", "scroll");
 
     assert_eq!(fixture.parts(), PARTS);
+    assert_eq!(
+        fixture.parts_under(Some(pinned)),
+        ["art", "title"],
+        "the pinned header did not hold exactly the art and the title"
+    );
+    assert_eq!(
+        fixture.parts_under(Some(scroll)),
+        ["meta", "actions", "overview", "rows", "cast", "list"],
+        "the scroll container did not hold every part below the title"
+    );
+
+    let pinned_style = marked_values(&fixture.doc, pinned, "style");
+    assert_eq!(
+        pinned_style.len(),
+        1,
+        "the Hero painted no one pinned header"
+    );
+    assert!(
+        !pinned_style[0].contains("overflow"),
+        "the pinned header scrolls its art and title: {:?}",
+        pinned_style[0]
+    );
+
+    let scroll_style = marked_values(&fixture.doc, scroll, "style");
+    assert_eq!(
+        scroll_style.len(),
+        1,
+        "the Hero painted no one scroll container"
+    );
+    assert!(
+        scroll_style[0].contains("overflow-y: auto"),
+        "the body's parts do not scroll: {:?}",
+        scroll_style[0]
+    );
 }
 
 /// Contract (design D3 of `gui-library-first-layout`): the artwork part paints

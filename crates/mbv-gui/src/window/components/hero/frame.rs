@@ -20,6 +20,13 @@
 //! same column serves the Wide Hero pane and the Narrow hero overlay (design
 //! D1). The Hero paints no header band and no backdrop.
 //!
+//! The column has two bands (task 8.3, user direction 2026-12-07): the
+//! artwork and the title are *pinned* — they never scroll — and every part
+//! below them, from the meta line through the body, scrolls under the pinned
+//! header. The body band carries the scroll, so the Hero paints one scroll
+//! site whatever mounts it, and the pinned header never scrolls with the
+//! parts under it.
+//!
 //! The frame takes the neutral `GuiHeroFrame` and the level's intent sinks,
 //! never rsx (invariant 38 rule 4): it paints the stack itself, the actions
 //! row through CONTROL BASE and the body through WORKSPACE. A destination
@@ -120,10 +127,20 @@ const HERO_TITLE_PX: f32 = 15.0;
 /// above the weight 400 the top bar's tabs and the Settings section title keep.
 const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);";
 
-/// The stack's own padding and gap, in CSS pixels: the column starts at the
-/// pane's edge and every part stands one gap under the one above it. A narrow
-/// Hero pane holds the same padding, so the text keeps its full width.
-const STACK_PADDING: &str = "18px 16px";
+/// The pinned header's padding, in CSS pixels: the column starts at the pane's
+/// edge, and the header's bottom padding is the room the title keeps over the
+/// part scrolling under it. A narrow Hero pane holds the same padding, so the
+/// text keeps its full width.
+const PINNED_PADDING: &str = "18px 16px";
+
+/// The scrolling body's padding: the pinned header's sides and bottom, and no
+/// top, so the meta line stands its one gap under the title at rest and meets
+/// the pinned header's own bottom padding while it scrolls.
+const BODY_PADDING: &str = "0 16px 18px";
+
+/// The gap between two parts of the column, in CSS pixels: the pinned header's
+/// art and title, and every part of the scrolling body, stand one gap under
+/// the one above them.
 const STACK_GAP: f32 = 18.0;
 
 /// The Hero's title (user request 2026-11-29): a plain heading, or a link
@@ -217,49 +234,65 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
 
     rsx! {
         div {
-            class: "flex flex-col",
-            style: "padding: {STACK_PADDING}; gap: {STACK_GAP}px;",
+            class: "flex min-h-0 flex-1 flex-col",
             ..root_attrs,
-            // The artwork at the column's inner width, the pane less this
-            // stack's padding: the column's first part paints for every item
-            // — the art while the frame carries it, and the box's placeholder
-            // while it carries none, so an item without art keeps its reserve
-            // instead of dropping the part.
-            LibraryHeroArt {
-                shape: frame.art_shape,
-                art: frame.art.clone(),
-                title: art_title,
-                attr,
-                placeholder: art_placeholder,
-            }
-            if !frame.title.is_empty() {
-                { title_line(attr, &frame.title, frame.title_link, send) }
-            }
-            if !frame.meta.is_empty() {
-                LibraryHeroMeta { attr, entries: frame.meta.clone(), send }
-            }
-            if actions {
-                div {
-                    class: "flex flex-wrap items-center",
-                    style: "gap: 8px;",
-                    ..vec![Attribute::new(own(attr, "actions"), "", None, false)],
-                    { actions_row(&frame.actions, &frame.menu, &list, send) }
-                    if let Some(heart) = heart {
-                        { heart }
-                    }
+            // The pinned header (task 8.3, user direction 2026-12-07): the
+            // artwork and the title sit outside the body's scroll, so they
+            // never leave the pane's top however far the body scrolls under
+            // them. The artwork takes the column's inner width, the pane less
+            // this band's padding: it paints for every item — the art while
+            // the frame carries it, and the box's placeholder while it carries
+            // none, so an item without art keeps its reserve instead of
+            // dropping the part.
+            div {
+                class: "flex flex-none flex-col",
+                style: "padding: {PINNED_PADDING}; gap: {STACK_GAP}px;",
+                ..vec![Attribute::new(own(attr, "pinned"), "", None, false)],
+                LibraryHeroArt {
+                    shape: frame.art_shape,
+                    art: frame.art.clone(),
+                    title: art_title,
+                    attr,
+                    placeholder: art_placeholder,
+                }
+                if !frame.title.is_empty() {
+                    { title_line(attr, &frame.title, frame.title_link, send) }
                 }
             }
-            if let Some(overview) = frame.overview.as_ref().filter(|overview| !overview.is_empty()) {
-                LibraryHeroOverview { attr, text: overview.clone(), item: item.clone() }
-            }
-            if !frame.rows.is_empty() {
-                LibraryHeroFactRows { attr, hook: "rows", rows: frame.rows.clone() }
-            }
-            if !frame.cast.is_empty() {
-                LibraryHeroCast { attr, hook: "cast", names: frame.cast.clone() }
-            }
-            if let Some(body_band) = body_band {
-                { body_band }
+            // The scrolling body: the meta line down through the body band,
+            // under the pinned header. It carries the column's one scroll, so
+            // the parts scroll while the art and the title stay put. It adds no
+            // handler, so the Hero's presses reach the sinks the parts own.
+            div {
+                class: "flex min-h-0 flex-1 flex-col",
+                style: "padding: {BODY_PADDING}; gap: {STACK_GAP}px; overflow-y: auto;",
+                ..vec![Attribute::new(own(attr, "scroll"), "", None, false)],
+                if !frame.meta.is_empty() {
+                    LibraryHeroMeta { attr, entries: frame.meta.clone(), send }
+                }
+                if actions {
+                    div {
+                        class: "flex flex-wrap items-center",
+                        style: "gap: 8px;",
+                        ..vec![Attribute::new(own(attr, "actions"), "", None, false)],
+                        { actions_row(&frame.actions, &frame.menu, &list, send) }
+                        if let Some(heart) = heart {
+                            { heart }
+                        }
+                    }
+                }
+                if let Some(overview) = frame.overview.as_ref().filter(|overview| !overview.is_empty()) {
+                    LibraryHeroOverview { attr, text: overview.clone(), item: item.clone() }
+                }
+                if !frame.rows.is_empty() {
+                    LibraryHeroFactRows { attr, hook: "rows", rows: frame.rows.clone() }
+                }
+                if !frame.cast.is_empty() {
+                    LibraryHeroCast { attr, hook: "cast", names: frame.cast.clone() }
+                }
+                if let Some(body_band) = body_band {
+                    { body_band }
+                }
             }
         }
     }
