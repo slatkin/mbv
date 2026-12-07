@@ -2176,8 +2176,8 @@ header pill, then its album count, year span, and (once loaded) track count and
 total time. The page's block has no rows. The track list sits bare under the
 detail block, with no section header.
 
-A pill is one short fact, [`Fact pill`](../../CONTEXT.md#fact-pill-gui), in the pill style of the header. The
-fact pill text keeps today's formats (for example `01:37:32`).
+A meta entry is one short fact of the [`Hero meta line`](../../CONTEXT.md#hero-meta-line), in the pill style of the header. The
+meta entry text keeps today's formats (for example `01:37:32`).
 
 The cast is the Emby people that are not directors, in Emby's order
 (`hero_cast_emby`). A member carries `name`, `role`, `initials`, and `photo`.

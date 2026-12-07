@@ -595,9 +595,9 @@ _Avoid_: debounce (names the settle window only, not the rule), throttle, freeze
 The Library panel slot for one browse pill bar. A letter range, group, bucket, section, or the Feeds watched-filter pills followed by feed groups are examples.
 _Avoid_: selector bar
 
-### Fact pill (GUI)
-A short Hero fact in a pill in the Hero's header band, such as a year, a genre, a runtime, or a count. A pill may link to a provider page. The Hero's longer facts sit in fact rows of the detail block instead.
-_Avoid_: chip, tag, badge
+### Hero meta line
+The line of short Hero facts under the title. When the item belongs to a larger unit, that unit's name starts the line; short facts follow. A meta entry may be an external link, and a Home larger-unit entry may be the library-place link. Longer facts that need labels stay in fact rows.
+_Avoid_: chip, tag, badge, fact pill (the retired name)
 
 ### Branch swatch (GUI)
 The flat colour square on a branch row of a *GUI Library panel* tree that tells it apart from its siblings. It carries no meaning and no artwork.
@@ -606,10 +606,6 @@ _Avoid_: chip, colour chip, tag
 ### Leaf well (GUI)
 The recessed block that holds the leaf rows of one open parent in a *GUI Library panel* tree.
 _Avoid_: tray (the *Tray* is the desktop status icon), card
-
-### Hero backdrop (GUI)
-The Hero's own art, heavily blurred into soft colour fields, behind the header and the detail block at the full width of the Hero pane, fading into the pane's background towards the bottom. The core bakes it as one opaque JPEG on the `backdrop/` art path, so the window uses no opacity, gradient, or filter. It is not a glow: no halo, shadow, or tint. It differs from the dimmed scrim of the Library Hero overlay and from a CSS blur filter.
-_Avoid_: glow, background image
 
 ### Hero header
 The Wide Library panel slot for selected-item facts and artwork. Its closed content-derived shapes are Landscape (artwork above text), Portrait and Square (text beside artwork). The panel derives the shape from the artwork policy. A destination never selects an arm.
@@ -628,7 +624,7 @@ The *GUI Library panel*'s Music Hero state for a picked artist. A press on an ar
 _Avoid_: artist detail page, artist screen, artist hero
 
 ### Hero pane
-The fixed `#1e2326` slot `BgDim` dark sheet of the Wide hero pane that holds the hero. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
+The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the left edge of the Library panel, before the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
 _Avoid_: recessed box, hero panel, detail panel
 
 ### Main content box
