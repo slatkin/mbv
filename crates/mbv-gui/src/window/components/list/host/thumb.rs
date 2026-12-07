@@ -37,10 +37,6 @@ pub(in crate::window::components::list) const THUMB_WIDTH_PX: f32 = 72.0;
 /// The thumb box's height in logical pixels (design D3).
 const THUMB_HEIGHT_PX: f32 = 40.0;
 
-/// The side of a square image inside the thumb box: the box's height, centred,
-/// so the image shows whole.
-const THUMB_SQUARE_PX: f32 = THUMB_HEIGHT_PX;
-
 /// The Large layout's art box for a video item, in logical pixels: the item's
 /// portrait shape (gui-library-first-layout design D9).
 const LARGE_VIDEO_WIDTH_PX: f32 = 64.0;
@@ -102,23 +98,54 @@ pub(super) fn row_thumb(
     progress: Option<f32>,
     opacity: Option<f32>,
 ) -> Option<Element> {
-    Some(paint_thumb(thumb?, layout, progress, opacity))
-}
-
-/// The thumb box: the fixed landscape shape a Compact row paints, and the
-/// media-shaped one a Large row paints.
-fn paint_thumb(
-    thumb: &GuiRowThumbFrame,
-    layout: GuiListLayout,
-    progress: Option<f32>,
-    opacity: Option<f32>,
-) -> Element {
+    let thumb = thumb?;
     let media = media_of(thumb);
     let (width, height) = box_size(layout, media);
     // Only the Compact box shows a whole image: a Large box is the item's own
     // shape, so its image cover-fills the box whatever shape it was fetched in.
     let whole = layout != GuiListLayout::Large
         && matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
+    Some(paint_thumb(thumb, width, height, whole, progress, opacity))
+}
+
+/// A Thumbnails tile's art box at the pixels the level's grid gave it
+/// (gui-library-first-layout design D9): the item's own shape, so its image
+/// cover-fills the box whatever shape it was fetched in, and the row's resume
+/// run along its bottom edge. A tile whose row carries no art thumb paints the
+/// empty well, so the tile keeps its art box's place.
+pub(super) fn tile_thumb(
+    thumb: Option<&GuiRowThumbFrame>,
+    width: f32,
+    height: f32,
+    progress: Option<f32>,
+    opacity: Option<f32>,
+) -> Element {
+    // A row with no art thumb has no media kind to shape a box for; the square
+    // well is the shape every state of such a tile paints.
+    let empty = GuiRowThumbFrame::Loading(GuiRowMediaKind::Audio);
+    paint_thumb(
+        thumb.unwrap_or(&empty),
+        width,
+        height,
+        false,
+        progress,
+        opacity,
+    )
+}
+
+/// The thumb box at `width` and `height`: the fixed landscape shape a Compact
+/// row paints, the media-shaped one a Large row paints, and the tile's own box
+/// (design D3, D9). `whole` shows a square image whole instead of cover-filling
+/// the box, which only the Compact box does.
+fn paint_thumb(
+    thumb: &GuiRowThumbFrame,
+    width: f32,
+    height: f32,
+    whole: bool,
+    progress: Option<f32>,
+    opacity: Option<f32>,
+) -> Element {
+    let media = media_of(thumb);
     let box_fill = if whole {
         "transparent".to_owned()
     } else {
@@ -133,7 +160,7 @@ fn paint_thumb(
     let body = match thumb {
         GuiRowThumbFrame::Image { art, .. } if whole => {
             let square_style = format!(
-                "height: {THUMB_SQUARE_PX}px; width: auto; max-width: {THUMB_WIDTH_PX}px; border-radius: {THUMB_RADIUS_PX}px;"
+                "height: {height}px; width: auto; max-width: {width}px; border-radius: {THUMB_RADIUS_PX}px;"
             );
             thumb_image(art.clone(), "object-contain", &square_style)
         }

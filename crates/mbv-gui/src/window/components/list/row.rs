@@ -162,6 +162,32 @@ pub struct FactColumnCell {
     pub value: Option<GuiMetaSegmentFrame>,
 }
 
+/// One Thumbnails tile's box (gui-library-first-layout design D9): the pixels
+/// the tile paints at inside its tile row, and whether it opens that row.
+///
+/// A tile row is one display row of the list: its tiles paint side by side
+/// inside the one box the tile that opens the row carries. Every tile is still
+/// a row of the level's model, so each keeps its own key, fill, art, play
+/// state, hover controls, and acts. The base reads these pixels as data and
+/// names no size of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TileBox {
+    /// Whether the tile opens its tile row: it carries the display row's height
+    /// and the tiles after it paint inside its box.
+    pub head: bool,
+    /// The tile's width, in logical pixels.
+    pub width: f32,
+    /// The tile's height, in logical pixels: its art box and the title band
+    /// beneath it.
+    pub height: f32,
+    /// The art box's height, in logical pixels: the tile's width in the item's
+    /// media shape.
+    pub art_height: f32,
+    /// The gap after the tile in its tile row, in logical pixels, and zero on
+    /// the row's last tile.
+    pub gap: f32,
+}
+
 /// One row of a list level (design D2, D3, D6): the level's identity, the
 /// neutral facts the core minted, and the level's own cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -203,6 +229,9 @@ pub struct ListRow<Key, Extra> {
     /// The painted pixels the level adds to the role's height (design D3): a
     /// tree leaf's well gaps, and zero on every other row.
     pub extra_height: f32,
+    /// The Thumbnails tile box this row paints in (gui-library-first-layout
+    /// design D9), `None` on every row that paints a display row of its own.
+    pub tile: Option<TileBox>,
     /// The level's own cells.
     pub extra: Extra,
 }
@@ -230,6 +259,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
             extra_height: 0.0,
+            tile: None,
             extra,
         }
     }
@@ -256,6 +286,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             expandable: self.expandable,
             hover_actions: self.hover_actions,
             extra_height: self.extra_height,
+            tile: self.tile,
             extra: self.extra,
         }
     }

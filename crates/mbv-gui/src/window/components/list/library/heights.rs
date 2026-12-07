@@ -14,8 +14,8 @@
 //! while a heading, a spacer, a draft field row, a tree's branch, and a tree's
 //! nested leaf keep the heights above. The Compact layout keeps 56 px. The
 //! Thumbnails layout is the grid's ([`grid`](super::grid)): its role heights are
-//! zero and every display row states its own height, because a tile row's
-//! height comes from the measured width.
+//! zero, and the tile that opens a tile row carries the row's height as its own
+//! extra height, because a tile row's height comes from the measured width.
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::gui_core::GuiListLayout;

@@ -41,6 +41,7 @@ mod cells;
 mod hover_actions;
 mod rails;
 mod thumb;
+mod tile;
 
 #[cfg(test)]
 mod tests;
@@ -149,7 +150,13 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
             };
             match Extra::paint_row(&paint) {
                 Some(painted) => painted,
-                None => flat(&row, state, subtree, reveal, &handlers, actions),
+                // A Thumbnails tile paints the base's tile look (design D9):
+                // the art box in the item's shape, the title band beneath it,
+                // and the row's mark, so a level names no tile painter.
+                None => match row.tile {
+                    Some(tile_box) => tile::tile(&paint, tile_box),
+                    None => flat(&row, state, subtree, reveal, &handlers, actions),
+                },
             }
         }
     }

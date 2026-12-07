@@ -78,6 +78,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 toggle: false,
             },
             extra_height: 0.0,
+            tile: None,
             extra: QueueCells {
                 slot: QueueSlotId::from_raw(*slot),
                 state: state.clone(),
@@ -121,6 +122,7 @@ fn structural_row(
             toggle: false,
         },
         extra_height: 0.0,
+        tile: None,
         extra: QueueCells {
             slot: structural_key(index),
             state: GuiSemanticState::Ordinary,

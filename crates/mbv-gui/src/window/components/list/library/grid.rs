@@ -23,23 +23,25 @@
 //! [`row_width`](super::view::row_width)'s answer, so the grid and the Fact
 //! column fit of the other layouts read one number.
 //!
-//! ## The intermediate Thumbnails representation (task 6.1)
+//! ## The painted tile rows
 //!
-//! Painting a tile row's tiles through the row host is task 6.2's. Until then a
-//! tile row reaches the viewport as its first tile's row at the tile row's own
-//! height ([`viewport_rows`]), so a Thumbnails list windows and scrolls the
-//! grid's geometry while each display row paints one item. [`Tile`] keeps the
-//! item's whole row — its key, cells, Fact columns, description, play state,
-//! span, art state, hover actions, and layout — beside the media kind its box
-//! is shaped for, so 6.2 paints the grid from these display rows and reads no
-//! projection again.
+//! A tile row reaches the viewport as the rows of the base's model
+//! ([`viewport_rows`]): one row per tile, in row-major order, each carrying the
+//! box it paints in ([`TileBox`]) — the tile that opens the row carries the
+//! display row's height, and the tiles after it paint inside that box. Every
+//! tile is therefore still one row of the level's model: its own key, cells,
+//! fill, art state, play state, hover actions, and layout, so the viewport
+//! windows one tile row as one display row while every tile keeps its own
+//! identity, its own art, and its own acts. [`Tile`] keeps the item's whole row
+//! beside the media kind its box is shaped for, so the paint reads no projection
+//! again.
 
 use mbv_emby_model::saturating_i64_from_f64;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowMediaKind, GuiRowThumbFrame};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::media_of;
-use crate::window::components::list::{ListRow, role_takes_press};
+use crate::window::components::list::{ListRow, TileBox, role_takes_press};
 
 use super::rows::painted_rows;
 
@@ -203,7 +205,8 @@ pub(super) fn library_rows(
     if frame.header.layout != Some(GuiListLayout::Thumbnails) {
         return rows;
     }
-    viewport_rows(display_rows(&rows, grid_heights(width)))
+    let grid = grid_heights(width);
+    viewport_rows(display_rows(&rows, grid), grid)
 }
 
 /// The display rows `rows` paint as, at `grid` (design D9): the item rows in
@@ -258,31 +261,47 @@ fn push_run(built: &mut Vec<DisplayRow>, run: &mut Vec<Tile>, grid: GridHeights)
     built.push(DisplayRow::Tiles(TileRow::new(std::mem::take(run), grid)));
 }
 
-/// The viewport rows `rows` window as (design D9, the task 6.1 boundary): a
-/// structural display row is its own row, and a tile row is its first tile's
-/// row at the tile row's height — the row's extra height, because a Thumbnails
-/// list's role heights are zero ([`library_heights`](super::heights::library_heights)).
-/// Painting a tile row's tiles through the row host is task 6.2's, and it
-/// replaces this one conversion.
+/// The rows the viewport paints for `rows` at `grid` (design D9): a structural
+/// display row is the row it is, and a tile row is its tiles in row-major order,
+/// each with the box it paints in. The tile that opens a tile row carries the
+/// display row's height as its extra height — a Thumbnails list's role heights
+/// are zero ([`library_heights`](super::heights::library_heights)) — and every
+/// tile of the run carries its own art box, so the viewport windows the run as
+/// one display row while the row host paints each tile.
 #[must_use]
-pub(super) fn viewport_rows(rows: Vec<DisplayRow>) -> Vec<ListRow<GuiRowKey, ()>> {
-    rows.into_iter()
-        .filter_map(DisplayRow::into_viewport_row)
-        .collect()
+pub(super) fn viewport_rows(
+    rows: Vec<DisplayRow>,
+    grid: GridHeights,
+) -> Vec<ListRow<GuiRowKey, ()>> {
+    let mut built = Vec::with_capacity(rows.len());
+    for display in rows {
+        match display {
+            DisplayRow::Structural(row) => built.push(*row),
+            DisplayRow::Tiles(tile_row) => push_tiles(&mut built, tile_row, grid),
+        }
+    }
+    built
 }
 
-impl DisplayRow {
-    /// The one row this display row windows as (design D9, task 6.1), `None`
-    /// for a tile row that holds no tile — which [`display_rows`] never builds.
-    fn into_viewport_row(self) -> Option<ListRow<GuiRowKey, ()>> {
-        match self {
-            Self::Structural(row) => Some(*row),
-            Self::Tiles(tile_row) => {
-                let mut tiles = tile_row.tiles.into_iter();
-                let mut row = tiles.next()?.row;
-                row.extra_height = tile_row.height;
-                Some(row)
-            }
-        }
+/// One tile row's tiles as the rows the viewport paints (design D9): the first
+/// tile carries the tile row's height and the rest carry none, and each tile
+/// carries its box — its width, its art box in its own media shape, and the
+/// gap after it, which is zero on the row's last tile.
+fn push_tiles(built: &mut Vec<ListRow<GuiRowKey, ()>>, tile_row: TileRow, grid: GridHeights) {
+    let count = tile_row.tiles.len();
+    let row_height = tile_row.height;
+    for (index, tile) in tile_row.tiles.into_iter().enumerate() {
+        let art_height = tile.art_height(grid);
+        built.push(ListRow {
+            extra_height: if index == 0 { row_height } else { 0.0 },
+            tile: Some(TileBox {
+                head: index == 0,
+                width: grid.tile_width,
+                height: art_height + TILE_TITLE_BAND_PX,
+                art_height,
+                gap: if index + 1 == count { 0.0 } else { TILE_GAP_PX },
+            }),
+            ..tile.row
+        });
     }
 }

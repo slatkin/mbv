@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -29,7 +28,7 @@ use crate::bridge::intent::GuiListIntent;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::{RowHost, SubtreeFacts};
 use crate::window::components::list::{ListSink, RowState};
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
 
 use super::super::heights::library_heights;
 use super::{RailEntry, painted_rows, rail_entries};
@@ -252,36 +251,6 @@ fn large_document() -> DioxusDocument {
     doc.initial_build();
     poll_until_idle(&mut doc);
     doc
-}
-
-/// The `attribute` values of the nodes that carry `marker`, in paint order.
-fn marked_values(doc: &DioxusDocument, marker: &str, attribute: &str) -> Vec<String> {
-    let dom = doc.inner();
-    let selector = format!("[{marker}]");
-    let Ok(nodes) = dom.query_selector_all(&selector) else {
-        return Vec::new();
-    };
-    nodes
-        .into_iter()
-        .filter_map(|id| {
-            dom.get_node(id)
-                .and_then(|node| node.attr(attribute.into()))
-                .map(str::to_owned)
-        })
-        .collect()
-}
-
-/// The text of every node that carries `marker`, in paint order.
-fn marked_texts(doc: &DioxusDocument, marker: &str) -> Vec<String> {
-    let dom = doc.inner();
-    let selector = format!("[{marker}]");
-    let Ok(nodes) = dom.query_selector_all(&selector) else {
-        return Vec::new();
-    };
-    nodes
-        .into_iter()
-        .filter_map(|id| dom.get_node(id).map(blitz_dom::Node::text_content))
-        .collect()
 }
 
 /// Contract (gui-library-first-layout design D9, task 5.1): the Large layout
