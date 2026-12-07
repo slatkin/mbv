@@ -19,8 +19,7 @@ use mbv_ui_msg::{KeyEvent, Msg, ServiceRequest};
 
 use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread, PinnedWindowRequest};
-use crate::art::backdrop::BackdropRequest;
-use crate::art::{ArtPath, ArtReply, ArtRequest, ArtResponse, parse_path};
+use crate::art::{ArtPath, ArtRequest, ArtResponse, parse_path};
 use crate::bridge::intent::{
     GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent, GuiPointerGesture,
 };
@@ -53,7 +52,7 @@ impl CoreThread {
     }
 
     /// Answer one art request (design D7 of `gui-change-driven-sections`):
-    /// the path parses to one of the three forms, and the answer reads only
+    /// the path parses to one of the two forms, and the answer reads only
     /// the read-only cache query — never `queue_card_artwork` or
     /// `gui_library_artwork`, whose projections start fetches. A malformed
     /// path, an unknown key, or an empty cache entry answers `Missing`. The
@@ -77,32 +76,8 @@ impl CoreThread {
                         });
                 (request.reply)(response);
             }
-            Some(ArtPath::Backdrop(backdrop)) => self.answer_backdrop(backdrop, request.reply),
             None => (request.reply)(ArtResponse::Missing),
         }
-    }
-
-    /// Answer one backdrop request (design D4): a cached backdrop JPEG answers
-    /// on the core thread. Otherwise queue the source bytes to the one backdrop
-    /// worker thread, which reads the disk cache before it bakes. No source,
-    /// or a tiny Backdrop image still in flight, answers `Missing`.
-    fn answer_backdrop(&self, mut request: BackdropRequest, reply: ArtReply) {
-        // Bake from the tiny Backdrop image once it landed, else from the
-        // Hero's own art; the request then names the source it bakes, so the
-        // two never share a cache entry.
-        let Some((source_key, source)) = self.core.gui_backdrop_source(&request.key) else {
-            reply(ArtResponse::Missing);
-            return;
-        };
-        request.key = source_key;
-        if let Some(jpeg) = self.backdrop.cached(&request) {
-            reply(ArtResponse::Found {
-                mime: "image/jpeg",
-                bytes: Bytes::from_owner(jpeg),
-            });
-            return;
-        }
-        self.backdrop.submit(request, source.bytes, reply);
     }
 
     /// Take the collected inputs out and answer every art request first

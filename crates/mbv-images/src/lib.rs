@@ -134,19 +134,17 @@ pub const SUBSONIC_CACHE_KEY_PREFIX: &str = "subsonic:";
 /// row width the other Services' square row covers ask for.
 pub const SUBSONIC_ROW_COVER_SIZE: u32 = 128;
 
-/// The pixel size a `Subsonic` cover fetch asks for in a `Hero` or `Backdrop`
-/// rendition: a square large enough for the Hero artwork box at 2x, and still
-/// a cheap transfer.
+/// The pixel size a `Subsonic` cover fetch asks for in a `Hero` rendition: a
+/// square large enough for the Hero artwork box at 2x, and still a cheap
+/// transfer.
 pub const SUBSONIC_HERO_COVER_SIZE: u32 = 600;
 
 /// The `size` a `Subsonic` cover fetch asks for in one rendition (design D13).
-/// Album art has no small backdrop of its own, so a `Backdrop` request asks for
-/// the Hero size and the Hero's own art serves the blur.
 #[must_use]
 pub fn subsonic_cover_size(rendition: &ImageRendition) -> u32 {
     match rendition {
         ImageRendition::Row(_) => SUBSONIC_ROW_COVER_SIZE,
-        ImageRendition::Hero | ImageRendition::Backdrop => SUBSONIC_HERO_COVER_SIZE,
+        ImageRendition::Hero => SUBSONIC_HERO_COVER_SIZE,
     }
 }
 
@@ -360,16 +358,6 @@ pub enum ImageRendition {
     #[default]
     Hero,
     Row(RowRendition),
-    /// The tiny image the Hero backdrop blurs: a few pixels wide, under the
-    /// source's `{key}:BD` key. A 32 px request is what makes the blur cheap.
-    Backdrop,
-}
-
-/// The cache key of the tiny backdrop source for the Hero art cached under
-/// `cache_key`.
-#[must_use]
-pub fn backdrop_cache_key(cache_key: &str) -> String {
-    format!("{cache_key}:BD")
 }
 
 /// The resolved data of one `Row` request (design D6): the declared artwork
