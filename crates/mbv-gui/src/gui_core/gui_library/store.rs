@@ -195,7 +195,7 @@ fn collection_reject_reason(
     }
     match dest.service {
         ServiceKind::Emby => {
-            let level = super::launch::music_group_level(app, dest.lib_idx)?;
+            let level = super::launch::destinations::music_group_level(app, dest.lib_idx)?;
             if level.items.iter().any(|group| group.id == group_id) {
                 None
             } else {
@@ -372,7 +372,8 @@ impl GuiCollectionSite for GuiMusicCollectionSite {
         } else {
             match self.0.service {
                 ServiceKind::Emby => {
-                    let level = super::launch::music_group_level(app, self.0.lib_idx)?;
+                    let level =
+                        super::launch::destinations::music_group_level(app, self.0.lib_idx)?;
                     if level.loading {
                         return None;
                     }

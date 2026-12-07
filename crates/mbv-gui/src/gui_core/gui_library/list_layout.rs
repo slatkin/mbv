@@ -131,7 +131,7 @@ pub(crate) fn list_layout(
     let offered = offered_layout(list)?;
     let stored = list
         .destination_kind()
-        .and_then(|destination| super::launch::destination_identity(app, destination))
+        .and_then(|destination| super::launch::destinations::destination_identity(app, destination))
         .and_then(|identity| list_layout_stored(gui, &identity));
     Some(stored.unwrap_or(offered))
 }
@@ -238,7 +238,7 @@ pub(in crate::gui_core::gui_library) fn install_list_layout(
 /// libraries of one kind keep their own.
 fn layout_target_identity(app: &App, list: GuiLayoutList) -> Option<TabIdentity> {
     let destination = list.destination_kind()?;
-    super::launch::destination_identity(app, destination)
+    super::launch::destinations::destination_identity(app, destination)
 }
 
 impl GuiCore {

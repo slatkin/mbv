@@ -76,7 +76,8 @@ fn emby_music_sources(
             })
             .collect();
     }
-    let Some(group_level) = super::super::launch::music_group_level(app, lib_idx) else {
+    let Some(group_level) = super::super::launch::destinations::music_group_level(app, lib_idx)
+    else {
         return Vec::new();
     };
     group_level

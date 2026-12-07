@@ -107,7 +107,7 @@ pub(crate) use self::item_actions::{library_item, music_row_destination};
 pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu};
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
-pub(crate) use self::launch::presented_destinations;
+pub(crate) use self::launch::destinations::presented_destinations;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;

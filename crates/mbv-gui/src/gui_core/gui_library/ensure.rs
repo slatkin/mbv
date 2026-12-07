@@ -186,7 +186,7 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
         return;
     };
     let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
-    match super::launch::emby_destination_kind(app, lead) {
+    match super::launch::destinations::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
             // A landed series lives in the All tree, so a New, Upcoming, or
             // Favourites view the library last showed gives way to All.

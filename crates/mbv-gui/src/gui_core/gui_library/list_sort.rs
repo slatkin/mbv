@@ -336,7 +336,7 @@ pub(in crate::gui_core::gui_library) fn list_sort_stored(
 /// destination identity the launch surface resolves, so a library keeps its
 /// sort across a restart and two libraries of one kind keep their own.
 fn sort_target_identity(app: &App, target: GuiSortTarget) -> Option<TabIdentity> {
-    super::launch::destination_identity(app, target.destination_kind())
+    super::launch::destinations::destination_identity(app, target.destination_kind())
 }
 
 /// Whether `target` is a `Library` target in the feed-group mode (design D2),

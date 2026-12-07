@@ -179,7 +179,7 @@ impl GuiCore {
     /// shows the destination it names instead of changing a window the user
     /// cannot see.
     pub(crate) fn open_gui_library_position(&mut self, position: usize) {
-        if launch::presents_open_position(&self.app, position) {
+        if launch::destinations::presents_open_position(&self.app, position) {
             self.close_gui_snapcast();
             self.close_gui_settings();
             self.app.set_library_tab(position);
