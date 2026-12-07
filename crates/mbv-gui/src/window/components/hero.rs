@@ -2,40 +2,37 @@
 //! invariant 38): the window's one Hero. Every detail pane — the Music album
 //! and artist page, the Shows series and episode, the plain Emby item, the
 //! Audiobook, the Podcast episode, the Feed entry, the Home row, the
-//! Favourite — paints through this level, so one header band, one detail
-//! block, one actions row, and one body band serve them all.
+//! Favourite — paints through this level, so one artwork, one title, one meta
+//! line, one actions row, and one list band serve them all.
 //!
-//! The level takes one neutral [`GuiHeroFrame`] and the list it paints for,
-//! and composes the seven shared Hero parts: the frame's backdrop layer, the
-//! header band with the fact pills, the detail block's artwork arm and text
-//! column, the labelled fact rows, the section bands, and the fact pills. The
-//! actions row paints through CONTROL BASE's action pills — one press, one
-//! hover look — and the favourite heart is the band's one toggle ([`heart`]).
-//! The body band is a WORKSPACE list: the strip above it stacks vertically,
-//! and the body's columns run horizontally beneath it.
+//! The level takes one neutral [`GuiHeroFrame`], the list it paints for, and
+//! the Hero's item key, and composes the Hero's parts as one stacked column
+//! (`gui-library-first-layout` design D3): the artwork ([`art`]), the title,
+//! the meta line ([`meta`]), the actions row with the favourite heart
+//! ([`actions`], [`heart`]), the overview with its six-line cut ([`overview`]),
+//! the labelled fact rows ([`fact_rows`]), the cast ([`cast`]), and the list
+//! band ([`section`]). The actions row paints through CONTROL BASE's action
+//! pills — one press, one hover look — and the body band is a WORKSPACE list.
 //!
 //! The level holds the frame and its sinks only (invariant 38 rule 4): the
 //! [`frame`] takes the neutral data and the intent sinks, and every part it
-//! paints — the actions row, the body, the facts — is its own. Nothing hands
-//! it rsx.
+//! paints is its own. Nothing hands it rsx.
 //!
 //! Every act goes back to the core as one [`GuiHeroIntent`] (design D7): an
 //! action press names its
 //! [`GuiHeroActionId`](crate::bridge::frame::hero::GuiHeroActionId), a press on
-//! a linked title sends `GuiHeroAct::Title`, the heart names the new favourite
-//! state, and a body act rides `GuiHeroAct::Body` stamped with the body list's
-//! own identity.
-//!
-//! Nothing mounts the level yet (task 8.3 does, from the neutral section).
+//! a linked title or a place entry sends `GuiHeroAct::Title`, the heart names
+//! the new favourite state, and a body act rides `GuiHeroAct::Body` stamped
+//! with the body list's own identity.
 
 mod actions;
 mod art;
 mod cast;
-mod detail;
 mod fact_rows;
 mod frame;
 mod heart;
-mod pills;
+mod meta;
+mod overview;
 mod section;
 
 #[cfg(test)]
@@ -44,34 +41,35 @@ mod tests;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::GuiHeroFrame;
-use crate::bridge::frame::list::GuiListId;
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListIntent};
 use crate::window::channel::CoreLink;
 
 use frame::LibraryHeroFrame;
 
-/// The pane width the Library panel provides (the level's one context type):
-/// the Heroes bake the backdrop at the next 200 px step above it.
-pub use frame::HeroPaneWidth;
-
-/// The props of the Hero (design D5): the neutral frame the core minted, and
-/// the list the Hero paints for, whose identity stamps every Hero act.
+/// The props of the Hero (design D5; `gui-library-first-layout` design D3): the
+/// neutral frame the core minted, the list the Hero paints for, whose identity
+/// stamps every Hero act, and the Hero's item key.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct HeroViewProps {
-    /// The Hero's facts: the header band, the detail block, the artwork, the
-    /// overview, the cast, the actions, the heart, the backdrop, and the body.
+    /// The Hero's facts: the title, the meta line, the artwork, the overview,
+    /// the rows, the cast, the actions, the heart, and the body.
     pub frame: GuiHeroFrame,
     /// The list the Hero paints for: the identity the core resolves the Hero's
     /// acts against (design D7).
     pub list: GuiListId,
+    /// The Hero's item key: the key of the row the Hero shows, which the
+    /// overview's expanded fact is keyed by (design D4 of
+    /// `gui-library-first-layout`), so a new pick shows the cut overview.
+    pub item: Option<GuiRowKey>,
 }
 
-/// One Hero (design D1, D5): the backdrop behind the header band, the detail
-/// block with the artwork and the picked item's text, the actions row, the
-/// Overview and Cast sections, and the body band's Workspace table.
+/// One Hero (design D1, D5): the stacked column of the artwork, the title, the
+/// meta line, the actions with the heart, the overview, the fact rows, the
+/// cast, and the body band's Workspace table.
 #[component]
 pub fn HeroView(props: HeroViewProps) -> Element {
-    let HeroViewProps { frame, list } = props;
+    let HeroViewProps { frame, list, item } = props;
 
     // The Hero's acts (design D7): one channel, each act stamped with the list
     // the Hero paints for.
@@ -106,6 +104,7 @@ pub fn HeroView(props: HeroViewProps) -> Element {
             root: "data-hero",
             frame,
             list,
+            item,
             send,
             body_send,
         }

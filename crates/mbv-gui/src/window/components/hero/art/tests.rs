@@ -25,8 +25,8 @@ struct FixtureProps {
     shape: GuiArtShapeFrame,
 }
 
-/// The root: the contexts `ArtImage` reads, and the artwork arm inside a
-/// fixed-width offer. The arm's own layout decides how much of that offer the
+/// The root: the contexts `ArtImage` reads, and the artwork box inside a
+/// fixed-width offer. The box's own layout decides how much of that offer the
 /// image takes.
 fn art_app(props: FixtureProps) -> Element {
     let FixtureProps { shape } = props;
@@ -85,9 +85,9 @@ fn built(shape: GuiArtShapeFrame) -> DioxusDocument {
 }
 
 /// Contract (2026-11-29 regression): the Hero does not cap paintable art at
-/// the file's natural pixel size. Landscape art fills the width its flex arm
-/// offers; square and portrait art fill their 300 px arm. No bezel takes a
-/// share of that width.
+/// the file's natural pixel size. Landscape art fills the width the column
+/// offers; square and portrait art stop at the Hero's 300 px maximum image
+/// width. No bezel takes a share of that width.
 #[rstest]
 #[case::landscape(GuiArtShapeFrame::Landscape, OFFERED_WIDTH)]
 #[case::square(GuiArtShapeFrame::Square, 300.0)]

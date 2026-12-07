@@ -42,7 +42,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::window::arrangement::GuiArrangement;
-use crate::window::components::hero::{HeroPaneWidth, HeroView};
+use crate::window::components::hero::HeroView;
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
@@ -134,12 +134,19 @@ fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
 /// pane and the Narrow overlay mount, so the two cannot drift (design D4).
 /// The Hero paints through HERO BASE: the core minted the neutral frame, so
 /// the window paints one Hero level and no destination painter, and the
-/// frame's acts ride the Hero's own identity. `None` while the section
-/// carries no Hero, so a section whose Hero carries none paints none.
+/// frame's acts ride the Hero's own identity. The Hero's item key is the
+/// list's selected row — the picked item the Hero shows — so the overview's
+/// expanded fact follows the pick (design D4 of `gui-library-first-layout`).
+/// `None` while the section carries no Hero, so a section whose Hero carries
+/// none paints none.
 fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
     let frame = neutral.hero.clone()?;
     Some(rsx! {
-        HeroView { frame, list: neutral.list.id.clone() }
+        HeroView {
+            frame,
+            list: neutral.list.id.clone(),
+            item: neutral.list.selected.clone(),
+        }
     })
 }
 
@@ -216,18 +223,6 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let press_library = library.clone();
     let press_lists = lists.clone();
     let backdrop_library = library.clone();
-    // The Hero pane's width, for the backdrop's bake (design D4): the fixed
-    // Hero region width while Wide paints the pane, the whole Library column
-    // otherwise, since no other arrangement paints the pane beside the list.
-    let hero_pane_width = if wide && hero_presents {
-        props.hero_width.max(1.0)
-    } else {
-        props.library_column.max(1.0)
-    };
-    let mut pane_width = use_context_provider(|| HeroPaneWidth(Signal::new(hero_pane_width)));
-    if (*pane_width.0.peek() - hero_pane_width).abs() >= 1.0 {
-        pane_width.0.set(hero_pane_width);
-    }
     // The list column's divider drag (design D4, D14): the store the drag's
     // width clamps and saves through. It needs no layout bump: the drag writes
     // the width the tree paints, so the frame that resolves the new inline

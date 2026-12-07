@@ -16,9 +16,7 @@ use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
 use super::LibraryPanel;
-use crate::bridge::frame::hero::{
-    GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFrame, GuiHeroHeaderFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
@@ -69,19 +67,10 @@ fn list() -> GuiListFrame {
 /// test reads where the region paints, not what the Hero says.
 fn hero() -> GuiHeroFrame {
     GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: "The Show".to_owned(),
-            title_link: false,
-            pills: Vec::new(),
-        },
-        detail: GuiHeroDetailFrame {
-            label: String::new(),
-            eyebrow: None,
-            name: None,
-            name_episode: false,
-            pills: Vec::new(),
-            rows: Vec::new(),
-        },
+        title: "The Show".to_owned(),
+        title_link: false,
+        meta: Vec::new(),
+        rows: Vec::new(),
         art_shape: GuiArtShapeFrame::Landscape,
         art: None,
         overview: None,

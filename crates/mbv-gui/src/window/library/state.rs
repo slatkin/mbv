@@ -14,6 +14,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -52,6 +53,10 @@ pub struct LibraryUiState {
     /// D3): only the row menu's View Detail paints it again — a press or a pick
     /// never does — and Esc or a press on its backdrop closes it.
     pub hero_dismissed: bool,
+    /// The item whose Hero overview paints in full (`gui-library-first-layout`
+    /// design D4): the expanded fact names the item on show, so the overview
+    /// of any other item stays cut. `None` while every overview is cut.
+    pub overview_expanded: Option<GuiRowKey>,
     /// The right-click item menu (the row-menu command), `None` while no
     /// right-click menu is up.
     pub row_menu: Option<RowMenu>,
@@ -68,6 +73,8 @@ impl LibraryUiState {
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
+            // No overview has been expanded yet: every Hero shows its cut.
+            overview_expanded: None,
             row_menu: None,
         }
     }
@@ -314,6 +321,27 @@ impl LibraryState {
         ui.with_mut(|ui| {
             ui.hero_dismissed = false;
             ui.row_menu = None;
+        });
+    }
+
+    /// Whether the Hero's overview paints in full for `item` (design D4 of
+    /// `gui-library-first-layout`): the expanded fact names the item on show,
+    /// so a new pick shows the new overview cut.
+    #[must_use]
+    pub fn hero_overview_expanded(&self, item: Option<&GuiRowKey>) -> bool {
+        let Some(item) = item else {
+            return false;
+        };
+        self.ui.cloned().overview_expanded.as_ref() == Some(item)
+    }
+
+    /// Expand or cut the Hero's overview for `item` (design D4 of
+    /// `gui-library-first-layout`): the fact names the item the press showed,
+    /// and a Hero that names no item keeps its cut.
+    pub fn set_hero_overview(&self, item: Option<&GuiRowKey>, expanded: bool) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.overview_expanded = if expanded { item.cloned() } else { None };
         });
     }
 
