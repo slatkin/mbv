@@ -35,13 +35,15 @@ pub(super) fn resolve(frame: &GuiSearchProjection, act: &GuiListAct) -> Option<G
     match act {
         GuiListAct::Press(key) | GuiListAct::Activate(key) => activate(frame, key),
         // The results paint no open control, no row menu, no hover control, no
-        // rename draft, no header control, and no dropdown, their rows never
-        // reorder, and the rows-in-view report belongs to LIST BASE (design D3).
+        // rename draft, no header control, no dropdown, and no List layout,
+        // their rows never reorder, and the rows-in-view report belongs to LIST
+        // BASE (design D3).
         GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::RowAction(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

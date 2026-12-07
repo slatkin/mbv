@@ -6,7 +6,10 @@
 //! `dispatch` module's.
 
 use super::home;
-use super::{GuiCollectionTarget, GuiLibraryMenuRow, GuiLibraryView, GuiListSort, GuiSortTarget};
+use super::{
+    GuiCollectionTarget, GuiLayoutList, GuiLibraryMenuRow, GuiLibraryView, GuiListLayout,
+    GuiListSort, GuiSortTarget,
+};
 use super::{MusicDestination, MusicRowTarget};
 
 /// The Library list whose rows a `RowsInView` set names (gui-delineated-rows
@@ -102,6 +105,16 @@ pub enum GuiLibraryCommand {
     ListSort {
         target: GuiSortTarget,
         sort: GuiListSort,
+    },
+    /// Select a flat list's List layout (gui-library-first-layout design D7):
+    /// `target` is the list whose switch was pressed, and `layout` is the
+    /// choice it carries. A target that offers no List layout, such as a tree
+    /// list or a Hero list band, changes nothing, and applying the command
+    /// writes only that destination's layout — its sort, its collections, its
+    /// pick, and its rows stay as they were.
+    ListLayout {
+        target: GuiLayoutList,
+        layout: GuiListLayout,
     },
     /// Select the destination's single view (design D8; emby-favourites
     /// design D5): one of the destination's own choices. This is a view

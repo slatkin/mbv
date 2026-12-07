@@ -21,6 +21,7 @@
 //! in [`resolve`], which resolves the destination's own list only.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::layout_command;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -33,7 +34,8 @@ use crate::gui_core::{
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::neutral::{
-    COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE, SEASONS_CHOICE_ID, VIEW_CHOICE_ID,
+    COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE, SEASONS_CHOICE_ID,
+    VIEW_CHOICE_ID, shows_list,
 };
 use super::{season_row_id, series_row_id};
 
@@ -80,6 +82,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
+        // The view decides whether the list offers a layout (design D7): the
+        // flat New list does, and the All tree and the Upcoming list paint no
+        // layout switch, so their act resolves to nothing.
+        GuiListAct::Layout(layout) => layout_command(shows_list(projection.view, lib_idx), *layout),
         GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(lib_idx, &projection, keys)),
@@ -448,12 +454,14 @@ fn body_act(
         GuiListAct::Choose(id, key) => body_choose(lib_idx, hero, id, key),
         // The Workspace keeps no cursor, so a press changes nothing; it paints
         // no row menu and no header control, carries no open control and no
-        // rename draft, and its rows-in-view report belongs to LIST BASE.
+        // rename draft, offers no List layout, and its rows-in-view report
+        // belongs to LIST BASE.
         GuiListAct::Press(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_) => None,

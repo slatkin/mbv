@@ -20,6 +20,7 @@
 //! no body band.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -49,6 +50,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(&projection, key, *action),
         GuiListAct::Header(act) => header(*act),
+        GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Home, *layout),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // Home carries no open control, no rename draft, no dropdown, and no
         // reorder.

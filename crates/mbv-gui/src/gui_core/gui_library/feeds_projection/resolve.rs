@@ -24,6 +24,7 @@
 //! through these same functions — they arrive as Hero acts.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -53,6 +54,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(&projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
+        GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Feeds, *layout),
         GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // The list is flat: no open parent paints, so the open-parent report
@@ -219,12 +221,13 @@ fn body_act(list: &GuiFeedsProjection, act: &GuiListAct) -> Option<GuiLibraryCom
         GuiListAct::Activate(key) => body_play(list, key),
         GuiListAct::RowAction(key, action) => body_row_action(list, key, *action),
         // The body paints no row menu and no header control, carries no open
-        // control, no dropdown, and no rename draft, and its rows-in-view report
-        // belongs to LIST BASE.
+        // control, no dropdown, no rename draft, and no List layout, and its
+        // rows-in-view report belongs to LIST BASE.
         GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

@@ -7,7 +7,7 @@
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::layout::RegionTarget;
-use crate::gui_core::GuiListSort;
+use crate::gui_core::{GuiListLayout, GuiListSort};
 
 /// One list act (design D7): the list instance it belongs to and the act
 /// itself. The core resolves the pair to the command the destination runs
@@ -52,8 +52,8 @@ pub enum GuiPressMode {
 }
 
 /// One neutral list act (design D7): a row gesture, a row action, a rename
-/// commit, a header control, a dropdown choice, or the rows in view. A row is
-/// always named by its stable key, never by a position.
+/// commit, a header control, a dropdown choice, the List layout choice, or the
+/// rows in view. A row is always named by its stable key, never by a position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiListAct {
     /// A press on the row: it picks the row's item.
@@ -76,6 +76,10 @@ pub enum GuiListAct {
     Header(GuiListHeaderAct),
     /// A press on one entry of a header dropdown.
     Choose(GuiChoiceId, GuiChoiceKey),
+    /// A press on one choice of the list's List layout switch
+    /// (gui-library-first-layout design D7): the layout the list paints from
+    /// then on. A list whose header paints no switch resolves it to nothing.
+    Layout(GuiListLayout),
     /// The stable keys of the rows the list paints, plus its overscan, in
     /// paint order.
     RowsInView(Vec<GuiRowKey>),

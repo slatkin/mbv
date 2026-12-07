@@ -154,6 +154,7 @@ pub(crate) fn SnapcastView(
         | GuiListAct::Choose(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Header(_) => {}
     });
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));

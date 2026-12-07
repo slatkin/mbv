@@ -48,12 +48,12 @@ pub use self::gui_library::{
 };
 pub use self::gui_library::{
     GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow, GuiFeedsSelection,
-    GuiLaunchOpen, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu,
-    GuiLibraryTab, GuiLibraryTabs, GuiListLayout, GuiListSort, GuiListSortFrame, GuiMusicAlbum,
-    GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection,
-    GuiMusicTrack, GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId, GuiPodcastsHero,
-    GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
-    MusicRowTarget,
+    GuiLaunchOpen, GuiLayoutList, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryMenuRow,
+    GuiLibraryRowMenu, GuiLibraryTab, GuiLibraryTabs, GuiListLayout, GuiListSort, GuiListSortFrame,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject,
+    GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId,
+    GuiPodcastsHero, GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow,
+    GuiSortTarget, MusicRowTarget,
 };
 pub use self::gui_library::{
     GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowDestination, GuiRowMediaKind, GuiRowSource,

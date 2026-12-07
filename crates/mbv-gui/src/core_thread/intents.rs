@@ -102,10 +102,10 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         GuiListAct::Reorder(key, anchor) => queue_reorder(queue, key, anchor),
         // A queue row's hover offers Play alone, so every other row action
         // names no control it paints. The open control, the rename draft, the
-        // header controls, and the dropdowns are the window's own state or no
-        // control the Queue paints (design D11), its rows are no tree, and a
-        // `RowsInView` report names the rows the window keeps loaded with no
-        // height of its own.
+        // header controls, the dropdowns, and the List layout switch are the
+        // window's own state or no control the Queue paints (design D11), its
+        // rows are no tree, and a `RowsInView` report names the rows the window
+        // keeps loaded with no height of its own.
         GuiListAct::RowsInView(_)
         | GuiListAct::RowAction(
             _,
@@ -114,6 +114,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(..)
+        | GuiListAct::Layout(..)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenRowsInView(..) => None,
     }

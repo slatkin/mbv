@@ -22,6 +22,7 @@
 //! body band, so no body list act exists there.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -55,6 +56,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
+        GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Podcasts(lib_idx), *layout),
         GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // The list is flat: no open parent paints, so the open-parent report

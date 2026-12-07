@@ -1,14 +1,17 @@
 //! The GUI Library panel's one List layout (gui-library-first-layout design
-//! D7): the three layouts a flat list offers, the lists that offer them, and
-//! the store keyed by the destination's stable identity. The store sits beside
-//! the sort store (`GuiClientState::list_layouts`), because a layout is sticky
-//! per destination and survives a restart through the launch file, and because
-//! it decides the row image size and the Hero's artwork — core facts, not
-//! window interaction state.
+//! D7): the three layouts a flat list offers, the lists that offer them, the
+//! store keyed by the destination's stable identity, and the write the
+//! layout-switch press runs. The store sits beside the sort store
+//! (`GuiClientState::list_layouts`), because a layout is sticky per destination
+//! and survives a restart through the launch file, and because it decides the
+//! row image size and the Hero's artwork — core facts, not window interaction
+//! state.
 
 use mbv_config::TabIdentity;
 
 use super::tabs::GuiDestinationKind;
+use super::{GuiLibraryCommand, log_ignored_library_command};
+use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
@@ -34,7 +37,7 @@ pub enum GuiListLayout {
 /// the facts their destination identity resolves through; the variants that
 /// offer none carry nothing to key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum GuiLayoutList {
+pub enum GuiLayoutList {
     /// Home's section list.
     Home,
     /// A plain Emby library's flat All list, in the plain mode and in the
@@ -143,4 +146,83 @@ pub(in crate::gui_core::gui_library) fn list_layout_stored(
         .iter()
         .find(|(stored, _)| stored == identity)
         .map(|(_, layout)| *layout)
+}
+
+/// The command a press on `list`'s layout switch runs (design D7): the list the
+/// switch belongs to and the layout it chose. A list whose header paints no
+/// switch resolves to nothing, so the act never names a layout for a
+/// destination that stores none.
+pub(in crate::gui_core::gui_library) fn layout_command(
+    list: GuiLayoutList,
+    layout: GuiListLayout,
+) -> Option<GuiLibraryCommand> {
+    offered_layout(list)?;
+    Some(GuiLibraryCommand::ListLayout {
+        target: list,
+        layout,
+    })
+}
+
+/// Apply one layout command over the `App` the GUI core owns (design D7): a
+/// list that offers no layout is logged and ignored, and a list whose
+/// destination identity does not resolve yet stores nothing; anything else
+/// writes that destination's store and nothing else, so the destination's
+/// sort, collections, pick, and rows stay as they were.
+pub(in crate::gui_core::gui_library) fn apply_list_layout(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    target: GuiLayoutList,
+    layout: GuiListLayout,
+) {
+    if offered_layout(target).is_none() {
+        log_ignored_library_command("listLayout", "the list offers no List layout");
+        return;
+    }
+    match layout_target_identity(app, target) {
+        Some(identity) => install_list_layout(gui, identity, layout),
+        None => log_ignored_library_command(
+            "listLayout",
+            "the destination's identity does not resolve yet",
+        ),
+    }
+}
+
+/// Install one destination's layout by its stable identity (design D7): the
+/// entry is replaced in place, or pushed when the destination has none, so the
+/// store keeps the order its destinations were first laid out in, as the sort
+/// store does.
+pub(in crate::gui_core::gui_library) fn install_list_layout(
+    gui: &mut GuiClientState,
+    identity: TabIdentity,
+    layout: GuiListLayout,
+) {
+    match gui
+        .list_layouts
+        .iter_mut()
+        .find(|(stored, _)| stored == &identity)
+    {
+        Some(entry) => entry.1 = layout,
+        None => gui.list_layouts.push((identity, layout)),
+    }
+}
+
+/// The stable identity `list`'s layout is keyed by (design D7): the
+/// destination identity the launch surface resolves for the list's
+/// destination, so a library keeps its layout across a restart and two
+/// libraries of one kind keep their own.
+fn layout_target_identity(app: &App, list: GuiLayoutList) -> Option<TabIdentity> {
+    let destination = list.destination_kind()?;
+    super::launch::destination_identity(app, destination)
+}
+
+impl GuiCore {
+    /// Apply one layout command (design D7): the write the layout switch's
+    /// press runs.
+    pub(in crate::gui_core::gui_library) fn apply_gui_list_layout(
+        &mut self,
+        target: GuiLayoutList,
+        layout: GuiListLayout,
+    ) {
+        apply_list_layout(&mut self.app, &mut self.gui, target, layout);
+    }
 }

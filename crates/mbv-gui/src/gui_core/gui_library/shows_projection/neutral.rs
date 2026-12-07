@@ -213,8 +213,9 @@ pub(in crate::gui_core::gui_library) fn section(
 /// The Shows list a view paints (gui-library-first-layout design D7): the All
 /// series tree and the Upcoming list offer no List layout, and the flat New
 /// list does. A favourites view paints the Favourites list, whose section runs
-/// before the list frame this function's caller builds.
-fn shows_list(view: GuiLibraryView, lib_idx: usize) -> GuiLayoutList {
+/// before the list frame this function's caller builds. The layout switch's
+/// resolver reads the same mapping, so the two cannot name different lists.
+pub(super) fn shows_list(view: GuiLibraryView, lib_idx: usize) -> GuiLayoutList {
     match view {
         GuiLibraryView::New => GuiLayoutList::ShowsNew(lib_idx),
         GuiLibraryView::Upcoming => GuiLayoutList::ShowsUpcoming,

@@ -67,6 +67,9 @@ impl GuiCore {
             GuiLibraryCommand::ListSort { target, sort } => {
                 self.apply_gui_list_sort(target, sort);
             }
+            GuiLibraryCommand::ListLayout { target, layout } => {
+                self.apply_gui_list_layout(target, layout);
+            }
             GuiLibraryCommand::LibrarySetView { lib_idx, view } => {
                 self.set_gui_library_view(lib_idx, view);
             }
