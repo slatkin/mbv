@@ -12,6 +12,8 @@ use super::super::tabs::{GuiDestinationKind, MusicDestination};
 use super::library_identity;
 use mbv_client_core::App;
 
+/// The active Grouped Music library's group level: the library's root in
+/// `nav_stack`, whose items are the collection groups the pills paint. It
 /// reads only the core's library state, so it is a core function the Music
 /// destination's collection site and projections share.
 pub(crate) fn music_group_level(app: &App, lib_idx: usize) -> Option<&BrowseLevel> {

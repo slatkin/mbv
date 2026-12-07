@@ -589,8 +589,6 @@ impl GuiCore {
     }
 }
 
-/// The active Grouped Music library's group level: the library's root in
-/// `nav_stack`, whose items are the collection groups the pills paint. It
 /// What the launch location's first phase found (add-gui-library-panel
 /// design D9): the start opened on Home, or no catalog has landed yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -696,7 +694,7 @@ fn library_view(view: GuiLaunchShowsView) -> GuiLibraryView {
 }
 
 /// The saved identity of one Service library.
-pub(super) fn library_identity(kind: ServiceKind, library_id: &str) -> TabIdentity {
+fn library_identity(kind: ServiceKind, library_id: &str) -> TabIdentity {
     TabIdentity::ServiceLibrary {
         kind,
         library_id: library_id.to_string(),
