@@ -58,7 +58,7 @@ Rules for every task: run `make format` after each Rust change. Run `make checks
 
 - [x] 8.1 Run `make checks`, `make test`, `make format-check`, `make docs-links`, and `openspec validate gui-library-first-layout` in the foreground, and fix every failure, whoever introduced it.
 - [x] 8.2 Run `make check-code-file-lines` just before the push and split any file over 800 lines along its responsibility seam (`hero/frame.rs`, `list/library/header.rs`, `viewport/shell.rs` are near the limit).
-- [ ] 8.3 User direction 2026-12-07, after a real-window look: the Hero art's max width is the pane's inner width (the pane width minus its padding); the Hero pane's max width is 368 px, the old library pane's starting width (narrow columns still clamp to the column); the cast keeps the names-only list design D6 requires but paints it in the old cast card's presentation (bordered rounded card, alternating row fills); in-progress videos in the Hero Workspace rows carry the progress circle the other lists paint; and the TV Hero band paints bare like the Music track band, without the "Episodes" label rule.
+- [x] 8.3 User direction 2026-12-07, after a real-window look: the Hero art's max width is the pane's inner width (the pane width minus its padding); the Hero pane's max width is 368 px, the old library pane's starting width (narrow columns still clamp to the column); the cast keeps the names-only list design D6 requires but paints it in the old cast card's presentation (bordered rounded card, alternating row fills); in-progress videos in the Hero Workspace rows carry the progress circle the other lists paint; and the TV Hero band paints bare like the Music track band, without the "Episodes" label rule.
 
 ## Workflow follow-up
 
