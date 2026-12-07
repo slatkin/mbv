@@ -112,7 +112,7 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     let layout = favourites_list_layout(app, gui);
     let rows: Vec<GuiEmbyRow> = items
         .iter()
-        .map(|item| super::emby_projection::favourites_row(app, layout, item))
+        .map(|item| super::emby_projection::rows::favourites_row(app, layout, item))
         .collect();
     let selected = gui
         .favourites_picks
@@ -144,7 +144,7 @@ fn favourites_list_layout(app: &App, gui: &GuiClientState) -> Option<GuiListLayo
 /// D6, D9): the items that hold items — a Series, a `BoxSet`, a music artist, a
 /// music album — take the same rule the list's row kind takes.
 fn favourites_collection(item: &EmbyItem) -> bool {
-    super::emby_projection::row_kind(item) == super::GuiEmbyRowKind::Collection
+    super::emby_projection::rows::row_kind(item) == super::GuiEmbyRowKind::Collection
 }
 
 /// Start `lib_idx`'s favourites fetch (design D7): entering the view, the

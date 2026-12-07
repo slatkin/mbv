@@ -20,7 +20,7 @@ use super::collection::{
 };
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::emby::GuiEmbyRootItems;
-use super::emby_projection::plain_row;
+use super::emby_projection::rows::plain_row;
 use super::list_layout::{GuiLayoutList, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::{GuiEmbyProjection, GuiEmbyRow, GuiSortTarget};
