@@ -79,7 +79,7 @@ pub(super) fn library_column(
         rsx! {
             PlaylistsScreen {
                 arrangement,
-                list_width: widths.list,
+                list_width: widths.hero,
                 library_column: widths.library_column,
             }
         }
@@ -94,7 +94,7 @@ pub(super) fn library_column(
         rsx! {
             LibraryPanel {
                 arrangement,
-                list_width: widths.list,
+                list_width: widths.hero,
                 library_column: widths.library_column,
             }
         }

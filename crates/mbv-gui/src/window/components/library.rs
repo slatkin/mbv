@@ -277,10 +277,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         name: DividerName::List,
                         width: props.list_width,
                         on_drag: move |width| {
-                            drag_widths.drag_list_width(width, props.library_column);
+                            drag_widths.drag_hero_width(width, props.library_column);
                         },
                         on_reset: move |()| {
-                            reset_widths.reset_list_width();
+                            reset_widths.reset_hero_width();
                         },
                     }
                     // The Wide Hero pane, with the active destination's Hero inside.

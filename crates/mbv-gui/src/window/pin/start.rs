@@ -78,7 +78,7 @@ impl PinStart {
 pub fn dragged_from_widths(widths: GuiPanelWidths) -> DraggedWidths {
     DraggedWidths {
         queue: widths.queue.map(saved_width_px),
-        list: widths.list.map(saved_width_px),
+        hero: widths.hero.map(saved_width_px),
     }
 }
 

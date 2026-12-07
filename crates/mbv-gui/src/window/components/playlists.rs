@@ -312,10 +312,10 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
                     name: DividerName::List,
                     width: props.list_width,
                     on_drag: move |width| {
-                        drag_widths.drag_list_width(width, props.library_column);
+                        drag_widths.drag_hero_width(width, props.library_column);
                     },
                     on_reset: move |()| {
-                        reset_widths.reset_list_width();
+                        reset_widths.reset_hero_width();
                     },
                 }
                 {hero}

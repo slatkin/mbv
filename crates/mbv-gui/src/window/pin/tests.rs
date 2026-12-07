@@ -168,7 +168,7 @@ fn toggles(collapsed: bool) -> GuiPanelToggles {
 }
 
 fn dragged(queue: Option<f32>) -> DraggedWidths {
-    DraggedWidths { queue, list: None }
+    DraggedWidths { queue, hero: None }
 }
 
 fn no_gutters() -> Gutters {

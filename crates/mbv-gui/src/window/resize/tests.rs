@@ -14,7 +14,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
-use super::{DraggedWidths, PanelWidthsStore, WidthsSaver, panel_widths};
+use super::{DraggedWidths, PanelWidthsStore, WidthsSaver, clamp_hero_width, panel_widths};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::arrangement::{GuiArrangement, library_arrangement};
 use crate::window::layout::viewport_layout_size;
@@ -34,8 +34,8 @@ fn container(width: f32, height: f32) -> crate::bridge::layout::LayoutSize {
     crate::bridge::layout::LayoutSize { width, height }
 }
 
-fn dragged(queue: Option<f32>, list: Option<f32>) -> DraggedWidths {
-    DraggedWidths { queue, list }
+fn dragged(queue: Option<f32>, hero: Option<f32>) -> DraggedWidths {
+    DraggedWidths { queue, hero }
 }
 
 /// The recorded saves of a store's test sink.
@@ -117,24 +117,24 @@ fn a_dragged_width_is_saved_and_read_back_on_the_next_start() {
     let mut store = fixture.store.clone();
     let _doc = &mut fixture.doc;
 
-    store.drag_list_width(420.0, 1400.0);
+    store.drag_hero_width(420.0, 1400.0);
 
     assert_eq!(
         fixture.saved(),
         vec![GuiPanelWidths {
             queue: None,
-            list: Some(420),
+            hero: Some(420),
             full_view: None,
         }]
     );
     // The next start reads the saved widths back (D14).
     let mut next_start = built_store(GuiPanelWidths {
         queue: None,
-        list: Some(420),
+        hero: Some(420),
         full_view: None,
     });
     let _doc = &mut next_start.doc;
-    assert_eq!(next_start.store.dragged().list, Some(420.0));
+    assert_eq!(next_start.store.dragged().hero, Some(420.0));
 }
 
 /// Contract 9 (the `gui-settings-screen` reset): a new `uiResetEpoch` — the
@@ -152,7 +152,7 @@ fn a_new_ui_reset_epoch_resets_both_widths() {
         "the first value only seeds it"
     );
     store.drag_queue_width(500.0, 1600.0);
-    store.drag_list_width(500.0, 1200.0);
+    store.drag_hero_width(500.0, 1200.0);
     store.drag_full_view_width(960.0);
     assert_eq!(fixture.saved().last().and_then(|w| w.full_view), Some(960));
 
@@ -184,6 +184,22 @@ fn a_pinned_queue_drag_clamps_to_the_queue_panel_range(
     store.drag_pinned_queue_width(dragged_width);
 
     assert_eq!(store.dragged().queue, Some(expected));
+}
+
+/// Design D2: the Hero pane width is held between the pane's own minimum and
+/// the room the list column keeps at its minimum, so a drag narrows neither
+/// pane away.
+#[rstest]
+#[case::below_the_minimum(100.0, 1000.0, 220.0)]
+#[case::inside_the_range(300.0, 1000.0, 300.0)]
+#[case::above_the_maximum(600.0, 880.0, 560.0)]
+#[case::a_narrow_column(260.0, 500.0, 220.0)]
+fn a_hero_drag_clamps_to_the_pane_range(
+    #[case] dragged_width: f32,
+    #[case] library_column: f32,
+    #[case] expected: f32,
+) {
+    assert_eq!(clamp_hero_width(dragged_width, library_column), expected);
 }
 
 /// Contract 10 (the live resize jerk of `e978b31aa`, D9): the size the launch
