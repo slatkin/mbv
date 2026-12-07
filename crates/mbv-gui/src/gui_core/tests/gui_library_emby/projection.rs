@@ -191,6 +191,32 @@ fn an_emby_row_carries_the_shared_play_state(
     assert_eq!(row.state, expected, "{why}");
 }
 
+/// The plain mode's three-movie catalog (row 8.1, contract a): a dated movie
+/// with a director, a cast member, and an `IMDb` link, a movie whose only fact
+/// is its runtime, and a digit-led name that sorts past Z.
+fn plain_movie_catalog() -> Vec<EmbyItem> {
+    let mut dated = movie_item(
+        "m-1",
+        "A Movie",
+        1999,
+        5400 * mbv_emby_model::TICKS_PER_SECOND,
+    );
+    dated.premiere_date = "1999-06-01T00:00:00Z".into();
+    dated.people = vec![
+        person("Kirsten Johnson", "", "Director", "", ""),
+        person("Jane Doe", "Lead", "Actor", "person-9", "tag-9"),
+    ];
+    dated.external_urls = vec![mbv_emby_model::EmbyLink {
+        name: "IMDb".into(),
+        url: "https://www.imdb.com/title/tt0000001".into(),
+    }];
+    vec![
+        dated,
+        movie_item("m-2", "B Movie", 0, 900 * mbv_emby_model::TICKS_PER_SECOND),
+        movie_item("m-3", "9th Street", 0, 0),
+    ]
+}
+
 /// The plain mode's projection (row 8.1, contract a): the rows are the
 /// root-list store's rows in the server's `SortName` order, each with its
 /// rail letter over the article-stripped sort name (`#` past Z), the first
@@ -199,40 +225,7 @@ fn an_emby_row_carries_the_shared_play_state(
 #[test]
 fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = plain_movies_app(vec![
-        {
-            let mut item = movie_item(
-                "m-1",
-                "A Movie",
-                1999,
-                5400 * mbv_emby_model::TICKS_PER_SECOND,
-            );
-            item.premiere_date = "1999-06-01T00:00:00Z".into();
-            item.people = vec![
-                mbv_emby_model::EmbyPerson {
-                    name: "Kirsten Johnson".into(),
-                    role: String::new(),
-                    kind: "Director".into(),
-                    id: String::new(),
-                    primary_image_tag: String::new(),
-                },
-                mbv_emby_model::EmbyPerson {
-                    name: "Jane Doe".into(),
-                    role: "Lead".into(),
-                    kind: "Actor".into(),
-                    id: "person-9".into(),
-                    primary_image_tag: "tag-9".into(),
-                },
-            ];
-            item.external_urls = vec![mbv_emby_model::EmbyLink {
-                name: "IMDb".into(),
-                url: "https://www.imdb.com/title/tt0000001".into(),
-            }];
-            item
-        },
-        movie_item("m-2", "B Movie", 0, 900 * mbv_emby_model::TICKS_PER_SECOND),
-        movie_item("m-3", "9th Street", 0, 0),
-    ]);
+    let mut app = plain_movies_app(plain_movie_catalog());
 
     let projection = gui_emby_projection(&mut app, 0);
 

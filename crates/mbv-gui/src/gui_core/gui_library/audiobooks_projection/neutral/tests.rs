@@ -222,9 +222,12 @@ fn the_book_hero_titles_the_book_and_carries_no_larger_unit() {
         !hero.title_link,
         "an Audiobooks Hero names no library place, so no title is a link"
     );
+    // The pill reads the duration the book producer derives, which a landed
+    // detail supplies: the seeded chapters end at 3600 s, so the catalog's own
+    // 7200 s never reaches the Hero's facts.
     assert_eq!(
         meta_text(&hero.meta),
-        ["02:00:00".to_owned()],
+        ["01:00:00".to_owned()],
         "the book's own duration is its whole meta line"
     );
     assert_eq!(

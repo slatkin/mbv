@@ -54,7 +54,9 @@ fn series_item(id: &str, name: &str, sort_name: &str) -> EmbyItem {
     item
 }
 
-/// A browse level over `items`, as the series list's root level.
+/// A browse level over `items`, as the series list's landed All root: the
+/// Series item type and the `SortName` order the All fetch asks for, and the
+/// All mode stamped on it.
 fn level(items: Vec<EmbyItem>) -> mbv_ui_model::browse::BrowseLevel {
     mbv_ui_model::browse::BrowseLevel {
         parent_id: "lib-tv".to_string(),
@@ -62,14 +64,14 @@ fn level(items: Vec<EmbyItem>) -> mbv_ui_model::browse::BrowseLevel {
         items,
         rows: mbv_ui_model::browse::ServerRows::new(0),
         resting: mbv_ui_model::browse::BrowseResting::new(0, 0),
-        item_types: None,
+        item_types: Some("Series".to_string()),
         unplayed_only: false,
         sort_by: "SortName".to_string(),
         sort_order: "Ascending".to_string(),
         loading: false,
         all_items: None,
         letter_filter: None,
-        tv_content_mode: None,
+        tv_content_mode: Some(TvContentMode::All),
     }
 }
 
@@ -86,10 +88,13 @@ fn empty_shows_app() -> App {
 }
 
 /// A stub `App` whose Shows library is the active destination, with the
-/// series list's root level.
+/// series list's root level landed in the All mode.
 fn shows_app(items: Vec<EmbyItem>) -> App {
     let mut app = empty_shows_app();
-    app.edit_library_for_test(0, |library| library.nav_stack.push(level(items)));
+    app.edit_library_for_test(0, |library| {
+        library.tv_content_mode = Some(TvContentMode::All);
+        library.nav_stack.push(level(items));
+    });
     app
 }
 
