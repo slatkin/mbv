@@ -13,9 +13,10 @@ use crate::bridge::frame::library::{GuiLibrarySection, GuiLibraryTabFrame};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 
 use super::{
-    GuiCore, GuiDestinationKind, GuiLibraryCommand, audiobooks_projection, emby_projection,
+    GuiDestinationKind, GuiLibraryCommand, audiobooks_projection, emby_projection,
     feeds_projection, home, music, podcasts_projection, shows_projection,
 };
+use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The Library section the window paints (design D6): the active

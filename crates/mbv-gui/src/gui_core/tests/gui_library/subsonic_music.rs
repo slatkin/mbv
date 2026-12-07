@@ -389,3 +389,103 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
         hero.subject
     );
 }
+
+/// The group ids a folder's own destination resolves its shape to: the folder
+/// itself in the album-only shape, its `getIndexes` groups in the group shape.
+fn shape_group_ids(app: &App, folder_id: &str) -> Vec<String> {
+    app.music_groups(&mbv_music_model::MusicLibraryRef {
+        service: mbv_queue::ServiceKind::Subsonic,
+        library_id: folder_id.to_string(),
+    })
+    .into_iter()
+    .map(|group| group.id)
+    .collect()
+}
+
+/// The group keys the collection selector paints for `dest`.
+fn painted_group_keys(app: &mut App, dest: MusicDestination) -> Vec<String> {
+    gui_music_projection_at(app, dest)
+        .collections
+        .entries
+        .into_iter()
+        .map(|entry| entry.key)
+        .collect()
+}
+
+/// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
+/// on their own*, scenario *Aggregation is off*: a folder that is not an
+/// aggregate's member keeps its configured shape).
+///
+/// Regression guard for the PR 1100 review finding of 2026-12-07: the
+/// album-only shape an aggregate puts on its member folders is a Service-blind
+/// set of library ids, and only the Emby half was ever cleared. A folder the
+/// server stopped aggregating went on painting the album-only shape until mbv
+/// restarted, so its destination showed no group selector.
+#[test]
+fn a_folder_that_leaves_an_aggregate_keeps_the_configured_shape() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond(200, INDEXES);
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A, FOLDER_B]);
+    app.config_for_test(|config| {
+        config.subsonic_music.levels = vec!["group".to_string(), "album".to_string()];
+    });
+    // Both members' album lists rest landed, so the aggregate's open fans no
+    // fetch out and the folder list is the only thing this test changes.
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(
+            gui,
+            MusicDestination::subsonic(0),
+            FOLDER_A,
+            vec![album("al-a", "A")],
+        );
+        seed_group_albums(
+            gui,
+            MusicDestination::subsonic(1),
+            FOLDER_B,
+            vec![album("al-b", "B")],
+        );
+    });
+    let position = gui_library_tabs(&app).tabs[0].position;
+
+    apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position });
+
+    assert_eq!(
+        shape_group_ids(&app, FOLDER_A),
+        vec![FOLDER_A.to_string()],
+        "the aggregate's member folder takes the album-only shape"
+    );
+
+    // The server lists one folder now, as removing a folder in gonic and
+    // re-enabling Subsonic leaves it: the survivor is no aggregate's member.
+    app.install_subsonic_music_for_test(
+        vec![MusicFolder {
+            id: FOLDER_A.to_string(),
+            name: Some(format!("Music {FOLDER_A}")),
+        }],
+        subsonic_client(&http),
+    );
+
+    apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position });
+
+    assert_ne!(
+        shape_group_ids(&app, FOLDER_A),
+        vec![FOLDER_A.to_string()],
+        "the surviving folder's own destination left the album-only shape"
+    );
+    let landing = app
+        .take_lib_event_for_test(std::time::Duration::from_secs(2))
+        .expect("the surviving folder's own group listing started");
+    app.apply_lib_event_for_test(landing);
+
+    assert_eq!(
+        shape_group_ids(&app, FOLDER_A),
+        vec!["al-1".to_string(), "al-2".to_string()],
+        "the surviving folder resolves its configured group shape again"
+    );
+    assert_eq!(
+        painted_group_keys(&mut app, MusicDestination::subsonic(0)),
+        vec!["al-1".to_string(), "al-2".to_string()],
+        "the surviving folder's destination paints the group shape"
+    );
+}

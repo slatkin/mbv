@@ -189,8 +189,17 @@ pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, me
 ///
 /// The comparison is by member set, never by tab position: an aggregate and
 /// its single-library form share the lead's position, so only the members
-/// tell them apart.
+/// tell them apart. Both mappings reconcile, each over its own observation, so
+/// a Subsonic folder that leaves an aggregate keeps its configured shape as an
+/// Emby library does (change `add-subsonic-service` design D13).
 pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) {
+    sync_emby_destination_members(app, gui);
+    sync_subsonic_destination_members(app, gui);
+}
+
+/// Reconcile the Emby destinations: one entry per destination, by lead library
+/// index, with its members in catalog order.
+fn sync_emby_destination_members(app: &mut App, gui: &mut GuiClientState) {
     let current: Vec<(usize, Vec<usize>)> = emby_destinations(app)
         .into_iter()
         .map(|destination| (destination.lead, destination.members))
@@ -215,10 +224,50 @@ pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) 
             *current_lead == lead && *current_members == members
         });
         if !unchanged {
-            clear_destination_state(app, gui, lead, &members, &live_members);
+            let member_ids: Vec<String> = members
+                .iter()
+                .filter_map(|member| app.emby_library_id(*member).map(str::to_string))
+                .collect();
+            clear_destination_state(app, gui, lead, &member_ids, &live_members);
         }
     }
     gui.destination_members = current;
+}
+
+/// Reconcile the Subsonic destinations the same way, by lead folder index and
+/// the folder ids its members carry (change `add-subsonic-service` design
+/// D13): a folder that leaves an aggregate keeps no album-only override, so
+/// its own destination paints the configured shape again.
+fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
+    let current: Vec<(usize, Vec<usize>)> = subsonic_destinations(app)
+        .into_iter()
+        .map(|destination| (destination.lead, destination.members))
+        .collect();
+    if gui.subsonic_destination_members == current {
+        return;
+    }
+    let live_members: HashSet<String> = current
+        .iter()
+        .filter(|(_, members)| members.len() > 1)
+        .flat_map(|(_, members)| {
+            members
+                .iter()
+                .filter_map(|member| app.subsonic_music_folder_id(*member).map(str::to_string))
+        })
+        .collect();
+    for (lead, members) in std::mem::take(&mut gui.subsonic_destination_members) {
+        let unchanged = current.iter().any(|(current_lead, current_members)| {
+            *current_lead == lead && *current_members == members
+        });
+        if !unchanged {
+            let member_ids: Vec<String> = members
+                .iter()
+                .filter_map(|member| app.subsonic_music_folder_id(*member).map(str::to_string))
+                .collect();
+            clear_destination_state(app, gui, lead, &member_ids, &live_members);
+        }
+    }
+    gui.subsonic_destination_members = current;
 }
 
 /// Clear one destination's per-destination GUI state, by its lead library
@@ -227,19 +276,19 @@ pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) 
 /// caches stay, because a landed album or root list is still the library's own
 /// content; only the state that names a destination's selection goes, and a
 /// library no aggregate holds any more keeps its configured shape again.
+/// `member_ids` are the former members' library ids, whichever Service's
+/// catalog named them.
 fn clear_destination_state(
     app: &mut App,
     gui: &mut GuiClientState,
     lead: usize,
-    members: &[usize],
+    member_ids: &[String],
     live_members: &HashSet<String>,
 ) {
     gui.clear_destination_selections(lead);
-    for member in members {
-        if let Some(id) = app.emby_library_id(*member).map(str::to_string)
-            && !live_members.contains(&id)
-        {
-            app.clear_library_music_album_only(&id);
+    for member_id in member_ids {
+        if !live_members.contains(member_id) {
+            app.clear_library_music_album_only(member_id);
         }
     }
 }

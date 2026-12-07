@@ -44,9 +44,18 @@ impl App {
     pub(in crate::app) fn clear_subsonic_catalog(&mut self) {
         let runtime = &mut self.subsonic_runtime;
         let held_client = runtime.client.is_some();
-        let folders = std::mem::take(&mut runtime.folders).len();
+        let folders = std::mem::take(&mut runtime.folders);
+        let listed = folders.len();
         runtime.client = None;
         self.subsonic_music.clear();
+        // The album-only shape a Client applied to one of these folders ends
+        // with the folder list it named (aggregate destination design D3): a
+        // replacement server numbers its folders itself, so an id the old list
+        // used must not carry its override onto a folder the new one happens to
+        // number the same way.
+        for folder in &folders {
+            self.album_only_music_libraries.remove(&folder.id);
+        }
         self.images.clear_subsonic_images();
         mbv_config::clear_image_disk_cache_prefix(mbv_images::SUBSONIC_CACHE_KEY_PREFIX);
         self.album_artist_cache
@@ -57,7 +66,7 @@ impl App {
             .retain(|(library, _)| library.service != ServiceKind::Subsonic);
         self.level_artist_warmups_in_flight
             .retain(|key| key.service != ServiceKind::Subsonic);
-        tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders, "cleared the Subsonic Music catalog");
+        tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders = listed, "cleared the Subsonic Music catalog");
     }
 
     /// Stop the active item when it is a Subsonic one, so a replacement or a

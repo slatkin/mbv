@@ -75,6 +75,13 @@ pub struct GuiClientState {
     /// catalog's current mapping against it, so a membership change clears
     /// that destination's per-destination state once and only then.
     pub(crate) destination_members: Vec<(usize, Vec<usize>)>,
+    /// The Subsonic destinations' member sets the GUI last observed, by lead
+    /// folder index (change `aggregate-libraries` design D2; change
+    /// `add-subsonic-service` design D13): the same observation for the folder
+    /// mapping, which the Emby one never holds, so a folder that leaves an
+    /// aggregate keeps no album-only override and its own destination paints
+    /// the configured shape again.
+    pub(crate) subsonic_destination_members: Vec<(usize, Vec<usize>)>,
     /// The library tab's collection selection, by Music destination
     /// (add-subsonic-service design D3).
     pub(crate) library_groups: std::collections::HashMap<MusicDestination, GuiCollectionSelection>,
@@ -280,6 +287,7 @@ impl GuiClientState {
         Self {
             player_auto_hide,
             destination_members: Vec::new(),
+            subsonic_destination_members: Vec::new(),
             library_groups: std::collections::HashMap::new(),
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
