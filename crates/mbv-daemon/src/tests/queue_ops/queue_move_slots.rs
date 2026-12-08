@@ -148,7 +148,11 @@ fn a_move_that_names_a_gone_slot_is_rejected_and_changes_nothing() {
         CtrlEvent::QueueOpResult {
             op: mbv_ctrl::QueueOpId(82),
             outcome: mbv_ctrl::QueueOpOutcome::Rejected(reason),
-        } => assert_eq!(reason, "slot not found; move skipped"),
+        } => assert_eq!(
+            reason,
+            format!("the move names slot {gone}, which is not here"),
+            "the reason names the rule's own refusal, not a fixed 'slot not found'"
+        ),
         other => panic!("expected the move to be rejected, got {other:?}"),
     }
 }

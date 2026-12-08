@@ -6,16 +6,12 @@ use super::{
 use mbv_queue::NamedQueueId;
 use std::ops::ControlFlow;
 
-/// The reason a slot-run move is refused: the move is checked whole before
-/// anything moves, so one slot the queue no longer holds skips every run
-/// (gui-native-drag-and-drop design D15).
-pub(super) const SLOT_MOVE_SKIPPED: &str = "slot not found; move skipped";
-
 /// The order a slot-run move produces on `queue`: `Some(order)` when the move
 /// changes the order, `None` when it leaves the order as it is, and `Err` when
-/// it names a slot, as a moved slot or as an anchor, that the queue does not
-/// hold. The move is checked whole, so nothing may move on `Err`
-/// (gui-native-drag-and-drop design D15).
+/// the rule refuses it whole (`mbv_queue::SlotRunError`, whose `Display` is the
+/// rejection reason): a moved slot or an anchor the queue does not hold, a slot
+/// named twice, or an anchor the same move also moves. The move is checked
+/// whole, so nothing may move on `Err` (gui-native-drag-and-drop design D15).
 pub(super) fn slot_run_order(
     queue: &PlaybackQueue,
     runs: &[mbv_ctrl::UnifiedQueueSlotRun],
@@ -411,9 +407,12 @@ pub(super) fn handle_queue_move_slots(
         // scenario "A slot-run move is one queue edit"; the dispatcher's own
         // answer still reports the unchanged queue).
         Ok(None) => return,
-        // The move is refused whole: one stale slot leaves every run where
-        // it was (spec scenario "A moved slot is gone").
-        Err(_) => {
+        // The move is refused whole: one bad slot leaves every run where it
+        // was (spec scenario "A moved slot is gone"). The reason names the
+        // rule's own refusal, so a duplicate or a moved anchor does not read
+        // as a missing slot.
+        Err(error) => {
+            let reason = error.to_string();
             reject_command(
                 &RejectContext {
                     reply_tx: ctx.reply_tx,
@@ -426,7 +425,7 @@ pub(super) fn handle_queue_move_slots(
                     start_slot: ctx.shared_queue.start_slot(),
                     op: &ctx.op,
                 },
-                SLOT_MOVE_SKIPPED,
+                &reason,
             );
             return;
         }

@@ -7,7 +7,7 @@
 //! stay on the Owner core, so an edit that names it (or names no queue) takes
 //! the existing queue path (design D5).
 
-use super::queue_edit::{SLOT_MOVE_SKIPPED, slot_run_order, start_slot_position};
+use super::queue_edit::{slot_run_order, start_slot_position};
 use super::queue_setup::{install_replaced_queue, start_replaced_queue};
 use super::{
     CtrlContext, DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner, PlaybackQueue, PlayerCommand,
@@ -219,8 +219,8 @@ pub(super) fn move_slot(ctx: &mut CtrlContext<'_>, index: usize, slot_id: u64, t
 /// Moves each run of slots of a resting queue, in the order the run lists them,
 /// directly before the run's anchor, or to the tail when it names none, as one
 /// edit (gui-native-drag-and-drop design D15). The move is checked whole, so a
-/// move that names a slot the queue does not hold changes nothing, and an order
-/// that matches the current one edits nothing.
+/// move the rule refuses changes nothing, and an order that matches the current
+/// one edits nothing.
 pub(super) fn move_slots(ctx: &mut CtrlContext<'_>, index: usize, runs: &[UnifiedQueueSlotRun]) {
     apply_edit(ctx, index, |resting| {
         match slot_run_order(&resting.queue, runs) {
@@ -229,7 +229,7 @@ pub(super) fn move_slots(ctx: &mut CtrlContext<'_>, index: usize, runs: &[Unifie
                 Ok(())
             }
             Ok(None) => Ok(()),
-            Err(_) => Err(SLOT_MOVE_SKIPPED.to_string()),
+            Err(error) => Err(error.to_string()),
         }
     });
 }
