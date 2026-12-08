@@ -10,8 +10,8 @@ use strum::IntoEnumIterator;
 use super::builders::{
     CAST_HOST, CAST_NAME, CAST_PORT, CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME,
     EMBY_ITEM_ID, GENERATION, NAMED_QUEUE_NAME, REQUEST_ID, REVISION, START_POSITION_SECS,
-    emby_queue_item, feed_queue_item, named_queue_id, progress_update, queue_source,
-    resting_queue_id, unified_queue_replace_slots,
+    emby_queue_item, feed_queue_item, named_queue_id, progress_update, queue_credentials,
+    queue_source, resting_queue_id, subsonic_queue_credential, unified_queue_replace_slots,
 };
 use super::*;
 
@@ -188,6 +188,7 @@ enum UnifiedShape {
     #[default]
     Replace,
     ReplaceWithStartPosition,
+    ReplaceWithCredentials,
     SourceUpdate,
     Append,
     /// The one representative row for the defaulted `queue` field every edit
@@ -195,6 +196,7 @@ enum UnifiedShape {
     /// edit commands, so a copy per command would pin the same encode nine
     /// times; each base row already pins the field's `null` case.
     AppendToNamedQueue,
+    AppendWithCredentials,
     RemoveSlot,
     RemoveSlots,
     MoveSlot,
@@ -214,9 +216,11 @@ impl UnifiedShape {
         match self {
             UnifiedShape::Replace => "UnifiedQueueReplace",
             UnifiedShape::ReplaceWithStartPosition => "UnifiedQueueReplace.WithStartPosition",
+            UnifiedShape::ReplaceWithCredentials => "UnifiedQueueReplace.WithCredentials",
             UnifiedShape::SourceUpdate => "UnifiedQueueSourceUpdate",
             UnifiedShape::Append => "UnifiedQueueAppend",
             UnifiedShape::AppendToNamedQueue => "UnifiedQueueAppend.NamedQueue",
+            UnifiedShape::AppendWithCredentials => "UnifiedQueueAppend.WithCredentials",
             UnifiedShape::RemoveSlot => "UnifiedQueueRemoveSlot",
             UnifiedShape::RemoveSlots => "UnifiedQueueRemoveSlots",
             UnifiedShape::MoveSlot => "UnifiedQueueMoveSlot",
@@ -233,9 +237,12 @@ impl UnifiedShape {
     /// The canonical `CtrlCmd` for one shape.
     fn build(self) -> CtrlCmd {
         match self {
-            UnifiedShape::Replace => unified_queue_replace(None),
+            UnifiedShape::Replace => unified_queue_replace(None, Vec::new()),
             UnifiedShape::ReplaceWithStartPosition => {
-                unified_queue_replace(Some(START_POSITION_SECS))
+                unified_queue_replace(Some(START_POSITION_SECS), Vec::new())
+            }
+            UnifiedShape::ReplaceWithCredentials => {
+                unified_queue_replace(None, queue_credentials())
             }
             UnifiedShape::SourceUpdate => CtrlCmd::UnifiedQueueSourceUpdate {
                 source: queue_source(),
@@ -243,8 +250,13 @@ impl UnifiedShape {
                 op: Some(QueueOpId(42)),
                 queue: None,
             },
-            UnifiedShape::Append => unified_queue_append(None),
-            UnifiedShape::AppendToNamedQueue => unified_queue_append(Some(resting_queue_id())),
+            UnifiedShape::Append => unified_queue_append(None, Vec::new()),
+            UnifiedShape::AppendToNamedQueue => {
+                unified_queue_append(Some(resting_queue_id()), Vec::new())
+            }
+            UnifiedShape::AppendWithCredentials => {
+                unified_queue_append(None, vec![subsonic_queue_credential()])
+            }
             UnifiedShape::RemoveSlot => CtrlCmd::UnifiedQueueRemoveSlot {
                 slot_id: 3,
                 op: Some(QueueOpId(44)),
@@ -298,9 +310,14 @@ impl UnifiedShape {
     }
 }
 
-/// The `start_position_secs` case of the replace command: `None` for the
-/// plain shape, the fixed position for the `WithStartPosition` row.
-fn unified_queue_replace(start_position_secs: Option<f64>) -> CtrlCmd {
+/// The `start_position_secs` and `credentials` cases of the replace command:
+/// `None` and an empty set for the plain shape, the fixed position for the
+/// `WithStartPosition` row, and one credential of each kind for the
+/// `WithCredentials` row.
+fn unified_queue_replace(
+    start_position_secs: Option<f64>,
+    credentials: Vec<QueueCredential>,
+) -> CtrlCmd {
     let slots = unified_queue_replace_slots();
     // The legacy `items` payload mirrors the slots, as
     // `CtrlCmd::unified_queue_replace` derives it.
@@ -313,18 +330,22 @@ fn unified_queue_replace(start_position_secs: Option<f64>) -> CtrlCmd {
         start_position_secs,
         op: Some(QueueOpId(41)),
         queue: None,
-        credentials: Vec::new(),
+        credentials,
     }
 }
 
-/// The append command, with or without the Named queue it names.
-fn unified_queue_append(queue: Option<mbv_queue::NamedQueueId>) -> CtrlCmd {
+/// The append command, with or without the Named queue it names and the
+/// credentials it carries.
+fn unified_queue_append(
+    queue: Option<mbv_queue::NamedQueueId>,
+    credentials: Vec<QueueCredential>,
+) -> CtrlCmd {
     CtrlCmd::UnifiedQueueAppend {
         items: vec![feed_queue_item()],
         before: Some(2),
         op: Some(QueueOpId(43)),
         queue,
-        credentials: Vec::new(),
+        credentials,
     }
 }
 
@@ -409,6 +430,9 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             OwnerAction::Open => CommandShape::RunOwnerActionOpen,
             OwnerAction::TogglePanel => CommandShape::RunOwnerActionTogglePanel,
         },
+        CtrlCmd::UnifiedQueueReplace { credentials, .. } if !credentials.is_empty() => {
+            CommandShape::UnifiedQueue(UnifiedShape::ReplaceWithCredentials)
+        }
         CtrlCmd::UnifiedQueueReplace {
             start_position_secs: Some(_),
             ..
@@ -416,6 +440,9 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::UnifiedQueueReplace { .. } => CommandShape::UnifiedQueue(UnifiedShape::Replace),
         CtrlCmd::UnifiedQueueSourceUpdate { .. } => {
             CommandShape::UnifiedQueue(UnifiedShape::SourceUpdate)
+        }
+        CtrlCmd::UnifiedQueueAppend { credentials, .. } if !credentials.is_empty() => {
+            CommandShape::UnifiedQueue(UnifiedShape::AppendWithCredentials)
         }
         CtrlCmd::UnifiedQueueAppend { queue: Some(_), .. } => {
             CommandShape::UnifiedQueue(UnifiedShape::AppendToNamedQueue)

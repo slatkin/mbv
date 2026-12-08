@@ -38,8 +38,11 @@ pub enum CtrlCmd {
     /// from local Unix ctrl connections.
     RequestShutdown,
 
-    /// Reread a committed owner-local Service setup. Only packaged Unix ctrl
-    /// accepts this command; setup values and credentials never cross ctrl.
+    /// Reread a committed owner-local Service setup. The Local daemon accepts
+    /// it for Audiobookshelf and Subsonic. Packaged `mbvd` refuses it for every
+    /// kind. Setup values never cross ctrl. Service credentials cross ctrl
+    /// only as Queue credentials, on `UnifiedQueueReplace` and
+    /// `UnifiedQueueAppend`.
     ApplyServiceSetup {
         kind: ServiceKind,
         revision: u64,
