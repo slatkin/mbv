@@ -140,14 +140,12 @@ map from `ServiceKind` to the held credential, and it is always empty on
 
 The prune step ("drop a credential with the last slot of its kind") also runs
 after every other queue mutation on the packaged owner through one shared
-helper, `prune_credentials_to_queue`, called at each packaged mutation site:
-the remove, remove-slots, and clear handlers in `control/queue_edit.rs`, and
-the consume and natural-completion observation path that broadcasts through
-the event loop (`handle_track_completed` / `handle_player_event`). There is no
-single broadcast choke point: ctrl-path handlers broadcast directly, so each
-site calls the helper after acceptance and broadcast. Each call drops every
-credential whose kind has no slot left and drops its runtime with the task-4.1
-drop functions.
+helper, `prune_credentials_to_queue`. The event loop calls it in one place,
+`apply_service_runtimes`, which runs after every ctrl dispatch and after the
+consume and natural-completion observation path (`handle_track_completed`).
+The ctrl handlers broadcast directly, so the prune runs after acceptance and
+broadcast. Each call drops every credential whose kind has no slot left, and
+the same pass drops its runtime with the task-4.1 drop functions.
 
 ### D4. Admission reads a role-specific source
 

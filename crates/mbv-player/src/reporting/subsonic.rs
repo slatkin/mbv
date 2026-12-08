@@ -105,22 +105,17 @@ impl std::fmt::Debug for ScrobbleReporter {
 }
 
 impl ScrobbleReporter {
-    /// The reporter of one track, reported through `client`. `None` when the
-    /// worker thread cannot start: the track then plays with no scrobble
-    /// report, exactly as a failed report leaves it.
+    /// The reporter of one track, reported through `client`; `hook`, when
+    /// present, hears about a rejected credential. `None` when the worker
+    /// thread cannot start: the track then plays with no scrobble report,
+    /// exactly as a failed report leaves it.
     #[must_use]
-    pub fn new(client: mbv_subsonic::SubsonicClient, track: &SubsonicQueueItem) -> Option<Self> {
-        Self::with_sink(Arc::new(client), track, None)
-    }
-
-    /// The reporter of one track whose rejected credential `hook` hears about.
-    #[must_use]
-    pub fn with_rejection_hook(
+    pub fn new(
         client: mbv_subsonic::SubsonicClient,
         track: &SubsonicQueueItem,
-        hook: ScrobbleRejectionHook,
+        hook: Option<ScrobbleRejectionHook>,
     ) -> Option<Self> {
-        Self::with_sink(Arc::new(client), track, Some(hook))
+        Self::with_sink(Arc::new(client), track, hook)
     }
 
     fn with_sink(

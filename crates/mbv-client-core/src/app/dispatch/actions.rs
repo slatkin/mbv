@@ -441,9 +441,7 @@ impl App {
     /// Append `items` to the owner queue the shown edit names: `before` names
     /// the owner slot the items enter ahead of, and `None` admits them at the
     /// tail (the play-next path carries the slot after the active one,
-    /// add-gui-library-panel design D8). The append carries one Queue
-    /// credential for each Service kind among `items` (design D7 of
-    /// `mbvd-queue-credentials`).
+    /// add-gui-library-panel design D8).
     pub(in crate::app) fn append_on_owner(
         &mut self,
         items: Vec<QueueItem>,
@@ -452,14 +450,13 @@ impl App {
         // Entries appear only when the owner's answered Append is adopted. The
         // append names the shown queue, so an enqueue from the Library panel
         // reaches the queue the panel shows (design D7 of `gui-named-queues`).
-        let credentials = self.queue_credentials_for(&items);
         let target = self.queue_edit_target();
         let sent = self.queue_op(
             target,
             mbv_remote_player::QueueOp::Append {
                 items,
                 before,
-                credentials,
+                credentials: Vec::new(),
             },
         );
         if sent == QueueOpEdit::NotApplied {

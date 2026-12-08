@@ -13,6 +13,7 @@
 use mbv_config::{AudiobookshelfSetup, EmbySetup, SubsonicSetup};
 use mbv_ctrl::{QueueCredential, ServiceSecret};
 use mbv_queue::{QueueItem, ServiceKind};
+use mbv_remote_player::QueueOp;
 
 use super::App;
 
@@ -33,25 +34,53 @@ struct ServiceCredentials {
 }
 
 impl App {
-    /// The Queue credentials that one queue edit carries: one credential for
-    /// each Service kind among `items` that holds a setup and a secret
-    /// (design D7 of `mbvd-queue-credentials`). The edit carries them to a
-    /// Player owner only when that owner advertised the capability.
+    /// Fill the Queue credentials of a Replace or an Append: one credential
+    /// for each Service kind among its items that holds a setup and a secret
+    /// (design D7 of `mbvd-queue-credentials`). `App::queue_op` calls it only
+    /// for an owner that advertised the capability, so an edit to any other
+    /// owner reads no Service secret. Every other operation carries no
+    /// credential.
     ///
     /// # Panics
     ///
     /// Panics if the configuration lock is poisoned: an earlier holder
     /// panicked while it held the lock.
-    pub fn queue_credentials_for(&self, items: &[QueueItem]) -> Vec<QueueCredential> {
-        let sources = self.service_credentials();
-        queue_credentials_for(items, &sources)
+    pub(in crate::app) fn attach_queue_credentials(&self, operation: &mut QueueOp) {
+        match operation {
+            QueueOp::Replace {
+                items, credentials, ..
+            } => *credentials = self.queue_credentials_for(items.iter().map(|slot| &slot.item)),
+            QueueOp::Append {
+                items, credentials, ..
+            } => *credentials = self.queue_credentials_for(items.iter()),
+            QueueOp::RemoveSlot { .. }
+            | QueueOp::RemoveSlots { .. }
+            | QueueOp::MoveSlot { .. }
+            | QueueOp::PlaySlot { .. }
+            | QueueOp::PlayQueue { .. }
+            | QueueOp::Clear
+            | QueueOp::SourceUpdate { .. }
+            | QueueOp::Refresh
+            | QueueOp::ApplyProgress { .. } => {}
+        }
     }
 
-    /// The setup and the secret of each Service kind, read where the Client
-    /// reads them: the saved setup of its configuration, and the Service
-    /// secret through its `mbv-config` loader. The configuration lock is
-    /// released before any file is read.
-    fn service_credentials(&self) -> ServiceCredentials {
+    /// The Queue credentials for the Service kinds among `items`. Only the
+    /// secrets of those kinds are read.
+    fn queue_credentials_for<'a>(
+        &self,
+        items: impl IntoIterator<Item = &'a QueueItem>,
+    ) -> Vec<QueueCredential> {
+        let kinds = service_kinds(items);
+        let sources = self.service_credentials(&kinds);
+        credentials_for(&kinds, &sources)
+    }
+
+    /// The setup and the secret of each Service kind in `kinds`, read where
+    /// the Client reads them: the saved setup of its configuration, and the
+    /// Service secret through its `mbv-config` loader. The configuration lock
+    /// is released before any file is read.
+    fn service_credentials(&self, kinds: &[ServiceKind]) -> ServiceCredentials {
         let (emby, audiobookshelf, subsonic) = {
             let config = self.config.lock().unwrap();
             (
@@ -61,37 +90,50 @@ impl App {
             )
         };
         ServiceCredentials {
-            emby: with_secret(emby, ServiceKind::Emby),
-            audiobookshelf: with_secret(audiobookshelf, ServiceKind::Audiobookshelf),
-            subsonic: with_secret(subsonic, ServiceKind::Subsonic),
+            emby: with_secret(emby, ServiceKind::Emby, kinds),
+            audiobookshelf: with_secret(audiobookshelf, ServiceKind::Audiobookshelf, kinds),
+            subsonic: with_secret(subsonic, ServiceKind::Subsonic, kinds),
         }
     }
 }
 
-/// The setup with its Service secret, or `None` when either one is missing.
-fn with_secret<T>(setup: Option<T>, kind: ServiceKind) -> Option<SetupAndSecret<T>> {
+/// The setup with its Service secret, or `None` when `kinds` does not name
+/// `kind` or when either one is missing.
+fn with_secret<T>(
+    setup: Option<T>,
+    kind: ServiceKind,
+    kinds: &[ServiceKind],
+) -> Option<SetupAndSecret<T>> {
+    if !kinds.contains(&kind) {
+        return None;
+    }
     let setup = setup?;
     let secret = mbv_config::load_service_secret(kind)?;
     Some((setup, secret))
 }
 
-/// One Queue credential for each Service kind among `items` that `sources`
-/// holds, in the fixed order Emby, Audiobookshelf, Subsonic (design D7).
-fn queue_credentials_for(
-    items: &[QueueItem],
-    sources: &ServiceCredentials,
-) -> Vec<QueueCredential> {
-    [
-        ServiceKind::Emby,
-        ServiceKind::Audiobookshelf,
-        ServiceKind::Subsonic,
-    ]
-    .into_iter()
-    .filter(|kind| items.iter().any(|item| service_kind(item) == Some(*kind)))
-    .filter_map(|kind| credential_for(kind, sources))
-    .collect()
+/// The Service kinds among `items`, in the fixed order Emby, Audiobookshelf,
+/// Subsonic (design D7).
+fn service_kinds<'a>(items: impl IntoIterator<Item = &'a QueueItem>) -> Vec<ServiceKind> {
+    let mut present = Vec::new();
+    for kind in items.into_iter().filter_map(QueueItem::service_kind) {
+        if !present.contains(&kind) {
+            present.push(kind);
+        }
+    }
+    ServiceKind::ALL
+        .into_iter()
+        .filter(|kind| present.contains(kind))
+        .collect()
 }
 
+/// One Queue credential for each kind in `kinds` that `sources` holds.
+fn credentials_for(kinds: &[ServiceKind], sources: &ServiceCredentials) -> Vec<QueueCredential> {
+    kinds
+        .iter()
+        .filter_map(|kind| credential_for(*kind, sources))
+        .collect()
+}
 /// The Queue credential of one Service kind, built from its setup and secret.
 /// A kind that holds no setup or no secret gives `None`.
 fn credential_for(kind: ServiceKind, sources: &ServiceCredentials) -> Option<QueueCredential> {
@@ -126,16 +168,5 @@ fn credential_for(kind: ServiceKind, sources: &ServiceCredentials) -> Option<Que
                 salt: ServiceSecret::from(salt),
             })
         }
-    }
-}
-
-/// The Service kind a queue item needs, or `None` for an item that no Remote
-/// Service credential authenticates: a Feed entry or a Twitch URL.
-fn service_kind(item: &QueueItem) -> Option<ServiceKind> {
-    match item {
-        QueueItem::Emby(_) => Some(ServiceKind::Emby),
-        QueueItem::Audiobookshelf(_) => Some(ServiceKind::Audiobookshelf),
-        QueueItem::Subsonic(_) => Some(ServiceKind::Subsonic),
-        QueueItem::Feed(_) | QueueItem::Twitch(_) => None,
     }
 }

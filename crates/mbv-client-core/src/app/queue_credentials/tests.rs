@@ -9,7 +9,7 @@ use mbv_queue::{
     AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem, ServiceKind, SubsonicQueueItem,
 };
 
-use super::{ServiceCredentials, queue_credentials_for};
+use super::{ServiceCredentials, credentials_for, service_kinds};
 
 const EMBY_TOKEN: &str = "emby-token";
 const ABS_API_KEY: &str = "abs-api-key";
@@ -97,7 +97,7 @@ fn a_mixed_item_list_gives_one_credential_for_each_kind_with_a_setup(
     sources.audiobookshelf = audiobookshelf_configured.then(audiobookshelf_setup);
     let items = [emby_item(), audiobookshelf_item(), subsonic_item()];
 
-    let credentials = queue_credentials_for(&items, &sources);
+    let credentials = credentials_for(&service_kinds(&items), &sources);
 
     assert_eq!(kinds_of(&credentials), expected);
 }
@@ -107,7 +107,7 @@ fn a_mixed_item_list_gives_one_credential_for_each_kind_with_a_setup(
 /// the password and its salt, and holds no password.
 #[test]
 fn a_subsonic_credential_carries_a_token_and_its_salt_but_no_password() {
-    let credentials = queue_credentials_for(&[subsonic_item()], &sources());
+    let credentials = credentials_for(&service_kinds(&[subsonic_item()]), &sources());
 
     let [
         QueueCredential::Subsonic {

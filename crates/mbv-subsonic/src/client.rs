@@ -72,7 +72,7 @@ impl SubsonicClient {
         username: impl AsRef<str>,
         auth: &SubsonicAuth,
     ) -> Result<Self, SubsonicError> {
-        let server_url = server_url.as_ref().trim().trim_end_matches('/').to_string();
+        let server_url = mbv_config::normalize_server_url(server_url.as_ref());
         let username = username.as_ref().trim().to_string();
         let auth = auth.clone();
         if server_url.is_empty() {

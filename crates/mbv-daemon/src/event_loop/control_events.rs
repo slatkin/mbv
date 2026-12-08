@@ -89,26 +89,7 @@ impl DaemonLoop {
         // Disconnect Snapclient item (add-snapcast-service D11): the handler
         // reconciled the supervisor from disk, so republish what it read.
         let refresh_snapclient_tray = matches!(&cmd, CtrlCmd::ApplySnapclientSetup { .. });
-        handle_ctrl_for_role(
-            cmd,
-            CtrlContext {
-                reply_tx,
-                client_id,
-                client: &self.client,
-                player: &self.player,
-                audio_only: self.audio_only,
-                owner: &mut self.owner,
-                shared_queue: &self.shared_queue,
-                ctrl_clients: &self.ctrl_clients,
-                audiobookshelf: self.audiobookshelf_runtime.as_ref(),
-                subsonic: self.subsonic_runtime.as_ref(),
-                snapclient: self.snapclient.as_deref(),
-                merged_tx: &self.merged_tx,
-                owner_settings: Arc::clone(&self.owner_settings),
-                role: self.role,
-                op: std::cell::Cell::new(None),
-            },
-        );
+        handle_ctrl_for_role(cmd, self.ctrl_context(client_id, reply_tx));
         // A queue edit changed the packed owner's credential set: install or
         // drop the Service runtimes it recorded (design D3 step 5).
         self.apply_service_runtimes();
@@ -132,7 +113,17 @@ impl DaemonLoop {
     /// just installed (design D3 step 5 of `mbvd-queue-credentials`): a first
     /// Subsonic or Audiobookshelf credential resolves only through them.
     fn finish_pending_replace(&mut self, client_id: CtrlClientId, reply_tx: &CtrlSender) {
-        crate::finish_queue_command(&mut CtrlContext {
+        crate::finish_queue_command(&mut self.ctrl_context(client_id, reply_tx));
+    }
+
+    /// The context one ctrl command runs in, built in one place so the field
+    /// list cannot drift between the command and its deferred replace start.
+    fn ctrl_context<'a>(
+        &'a mut self,
+        client_id: CtrlClientId,
+        reply_tx: &'a CtrlSender,
+    ) -> CtrlContext<'a> {
+        CtrlContext {
             reply_tx,
             client_id,
             client: &self.client,
@@ -148,7 +139,7 @@ impl DaemonLoop {
             owner_settings: Arc::clone(&self.owner_settings),
             role: self.role,
             op: std::cell::Cell::new(None),
-        });
+        }
     }
 
     /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses every kind, and
@@ -315,7 +306,7 @@ impl DaemonLoop {
                 "ctrl play resolution failed"
             );
             // An explicit Emby rejection drops the Emby runtime (design D5a).
-            self.report_emby_lookup_rejection(error);
+            crate::report_emby_rejection(&self.merged_tx, error);
             return EventOutcome::CONTINUE;
         }
         if let Ok(items_for_intent) = &fetched {

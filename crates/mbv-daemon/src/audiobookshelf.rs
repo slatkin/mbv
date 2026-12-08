@@ -24,7 +24,7 @@ pub(super) fn install_daemon_audiobookshelf_context(
     let Some(context) = mbv_player::AudiobookshelfPlayerContext::new(
         runtime.generation,
         runtime.setup.clone(),
-        runtime.api_key.clone(),
+        runtime.api_key.as_str().to_string(),
         runtime.device_id.clone(),
     ) else {
         player.update_audiobookshelf_context(None);
@@ -75,7 +75,7 @@ pub(crate) fn spawn_audiobookshelf_progress_refresh(
 ) {
     let setup = runtime.setup.clone();
     let generation = runtime.generation;
-    let key = runtime.api_key.clone();
+    let key = runtime.api_key.as_str().to_string();
     let tx = merged_tx.clone();
     std::thread::spawn(mbv_core::applog::carry_context(move || {
         let client = match mbv_audiobookshelf::AudiobookshelfClient::new(&setup.server_url) {

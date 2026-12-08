@@ -5,9 +5,9 @@ use std::sync::mpsc;
 /// The hook a rejected Subsonic credential reaches on the local playback route
 /// (design D5a of `mbvd-queue-credentials`): it reports the kind to the owner's
 /// event loop, which reports it to the Clients and drops that runtime. The Cast
-/// route builds the same hook (`cast/progress.rs`), and the Local role's handler
+/// route uses the same hook (`cast/progress.rs`), and the Local role's handler
 /// ignores the event, so a Local owner installs it too.
-fn rejection_hook(
+pub(crate) fn rejection_hook(
     merged_tx: &mpsc::Sender<crate::DaemonEvent>,
 ) -> mbv_player::ScrobbleRejectionHook {
     let rejection_tx = merged_tx.clone();

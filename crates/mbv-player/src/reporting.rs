@@ -3,7 +3,6 @@ use super::{
     SubsonicPlayerContext,
 };
 use mbv_queue::AudiobookshelfItem;
-use std::sync::Arc;
 
 mod subsonic;
 pub use subsonic::{
@@ -316,13 +315,8 @@ impl ActiveItemLifecycle {
                 let Some(client) = context.client() else {
                     return Self::None;
                 };
-                let reporter = match context.rejection_hook() {
-                    Some(hook) => {
-                        ScrobbleReporter::with_rejection_hook(client, track, Arc::clone(hook))
-                    }
-                    None => ScrobbleReporter::new(client, track),
-                };
-                let Some(mut reporter) = reporter else {
+                let hook = context.rejection_hook().cloned();
+                let Some(mut reporter) = ScrobbleReporter::new(client, track, hook) else {
                     return Self::None;
                 };
                 reporter.start();

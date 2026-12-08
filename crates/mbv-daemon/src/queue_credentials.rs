@@ -11,41 +11,12 @@ use mbv_core::service_runtime::SetupGeneration;
 use mbv_ctrl::QueueCredential;
 use mbv_queue::{PlaybackQueue, QueueItem, ServiceKind};
 
-/// The name a rejection reason gives one Service kind.
-#[must_use]
-pub(crate) fn kind_name(kind: ServiceKind) -> &'static str {
-    match kind {
-        ServiceKind::Emby => "Emby",
-        ServiceKind::Audiobookshelf => "Audiobookshelf",
-        ServiceKind::Subsonic => "Subsonic",
-    }
-}
-
-/// The Service kind an item needs a credential for, or `None` for a Feed or
-/// Twitch item. Emby is named here because `QueueItem::required_service` leaves
-/// it to its own admission rule.
-#[must_use]
-pub(crate) fn credential_kind(item: &QueueItem) -> Option<ServiceKind> {
-    match item.required_service() {
-        Some(kind) => Some(kind),
-        None if item.is_emby() => Some(ServiceKind::Emby),
-        None => None,
-    }
-}
-
-/// Every Service kind, in the order the runtime work applies them.
-pub(crate) const SERVICE_KINDS: [ServiceKind; 3] = [
-    ServiceKind::Emby,
-    ServiceKind::Audiobookshelf,
-    ServiceKind::Subsonic,
-];
-
 /// The Queue credentials the owner holds, at most one for each Service kind.
 /// It is always empty on `DaemonRole::Local`, which reads Service credentials
 /// from its own storage.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct QueueCredentials {
-    held: Vec<(ServiceKind, QueueCredential)>,
+    held: Vec<QueueCredential>,
 }
 
 impl QueueCredentials {
@@ -53,33 +24,24 @@ impl QueueCredentials {
     /// at most one credential.
     pub(crate) fn install(&mut self, credential: QueueCredential) {
         self.remove(credential.kind());
-        self.held.push((credential.kind(), credential));
-    }
-
-    /// Whether `candidate` belongs to the same account as the credential the
-    /// queue holds for its kind (design D2): the server URL, and the user id,
-    /// the user name, or the API key, as that kind's identity defines them.
-    pub(crate) fn identity_matches(&self, candidate: &QueueCredential) -> bool {
-        match (self.get(candidate.kind()), candidate) {
-            (None, _) => true,
-            (Some(held), candidate) => same_identity(held, candidate),
-        }
+        self.held.push(credential);
     }
 
     /// The reason a queue edit with `candidate` is rejected, or `None` when the
-    /// queue holds no credential of its kind or the identity matches. The
-    /// reason names identity fields only, never a secret (design D9).
+    /// queue holds no credential of its kind or `candidate` belongs to the same
+    /// account (design D2): the server URL, and the user id, the user name, or
+    /// the API key, as that kind's identity defines them. The reason names
+    /// identity fields only, never a secret (design D9).
     pub(crate) fn identity_conflict(&self, candidate: &QueueCredential) -> Option<String> {
         let held = self.get(candidate.kind())?;
-        (!self.identity_matches(candidate)).then(|| identity_conflict_reason(held))
+        (!same_identity(held, candidate)).then(|| identity_conflict_reason(held))
     }
 
     /// The credential the queue holds for `kind`.
     pub(crate) fn get(&self, kind: ServiceKind) -> Option<&QueueCredential> {
         self.held
             .iter()
-            .find(|(held_kind, _)| *held_kind == kind)
-            .map(|(_, credential)| credential)
+            .find(|credential| credential.kind() == kind)
     }
 
     /// Whether the queue holds a credential for `kind`.
@@ -91,12 +53,11 @@ impl QueueCredentials {
     /// held credential changed: one that arrived, one that left, and one whose
     /// secret was refreshed at the same account.
     pub(crate) fn adopt(&mut self, candidate: Self) -> Vec<ServiceKind> {
-        let changed: Vec<ServiceKind> = SERVICE_KINDS
+        let changed: Vec<ServiceKind> = ServiceKind::ALL
             .into_iter()
             .filter(|kind| self.get(*kind) != candidate.get(*kind))
             .collect();
-        let QueueCredentials { held } = candidate;
-        self.held = held;
+        *self = candidate;
         changed
     }
 
@@ -105,15 +66,8 @@ impl QueueCredentials {
         let index = self
             .held
             .iter()
-            .position(|(held_kind, _)| *held_kind == kind)?;
-        Some(self.held.remove(index).1)
-    }
-
-    /// A copy of the held set, which an append stages its candidates on.
-    fn merged(&self) -> Self {
-        Self {
-            held: self.held.clone(),
-        }
+            .position(|credential| credential.kind() == kind)?;
+        Some(self.held.remove(index))
     }
 
     /// The reason a queue edit is rejected because it adds an item of `kind`
@@ -121,8 +75,8 @@ impl QueueCredentials {
     fn missing_reason(kind: ServiceKind) -> String {
         format!(
             "no {} credential; an edit that adds a {} item must carry one",
-            kind_name(kind),
-            kind_name(kind)
+            kind.display_name(),
+            kind.display_name()
         )
     }
 }
@@ -146,9 +100,11 @@ impl ServiceRuntimes {
 
     /// The kinds marked since the last call, in Service-kind order.
     pub(crate) fn take(&mut self) -> Vec<ServiceKind> {
-        let mut taken = std::mem::take(&mut self.changed);
-        taken.sort_by_key(|kind| SERVICE_KINDS.iter().position(|other| other == kind));
-        taken
+        let changed = std::mem::take(&mut self.changed);
+        ServiceKind::ALL
+            .into_iter()
+            .filter(|kind| changed.contains(kind))
+            .collect()
     }
 
     /// The generation the next install of `kind` uses: one past the last one
@@ -180,22 +136,18 @@ impl ServiceRuntimes {
 
 /// Drop every credential whose kind has no slot left in `queue`, and record
 /// each dropped kind so its runtime goes too (design D3). Called after every
-/// packaged queue mutation.
+/// packaged queue mutation, through the event loop's runtime apply.
 pub(crate) fn prune_credentials_to_queue(
     queue: &PlaybackQueue,
     credentials: &mut QueueCredentials,
     runtimes: &mut ServiceRuntimes,
 ) {
-    let mut present = [false; 3];
-    for slot in queue.slots() {
-        if let Some(kind) = credential_kind(&slot.item)
-            && let Some(index) = SERVICE_KINDS.iter().position(|held| *held == kind)
-        {
-            present[index] = true;
-        }
-    }
-    for (index, kind) in SERVICE_KINDS.into_iter().enumerate() {
-        if !present[index] && credentials.remove(kind).is_some() {
+    for kind in ServiceKind::ALL {
+        let present = queue
+            .slots()
+            .iter()
+            .any(|slot| slot.item.service_kind() == Some(kind));
+        if !present && credentials.remove(kind).is_some() {
             runtimes.mark(kind);
         }
     }
@@ -215,7 +167,10 @@ fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
                 user_id,
                 ..
             },
-        ) => same_server(held_server, server_url) && held_user.trim() == user_id.trim(),
+        ) => {
+            mbv_config::same_server_url(held_server, server_url)
+                && held_user.trim() == user_id.trim()
+        }
         (
             QueueCredential::Subsonic {
                 server_url: held_server,
@@ -227,7 +182,10 @@ fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
                 username,
                 ..
             },
-        ) => same_server(held_server, server_url) && held_user.trim() == username.trim(),
+        ) => {
+            mbv_config::same_server_url(held_server, server_url)
+                && held_user.trim() == username.trim()
+        }
         (
             QueueCredential::Audiobookshelf {
                 server_url: held_server,
@@ -237,15 +195,11 @@ fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
                 server_url,
                 api_key,
             },
-        ) => same_server(held_server, server_url) && held_key == api_key,
+        ) => mbv_config::same_server_url(held_server, server_url) && held_key == api_key,
         // One credential for each kind: two different kinds never share an
         // account.
         _ => false,
     }
-}
-
-fn same_server(held: &str, candidate: &str) -> bool {
-    mbv_config::normalize_server_url(held) == mbv_config::normalize_server_url(candidate)
 }
 
 /// The account `credential` names, as a reason may print it: the user id or
@@ -270,7 +224,7 @@ fn server_url(credential: &QueueCredential) -> &str {
 /// The reason a queue edit with a different account is rejected: the kind, the
 /// server the queue holds, and the account the queue holds (design D2).
 fn identity_conflict_reason(held: &QueueCredential) -> String {
-    let kind = kind_name(held.kind());
+    let kind = held.kind().display_name();
     let server = mbv_config::normalize_server_url(server_url(held));
     match account_name(held) {
         Some(account) => format!(
@@ -311,7 +265,7 @@ pub(crate) fn candidate_credentials(
     }
     let mut candidate = match edit {
         CredentialEdit::Replace => QueueCredentials::default(),
-        CredentialEdit::Append => held.merged(),
+        CredentialEdit::Append => held.clone(),
     };
     for credential in carried {
         if matches!(edit, CredentialEdit::Append)
@@ -339,7 +293,7 @@ pub(crate) fn missing_credential_reason<'a>(
     }
     items
         .into_iter()
-        .filter_map(credential_kind)
+        .filter_map(QueueItem::service_kind)
         .find(|kind| !candidate.holds(*kind))
         .map(QueueCredentials::missing_reason)
 }
@@ -347,7 +301,7 @@ pub(crate) fn missing_credential_reason<'a>(
 /// The report a rejected credential gives: its Service kind, never its value
 /// (design D5a, D9).
 pub(crate) fn rejected_credential_report(kind: ServiceKind) -> String {
-    format!("the {} credential is no longer valid", kind_name(kind))
+    format!("the {} credential is no longer valid", kind.display_name())
 }
 
 /// Whether a daemon error is Emby's explicit rejection of the credential it
@@ -357,6 +311,18 @@ pub(crate) fn is_emby_rejection(error: &crate::DaemonLibError) -> bool {
     std::error::Error::source(error)
         .and_then(|source| source.downcast_ref::<mbv_emby::EmbyError>())
         .is_some_and(mbv_emby::EmbyError::is_auth)
+}
+
+/// Tell the event loop when `error` is Emby's explicit rejection of its
+/// credential (design D5a). A transient failure reports nothing and keeps the
+/// credential.
+pub(crate) fn report_emby_rejection(
+    tx: &std::sync::mpsc::Sender<crate::DaemonEvent>,
+    error: &crate::DaemonLibError,
+) {
+    if is_emby_rejection(error) {
+        send_credential_rejection(tx, ServiceKind::Emby);
+    }
 }
 
 /// Tell the event loop that `kind`'s Service rejected its credential, so the

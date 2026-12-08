@@ -34,7 +34,8 @@ fn a_packaged_replacement_installs_its_own_credentials() {
         t.event_loop
             .owner
             .queue_credentials
-            .identity_matches(&emby_credential("https://other.test", "u2", "other-token")),
+            .identity_conflict(&emby_credential("https://other.test", "u2", "other-token"))
+            .is_none(),
         "the queue holds only the replacement's Emby account"
     );
     assert_eq!(
@@ -154,7 +155,8 @@ fn an_append_without_a_credential_uses_the_held_one() {
         t.event_loop
             .owner
             .queue_credentials
-            .identity_matches(&subsonic_credential("https://music.test", "alice", "other")),
+            .identity_conflict(&subsonic_credential("https://music.test", "alice", "other"))
+            .is_none(),
         "the queue keeps the Subsonic account it held"
     );
 }

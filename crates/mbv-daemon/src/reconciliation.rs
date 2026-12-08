@@ -30,7 +30,7 @@ pub(super) struct EmbyRuntimeValues {
 /// Service secret.
 pub(super) struct AudiobookshelfRuntimeValues {
     pub setup: AudiobookshelfSetup,
-    pub api_key: String,
+    pub api_key: mbv_ctrl::ServiceSecret,
 }
 
 /// The setup and auth one Subsonic runtime install needs. The packaged role
@@ -39,6 +39,15 @@ pub(super) struct AudiobookshelfRuntimeValues {
 pub(super) struct SubsonicRuntimeValues {
     pub setup: SubsonicSetup,
     pub auth: mbv_subsonic::SubsonicAuth,
+}
+
+impl EmbyRuntimeValues {
+    /// Point `client` at these values' server and account, with their token.
+    pub(super) fn apply_to(&self, client: &mut mbv_emby::EmbyClient) {
+        client.config.server_url.clone_from(&self.server_url);
+        client.user_id.clone_from(&self.user_id);
+        client.token.clone_from(&self.token);
+    }
 }
 
 pub(crate) fn remaining(deadline: Instant) -> Duration {
@@ -50,9 +59,9 @@ pub(crate) fn remaining(deadline: Instant) -> Duration {
 fn next_generation(
     current: Option<mbv_core::service_runtime::SetupGeneration>,
 ) -> mbv_core::service_runtime::SetupGeneration {
-    current.map_or_else(mbv_core::service_runtime::SetupGeneration::default, |old| {
-        mbv_core::service_runtime::SetupGeneration::new(old.value() + 1)
-    })
+    current
+        .map(mbv_core::service_runtime::SetupGeneration::next)
+        .unwrap_or_default()
 }
 
 /// The owner storage this reconcile reads. A read failure rejects the
@@ -114,7 +123,7 @@ pub(super) fn read_audiobookshelf_values(
     }
     Ok(Some(AudiobookshelfRuntimeValues {
         setup: setup.clone(),
-        api_key,
+        api_key: api_key.into(),
     }))
 }
 
@@ -253,16 +262,7 @@ fn purge_replaced_emby(
     values: &EmbyRuntimeValues,
     ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {
-    let DaemonPlayerOwner {
-        core:
-            PlayerOwnerState {
-                queue,
-                source,
-                transitions,
-                ..
-            },
-        ..
-    } = &mut *ctx.owner;
+    let queue = &mut ctx.owner.core.queue;
     let active_old_emby = queue
         .active_slot()
         .is_some_and(|slot| matches!(slot.item, QueueItem::Emby(_)));
@@ -270,12 +270,25 @@ fn purge_replaced_emby(
         return Err(ServiceSetupRejection::TransitionRejected);
     }
     let (items, _) = purge_queue(queue, |item| matches!(item, QueueItem::Emby(_)));
+    retarget_emby_client(ctx.client, values);
+    publish_purged_queue(ctx, items);
+    Ok(())
+}
+
+/// Publish the queue a Service purge left: reset an emptied queue's source,
+/// copy the queue and source to the shared state, interrupt any slot jump,
+/// broadcast the queue state, and hand the remaining items to the player.
+fn publish_purged_queue(ctx: &mut DaemonOwnerContext<'_>, items: Vec<ExecSlot>) {
+    let PlayerOwnerState {
+        queue,
+        source,
+        transitions,
+        ..
+    } = &mut ctx.owner.core;
     let active_index = queue.active_index();
-    *source = if items.is_empty() {
-        QueueSource::Unknown
-    } else {
-        source.clone()
-    };
+    if items.is_empty() {
+        *source = QueueSource::Unknown;
+    }
     *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
     *ctx.shared_queue.source.lock().unwrap() = source.clone();
     // Purging a service's slots interrupts any slot jump; a reset here
@@ -290,19 +303,14 @@ fn purge_replaced_emby(
         transitions,
         None,
     );
-    retarget_emby_client(ctx.client, values);
     update_player_queue(ctx.player, items, active_index, ctx.client);
-    Ok(())
 }
 
 /// Retarget the owner's one Emby client at the values' server and account.
 /// Retargeting never authenticates and keeps the config the daemon started
 /// with.
 fn retarget_emby_client(client: &Arc<Mutex<mbv_emby::EmbyClient>>, values: &EmbyRuntimeValues) {
-    let mut client = client.lock().unwrap();
-    client.config.server_url.clone_from(&values.server_url);
-    client.user_id.clone_from(&values.user_id);
-    client.token.clone_from(&values.token);
+    values.apply_to(&mut client.lock().unwrap());
 }
 
 /// Drop the Emby runtime (design D5): stop the WebSocket, clear the Player's
@@ -369,24 +377,6 @@ pub(super) fn stored_runtimes(
     (emby, audiobookshelf, subsonic)
 }
 
-fn same_server(old: &EmbyOwnerContext, new_server_url: &str) -> bool {
-    mbv_config::normalize_server_url(&old.client.lock().unwrap().config.server_url)
-        == mbv_config::normalize_server_url(new_server_url)
-}
-
-fn same_audiobookshelf_server(
-    old: &AudiobookshelfOwnerContext,
-    new_setup: &AudiobookshelfSetup,
-) -> bool {
-    mbv_config::normalize_server_url(&old.setup.server_url)
-        == mbv_config::normalize_server_url(&new_setup.server_url)
-}
-
-fn same_subsonic_server(old: &SubsonicOwnerContext, new_setup: &SubsonicSetup) -> bool {
-    mbv_config::normalize_server_url(&old.setup.server_url)
-        == mbv_config::normalize_server_url(&new_setup.server_url)
-}
-
 /// Reconcile the Local owner's Emby runtime by rereading owner storage. It is a
 /// storage read, then an install when a setup is stored. A missing setup, a
 /// mismatched revision, or unreadable storage rejects without a change: Emby
@@ -411,10 +401,12 @@ pub(super) fn reconcile_packaged_emby(
     if values.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);
     }
-    if current
-        .as_ref()
-        .is_some_and(|old| !same_server(old, &values.server_url))
-    {
+    if current.as_ref().is_some_and(|old| {
+        !mbv_config::same_server_url(
+            &old.client.lock().unwrap().config.server_url,
+            &values.server_url,
+        )
+    }) {
         purge_replaced_emby(&values, ctx)?;
     }
     let generation = next_generation(current.as_ref().map(|old| old.generation));
@@ -437,46 +429,16 @@ pub(super) fn reconcile_packaged_emby(
 fn purge_audiobookshelf_slots(
     ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {
-    let DaemonPlayerOwner {
-        core:
-            PlayerOwnerState {
-                queue,
-                source,
-                transitions,
-                ..
-            },
-        ..
-    } = &mut *ctx.owner;
+    let queue = &mut ctx.owner.core.queue;
     if !finalize_active_audiobookshelf(ctx.player, queue) {
         return Err(ServiceSetupRejection::TransitionRejected);
     }
     let (items, purged) = purge_queue(queue, QueueItem::is_audiobookshelf);
     // A purge that removed nothing leaves the queue, its transitions, and the
     // live run alone: only the runtime goes.
-    if !purged {
-        return Ok(());
+    if purged {
+        publish_purged_queue(ctx, items);
     }
-    let active_index = queue.active_index();
-    *source = if items.is_empty() {
-        QueueSource::Unknown
-    } else {
-        source.clone()
-    };
-    *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
-    *ctx.shared_queue.source.lock().unwrap() = source.clone();
-    // Purging a service's slots interrupts any slot jump; a reset here
-    // cannot strand a queued-transition origin (see daemon_ws).
-    transitions.reset();
-    broadcast_queue_state(
-        ctx.ctrl_clients,
-        ctx.player,
-        ctx.shared_queue,
-        queue,
-        source,
-        transitions,
-        None,
-    );
-    update_player_queue(ctx.player, items, active_index, ctx.client);
     Ok(())
 }
 
@@ -512,10 +474,9 @@ pub(super) fn reconcile_packaged_audiobookshelf(
     if values.setup.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);
     }
-    if current
-        .as_ref()
-        .is_some_and(|old| !same_audiobookshelf_server(old, &values.setup))
-    {
+    if current.as_ref().is_some_and(|old| {
+        !mbv_config::same_server_url(&old.setup.server_url, &values.setup.server_url)
+    }) {
         purge_audiobookshelf_slots(ctx)?;
     }
     let generation = next_generation(current.as_ref().map(|old| old.generation));
@@ -527,17 +488,11 @@ pub(super) fn reconcile_packaged_audiobookshelf(
 /// then publish the retained queue. Shared by the removal path and a
 /// different-server replacement.
 fn purge_subsonic_slots(ctx: &mut DaemonOwnerContext<'_>) -> Result<(), ServiceSetupRejection> {
-    // `output` binds in the same destructure as the core fields: a later
-    // `ctx.owner.output` access would conflict with the live field borrows
-    // above (borrow checker).
+    // `output` binds in the same destructure as the queue: a later
+    // `ctx.owner.output` access would conflict with the live queue borrow
+    // (borrow checker).
     let DaemonPlayerOwner {
-        core:
-            PlayerOwnerState {
-                queue,
-                source,
-                transitions,
-                ..
-            },
+        core: PlayerOwnerState { queue, .. },
         output,
         ..
     } = &mut *ctx.owner;
@@ -547,30 +502,9 @@ fn purge_subsonic_slots(ctx: &mut DaemonOwnerContext<'_>) -> Result<(), ServiceS
     let (items, purged) = purge_queue(queue, QueueItem::is_subsonic);
     // A purge that removed nothing leaves the queue, its transitions, and the
     // live run alone: only the runtime goes.
-    if !purged {
-        return Ok(());
+    if purged {
+        publish_purged_queue(ctx, items);
     }
-    let active_index = queue.active_index();
-    *source = if items.is_empty() {
-        QueueSource::Unknown
-    } else {
-        source.clone()
-    };
-    *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
-    *ctx.shared_queue.source.lock().unwrap() = source.clone();
-    // Purging a service's slots interrupts any slot jump; a reset here
-    // cannot strand a queued-transition origin (see daemon_ws).
-    transitions.reset();
-    broadcast_queue_state(
-        ctx.ctrl_clients,
-        ctx.player,
-        ctx.shared_queue,
-        queue,
-        source,
-        transitions,
-        None,
-    );
-    update_player_queue(ctx.player, items, active_index, ctx.client);
     Ok(())
 }
 
@@ -608,10 +542,9 @@ pub(super) fn reconcile_packaged_subsonic(
     if values.setup.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);
     }
-    if current
-        .as_ref()
-        .is_some_and(|old| !same_subsonic_server(old, &values.setup))
-    {
+    if current.as_ref().is_some_and(|old| {
+        !mbv_config::same_server_url(&old.setup.server_url, &values.setup.server_url)
+    }) {
         purge_subsonic_slots(ctx)?;
     }
     let generation = next_generation(current.as_ref().map(|old| old.generation));

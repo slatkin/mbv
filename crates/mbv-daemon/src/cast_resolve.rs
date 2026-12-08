@@ -281,13 +281,13 @@ fn resolve_subsonic_cast_item(
 pub(crate) fn abs_cast_context(
     runtime: &super::AudiobookshelfOwnerContext,
 ) -> Option<AbsCastContext> {
-    if runtime.api_key.trim().is_empty() {
+    if runtime.api_key.as_str().trim().is_empty() {
         return None;
     }
     let client = AudiobookshelfClient::new(&runtime.setup.server_url).ok()?;
     Some(AbsCastContext {
         client,
-        credential: runtime.api_key.clone(),
+        credential: runtime.api_key.as_str().to_string(),
         device_id: runtime.device_id.clone(),
     })
 }

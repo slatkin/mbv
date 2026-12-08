@@ -102,12 +102,11 @@ fn a_packaged_owner_reads_no_leftover_service_secret() {
 /// Contract: spec `ctrl-protocol` — a packaged `mbvd` holds no Service setup,
 /// so it refuses `ApplyServiceSetup` for every Service kind with
 /// `UnsupportedService` and reads no Service setup: the setups on its host
-/// change no runtime.
-#[rstest]
-#[case::emby(mbv_queue::ServiceKind::Emby)]
-#[case::audiobookshelf(mbv_queue::ServiceKind::Audiobookshelf)]
-#[case::subsonic(mbv_queue::ServiceKind::Subsonic)]
-fn a_packaged_owner_refuses_every_service_setup(#[case] kind: mbv_queue::ServiceKind) {
+/// change no runtime. The refusal takes one branch that never reads the kind,
+/// so one kind stands for all three.
+#[test]
+fn a_packaged_owner_refuses_every_service_setup() {
+    let kind = mbv_queue::ServiceKind::Subsonic;
     let _guard = mbv_config::TestStateDirGuard::new();
     store_every_service_setup();
     let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);

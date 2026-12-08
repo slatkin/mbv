@@ -34,9 +34,7 @@ impl EmbyOwnerContext {
         generation: mbv_core::service_runtime::SetupGeneration,
     ) -> Self {
         let mut client = mbv_emby::EmbyClient::new(config.clone());
-        client.config.server_url.clone_from(&values.server_url);
-        client.user_id.clone_from(&values.user_id);
-        client.token.clone_from(&values.token);
+        values.apply_to(&mut client);
         Self {
             client: std::sync::Arc::new(std::sync::Mutex::new(client)),
             generation,
@@ -51,24 +49,13 @@ impl EmbyOwnerContext {
 ///
 /// The context carries the API key it was installed with, so every reader of
 /// the key takes it from here and not from owner storage (design D5).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct AudiobookshelfOwnerContext {
     pub setup: mbv_config::AudiobookshelfSetup,
-    /// The API key of this runtime's credential.
-    pub api_key: String,
+    /// The API key of this runtime's credential. Its `Debug` form is redacted.
+    pub api_key: mbv_ctrl::ServiceSecret,
     pub device_id: String,
     pub generation: mbv_core::service_runtime::SetupGeneration,
-}
-
-impl std::fmt::Debug for AudiobookshelfOwnerContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AudiobookshelfOwnerContext")
-            .field("setup", &self.setup)
-            .field("api_key", &"<redacted>")
-            .field("device_id", &self.device_id)
-            .field("generation", &self.generation)
-            .finish()
-    }
 }
 
 impl AudiobookshelfOwnerContext {

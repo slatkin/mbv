@@ -12,12 +12,22 @@ use mbv_ctrl::QueueCredential;
 use mbv_queue::ServiceKind;
 
 impl DaemonLoop {
-    /// Apply every Service runtime change the queue edits of this loop pass left
-    /// behind. A no-op on the Local role, whose runtimes follow its storage.
+    /// Drop every credential whose kind has no slot left in the queue, then
+    /// apply every Service runtime change the queue edits of this loop pass
+    /// left behind. The loop calls it after each ctrl dispatch and each
+    /// consumed or completed slot, so every queue mutation reaches the prune
+    /// (design D3). A no-op on the Local role, whose runtimes follow its
+    /// storage.
     pub(super) fn apply_service_runtimes(&mut self) {
         if self.role != DaemonRole::Packaged {
             return;
         }
+        let owner = &mut self.owner;
+        crate::prune_credentials_to_queue(
+            &owner.core.queue,
+            &mut owner.queue_credentials,
+            &mut owner.service_runtimes,
+        );
         for kind in self.owner.service_runtimes.take() {
             match kind {
                 ServiceKind::Emby => self.apply_emby_runtime(),
@@ -141,7 +151,7 @@ impl DaemonLoop {
             );
             let values = crate::AudiobookshelfRuntimeValues {
                 setup: mbv_config::AudiobookshelfSetup::new(server_url),
-                api_key: api_key.as_str().to_string(),
+                api_key,
             };
             crate::install_audiobookshelf_runtime(
                 values,

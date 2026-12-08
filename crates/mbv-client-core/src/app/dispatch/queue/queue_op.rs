@@ -37,8 +37,6 @@ impl App {
     /// `target` names the Named queue the replacement reaches (design D7 of
     /// `gui-named-queues`): the GUI Client's shown queue, so a replacement of
     /// a resting queue makes it current and plays it, or the current queue.
-    /// The replacement carries one Queue credential for each Service kind
-    /// among `items` (design D7 of `mbvd-queue-credentials`).
     pub(in crate::app) fn replace_queue_on_owner(
         &mut self,
         target: QueueTarget,
@@ -46,7 +44,6 @@ impl App {
         start_idx: usize,
         source: mbv_queue::QueueSource,
     ) -> QueueOpEdit {
-        let credentials = self.queue_credentials_for(&items);
         let slots: Vec<mbv_ctrl::UnifiedQueueSlot> = items
             .into_iter()
             .enumerate()
@@ -62,7 +59,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source,
                 start_position_secs: None,
-                credentials,
+                credentials: Vec::new(),
             },
         )
     }
@@ -98,11 +95,23 @@ impl App {
     /// shown queue, the undone entry's queue for an undo, or the current
     /// queue. Each caller states its own target, so an edit resolved against
     /// one queue's slots can never be sent as another queue's edit.
+    ///
+    /// A Replace or an Append to an owner that advertised `queue-credentials`
+    /// gets its Queue credentials here, the one place every such edit passes
+    /// (design D7 of `mbvd-queue-credentials`).
     pub(in crate::app) fn queue_op(
         &mut self,
         target: QueueTarget,
-        operation: mbv_remote_player::QueueOp,
+        mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
+        if self
+            .queue_link(target.link)
+            .0
+            .remote()
+            .supports_queue_credentials()
+        {
+            self.attach_queue_credentials(&mut operation);
+        }
         let remote = self.queue_link(target.link).0.remote();
         let answer = match remote.send_queue_op(operation, target.queue) {
             Ok(answer) => answer,

@@ -13,19 +13,12 @@ use mbv_ctrl::CtrlEvent;
 use mbv_queue::ServiceKind;
 
 impl DaemonLoop {
-    /// Report Emby's explicit rejection of the credential a lookup presented
-    /// (design D5a). A transient lookup failure keeps the credential.
-    pub(super) fn report_emby_lookup_rejection(&self, error: &crate::DaemonLibError) {
-        if crate::is_emby_rejection(error) {
-            crate::send_credential_rejection(&self.merged_tx, ServiceKind::Emby);
-        }
-    }
-
     /// `DaemonEvent::ServiceCredentialRejected`: report and drop the rejected
     /// credential of `kind`. The Local owner keeps its own storage, so it
-    /// ignores the event.
+    /// ignores the event. A credential the owner no longer holds was already
+    /// reported and dropped, so a repeated rejection changes nothing.
     pub(super) fn handle_service_credential_rejected(&mut self, kind: ServiceKind) -> EventOutcome {
-        if self.role != DaemonRole::Packaged {
+        if self.role != DaemonRole::Packaged || !self.owner.queue_credentials.holds(kind) {
             return EventOutcome::CONTINUE;
         }
         tracing::warn!(

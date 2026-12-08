@@ -149,7 +149,7 @@ fn only_an_authentication_failure_counts_as_a_rejection(
     });
 
     assert_eq!(
-        crate::is_emby_rejection(&crate::DaemonLibError::from(error)),
+        crate::queue_credentials::is_emby_rejection(&crate::DaemonLibError::from(error)),
         rejected
     );
 }

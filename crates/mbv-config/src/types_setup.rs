@@ -12,6 +12,12 @@ pub fn normalize_server_url(server_url: &str) -> String {
     server_url.trim().trim_end_matches('/').to_string()
 }
 
+/// Whether two server URLs name the same server once each is normalized.
+#[must_use]
+pub fn same_server_url(a: &str, b: &str) -> bool {
+    normalize_server_url(a) == normalize_server_url(b)
+}
+
 /// Emby-specific setup (server URL + user ID) stored in config.toml `[server]`.
 ///
 /// The corresponding API token is stored separately in a per-Service mode-0600

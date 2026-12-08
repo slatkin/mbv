@@ -158,12 +158,7 @@ pub(crate) fn start_queue_enrichment(
                     tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", error = %error, "adopted queue enrichment fetch failed");
                     // An explicit rejection is the one Emby failure the
                     // packaged owner reports and acts on (design D5a).
-                    if crate::is_emby_rejection(&error) {
-                        crate::send_credential_rejection(
-                            &rejection_tx,
-                            mbv_queue::ServiceKind::Emby,
-                        );
-                    }
+                    crate::report_emby_rejection(&rejection_tx, &error);
                     None
                 }
             },
@@ -374,16 +369,10 @@ fn install_candidate_credentials(ctx: &mut CtrlContext<'_>, candidate: crate::Qu
     if ctx.role != crate::DaemonRole::Packaged {
         return;
     }
-    let DaemonPlayerOwner {
-        core: PlayerOwnerState { queue, .. },
-        queue_credentials,
-        service_runtimes,
-        ..
-    } = &mut *ctx.owner;
-    for kind in queue_credentials.adopt(candidate) {
-        service_runtimes.mark(kind);
+    let owner = &mut *ctx.owner;
+    for kind in owner.queue_credentials.adopt(candidate) {
+        owner.service_runtimes.mark(kind);
     }
-    crate::prune_credentials_to_queue(queue, queue_credentials, service_runtimes);
 }
 
 /// `CtrlCmd::UnifiedQueueReplace`: replace the entire queue with item-generic

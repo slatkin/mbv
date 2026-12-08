@@ -104,9 +104,9 @@ pub(crate) use control_queue::{
 };
 mod queue_credentials;
 pub(crate) use queue_credentials::{
-    CredentialEdit, QueueCredentials, ServiceRuntimes, candidate_credentials, is_emby_rejection,
+    CredentialEdit, QueueCredentials, ServiceRuntimes, candidate_credentials,
     missing_credential_reason, prune_credentials_to_queue, rejected_credential_report,
-    send_credential_rejection,
+    report_emby_rejection, send_credential_rejection,
 };
 mod ws;
 pub(crate) use ws::handle_ws;

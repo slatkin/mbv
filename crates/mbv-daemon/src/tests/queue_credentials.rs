@@ -107,14 +107,14 @@ fn append_cmd(items: Vec<QueueItem>, credentials: Vec<QueueCredential>) -> CtrlC
     subsonic_credential("https://music.test", "bob", "new"),
     false
 )]
-fn identity_matches_compares_that_kinds_identity_fields(
+fn identity_conflict_compares_that_kinds_identity_fields(
     #[case] held: QueueCredential,
     #[case] candidate: QueueCredential,
     #[case] matches: bool,
 ) {
     let mut credentials = QueueCredentials::default();
     credentials.install(held);
-    assert_eq!(credentials.identity_matches(&candidate), matches);
+    assert_eq!(credentials.identity_conflict(&candidate).is_none(), matches);
 }
 
 /// Contract: an empty store matches every candidate, so a first credential
@@ -122,7 +122,11 @@ fn identity_matches_compares_that_kinds_identity_fields(
 #[test]
 fn an_empty_store_matches_every_candidate() {
     let credentials = QueueCredentials::default();
-    assert!(credentials.identity_matches(&emby_credential("https://emby.test", "u1", "token")));
+    assert!(
+        credentials
+            .identity_conflict(&emby_credential("https://emby.test", "u1", "token"))
+            .is_none()
+    );
 }
 
 /// Contract: the reason a different account is rejected names the kind, the
