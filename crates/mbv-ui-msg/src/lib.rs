@@ -47,7 +47,7 @@ pub use self::playback::{PlaybackRequest, TrackChipKind};
 #[doc(inline)]
 pub use self::pointer::{PointerEvent, PointerKind, Position};
 #[doc(inline)]
-pub use self::queue::{QueueColumnResize, QueueIntent, QueueMove, QueueRequest};
+pub use self::queue::{QueueColumnResize, QueueInsertAt, QueueIntent, QueueMove, QueueRequest};
 #[doc(inline)]
 pub use self::selection::SelectionSummary;
 #[doc(inline)]

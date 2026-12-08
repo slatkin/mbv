@@ -451,6 +451,12 @@ impl App {
                     self.move_queue_item_to(self.queue_target(link), from, to_index);
                 }
             }
+            // The group move's handler is task 4.3 of gui-native-drag-and-drop
+            // (`move_queue_slots` in `dispatch/queue/move_slots.rs`, design
+            // D13): it resolves the run against the shown view, sends one
+            // `MoveSlots` to a capable Owner or falls back to the one-row
+            // `MoveSlot` path. Until it lands, the request changes nothing.
+            QueueRequest::MoveSlots { .. } => {}
             QueueRequest::ResizeColumnLive(width) => {
                 self.queue_column_width = width;
             }
