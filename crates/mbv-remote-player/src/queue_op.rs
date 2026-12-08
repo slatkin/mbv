@@ -129,6 +129,7 @@ impl RemotePlayer {
                     source,
                     start_position_secs,
                     op,
+                    credentials: Vec::new(),
                 }
             }
             QueueOp::Append { items, before } => CtrlCmd::UnifiedQueueAppend {
@@ -136,6 +137,7 @@ impl RemotePlayer {
                 items,
                 before,
                 op,
+                credentials: Vec::new(),
             },
             QueueOp::RemoveSlot { slot_id } => {
                 CtrlCmd::UnifiedQueueRemoveSlot { queue, slot_id, op }

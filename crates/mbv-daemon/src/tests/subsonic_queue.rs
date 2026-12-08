@@ -203,6 +203,7 @@ fn append_subsonic_track(t: &mut TestLoop, client_id: u64) {
             before: None,
             op: None,
             queue: None,
+            credentials: Vec::new(),
         },
         client_id,
         mpsc::channel().0,

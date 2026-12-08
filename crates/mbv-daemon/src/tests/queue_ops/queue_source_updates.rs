@@ -31,6 +31,7 @@ fn unified_queue_replace_publishes_the_start_slot_as_active() {
             source: QueueSource::Album,
             start_position_secs: None,
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         &reply_tx,
@@ -94,6 +95,7 @@ fn unified_queue_replace_clears_observed_active_slot() {
             source: QueueSource::Unknown,
             start_position_secs: None,
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         &reply_tx,
@@ -246,6 +248,7 @@ fn matching_source_update_publishes_without_replacing_queue_or_playback() {
             source: QueueSource::Album,
             start_position_secs: None,
             op: None,
+            credentials: Vec::new(),
         },
     );
     assert!(matches!(
@@ -355,6 +358,7 @@ fn delayed_source_update_is_rejected_after_another_client_replaces_queue() {
                 },
                 start_position_secs: None,
                 op: None,
+                credentials: Vec::new(),
             },
         );
     }

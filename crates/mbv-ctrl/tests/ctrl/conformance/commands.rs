@@ -313,6 +313,7 @@ fn unified_queue_replace(start_position_secs: Option<f64>) -> CtrlCmd {
         start_position_secs,
         op: Some(QueueOpId(41)),
         queue: None,
+        credentials: Vec::new(),
     }
 }
 
@@ -323,6 +324,7 @@ fn unified_queue_append(queue: Option<mbv_queue::NamedQueueId>) -> CtrlCmd {
         before: Some(2),
         op: Some(QueueOpId(43)),
         queue,
+        credentials: Vec::new(),
     }
 }
 

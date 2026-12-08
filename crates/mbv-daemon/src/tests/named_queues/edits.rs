@@ -49,6 +49,7 @@ fn append_to_a_resting_queue_edits_the_store() {
             items: vec![emby_qi("b", "Video", "Movie")],
             before: None,
             op: Some(mbv_ctrl::QueueOpId(70)),
+            credentials: Vec::new(),
         },
         client_id,
         &reply_tx,

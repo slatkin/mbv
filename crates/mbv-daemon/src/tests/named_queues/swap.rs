@@ -251,6 +251,7 @@ fn replace_of_a_resting_queue_installs_the_new_items() {
             start_position_secs: None,
             op: Some(mbv_ctrl::QueueOpId(78)),
             queue: Some(kids_id),
+            credentials: Vec::new(),
         },
         fixture.client_id,
         &fixture.reply_tx,

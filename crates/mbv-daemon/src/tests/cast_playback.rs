@@ -599,6 +599,7 @@ fn a_replace_with_a_start_position_loads_the_start_slot_at_the_carried_position(
             source: QueueSource::Album,
             start_position_secs: Some(95.0),
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         mpsc::channel().0,

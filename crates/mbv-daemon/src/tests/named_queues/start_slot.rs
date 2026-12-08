@@ -215,6 +215,7 @@ fn a_replace_of_the_current_queue_moves_the_start_slot_to_its_playhead() {
             source: QueueSource::Unknown,
             start_position_secs: None,
             op: Some(mbv_ctrl::QueueOpId(81)),
+            credentials: Vec::new(),
         },
         client_id,
         &reply_tx,

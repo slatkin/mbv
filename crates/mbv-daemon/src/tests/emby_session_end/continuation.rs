@@ -427,6 +427,7 @@ fn an_append_during_the_lookup_flight_keeps_the_queued_next_item() {
             items: vec![timed("b", RUNTIME_TICKS)],
             before: None,
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         mpsc::channel().0,
