@@ -140,5 +140,6 @@ fact this record weighs.
   [`unified-playback-queue`](../../openspec/specs/unified-playback-queue/spec.md)
   holds admission. The terms are
   [mbvd](../../CONTEXT.md#mbvd),
-  [Service credential](../../CONTEXT.md#service-credential), and
+  [Service credential](../../CONTEXT.md#service-credential),
+  [Queue credential](../../CONTEXT.md#queue-credential), and
   [Owner admission / Service eligibility](../../CONTEXT.md#owner-admission--service-eligibility).
