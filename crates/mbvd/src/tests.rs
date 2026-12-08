@@ -4,7 +4,7 @@ use crate::reconcile::{
 };
 use mbv_config::TestStateDirGuard;
 use mbv_net::mock_http::MockHttp;
-use mbv_subsonic::{SubsonicClient, SubsonicError};
+use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 
@@ -42,9 +42,13 @@ fn subsonic_client_answering(
 ) -> SubsonicClient {
     let http = MockHttp::new();
     http.respond(status, body);
-    SubsonicClient::new(server_url, username, SUBSONIC_PASSWORD)
-        .expect("the candidate's values build a client")
-        .with_test_agent(http.agent())
+    SubsonicClient::new(
+        server_url,
+        username,
+        &SubsonicAuth::Password(SUBSONIC_PASSWORD.into()),
+    )
+    .expect("the candidate's values build a client")
+    .with_test_agent(http.agent())
 }
 
 /// The Subsonic slot of `track_id`.

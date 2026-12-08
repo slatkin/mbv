@@ -1,9 +1,62 @@
-//! The Subsonic token authentication (design D5): a fresh salt per request, the
-//! token made from it, and the query pairs every request carries. The password
-//! enters here and leaves nowhere: a URL, a `Debug` rendering, or a log line
-//! holds the token and its salt instead.
+//! The Subsonic authentication (design D5, D6): the password beside a fresh
+//! salt, or one fixed token and salt pair. Both forms give the query pairs every
+//! request carries. A password leaves here nowhere: a URL, a `Debug` rendering,
+//! or a log line holds a token and its salt instead.
+
+use std::fmt;
 
 use md5::{Digest, Md5};
+
+/// The credential one Subsonic request authenticates with (design D6).
+///
+/// `Password` holds the Service password in this process, and each request
+/// sends a token that hashes it beside a fresh salt. `Token` holds one pair
+/// that a Client made from its password, so this process holds no password.
+/// The Subsonic API accepts a replayed pair.
+///
+/// The `Debug` form is redacted, so no log line and no error text can hold a
+/// password, a token, or a salt.
+#[derive(Clone, PartialEq, Eq)]
+pub enum SubsonicAuth {
+    /// The Service password. Each request hashes it beside a fresh salt.
+    Password(String),
+    /// One fixed token and salt pair, derived from a password elsewhere.
+    Token { token: String, salt: String },
+}
+
+impl SubsonicAuth {
+    /// Whether a request can use this credential: the password, or both the
+    /// token and its salt, holds text that is not blank.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        match self {
+            Self::Password(password) => password.trim().is_empty(),
+            Self::Token { token, salt } => salt.trim().is_empty() || token.trim().is_empty(),
+        }
+    }
+
+    /// The token and its salt one request sends as `t` and `s`. `Password` makes
+    /// a fresh salt for this request. `Token` sends the pair it holds.
+    fn request_pair(&self) -> (String, String) {
+        match self {
+            Self::Password(password) => {
+                let fresh_salt = salt();
+                let request_token = token(password, &fresh_salt);
+                (request_token, fresh_salt)
+            }
+            Self::Token { token, salt } => (token.clone(), salt.clone()),
+        }
+    }
+}
+
+impl fmt::Debug for SubsonicAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Password(_) => f.write_str("Password(<redacted>)"),
+            Self::Token { .. } => f.write_str("Token { token: <redacted>, salt: <redacted> }"),
+        }
+    }
+}
 
 /// The Subsonic API version mbv speaks.
 pub const API_VERSION: &str = "1.16.1";
@@ -33,16 +86,16 @@ pub fn token(password: &str, salt: &str) -> String {
     hex(&hasher.finalize())
 }
 
-/// The pairs every request carries, with a fresh salt: the user `u`, the token
-/// `t`, its salt `s`, the API version `v`, and the client name `c`. The byte
-/// endpoints (`stream`, `getCoverArt`) carry these and no response format, so
-/// this set is theirs.
+/// The pairs every request carries, with a fresh salt for a password: the user
+/// `u`, the token `t`, its salt `s`, the API version `v`, and the client name
+/// `c`. The byte endpoints (`stream`, `getCoverArt`) carry these and no response
+/// format, so this set is theirs.
 #[must_use]
-pub fn media_query_pairs(username: &str, password: &str) -> Vec<(&'static str, String)> {
-    let salt = salt();
+pub fn media_query_pairs(username: &str, auth: &SubsonicAuth) -> Vec<(&'static str, String)> {
+    let (token, salt) = auth.request_pair();
     vec![
         ("u", username.to_string()),
-        ("t", token(password, &salt)),
+        ("t", token),
         ("s", salt),
         ("v", API_VERSION.to_string()),
         ("c", CLIENT_NAME.to_string()),
@@ -52,8 +105,8 @@ pub fn media_query_pairs(username: &str, password: &str) -> Vec<(&'static str, S
 /// The pairs a call that answers with the response envelope carries: those of
 /// [`media_query_pairs`] plus `f=json`.
 #[must_use]
-pub fn common_query_pairs(username: &str, password: &str) -> Vec<(&'static str, String)> {
-    let mut pairs = media_query_pairs(username, password);
+pub fn common_query_pairs(username: &str, auth: &SubsonicAuth) -> Vec<(&'static str, String)> {
+    let mut pairs = media_query_pairs(username, auth);
     pairs.push(("f", JSON_FORMAT.to_string()));
     pairs
 }

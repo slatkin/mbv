@@ -184,7 +184,8 @@ fn fetch_subsonic_image(
     if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
         return FetchedBytes::Bytes(cached);
     }
-    let Ok(client) = mbv_subsonic::SubsonicClient::new(server_url, username, password) else {
+    let auth = mbv_subsonic::SubsonicAuth::Password(password.to_owned());
+    let Ok(client) = mbv_subsonic::SubsonicClient::new(server_url, username, &auth) else {
         return FetchedBytes::Missing;
     };
     let size = mbv_images::subsonic_cover_size(rendition);

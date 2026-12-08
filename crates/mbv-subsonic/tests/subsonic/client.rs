@@ -52,9 +52,13 @@ fn client_answering(status: u16, body: &str) -> (MockHttp, SubsonicClient) {
     let http = MockHttp::new();
     let agent = http.agent();
     http.respond(status, body);
-    let client = SubsonicClient::new(SERVER_URL, "reader", PASSWORD)
-        .unwrap_or_else(|error| panic!("the client must build: {error}"))
-        .with_test_agent(agent);
+    let client = SubsonicClient::new(
+        SERVER_URL,
+        "reader",
+        &SubsonicAuth::Password(PASSWORD.into()),
+    )
+    .unwrap_or_else(|error| panic!("the client must build: {error}"))
+    .with_test_agent(agent);
     (http, client)
 }
 

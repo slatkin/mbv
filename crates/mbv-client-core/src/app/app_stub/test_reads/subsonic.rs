@@ -5,7 +5,7 @@
 //! `test_reads.rs` stays within its line ceiling, as the Audiobookshelf seeds
 //! do.
 
-use mbv_subsonic::{SubsonicClient, SubsonicError};
+use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 
 use super::super::App;
 use crate::app::dispatch::session::service_startup::{
@@ -29,12 +29,15 @@ impl SetupAnswer {
         password: &str,
     ) -> Result<SubsonicValidatedCandidate, SubsonicError> {
         match self {
-            Self::Accept => SubsonicClient::new(server_url, username, password).map(|client| {
-                SubsonicValidatedCandidate {
-                    setup: mbv_config::SubsonicSetup::new(server_url, username),
-                    password: password.to_owned(),
-                    client,
-                }
+            Self::Accept => SubsonicClient::new(
+                server_url,
+                username,
+                &SubsonicAuth::Password(password.to_owned()),
+            )
+            .map(|client| SubsonicValidatedCandidate {
+                setup: mbv_config::SubsonicSetup::new(server_url, username),
+                password: password.to_owned(),
+                client,
             }),
             Self::Reject(failure) => Err(failure.clone()),
         }

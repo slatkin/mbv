@@ -203,10 +203,11 @@ fn build_subsonic_reporting(
     let QueueItem::Subsonic(track) = &slot.item else {
         return None;
     };
+    let auth = mbv_subsonic::SubsonicAuth::Password(credential);
     let client = mbv_subsonic::SubsonicClient::new(
         &runtime.setup.server_url,
         &runtime.setup.username,
-        credential,
+        &auth,
     )
     .ok()?;
     let reporter = mbv_player::ScrobbleReporter::new(client, track)?;

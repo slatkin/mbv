@@ -13,7 +13,7 @@ use crate::gui_core::gui_library::{
     music_destination_of, music_members, presented_destinations, subsonic_destinations,
     sync_destination_members,
 };
-use mbv_subsonic::{MusicFolder, SubsonicClient};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
 const FOLDER_B: &str = "folder-b";
@@ -40,9 +40,13 @@ const INDEXES: &str = r#"{
 
 /// A client over `http`, as the committed setup carries one.
 fn subsonic_client(http: &MockHttp) -> SubsonicClient {
-    SubsonicClient::new("http://127.0.0.1:1", "reader", "secret")
-        .expect("the client builds")
-        .with_test_agent(http.agent())
+    SubsonicClient::new(
+        "http://127.0.0.1:1",
+        "reader",
+        &SubsonicAuth::Password("secret".into()),
+    )
+    .expect("the client builds")
+    .with_test_agent(http.agent())
 }
 
 /// A stub `App` whose Subsonic Service is Ready and lists `folders`.

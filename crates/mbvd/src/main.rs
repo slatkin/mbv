@@ -514,7 +514,8 @@ fn connect_subsonic() -> Result<(), DaemonError> {
     let server_url = prompt("Subsonic server URL")?;
     let username = prompt("Username")?;
     let password = prompt_secret("Password")?;
-    let client = mbv_subsonic::SubsonicClient::new(&server_url, &username, &password)?;
+    let auth = mbv_subsonic::SubsonicAuth::Password(password.clone());
+    let client = mbv_subsonic::SubsonicClient::new(&server_url, &username, &auth)?;
     let revision = validate_and_commit_subsonic(&client, &password)?;
     if daemon_running() {
         reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, revision)?;

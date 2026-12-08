@@ -256,10 +256,11 @@ fn resolve_subsonic_cast_item(
     let Some(subsonic) = ctx.subsonic.as_ref() else {
         return Err(CastError::subsonic_unavailable(&track.title));
     };
+    let auth = mbv_subsonic::SubsonicAuth::Password(subsonic.credential.clone());
     let url = mbv_subsonic::stream_url(
         &subsonic.server_url,
         &subsonic.username,
-        &subsonic.credential,
+        &auth,
         &track.track_id,
     );
     Ok(CastSource {

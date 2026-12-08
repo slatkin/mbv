@@ -28,3 +28,25 @@ fn salt_is_sixteen_lowercase_hexadecimal_characters() {
             .all(|character| "0123456789abcdef".contains(character))
     );
 }
+
+/// Contract: a password credential renders as the masking text, so no log line
+/// and no error text can hold the password (design D6, D9).
+#[test]
+fn a_password_credential_debug_prints_the_masking_text() {
+    let rendered = format!("{:?}", SubsonicAuth::Password("sesame".into()));
+    assert_eq!(rendered, "Password(<redacted>)");
+}
+
+/// Contract: a token credential renders as the masking text, so neither the
+/// token nor its salt reaches a log line (design D6, D9).
+#[test]
+fn a_token_credential_debug_prints_the_masking_text() {
+    let auth = SubsonicAuth::Token {
+        token: "f1xed70ken".into(),
+        salt: "abcd1234abcd1234".into(),
+    };
+    assert_eq!(
+        format!("{auth:?}"),
+        "Token { token: <redacted>, salt: <redacted> }"
+    );
+}

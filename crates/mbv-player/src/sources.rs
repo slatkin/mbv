@@ -153,7 +153,7 @@ impl SubsonicPlayerContext {
         mbv_subsonic::SubsonicClient::new(
             &self.setup.server_url,
             &self.setup.username,
-            &self.credential,
+            &mbv_subsonic::SubsonicAuth::Password(self.credential.clone()),
         )
         .ok()
     }
@@ -319,7 +319,7 @@ fn prepare_subsonic_source(
         url: mbv_subsonic::stream_url(
             &context.setup.server_url,
             &context.setup.username,
-            &context.credential,
+            &mbv_subsonic::SubsonicAuth::Password(context.credential.clone()),
             &track.track_id,
         ),
         mpv_options: Vec::new(),

@@ -6,7 +6,7 @@ for every ctrl site. No new dependency (design *Dependencies*).
 
 ## 1. Subsonic token form (design D6)
 
-- [ ] 1.1 In `crates/mbv-subsonic`, add `SubsonicAuth { Password(String), Token { token, salt } }` with a redacted `Debug`. Make `auth.rs` build the `t`/`s` query parameters from either form: `Password` keeps the per-request salt, and `Token` sends the fixed pair. Change `SubsonicClient` and `stream_url` to take `&SubsonicAuth`, and update their callers to `SubsonicAuth::Password`. Verify: one test in `crates/mbv-subsonic/tests/` that a `Token` auth puts exactly the given `t` and `s` in a stream URL; `make test PKG=mbv-subsonic`.
+- [x] 1.1 In `crates/mbv-subsonic`, add `SubsonicAuth { Password(String), Token { token, salt } }` with a redacted `Debug`. Make `auth.rs` build the `t`/`s` query parameters from either form: `Password` keeps the per-request salt, and `Token` sends the fixed pair. Change `SubsonicClient` and `stream_url` to take `&SubsonicAuth`, and update their callers to `SubsonicAuth::Password`. Verify: one test in `crates/mbv-subsonic/tests/` that a `Token` auth puts exactly the given `t` and `s` in a stream URL; `make test PKG=mbv-subsonic`.
 - [ ] 1.2 In `crates/mbv-player` (`sources.rs`), change `SubsonicPlayerContext::new` to take a `SubsonicAuth`, and pass it to `stream_url` in `prepare_subsonic_source`. Update the Local Owner callers (`install_daemon_subsonic_context`, the GUI's in-process uses) to `SubsonicAuth::Password`. Verify: `make checks` and `make test PKG=mbv-player`.
 
 ## 2. Ctrl vocabulary and capability (design D1)

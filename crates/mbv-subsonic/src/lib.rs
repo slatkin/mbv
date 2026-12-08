@@ -16,7 +16,8 @@ mod music;
 mod url;
 
 pub use auth::{
-    API_VERSION, CLIENT_NAME, JSON_FORMAT, common_query_pairs, media_query_pairs, salt, token,
+    API_VERSION, CLIENT_NAME, JSON_FORMAT, SubsonicAuth, common_query_pairs, media_query_pairs,
+    salt, token,
 };
 pub use client::{MINIMUM_API_VERSION, SubsonicClient};
 pub use content_type::suffix_content_type;

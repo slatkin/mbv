@@ -9,7 +9,7 @@
 
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
-use mbv_subsonic::{MusicFolder, SubsonicClient, SubsonicError};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 use std::sync::mpsc;
 
 /// The candidate a Subsonic setup validation accepted: the setup this server
@@ -74,7 +74,8 @@ pub(in crate::app) fn start_subsonic_setup(
     } = request;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = SubsonicClient::new(&server_url, &username, &password).and_then(|client| {
+        let auth = SubsonicAuth::Password(password.clone());
+        let result = SubsonicClient::new(&server_url, &username, &auth).and_then(|client| {
             let setup = client.validate_setup_bounded(SubsonicClient::REQUEST_HARD_BOUND)?;
             Ok(SubsonicValidatedCandidate {
                 setup,
@@ -108,7 +109,8 @@ pub(in crate::app) fn start_subsonic_setup_test(
 ) -> mpsc::Receiver<SubsonicSetupTestCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = SubsonicClient::new(&server_url, &username, &password).and_then(|client| {
+        let auth = SubsonicAuth::Password(password);
+        let result = SubsonicClient::new(&server_url, &username, &auth).and_then(|client| {
             client
                 .validate_setup_bounded(SubsonicClient::REQUEST_HARD_BOUND)
                 .map(drop)
@@ -162,7 +164,8 @@ pub(in crate::app) fn subsonic_client(
             detail: "the Subsonic credential is missing".into(),
         }
     })?;
-    SubsonicClient::new(&setup.server_url, &setup.username, password)
+    let auth = SubsonicAuth::Password(password);
+    SubsonicClient::new(&setup.server_url, &setup.username, &auth)
 }
 
 /// The startup worker (change `add-subsonic-service`, task 8.2): `ping`, then
