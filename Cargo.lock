@@ -3761,19 +3761,11 @@ name = "mbvd"
 version = "0.31.2"
 dependencies = [
  "libc",
- "mbv-audiobookshelf",
  "mbv-config",
  "mbv-core",
- "mbv-ctrl",
  "mbv-daemon",
- "mbv-emby",
- "mbv-net",
- "mbv-queue",
- "mbv-subsonic",
  "mimalloc",
- "nix",
  "openssl",
- "serde_json",
  "tracing",
 ]
 

@@ -77,24 +77,13 @@ unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
 
 [dependencies]
-mbv-emby = { path = "../mbv-emby" }
 mbv-core = { path = "../mbv-core" }
 mbv-daemon = { path = "../mbv-daemon" }
-mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
-mbv-subsonic = { path = "../mbv-subsonic" }
-mbv-queue = { path = "../mbv-queue" }
-mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-config = { path = "../mbv-config" }
 libc.workspace = true
 tracing.workspace = true
 mimalloc.workspace = true
-nix = { workspace = true, features = ["term"] }
-serde_json.workspace = true
 openssl.workspace = true
-
-[dev-dependencies]
-mbv-config = { path = "../mbv-config", features = ["test"] }
-mbv-net = { path = "../mbv-net", features = ["test"] }
 
 [package.metadata.deb]
 maintainer = "slatkin <slatkin@gmail.com>"
