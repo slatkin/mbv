@@ -313,3 +313,43 @@ fn shutting_down_refusal_wins_over_the_swap_token() {
     // The token stays pending: a refused Hello does not spend it.
     assert!(clients.pending_open().take_matching(Some("token-1")));
 }
+
+/// The secret value that the malformed payload below carries.
+const CREDENTIAL_SECRET: &str = "subsonic-token-6f1c2a";
+
+/// Contract: spec `packaged-queue-credentials` "Queue credentials never leave
+/// packaged mbvd", scenario "Malformed credential payload", and design D9 — a
+/// control command that does not decode is logged and rejected with no value
+/// from its payload. Serde's own text quotes the string value that it
+/// rejected, so the daemon reports the error class, the line, and the column
+/// only.
+#[test]
+fn a_malformed_credential_value_reaches_neither_the_log_nor_the_rejection_reason() {
+    // A replacement whose credential list holds the bare secret where one
+    // credential object belongs: a Client that encoded only the value.
+    let line = serde_json::json!({
+        "UnifiedQueueReplace": {
+            "items": [],
+            "start_idx": null,
+            "credentials": [CREDENTIAL_SECRET],
+        }
+    })
+    .to_string();
+    let error = decode_ctrl_cmd(&line).expect_err("the credential list does not decode");
+    assert!(
+        error.to_string().contains(CREDENTIAL_SECRET),
+        "the serde text quotes a rejected string value, or this test proves nothing"
+    );
+
+    let failure = CtrlParseFailure::of(&error);
+
+    // The parse-failure log line carries these fields, and the request echo
+    // carries the reason.
+    let logged = format!("{failure:?}");
+    assert!(!logged.contains(CREDENTIAL_SECRET), "logged {logged}");
+    let reason = failure.reason();
+    assert!(
+        !reason.contains(CREDENTIAL_SECRET),
+        "rejected with {reason}"
+    );
+}

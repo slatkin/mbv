@@ -18,7 +18,7 @@ for every ctrl site. No new dependency (design *Dependencies*).
 
 ## 3. Value-free parse failures (design D9)
 
-- [ ] 3.1 In `crates/mbv-daemon/src/core_ctrl_spawn.rs`, change the ctrl parse-failure path (`daemon.ctrl_command_parse.failed` and its `CommandRejected` echo) to report only `serde_json::Error::classify()`, line, and column, and never the error's `Display` text. Verify: one test in `crates/mbv-daemon` (contract: a malformed credential payload's value appears in neither the log fields nor the rejection reason; spec *Queue credentials never leave packaged mbvd*).
+- [x] 3.1 In `crates/mbv-daemon/src/core_ctrl_spawn.rs`, change the ctrl parse-failure path (`daemon.ctrl_command_parse.failed` and its `CommandRejected` echo) to report only `serde_json::Error::classify()`, line, and column, and never the error's `Display` text. Verify: one test in `crates/mbv-daemon` (contract: a malformed credential payload's value appears in neither the log fields nor the rejection reason; spec *Queue credentials never leave packaged mbvd*).
 
 ## 4. Runtimes installed from values (design D5)
 

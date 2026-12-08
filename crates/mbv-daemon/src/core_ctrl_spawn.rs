@@ -23,6 +23,49 @@ pub fn decode_ctrl_cmd(line: &str) -> Result<CtrlCmd, serde_json::Error> {
     serde_json::from_str::<CtrlCmd>(line)
 }
 
+/// Why one control command did not decode. It holds no value of that command.
+///
+/// A `serde_json::Error` shows the string value that it rejected in its
+/// `Display` text. A Queue credential travels in a control command, so that
+/// text can hold a secret. The daemon reports the error class, the line, and
+/// the column only (design D9 of `mbvd-queue-credentials`).
+#[derive(Debug)]
+struct CtrlParseFailure {
+    class: &'static str,
+    line: usize,
+    column: usize,
+}
+
+impl CtrlParseFailure {
+    /// Read the three value-free facts of one serde error.
+    fn of(error: &serde_json::Error) -> Self {
+        Self {
+            class: class_name(error.classify()),
+            line: error.line(),
+            column: error.column(),
+        }
+    }
+
+    /// The reason that the Client receives. It holds no value of the command.
+    fn reason(&self) -> String {
+        format!(
+            "mbvd ignored an unparsable control command: {} error at line {}, column {}",
+            self.class, self.line, self.column
+        )
+    }
+}
+
+/// The name of one serde error class. `serde_json` gives no `Display` for the
+/// class, so the daemon names the four classes itself.
+fn class_name(class: serde_json::error::Category) -> &'static str {
+    match class {
+        serde_json::error::Category::Io => "io",
+        serde_json::error::Category::Syntax => "syntax",
+        serde_json::error::Category::Data => "data",
+        serde_json::error::Category::Eof => "eof",
+    }
+}
+
 /// What one decoded Hello classifies into for admission and registration
 /// (tray-pin-swap design D7).
 struct HelloClassification {
@@ -456,21 +499,21 @@ impl CtrlClientSession {
                     // A drop here is silent playback loss for the client (e.g.
                     // a wire-shape drift this peer can't parse), so surface it
                     // on both ends: the log for operators, CommandRejected for
-                    // the client's toast — the serde error names the
-                    // field/variant that drifted.
+                    // the client's toast. The error class, line, and column
+                    // locate the drift. Never the serde text: it can quote a
+                    // Queue credential's value (design D9).
+                    let failure = CtrlParseFailure::of(&e);
                     tracing::warn!(
                         name: "daemon.ctrl_command_parse.failed",
                         target: "daemon",
                         client = %client_id,
                         bytes = line.len(),
-                        error = %e,
+                        error_class = %failure.class,
+                        error_line = failure.line,
+                        error_column = failure.column,
                         "ctrl command parse failed"
                     );
-                    if let Ok(json) = serde_json::to_string(&CtrlEvent::CommandRejected(format!(
-                        "mbvd ignored an unparsable control command: {e}"
-                    ))) {
-                        let _ = reply_tx.send(CtrlOutbound::Event(json));
-                    }
+                    crate::send_to(&reply_tx, &CtrlEvent::CommandRejected(failure.reason()));
                 }
             }
         }
