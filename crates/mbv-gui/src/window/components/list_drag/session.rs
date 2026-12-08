@@ -300,6 +300,20 @@ impl Drag {
         self.pointer
     }
 
+    /// Whether a source level armed this drag and nothing has ended it (design
+    /// D1): the window root drives only the drag this session holds, never the
+    /// scrubber's, which the scrubber's own element drives.
+    #[must_use]
+    pub fn armed(&self) -> bool {
+        self.source.is_some()
+    }
+
+    /// What the armed drag means (design D3), `None` while no drag is armed.
+    #[must_use]
+    pub fn kind(&self) -> Option<DragKind> {
+        self.source.as_ref().map(|source| source.kind)
+    }
+
     /// The card the running drag shows, `None` while no drag runs (design D8).
     #[must_use]
     pub fn preview(&self) -> Option<&DragPreview> {

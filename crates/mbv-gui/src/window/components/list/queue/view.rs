@@ -3,8 +3,8 @@
 //!
 //! The view builds the list's data — its rows, its heights, its sink — and
 //! paints the base's viewport with it, so the Queue gets the base's native
-//! scroll, virtual window, hover controls, pointer markers, play marks, and drag
-//! reorder. The scroll position comes from the window's list map (design D11,
+//! scroll, virtual window, hover controls, pointer markers, and play marks. The
+//! scroll position comes from the window's list map (design D11,
 //! keyed by the list instance's own [`GuiListId`], which the consumer names),
 //! and the two DOM reports go back into it: the measured viewport and the native
 //! offset. The level reports its rows in view, which the core uses for the
@@ -26,16 +26,13 @@ use crate::bridge::frame::list::GuiListId;
 use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
 use crate::bridge::intent::GuiListIntent;
-use crate::window::channel::CoreLink;
 use crate::window::components::list::queue::heights::queue_heights;
 use crate::window::components::list::queue::row::{
     HOVERED_TRAILING_PAD_PX, RIGHT_COL_PX, ROW_INSET_PX,
 };
 use crate::window::components::list::queue::rows::painted_rows;
 use crate::window::components::list::queue::source::{QueueCells, QueueSource, queue_row_key};
-use crate::window::components::list::viewport::{
-    ViewportWiring, list_viewport, use_list_drag, use_list_rows,
-};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
@@ -71,11 +68,9 @@ const EMPTY_QUEUE_TEXT: &str = "¯\\_(ツ)_/¯";
 /// travels as its section's one handle (`share-gui-sections-by-rc` design D1),
 /// so a render clones the handle, never the rows.
 ///
-/// The level's root is also the element a row drag captures (design D4): a
-/// press arms the window's drag and captures nothing, the motion that crosses
-/// the threshold captures the pointer here, and the release or a lost capture
-/// ends the drag. This root drives its own drag's motion and release, and stops
-/// the motion there.
+/// A row press arms the window's one drag (design D4); the window root captures
+/// the pointer and drives the drag (`gui-native-drag-and-drop` design D2), so
+/// this root paints no pointer handler of its own.
 #[component]
 pub fn QueueView(
     queue: SectionRef<GuiQueue>,
@@ -85,14 +80,6 @@ pub fn QueueView(
     let states = consume_context::<ListStates>();
     let heights = queue_heights();
     let tokens = tokens();
-    // This root drives the row drag its rows armed (design D4, D9): the base's
-    // one driver, over the window's drag. The window's link to the core,
-    // `None` in a tree that provides none (a headless test of the list alone
-    // reaches no core), carries the pointer activity the window root reports
-    // for every motion it forwards.
-    let link = try_consume_context::<CoreLink>();
-    let drag = use_list_drag();
-
     // The list's acts (design D7): the sink stamps the list instance into every
     // act and names the core's row by the slot's raw number. Every callback here
     // is the scope's one (`use_callback`): a plain `Callback::new` registers a new
@@ -151,12 +138,6 @@ pub fn QueueView(
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{tokens}",
             "data-queue-list": "",
-            onmounted: move |event: Event<MountedData>| drag.mount(event),
-            onpointerdown: move |_event: PointerEvent| drag.press(),
-            onpointermove: move |event: PointerEvent| drag.motion(&event, link.as_ref()),
-            onpointerup: move |event: PointerEvent| drag.release(&event),
-            onlostpointercapture: move |_event: PointerEvent| drag.lost_capture(),
-            onclick: move |event: MouseEvent| drag.click(&event),
             if queue.empty {
                 {empty_queue()}
             } else {

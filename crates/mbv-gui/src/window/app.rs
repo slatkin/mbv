@@ -24,6 +24,7 @@ use crate::window::components::art_image::ArtEvents;
 use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::HeaderPress;
+use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
@@ -215,10 +216,17 @@ pub fn App() -> Element {
     use_pinned_size(pin_state, &sections, &widths_store);
     // The window's one drag gesture (gui-component-architecture design D9):
     // the Queue's reorder and the scrubber's seek arm this store, and the
-    // element that captured the pointer drives it. The root only clears the
-    // taken release on a press and consumes Esc on a keydown.
+    // element that captured the pointer drives it. The root clears the taken
+    // release on a press, consumes Esc on a keydown, and drives the list drag
+    // session's own drag (design D2 of `gui-native-drag-and-drop`).
     let drag_gesture = use_hook(DragGesture::new);
     provide_context(drag_gesture);
+    // The window's one list drag (gui-native-drag-and-drop design D1, D2): the
+    // session a source level arms and a drop target registers with, over the one
+    // gesture above. The root is its capture site, so a source list can unmount
+    // mid-drag without losing the drag.
+    let drag_session = use_hook(|| ListDragSession::new(Some(drag_gesture)));
+    provide_context(drag_session);
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections
@@ -450,6 +458,30 @@ pub fn App() -> Element {
     // handle, so both copies drive the one armed drag.
     let mut gesture_press = drag_gesture;
     let mut gesture_key = drag_gesture;
+    // The root's list drag handlers (design D2) hold their own copies too: the
+    // session and the gesture are handles, so every copy drives the one drag.
+    let gesture_move = drag_gesture;
+    let gesture_release = drag_gesture;
+    let gesture_lost = drag_gesture;
+    let gesture_click = drag_gesture;
+    let session_press = drag_session;
+    let session_move = drag_session;
+    let session_release = drag_session;
+    let session_lost = drag_session;
+    // The root is the drag's capture site (design D2), so it is the element the
+    // crossing motion captures the pointer on. The bind is not mutable: an
+    // `onmounted` event is set once, and the capture reads the value.
+    let root_capture = root_mounted;
+    // The root's inline cursor (design D7): during a started drag the capture
+    // target's cursor applies wherever the pointer is, so the window shows the
+    // drag's own cursor — `grabbing` over a reorder target, `copy` over the Queue
+    // for an enqueue drag, and `no-drop` with no target. A drag that has not
+    // started sets no cursor and keeps the control's own.
+    let drag_cursor = drag::cursor_style(
+        drag_gesture.started(),
+        drag_session.kind(),
+        drag_session.hover().is_some(),
+    );
 
     rsx! {
         {root_style_element()}
@@ -457,6 +489,7 @@ pub fn App() -> Element {
         main {
             id: "{ROOT_ELEMENT_ID}",
             class: "h-dvh w-full overflow-hidden bg-background text-foreground",
+            style: "{drag_cursor}",
             tabindex: 0,
             onmounted: move |event| root_mounted.set(Some(event)),
             onkeydown: move |event: KeyboardEvent| {
@@ -489,6 +522,7 @@ pub fn App() -> Element {
             onpointerdown: move |_event: PointerEvent| {
                 pointer::press(
                     &mut gesture_press,
+                    session_press,
                     &press_library,
                     &press_lists,
                     press_anchor,
@@ -496,11 +530,18 @@ pub fn App() -> Element {
                     &press_link,
                 );
             },
-            onpointerup: move |_event: PointerEvent| {
+            onpointerup: move |event: PointerEvent| {
                 pointer::activity(&release_link);
+                // The release that ends the session's drag (design D2): it sends
+                // the drop, or ends the arm a press that never moved left.
+                drag::release(session_release, gesture_release, &event);
             },
-            onpointermove: move |_event: PointerEvent| {
+            onpointermove: move |event: PointerEvent| {
                 pointer::activity(&move_link);
+                // The motion that crosses the threshold captures the pointer on
+                // this root (design D2), so the drag outlives the list it
+                // started in.
+                drag::motion(session_move, gesture_move, root_capture.cloned(), &event);
             },
             // The wheel scrolls natively, since the panels scroll their own
             // boxes in CSS pixels, so the window reports only the activity.
@@ -517,6 +558,16 @@ pub fn App() -> Element {
             onpointerleave: move |_event: PointerEvent| {
                 pointer::activity(&leave_link);
             },
+            // The capture ended under the drag (design D2): the root is the
+            // capture's target, so it is the element that sees the loss, and the
+            // drag ends with it.
+            onlostpointercapture: move |_event: PointerEvent| {
+                drag::lost_capture(session_lost, gesture_lost);
+            },
+            // A started drag's release raises its click on the capture's target,
+            // this root (design D2): the click is the drag's, not the root's, so
+            // it reaches nothing behind the release.
+            onclick: move |event: MouseEvent| drag::click(gesture_click, &event),
             // No `onblur` here: Blitz blurs this root whenever a click moves
             // the focus off it (every press on a Queue row does), so a blur
             // is not the window losing the pointer, and forwarding it as a
@@ -595,6 +646,7 @@ pub fn App() -> Element {
     }
 }
 
+mod drag;
 mod drain;
 mod pointer;
 mod render;

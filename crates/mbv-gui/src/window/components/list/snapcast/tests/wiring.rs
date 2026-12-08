@@ -1,15 +1,16 @@
 //! The Snapcast screen's painted wiring (plan
 //! `2026-12-03-pr1091-review-fixes-and-wiring-hardening.md`, task 6): the
-//! window's screen gate routes the keys, the real Snapcast screen paints the
-//! rows, and the screen drives the row drag its row build armed. The level's other fixtures mount the view over hand-built controls,
-//! so a wiring bug of the PR 1091 class — right logic, dead paint/input
-//! wiring — paints none. These tests drive the real chain headlessly: a
-//! keydown meets the gate and the keys' store, and a pointer drag runs from
-//! the painted row through the section's driver to the core link, whose
-//! receiver answers. Every key is a real `KeyDown` the document delivers to
-//! the focused root; every drag step is a real Blitz pointer event. No test
-//! opens a window, sleeps, or addresses a row by a measured coordinate: the
-//! press and drop points are read from the laid-out rows at run time.
+//! window's screen gate routes the keys and the real Snapcast screen paints the
+//! rows. The level's other fixtures mount the view over hand-built controls, so
+//! a wiring bug of the PR 1091 class — right logic, dead paint/input wiring —
+//! paints none. These tests drive the real chain headlessly: a keydown meets the
+//! gate and the keys' store. Every key is a real `KeyDown` the document delivers
+//! to the focused root. No test opens a window or sleeps.
+//!
+//! The screen's row drag is the window root's capture now
+//! (`gui-native-drag-and-drop` design D2), and the root this fixture mounts
+//! paints no pointer handler, so the drag's own wiring test returns with the
+//! screen's port to the session (task 8.2).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,11 +18,10 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
-use blitz_traits::events::{BlitzKeyEvent, KeyState, MouseEventButtons, UiEvent};
+use blitz_traits::events::{BlitzKeyEvent, KeyState, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
-use mbv_client_core::SnapcastMoveTarget;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
@@ -47,9 +47,9 @@ use crate::window::pointer_target::PointerTarget;
 use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::state::SettingsState;
-use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::test_fixture::poll_until_idle;
 
-use super::{frame, marked_texts, name_cell_point, presents};
+use super::{frame, marked_texts, presents};
 use crate::window::components::list::snapcast::view::snapcast_list_id;
 
 /// The keydown the shell builds for `name`, with no modifier held and no text.
@@ -202,56 +202,6 @@ impl Wired {
         self.doc.handle_ui_event(key_down(name));
         poll_until_idle(&mut self.doc);
     }
-
-    /// The pointer's hover motion to `at`, with no button held.
-    fn move_to(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Move,
-            at.0,
-            at.1,
-            MouseEventButtons::None,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The press with the primary button at `at`.
-    fn press(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Down,
-            at.0,
-            at.1,
-            MouseEventButtons::Primary,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The pointer's motion to `at` with the primary button held.
-    fn drag_to(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Move,
-            at.0,
-            at.1,
-            MouseEventButtons::Primary,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The release at `at`.
-    fn release(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Up,
-            at.0,
-            at.1,
-            MouseEventButtons::None,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The point the row `selector` names covers at its name cell's centre,
-    /// read from the laid-out document.
-    fn row_point(&self, selector: &str) -> (f32, f32) {
-        name_cell_point(&self.doc, selector)
-    }
 }
 
 /// Build the wired window over `snapcast`: the section stores written, the
@@ -359,29 +309,4 @@ fn escape_closes_the_painted_menu() {
         "Esc closes the painted menu"
     );
     assert_eq!(window.commands(), Vec::new(), "the close sends nothing");
-}
-
-/// Contract (PR 1091 review finding 2, "the drag is armed from the painted
-/// window"): a painted press, drag, and release on a Snapclient row fires the
-/// move — the row build's sink arms the drag, the section drives it, and the
-/// drop sends the move to the group the drop landed in.
-#[test]
-fn a_painted_drag_moves_the_snapclient() {
-    let mut window = wired(frame());
-    let press = window.row_point("[data-pointer-row=\"client:kitchen\"]");
-    let drop = window.row_point("[data-pointer-row=\"client:desk\"]");
-
-    window.move_to(press);
-    window.press(press);
-    window.drag_to(drop);
-    window.release(drop);
-
-    assert_eq!(
-        window.commands(),
-        vec![GuiSnapcastCommand::MoveClients {
-            ids: vec!["kitchen".to_owned()],
-            target: SnapcastMoveTarget::Group("office".to_owned()),
-        }],
-        "the painted drag sends the drop's move"
-    );
 }

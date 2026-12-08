@@ -145,6 +145,21 @@ impl ListDragSession {
         self.state.read().hover().cloned()
     }
 
+    /// Whether a source level armed a drag that nothing has ended yet (design
+    /// D1, D2): the window root drives only the drag this session holds, never
+    /// the scrubber's, which the scrubber's own element drives.
+    #[must_use]
+    pub fn armed(&self) -> bool {
+        self.state.peek().armed()
+    }
+
+    /// What the armed drag means (design D3), `None` while no drag is armed. The
+    /// root's cursor reads it (design D7), so the read subscribes.
+    #[must_use]
+    pub fn kind(&self) -> Option<DragKind> {
+        self.state.read().kind()
+    }
+
     /// The handlers the armed drag reports to: this session's own steps, so the
     /// gesture keeps the threshold, the release, and the cancel causes.
     fn handlers(&self) -> DragHandlers {
