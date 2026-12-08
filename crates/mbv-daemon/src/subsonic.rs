@@ -22,7 +22,7 @@ pub(super) fn install_daemon_subsonic_context(
     let Some(context) = mbv_player::SubsonicPlayerContext::new(
         runtime.generation,
         runtime.setup.clone(),
-        credential,
+        mbv_subsonic::SubsonicAuth::Password(credential),
     ) else {
         player.update_subsonic_context(None);
         return;

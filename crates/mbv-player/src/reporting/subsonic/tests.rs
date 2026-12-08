@@ -33,7 +33,7 @@ fn subsonic_context() -> crate::SubsonicPlayerContext {
     crate::SubsonicPlayerContext::new(
         mbv_core::service_runtime::SetupGeneration::new(3),
         mbv_config::SubsonicSetup::new("http://127.0.0.1:1", "alice"),
-        "secret".into(),
+        mbv_subsonic::SubsonicAuth::Password("secret".into()),
     )
     .expect("a complete setup builds a Subsonic context")
 }

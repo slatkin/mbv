@@ -32,7 +32,7 @@ fn subsonic_context() -> SubsonicPlayerContext {
     SubsonicPlayerContext::new(
         mbv_core::service_runtime::SetupGeneration::new(9),
         mbv_config::SubsonicSetup::new("https://music.example", "user"),
-        "subsonic-secret".into(),
+        mbv_subsonic::SubsonicAuth::Password("subsonic-secret".into()),
     )
     .expect("a complete Subsonic setup")
 }

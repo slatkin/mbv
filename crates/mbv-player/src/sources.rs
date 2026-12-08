@@ -11,6 +11,7 @@ use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, MpvUrlSource};
 use mbv_queue::{AudiobookshelfItem, QueueItem, SubsonicQueueItem};
+use mbv_subsonic::SubsonicAuth;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudiobookshelfProgressUpdate {
@@ -104,13 +105,15 @@ impl AudiobookshelfPlayerContext {
 
 /// In-process Subsonic access owned by a Player (change `add-subsonic-service`,
 /// design D11). The stream request is built from this context when a track
-/// becomes the active slot, so the password is redacted from Debug and absent
-/// from every serializable boundary.
+/// becomes the active slot, so the credential is redacted from Debug and absent
+/// from every serializable boundary. A Local Owner holds the Service password;
+/// a packaged owner holds the fixed token pair of its Queue credential
+/// (`mbvd-queue-credentials`, design D6).
 #[derive(Clone)]
 pub struct SubsonicPlayerContext {
     generation: SetupGeneration,
     setup: SubsonicSetup,
-    credential: String,
+    auth: SubsonicAuth,
 }
 
 impl std::fmt::Debug for SubsonicPlayerContext {
@@ -118,7 +121,7 @@ impl std::fmt::Debug for SubsonicPlayerContext {
         f.debug_struct("SubsonicPlayerContext")
             .field("generation", &self.generation)
             .field("setup", &self.setup)
-            .field("credential", &"<redacted>")
+            .field("auth", &self.auth)
             .finish_non_exhaustive()
     }
 }
@@ -128,16 +131,14 @@ impl SubsonicPlayerContext {
     pub fn new(
         generation: SetupGeneration,
         setup: SubsonicSetup,
-        credential: String,
+        auth: SubsonicAuth,
     ) -> Option<Self> {
-        (!setup.server_url.is_empty()
-            && !setup.username.trim().is_empty()
-            && !credential.trim().is_empty())
-        .then_some(Self {
-            generation,
-            setup,
-            credential,
-        })
+        (!setup.server_url.is_empty() && !setup.username.trim().is_empty() && !auth.is_blank())
+            .then_some(Self {
+                generation,
+                setup,
+                auth,
+            })
     }
 
     #[must_use]
@@ -150,12 +151,8 @@ impl SubsonicPlayerContext {
     /// [`Self::new`] already refuses.
     #[must_use]
     pub(crate) fn client(&self) -> Option<mbv_subsonic::SubsonicClient> {
-        mbv_subsonic::SubsonicClient::new(
-            &self.setup.server_url,
-            &self.setup.username,
-            &mbv_subsonic::SubsonicAuth::Password(self.credential.clone()),
-        )
-        .ok()
+        mbv_subsonic::SubsonicClient::new(&self.setup.server_url, &self.setup.username, &self.auth)
+            .ok()
     }
 }
 
@@ -298,9 +295,10 @@ pub(super) fn prepare_source(
 }
 
 /// A Subsonic track's source: the raw stream URL of the track, built from the
-/// owner's setup and credential with a new salt. It starts at 0 because a track
-/// keeps no resume position: the one per-kind decision (`resume_source`) puts
-/// it at the beginning (design D11), so `resume_start_pos` yields 0 here.
+/// owner's setup and credential. A password credential makes a new salt for the
+/// request; a token credential sends its fixed pair. It starts at 0 because a
+/// track keeps no resume position: the one per-kind decision (`resume_source`)
+/// puts it at the beginning (design D11), so `resume_start_pos` yields 0 here.
 fn prepare_subsonic_source(
     item: &QueueItem,
     track: &SubsonicQueueItem,
@@ -319,7 +317,7 @@ fn prepare_subsonic_source(
         url: mbv_subsonic::stream_url(
             &context.setup.server_url,
             &context.setup.username,
-            &mbv_subsonic::SubsonicAuth::Password(context.credential.clone()),
+            &context.auth,
             &track.track_id,
         ),
         mpv_options: Vec::new(),
@@ -493,7 +491,7 @@ mod tests {
         let Some(context) = SubsonicPlayerContext::new(
             SetupGeneration::default(),
             SubsonicSetup::new("https://music.example.test", "alice"),
-            "subsonic-secret-credential".to_string(),
+            SubsonicAuth::Password("subsonic-secret-credential".to_string()),
         ) else {
             panic!("valid context");
         };
