@@ -5,9 +5,10 @@
 
 use rstest::rstest;
 
-use super::{RowBox, between, is_no_op, onto};
+use super::{ListBox, RowBox, between, is_no_op, onto};
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiRowAnchor;
+use crate::window::components::gesture::DragPoint;
 
 /// One 40 px row, its top edge at `top` and its own key as its drop key.
 fn row(key: &str, top: f32) -> RowBox {
@@ -101,4 +102,27 @@ fn an_onto_pointer_names_the_row_under_it_and_nothing_over_a_stream_row() {
 
     assert_eq!(onto(&rows, 10.0), Some(GuiRowKey::new("group")));
     assert_eq!(onto(&rows, 50.0), None);
+}
+
+/// Contract (design D4): a box the shell has not measured contains no point,
+/// so an unmeasured list is no target and a release there cancels rather than
+/// dropping at a position no row backs. A measured box holds its own points.
+#[test]
+fn an_unmeasured_box_contains_no_point() {
+    let unmeasured = ListBox::default();
+    assert!(
+        !unmeasured.contains(DragPoint { x: 0.0, y: 0.0 })
+            && !unmeasured.contains(DragPoint { x: 200.0, y: 200.0 }),
+        "an unmeasured box holds no point, not every point"
+    );
+
+    let measured = ListBox::new(10.0, 20.0, 100.0, 50.0);
+    assert!(
+        measured.contains(DragPoint { x: 60.0, y: 45.0 }),
+        "a measured box holds a point inside it"
+    );
+    assert!(
+        !measured.contains(DragPoint { x: 60.0, y: 75.0 }),
+        "and no point below it"
+    );
 }

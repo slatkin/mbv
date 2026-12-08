@@ -6,6 +6,7 @@
 //! contract, so its cases are a table. No test opens a window, sleeps, or
 //! reaches the core.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use blitz_dom::Document as _;
@@ -131,7 +132,7 @@ fn source() -> DragSource {
         DragKind::Enqueue,
         preview(),
         GRAB,
-        Callback::new(|_: GuiListDrop| {}),
+        Rc::new(|_: GuiListDrop| {}),
     )
 }
 

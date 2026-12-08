@@ -25,7 +25,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::queue::{GuiMediaKind, GuiQueue, GuiQueueRow, GuiSemanticState};
-use crate::bridge::intent::{GuiListDrop, GuiListIntent};
+use crate::bridge::intent::{GuiListDrop, GuiListIntent, GuiRowAnchor};
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list::QueueView;
@@ -144,6 +144,7 @@ struct Handles {
     session: Rc<RefCell<Option<ListDragSession>>>,
     states: Rc<RefCell<Option<ListStates>>>,
     drop_sender: Rc<RefCell<Option<Callback<GuiListDrop>>>>,
+    drops: Rc<RefCell<Vec<GuiListDrop>>>,
 }
 
 /// The mounted list's props: the frame it paints and the handles it travels out
@@ -177,10 +178,13 @@ fn list_app(props: ListProps) -> Element {
     provide_context(session.clone());
     handles.gesture.borrow_mut().replace(gesture);
     handles.session.borrow_mut().replace(session);
+    let drops = Rc::clone(&handles.drops);
     handles
         .drop_sender
         .borrow_mut()
-        .replace(use_callback(|_drop: GuiListDrop| {}));
+        .replace(use_callback(move |drop: GuiListDrop| {
+            drops.borrow_mut().push(drop);
+        }));
     let times: Arc<dyn Times> = Arc::new(FixedTimes);
     provide_context(use_hook(move || Playhead::new(clock, times)));
     let send = use_callback(|_intent: GuiListIntent| {});
@@ -200,6 +204,7 @@ struct PaintedQueue {
     session: ListDragSession,
     states: ListStates,
     drop_sender: Callback<GuiListDrop>,
+    drops: Rc<RefCell<Vec<GuiListDrop>>>,
 }
 
 /// The mounted list of `queue`, laid out with its scroller measured.
@@ -214,6 +219,7 @@ fn painted_queue_with_gesture(queue: GuiQueue, with_gesture: bool) -> PaintedQue
         session: Rc::new(RefCell::new(None)),
         states: Rc::new(RefCell::new(None)),
         drop_sender: Rc::new(RefCell::new(None)),
+        drops: Rc::new(RefCell::new(Vec::new())),
     };
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
@@ -264,6 +270,7 @@ fn painted_queue_with_gesture(queue: GuiQueue, with_gesture: bool) -> PaintedQue
         session,
         states,
         drop_sender,
+        drops: Rc::clone(&handles.drops),
     }
 }
 
@@ -433,8 +440,11 @@ fn the_insertion_line_paints_at_the_hovered_position_outside_the_mounted_window(
     );
 }
 
-/// Contract (design D7): the empty Queue paints the drop ring on its box while
-/// a drag hovers the list, and no ring while no drag runs.
+/// Contract (design D4, D7): the empty Queue's placeholder is the drop target
+/// and paints the ring while a drag hovers it, and a release outside it
+/// cancels rather than dropping. The placeholder is measured into the drag's
+/// viewport, so this pins the box rule and not an unmeasured "contains every
+/// point" accident.
 #[test]
 fn the_empty_queue_paints_the_drop_ring_while_a_drag_hovers_it() {
     let mut queue = painted_queue_with_gesture(empty_frame(), false);
@@ -444,25 +454,60 @@ fn the_empty_queue_paints_the_drop_ring_while_a_drag_hovers_it() {
         "no drag, no ring"
     );
 
-    let mut session = queue.session.clone();
-    session.arm(
-        DragPoint { x: 200.0, y: 200.0 },
+    let placeholder = queue.all("[data-queue-empty]")[0];
+    let (x, y) = queue.centre(placeholder);
+    let sender = queue.drop_sender;
+    let source = || {
         DragSource::new(
             GuiListId::new("library"),
             vec![GuiRowKey::new("album")],
             DragKind::Enqueue,
             DragPreview::of(None, "Album".to_owned(), None, 1),
             DragPoint { x: 10.0, y: 10.0 },
-            queue.drop_sender,
-        ),
-    );
-    session.pointer_move(DragPoint { x: 200.0, y: 200.0 });
+            Rc::new(move |drop| sender.call(drop)),
+        )
+    };
+    let mut session = queue.session.clone();
+    session.arm(DragPoint { x, y }, source());
+    session.pointer_move(DragPoint { x, y });
     queue.settle();
 
     assert_eq!(
         marked_values(&queue.doc, "data-list-drop-ring", "data-list-drop-ring"),
         vec!["true".to_owned()],
         "the empty queue paints the ring while the drag hovers it"
+    );
+
+    // A point past the window's box lies outside the placeholder: the ring
+    // goes away, and the release cancels.
+    let outside = DragPoint {
+        x: x + 1000.0,
+        y: y + 1000.0,
+    };
+    session.pointer_move(outside);
+    queue.settle();
+    assert_eq!(
+        marked_values(&queue.doc, "data-list-drop-ring", "data-list-drop-ring"),
+        vec!["false".to_owned()],
+        "no ring outside the placeholder"
+    );
+    session.pointer_up(outside);
+    assert!(
+        queue.drops.borrow().is_empty(),
+        "a release outside the placeholder does not drop"
+    );
+
+    // A release over the placeholder drops at the empty list's one position.
+    session.arm(DragPoint { x, y }, source());
+    session.pointer_move(DragPoint { x, y });
+    session.pointer_up(DragPoint { x, y });
+    assert_eq!(
+        queue.drops.borrow().clone(),
+        vec![GuiListDrop {
+            target: list_id(),
+            anchor: GuiRowAnchor::End,
+        }],
+        "a release over the placeholder drops at the empty list's end"
     );
 }
 

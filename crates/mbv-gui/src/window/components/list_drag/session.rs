@@ -14,8 +14,6 @@
 use std::fmt;
 use std::rc::Rc;
 
-use dioxus_native::prelude::Callback;
-
 use crate::bridge::frame::list::{GuiListId, GuiRowKey, GuiRowThumbFrame};
 use crate::bridge::intent::{GuiListDrop, GuiRowAnchor};
 use crate::window::clock::{Clock, TimerId};
@@ -101,7 +99,7 @@ impl DragSource {
         kind: DragKind,
         preview: DragPreview,
         grab: DragPoint,
-        on_drop: Callback<GuiListDrop>,
+        on_drop: Rc<dyn Fn(GuiListDrop)>,
     ) -> Self {
         Self {
             list,
@@ -109,7 +107,7 @@ impl DragSource {
             kind,
             preview,
             grab,
-            on_drop: Rc::new(move |drop| on_drop.call(drop)),
+            on_drop,
         }
     }
 

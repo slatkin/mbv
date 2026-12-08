@@ -145,12 +145,13 @@ impl ListBox {
     }
 
     /// Whether `at` lies inside the box. A box the shell has not measured yet
-    /// holds every point, so a drag before the first measure resolves as it
-    /// did without the box.
+    /// holds no point: an unmeasured list is no target, so a drag before the
+    /// first measure shows no position and a release there cancels, and no
+    /// list can claim a pointer over another panel.
     #[must_use]
     pub fn contains(&self, at: DragPoint) -> bool {
         if self.width <= 0.0 || self.height <= 0.0 {
-            return true;
+            return false;
         }
         at.x >= self.left
             && at.x <= self.left + self.width

@@ -70,14 +70,16 @@ pub(super) fn use_enqueue_source<Extra>(
 where
     Extra: 'static,
 {
-    // Each rule is the scope's one callback: a plain `Callback::new` registers a
-    // new entry per render and frees it only when the scope drops, so a
-    // re-rendering view would leak one per render. The rule reads the rows this
-    // render painted, so a filter that rebuilt them arms from the new set.
+    // The rows rule is the scope's one callback: a plain `Callback::new`
+    // registers a new entry per render and frees it only when the scope drops,
+    // so a re-rendering view would leak one per render. It reads the rows this
+    // render painted, so a filter that rebuilt them arms from the new set. The
+    // drop sender is a plain closure over the sink, so a drag that keeps it
+    // after this list unmounts still reaches it (design D2).
     let carries = use_callback(move |pressed: GuiRowKey| carried_rows(&rows, &pressed));
     let drop_sink = sink.clone();
-    let on_drop = use_callback(move |(rows, drop): (Vec<GuiRowKey>, GuiListDrop)| {
+    let on_drop = move |rows: Vec<GuiRowKey>, drop: GuiListDrop| {
         send_drop(&drop_sink, rows, drop);
-    });
+    };
     armed.then(|| DragSourceSpec::new(DragKind::Enqueue, carries, on_drop))
 }

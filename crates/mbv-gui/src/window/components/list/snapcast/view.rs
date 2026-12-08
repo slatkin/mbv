@@ -218,8 +218,10 @@ pub(crate) fn SnapcastView(
 
     // The level's drag source (design D3, D16): the rows a press carries —
     // every marked Snapclient row in paint order — and the drop that sends the
-    // `Reorder` through this level's sink. Each rule is the scope's one
-    // callback, rebuilt with this render's rows and marks.
+    // `Reorder` through this level's sink. The rows rule is the scope's one
+    // callback, rebuilt with this render's rows and marks; the drop sender is a
+    // plain closure over the sink, so a drag that keeps it after this list
+    // unmounts still reaches it (design D2).
     let carried_from = Arc::clone(&rows);
     let carried_marks = marked.clone();
     let carries = use_callback(move |pressed: GuiRowKey| {
@@ -227,9 +229,9 @@ pub(crate) fn SnapcastView(
     });
     let drop_sink = sink.clone();
     let drop_list = id.clone();
-    let on_drop = use_callback(move |(carried, drop): (Vec<GuiRowKey>, GuiListDrop)| {
+    let on_drop = move |carried: Vec<GuiRowKey>, drop: GuiListDrop| {
         send_drop(&drop_sink, &drop_list, carried, drop);
-    });
+    };
     let drag = DragSourceSpec::new(DragKind::Reorder, carries, on_drop);
 
     // The rows the armed drag carries, which the rows paint as carried, and
