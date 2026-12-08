@@ -34,16 +34,6 @@ pub enum QueueHitTarget {
     PlaylistPill,
 }
 
-/// The side of a row an insertion line paints on (add-tauri-gui-client row
-/// 6.5): the pointer's half of the painted row decides it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QueueRowInsertionSide {
-    /// The line paints above the row.
-    Before,
-    /// The line paints below the row.
-    After,
-}
-
 /// One frame's Queue interaction report (design D6): how many whole queue
 /// rows the painted list fits, and the painted regions a pointer press
 /// resolves against. A Client derives it from its own painted geometry and
@@ -234,79 +224,6 @@ impl QueueSurface {
     #[must_use]
     pub const fn row_drag(&self) -> Option<QueueRowDrag> {
         self.row_drag
-    }
-
-    /// Start dragging `slot_id` (the grip's press): a drag starts only on a
-    /// row the list holds, with its insertion line under the grabbed row and
-    /// its drop at the row's own index (a release without motion moves
-    /// nothing). Returns whether a drag started.
-    pub fn begin_row_drag(&mut self, slot_id: QueueSlotId) -> bool {
-        let Some(from_index) = self.item_index_of(slot_id) else {
-            return false;
-        };
-        self.row_drag = Some(QueueRowDrag {
-            slot_id,
-            from_index,
-            drop_index: from_index,
-            insertion: QueueRowInsertion::After(slot_id),
-        });
-        true
-    }
-
-    /// Preview a drop over `anchor` on `side`: the resolved insertion point
-    /// counted before `anchor`, then the dragged slot's final index once the
-    /// insertion point applies (the row's own final index when it moves
-    /// down). Both indexes resolve against the rows as they stand now, so a
-    /// queue mutation mid-drag re-anchors the preview instead of poisoning
-    /// it with the start index. A motion with no drag in progress, or over a
-    /// row the list no longer holds, changes nothing; a drag whose slot or
-    /// insertion anchor vanished is dropped.
-    pub fn preview_row_drag_drop(&mut self, anchor: QueueSlotId, side: QueueRowInsertionSide) {
-        let Some(drag) = self.row_drag else {
-            return;
-        };
-        if self.item_index_of(anchor).is_none() {
-            return;
-        }
-        let insertion = match side {
-            QueueRowInsertionSide::Before => QueueRowInsertion::Before(anchor),
-            QueueRowInsertionSide::After => QueueRowInsertion::After(anchor),
-        };
-        self.row_drag = self.resolve_row_drag(QueueRowDrag { insertion, ..drag });
-    }
-
-    /// End the drag, resolving its final state against the rows as they stand
-    /// now. `None` when no drag is in progress, or when the rows no longer
-    /// hold the dragged slot or its insertion anchor (a content refresh can
-    /// drop either): the release then sends no move.
-    pub fn take_row_drag(&mut self) -> Option<QueueRowDrag> {
-        let drag = self.row_drag.take()?;
-        self.resolve_row_drag(drag)
-    }
-
-    /// Resolve a drag's source and drop indexes against the live rows: the
-    /// insert point counts in the pre-move list, and the move's index counts
-    /// in the list with the dragged row removed, so every point below the
-    /// dragged row shifts one place. `None` when the dragged slot or its
-    /// insertion anchor left the rows.
-    fn resolve_row_drag(&self, drag: QueueRowDrag) -> Option<QueueRowDrag> {
-        let source = self.item_index_of(drag.slot_id)?;
-        let anchor_index = self.item_index_of(drag.insertion.anchor())?;
-        let insertion_point = match drag.insertion {
-            QueueRowInsertion::Before(_) => anchor_index,
-            QueueRowInsertion::After(_) => anchor_index + 1,
-        };
-        let drop_index = if source < insertion_point {
-            insertion_point - 1
-        } else {
-            insertion_point
-        };
-        Some(QueueRowDrag {
-            slot_id: drag.slot_id,
-            from_index: source,
-            drop_index,
-            insertion: drag.insertion,
-        })
     }
 
     /// Drop the drag without a move request (a cancelled gesture).
