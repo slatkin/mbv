@@ -109,9 +109,16 @@ pub struct DaemonStartupContext {
 }
 
 impl DaemonStartupContext {
+    /// The runtimes a starting owner holds. The packaged role reads no Service
+    /// setup and no Service secret: every Service runtime it uses arrives
+    /// later as a Queue credential (spec *Packaged daemon starts without a
+    /// Remote Service*).
     #[must_use]
     pub fn new(config: mbv_config::Config, role: DaemonRole) -> Self {
-        let (emby, audiobookshelf, subsonic) = crate::reconciliation::stored_runtimes(&config);
+        let (emby, audiobookshelf, subsonic) = match role {
+            DaemonRole::Packaged => (None, None, None),
+            DaemonRole::Local => crate::reconciliation::stored_runtimes(&config),
+        };
         Self {
             role,
             config,

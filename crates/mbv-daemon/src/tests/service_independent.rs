@@ -1,11 +1,42 @@
 use super::*;
 
+/// Contract: spec *Packaged daemon starts without a Remote Service*, scenario
+/// *Earlier Service setup is on disk* — a packaged startup holds no Emby,
+/// Audiobookshelf, or Subsonic runtime, also when every Service setup and
+/// Service secret file is on disk.
 #[test]
 fn packaged_startup_context_is_service_independent() {
-    let startup = DaemonStartupContext::new(Config::default(), DaemonRole::Packaged);
+    let _guard = mbv_config::TestStateDirGuard::new();
+    mbv_config::persist_emby_setup_and_secret(
+        &mbv_config::EmbySetup::new("https://emby.example.test", "owner-user"),
+        "stored-emby-token",
+    )
+    .unwrap();
+    mbv_config::persist_audiobookshelf_setup_and_secret(
+        &mbv_config::AudiobookshelfSetup::new("https://books.example.test"),
+        "stored-abs-key",
+    )
+    .unwrap();
+    mbv_config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://music.example.test", "alice"),
+        "stored-subsonic-password",
+    )
+    .unwrap();
+    let config = mbv_config::load_config().expect("the owner configuration loads");
+    assert!(
+        config.emby_setup.is_some()
+            && config.audiobookshelf_setup.is_some()
+            && config.subsonic_setup.is_some(),
+        "the fixture stores all three Service setups"
+    );
+
+    let startup = DaemonStartupContext::new(config, DaemonRole::Packaged);
+
     assert_eq!(startup.role, DaemonRole::Packaged);
-    assert!(startup.emby.is_none());
-    assert!(startup.audiobookshelf.is_none());
+    assert!(
+        startup.emby.is_none() && startup.audiobookshelf.is_none() && startup.subsonic.is_none(),
+        "a packaged startup holds no Service runtime"
+    );
 }
 
 /// Contract: the Local run entry point refuses a startup whose role is not
