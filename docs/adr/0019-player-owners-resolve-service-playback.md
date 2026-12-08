@@ -1,5 +1,7 @@
 # Player Owners Resolve Service-Backed Playback
 
+> **Amended (2026-12-08, packaged `mbvd`):** Packaged `mbvd` takes the Service credentials it plays with from the queue that a Client sends, and it holds one credential for each Service kind in memory, for that queue only. It reads no Service setup and no secret file, and it refuses `ApplyServiceSetup` for every kind. The Local Owner keeps the storage path below. See [ADR 0048](0048-packaged-mbvd-takes-service-credentials-from-its-queue.md).
+
 > **Status (2026-09-30):** The local Owner process is now the only local Player-owner host; Audiobookshelf eligibility is stated in the amendment below. See [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
 
 > **Amended (2026-08-14):** Audiobookshelf playback follows this decision: the owner resolves the source (direct or HLS, Bearer scoped to the direct file, bounded HLS readiness), projects only the active file into mpv while the canonical queue keeps all slots, and syncs and finalizes progress with monotonic wall-clock listening time. "Dormant in-process Audiobookshelf source machinery" no longer holds. Owner admission ([Owner admission / Service eligibility](../../CONTEXT.md#owner-admission--service-eligibility); `daemon_admits` in `crates/mbv-daemon`) decides which Services a Player owner admits. The additive Audiobookshelf queue and progress capabilities in the [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec decide which peers can carry Audiobookshelf items.

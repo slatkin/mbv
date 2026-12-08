@@ -49,7 +49,7 @@ for every ctrl site. No new dependency (design *Dependencies*).
 
 ## 8. Docs and decision record (design D12)
 
-- [ ] 8.1 Write the new ADR in `docs/adr/` (next free number), "Packaged mbvd takes Service credentials from its queue". It covers: Queue credentials in memory for the queue only, one per kind, same-account refresh and different-account rejection, the trusted-LAN boundary until TLS, `mbvd`'s own Emby `DeviceId` with the Devices-page name trade-off, and that the Local Owner keeps its storage. Add an amendment banner to ADR 0019 that links to it. Follow `docs/adr/README.md`. Verify: `make docs-links`.
+- [x] 8.1 Write the new ADR in `docs/adr/` (next free number), "Packaged mbvd takes Service credentials from its queue". It covers: Queue credentials in memory for the queue only, one per kind, same-account refresh and different-account rejection, the trusted-LAN boundary until TLS, `mbvd`'s own Emby `DeviceId` with the Devices-page name trade-off, and that the Local Owner keeps its storage. Add an amendment banner to ADR 0019 that links to it. Follow `docs/adr/README.md`. Verify: `make docs-links`.
 - [ ] 8.2 Update `CONTEXT.md`: add `### Queue credential` under the Service terms (with an *Avoid* line), rewrite *mbvd* (no `mbvd --connect`; it takes Service credentials from its queue), and update *Owner admission / Service eligibility* and *Service credential* for the packaged source. Verify: `make docs-links`.
 
 ## 9. Integration check
