@@ -199,13 +199,14 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             span { class: "flex-1" }
             // The expand control (user request 2026-12-08): the `z` toggle's
             // second direction, the same `collapse` target the footer band's
-            // control reports. It sits in the footer band's own height
-            // (`--bar-height`), so its press target keeps the height and the
-            // centre line the expanded footer's collapse control paints —
-            // the rail used to put it at the rail padding's height before.
+            // control reports. It paints at the exact location the expanded
+            // footer's collapse control paints — the footer band's height
+            // (`--bar-height`) at the rail's floor, at the column's inner
+            // (left) edge with the band's own padding (`--bar-padding`) — so
+            // the press target never moves between the two states.
             div {
-                class: "flex w-full flex-none items-center justify-center",
-                style: "height: var(--bar-height);",
+                class: "flex w-full flex-none items-center",
+                style: "height: var(--bar-height); padding: var(--bar-padding);",
                 "data-panel-expand-band": "",
                 IconButton {
                     glyph: ControlGlyph::ChevronLeft,

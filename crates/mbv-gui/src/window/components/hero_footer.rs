@@ -1,19 +1,22 @@
 //! The Hero footer (user request 2026-12-08): the Wide Hero pane's own
 //! toolbar band, the pane's floor under the Hero frame — the pane's answer to
-//! the Queue footer. It leads with the pane's collapse control, whose press
+//! the Queue footer. It trails with the pane's collapse control, whose press
 //! toggles the pane between its full width and its collapsed rail.
+//!
+//! The control sits at the band's trailing edge — the pane's inner edge, the
+//! side the pane shares with the list — the mirror of the Queue footer, whose
+//! control sits at the Queue column's inner edge (its left edge). The
+//! relative side is the point (user request 2026-12-08): both columns carry
+//! their collapse control on the inner side of the expanded column.
 //!
 //! The toggle is window state ([`LibraryUiState`]'s `hero_collapsed`, the
 //! Library panel's own interaction state, ADR 0036), so the press sends no
 //! core act and the band reports no region.
 //!
 //! The control reverses with the state: the expanded pane paints
-//! `ChevronsLeft` — the collapse points toward the pane's left edge, the
-//! mirror of the Queue footer's `ChevronsRight` — and the collapsed rail
-//! paints `ChevronsRight`. The control sits in the band's floor in both
-//! states, so its press target keeps its height and edge between them, as
-//! the Queue's collapsed rail keeps the footer band's height for its expand
-//! control (user request 2026-12-08).
+//! `ChevronsLeft` — the collapse points toward the pane's left edge — and
+//! the collapsed rail paints `ChevronsRight`. The collapsed rail keeps this
+//! band, so the control keeps its exact height and location in both states.
 
 use dioxus_native::prelude::*;
 
@@ -42,7 +45,7 @@ pub fn HeroFooter(props: HeroFooterProps) -> Element {
     rsx! {
         Bar {
             look: BarLook::HeroFooter,
-            lead: vec![BarSlot::Icon(BarIcon {
+            trail: vec![BarSlot::Icon(BarIcon {
                 glyph,
                 label: label.to_owned(),
                 title: Some(label.to_owned()),

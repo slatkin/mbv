@@ -266,19 +266,19 @@ fn built_rail() -> DioxusDocument {
     doc
 }
 
-/// Contract (user request 2026-12-08): the rail's expand control sits in a
-/// band of the footer band's height at the rail's floor, so its press target
-/// keeps the height and the centre line the expanded footer's collapse
-/// control paints — the rail used to put it at the rail padding's height
-/// before.
+/// Contract (user request 2026-12-08): the rail's expand control paints at
+/// the exact location the expanded footer's collapse control paints — the
+/// footer band's height at the rail's floor, at the column's inner edge with
+/// the band's own padding — so the press target never moves between the two
+/// states.
 #[test]
-fn the_rail_expand_control_sits_in_the_footer_band_height() {
+fn the_rail_expand_control_paints_at_the_footer_control_location() {
     let doc = built_rail();
 
     assert_eq!(
         marked_values(&doc, "data-panel-expand-band", "style"),
-        ["height: var(--bar-height);"],
-        "the expand band did not paint the footer band's height"
+        ["height: var(--bar-height); padding: var(--bar-padding);"],
+        "the expand band did not paint the footer band's height and padding"
     );
     // The expand control paints inside the band: the descendant query names
     // it by its accessible name, which only the expand control carries.
