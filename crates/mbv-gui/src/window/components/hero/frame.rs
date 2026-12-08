@@ -118,14 +118,15 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
     library_attr(&prefix, part)
 }
 
-/// The Hero title's size, in CSS pixels (user request 2026-12-06): one pixel
-/// above the app heading size the top bar's tabs and the Settings title keep.
-const HERO_TITLE_PX: f32 = 15.0;
+/// The Hero title's size, in CSS pixels (user request 2026-12-08): the top
+/// bar's tab size (`--ln`), which the title now matches.
+const HERO_TITLE_PX: f32 = 13.0;
 
-/// The Hero title's look (user requests 2026-12-02, 2026-12-06): the app's
-/// heading face — mono, 0.14em tracking, upper case — at weight 500, 100
-/// above the weight 400 the top bar's tabs and the Settings section title keep.
-const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);";
+/// The Hero title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08):
+/// the app's heading face — mono, 0.14em tracking — at weight 500, 100 above
+/// the weight 400 the top bar's tabs and the Settings section title keep. The
+/// title is no longer upper case.
+const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em; color: var(--canvas-heading);";
 
 /// The pinned header's padding, in CSS pixels: the column starts at the pane's
 /// edge, and the header's bottom padding is the room the title keeps over the
