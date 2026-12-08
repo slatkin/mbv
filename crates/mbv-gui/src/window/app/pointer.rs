@@ -36,7 +36,13 @@ pub(super) fn press(
     // a drag already under way.
     let mut session = session;
     if gesture.captured() && session.armed() {
-        gesture.cancel();
+        // A started drag holds the capture, so the press ends it. An arm that
+        // never started holds none: the capture belongs to another drag (the
+        // scrubber captures on its own press), so the press retires the stale
+        // arm and leaves that drag alone.
+        if gesture.started() {
+            gesture.cancel();
+        }
         session.cancel();
     }
     // A press outside the collection dropdown closes it and clears its filter
