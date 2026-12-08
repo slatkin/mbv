@@ -33,6 +33,7 @@ fn unified_ctrl_behavior_is_capability_gated_and_additive() {
         r#"{"UnifiedQueueRemoveSlot":{"slot_id":1}}"#,
         r#"{"UnifiedQueueRemoveSlots":{"slot_ids":[1]}}"#,
         r#"{"UnifiedQueueMoveSlot":{"slot_id":1,"to_index":0}}"#,
+        r#"{"UnifiedQueueMoveSlots":{"runs":[{"slot_ids":[1,2]}]}}"#,
         r#"{"UnifiedQueuePlaySlot":{"slot_id":1}}"#,
         r#"{"UnifiedQueueSourceUpdate":{"source":{"type":"unknown"},"lineage":1}}"#,
         r#""UnifiedQueueClear""#,
@@ -342,4 +343,47 @@ fn unified_queue_replace_start_position_round_trips_and_a_missing_field_decodes_
     };
     assert_eq!(start_idx, Some(2));
     assert_eq!(start_position_secs, None);
+}
+
+// gui-native-drag-and-drop task 2.2: the slot-run move pins its wire tag and
+// carries every run, the edit identity, and the Named queue through the round
+// trip (design D15). The corpus pins the canonical shape; this pins the
+// payload the Client sends.
+#[test]
+fn unified_queue_move_slots_round_trips_runs_op_and_queue() {
+    let cmd = CtrlCmd::UnifiedQueueMoveSlots {
+        runs: vec![
+            UnifiedQueueSlotRun {
+                slot_ids: vec![2, 3],
+                before: Some(1),
+            },
+            UnifiedQueueSlotRun {
+                slot_ids: vec![9],
+                before: None,
+            },
+        ],
+        op: Some(QueueOpId(57)),
+        queue: Some(mbv_queue::NamedQueueId::from_raw(4)),
+    };
+
+    let wire = serde_json::to_string(&cmd).unwrap();
+    assert!(
+        wire.starts_with(r#"{"UnifiedQueueMoveSlots":{"#),
+        "{wire} carries the pinned UnifiedQueueMoveSlots tag"
+    );
+    let decoded: CtrlCmd = serde_json::from_str(&wire).unwrap();
+
+    // The decode re-encodes to the same wire bytes, so no field was dropped.
+    assert_eq!(wire, serde_json::to_string(&decoded).unwrap());
+
+    let CtrlCmd::UnifiedQueueMoveSlots { runs, op, queue } = decoded else {
+        panic!("expected UnifiedQueueMoveSlots")
+    };
+    assert_eq!(op, Some(QueueOpId(57)));
+    assert_eq!(queue, Some(mbv_queue::NamedQueueId::from_raw(4)));
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].slot_ids, vec![2, 3]);
+    assert_eq!(runs[0].before, Some(1));
+    assert_eq!(runs[1].slot_ids, vec![9]);
+    assert_eq!(runs[1].before, None);
 }

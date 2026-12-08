@@ -100,6 +100,17 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
 #[case::remove_slot(CtrlCmd::UnifiedQueueRemoveSlot { slot_id: 1, op: None, queue: None }, true)]
 #[case::remove_slots(CtrlCmd::UnifiedQueueRemoveSlots { slot_ids: vec![1, 2], op: None, queue: None }, true)]
 #[case::move_slot(CtrlCmd::UnifiedQueueMoveSlot { slot_id: 1, to_index: 0, op: None, queue: None }, true)]
+#[case::move_slots(
+    CtrlCmd::UnifiedQueueMoveSlots {
+        runs: vec![UnifiedQueueSlotRun {
+            slot_ids: vec![2, 3],
+            before: Some(1),
+        }],
+        op: None,
+        queue: None,
+    },
+    true
+)]
 #[case::shuffle(CtrlCmd::UnifiedQueueShuffle { op: None, queue: None }, true)]
 #[case::clear(CtrlCmd::UnifiedQueueClear, true)]
 #[case::clear_op(CtrlCmd::UnifiedQueueClearOp { op: QueueOpId(1), queue: None }, true)]
