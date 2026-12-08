@@ -4,9 +4,9 @@
 //! padded ordinal, the title, and the trailing cluster — the progress ring, the
 //! play mark, and the duration — stay the level's own while the row's mechanics
 //! stay the base's: the fill tokens, the hover controls, the three acts, the
-//! pointer marker, the divider, and the drag's ghost and insertion line. The
-//! level paints the hover fill, the hovered row's layout, and the ghost's
-//! cells, because the queue's own look differs from the base's there.
+//! pointer marker, the divider, and the carried state a reorder's rows paint
+//! while the drag runs. The level paints the hover fill and the hovered row's
+//! layout, because the queue's own look differs from the base's there.
 //!
 //! The look is the delineated queue row's: the row leads with its two-digit
 //! ordinal, carries one title line, and paints the duration in its right column
@@ -26,15 +26,14 @@
 //! the right column, and grows the trailing pad for the shared Play control — so
 //! the ring sits just before the control. A now-playing row's active fill and a
 //! marked row's raised fill are inline, so they win over the hover, as the old
-//! queue's one look did. The drag ghost paints the title, the ring, and the
-//! percent only, as the old queue's ghost did. No colour, size, or radius is
+//! queue's one look did. No colour, size, or radius is
 //! named outside a token or a part constant.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::components::cursor_reveal::cursor_reveal;
-use crate::window::components::list::host::{row_fill, row_host_style};
+use crate::window::components::list::host::row_fill;
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
@@ -83,9 +82,6 @@ const RING: RingGeometry = RingGeometry {
     radius: 6.0,
     stroke: 2.5,
 };
-
-/// The drag ghost's percent in logical pixels of type.
-const GHOST_PERCENT_PX: f32 = 12.0;
 
 /// The colour set one queue row paints in (design D3): the now-playing row's
 /// green title and green ring on the active fill, a played row's grey title at
@@ -172,8 +168,9 @@ fn progress_ring(look: &RowLook, percent: i64) -> Element {
     }
 }
 
-/// The row's own hooks: the role marker the base's rows paint, and the playing
-/// marker while the row carries the now-playing fact.
+/// The row's own hooks: the role marker the base's rows paint, the playing
+/// marker while the row carries the now-playing fact, and the carried marker
+/// while the armed drag carries the row (gui-native-drag-and-drop design D7).
 fn row_attrs(paint: &LevelRow<'_, QueueCells>) -> Vec<Attribute> {
     let mut attrs = vec![Attribute::new(
         "data-list-row",
@@ -183,6 +180,9 @@ fn row_attrs(paint: &LevelRow<'_, QueueCells>) -> Vec<Attribute> {
     )];
     if paint.row.playing {
         attrs.push(Attribute::new("data-list-playing", "", None, false));
+    }
+    if paint.state.carried {
+        attrs.push(Attribute::new("data-list-carried", "", None, false));
     }
     attrs
 }
@@ -220,9 +220,6 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
     let look = row_look(&row.extra);
     let playhead = consume_context::<Playhead>();
     let progress = row_progress(&row.extra, &playhead);
-    if paint.ghost {
-        return queue_ghost(paint, &look, progress);
-    }
     let host_style = queue_host_style(paint.state, look.title);
     let button_style = queue_button_style();
     let ordinal = cells.number.clone().unwrap_or_default();
@@ -294,54 +291,6 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 }
             }
             {actions}
-        }
-    }
-}
-
-/// One drag ghost's card: the title with the ring after it and the percent, as
-/// the old queue's ghost painted them. The ghost names no ordinal and no right
-/// column, and it paints no hover control: it is the card the drop would leave,
-/// not a row under the pointer.
-fn queue_ghost(paint: &LevelRow<'_, QueueCells>, look: &RowLook, progress: Option<i64>) -> Element {
-    let cells = &paint.row.cells;
-    let host_style = row_host_style(&row_fill(paint.state, false), 1.0);
-    let button_style = queue_button_style();
-    let title_css = format!(
-        "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: {};",
-        look.weight,
-        ef_var(EfToken::Fg)
-    );
-    rsx! {
-        div {
-            class: "row-hover-host",
-            style: "{host_style}",
-            button {
-                "type": "button",
-                class: "row-hover-face relative flex w-full items-center overflow-hidden text-left whitespace-nowrap",
-                style: "{button_style}",
-                span {
-                    class: "flex min-w-0 flex-1 items-center",
-                    style: "gap: 6px;",
-                    Truncate {
-                        text: cells.title.clone(),
-                        class: "min-w-0 flex-1",
-                        css: title_css,
-                        style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
-                        attrs: vec![Attribute::new("data-list-title", "", None, false)],
-                    }
-                    if let Some(percent) = progress {
-                        {progress_ring(look, percent)}
-                    }
-                }
-                if let Some(percent) = progress {
-                    span {
-                        class: "shrink-0 font-mono tabular-nums",
-                        style: "font-size: {GHOST_PERCENT_PX}px; color: {ef_var(EfToken::Orange)};",
-                        "data-ghost-percent": "",
-                        "{percent}%"
-                    }
-                }
-            }
         }
     }
 }

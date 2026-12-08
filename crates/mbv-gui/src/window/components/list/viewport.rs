@@ -29,6 +29,7 @@
 //! track press jumps.
 
 mod cached;
+mod drop_line;
 pub(in crate::window::components) mod heights;
 mod press;
 mod scroll;

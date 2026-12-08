@@ -32,6 +32,7 @@ use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::layout::width_resize;
 use crate::window::list_states::ListStates;
 
@@ -111,6 +112,7 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport: use_signal(ListBox::default),
         padding: "2px 0 0",
         on_measure,
         on_scroll,

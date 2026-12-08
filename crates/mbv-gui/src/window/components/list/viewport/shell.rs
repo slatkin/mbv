@@ -37,6 +37,9 @@ use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::list_notice;
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
+use crate::window::components::list::viewport::drop_line::{
+    anchor_content_y, insertion_line_style,
+};
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::press::{PressFacts, RowPress};
 use crate::window::components::list::viewport::scroll::{
@@ -70,6 +73,10 @@ pub struct ViewportWiring<'a, S: ListSource> {
     /// The list's scroll store, which a drag reads live: a wheel while a row
     /// drags moves the offset the pointer resolves against.
     pub store: Signal<ListScroll>,
+    /// The list's measured box in the window's client pixels, which the shell
+    /// writes on every measure and a drop target registers with the window's
+    /// drag session (gui-native-drag-and-drop design D4).
+    pub viewport: Signal<ListBox>,
     /// The scroller's padding.
     pub padding: &'static str,
     /// The measured viewport, reported to the list's scroll store: the
@@ -101,24 +108,41 @@ where
     let sink = wiring.source.sink();
 
     // The list's measured box, which the rows in view, a flat list's Fact
-    // columns, and a row press read, and the row a pointer last pressed in this
+    // columns, and a row press read, and which a drop target registers with the
+    // window's drag session, and the row a pointer last pressed in this
     // list: a press moves the core's pick to the row under the pointer, and that
     // pick change is no navigation, so the pick reveal leaves the row where the
     // user sees it.
-    let viewport: Signal<ListBox> = use_signal(ListBox::default);
+    let viewport = wiring.viewport;
     let pressed: Signal<Option<S::Key>> = use_signal(|| None);
     // The row press's facts (design D3): the level's source, the window's
     // session, the list's box, and the row table a press names its row's place
     // in. The table is the level's row build's — it built one because it passed
     // its sink.
+    let boxes = wiring.cached.boxes().cloned();
     let press = PressFacts {
         session: try_consume_context::<ListDragSession>(),
         source: wiring.source.drag_source(),
         list: sink.list().clone(),
         viewport,
-        boxes: wiring.cached.boxes().cloned(),
+        boxes: boxes.clone(),
         scroll_top: view.scroll_top,
     };
+    // The drop line this list paints (gui-native-drag-and-drop design D7): one
+    // absolutely positioned element in the scroll content at the hovered
+    // position's content y, so it scrolls with the rows and does not depend on
+    // which rows are mounted. A position on another list, or no position —
+    // including a no-op one — paints no line.
+    let insertion_y = press
+        .session
+        .as_ref()
+        .and_then(ListDragSession::hover)
+        .filter(|hover| hover.target == *sink.list())
+        .and_then(|hover| {
+            boxes
+                .as_ref()
+                .and_then(|boxes| anchor_content_y(boxes, &hover.anchor))
+        });
 
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
@@ -182,7 +206,7 @@ where
                     // the cursor reveal when the content changes height under a
                     // viewport that did not resize (design D5).
                     ol {
-                        style: "list-style: none; margin: 0; padding: 0;",
+                        style: "position: relative; list-style: none; margin: 0; padding: 0;",
                         onresize: content_resize,
                         li {
                             style: "height: {above}px;",
@@ -194,6 +218,12 @@ where
                         li {
                             style: "height: {below}px;",
                             "aria-hidden": "true",
+                        }
+                        if let Some(y) = insertion_y {
+                            div {
+                                style: insertion_line_style(y),
+                                "data-list-insertion": "",
+                            }
                         }
                     }
                 }

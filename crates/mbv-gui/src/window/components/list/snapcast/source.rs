@@ -180,6 +180,7 @@ impl ListSource for SnapcastSource {
             },
             cursor: false,
             open: None,
+            carried: false,
         }
     }
 

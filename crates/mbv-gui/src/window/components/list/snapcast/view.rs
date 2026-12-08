@@ -30,6 +30,7 @@ use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
 use crate::window::components::popup::menu::MenuLook;
@@ -210,6 +211,7 @@ pub(crate) fn SnapcastView(
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport: use_signal(ListBox::default),
         padding: "4px 20px 20px",
         on_measure,
         on_scroll,

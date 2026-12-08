@@ -36,7 +36,12 @@ use crate::window::components::list::queue::source::{
 };
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::components::list_drag::{DragKind, DragSourceSpec};
+use crate::window::components::list_drag::resolve::{
+    DropAccepts, DropKind, ListBox, RowBoxes, row_boxes,
+};
+use crate::window::components::list_drag::{
+    DragKind, DragSourceSpec, DropTargetSpec, ListDragSession, use_drop_target,
+};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 use crate::window::theme::role_var;
@@ -101,6 +106,32 @@ pub fn QueueView(
     });
     let rows: Arc<[ListRow<QueueSlotId, QueueCells>]> = Arc::clone(&cached.rows);
 
+    // The drop target the list registers with the window's session
+    // (gui-native-drag-and-drop design D4): positions between the rows, taking
+    // an `Enqueue` drag from another list and the list's own `Reorder` drags.
+    // The spec holds the list's signals, so the session reads the box, the
+    // offset, and the row table the current paint holds.
+    let session = try_consume_context::<ListDragSession>();
+    let viewport: Signal<ListBox> = use_signal(ListBox::default);
+    let boxes: Signal<RowBoxes> = use_signal(RowBoxes::default);
+    {
+        let box_rows = Arc::clone(&rows);
+        let box_sink = sink.clone();
+        let mut boxes = boxes;
+        use_effect(use_reactive(&box_rows, move |rows| {
+            boxes.set(row_boxes(&rows, heights, &box_sink));
+        }));
+    };
+    use_drop_target(DropTargetSpec {
+        list: id.clone(),
+        kind: DropKind::Between,
+        accepts: DropAccepts::EnqueueAndSelf,
+        viewport,
+        scroll: states.store(&id),
+        boxes,
+        noop: None,
+    });
+
     // The level's drag source (design D3): the rows a press carries — every
     // marked row in queue order — and the drop that moves them. Each rule is the
     // scope's one callback, rebuilt with this render's rows and marks.
@@ -115,7 +146,11 @@ pub fn QueueView(
     });
     let drag = DragSourceSpec::new(DragKind::Reorder, carries, on_drop);
 
-    let source = QueueSource::new(id.clone(), Arc::clone(&rows), sink, &queue, drag);
+    // The rows the armed drag carries (gui-native-drag-and-drop design D7),
+    // which the rows paint as carried while the drag runs. The read subscribes
+    // this view, so the arm repaints the carried rows.
+    let carried = session.as_ref().and_then(ListDragSession::carried);
+    let source = QueueSource::new(id.clone(), Arc::clone(&rows), sink, &queue, drag, carried);
     let cursor = queue.cursor.map(QueueSlotId::from_raw);
 
     // The two DOM reports (design D11): the measured viewport — which scrolls
@@ -147,11 +182,19 @@ pub fn QueueView(
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport,
         padding: PADDING,
         on_measure,
         on_scroll,
         report_rows_in_view: true,
     };
+
+    // An empty queue paints no scroller, so the drop ring shows on its
+    // placeholder's box while a drag hovers the list (design D7).
+    let ring = session
+        .as_ref()
+        .and_then(ListDragSession::hover)
+        .is_some_and(|hover| hover.target == id);
 
     rsx! {
         div {
@@ -159,7 +202,7 @@ pub fn QueueView(
             style: "{tokens}",
             "data-queue-list": "",
             if queue.empty {
-                {empty_queue()}
+                {empty_queue(ring)}
             } else {
                 {list_viewport(&wiring)}
             }
@@ -169,11 +212,21 @@ pub fn QueueView(
 
 /// The empty queue's placeholder (design D15's missing-visual rule): the TUI's
 /// shrug set as the canvas's display type — display-sized, medium weight, wide
-/// tracking — in the `emptyQueueFg` role, centred in the list box.
-fn empty_queue() -> Element {
+/// tracking — in the `emptyQueueFg` role, centred in the list box. While a drag
+/// hovers the empty list, the box paints the drop ring through
+/// `--list-drop-target` (gui-native-drag-and-drop design D7).
+fn empty_queue(ring: bool) -> Element {
+    let ring_style = if ring {
+        "box-shadow: 0 0 0 2px var(--list-drop-target); border-radius: 6px;"
+    } else {
+        ""
+    };
     rsx! {
         div {
             class: "flex min-h-0 flex-1 items-center justify-center",
+            style: "{ring_style}",
+            "data-queue-empty": "",
+            "data-list-drop-ring": "{ring}",
             span {
                 class: "text-2xl font-medium tracking-widest",
                 style: "color: {role_var(GuiRole::EmptyQueueFg)};",

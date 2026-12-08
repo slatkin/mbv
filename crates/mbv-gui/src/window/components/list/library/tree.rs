@@ -40,6 +40,7 @@ use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
 use crate::window::components::list_drag::DragSourceSpec;
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
 use crate::window::sections::SectionRef;
 
@@ -241,6 +242,7 @@ impl ListSource for TreeSource {
             },
             cursor: false,
             open: self.open.get(&row.key).copied(),
+            carried: false,
         }
     }
 
@@ -534,6 +536,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport: use_signal(ListBox::default),
         padding: if lettered {
             RAIL_PADDING
         } else {

@@ -94,7 +94,7 @@ pub type RowBoxes = Arc<[RowBox]>;
 /// `0` while the list paints no row. An autoscroll clamps its offset to this
 /// height less the viewport's.
 #[must_use]
-pub(super) fn content_height(boxes: &[RowBox]) -> f32 {
+pub(in crate::window::components) fn content_height(boxes: &[RowBox]) -> f32 {
     boxes.last().map_or(0.0, RowBox::bottom)
 }
 

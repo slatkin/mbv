@@ -87,11 +87,15 @@ pub(super) struct QueueSource {
     /// The drag the level's rows arm (design D3): a `Reorder` of the marked
     /// rows in queue order, sent through this level's sink.
     drag: DragSourceSpec,
+    /// The rows the armed drag carries (gui-native-drag-and-drop design D7),
+    /// which paint the carried state; `None` while no drag runs.
+    carried: Option<Vec<GuiRowKey>>,
 }
 
 impl QueueSource {
     /// The source of one queue list: its identity, its painted rows, the frame
-    /// facts its rows paint from, where its acts go, and the drag its rows arm.
+    /// facts its rows paint from, where its acts go, the drag its rows arm, and
+    /// the rows the armed drag carries.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
@@ -99,6 +103,7 @@ impl QueueSource {
         sink: ListSink<QueueSlotId>,
         queue: &GuiQueue,
         drag: DragSourceSpec,
+        carried: Option<Vec<GuiRowKey>>,
     ) -> Self {
         Self {
             id,
@@ -113,6 +118,7 @@ impl QueueSource {
                 .collect(),
             cursor: queue.cursor.map(QueueSlotId::from_raw),
             drag,
+            carried,
         }
     }
 }
@@ -148,6 +154,10 @@ impl ListSource for QueueSource {
             },
             cursor: self.cursor.as_ref() == Some(&row.key),
             open: None,
+            carried: self
+                .carried
+                .as_ref()
+                .is_some_and(|carried| carried.contains(&queue_row_key(row.key))),
         }
     }
 

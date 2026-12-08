@@ -35,6 +35,7 @@ use crate::window::components::list::viewport::{
     reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::layout::length_moved;
 use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
@@ -247,6 +248,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport: use_signal(ListBox::default),
         padding: if lettered {
             RAIL_PADDING
         } else {

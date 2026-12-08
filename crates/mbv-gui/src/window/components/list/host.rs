@@ -113,10 +113,6 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     subtree: SubtreeFacts,
     height: f32,
     sender: RowSender,
-    /// Whether the host paints the drag ghost's card rather than a row (design
-    /// D9): the ghost keeps the base's look unless the level paints its own.
-    #[props(default)]
-    ghost: bool,
 ) -> Element {
     let reveal = cursor_reveal(state.cursor);
     match row.role {
@@ -144,7 +140,6 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 height,
                 handlers: &handlers,
                 actions: actions.clone(),
-                ghost,
                 subtree,
                 reveal,
             };
@@ -405,9 +400,11 @@ fn press_mode(modifiers: Modifiers) -> GuiPressMode {
     }
 }
 
-/// The row's painted markers: its role, its open state as a tree parent, and a
-/// selection mark while the selection holds it. They name the row type in the
-/// painted structure; the pointer marker on the list item names the row's key.
+/// The row's painted markers: its role, its open state as a tree parent, a
+/// selection mark while the selection holds it, and the carried mark while the
+/// armed drag carries it (gui-native-drag-and-drop design D7). They name the
+/// row type in the painted structure; the pointer marker on the list item
+/// names the row's key.
 pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
@@ -428,6 +425,9 @@ pub(super) fn row_markers<Extra: RowExtra>(
     }
     if state.is_selected() {
         attrs.push(Attribute::new("data-list-selected", "", None, false));
+    }
+    if state.carried {
+        attrs.push(Attribute::new("data-list-carried", "", None, false));
     }
     attrs
 }

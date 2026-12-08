@@ -1,9 +1,13 @@
-//! QUEUE's drag source in a headless document (design D3): the level is a
-//! `Reorder` source, so a plain primary press on a marked row arms the window's
-//! drag with every marked row in queue order, and a press with Ctrl held arms
-//! none — it is the row's own toggle. The tests mount the level over a laid-out
-//! document and dispatch real Blitz pointer events, so the press they send is the
-//! press the window sees. No window opens, and nothing reaches the core.
+//! QUEUE's drag in a headless document (design D3, and
+//! `gui-native-drag-and-drop` D4, D6, D7): the level is a `Reorder` source, so a
+//! plain primary press on a marked row arms the window's drag with every marked
+//! row in queue order, and a press with Ctrl held arms none — it is the row's
+//! own toggle. The level is also a `Between` drop target accepting
+//! `EnqueueAndSelf`: the tests paint the insertion line at the hovered
+//! position, the empty queue's drop ring, the carried rows' carried state, and
+//! no line at a no-op position. The tests mount the level over a laid-out
+//! document and dispatch real Blitz pointer events, so the press they send is
+//! the press the window sees. No window opens, and nothing reaches the core.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,16 +25,19 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::queue::{GuiMediaKind, GuiQueue, GuiQueueRow, GuiSemanticState};
-use crate::bridge::intent::GuiListIntent;
+use crate::bridge::intent::{GuiListDrop, GuiListIntent};
 use crate::window::clock::{Clock, RecordingClock};
-use crate::window::components::gesture::DragGesture;
+use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list::QueueView;
-use crate::window::components::list_drag::ListDragSession;
+use crate::window::components::list::viewport::set_scroll_top;
+use crate::window::components::list_drag::{DragKind, DragPreview, DragSource, ListDragSession};
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
 use crate::window::playhead::{Playhead, Times};
 use crate::window::sections::SectionRef;
-use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::test_fixture::{
+    PointerKind, marked_texts, marked_values, pointer, poll_until_idle,
+};
 
 /// The wall clock the mounted list's playhead paints against.
 struct FixedTimes;
@@ -59,19 +66,6 @@ fn item(slot: u64) -> GuiQueueRow {
     }
 }
 
-/// The queue the mounted list paints: five item rows, the second and the fifth
-/// marked. The marks are listed in the reverse of the queue order, so only the
-/// rows' own order can put them back.
-fn queue() -> GuiQueue {
-    GuiQueue {
-        rows: (1..=5).map(item).collect(),
-        empty: false,
-        cursor: None,
-        marks: vec![5, 2],
-        active: None,
-    }
-}
-
 /// The list's id in these tests.
 fn list_id() -> GuiListId {
     GuiListId::new("queue-source")
@@ -81,6 +75,7 @@ fn list_id() -> GuiListId {
 /// controls' placement from `assets/app.css` shown at rest, so a press lands on
 /// the row's own box.
 const FIXTURE_CSS: &str = concat!(
+    "html, body { height: 100%; margin: 0; }",
     ".flex { display: flex; }",
     ".flex-col { flex-direction: column; }",
     ".flex-1 { flex: 1 1 0%; }",
@@ -100,12 +95,55 @@ const FIXTURE_CSS: &str = concat!(
     "button { padding: 0; border: 0; }",
 );
 
-/// The window's drag handles the test reads back: the gesture the list arms and
-/// the session it arms beside it.
+/// The queue the mounted list paints: five item rows, the second and the fifth
+/// marked. The marks are listed in the reverse of the queue order, so only the
+/// rows' own order can put them back.
+fn queue() -> GuiQueue {
+    GuiQueue {
+        rows: (1..=5).map(item).collect(),
+        empty: false,
+        cursor: None,
+        marks: vec![5, 2],
+        active: None,
+    }
+}
+
+/// A queue whose marks are one contiguous run: slots 2 and 3.
+fn pair_queue() -> GuiQueue {
+    GuiQueue {
+        marks: vec![2, 3],
+        ..queue()
+    }
+}
+
+/// A queue of 60 rows: the 400 px window mounts only the first rows and the
+/// overscan, so the last row's anchor sits outside the mounted window.
+fn many_queue() -> GuiQueue {
+    GuiQueue {
+        rows: (1..=60).map(item).collect(),
+        marks: Vec::new(),
+        ..queue()
+    }
+}
+
+/// The empty queue.
+fn empty_frame() -> GuiQueue {
+    GuiQueue {
+        rows: Vec::new(),
+        empty: true,
+        ..queue()
+    }
+}
+
+/// The window's drag handles the test reads back: the gesture the list arms,
+/// the session it arms beside it, the list states the scroll store lives in,
+/// and a drop sender an armed drag can carry.
 #[derive(Clone)]
 struct Handles {
     gesture: Rc<RefCell<Option<DragGesture>>>,
     session: Rc<RefCell<Option<ListDragSession>>>,
+    states: Rc<RefCell<Option<ListStates>>>,
+    drop_sender: Rc<RefCell<Option<Callback<GuiListDrop>>>>,
 }
 
 /// The mounted list's props: the frame it paints and the handles it travels out
@@ -114,25 +152,43 @@ struct Handles {
 struct ListProps {
     queue: GuiQueue,
     handles: Handles,
+    /// Whether the session arms the window's gesture; a test that arms the
+    /// session directly from the test thread passes `false`, because arming
+    /// the gesture builds callbacks, which need the runtime.
+    with_gesture: bool,
 }
 
 /// The mounted list: the contexts a Queue list reads — its list states, the
 /// window's drag gesture and session, and its playhead — and the list itself.
 fn list_app(props: ListProps) -> Element {
-    let ListProps { queue, handles } = props;
-    provide_context(use_hook(ListStates::new));
+    let ListProps {
+        queue,
+        handles,
+        with_gesture,
+    } = props;
+    let states = use_hook(ListStates::new);
+    provide_context(states.clone());
+    handles.states.borrow_mut().replace(states);
     let gesture = use_hook(DragGesture::new);
     provide_context(gesture);
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
-    let session = use_hook(|| ListDragSession::new(Some(gesture), Arc::clone(&clock)));
+    let session =
+        use_hook(|| ListDragSession::new(with_gesture.then_some(gesture), Arc::clone(&clock)));
     provide_context(session.clone());
     handles.gesture.borrow_mut().replace(gesture);
     handles.session.borrow_mut().replace(session);
+    handles
+        .drop_sender
+        .borrow_mut()
+        .replace(use_callback(|_drop: GuiListDrop| {}));
     let times: Arc<dyn Times> = Arc::new(FixedTimes);
     provide_context(use_hook(move || Playhead::new(clock, times)));
     let send = use_callback(|_intent: GuiListIntent| {});
     rsx! {
-        QueueView { queue: SectionRef::new(queue), id: list_id(), send }
+        div {
+            style: "width: 400px; height: 400px; display: flex; flex-direction: column;",
+            QueueView { queue: SectionRef::new(queue), id: list_id(), send }
+        }
     }
 }
 
@@ -142,20 +198,30 @@ struct PaintedQueue {
     doc: DioxusDocument,
     gesture: DragGesture,
     session: ListDragSession,
+    states: ListStates,
+    drop_sender: Callback<GuiListDrop>,
 }
 
-/// The mounted list, laid out with its scroller measured.
-fn painted_queue() -> PaintedQueue {
+/// The mounted list of `queue`, laid out with its scroller measured.
+fn painted_queue_with(queue: GuiQueue) -> PaintedQueue {
+    painted_queue_with_gesture(queue, true)
+}
+
+/// The mounted list of `queue`, with the session's gesture armed or not.
+fn painted_queue_with_gesture(queue: GuiQueue, with_gesture: bool) -> PaintedQueue {
     let handles = Handles {
         gesture: Rc::new(RefCell::new(None)),
         session: Rc::new(RefCell::new(None)),
+        states: Rc::new(RefCell::new(None)),
+        drop_sender: Rc::new(RefCell::new(None)),
     };
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             list_app,
             ListProps {
-                queue: queue(),
+                queue,
                 handles: handles.clone(),
+                with_gesture,
             },
         ),
         DocumentConfig {
@@ -182,11 +248,28 @@ fn painted_queue() -> PaintedQueue {
         .borrow_mut()
         .take()
         .expect("the list handed the session over");
+    let states = handles
+        .states
+        .borrow_mut()
+        .take()
+        .expect("the list handed its list states over");
+    let drop_sender = handles
+        .drop_sender
+        .borrow_mut()
+        .take()
+        .expect("the list handed a drop sender over");
     PaintedQueue {
         doc,
         gesture,
         session,
+        states,
+        drop_sender,
     }
+}
+
+/// The mounted default queue: five rows, the second and the fifth marked.
+fn painted_queue() -> PaintedQueue {
+    painted_queue_with(queue())
 }
 
 impl PaintedQueue {
@@ -300,4 +383,141 @@ fn a_ctrl_press_arms_no_drag() {
         "a Ctrl press arms no drag, so the row keeps its toggle"
     );
     assert_eq!(queue.session.carried(), None, "no drag carries any row");
+}
+
+/// Contract (gui-native-drag-and-drop design D7): the insertion line is one
+/// element in the scroll content at the hovered position's content y, computed
+/// from the whole row table — so it still paints at the held position when the
+/// anchor row is outside the mounted window.
+#[test]
+fn the_insertion_line_paints_at_the_hovered_position_outside_the_mounted_window() {
+    let mut queue = painted_queue_with(many_queue());
+    let rows = queue.all("[data-pointer-row]");
+    let (x, y) = queue.centre(rows[0]);
+    queue.press(x, y);
+    queue.settle();
+    assert!(queue.session.armed(), "the press arms the window's drag");
+
+    // Scroll the list to its end and rest the pointer at the scroller's bottom
+    // edge: the position is the last row's bottom edge, 60 * 40 px down.
+    set_scroll_top(queue.states.store(&list_id()), 2000.0);
+    queue.settle();
+    // The scroller's client box is the window's top 400 px; rest the pointer
+    // four pixels above its bottom edge.
+    queue.session.pointer_move(DragPoint { x: 200.0, y: 396.0 });
+    queue.settle();
+
+    let styles = marked_values(&queue.doc, "data-list-insertion", "style");
+    assert_eq!(
+        styles.len(),
+        1,
+        "one insertion element paints at the hovered position"
+    );
+    assert!(
+        styles[0].contains("top: 2400px"),
+        "the line sits at the position's content y: {}",
+        styles[0]
+    );
+
+    // Scroll back to the top: the anchor row is now outside the mounted window,
+    // and the line still paints at the held position.
+    set_scroll_top(queue.states.store(&list_id()), 0.0);
+    queue.settle();
+    let styles = marked_values(&queue.doc, "data-list-insertion", "style");
+    assert_eq!(styles.len(), 1, "the line survives the scroll");
+    assert!(styles[0].contains("top: 2400px"));
+    let mounted = marked_values(&queue.doc, "data-pointer-row", "data-pointer-row");
+    assert!(
+        !mounted.contains(&"60".to_owned()),
+        "the anchor row is outside the mounted window"
+    );
+}
+
+/// Contract (design D7): the empty Queue paints the drop ring on its box while
+/// a drag hovers the list, and no ring while no drag runs.
+#[test]
+fn the_empty_queue_paints_the_drop_ring_while_a_drag_hovers_it() {
+    let mut queue = painted_queue_with_gesture(empty_frame(), false);
+    assert_eq!(
+        marked_values(&queue.doc, "data-list-drop-ring", "data-list-drop-ring"),
+        vec!["false".to_owned()],
+        "no drag, no ring"
+    );
+
+    let mut session = queue.session.clone();
+    session.arm(
+        DragPoint { x: 200.0, y: 200.0 },
+        DragSource::new(
+            GuiListId::new("library"),
+            vec![GuiRowKey::new("album")],
+            DragKind::Enqueue,
+            DragPreview::of(None, "Album".to_owned(), None, 1),
+            DragPoint { x: 10.0, y: 10.0 },
+            queue.drop_sender,
+        ),
+    );
+    session.pointer_move(DragPoint { x: 200.0, y: 200.0 });
+    queue.settle();
+
+    assert_eq!(
+        marked_values(&queue.doc, "data-list-drop-ring", "data-list-drop-ring"),
+        vec!["true".to_owned()],
+        "the empty queue paints the ring while the drag hovers it"
+    );
+}
+
+/// Contract (design D7): the carried rows of a reorder paint the carried state,
+/// and only they.
+#[test]
+fn the_carried_rows_of_a_reorder_carry_the_carried_state() {
+    let mut queue = painted_queue();
+    let rows = queue.all("[data-pointer-row]");
+    let (x, y) = queue.centre(rows[4]);
+    queue.press(x, y);
+    queue.settle();
+
+    let texts = marked_texts(&queue.doc, "data-list-carried");
+    assert_eq!(texts.len(), 2, "only the carried rows carry the state");
+    assert!(texts.iter().any(|text| text.contains("Track 2")));
+    assert!(texts.iter().any(|text| text.contains("Track 5")));
+}
+
+/// Contract (design D6, D7): a position that gathers the carried run back where
+/// it was is a no-op, and it paints no insertion line.
+#[test]
+fn a_no_op_position_paints_no_line() {
+    let mut queue = painted_queue_with(pair_queue());
+    let rows = queue.all("[data-pointer-row]");
+    let (x, y) = queue.centre(rows[1]);
+    queue.press(x, y);
+    queue.settle();
+    assert_eq!(
+        queue.session.carried(),
+        Some(vec![GuiRowKey::new("2"), GuiRowKey::new("3")]),
+        "the drag carries the contiguous marked run"
+    );
+
+    // Rest the pointer on the third row: the position is inside the carried
+    // run's no-op range, so no line paints.
+    let (x, y) = queue.centre(rows[2]);
+    queue.session.pointer_move(DragPoint { x, y });
+    queue.settle();
+    assert!(
+        queue.all("[data-list-insertion]").is_empty(),
+        "a no-op position paints no line"
+    );
+
+    // Past the run's end the position changes the order, and the line paints at
+    // that edge: probe near the fifth row's top edge.
+    let (rx, ry, _, _) = queue.rect(rows[4]);
+    let (x, y) = (rx + 10.0, ry + 6.0);
+    queue.session.pointer_move(DragPoint { x, y });
+    queue.settle();
+    let styles = marked_values(&queue.doc, "data-list-insertion", "style");
+    assert_eq!(styles.len(), 1, "a real position paints one line");
+    assert!(
+        styles[0].contains("top: 160px"),
+        "the line sits at the hovered edge: {}",
+        styles[0]
+    );
 }

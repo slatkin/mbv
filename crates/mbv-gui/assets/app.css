@@ -286,6 +286,8 @@
 	--list-row-fill-striped: transparent; /* every second row of a striped list */
 	--list-row-divider: var(--canvas-border); /* the 1 px line under a row */
 	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
+	--list-drop-target: var(--canvas-insertion); /* the empty list's drop ring while a drag hovers it */
+	--list-row-carried: var(--canvas-muted); /* a carried row's muted ink while its drag runs */
 	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
 	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
@@ -306,6 +308,17 @@
 	--list-row-fill-selected: var(--ef-bg3);
 	--list-row-fill-active: var(--ef-bg-green);
 	--list-row-fill-hover: var(--ef-bg0);
+}
+
+/* A carried row of a running reorder mutes its text through
+   --list-row-carried (gui-native-drag-and-drop design D7). */
+[data-list-carried] {
+	--queue-title-tone: var(--list-row-carried);
+}
+
+[data-list-carried] [data-ordinal],
+[data-list-carried] [data-duration] {
+	color: var(--list-row-carried);
 }
 
 [data-workspace-list] {
