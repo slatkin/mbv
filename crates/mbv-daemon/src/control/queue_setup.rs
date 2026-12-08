@@ -132,6 +132,7 @@ pub(crate) fn start_queue_enrichment(
             .iter()
             .map(|(_, item_id)| item_id.clone())
             .collect();
+        let rejection_tx = merged_tx.clone();
         super::playback::spawn_item_lookup(
             client,
             merged_tx,
@@ -155,6 +156,14 @@ pub(crate) fn start_queue_enrichment(
                 }
                 Err(error) => {
                     tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", error = %error, "adopted queue enrichment fetch failed");
+                    // An explicit rejection is the one Emby failure the
+                    // packaged owner reports and acts on (design D5a).
+                    if crate::is_emby_rejection(&error) {
+                        crate::send_credential_rejection(
+                            &rejection_tx,
+                            mbv_queue::ServiceKind::Emby,
+                        );
+                    }
                     None
                 }
             },

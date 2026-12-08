@@ -53,6 +53,12 @@ pub fn subsonic_occurrence_completed(
         || (duration_seconds > 0.0 && last_position_seconds >= duration_seconds * PLAYED_SHARE)
 }
 
+/// What the reporter does when the Service rejects the credential a report
+/// used. The packaged owner turns it into its own report; a track that keeps no
+/// rejection hook ignores the rejection (change `mbvd-queue-credentials`, design
+/// D5a).
+pub type ScrobbleRejectionHook = Arc<dyn Fn() + Send + Sync>;
+
 /// What one scrobble report needs from the Service: one bounded `scrobble`
 /// call. `SubsonicClient` implements it for the live path; a test substitutes
 /// its own sink.
@@ -104,16 +110,30 @@ impl ScrobbleReporter {
     /// report, exactly as a failed report leaves it.
     #[must_use]
     pub fn new(client: mbv_subsonic::SubsonicClient, track: &SubsonicQueueItem) -> Option<Self> {
-        Self::with_sink(Arc::new(client), track)
+        Self::with_sink(Arc::new(client), track, None)
     }
 
-    fn with_sink(sink: Arc<dyn ScrobbleSink>, track: &SubsonicQueueItem) -> Option<Self> {
+    /// The reporter of one track whose rejected credential `hook` hears about.
+    #[must_use]
+    pub fn with_rejection_hook(
+        client: mbv_subsonic::SubsonicClient,
+        track: &SubsonicQueueItem,
+        hook: ScrobbleRejectionHook,
+    ) -> Option<Self> {
+        Self::with_sink(Arc::new(client), track, Some(hook))
+    }
+
+    fn with_sink(
+        sink: Arc<dyn ScrobbleSink>,
+        track: &SubsonicQueueItem,
+        hook: Option<ScrobbleRejectionHook>,
+    ) -> Option<Self> {
         let (reports, inbox) = std::sync::mpsc::channel::<bool>();
         let track_id = track.track_id.clone();
         let worker_track = track_id.clone();
         match thread::Builder::new()
             .name("mbv-subsonic-scrobble".to_owned())
-            .spawn(move || run_scrobble_worker(sink.as_ref(), &worker_track, inbox))
+            .spawn(move || run_scrobble_worker(sink.as_ref(), &worker_track, inbox, hook.as_ref()))
         {
             Ok(_handle) => Some(Self {
                 reports: Some(reports),
@@ -163,15 +183,22 @@ impl ScrobbleReporter {
 }
 
 /// The worker of one track's reporter: every dispatched report in order, and
-/// a failure logged only.
+/// a failure logged. A rejected credential also reaches the rejection hook,
+/// which the caller uses to report it once.
 fn run_scrobble_worker(
     sink: &dyn ScrobbleSink,
     track_id: &str,
     reports: std::sync::mpsc::Receiver<bool>,
+    hook: Option<&ScrobbleRejectionHook>,
 ) {
     for submission in reports {
         if let Err(error) = sink.scrobble(track_id, submission) {
             tracing::warn!(name: "player.subsonic_scrobble.failed", target: "player", track = %track_id, submission, error = %error, "Subsonic scrobble report failed");
+            if error == mbv_subsonic::SubsonicError::CredentialRejected
+                && let Some(hook) = hook
+            {
+                hook();
+            }
         }
     }
 }

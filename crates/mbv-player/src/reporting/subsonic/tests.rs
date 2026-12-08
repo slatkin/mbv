@@ -71,8 +71,38 @@ fn reporter(fail: bool) -> (ScrobbleReporter, mpsc::Receiver<(String, bool)>) {
         reports: Mutex::new(reports),
         fail,
     });
-    let reporter = ScrobbleReporter::with_sink(sink, &track()).expect("the scrobble worker starts");
+    let reporter =
+        ScrobbleReporter::with_sink(sink, &track(), None).expect("the scrobble worker starts");
     (reporter, received)
+}
+
+/// A sink that answers every report with a rejected credential.
+struct RejectedSink;
+
+impl ScrobbleSink for RejectedSink {
+    fn scrobble(
+        &self,
+        _track_id: &str,
+        _submission: bool,
+    ) -> Result<(), mbv_subsonic::SubsonicError> {
+        Err(mbv_subsonic::SubsonicError::CredentialRejected)
+    }
+}
+
+/// Contract: a rejected credential reaches the rejection hook, which the
+/// packaged owner uses to report it (design D5a of `mbvd-queue-credentials`).
+#[test]
+fn a_rejected_scrobble_reaches_the_rejection_hook() {
+    let (hook_tx, hook_rx) = mpsc::channel::<()>();
+    let hook: crate::ScrobbleRejectionHook = Arc::new(move || {
+        let _ = hook_tx.send(());
+    });
+    let mut reporter = ScrobbleReporter::with_sink(Arc::new(RejectedSink), &track(), Some(hook))
+        .expect("the scrobble worker starts");
+
+    reporter.start();
+
+    hook_rx.recv().expect("the rejection reaches the hook");
 }
 
 fn played(position_seconds: i64) -> i64 {

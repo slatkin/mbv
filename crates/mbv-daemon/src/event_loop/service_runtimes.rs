@@ -27,6 +27,49 @@ impl DaemonLoop {
         }
     }
 
+    /// The generation the live runtime of `kind` runs at, when the owner runs
+    /// one.
+    pub(super) fn service_runtime_generation(
+        &self,
+        kind: ServiceKind,
+    ) -> Option<mbv_core::service_runtime::SetupGeneration> {
+        match kind {
+            ServiceKind::Emby => self.emby_runtime.as_ref().map(|runtime| runtime.generation),
+            ServiceKind::Audiobookshelf => self
+                .audiobookshelf_runtime
+                .as_ref()
+                .map(|runtime| runtime.generation),
+            ServiceKind::Subsonic => self
+                .subsonic_runtime
+                .as_ref()
+                .map(|runtime| runtime.generation),
+        }
+    }
+
+    /// Clear the runtime of `kind` and leave the queue alone (design D5a of
+    /// `mbvd-queue-credentials`): a rejected credential keeps every slot, and
+    /// each held slot of that kind is unplayable until an edit brings a valid
+    /// credential. The task-4.1 drop functions also purge their slots, which is
+    /// what a queue mutation wants and a rejection does not.
+    pub(super) fn clear_service_runtime(&mut self, kind: ServiceKind) {
+        match kind {
+            ServiceKind::Emby => crate::drop_emby_runtime(
+                &mut self.emby_runtime,
+                &mut self.ws_send_tx,
+                &self.player,
+                &self.client,
+            ),
+            ServiceKind::Audiobookshelf => {
+                self.audiobookshelf_runtime = None;
+                crate::install_daemon_audiobookshelf_context(&self.player, None, &self.merged_tx);
+            }
+            ServiceKind::Subsonic => {
+                self.subsonic_runtime = None;
+                crate::install_daemon_subsonic_context(&self.player, None);
+            }
+        }
+    }
+
     /// Install the Emby runtime from the held credential, or drop it when the
     /// queue holds none. A Queue credential carries no setup revision, so the
     /// runtime's revision stays `0` (design D5).

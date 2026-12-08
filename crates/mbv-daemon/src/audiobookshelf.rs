@@ -107,6 +107,12 @@ pub(crate) fn spawn_audiobookshelf_progress_refresh(
             Ok(maps) => maps,
             Err(error) => {
                 tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", error = %error, "Audiobookshelf progress refresh failed");
+                // An explicit rejection of the API key is reported and drops
+                // the Audiobookshelf runtime; a transient failure keeps the
+                // credential (design D5a).
+                if error.is_authentication_rejected() {
+                    crate::send_credential_rejection(&tx, mbv_queue::ServiceKind::Audiobookshelf);
+                }
                 return;
             }
         };

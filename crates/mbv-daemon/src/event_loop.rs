@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod control_events;
+mod credential_rejection;
 mod open_launch;
 mod owner_action;
 mod player_events;
@@ -228,6 +229,9 @@ impl DaemonLoop {
                 fetched,
             ),
             DaemonEvent::CtrlDisconnected(client_id) => self.handle_ctrl_disconnected(client_id),
+            DaemonEvent::ServiceCredentialRejected(kind) => {
+                self.handle_service_credential_rejected(kind)
+            }
             DaemonEvent::OpenChildExited { token, success } => {
                 self.open_launch.on_child_exited(&token, success);
                 EventOutcome::CONTINUE

@@ -265,7 +265,9 @@ pub use reporting::{AudiobookshelfPlaybackLifecycle, SessionProgressUpdate};
 /// sends its scrobble reports (change `add-subsonic-service`, design D11): the
 /// local run and the Cast output both reach this verdict, and the Cast output
 /// drives this reporter.
-pub use reporting::{PlaybackEnd, ScrobbleReporter, subsonic_occurrence_completed};
+pub use reporting::{
+    PlaybackEnd, ScrobbleRejectionHook, ScrobbleReporter, subsonic_occurrence_completed,
+};
 mod run;
 #[cfg(test)]
 pub(crate) use run::{

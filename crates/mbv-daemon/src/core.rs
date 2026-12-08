@@ -98,6 +98,10 @@ pub(super) enum DaemonEvent {
     /// command, so a rejection (see #90) can be replied to that one client
     /// instead of broadcast to every connected TUI.
     Ctrl(CtrlCmd, CtrlClientId, CtrlSender),
+    /// A Service explicitly rejected the Queue credential a lookup, playback,
+    /// or report used (design D5a of `mbvd-queue-credentials`). Only the
+    /// packaged owner acts on it: it reports the kind and drops that runtime.
+    ServiceCredentialRejected(mbv_queue::ServiceKind),
     PlaybackResolved {
         start_idx: usize,
         start_ticks: i64,

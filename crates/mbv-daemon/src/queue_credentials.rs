@@ -343,3 +343,28 @@ pub(crate) fn missing_credential_reason<'a>(
         .find(|kind| !candidate.holds(*kind))
         .map(QueueCredentials::missing_reason)
 }
+
+/// The report a rejected credential gives: its Service kind, never its value
+/// (design D5a, D9).
+pub(crate) fn rejected_credential_report(kind: ServiceKind) -> String {
+    format!("the {} credential is no longer valid", kind_name(kind))
+}
+
+/// Whether a daemon error is Emby's explicit rejection of the credential it
+/// presented (design D5a). A transient failure is not a rejection, so it keeps
+/// the credential.
+pub(crate) fn is_emby_rejection(error: &crate::DaemonLibError) -> bool {
+    std::error::Error::source(error)
+        .and_then(|source| source.downcast_ref::<mbv_emby::EmbyError>())
+        .is_some_and(mbv_emby::EmbyError::is_auth)
+}
+
+/// Tell the event loop that `kind`'s Service rejected its credential, so the
+/// packaged owner reports it and drops that runtime (design D5a). A closed loop
+/// has nobody to report to, so a failed send changes nothing.
+pub(crate) fn send_credential_rejection(
+    tx: &std::sync::mpsc::Sender<crate::DaemonEvent>,
+    kind: ServiceKind,
+) {
+    let _ = tx.send(crate::DaemonEvent::ServiceCredentialRejected(kind));
+}

@@ -280,6 +280,8 @@ impl DaemonLoop {
                 error = %error,
                 "ctrl play resolution failed"
             );
+            // An explicit Emby rejection drops the Emby runtime (design D5a).
+            self.report_emby_lookup_rejection(error);
             return EventOutcome::CONTINUE;
         }
         if let Ok(items_for_intent) = &fetched {

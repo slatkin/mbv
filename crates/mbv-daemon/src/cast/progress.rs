@@ -211,7 +211,13 @@ fn build_subsonic_reporting(
         &runtime.auth,
     )
     .ok()?;
-    let reporter = mbv_player::ScrobbleReporter::new(client, track)?;
+    // A rejected credential reaches the loop, which reports it and drops the
+    // Subsonic runtime (design D5a of `mbvd-queue-credentials`).
+    let rejection_tx = daemon.merged_tx.clone();
+    let hook: mbv_player::ScrobbleRejectionHook = std::sync::Arc::new(move || {
+        crate::send_credential_rejection(&rejection_tx, mbv_queue::ServiceKind::Subsonic);
+    });
+    let reporter = mbv_player::ScrobbleReporter::with_rejection_hook(client, track, hook)?;
     Some(Box::new(SubsonicTrackReporter {
         reporter: Mutex::new(reporter),
     }))

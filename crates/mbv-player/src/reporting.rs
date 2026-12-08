@@ -5,7 +5,9 @@ use super::{
 use mbv_queue::AudiobookshelfItem;
 
 mod subsonic;
-pub use subsonic::{PlaybackEnd, ScrobbleReporter, subsonic_occurrence_completed};
+pub use subsonic::{
+    PlaybackEnd, ScrobbleRejectionHook, ScrobbleReporter, subsonic_occurrence_completed,
+};
 
 const AUDIOBOOKSHELF_REPORT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
