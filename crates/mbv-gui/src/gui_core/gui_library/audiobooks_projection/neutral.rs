@@ -108,6 +108,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::duration_segment;
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::meta_entries;
 
@@ -177,7 +178,7 @@ pub(in crate::gui_core::gui_library) fn section(
     let projection = core.gui_audiobooks_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Audiobooks(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout),
+        list: list_frame(lib_idx, &projection, layout, label),
         hero: hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
@@ -192,6 +193,7 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiAudiobooksProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
@@ -204,7 +206,7 @@ fn list_frame(
         id: GuiListId::new(format!("audiobooks:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(projection, layout)),
+        header: Box::new(list_header(projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -259,9 +261,10 @@ fn location(projection: &GuiAudiobooksProjection, label: Option<&str>) -> Vec<St
 fn list_header(
     list: &GuiAudiobooksProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
+        heading: heading_mark(GuiServiceMarkFrame::Audiobookshelf, label),
         sort: list.sort.clone(),
         layout,
         columns: COLUMNS.to_vec(),

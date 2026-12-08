@@ -67,12 +67,12 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
-    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey,
-    GuiServiceMarkFrame,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
 
@@ -136,7 +136,7 @@ pub(in crate::gui_core::gui_library) fn section(
     let projection: GuiPodcastsProjection = core.gui_podcasts_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Podcasts(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout),
+        list: list_frame(lib_idx, &projection, layout, label),
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -151,6 +151,7 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiPodcastsProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
@@ -167,6 +168,7 @@ fn list_frame(
             &projection.collections,
             projection.sort.as_ref(),
             layout,
+            label,
         )),
         rows: Arc::from(rows),
         letters,
@@ -198,9 +200,10 @@ fn list_header(
     collections: &crate::gui_core::GuiCollections,
     sort: Option<&crate::gui_core::GuiListSortFrame>,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
+        heading: heading_mark(GuiServiceMarkFrame::Audiobookshelf, label),
         sort: sort.cloned(),
         layout,
         columns: PODCAST_COLUMNS.to_vec(),

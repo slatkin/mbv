@@ -77,6 +77,7 @@ use crate::bridge::frame::list::{
     GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
@@ -150,7 +151,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
     GuiLibrarySection {
-        list: list_frame(dest, &projection),
+        list: list_frame(dest, &projection, label),
         hero: hero_frame(&projection, art, &menu, playing_track_id.as_deref()),
         tabs: Vec::new(),
         current_tab: None,
@@ -161,12 +162,16 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Music list's neutral frame (design D6): the union's artist tree with
 /// its letter headings and rail, the header facts, and the one notice.
-fn list_frame(dest: MusicDestination, projection: &GuiMusicProjection) -> GuiListFrame {
+fn list_frame(
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    label: Option<&str>,
+) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(dest.service, &projection.collections)),
+        header: Box::new(list_header(dest.service, &projection.collections, label)),
         rows: Arc::from(list_rows(&projection.artists)),
         letters: Some(list_letters(&projection.artists)),
         notice: list_notice(projection),
@@ -234,9 +239,13 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 /// Collapse all controls, and the `/` filter field, whose placeholder names the
 /// selection the filter narrows. Music sorts by name, so it carries no sort
 /// control.
-fn list_header(service: ServiceKind, collections: &GuiCollections) -> GuiListHeaderFrame {
+fn list_header(
+    service: ServiceKind,
+    collections: &GuiCollections,
+    label: Option<&str>,
+) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(service_mark(service)),
+        heading: heading_mark(service_mark(service), label),
         sort: None,
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),

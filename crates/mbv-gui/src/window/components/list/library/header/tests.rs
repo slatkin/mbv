@@ -46,7 +46,7 @@ const CURRENT_CHOICE: &str =
 /// no control.
 fn mark_header(mark: GuiServiceMarkFrame) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(mark),
+        heading: GuiListHeadingFrame::Mark { mark, name: None },
         sort: None,
         layout: None,
         columns: Vec::new(),
@@ -63,7 +63,10 @@ fn mark_header(mark: GuiServiceMarkFrame) -> GuiListHeaderFrame {
 /// dropdown, and the sort control.
 fn full_header() -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: GuiListHeadingFrame::Mark {
+            mark: GuiServiceMarkFrame::Emby,
+            name: None,
+        },
         sort: Some(GuiListSortFrame {
             target: GuiSortTarget::Library(0),
             active: GuiListSort::Title,
@@ -129,6 +132,19 @@ fn values(doc: &DioxusDocument, selector: &str, attribute: &str) -> Vec<String> 
         .collect()
 }
 
+/// The texts of the nodes `selector` matches, in paint order.
+fn texts(doc: &DioxusDocument, selector: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let Ok(nodes) = dom.query_selector_all(selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
+        .map(blitz_dom::Node::text_content)
+        .collect()
+}
+
 /// The title line's painted parts, in document order: whichever hook of
 /// [`TITLE_LINE`] each painted node carries.
 fn title_line(doc: &DioxusDocument) -> Vec<String> {
@@ -163,6 +179,40 @@ fn a_destination_header_paints_its_own_service_mark(
     assert_eq!(
         values(&doc, "[data-library-list-mark]", "data-library-list-mark"),
         vec![slug.to_owned()]
+    );
+}
+
+/// Contract (user request 2026-12-08): the heading paints the destination's
+/// library name beside the mark, and a mark with no name paints the Service's
+/// own name.
+#[test]
+fn a_named_mark_paints_the_destination_name_beside_the_mark() {
+    let mut header = mark_header(GuiServiceMarkFrame::Emby);
+    header.heading = GuiListHeadingFrame::Mark {
+        mark: GuiServiceMarkFrame::Emby,
+        name: Some("Sci-Fi Movies".to_owned()),
+    };
+    let named = mounted(frame(header));
+    assert_eq!(
+        values(
+            &named,
+            "[data-library-list-mark-name]",
+            "data-library-list-mark-name"
+        ),
+        vec![String::new()],
+        "the name span carries its hook"
+    );
+    assert_eq!(
+        texts(&named, "[data-library-list-mark-name]"),
+        ["Sci-Fi Movies"],
+        "the heading did not paint the library name beside the mark"
+    );
+
+    let unnamed = mounted(frame(mark_header(GuiServiceMarkFrame::Emby)));
+    assert_eq!(
+        texts(&unnamed, "[data-library-list-mark-name]"),
+        ["Emby"],
+        "a mark with no name did not paint the Service's own"
     );
 }
 

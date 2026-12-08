@@ -199,7 +199,7 @@ pub(in crate::gui_core::gui_library) fn section(
     }
     let layout = list_layout(&core.app, &core.gui, shows_list(projection.view, lib_idx));
     Some(GuiLibrarySection {
-        list: list::list_frame(lib_idx, &projection, layout),
+        list: list::list_frame(lib_idx, &projection, layout, label),
         hero: hero::hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,

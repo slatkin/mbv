@@ -422,20 +422,32 @@ impl BarHint {
 pub struct BarMark {
     /// The mark.
     pub mark: ServiceMark,
+    /// The name painted beside the mark (user request 2026-12-08): the
+    /// destination's library name, or the mark's own Service name.
+    pub name: String,
 }
 
 impl BarMark {
-    /// The mark.
+    /// The mark beside its own Service name.
     #[must_use]
     pub fn new(mark: ServiceMark) -> Self {
-        Self { mark }
+        Self::named(mark, mark.label().to_owned())
+    }
+
+    /// The mark beside `name`.
+    #[must_use]
+    pub fn named(mark: ServiceMark, name: impl Into<String>) -> Self {
+        Self {
+            mark,
+            name: name.into(),
+        }
     }
 
     /// The mark, then its name in the Settings title's heading look (user
     /// request 2026-12-06): mono, 14 px, weight 400, 0.14em tracking, upper
     /// case.
     fn paint(self) -> Element {
-        let label = self.mark.label();
+        let label = self.name;
         rsx! {
             span {
                 class: "inline-flex items-center",

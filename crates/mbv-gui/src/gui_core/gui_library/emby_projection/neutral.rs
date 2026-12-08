@@ -86,15 +86,15 @@ use crate::bridge::frame::library::{
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
     GuiChoiceMarkFrame, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame,
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::{letter_heading, meta_entries};
+use crate::gui_core::gui_library::neutral_common::{heading_mark, letter_heading, meta_entries};
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
     GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView, GuiListLayout,
@@ -186,7 +186,7 @@ pub(in crate::gui_core::gui_library) fn section(
     }
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
     Some(GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout),
+        list: list_frame(lib_idx, &projection, layout, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -201,6 +201,7 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListFrame {
     let columns = list_columns(projection);
     let (rows, letters) = lettered_rows(&projection.rows, columns);
@@ -208,7 +209,7 @@ fn list_frame(
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(lib_idx, projection, layout)),
+        header: Box::new(list_header(lib_idx, projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -252,9 +253,10 @@ fn list_header(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: if projection.view == GuiLibraryView::All {
             projection.sort.clone()
         } else {

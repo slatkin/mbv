@@ -94,7 +94,7 @@ pub(super) fn library_list_header(
 fn paints_band(header: &GuiListHeaderFrame) -> bool {
     let titled = match &header.heading {
         GuiListHeadingFrame::Title(title) => !title.is_empty(),
-        GuiListHeadingFrame::Mark(_) => true,
+        GuiListHeadingFrame::Mark { .. } => true,
     };
     titled
         || header.sort.is_some()
@@ -109,7 +109,11 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
 /// The heading's slot (design D6): a Service mark, or Home's text title.
 fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
     match heading {
-        GuiListHeadingFrame::Mark(mark) => BarSlot::Mark(BarMark::new(service_mark(*mark))),
+        GuiListHeadingFrame::Mark { mark, name } => {
+            let mark = service_mark(*mark);
+            let name = name.clone().unwrap_or_else(|| mark.label().to_owned());
+            BarSlot::Mark(BarMark::named(mark, name))
+        }
         GuiListHeadingFrame::Title(title) => BarSlot::Text(
             BarText::ink(title.clone(), BarInk::Heading).attrs(vec![Attribute::new(
                 "data-library-list-title",

@@ -434,10 +434,16 @@ pub struct GuiListFilterFrame {
 /// a text title, or a Service mark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiListHeadingFrame {
-    /// A text title, as Home paints.
+    /// A text title, as the Playlists screen paints.
     Title(String),
-    /// A Service mark, which the window maps to its own mark painter.
-    Mark(GuiServiceMarkFrame),
+    /// A Service mark, which the window maps to its own mark painter, beside
+    /// the name the heading paints: the destination's library name (user
+    /// request 2026-12-08). `None` paints the Service's own name, as the Feeds
+    /// destination's platform name and Home's route name are.
+    Mark {
+        mark: GuiServiceMarkFrame,
+        name: Option<String>,
+    },
 }
 
 /// The Service mark a list header paints (design D6), as the core names it.

@@ -8,11 +8,11 @@ use std::sync::Arc;
 use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::list::{
     GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey, GuiChoiceMarkFrame,
-    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey,
-    GuiServiceMarkFrame,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::list_notice as notice;
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::{GuiDestinationKind, GuiLibraryView, GuiListLayout, GuiShowsProjection};
 
 use super::rows::{flat_letters, flat_row, series_letters, series_rows};
@@ -42,6 +42,7 @@ pub(super) fn list_frame(
     lib_idx: usize,
     projection: &GuiShowsProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListFrame {
     let (shape, rows, letters) = match projection.view {
         GuiLibraryView::All => (
@@ -78,7 +79,7 @@ pub(super) fn list_frame(
         id: GuiListId::new(format!("shows:{lib_idx}:{}", projection.view.key())),
         shape,
         selected,
-        header: Box::new(list_header(lib_idx, projection, layout)),
+        header: Box::new(list_header(lib_idx, projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -93,10 +94,11 @@ fn list_header(
     lib_idx: usize,
     projection: &GuiShowsProjection,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     let tree = projection.view == GuiLibraryView::All;
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: projection.sort.clone(),
         layout,
         columns: flat_columns(projection.view).to_vec(),

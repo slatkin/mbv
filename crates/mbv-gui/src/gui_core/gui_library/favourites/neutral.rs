@@ -38,15 +38,15 @@ use std::sync::Arc;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiRowKey,
-    GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame,
+    GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::{GuiDestinationKind, GuiFavouritesProjection, GuiLibraryView, GuiListLayout};
 
 use super::super::emby_projection::neutral::{
     PLAIN_COLUMNS, emby_hero_frame, item_row, view_choice,
 };
+use super::super::neutral_common::heading_mark;
 
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
@@ -70,7 +70,7 @@ pub(in crate::gui_core::gui_library) fn section(
 ) -> Option<GuiLibrarySection> {
     let projection = favourites?;
     Some(GuiLibrarySection {
-        list: list_frame(projection, lib_idx, destination, layout),
+        list: list_frame(projection, lib_idx, destination, layout, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -87,12 +87,13 @@ fn list_frame(
     lib_idx: usize,
     destination: GuiDestinationKind,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("favourites:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(destination, layout)),
+        header: Box::new(list_header(destination, layout, label)),
         rows: Arc::from(
             projection
                 .rows
@@ -137,9 +138,10 @@ pub(in crate::gui_core::gui_library) fn picked_title(
 fn list_header(
     destination: GuiDestinationKind,
     layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: None,
         layout,
         columns: PLAIN_COLUMNS.to_vec(),

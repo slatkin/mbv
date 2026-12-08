@@ -6,8 +6,8 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroMetaFrame, GuiHeroPillFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole,
+    GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 
 /// The Hero's action row (design D5): one control per `(id, label)` pair, in
@@ -82,4 +82,15 @@ pub(super) fn duration_segment(duration: &str) -> Option<GuiMetaSegmentFrame> {
         text: duration.to_owned(),
         kind: GuiMetaKindFrame::Time,
     })
+}
+
+/// A list header's mark beside the destination's library name (user request
+/// 2026-12-08): the tab's label, the library's display name. A destination
+/// with no label — the Feeds platform and Home's route — paints the mark's own
+/// Service name.
+pub(super) fn heading_mark(mark: GuiServiceMarkFrame, label: Option<&str>) -> GuiListHeadingFrame {
+    GuiListHeadingFrame::Mark {
+        mark,
+        name: label.map(ToOwned::to_owned),
+    }
 }

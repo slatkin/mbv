@@ -241,7 +241,10 @@ fn location(projection: &GuiFeedsProjection, label: Option<&str>) -> Vec<String>
 /// paints no view dropdown and no tree, so it carries no tree control.
 fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(mark(list)),
+        heading: GuiListHeadingFrame::Mark {
+            mark: mark(list),
+            name: None,
+        },
         sort: list.list.sort.clone(),
         layout,
         columns: ENTRY_COLUMNS.to_vec(),

@@ -131,7 +131,10 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
             .as_ref()
             .map(|row| GuiRowKey::new(row.row_key())),
         header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Home),
+            heading: GuiListHeadingFrame::Mark {
+                mark: GuiServiceMarkFrame::Home,
+                name: None,
+            },
             sort: None,
             layout,
             columns: COLUMNS.to_vec(),
