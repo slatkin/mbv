@@ -39,6 +39,14 @@ pub enum QueueOp {
         slot_id: u64,
         to_index: usize,
     },
+    /// Move each run's slots as one owner edit, in list order, before the
+    /// run's anchor or to the tail (gui-native-drag-and-drop design D13,
+    /// D15). Sent only to an owner that advertises `MoveSlots`; the sender
+    /// checks [`RemotePlayer::supports_queue_move_slots`] and falls back to
+    /// [`QueueOp::MoveSlot`] or refuses the move.
+    MoveSlots {
+        runs: Vec<mbv_ctrl::UnifiedQueueSlotRun>,
+    },
     PlaySlot {
         slot_id: u64,
     },
@@ -143,6 +151,7 @@ impl RemotePlayer {
                 to_index,
                 op,
             },
+            QueueOp::MoveSlots { runs } => CtrlCmd::UnifiedQueueMoveSlots { runs, queue, op },
             QueueOp::PlaySlot { slot_id } => CtrlCmd::UnifiedQueuePlaySlot { queue, slot_id, op },
             // A Named-queue play names its queue, so an unanswered-capability
             // owner (which has no `NamedQueuePlay` form at all) and a caller

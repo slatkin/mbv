@@ -396,6 +396,11 @@ pub struct CtrlCompatibility {
     /// The peer accepts `CtrlCmd::UnifiedQueueShuffle`; set from the peer
     /// Hello's `queue-shuffle` capability by the Client's handshake.
     pub supports_queue_shuffle: bool,
+    /// The peer accepts `CtrlCmd::UnifiedQueueMoveSlots`, the one-command
+    /// move of several slot runs (gui-native-drag-and-drop design D15); set
+    /// from the peer Hello's `queue-move-slots` capability by the Client's
+    /// handshake.
+    pub supports_queue_move_slots: bool,
     /// The peer honors the optional `start_position_secs` field on
     /// `CtrlCmd::UnifiedQueueReplace`; set from the peer Hello's
     /// `queue-replace-start-position` capability by the Client's handshake.
@@ -451,6 +456,7 @@ impl CtrlCompatibility {
                 supports_answered_queue_ops: false,
                 supports_owner_action: false,
                 supports_queue_shuffle: false,
+                supports_queue_move_slots: false,
                 supports_queue_replace_start_position: false,
                 supports_playback_output: false,
                 supports_emby_session_output: false,

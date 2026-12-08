@@ -19,6 +19,39 @@ fn answered_queue_op_is_correlated_and_sent_on_the_wire() {
             queue: None,
         }) if id == expected
     ));
+
+    // gui-native-drag-and-drop task 3.3: a slot-run move crosses as the one
+    // `UnifiedQueueMoveSlots` command, carrying every run as listed.
+    let op = remote
+        .send_queue_op(
+            QueueOp::MoveSlots {
+                runs: vec![
+                    mbv_ctrl::UnifiedQueueSlotRun {
+                        slot_ids: vec![30, 40],
+                        before: Some(10),
+                    },
+                    mbv_ctrl::UnifiedQueueSlotRun {
+                        slot_ids: vec![50],
+                        before: None,
+                    },
+                ],
+            },
+            None,
+        )
+        .unwrap();
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(CtrlCmd::UnifiedQueueMoveSlots {
+            runs,
+            op: Some(id),
+            queue: None,
+        }) if Some(id) == op
+            && runs.len() == 2
+            && runs[0].slot_ids == vec![30, 40]
+            && runs[0].before == Some(10)
+            && runs[1].slot_ids == vec![50]
+            && runs[1].before.is_none()
+    ));
 }
 
 #[test]

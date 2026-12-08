@@ -52,6 +52,14 @@ impl PlayerProxy {
         self.remote.supports_queue_shuffle()
     }
 
+    /// Whether the attached Owner accepts one `UnifiedQueueMoveSlots` for a
+    /// group move (gui-native-drag-and-drop design D13): an Owner without it
+    /// gets one `MoveSlot` per single-slot move and none for a group move.
+    #[must_use]
+    pub fn supports_queue_move_slots(&self) -> bool {
+        self.remote.supports_queue_move_slots()
+    }
+
     /// Send `CtrlCmd::UnifiedQueueShuffle` to the Player owner, but only
     /// when the owner advertises the `queue-shuffle` ctrl capability
     /// (design D4): an older owner gets nothing and the menu hides the

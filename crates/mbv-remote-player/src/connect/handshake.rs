@@ -140,6 +140,7 @@ pub(super) fn read_server_hello(
     compatibility.supports_answered_queue_ops = info.supports_answered_queue_ops();
     compatibility.supports_owner_action = info.supports_owner_action();
     compatibility.supports_queue_shuffle = info.supports_queue_shuffle();
+    compatibility.supports_queue_move_slots = info.supports_queue_move_slots();
     compatibility.supports_queue_replace_start_position =
         info.supports_queue_replace_start_position();
     compatibility.supports_playback_output = info.supports_playback_output();
