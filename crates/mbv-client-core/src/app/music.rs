@@ -72,12 +72,6 @@ pub(in crate::app) fn music_key(service: ServiceKind, id: &str) -> MusicKey {
     }
 }
 
-/// The neutral key of one Emby Music row, spelled out for the many call sites
-/// that address an Emby album or level.
-pub(in crate::app) fn emby_music_key(id: &str) -> MusicKey {
-    music_key(ServiceKind::Emby, id)
-}
-
 /// The neutral key of the fill of `level` in `library`: the Service that owns
 /// the library qualifies the key, so equal level ids of two Services never
 /// share one fill state, queued warm-up, or in-flight slot (design D3).

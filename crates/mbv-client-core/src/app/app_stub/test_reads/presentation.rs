@@ -9,7 +9,7 @@
 //! claims and reach no field.
 
 use super::super::App;
-use crate::app::music::emby_music_key;
+use crate::app::music::music_key;
 use mbv_music_model::MusicLibraryRef;
 use mbv_queue::{FeedEntry, ServiceKind};
 
@@ -151,7 +151,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn mark_album_artist_level_filled_for_test(&mut self, level_id: &str, orphan_risk: bool) {
         self.album_artist_levels.insert(
-            emby_music_key(level_id),
+            music_key(ServiceKind::Emby, level_id),
             crate::app::state::app_struct::LevelFillState::Filled { orphan_risk },
         );
     }
@@ -167,8 +167,10 @@ impl App {
         in_flight_warmup: &str,
     ) {
         for (album_id, artist) in cached {
-            self.album_artist_cache
-                .insert(emby_music_key(album_id), (*artist).to_string());
+            self.album_artist_cache.insert(
+                music_key(ServiceKind::Emby, album_id),
+                (*artist).to_string(),
+            );
         }
         self.mark_album_artist_level_filled_for_test(filled_level, false);
         self.pending_level_artist_warmups.push_back((
@@ -179,7 +181,7 @@ impl App {
             queued_warmup.1.to_owned(),
         ));
         self.level_artist_warmups_in_flight
-            .insert(emby_music_key(in_flight_warmup));
+            .insert(music_key(ServiceKind::Emby, in_flight_warmup));
     }
 
     /// The artist cache, level fills, queued warm-ups, and in-flight warm-ups a
@@ -201,7 +203,7 @@ impl App {
     #[must_use]
     pub fn album_artist_cache_for_test(&self, album_id: &str) -> Option<&str> {
         self.album_artist_cache
-            .get(&emby_music_key(album_id))
+            .get(&music_key(ServiceKind::Emby, album_id))
             .map(String::as_str)
     }
 
@@ -218,7 +220,8 @@ impl App {
     #[must_use]
     pub fn album_artist_level_filled_for_test(&self, level_id: &str) -> bool {
         matches!(
-            self.album_artist_levels.get(&emby_music_key(level_id)),
+            self.album_artist_levels
+                .get(&music_key(ServiceKind::Emby, level_id)),
             Some(crate::app::state::app_struct::LevelFillState::Filled { .. })
         )
     }
