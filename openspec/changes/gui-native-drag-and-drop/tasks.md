@@ -2,8 +2,8 @@
 
 ## 1. The slot-run rule
 
-- [ ] 1.1 Add `crates/mbv-queue/src/slot_runs.rs` with `SlotRun { slots, before }`, `SlotRunError` (`Missing`, `Duplicate`, `AnchorMoved`; a custom error type, no `thiserror`), `apply_slot_runs`, and `inverse_slot_runs` as design D14 states, and re-export them from `lib.rs`. Verify: a `#[case]` table in `crates/mbv-queue/tests/` covers one run before an anchor, a tail run, several runs, a missing slot, a duplicate slot, and a moved anchor, and one test shows `inverse_slot_runs` restores A, B, C, D, E after B and E move before A (`unified-playback-queue` "Undo a group move"); `make test PKG=mbv-queue` passes.
-- [ ] 1.2 Add the *Slot-run move* term to `CONTEXT.md` as a `###` heading under the queue section, with an *Avoid* line (batch move, multi-move, bulk reorder). Verify: `rg -n '^### Slot-run move' CONTEXT.md` finds it and `make docs-links` passes.
+- [x] 1.1 Add `crates/mbv-queue/src/slot_runs.rs` with `SlotRun { slots, before }`, `SlotRunError` (`Missing`, `Duplicate`, `AnchorMoved`; a custom error type, no `thiserror`), `apply_slot_runs`, and `inverse_slot_runs` as design D14 states, and re-export them from `lib.rs`. Verify: a `#[case]` table in `crates/mbv-queue/tests/` covers one run before an anchor, a tail run, several runs, a missing slot, a duplicate slot, and a moved anchor, and one test shows `inverse_slot_runs` restores A, B, C, D, E after B and E move before A (`unified-playback-queue` "Undo a group move"); `make test PKG=mbv-queue` passes.
+- [x] 1.2 Add the *Slot-run move* term to `CONTEXT.md` as a `###` heading under the queue section, with an *Avoid* line (batch move, multi-move, bulk reorder). Verify: `rg -n '^### Slot-run move' CONTEXT.md` finds it and `make docs-links` passes.
 
 ## 2. The ctrl command
 
