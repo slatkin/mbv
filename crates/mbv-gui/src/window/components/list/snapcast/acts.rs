@@ -34,8 +34,8 @@ pub(crate) fn rename_start(frame: &GuiSnapcastFrame, key: &GuiRowKey) -> Option<
 
 /// The move a drag drop sends, `None` while the drop moves nothing: the dragged
 /// row must be a connected Snapclient, the row it lands on must belong to a
-/// group — a group row, or a Snapclient row under its group — and a Snapclient
-/// dropped on its own group alone moves nothing.
+/// group — a group row, or a Snapclient row under its group — and a drop whose
+/// Snapclients all already sit in that group moves nothing.
 ///
 /// A marked dragged row takes every marked Snapclient with it, as the row menu's
 /// move does.
@@ -45,14 +45,20 @@ pub(super) fn drag_move(
     anchor: &GuiRowAnchor,
     marked: &[String],
 ) -> Option<GuiSnapcastCommand> {
-    let (client, group) = frame.client(dragged)?;
+    let (client, _) = frame.client(dragged)?;
     let target = drop_group(frame, anchor)?;
     let ids = if marked.iter().any(|marked| marked == &client.id) {
         marked.to_vec()
     } else {
         vec![client.id.clone()]
     };
-    if ids.len() == 1 && group.id == target {
+    // Every Snapclient already in the target group: the command would only
+    // repaint the same grouping.
+    let already_there = frame.group_by_id(&target).is_some_and(|group| {
+        ids.iter()
+            .all(|id| group.clients.iter().any(|client| &client.id == id))
+    });
+    if already_there {
         return None;
     }
     Some(GuiSnapcastCommand::MoveClients {

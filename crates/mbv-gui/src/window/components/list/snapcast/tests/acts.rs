@@ -65,6 +65,12 @@ fn a_double_click_opens_the_rows_rename(#[case] key: &str, #[case] name: Option<
     &[],
     None
 )]
+#[case::a_marked_set_onto_its_own_group(
+    "client:kitchen",
+    GuiRowAnchor::After(GuiRowKey::new("group:downstairs")),
+    &["kitchen", "living"],
+    None
+)]
 #[case::a_group_row_drags_nothing(
     "group:downstairs",
     GuiRowAnchor::Before(GuiRowKey::new("group:office")),
