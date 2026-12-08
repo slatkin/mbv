@@ -104,6 +104,26 @@ fn only_the_local_owner_advertises_snapclient_host() {
     assert!(local.supports_snapclient_host());
 }
 
+/// Contract: spec `ctrl-protocol` *Queue credential transport is additively
+/// negotiated* — only packaged `mbvd` advertises `queue-credentials`, so the
+/// Local Owner never receives a Queue credential it would reject.
+#[test]
+fn only_the_packaged_owner_advertises_queue_credentials() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(packaged.supports_queue_credentials());
+    assert!(!local.supports_queue_credentials());
+}
+
 /// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
 /// transport capability of the build, so every role advertises it, with no
 /// stored Subsonic setup and no runtime hook. A Client never meets a current

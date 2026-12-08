@@ -585,6 +585,14 @@ fn daemon_hello(
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH.to_string());
     }
+    // Only the packaged owner takes Service credentials from its queue, so only
+    // it advertises the Queue credential capability (design D1 of
+    // `mbvd-queue-credentials`). It is additive: no protocol-version bump.
+    if role == DaemonRole::Packaged {
+        daemon_hello
+            .capabilities
+            .push(mbv_ctrl::CTRL_CAP_QUEUE_CREDENTIALS.to_string());
+    }
     // Only the Local Owner holds Named queues, and only it hosts a
     // Snapclient output (add-snapcast-service design D12): the packaged
     // `mbvd` role advertises neither.
