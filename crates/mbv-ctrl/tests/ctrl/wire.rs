@@ -194,6 +194,55 @@ fn snapclient_setup_rejected_round_trips(
     ));
 }
 
+// mbvd-queue-credentials task 2.1: the `Debug` form of a Queue credential
+// names its identity fields and no secret value, so a log line or an error
+// text never carries one (design D9). The corpus pins the wire shape.
+#[rstest::rstest]
+#[case::emby(
+    QueueCredential::Emby {
+        server_url: "https://emby.example".to_owned(),
+        user_id: "emby-user".to_owned(),
+        token: ServiceSecret::from("emby-token-secret"),
+    },
+    "emby-token-secret"
+)]
+#[case::audiobookshelf(
+    QueueCredential::Audiobookshelf {
+        server_url: "https://audiobookshelf.example".to_owned(),
+        api_key: ServiceSecret::from("abs-api-key-secret"),
+    },
+    "abs-api-key-secret"
+)]
+#[case::subsonic_token(
+    QueueCredential::Subsonic {
+        server_url: "https://subsonic.example".to_owned(),
+        username: "some-user".to_owned(),
+        token: ServiceSecret::from("subsonic-token-secret"),
+        salt: ServiceSecret::from("subsonic-salt"),
+    },
+    "subsonic-token-secret"
+)]
+#[case::subsonic_salt(
+    QueueCredential::Subsonic {
+        server_url: "https://subsonic.example".to_owned(),
+        username: "some-user".to_owned(),
+        token: ServiceSecret::from("subsonic-token"),
+        salt: ServiceSecret::from("subsonic-salt-secret"),
+    },
+    "subsonic-salt-secret"
+)]
+fn queue_credential_debug_names_no_secret(
+    #[case] credential: QueueCredential,
+    #[case] secret: &str,
+) {
+    let debug = format!("{credential:?}");
+    assert!(
+        !debug.contains(secret),
+        "{debug} must not hold a secret value"
+    );
+    assert!(debug.contains("<redacted>"), "{debug} must mark a secret");
+}
+
 // add-subsonic-service task 6.3: the capability's wire string is pinned so a
 // constant rename cannot move it, and a hello that carries it round-trips —
 // the corpus pins the hello shapes it builds, and `current()` is not one.

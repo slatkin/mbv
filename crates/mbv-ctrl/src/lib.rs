@@ -11,6 +11,7 @@ mod events;
 mod output;
 mod owner_action;
 mod protocol;
+mod queue_credential;
 mod snapclient_tray;
 mod wire_identity;
 
@@ -53,6 +54,8 @@ pub use protocol::{
     ProgressUpdate, QueueOpId, SWAP_TOKEN_ENV, TransitionSummary, UnifiedQueueSlot,
     UnifiedQueueStateData, slot_id_to_u64,
 };
+#[doc(inline)]
+pub use queue_credential::{QueueCredential, ServiceSecret};
 #[doc(inline)]
 pub use snapclient_tray::{SnapclientTrayCell, SnapclientTrayState};
 
