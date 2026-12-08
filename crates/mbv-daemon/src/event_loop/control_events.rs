@@ -118,9 +118,10 @@ impl DaemonLoop {
         EventOutcome::CONTINUE
     }
 
-    /// `CtrlCmd::ApplyServiceSetup`: apply the service-setup reconcile inline
-    /// and answer the requesting Client; an applied Audiobookshelf setup also
-    /// reinstalls the daemon's resolve context.
+    /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses every kind, and
+    /// the Local role applies the service-setup reconcile inline and answers
+    /// the requesting Client; an applied Audiobookshelf setup also reinstalls
+    /// the daemon's resolve context.
     fn handle_apply_service_setup(
         &mut self,
         kind: mbv_queue::ServiceKind,
@@ -128,6 +129,21 @@ impl DaemonLoop {
         client_id: CtrlClientId,
         reply_tx: &CtrlSender,
     ) -> EventOutcome {
+        if self.role == DaemonRole::Packaged {
+            // A packaged owner holds no Service setup of its own: every
+            // Service credential it uses arrives as a Queue credential, so
+            // this command reads no storage and is refused for every kind
+            // (design D10).
+            send_to(
+                reply_tx,
+                &CtrlEvent::ServiceSetupRejected {
+                    kind,
+                    revision,
+                    reason: mbv_ctrl::ServiceSetupRejection::UnsupportedService,
+                },
+            );
+            return EventOutcome::CONTINUE;
+        }
         let transport = self.ctrl_clients.lock().unwrap().transport(client_id);
         let allowed = owner_admin_transport_allowed(self.role, kind, transport);
         let result = if allowed {

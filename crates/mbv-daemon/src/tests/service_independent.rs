@@ -4,9 +4,9 @@ use super::*;
 /// *Earlier Service setup is on disk* — a packaged startup holds no Emby,
 /// Audiobookshelf, or Subsonic runtime, also when every Service setup and
 /// Service secret file is on disk.
-#[test]
-fn packaged_startup_context_is_service_independent() {
-    let _guard = mbv_config::TestStateDirGuard::new();
+/// Stores an Emby, an Audiobookshelf, and a Subsonic setup with its Service
+/// secret, as an earlier `mbvd --connect` left them on the host.
+fn store_every_service_setup() {
     mbv_config::persist_emby_setup_and_secret(
         &mbv_config::EmbySetup::new("https://emby.example.test", "owner-user"),
         "stored-emby-token",
@@ -22,6 +22,12 @@ fn packaged_startup_context_is_service_independent() {
         "stored-subsonic-password",
     )
     .unwrap();
+}
+
+#[test]
+fn packaged_startup_context_is_service_independent() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
     let config = mbv_config::load_config().expect("the owner configuration loads");
     assert!(
         config.emby_setup.is_some()
@@ -36,6 +42,47 @@ fn packaged_startup_context_is_service_independent() {
     assert!(
         startup.emby.is_none() && startup.audiobookshelf.is_none() && startup.subsonic.is_none(),
         "a packaged startup holds no Service runtime"
+    );
+}
+
+/// Contract: spec `ctrl-protocol` — a packaged `mbvd` holds no Service setup,
+/// so it refuses `ApplyServiceSetup` for every Service kind with
+/// `UnsupportedService` and reads no Service setup: the setups on its host
+/// change no runtime.
+#[rstest]
+#[case::emby(mbv_queue::ServiceKind::Emby)]
+#[case::audiobookshelf(mbv_queue::ServiceKind::Audiobookshelf)]
+#[case::subsonic(mbv_queue::ServiceKind::Subsonic)]
+fn a_packaged_owner_refuses_every_service_setup(#[case] kind: mbv_queue::ServiceKind) {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
+    let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        CtrlCmd::ApplyServiceSetup { kind, revision: 1 },
+        client_id,
+        reply_tx,
+    ));
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::ServiceSetupRejected {
+            kind: rejected,
+            revision,
+            reason,
+        } => {
+            assert_eq!(rejected, kind);
+            assert_eq!(revision, 1, "the answer echoes the requested revision");
+            assert_eq!(reason, ServiceSetupRejection::UnsupportedService);
+        }
+        other => panic!("expected the setup rejection, got {other:?}"),
+    }
+    assert!(
+        t.event_loop.emby_runtime.is_none()
+            && t.event_loop.audiobookshelf_runtime.is_none()
+            && t.event_loop.subsonic_runtime.is_none(),
+        "a refused setup installs no Service runtime"
     );
 }
 
@@ -112,28 +159,6 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
             }
         ),
         "installed runtime enables Audiobookshelf admission"
-    );
-}
-
-#[test]
-fn packaged_context_loads_unreachable_emby_without_authenticating() {
-    let _guard = mbv_config::TestStateDirGuard::new();
-    let config = Config {
-        emby_setup: Some(mbv_config::EmbySetup::new(
-            "http://127.0.0.1:1",
-            "owner-user",
-        )),
-        ..Config::default()
-    };
-    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "unreachable-token").unwrap();
-    let values = crate::reconciliation::read_emby_values(&config)
-        .expect("the stored Emby setup reads")
-        .expect("owner storage holds an Emby setup");
-    let owner = EmbyOwnerContext::from_values(&values, &config, SetupGeneration::default());
-    assert_eq!(owner.revision, 1);
-    assert_eq!(
-        owner.client.lock().unwrap().config.server_url,
-        "http://127.0.0.1:1"
     );
 }
 
