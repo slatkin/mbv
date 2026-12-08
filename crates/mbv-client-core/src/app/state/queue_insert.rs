@@ -14,11 +14,12 @@ pub struct StaleInsert;
 
 impl App {
     /// Resolve the drop's `at` to the owner slot the enqueue enters ahead of
-    /// (design D12), against the full order of the queue the edit targets
-    /// (`queue_edit_target`, so a peer's queue, a resting Named queue, and the
-    /// filtered Queue all resolve): `Tail` is the tail, `Before(s)` is `s`, and
-    /// `After(s)` is the slot that follows `s` — the tail when `s` is last. A
-    /// slot the shown queue no longer holds is [`StaleInsert`].
+    /// (design D12), against the full order of the displayed queue
+    /// (`displayed_queue`: the peer's queue, the shown resting Named queue, or
+    /// the current queue's whole order, whichever rows the filter paints):
+    /// `Tail` is the tail, `Before(s)` is `s`, and `After(s)` is the slot that
+    /// follows `s` — the tail when `s` is last. A slot the displayed queue no
+    /// longer holds is [`StaleInsert`].
     pub fn queue_insert_before(&self, at: QueueInsertAt) -> Result<Option<u64>, StaleInsert> {
         let queue = self.displayed_queue();
         match at {
