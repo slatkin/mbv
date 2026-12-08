@@ -1,0 +1,166 @@
+//! The group move a Queue drop resolves (`gui-native-drag-and-drop` design
+//! D13): the marked rows reach a capable Owner as one slot-run move, an Owner
+//! that moves one row at a time takes the one-row fallback or refuses the run,
+//! and a run that leaves the order as it is sends nothing.
+
+use super::*;
+use mbv_ctrl::CtrlCmd;
+use mbv_queue::QueueSlotId;
+use mbv_ui_msg::{QueueInsertAt, QueueRequest};
+
+/// The slot ids the shown queue holds: `emby_unified_state` numbers them from
+/// 100, so a case can name a moved row and its neighbour by value.
+const SLOT_A: u64 = 100;
+const SLOT_B: u64 = 101;
+const SLOT_C: u64 = 102;
+
+/// The widget id of a raw slot value.
+fn slot(raw: u64) -> QueueSlotId {
+    QueueSlotId::from_raw(raw)
+}
+
+/// The runs one sent command carries, as `(moving slots, anchor)`: the shape a
+/// slot-run move puts on the wire.
+///
+/// # Panics
+/// Panics when `cmd` is not a slot-run move: a test reads only the move it
+/// asked for.
+fn sent_runs(cmd: &CtrlCmd) -> Vec<(Vec<u64>, Option<u64>)> {
+    match cmd {
+        CtrlCmd::UnifiedQueueMoveSlots { runs, .. } => runs
+            .iter()
+            .map(|run| (run.slot_ids.clone(), run.before))
+            .collect(),
+        other => panic!("not a slot-run move: {other:?}"),
+    }
+}
+
+/// An App whose shown queue holds three local slots, with an Owner that
+/// answers queue edits and advertises `queue-move-slots` or not. The answer to
+/// the Client's own op reaches it through [`inject_local_events`].
+fn app_with_three_slots(
+    move_slots_capable: bool,
+) -> (
+    App,
+    std::sync::mpsc::Receiver<CtrlCmd>,
+    std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
+) {
+    let mut compat = mbv_ctrl::CtrlCompatibility::current();
+    compat.supports_answered_queue_ops = true;
+    compat.supports_queue_move_slots = move_slots_capable;
+    let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compat);
+    app.seed_local_queue_snapshot_for_test(&emby_unified_state(&make_items(3), 0));
+    let events = inject_local_events(&mut app);
+    while cmd_rx.try_recv().is_ok() {}
+    (app, cmd_rx, events)
+}
+
+/// One group drop of the named rows.
+fn drop_rows(app: &mut App, slot_ids: &[u64], at: QueueInsertAt) {
+    app.handle_queue_request(QueueRequest::MoveSlots {
+        link: QueueLink::Local,
+        slot_ids: slot_ids.iter().copied().map(slot).collect(),
+        at,
+    });
+}
+
+/// The contract (spec `gui-drag-and-drop`, "A Queue row drag moves its rows to
+/// the position": the carried rows move as one edit of the shown queue's Player
+/// owner; design D13): a capable Owner takes them as one slot-run move, and one
+/// undo sends the runs that put them back.
+#[test]
+fn a_capable_owner_takes_the_whole_run_and_its_undo_sends_the_inverse_runs() {
+    let (mut app, cmd_rx, events) = app_with_three_slots(true);
+    events
+        .send(op_answer(1, emby_unified_state(&make_items(3), 0)))
+        .expect("the answer channel is live");
+
+    drop_rows(&mut app, &[SLOT_A, SLOT_B], QueueInsertAt::Tail);
+
+    let sent = cmd_rx.try_recv().expect("the move reaches the Owner");
+    assert_eq!(
+        sent_runs(&sent),
+        vec![(vec![SLOT_A, SLOT_B], None)],
+        "both rows move in one edit, to the tail"
+    );
+
+    events
+        .send(op_answer(2, emby_unified_state(&make_items(3), 0)))
+        .expect("the answer channel is live");
+    app.handle_queue_request(QueueRequest::Undo {
+        link: QueueLink::Local,
+    });
+
+    let undone = cmd_rx.try_recv().expect("the undo reaches the Owner");
+    assert_eq!(
+        sent_runs(&undone),
+        vec![(vec![SLOT_A, SLOT_B], Some(SLOT_C))],
+        "the undo lands the carried rows before the slot that followed them"
+    );
+}
+
+/// The contract (spec `gui-drag-and-drop`, "A group move to an owner without
+/// group moves is refused", the one-row scenario): one row still moves, on the
+/// one-slot path the Owner takes today.
+#[test]
+fn a_one_slot_owner_moves_a_single_row_on_the_one_slot_path() {
+    let (mut app, cmd_rx, events) = app_with_three_slots(false);
+    events
+        .send(op_answer(1, emby_unified_state(&make_items(3), 0)))
+        .expect("the answer channel is live");
+
+    drop_rows(&mut app, &[SLOT_B], QueueInsertAt::Before(slot(SLOT_A)));
+
+    let sent = cmd_rx.try_recv().expect("the move reaches the Owner");
+    assert!(
+        matches!(
+            &sent,
+            CtrlCmd::UnifiedQueueMoveSlot {
+                slot_id: SLOT_B,
+                to_index: 0,
+                ..
+            }
+        ),
+        "the row moves alone, to the index it takes once removed: {sent:?}"
+    );
+}
+
+/// The contract (spec `gui-drag-and-drop`, "A group move to an owner without
+/// group moves is refused", the several-rows scenario): nothing moves, and the
+/// Client says why.
+#[test]
+fn a_one_slot_owner_refuses_several_rows_with_a_warning() {
+    let (mut app, cmd_rx, _events) = app_with_three_slots(false);
+    app.clear_toasts_for_test();
+
+    drop_rows(&mut app, &[SLOT_A, SLOT_B], QueueInsertAt::Tail);
+
+    assert!(
+        cmd_rx.try_recv().is_err(),
+        "no edit reaches an owner that cannot move several rows"
+    );
+    let cards = app.toast_cards();
+    assert_eq!(cards.len(), 1, "the refusal is the only toast");
+    assert_eq!(
+        cards[0].toast.text,
+        "This player cannot move several rows at once"
+    );
+    assert_eq!(cards[0].toast.severity, ToastSeverity::Warning);
+}
+
+/// The contract (spec `gui-drag-and-drop`, "A position that changes nothing
+/// shows nothing"): a drop whose run lands where it already is sends no edit,
+/// even to a capable Owner.
+#[test]
+fn a_run_that_leaves_the_order_unchanged_sends_nothing() {
+    let (mut app, cmd_rx, _events) = app_with_three_slots(true);
+    app.clear_toasts_for_test();
+
+    drop_rows(&mut app, &[SLOT_A], QueueInsertAt::Before(slot(SLOT_B)));
+
+    assert!(
+        cmd_rx.try_recv().is_err(),
+        "an order that does not change reaches no owner"
+    );
+    assert!(app.toast_cards().is_empty(), "the drop says nothing either");
+}

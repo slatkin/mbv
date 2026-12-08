@@ -90,9 +90,11 @@ impl QueueTarget {
 
 /// A reversible queue edit (design D7). Undo re-sends the inverse edit to
 /// the queue the edit reached: `Remove` re-appends the removed item before the
-/// entry now at its former index (resolved at undo time), and `Move` moves the
-/// slot back to `from`. `slot_id` is the runtime queue occurrence that was
-/// moved; the owner rejects the undo as stale when that slot is gone.
+/// entry now at its former index (resolved at undo time), `Move` moves the
+/// slot back to `from`, and `MoveRuns` lands every moved slot of a group move
+/// back where it was in one slot-run move. `slot_id` is the runtime queue
+/// occurrence that was moved; the owner rejects the undo as stale when that
+/// slot is gone.
 #[derive(Debug)]
 pub(crate) enum UndoEntry {
     Remove {
@@ -109,6 +111,15 @@ pub(crate) enum UndoEntry {
         slot_id: QueueSlotId,
         from: usize,
     },
+    /// A group move (`gui-native-drag-and-drop` design D13): the runs that put
+    /// every moved slot back where it was, sent as one slot-run move. The
+    /// owner rejects a move whose slot is gone whole, so a stale undo leaves
+    /// the queue as it is.
+    MoveRuns {
+        /// The queue the edit reached, as `Remove` carries it.
+        target: QueueTarget,
+        runs: Vec<mbv_queue::SlotRun>,
+    },
 }
 
 impl UndoEntry {
@@ -117,7 +128,9 @@ impl UndoEntry {
     #[must_use]
     pub(in crate::app) fn target(&self) -> QueueTarget {
         match self {
-            Self::Remove { target, .. } | Self::Move { target, .. } => *target,
+            Self::Remove { target, .. }
+            | Self::Move { target, .. }
+            | Self::MoveRuns { target, .. } => *target,
         }
     }
 }

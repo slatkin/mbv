@@ -10,6 +10,7 @@ use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::{QueueMove, QueueRequest};
 
 pub(in crate::app) use self::queue_op::{QUEUE_OP_ANSWER_BOUND, QueueOpEdit};
+mod move_slots;
 mod pending_playback;
 mod playlist;
 mod playlist_mutation;
@@ -310,11 +311,12 @@ impl App {
     /// Pops and reverses the most recent undoable edit in `link`'s queue by
     /// sending the inverse edit to the queue that edit reached (design D7):
     /// a removed item is re-appended before the entry now at its former
-    /// position, and a moved slot is moved back to where it came from. The
-    /// inverse edit names the Named queue the undone entry recorded, whichever
-    /// entry is shown now. The owner rejects an undo whose slot is gone as
-    /// stale slot addressing; the pump flashes that rejection. No-op if the
-    /// undo stack for that link is empty.
+    /// position, a moved slot is moved back to where it came from, and a group
+    /// move lands every slot it carried back in one slot-run move. The inverse
+    /// edit names the Named queue the undone entry recorded, whichever entry is
+    /// shown now. The owner rejects an undo whose slot is gone as stale slot
+    /// addressing; the pump flashes that rejection. No-op if the undo stack for
+    /// that link is empty.
     pub(in crate::app) fn undo_last_queue_edit(&mut self, link: QueueLink) {
         let Some(entry) = self.undo_stack_for_link_mut(link).pop() else {
             return;
@@ -354,6 +356,12 @@ impl App {
                 if sent == QueueOpEdit::Applied {
                     self.place_undo_cursor(target, from);
                 }
+            }
+            // A group move puts every slot it carried back in one edit: the
+            // stored runs name the slots and the anchors they held, so a slot
+            // that is gone makes the owner reject the whole undo (design D13).
+            UndoEntry::MoveRuns { runs, .. } => {
+                self.send_slot_runs(target, &runs);
             }
         }
     }
@@ -451,12 +459,13 @@ impl App {
                     self.move_queue_item_to(self.queue_target(link), from, to_index);
                 }
             }
-            // The group move's handler is task 4.3 of gui-native-drag-and-drop
-            // (`move_queue_slots` in `dispatch/queue/move_slots.rs`, design
-            // D13): it resolves the run against the shown view, sends one
-            // `MoveSlots` to a capable Owner or falls back to the one-row
-            // `MoveSlot` path. Until it lands, the request changes nothing.
-            QueueRequest::MoveSlots { .. } => {}
+            // The row drag's group drop (gui-native-drag-and-drop design D13):
+            // the run and its anchor resolve against the shown view when the
+            // request executes, and a capable Owner takes the whole run as one
+            // edit.
+            QueueRequest::MoveSlots { link, slot_ids, at } => {
+                self.move_queue_slots(link, &slot_ids, at);
+            }
             QueueRequest::ResizeColumnLive(width) => {
                 self.queue_column_width = width;
             }
