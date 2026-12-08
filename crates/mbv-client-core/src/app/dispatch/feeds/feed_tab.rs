@@ -179,11 +179,13 @@ impl App {
         }
         // Hydrate stored position/played before appending to the queue.
         let entry = self.hydrate_feed_entry_state(entry);
-        self.submit_queue_item(QueueItem::Feed(entry), true);
+        self.submit_queue_item(QueueItem::Feed(entry), true, None);
     }
 
     /// Enqueue the exact entry selected by the Feeds Interactive Component.
-    pub fn enqueue_feed_entry(&mut self, entry: FeedEntry) {
+    /// `before` is the owner slot the entry enters ahead of, and `None` admits
+    /// it at the tail (`gui-native-drag-and-drop` design D12).
+    pub fn enqueue_feed_entry(&mut self, entry: FeedEntry, before: Option<u64>) {
         if entry.primary_source().is_none() {
             self.flash(
                 "Feed entry has no playable source".into(),
@@ -191,7 +193,7 @@ impl App {
             );
             return;
         }
-        self.submit_queue_item(QueueItem::Feed(entry), false);
+        self.submit_queue_item(QueueItem::Feed(entry), false, before);
     }
 
     /// Play a feed selection in its supplied order. The first entry starts the
@@ -215,14 +217,16 @@ impl App {
         let first = playable.remove(0);
         self.play_feed_entry(first);
         for entry in playable {
-            self.submit_queue_item(QueueItem::Feed(entry), false);
+            self.submit_queue_item(QueueItem::Feed(entry), false, None);
         }
     }
 
-    /// Enqueue a feed selection in its supplied order.
-    pub fn enqueue_feed_entries(&mut self, entries: Vec<FeedEntry>) {
+    /// Enqueue a feed selection in its supplied order, ahead of the owner slot
+    /// `before` names (`None` at the tail, `gui-native-drag-and-drop` design
+    /// D12).
+    pub fn enqueue_feed_entries(&mut self, entries: Vec<FeedEntry>, before: Option<u64>) {
         for entry in entries {
-            self.enqueue_feed_entry(entry);
+            self.enqueue_feed_entry(entry, before);
         }
     }
 

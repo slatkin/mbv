@@ -124,6 +124,7 @@ use crate::app::state::playback::{
     ReplacementExecutor, RoutedReplacementPrep, SuspendedLocalSession, UndoEntry,
 };
 use crate::app::state::queue_deferrals::QueueDeferrals;
+pub use crate::app::state::queue_insert::StaleInsert;
 pub use crate::app::state::queue_view::QueueView;
 #[cfg(test)]
 use mbv_ctrl::player::PlayerEvent;

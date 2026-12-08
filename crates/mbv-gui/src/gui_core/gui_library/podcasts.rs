@@ -331,7 +331,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_podcast_episode(
         super::audiobooks::flash_abs_owner_unavailable(app);
         return;
     }
-    let _ = app.submit_queue_item(item, false);
+    let _ = app.submit_queue_item(item, false, None);
 }
 
 /// The effective selection the list and the pill row paint (row 10.1;

@@ -248,7 +248,7 @@ impl App {
                     );
                     return;
                 }
-                let _ = self.submit_queue_item(item, true);
+                let _ = self.submit_queue_item(item, true, None);
             }
             ChapterActivation::Failed(message) => {
                 self.flash(message.into(), ToastSeverity::Error);
@@ -282,6 +282,6 @@ impl App {
             return;
         }
 
-        let _ = self.submit_queue_item(item, true);
+        let _ = self.submit_queue_item(item, true, None);
     }
 }

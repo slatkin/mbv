@@ -46,6 +46,8 @@ mod output_handoff;
 mod pinned_window;
 #[cfg(test)]
 mod podcast;
+#[cfg(test)]
+mod queue_insert;
 /// The whole-`App` fixtures a Client's tests build (`design D4b rule 5`).
 pub mod render_fixtures;
 /// The daemon endpoint and reconnect stubs the queue-link tests share.

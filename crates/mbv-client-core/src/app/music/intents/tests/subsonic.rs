@@ -28,6 +28,10 @@ const PASSWORD: &str = "sesame";
 const FOLDER_ID: &str = "folder-1";
 const FOLDER_NAME: &str = "Music";
 
+/// The owner slot an anchored enqueue enters ahead of, resolved by the drop
+/// before the intent takes it (`gui-native-drag-and-drop` design D12).
+const ANCHOR: u64 = 7;
+
 /// The album the intents play, its disc folder, and its cover, as the album
 /// listing and the album-level row name them.
 const ALBUM: &str = "al-9";
@@ -217,14 +221,18 @@ fn replaced_subsonic_items(
     })
 }
 
-/// The item ids of the last `UnifiedQueueAppend` the stub Owner received.
-fn last_append(command_rx: &std::sync::mpsc::Receiver<CtrlCmd>) -> Option<Vec<String>> {
+/// The item ids of the last `UnifiedQueueAppend` the stub Owner received, and
+/// the owner slot it enters ahead of.
+fn last_append(
+    command_rx: &std::sync::mpsc::Receiver<CtrlCmd>,
+) -> Option<(Vec<String>, Option<u64>)> {
     command_rx
         .try_iter()
         .fold(None, |last, command| match command {
-            CtrlCmd::UnifiedQueueAppend { items, .. } => {
-                Some(items.iter().map(|item| item.id().to_owned()).collect())
-            }
+            CtrlCmd::UnifiedQueueAppend { items, before, .. } => Some((
+                items.iter().map(|item| item.id().to_owned()).collect(),
+                before,
+            )),
             _ => last,
         })
 }
@@ -289,11 +297,25 @@ fn a_subsonic_enqueue_appends_the_albums_tracks() {
     let _guard = crate::app::config::TestStateDirGuard::new();
     let (mut app, command_rx) = subsonic_app(&album_transport(), &MockHttp::new());
 
-    app.enqueue_music(&library(), album_target(), false);
+    app.enqueue_music(&library(), album_target(), false, None);
 
     assert_eq!(
         last_append(&command_rx),
-        Some(vec!["tr-1".to_owned(), "tr-2".to_owned()])
+        Some((vec!["tr-1".to_owned(), "tr-2".to_owned()], None))
+    );
+}
+
+/// The Subsonic arm hands `App::enqueue_music`'s anchor to its own append.
+#[test]
+fn the_subsonic_music_enqueue_appends_before_the_anchor() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = subsonic_app(&album_transport(), &MockHttp::new());
+
+    app.enqueue_music(&library(), album_target(), false, Some(ANCHOR));
+
+    assert_eq!(
+        last_append(&command_rx),
+        Some((vec!["tr-1".to_owned(), "tr-2".to_owned()], Some(ANCHOR)))
     );
 }
 

@@ -141,7 +141,7 @@ fn enqueue_route_conflict_follows_the_items_own_library(
     let mut item = make_item("Song", "Audio");
     item.id = "song-b".into();
 
-    app.enqueue_lib_item(1, item);
+    app.enqueue_lib_item(1, item, None);
 
     assert_eq!(
         app.newest_toast_text().contains("Can't mix libraries"),

@@ -18,6 +18,7 @@ pub mod panel_targets;
 pub(in crate::app) mod playback_target;
 pub mod projection;
 pub(in crate::app) mod queue_deferrals;
+pub(in crate::app) mod queue_insert;
 pub(in crate::app) mod queue_link;
 pub(crate) mod queue_owner;
 pub mod queue_transfer;

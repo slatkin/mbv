@@ -357,7 +357,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_favourite_artist(
     let Some(tracks) = artist_tracks(app, artist_id, false) else {
         return;
     };
-    app.enqueue_lib_items(lib_idx, tracks);
+    app.enqueue_lib_items(lib_idx, tracks, None);
 }
 
 /// The artist's playable tracks in album, disc, and track order (design D8),

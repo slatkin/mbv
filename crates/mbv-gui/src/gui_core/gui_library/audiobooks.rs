@@ -235,7 +235,7 @@ pub(in crate::gui_core::gui_library) fn play_abs_book(
         flash_abs_owner_unavailable(app);
         return;
     }
-    let _ = app.submit_queue_item(item, true);
+    let _ = app.submit_queue_item(item, true, None);
 }
 
 /// Play or seek from the chapter a command names (row 9.1): the TUI's
@@ -272,7 +272,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_abs_book(
         flash_abs_owner_unavailable(app);
         return;
     }
-    let _ = app.submit_queue_item(item, false);
+    let _ = app.submit_queue_item(item, false, None);
 }
 
 /// The TUI's owner-unavailable toast (row 9.1, row 10.1): every play and

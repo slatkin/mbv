@@ -322,21 +322,21 @@ pub(in crate::gui_core::gui_library) fn add_library_item(
     }
     let autoload = app.autoload_enabled();
     if item.is_folder || !is_playable(&item) || !autoload {
-        app.enqueue_lib_item(lib_idx, item);
+        app.enqueue_lib_item(lib_idx, item, None);
         return;
     }
     let Some(album_id) = track_album_id(app, &item.id) else {
-        app.enqueue_lib_item(lib_idx, item);
+        app.enqueue_lib_item(lib_idx, item, None);
         return;
     };
     let Some((tracks, start_idx)) = app.resolve_playable_album_tracks(&album_id, &item.id) else {
-        app.enqueue_lib_item(lib_idx, item);
+        app.enqueue_lib_item(lib_idx, item, None);
         return;
     };
     // The autoload block enters as one append in disc/track order, with
     // the admission checks and tail append the shared plural path runs.
     let tracks = tracks.into_iter().skip(start_idx).collect();
-    app.enqueue_lib_items(lib_idx, tracks);
+    app.enqueue_lib_items(lib_idx, tracks, None);
 }
 
 /// Whether `item` is a music artist row (emby-favourites design D8): the

@@ -73,14 +73,23 @@ impl App {
     /// nothing, so `shuffle` only reorders the block it adds. A `Tracks`
     /// target appends from its start slot to the end, the rule the autoload
     /// block already runs, and an `AlbumTrack` target appends its album from
-    /// the named track on.
-    pub fn enqueue_music(&mut self, library: &MusicLibraryRef, target: MusicTarget, shuffle: bool) {
+    /// the named track on. `before` is the owner slot the block enters ahead of
+    /// (`None` at the tail, `gui-native-drag-and-drop` design D12), and both
+    /// Service arms take it: one resolution and one anchor for an album row, a
+    /// track row, the artist page, and the Hero's Enqueue.
+    pub fn enqueue_music(
+        &mut self,
+        library: &MusicLibraryRef,
+        target: MusicTarget,
+        shuffle: bool,
+        before: Option<u64>,
+    ) {
         match library.service {
-            ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle),
+            ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle, before),
             // Audiobookshelf holds no Music library, so it has nothing to
             // append.
             ServiceKind::Audiobookshelf => {}
-            ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle),
+            ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle, before),
         }
     }
 
@@ -125,6 +134,7 @@ impl App {
         library: &MusicLibraryRef,
         target: MusicTarget,
         shuffle: bool,
+        before: Option<u64>,
     ) {
         let Some(lib_idx) = self.emby_library_index_of(&library.library_id) else {
             tracing::info!(
@@ -137,11 +147,11 @@ impl App {
         };
         match target {
             MusicTarget::Albums(album_ids) => {
-                self.enqueue_emby_albums(lib_idx, &album_ids, shuffle);
+                self.enqueue_emby_albums(lib_idx, &album_ids, shuffle, before);
             }
             MusicTarget::Tracks { tracks, start_idx } => {
                 let block = tracks.into_iter().skip(start_idx).collect();
-                self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle));
+                self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle), before);
             }
             // An Emby track row appends its resolved sequence, so its Service
             // never builds this target.
@@ -164,7 +174,13 @@ impl App {
     /// # Panics
     ///
     /// Panics when the Emby client lock is poisoned.
-    fn enqueue_emby_albums(&mut self, lib_idx: usize, album_ids: &[String], shuffle: bool) {
+    fn enqueue_emby_albums(
+        &mut self,
+        lib_idx: usize,
+        album_ids: &[String],
+        shuffle: bool,
+        before: Option<u64>,
+    ) {
         let Some(client) = self.emby_client() else {
             self.flash("Emby is unavailable".into(), ToastSeverity::Warning);
             return;
@@ -177,7 +193,7 @@ impl App {
             Ok(items) if items.is_empty() => {
                 self.flash("Nothing to enqueue".into(), ToastSeverity::Error);
             }
-            Ok(items) => self.enqueue_lib_items(lib_idx, in_queue_order(items, shuffle)),
+            Ok(items) => self.enqueue_lib_items(lib_idx, in_queue_order(items, shuffle), before),
             Err(e) => self.flash(format!("Couldn't enqueue items: {e}"), ToastSeverity::Error),
         }
     }
@@ -272,6 +288,7 @@ impl App {
         library: &MusicLibraryRef,
         target: &MusicTarget,
         shuffle: bool,
+        before: Option<u64>,
     ) {
         let Some(folder_idx) = self.subsonic_folder_index_of(&library.library_id) else {
             tracing::info!(
@@ -306,7 +323,7 @@ impl App {
         if self.enqueue_route_conflict(resolved.as_ref()) {
             return;
         }
-        self.append_on_owner(items, None);
+        self.append_on_owner(items, before);
     }
 
     /// The Subsonic queue items `target` names, and the index the play starts

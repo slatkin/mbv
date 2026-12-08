@@ -697,7 +697,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_emby_item(
 ) {
     let item = super::emby_projection::emby_item_member(app, gui, lib_idx, item_id);
     match item {
-        Some((member, item)) => app.enqueue_lib_item(member, item),
+        Some((member, item)) => app.enqueue_lib_item(member, item, None),
         None => super::log_stale_library_item("embyQueue", item_id),
     }
 }

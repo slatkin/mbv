@@ -67,7 +67,12 @@ pub(super) fn enqueue_artist(
         );
         return;
     }
-    app.enqueue_music(&library, MusicTarget::Albums(album_ids.to_vec()), false);
+    app.enqueue_music(
+        &library,
+        MusicTarget::Albums(album_ids.to_vec()),
+        false,
+        None,
+    );
 }
 
 /// Play the Music row `target` of `dest` (add-subsonic-service design D12):
@@ -107,7 +112,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_music_row(
     let Some(target) = intent_target(app, dest, target, "addToQueue") else {
         return;
     };
-    app.enqueue_music(&library, target, false);
+    app.enqueue_music(&library, target, false, None);
 }
 
 /// The destination a Music row plays inside (add-subsonic-service design D3;

@@ -407,7 +407,7 @@ impl App {
             );
             return;
         }
-        self.submit_queue_item(item, true);
+        self.submit_queue_item(item, true, None);
     }
 
     /// Ordinary play for the downloaded episode at `episode_index`. The shell

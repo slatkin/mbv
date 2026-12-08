@@ -27,7 +27,7 @@ impl App {
                 self.replace_queue_from_playlist(items, 0, source);
             }
             MusicTreeAction::Shuffle => self.shuffle_queue_from_playlist(items),
-            MusicTreeAction::Enqueue => self.enqueue_playlist_items(items),
+            MusicTreeAction::Enqueue => self.enqueue_playlist_items(items, None),
         }
     }
 
@@ -62,7 +62,9 @@ impl App {
                 self.replace_queue_from_playlist(items, start_idx, source);
             }
             MusicTreeAction::Shuffle => self.shuffle_queue_from_playlist(items),
-            MusicTreeAction::Enqueue if !row.is_folder => self.enqueue_playlist_items(vec![row]),
+            MusicTreeAction::Enqueue if !row.is_folder => {
+                self.enqueue_playlist_items(vec![row], None);
+            }
             MusicTreeAction::Enqueue => {}
         }
     }
@@ -93,12 +95,14 @@ impl App {
         );
     }
 
-    /// Appends to the viewed queue once and leaves the sidebar open.
-    fn enqueue_playlist_items(&mut self, items: Vec<EmbyItem>) {
+    /// Appends to the viewed queue once and leaves the sidebar open. `before`
+    /// is the owner slot the items enter ahead of, and `None` admits them at
+    /// the tail (`gui-native-drag-and-drop` design D12).
+    fn enqueue_playlist_items(&mut self, items: Vec<EmbyItem>, before: Option<u64>) {
         let items: Vec<QueueItem> = items
             .into_iter()
             .map(|item| QueueItem::Emby(Box::new(item)))
             .collect();
-        self.append_on_owner(items, None);
+        self.append_on_owner(items, before);
     }
 }

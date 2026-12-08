@@ -43,7 +43,7 @@ impl App {
                 // Part 3) submit through the shared helper, which neither
                 // reads nor mutates the owning tab's cursor/filter.
                 other => {
-                    self.submit_queue_item(other, true);
+                    self.submit_queue_item(other, true, None);
                 }
             }
         }
@@ -59,13 +59,13 @@ impl App {
             // instead of temporarily forcing `home.section` to 0 and
             // re-reading it via `enqueue_selected(None)`.
             if let QueueItem::Emby(item) = item {
-                self.enqueue_home_item(*item);
+                self.enqueue_home_item(*item, None);
             }
         } else {
             match item {
-                QueueItem::Emby(item) => self.do_enqueue_folder(&item),
+                QueueItem::Emby(item) => self.do_enqueue_folder(&item, None),
                 other => {
-                    self.submit_queue_item(other, false);
+                    self.submit_queue_item(other, false, None);
                 }
             }
         }

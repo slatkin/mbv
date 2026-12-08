@@ -230,7 +230,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_feed_row(
         super::log_stale_library_item("feedsQueue", item_id);
         return;
     };
-    app.enqueue_feed_entry(entry);
+    app.enqueue_feed_entry(entry, None);
 }
 
 /// The feed tab's presence rule (row 11.1): configured subscriptions make
