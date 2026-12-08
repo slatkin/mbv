@@ -556,6 +556,14 @@ impl RemotePlayer {
         self.ctrl_compatibility.supports_twitch_queue
     }
 
+    /// The owner takes Queue credentials on a whole-queue replacement or an
+    /// append (design D1 of `mbvd-queue-credentials`). Only packaged `mbvd`
+    /// advertises it, so the Client attaches credentials only here.
+    #[must_use]
+    pub fn supports_queue_credentials(&self) -> bool {
+        self.ctrl_compatibility.supports_queue_credentials
+    }
+
     /// Snapshot of the owner-reported playback state. Locks internally and
     /// returns an owned value; callers never touch the shared mutex.
     ///
