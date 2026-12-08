@@ -360,8 +360,32 @@ impl App {
             // A group move puts every slot it carried back in one edit: the
             // stored runs name the slots and the anchors they held, so a slot
             // that is gone makes the owner reject the whole undo (design D13).
+            // The owner must still move slot runs: an owner without the
+            // capability drops the unparsable command, so the popped entry
+            // would leave the move silently un-undoable.
             UndoEntry::MoveRuns { runs, .. } => {
-                self.send_slot_runs(target, &runs);
+                if !self
+                    .queue_owner_player(target.link)
+                    .supports_queue_move_slots()
+                {
+                    self.flash(
+                        move_slots::NO_GROUP_MOVE_MESSAGE.to_string(),
+                        ToastSeverity::Warning,
+                    );
+                    return;
+                }
+                let sent = self.send_slot_runs(target, &runs);
+                if sent == QueueOpEdit::Applied
+                    && let Some(first) = runs.first().and_then(|run| run.slots.first())
+                    && let Some(index) = self.view_for(target).and_then(|view| {
+                        view.slots().iter().position(|slot| slot.slot_id == *first)
+                    })
+                {
+                    // The applied answer adopted the restored order, so the
+                    // first restored slot's index there is the position the
+                    // edit left.
+                    self.place_undo_cursor(target, index);
+                }
             }
         }
     }

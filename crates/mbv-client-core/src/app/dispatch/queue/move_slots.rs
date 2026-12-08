@@ -13,8 +13,9 @@ use mbv_ui_msg::QueueInsertAt;
 
 /// The refusal a drop of several rows flashes at an owner that moves one slot
 /// at a time (`gui-drag-and-drop`, "A group move to an owner without group
-/// moves is refused").
-const NO_GROUP_MOVE_MESSAGE: &str = "This player cannot move several rows at once";
+/// moves is refused"): a group move's undo flashes it too, because an owner
+/// without the capability drops the slot-run command.
+pub(super) const NO_GROUP_MOVE_MESSAGE: &str = "This player cannot move several rows at once";
 
 impl App {
     /// Move `slot_ids` to `at` as one owner edit (design D13). The slots the

@@ -5,7 +5,7 @@
 
 use super::*;
 use mbv_ctrl::CtrlCmd;
-use mbv_queue::QueueSlotId;
+use mbv_queue::{QueueSlotId, SlotRun};
 use mbv_ui_msg::{QueueInsertAt, QueueRequest};
 
 /// The slot ids the shown queue holds: `emby_unified_state` numbers them from
@@ -220,4 +220,41 @@ fn a_group_move_gates_on_the_owner_the_edit_reaches_not_the_active_peer() {
         cards[0].toast.text,
         "This player cannot move several rows at once"
     );
+}
+
+/// The contract (spec `gui-drag-and-drop`, "A group move to an owner without
+/// group moves is refused", design D13): a group move's undo that reaches an
+/// owner without `queue-move-slots` sends nothing and says why. An undo stack
+/// entry outlives a daemon restart that clears the capability, and an owner
+/// drops a command it cannot parse, so an ungated send would leave the popped
+/// move silently un-undoable.
+#[test]
+fn an_undo_of_a_group_move_is_refused_by_an_owner_without_group_moves() {
+    let (mut app, cmd_rx, _events) = app_with_three_slots(false);
+    app.clear_toasts_for_test();
+    let target = app.queue_target(QueueLink::Local);
+    app.undo_stack_for_link_mut(QueueLink::Local)
+        .push(UndoEntry::MoveRuns {
+            target,
+            runs: vec![SlotRun {
+                slots: vec![slot(SLOT_A)],
+                before: Some(slot(SLOT_C)),
+            }],
+        });
+
+    app.handle_queue_request(QueueRequest::Undo {
+        link: QueueLink::Local,
+    });
+
+    assert!(
+        cmd_rx.try_recv().is_err(),
+        "an owner without slot-run moves takes no undo"
+    );
+    let cards = app.toast_cards();
+    assert_eq!(cards.len(), 1, "the refusal is the only toast");
+    assert_eq!(
+        cards[0].toast.text,
+        "This player cannot move several rows at once"
+    );
+    assert_eq!(cards[0].toast.severity, ToastSeverity::Warning);
 }
