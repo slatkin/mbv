@@ -1,0 +1,66 @@
+# service-library-config Specification
+
+## Purpose
+
+Defines where each Service keeps its library settings in `config.toml`, how the old `[library]` keys are still read, and which tables do not belong to a single Service.
+
+## Related
+
+- [Service](../../../CONTEXT.md#service)
+- [Library route](../../../CONTEXT.md#library-route)
+- [Player endpoint](../../../CONTEXT.md#player-endpoint)
+- [emby-library-aggregation](../emby-library-aggregation/spec.md)
+- [subsonic-music-library](../subsonic-music-library/spec.md)
+
+## Requirements
+
+### Requirement: Emby library settings live under the emby table
+mbv SHALL read the Emby library settings from `[emby]` and `[emby.<type>]`. `[emby]` SHALL hold `hidden_libraries` and `feed_view_libraries`. `[emby.<type>]` SHALL hold `aggregate_libraries` and `aggregate_name` for a collection type, and `levels` for `[emby.music]`. An absent or unreadable value SHALL take its default.
+
+#### Scenario: New keys are read
+- **WHEN** the config holds `[emby.music]` with `levels = ["album"]`
+- **THEN** Emby Music libraries take that shape
+
+#### Scenario: Defaults apply
+- **WHEN** the config holds no `[emby]` table and no `[library]` table
+- **THEN** `hidden_libraries` is `["live tv"]` and every other Emby library setting holds its default
+
+### Requirement: Subsonic settings live under the subsonic table
+mbv SHALL read the Subsonic connection from `[subsonic]` as `url`, `username`, and `revision`, and the Subsonic Music library settings from `[subsonic.music]` as `levels`, `aggregate_libraries`, and `aggregate_name`. `[subsonic]` SHALL hold no password.
+
+#### Scenario: A configured Subsonic Service
+- **WHEN** the config holds `[subsonic]` with a URL and a username
+- **THEN** Subsonic is configured and its credential is read from the Subsonic secret file
+
+### Requirement: Old library keys are read as a fallback
+When a new key is absent, mbv SHALL read the same setting from its old place: `[library]` `hidden_libraries` and `feed_view_libraries`, and `[library.<type>]` `levels`, `aggregate_libraries`, and `aggregate_name`. It SHALL log one warning that names each old key it used. When both places hold a value, the new place SHALL win.
+
+#### Scenario: Only the old keys exist
+- **WHEN** the config holds `[library.music]` with `levels = ["group", "album"]` and no `[emby.music]`
+- **THEN** Emby Music libraries take that shape and one warning names the old key
+
+#### Scenario: Both places exist
+- **WHEN** both `[library.music]` and `[emby.music]` set `levels`
+- **THEN** the `[emby.music]` value is used
+
+### Requirement: Saving writes only the new tables
+A save SHALL write the Emby library settings only to `[emby]` and `[emby.<type>]`, and SHALL remove the old `[library]` keys and `[library.<type>]` tables that it read. It SHALL keep every key that it does not own.
+
+#### Scenario: A migrated config is saved
+- **WHEN** mbv saves a config that it read from `[library]` keys
+- **THEN** the saved file holds the same settings under `[emby]` and no `[library]` keys
+
+#### Scenario: Unrelated keys survive
+- **WHEN** the config holds an unknown key under `[emby.music]`
+- **THEN** a save keeps it
+
+### Requirement: Library routes and the Emby connection do not move
+`[library_routes]` SHALL stay a Service-neutral table that maps a library name to a daemon endpoint. A name SHALL match an Emby library name or a Subsonic folder name, case-insensitively. `[server]` SHALL stay the Emby connection table.
+
+#### Scenario: A route names a Subsonic folder
+- **WHEN** `[library_routes]` holds the name of a Subsonic music folder
+- **THEN** play and enqueue from that folder go to that endpoint
+
+#### Scenario: A Subsonic item is routed
+- **WHEN** a Subsonic item is played from a destination
+- **THEN** its route comes from its library name and never from an Emby ancestor lookup
