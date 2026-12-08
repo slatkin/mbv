@@ -24,26 +24,24 @@ impl EmbyOwnerContext {
         }
     }
 
-    pub fn from_packaged_storage_result(
+    /// The runtime one Emby install reads: a client at the values' server and
+    /// account, with the given generation and setup revision. Building it
+    /// never authenticates.
+    #[must_use]
+    pub(crate) fn from_values(
+        values: &crate::reconciliation::EmbyRuntimeValues,
         config: &mbv_config::Config,
-    ) -> Result<Self, crate::DaemonLibError> {
-        let setup = config.emby_setup.as_ref().ok_or_else(|| {
-            crate::DaemonLibError::owner_context("Emby setup is missing from owner storage")
-        })?;
-        let token =
-            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).ok_or_else(|| {
-                crate::DaemonLibError::owner_context("Emby Service secret is unavailable")
-            })?;
-        if setup.server_url.trim().is_empty() || setup.user_id.trim().is_empty() {
-            return Err(crate::DaemonLibError::owner_context(
-                "Emby setup is incomplete in owner storage",
-            ));
-        }
+        generation: mbv_core::service_runtime::SetupGeneration,
+    ) -> Self {
         let mut client = mbv_emby::EmbyClient::new(config.clone());
-        client.config.server_url.clone_from(&setup.server_url);
-        client.user_id.clone_from(&setup.user_id);
-        client.token = token;
-        Ok(Self::from_client(client, setup.revision))
+        client.config.server_url.clone_from(&values.server_url);
+        client.user_id.clone_from(&values.user_id);
+        client.token.clone_from(&values.token);
+        Self {
+            client: std::sync::Arc::new(std::sync::Mutex::new(client)),
+            generation,
+            revision: values.revision,
+        }
     }
 }
 
@@ -58,28 +56,18 @@ pub struct AudiobookshelfOwnerContext {
 }
 
 impl AudiobookshelfOwnerContext {
-    pub fn from_packaged_storage_result(
-        config: &mbv_config::Config,
-    ) -> Result<Self, crate::DaemonLibError> {
-        let setup = config.audiobookshelf_setup.clone().ok_or_else(|| {
-            crate::DaemonLibError::owner_context(
-                "Audiobookshelf setup is missing from owner storage",
-            )
-        })?;
-        let api_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-            .ok_or_else(|| {
-                crate::DaemonLibError::owner_context("Audiobookshelf Service secret is unavailable")
-            })?;
-        if setup.server_url.trim().is_empty() || api_key.trim().is_empty() {
-            return Err(crate::DaemonLibError::owner_context(
-                "Audiobookshelf setup is incomplete in owner storage",
-            ));
-        }
-        Ok(Self {
-            setup,
+    /// The runtime one Audiobookshelf install reads: the values' setup, the
+    /// owner's stable device identity, and the given generation.
+    #[must_use]
+    pub(crate) fn from_values(
+        values: crate::reconciliation::AudiobookshelfRuntimeValues,
+        generation: mbv_core::service_runtime::SetupGeneration,
+    ) -> Self {
+        Self {
+            setup: values.setup,
             device_id: mbv_emby::device_id(),
-            generation: mbv_core::service_runtime::SetupGeneration::default(),
-        })
+            generation,
+        }
     }
 }
 
@@ -96,28 +84,17 @@ pub struct SubsonicOwnerContext {
 }
 
 impl SubsonicOwnerContext {
-    pub fn from_packaged_storage_result(
-        config: &mbv_config::Config,
-    ) -> Result<Self, crate::DaemonLibError> {
-        let setup = config.subsonic_setup.clone().ok_or_else(|| {
-            crate::DaemonLibError::owner_context("Subsonic setup is missing from owner storage")
-        })?;
-        let password = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)
-            .ok_or_else(|| {
-                crate::DaemonLibError::owner_context("Subsonic Service secret is unavailable")
-            })?;
-        if setup.server_url.trim().is_empty()
-            || setup.username.trim().is_empty()
-            || password.trim().is_empty()
-        {
-            return Err(crate::DaemonLibError::owner_context(
-                "Subsonic setup is incomplete in owner storage",
-            ));
+    /// The runtime one Subsonic install reads: the values' setup and the given
+    /// generation.
+    #[must_use]
+    pub(crate) fn from_values(
+        values: crate::reconciliation::SubsonicRuntimeValues,
+        generation: mbv_core::service_runtime::SetupGeneration,
+    ) -> Self {
+        Self {
+            setup: values.setup,
+            generation,
         }
-        Ok(Self {
-            setup,
-            generation: mbv_core::service_runtime::SetupGeneration::default(),
-        })
     }
 }
 
@@ -134,9 +111,7 @@ pub struct DaemonStartupContext {
 impl DaemonStartupContext {
     #[must_use]
     pub fn new(config: mbv_config::Config, role: DaemonRole) -> Self {
-        let emby = EmbyOwnerContext::from_packaged_storage_result(&config).ok();
-        let audiobookshelf = AudiobookshelfOwnerContext::from_packaged_storage_result(&config).ok();
-        let subsonic = SubsonicOwnerContext::from_packaged_storage_result(&config).ok();
+        let (emby, audiobookshelf, subsonic) = crate::reconciliation::stored_runtimes(&config);
         Self {
             role,
             config,

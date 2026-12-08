@@ -95,8 +95,10 @@ fn packaged_context_loads_unreachable_emby_without_authenticating() {
         ..Config::default()
     };
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "unreachable-token").unwrap();
-    let owner =
-        EmbyOwnerContext::from_packaged_storage_result(&config).expect("owner context loads");
+    let values = crate::reconciliation::read_emby_values(&config)
+        .expect("the stored Emby setup reads")
+        .expect("owner storage holds an Emby setup");
+    let owner = EmbyOwnerContext::from_values(&values, &config, SetupGeneration::default());
     assert_eq!(owner.revision, 1);
     assert_eq!(
         owner.client.lock().unwrap().config.server_url,
@@ -438,10 +440,12 @@ fn daemon_install_audiobookshelf_context_enables_player_admission() {
         "owner-secret",
     )
     .unwrap();
-    let runtime = super::AudiobookshelfOwnerContext::from_packaged_storage_result(
-        &mbv_config::load_config().unwrap(),
-    )
-    .unwrap();
+    let runtime = super::AudiobookshelfOwnerContext::from_values(
+        crate::reconciliation::read_audiobookshelf_values(&mbv_config::load_config().unwrap())
+            .unwrap()
+            .expect("owner storage holds an Audiobookshelf setup"),
+        SetupGeneration::default(),
+    );
 
     let player = cold_player();
     let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
