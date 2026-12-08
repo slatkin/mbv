@@ -476,12 +476,8 @@ fn dispatch_ctrl_command(
         CtrlCmd::ApplySnapclientSetup { revision } => {
             crate::snapclient::handle_apply_snapclient_setup(ctx, revision);
         }
-        // The commands the event loop consumes before this dispatcher: the
-        // owner-action handler takes `RunOwnerAction` (task 3.5),
-        // and the Cast connector lives on the loop for the two output-prompt
-        // answers (cast-owner-output task 3.2). Direct callers that bypass the
-        // loop have no swap machine, owner-action path, or connector to
-        // consult.
+        // The event loop consumes these before this dispatcher (task 3.5,
+        // cast-owner-output task 3.2); each helper says why it is a no-op here.
         CtrlCmd::RunOwnerAction(_) => log_owner_action_outside_loop(),
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
@@ -531,7 +527,14 @@ fn dispatch_ctrl_command(
             credentials,
             ..
         } => {
-            queue_setup::handle_queue_append(ctx, queue_lineage, items, before, queue, &credentials)
+            queue_setup::handle_queue_append(
+                ctx,
+                queue_lineage,
+                items,
+                before,
+                queue,
+                &credentials,
+            );
         }
         CtrlCmd::UnifiedQueueRefresh { .. } => queue_setup::handle_queue_refresh(ctx),
         CtrlCmd::UnifiedQueueRemoveSlot { slot_id, queue, .. } => {

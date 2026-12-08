@@ -91,6 +91,8 @@ pub(super) fn handle_queue_remove_slot(
                 ..
             },
         queued_transition_origin,
+        queue_credentials,
+        service_runtimes,
         ..
     } = &mut *ctx.owner;
     let sid = QueueSlotId::from_raw(slot_id);
@@ -153,6 +155,9 @@ pub(super) fn handle_queue_remove_slot(
         );
         ctx.player.send_command(PlayerCommand::QueueRemove(sid));
     }
+    // A credential goes with the last slot of its kind (design D3 of
+    // `mbvd-queue-credentials`).
+    crate::prune_credentials_to_queue(queue, queue_credentials, service_runtimes);
 }
 
 /// `CtrlCmd::UnifiedQueueRemoveSlots`: remove every listed slot as one queue
@@ -180,6 +185,8 @@ pub(super) fn handle_queue_remove_slots(
                 ..
             },
         queued_transition_origin,
+        queue_credentials,
+        service_runtimes,
         ..
     } = &mut *ctx.owner;
     // One canonical revision and one published snapshot for the whole
@@ -238,6 +245,9 @@ pub(super) fn handle_queue_remove_slots(
             ctx.player.send_command(PlayerCommand::QueueRemove(*sid));
         }
     }
+    // A credential goes with the last slot of its kind (design D3 of
+    // `mbvd-queue-credentials`).
+    crate::prune_credentials_to_queue(queue, queue_credentials, service_runtimes);
 }
 
 /// `CtrlCmd::UnifiedQueueShuffle`: reorder the whole queue once at random,
@@ -584,4 +594,13 @@ pub(super) fn handle_queue_clear(ctx: &mut CtrlContext<'_>, named: Option<NamedQ
         &ctx.owner.core.transitions,
         except_op_client,
     );
+    // A cleared queue holds no slot of any kind, so no credential survives it
+    // (design D3 of `mbvd-queue-credentials`).
+    let DaemonPlayerOwner {
+        core: PlayerOwnerState { queue, .. },
+        queue_credentials,
+        service_runtimes,
+        ..
+    } = &mut *ctx.owner;
+    crate::prune_credentials_to_queue(queue, queue_credentials, service_runtimes);
 }

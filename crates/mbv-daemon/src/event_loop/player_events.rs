@@ -242,6 +242,18 @@ impl DaemonLoop {
         }
         self.broadcast_owner_queue_state();
         broadcast(&self.ctrl_clients, &CtrlEvent::Player(pe));
+        // A consumed slot can be the last of its kind: the credential and its
+        // runtime go with it (design D3 of `mbvd-queue-credentials`). The ctrl
+        // handlers record the same work, and the loop applies it after their
+        // own dispatch.
+        let crate::DaemonPlayerOwner {
+            core: mbv_player::PlayerOwnerState { queue, .. },
+            queue_credentials,
+            service_runtimes,
+            ..
+        } = &mut self.owner;
+        crate::prune_credentials_to_queue(queue, queue_credentials, service_runtimes);
+        self.apply_service_runtimes();
         EventOutcome::DIRTY
     }
 
