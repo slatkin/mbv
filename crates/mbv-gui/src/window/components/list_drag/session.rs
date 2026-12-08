@@ -398,6 +398,13 @@ impl Drag {
         self.source.as_ref().map(|source| &source.preview)
     }
 
+    /// The offset the user grabbed the pressed row at, `None` while no drag runs
+    /// (design D8). The preview layer places its card at the pointer minus it.
+    #[must_use]
+    pub fn grab(&self) -> Option<DragPoint> {
+        self.source.as_ref().map(|source| source.grab)
+    }
+
     /// The position a release would land at, `None` while it would send nothing.
     #[must_use]
     pub fn hover(&self) -> Option<&DragHover> {

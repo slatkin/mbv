@@ -25,6 +25,7 @@ use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::components::list_drag::ListDragSession;
+use crate::window::components::list_drag::preview::DragPreviewLayer;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
@@ -638,6 +639,11 @@ pub fn App() -> Element {
                 // mounted last, so they paint over the panels, the Settings
                 // screen, and the overlays, and nothing while none is live.
                 ToastStack {}
+                // The running list drag's card (design D8 of
+                // `gui-native-drag-and-drop`): mounted after the toasts, so it
+                // paints over every panel, overlay, and toast, and nothing while
+                // no drag has started.
+                DragPreviewLayer {}
             } else {
                 // The pre-attach states (design D9): the wait before the
                 // first batch and the Owner attach outcomes. The attach screen

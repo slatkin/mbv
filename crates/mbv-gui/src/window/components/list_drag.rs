@@ -8,7 +8,9 @@
 //! offers, and the four steps `arm`, `pointer_move`, `pointer_up`, and `cancel`
 //! over plain data, so its tests need no window. [`resolve`] is the pure
 //! resolution of a point against a target's boxes (design D5) and of the
-//! positions that change nothing (design D6).
+//! positions that change nothing (design D6). [`preview`] is the card a started
+//! drag shows over every panel, at the offset the row was grabbed at (design
+//! D8).
 //!
 //! [`ListDragSession`] is the value the root creates once and provides as
 //! context: it keeps the machine and the registry in signals, reads the
@@ -37,6 +39,7 @@ use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListB
 use crate::window::components::list_drag::session::{Drag, NoopRule, ScrollWrite, TargetFacts};
 
 pub mod autoscroll;
+pub mod preview;
 pub mod resolve;
 pub mod session;
 
@@ -188,6 +191,30 @@ impl ListDragSession {
     #[must_use]
     pub fn preview(&self) -> Option<DragPreview> {
         self.state.read().preview().cloned()
+    }
+
+    /// The drag's last pointer, `None` before the first press (design D8). The
+    /// preview layer places its card at this point minus the grab offset, so the
+    /// read subscribes to the drag.
+    #[must_use]
+    pub fn pointer(&self) -> Option<DragPoint> {
+        self.state.read().pointer()
+    }
+
+    /// The offset the user grabbed the pressed row at, `None` while no drag runs
+    /// (design D8). The preview layer places its card at the pointer minus it.
+    #[must_use]
+    pub fn grab(&self) -> Option<DragPoint> {
+        self.state.read().grab()
+    }
+
+    /// Whether the window's gesture has started the armed drag (design D8): a
+    /// press that has not moved past the threshold is still a click, so the
+    /// preview layer paints no card for it. A tree that provides no gesture
+    /// starts no drag.
+    #[must_use]
+    pub fn started(&self) -> bool {
+        self.gesture.is_some_and(|gesture| gesture.started())
     }
 
     /// The position a release would land at, `None` while it would send nothing.
