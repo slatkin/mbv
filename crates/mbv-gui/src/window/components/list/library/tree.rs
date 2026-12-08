@@ -33,6 +33,7 @@ use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
+use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{
@@ -42,7 +43,6 @@ use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
 use crate::window::sections::SectionRef;
 
-use super::drag::use_drag_source;
 use super::header::library_list_header;
 use super::heights::library_heights;
 use super::rail::LibraryLetterRail;
@@ -492,7 +492,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
     // panel's flag decides whether this tree is a source at all, so the
     // Playlists screen paints the same level and arms none.
-    let drag_source = use_drag_source(drag, Arc::clone(&rows), &tree.sink);
+    let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
     let source = TreeSource::new(
         id.clone(),
         Arc::clone(&rows),

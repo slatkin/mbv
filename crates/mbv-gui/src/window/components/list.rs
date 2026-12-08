@@ -27,6 +27,7 @@
 //! places every row from it.
 
 mod caps;
+mod enqueue_source;
 mod host;
 pub mod library;
 mod notice;

@@ -23,7 +23,7 @@ use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
-use crate::window::components::list::library::drag::use_drag_source;
+use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::library::grid::library_rows;
 use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
@@ -198,7 +198,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
     // panel's flag decides whether this list is a source at all, so the Search
     // results list paints the same level and arms none.
-    let drag_source = use_drag_source(drag, Arc::clone(&rows), &sink);
+    let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &sink);
     let source = LibraryListSource::new(
         id.clone(),
         Arc::clone(&rows),

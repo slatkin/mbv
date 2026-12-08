@@ -1,18 +1,21 @@
-//! LIBRARY LIST's drag source (`gui-native-drag-and-drop` design D3): which of
-//! the level's rows a plain primary press carries, and where the drop goes.
+//! LIST BASE's `Enqueue` drag source rule (`gui-native-drag-and-drop` design
+//! D3): which row of an `Enqueue` source level a plain primary press carries,
+//! and where the drop goes.
 //!
-//! The Library panel's main list is an `Enqueue` source, and nothing else is:
-//! the panel passes the flag, so the Search results list and the Playlists tree
-//! arm no drag (design D3). A row of a source list arms one only when it offers
-//! the Enqueue control, because a drop does nothing the row's Enqueue cannot
-//! (the `gui-drag-and-drop` spec). A Thumbnails tile starts no drag even though
-//! it offers the control (`gui-library-layouts`, "A tile keeps the row's marks
-//! and acts").
+//! The two `Enqueue` levels — the Library panel's main list and the Hero's
+//! Workspace table — arm a drag by this one rule: the pressed row alone, and
+//! only when its hover controls offer `Enqueue`, because a drop does nothing
+//! the row's Enqueue cannot do (the `gui-drag-and-drop` spec). A Thumbnails
+//! tile starts no drag even though it offers the control (`gui-library-layouts`,
+//! "A tile keeps the row's marks and acts"); a table row carries no tile, so
+//! the rule leaves it to its controls.
 //!
 //! The drop is the row's own `Drop` act through the level's sink: the core
 //! resolves it as the row's Enqueue, re-anchored at the position the release
 //! showed, and ignores a drop that names no Queue at all — so the window
-//! forwards every drop and names no destination.
+//! forwards every drop and names no destination. A Workspace table's sink is
+//! the HERO body's, which wraps every act into `GuiHeroAct::Body`; the level
+//! names no consumer either way.
 
 use std::sync::Arc;
 
@@ -30,9 +33,9 @@ fn arms_enqueue<Extra>(row: &ListRow<GuiRowKey, Extra>) -> bool {
     row.tile.is_none() && row.hover_actions.actions.contains(&GuiRowActionId::Enqueue)
 }
 
-/// The rows a Library drag starting on `pressed` carries (design D3): the
-/// pressed row alone when it arms one, and no row when it arms none — a row that
-/// offers no Enqueue, and a tile.
+/// The rows an `Enqueue` drag starting on `pressed` carries (design D3): the
+/// pressed row alone when it arms one, and no row when it arms none — a row
+/// that offers no Enqueue, and a tile.
 #[must_use]
 fn carried_rows<Extra>(rows: &[ListRow<GuiRowKey, Extra>], pressed: &GuiRowKey) -> Vec<GuiRowKey> {
     rows.iter()
@@ -42,7 +45,7 @@ fn carried_rows<Extra>(rows: &[ListRow<GuiRowKey, Extra>], pressed: &GuiRowKey) 
         .unwrap_or_default()
 }
 
-/// The Library level's drop (design D3): one `Drop` of the pressed row to the
+/// An `Enqueue` level's drop (design D3): one `Drop` of the pressed row to the
 /// position the release showed, through the level's own sink. The core owns the
 /// target rule — it resolves the Queue's position and ignores every other target
 /// — so the window forwards each drop and names no destination.
@@ -53,11 +56,13 @@ fn send_drop(sink: &ListSink<GuiRowKey>, rows: Vec<GuiRowKey>, drop: GuiListDrop
     sink.send(GuiListAct::Drop(pressed, drop));
 }
 
-/// The level's drag source (design D3), `None` on a list the panel made no
-/// source. `armed` is the panel's flag, so the Search results list and the
-/// Playlists tree return none and their rows arm nothing.
+/// An `Enqueue` level's drag source (design D3), `None` on a level that is not
+/// a source. `armed` is the level's own flag: the Library panel passes it to
+/// the one list it makes a source, so the Search results list and the Playlists
+/// tree return none and their rows arm nothing; the Workspace table passes
+/// `true`, because every table the window paints is a Hero body's list band.
 #[must_use]
-pub(super) fn use_drag_source<Extra>(
+pub(super) fn use_enqueue_source<Extra>(
     armed: bool,
     rows: Arc<[ListRow<GuiRowKey, Extra>]>,
     sink: &ListSink<GuiRowKey>,

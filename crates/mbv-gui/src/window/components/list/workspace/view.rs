@@ -2,12 +2,17 @@
 //! entry, over one neutral body frame.
 //!
 //! The view builds the table's data — its rows, its stripes, its heights, its
-//! sink — and paints the base's viewport with it, under the level's own header
-//! band. The scroll position comes from the window's list map (design D11,
-//! keyed by the body frame's own [`GuiListId`]), and the two DOM reports go
-//! back into it: the measured viewport and the native offset. The table
-//! reports no rows in view (its rows paint no art and open nothing), and it
-//! paints no filter, sort, or tree control — a body's header carries none.
+//! sink, and the drag its rows arm — and paints the base's viewport with it,
+//! under the level's own header band. The scroll position comes from the
+//! window's list map (design D11, keyed by the body frame's own [`GuiListId`]),
+//! and the two DOM reports go back into it: the measured viewport and the
+//! native offset. The table reports no rows in view (its rows paint no art and
+//! open nothing), and it paints no filter, sort, or tree control — a body's
+//! header carries none.
+//!
+//! The table is an `Enqueue` drag source (`gui-native-drag-and-drop` design D3):
+//! a plain primary press on a row whose hover controls offer Enqueue arms the
+//! window's drag with that row, and the drop is the row's own `Drop` act.
 //!
 //! The view also reads the table's own width (design D12) and hands the fit it
 //! holds to the header and to every row, so a narrow Hero pane drops the resume
@@ -24,6 +29,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
 use crate::bridge::intent::GuiListIntent;
+use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::layout::width_resize;
@@ -60,15 +66,22 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     let sink = ListSink::new(id.clone(), send, Callback::new(|key: GuiRowKey| key));
 
     // The painted rows and the source over them (design D6, D11): the frame's
-    // rows, with the stripes the level's painter reads.
+    // rows, with the stripes the level's painter reads. The build takes the
+    // sink, so every row carries its box in the list's table — the place a
+    // press names to arm the drag (design D3).
     let built: Vec<ListRow<GuiRowKey, WorkspaceCells>> = frame
         .rows
         .iter()
         .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells::new(fit)))
         .collect();
-    let cached = ListRows::new(built, heights, None);
+    let cached = ListRows::new(built, heights, Some(&sink));
     let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = Arc::clone(&cached.rows);
-    let source = WorkspaceSource::new(&frame, Arc::clone(&rows), sink.clone());
+    // The drag the rows arm (`gui-native-drag-and-drop` design D3): every table
+    // the window paints is a Hero body's list band, so the level is always an
+    // `Enqueue` source, and a row arms a drag only when its hover controls
+    // offer Enqueue.
+    let drag_source = use_enqueue_source(true, Arc::clone(&rows), &sink);
+    let source = WorkspaceSource::new(&frame, Arc::clone(&rows), sink.clone(), drag_source);
 
     // The two DOM reports (design D11): the measured viewport and the native
     // offset. The table keeps no pick, so no measurement scrolls a row back.

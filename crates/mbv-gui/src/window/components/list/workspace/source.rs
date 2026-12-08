@@ -1,6 +1,6 @@
 //! WORKSPACE's source (design D2, D4, D6, D11): the Hero body's frame as the
-//! base's list data, the level's capabilities, its sink, and the zebra facts
-//! the table's rows paint.
+//! base's list data, the level's capabilities, its sink, the drag its rows
+//! arm, and the zebra facts the table's rows paint.
 //!
 //! The source is the level's whole data, as LIST BASE's sealed [`ListSource`]
 //! requires: the body list's identity, its rows in paint order, the one
@@ -13,6 +13,11 @@
 //! the table's `ol` counted its rows before the level existed. The playing row
 //! is the base's `ActiveRow` mechanic, so the level states the fact (the row
 //! plays) and the base owns the fill.
+//!
+//! The drag is the table's own (`gui-native-drag-and-drop` design D3): every
+//! Workspace the window paints is a Hero body's list band, so the table is
+//! always an `Enqueue` source, and a row arms a drag only when its hover
+//! controls offer Enqueue.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -26,6 +31,7 @@ use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
+use crate::window::components::list_drag::DragSourceSpec;
 
 use super::fit::WorkspaceFit;
 use super::row::workspace_row;
@@ -89,18 +95,21 @@ pub(super) struct WorkspaceSource {
     /// The keys of the rows that paint the striped fill: every second data
     /// row of the body, counted over the data rows alone.
     striped: HashSet<GuiRowKey>,
+    /// The drag the table's rows arm (`gui-native-drag-and-drop` design D3).
+    drag: Option<DragSourceSpec>,
 }
 
 impl WorkspaceSource {
     /// The source of one table: its body frame's rows, its stripes, its one
-    /// notice, and where its acts go. The stripes follow the rows' paint
-    /// order, counted over the data rows alone — a heading shifts no row's
-    /// parity.
+    /// notice, where its acts go, and the drag its rows arm. The stripes follow
+    /// the rows' paint order, counted over the data rows alone — a heading
+    /// shifts no row's parity.
     #[must_use]
     pub(super) fn new(
         frame: &GuiListFrame,
         rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]>,
         sink: ListSink<GuiRowKey>,
+        drag: Option<DragSourceSpec>,
     ) -> Self {
         let mut striped = HashSet::new();
         let mut ordinal = 0usize;
@@ -122,6 +131,7 @@ impl WorkspaceSource {
             sink,
             notice: frame.notice.clone(),
             striped,
+            drag,
         }
     }
 }
@@ -162,5 +172,9 @@ impl ListSource for WorkspaceSource {
 
     fn notice(&self) -> Option<&GuiListNoticeFrame> {
         self.notice.as_ref()
+    }
+
+    fn drag_source(&self) -> Option<DragSourceSpec> {
+        self.drag.clone()
     }
 }
