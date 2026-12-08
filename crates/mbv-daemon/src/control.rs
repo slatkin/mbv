@@ -499,7 +499,32 @@ fn dispatch_ctrl_command(
             cmd_lineage,
             queue,
         ),
-        // ── Unified queue commands ──────────────────────────────────────
+        cmd @ (CtrlCmd::UnifiedQueueReplace { .. }
+        | CtrlCmd::UnifiedQueueAppend { .. }
+        | CtrlCmd::UnifiedQueueRefresh { .. }
+        | CtrlCmd::UnifiedQueueRemoveSlot { .. }
+        | CtrlCmd::UnifiedQueueRemoveSlots { .. }
+        | CtrlCmd::UnifiedQueueMoveSlot { .. }
+        | CtrlCmd::UnifiedQueueShuffle { .. }
+        | CtrlCmd::UnifiedQueuePlaySlot { .. }
+        | CtrlCmd::UnifiedQueueClear
+        | CtrlCmd::UnifiedQueueClearOp { .. }
+        | CtrlCmd::UnifiedQueueApplyProgress { .. }) => {
+            dispatch_unified_queue_command(cmd, ctx, queue_lineage);
+        }
+    }
+}
+
+/// Dispatches one unified queue command. The caller hands this function those
+/// eleven variants only, so the fallthrough arm is unreachable: a new unified
+/// queue command first needs an arm here and in the dispatcher's own list,
+/// which is where the compiler stops it.
+fn dispatch_unified_queue_command(
+    cmd: CtrlCmd,
+    ctx: &mut CtrlContext<'_>,
+    queue_lineage: mbv_queue::QueueLineage,
+) {
+    match cmd {
         CtrlCmd::UnifiedQueueReplace {
             items,
             slots,
@@ -567,6 +592,7 @@ fn dispatch_ctrl_command(
         CtrlCmd::UnifiedQueueApplyProgress { updates, .. } => {
             queue_edit::handle_queue_apply_progress(ctx, updates);
         }
+        _ => {}
     }
 }
 
