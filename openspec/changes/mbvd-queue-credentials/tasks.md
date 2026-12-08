@@ -54,7 +54,7 @@ for every ctrl site. No new dependency (design *Dependencies*).
 
 ## 9. Integration check
 
-- [ ] 9.1 Run `make format`, `make checks`, `make test`, `make docs-links`, and `openspec validate mbvd-queue-credentials`. Fix every failure.
+- [x] 9.1 Run `make format`, `make checks`, `make test`, `make docs-links`, and `openspec validate mbvd-queue-credentials`. Fix every failure.
 
 ## Workflow follow-up
 
