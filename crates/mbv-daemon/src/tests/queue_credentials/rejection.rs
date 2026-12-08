@@ -100,6 +100,40 @@ fn a_rejected_credential_is_reported_and_loses_only_its_own_runtime(
     );
 }
 
+/// Contract: design D5a — a Subsonic credential rejection during local playback
+/// reaches the owner. The route the daemon installs on its player carries the
+/// hook that reports the kind to the loop, so the packaged owner drops the
+/// runtime instead of logging the rejection only.
+#[test]
+fn the_installed_local_subsonic_route_reports_a_rejected_credential() {
+    let (merged_tx, merged_rx) = mpsc::channel();
+    let player = cold_player();
+    let runtime = crate::SubsonicOwnerContext {
+        setup: mbv_config::SubsonicSetup::new("https://music.test", "alice"),
+        auth: mbv_subsonic::SubsonicAuth::Token {
+            token: "held-token".into(),
+            salt: "held-salt".into(),
+        },
+        generation: SetupGeneration::new(1),
+    };
+    crate::install_daemon_subsonic_context(&player, Some(&runtime), &merged_tx);
+
+    let hook = player
+        .subsonic_rejection_hook()
+        .expect("the installed route reports a rejected credential");
+    hook();
+
+    assert!(
+        matches!(
+            merged_rx.try_recv(),
+            Ok(DaemonEvent::ServiceCredentialRejected(
+                mbv_queue::ServiceKind::Subsonic
+            ))
+        ),
+        "the local route reports the rejection to the loop"
+    );
+}
+
 /// Contract: only an explicit authentication rejection is a rejected
 /// credential; a transient Emby failure keeps it (design D5a).
 #[rstest]

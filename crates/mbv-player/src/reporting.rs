@@ -3,6 +3,7 @@ use super::{
     SubsonicPlayerContext,
 };
 use mbv_queue::AudiobookshelfItem;
+use std::sync::Arc;
 
 mod subsonic;
 pub use subsonic::{
@@ -304,15 +305,26 @@ impl ActiveItemLifecycle {
                 _ => Self::None,
             },
             // A track reports its start here and its completion at close
-            // (design D11); with no owner context it plays unreported.
+            // (design D11); with no owner context it plays unreported. A
+            // rejection reaches the owner's hook when the context carries one
+            // (design D5a of `mbvd-queue-credentials`), so a packaged owner
+            // hears the local route as it hears the Cast one.
             QueueItem::Subsonic(track) => {
-                let Some(reporter) = subsonic_context
-                    .and_then(SubsonicPlayerContext::client)
-                    .and_then(|client| ScrobbleReporter::new(client, track))
-                else {
+                let Some(context) = subsonic_context else {
                     return Self::None;
                 };
-                let mut reporter = reporter;
+                let Some(client) = context.client() else {
+                    return Self::None;
+                };
+                let reporter = match context.rejection_hook() {
+                    Some(hook) => {
+                        ScrobbleReporter::with_rejection_hook(client, track, Arc::clone(hook))
+                    }
+                    None => ScrobbleReporter::new(client, track),
+                };
+                let Some(mut reporter) = reporter else {
+                    return Self::None;
+                };
                 reporter.start();
                 Self::Subsonic(Box::new(reporter))
             }

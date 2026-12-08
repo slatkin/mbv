@@ -357,6 +357,23 @@ impl Player {
             .map(SubsonicPlayerContext::generation)
     }
 
+    /// The Subsonic credential-rejection hook the installed context carries, so
+    /// a test can see that the local route reports a rejection (change
+    /// `mbvd-queue-credentials`, design D5a).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `subsonic_context` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn subsonic_rejection_hook(&self) -> Option<crate::ScrobbleRejectionHook> {
+        self.subsonic_context
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|context| context.rejection_hook().cloned())
+    }
+
     /// # Panics
     ///
     /// Panics if the `thread_handle` mutex is poisoned: a previous owner

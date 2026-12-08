@@ -65,7 +65,7 @@ impl DaemonLoop {
             }
             ServiceKind::Subsonic => {
                 self.subsonic_runtime = None;
-                crate::install_daemon_subsonic_context(&self.player, None);
+                crate::install_daemon_subsonic_context(&self.player, None, &self.merged_tx);
             }
         }
     }
@@ -218,6 +218,10 @@ impl DaemonLoop {
                 tracing::warn!(name: "daemon.subsonic_runtime_drop.failed", target: "daemon", reason = ?error, "the Subsonic runtime did not drop cleanly");
             }
         }
-        crate::install_daemon_subsonic_context(&self.player, self.subsonic_runtime.as_ref());
+        crate::install_daemon_subsonic_context(
+            &self.player,
+            self.subsonic_runtime.as_ref(),
+            &self.merged_tx,
+        );
     }
 }

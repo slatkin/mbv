@@ -89,6 +89,13 @@ a stale file.
   (`event_loop/control_events.rs`).
 - A rejection reports the kind alone: `rejected_credential_report` prints
   "the <kind> credential is no longer valid" and nothing else.
+- A rejected Subsonic credential reaches the owner on both routes that report
+  one: the Cast builder (`cast/progress.rs`) and the reporter the local run
+  builds (`ActiveItemLifecycle::for_item`, `mbv-player/src/reporting.rs`). The
+  context `install_daemon_subsonic_context` (`subsonic.rs`) installs carries the
+  hook, so a rejection during local playback reaches
+  `DaemonEvent::ServiceCredentialRejected` and the packaged owner drops that
+  runtime (design D5a). The Local role ignores the event and keeps its storage.
 
 ## Where it currently fails / how it could regress
 
@@ -107,11 +114,9 @@ a stale file.
 - A new Service reader that calls `mbv_config::load_service_secret` on a path
   the packaged role reaches re-opens the file source. The rule is that a
   packaged Service reader takes its credential from its runtime.
-- The Subsonic rejection reaches the daemon only through the scrobble report
-  that a Cast output drives (`mbv_player::ScrobbleRejectionHook`). A rejected
-  Subsonic credential during local playback therefore reports through the
-  player's own log and not through this hook until that route gains the same
-  seat.
+- A `SubsonicPlayerContext` built with no rejection hook plays a rejected track
+  unreported: only the Cast builder and `install_daemon_subsonic_context` pass
+  one. A new construction site that passes `None` re-opens the silent route.
 - Queue credentials are compared with `PartialEq` inside the daemon to detect a
   refreshed secret. That comparison is in memory and prints nothing on its own,
   but a test that asserts on a credential value with `assert_eq!` prints the

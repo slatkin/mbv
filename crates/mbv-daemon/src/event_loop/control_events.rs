@@ -264,7 +264,11 @@ impl DaemonLoop {
         // player's Subsonic context so a track slot's stream request uses the
         // current setup and credential (design D11).
         if result.is_ok() && kind == mbv_queue::ServiceKind::Subsonic {
-            install_daemon_subsonic_context(&self.player, self.subsonic_runtime.as_ref());
+            install_daemon_subsonic_context(
+                &self.player,
+                self.subsonic_runtime.as_ref(),
+                &self.merged_tx,
+            );
         }
         EventOutcome::CONTINUE
     }

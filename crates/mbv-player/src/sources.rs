@@ -114,6 +114,12 @@ pub struct SubsonicPlayerContext {
     generation: SetupGeneration,
     setup: SubsonicSetup,
     auth: SubsonicAuth,
+    /// What hears a Service rejection of `auth`, when the owner installed the
+    /// context on a route that reports one (design D5a of
+    /// `mbvd-queue-credentials`). A context with no hook plays a rejected
+    /// track unreported, as every context did before the local route carried
+    /// one. Debug omits it: the hook is a closure and names no credential.
+    rejection_hook: Option<crate::ScrobbleRejectionHook>,
 }
 
 impl std::fmt::Debug for SubsonicPlayerContext {
@@ -127,23 +133,34 @@ impl std::fmt::Debug for SubsonicPlayerContext {
 }
 
 impl SubsonicPlayerContext {
+    /// The context of `setup` and `auth`, with `rejection_hook` hearing a
+    /// Service rejection of that credential. `None` for a blank setup or
+    /// credential.
     #[must_use]
     pub fn new(
         generation: SetupGeneration,
         setup: SubsonicSetup,
         auth: SubsonicAuth,
+        rejection_hook: Option<crate::ScrobbleRejectionHook>,
     ) -> Option<Self> {
         (!setup.server_url.is_empty() && !setup.username.trim().is_empty() && !auth.is_blank())
             .then_some(Self {
                 generation,
                 setup,
                 auth,
+                rejection_hook,
             })
     }
 
     #[must_use]
     pub const fn generation(&self) -> SetupGeneration {
         self.generation
+    }
+
+    /// The hook a rejected credential reaches, when the owner installed one.
+    #[must_use]
+    pub(crate) fn rejection_hook(&self) -> Option<&crate::ScrobbleRejectionHook> {
+        self.rejection_hook.as_ref()
     }
 
     /// The client a track's stream and scrobble requests go through, built from
@@ -492,6 +509,7 @@ mod tests {
             SetupGeneration::default(),
             SubsonicSetup::new("https://music.example.test", "alice"),
             SubsonicAuth::Password("subsonic-secret-credential".to_string()),
+            None,
         ) else {
             panic!("valid context");
         };
