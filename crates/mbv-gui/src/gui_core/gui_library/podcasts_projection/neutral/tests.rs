@@ -5,6 +5,7 @@
 //! seed a stub `App` alone, so no Service, worker, or mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowRole};
 use crate::gui_core::test_support::{set_gui_list_sort, with_stub_gui};
 use crate::gui_core::{GuiListSort, GuiPodcastEpisodeId, GuiSortTarget};

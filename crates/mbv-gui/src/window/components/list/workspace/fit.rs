@@ -24,13 +24,13 @@ const GRID_BARE: &str = "grid-template-columns: 16px minmax(0, 1fr) auto; column
 /// row's 12 px padding on each side, the 16 px number column, the two 14 px
 /// gaps, the 88 px trailing cell, and a 64 px floor under the title — 220 px.
 /// Below it the duration goes, and the title takes its 88 px.
-const DURATION_MIN_WIDTH_PX: f64 = 220.0;
+const DURATION_MIN_WIDTH_PX: f32 = 220.0;
 
 /// The narrowest measured width that holds the resume run, in CSS pixels: the
 /// duration's 220 px and the 20 px the title keeps over its floor while the run
 /// still reads as a position rather than a stub — 240 px. The run goes first,
 /// and the duration follows it (design D12).
-const RUN_MIN_WIDTH_PX: f64 = 240.0;
+const RUN_MIN_WIDTH_PX: f32 = 240.0;
 
 /// Which of the table's columns the measured width holds (design D12): the
 /// order the table gives them up in is the enum's order.
@@ -53,7 +53,7 @@ impl WorkspaceFit {
     /// — the rule [`fit_text`](crate::window::truncate::fit_text) keeps, so the
     /// table never loses a column before its first report.
     #[must_use]
-    pub(super) fn of(width: f64) -> Self {
+    pub(super) fn of(width: f32) -> Self {
         if width <= 0.0 {
             return Self::Whole;
         }

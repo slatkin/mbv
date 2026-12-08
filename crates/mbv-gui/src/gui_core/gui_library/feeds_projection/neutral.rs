@@ -73,9 +73,7 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
     GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
@@ -84,7 +82,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
 use crate::gui_core::{GuiCore, GuiEntryRow, GuiFeedsHero, GuiFeedsProjection, GuiListLayout};
@@ -169,8 +167,9 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             title: hero.title.clone(),
             // The Feeds Hero is already at the entry's place.
             title_link: false,
-            meta: hero_meta(hero),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
+            // The feed's name leads the line when the entry belongs to one.
+            meta: hero_meta(parent_name(hero), false, &hero.facts),
+            rows: fact_rows(&hero.facts),
             art_shape: GuiArtShapeFrame::from(hero.art_shape),
             // A feed entry has no artwork source, so the Hero paints its own
             // placeholder for the shape.
@@ -184,14 +183,6 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             body: GuiHeroBodyFrame::Workspace(hero_body(hero, projection)),
         })
     }
-}
-
-/// The Hero's meta line (design D3, D6): the feed's name first when the entry
-/// belongs to one, then the entry's own short facts in their old order.
-fn hero_meta(hero: &GuiFeedsHero) -> Vec<GuiHeroMetaFrame> {
-    let mut meta = parent_name(hero).map_or_else(Vec::new, |parent| vec![meta_entry(parent)]);
-    meta.extend(meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills));
-    meta
 }
 
 /// The Feeds list's neutral frame (design D6): the selection's entry list with

@@ -38,6 +38,7 @@ use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::components::row_hover_actions::ROW_HOVER_ACTION_PX;
 use crate::window::components::tree_row::LEAF_ROW_FONT_PX;
 use crate::window::playhead::Playhead;
@@ -75,18 +76,13 @@ const SMALL_FONT_PX: f32 = 11.0;
 /// The right column's font size, in CSS pixels (design D3).
 const COLUMN_FONT_PX: f32 = 12.0;
 
-/// The progress ring's box in logical pixels (design D3).
-const RING_SIZE_PX: u16 = 14;
-
-/// The ring's radius in logical pixels (design D3): the box's half, less the
-/// stroke's outward half.
-const RING_RADIUS_PX: u16 = 6;
-
-/// The ring's stroke width in logical pixels (design D3).
-const RING_STROKE_PX: f32 = 2.5;
-
-/// The ring's circumference in logical pixels: `2π × 6`.
-const RING_CIRCUMFERENCE_PX: f32 = 37.7;
+/// The progress ring's geometry in logical pixels (design D3): a 14 px box, a
+/// 6 px radius, and a 2.5 px stroke.
+const RING: RingGeometry = RingGeometry {
+    size: 14.0,
+    radius: 6.0,
+    stroke: 2.5,
+};
 
 /// The drag ghost's percent in logical pixels of type.
 const GHOST_PERCENT_PX: f32 = 12.0;
@@ -161,56 +157,17 @@ fn row_progress(cells: &QueueCells, playhead: &Playhead) -> Option<i64> {
     }
 }
 
-/// The ring's played arc in logical pixels: the percent of the circumference,
-/// clamped to the circle (design D3).
-fn ring_arc(percent: i64) -> f32 {
-    let clamped = percent.clamp(0, 100);
-    let percent = f32::from(u16::try_from(clamped).unwrap_or(0));
-    RING_CIRCUMFERENCE_PX * percent / 100.0
-}
-
-/// The row's progress ring (design D3): the track circle in the row's track
-/// token under the played arc in the row's fill token, turned so the arc starts
-/// at the top. Each circle names `currentColor` and carries its token in its
-/// own computed `color`: Blitz serialises the inline svg to usvg for painting,
-/// and usvg cannot parse a `var()` in a `stroke` attribute (it drops the
-/// stroke), while the serialiser resolves `currentColor` per element — the
-/// collapsed rail's proven ring form.
+/// The row's progress ring (design D3): the shared ring in the row's track and
+/// fill tokens. The percent clamps to the circle.
 fn progress_ring(look: &RowLook, percent: i64) -> Element {
-    let arc = ring_arc(percent);
-    let centre = f32::from(RING_SIZE_PX) / 2.0;
+    let fraction = f32::from(u8::try_from(percent.clamp(0, 100)).unwrap_or(0)) / 100.0;
+    let size = RING.size;
     rsx! {
         span {
             class: "relative shrink-0",
-            style: "width: {RING_SIZE_PX}px; height: {RING_SIZE_PX}px;",
+            style: "width: {size}px; height: {size}px;",
             "data-progress": "{percent}",
-            svg {
-                class: "absolute inset-0 -rotate-90",
-                view_box: "0 0 {RING_SIZE_PX} {RING_SIZE_PX}",
-                width: "{RING_SIZE_PX}",
-                height: "{RING_SIZE_PX}",
-                "aria-hidden": "true",
-                circle {
-                    cx: "{centre}",
-                    cy: "{centre}",
-                    r: "{RING_RADIUS_PX}",
-                    fill: "none",
-                    stroke: "currentColor",
-                    style: "color: {look.track};",
-                    "stroke-width": "{RING_STROKE_PX}",
-                }
-                circle {
-                    cx: "{centre}",
-                    cy: "{centre}",
-                    r: "{RING_RADIUS_PX}",
-                    fill: "none",
-                    stroke: "currentColor",
-                    style: "color: {look.fill};",
-                    "stroke-width": "{RING_STROKE_PX}",
-                    "stroke-linecap": "round",
-                    "stroke-dasharray": "{arc} {RING_CIRCUMFERENCE_PX}",
-                }
-            }
+            {ring_svg(RING, fraction, look.track, look.fill, "absolute inset-0 -rotate-90")}
         }
     }
 }

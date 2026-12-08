@@ -19,7 +19,7 @@ use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource};
 use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_ui_model::targets::HomeItemTarget;
-use mbv_ui_model::ui_util::{clean_overview, row_date};
+use mbv_ui_model::ui_util::{description_line, row_date};
 
 use super::GuiLibraryArtwork;
 use super::artwork::{
@@ -465,21 +465,14 @@ fn home_item(
             title,
             subtitle,
             trailing,
-            description: item_description(item),
+            // Every Feeds, Twitch, and Subsonic row cleans to no line.
+            description: description_line(item.overview().unwrap_or_default()),
             kind,
             state,
             art,
             media,
         },
     }
-}
-
-/// The row's description line (gui-library-first-layout design D8): the queue
-/// item's overview, cleaned by the one shared cleaner, `None` when it cleans to
-/// nothing — which is every Feeds, Twitch, and Subsonic row.
-fn item_description(item: &QueueItem) -> Option<String> {
-    let overview = clean_overview(item.overview().unwrap_or_default());
-    (!overview.is_empty()).then_some(overview)
 }
 
 /// The selected row's Hero facts (design D12): the item's facts as the D1

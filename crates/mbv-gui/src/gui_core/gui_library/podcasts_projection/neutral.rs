@@ -63,9 +63,7 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame, GuiHeroMetaFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
@@ -74,7 +72,7 @@ use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::{meta_entries, meta_entry};
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
 use crate::gui_core::{GuiCore, GuiListLayout, GuiPodcastsHero, GuiPodcastsProjection};
@@ -234,8 +232,9 @@ fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
         title: hero.title.clone(),
         // The Podcasts Hero is already at the episode's place.
         title_link: false,
-        meta: hero_meta(hero),
-        rows: GuiHeroFactsFrame::from(&hero.facts).rows,
+        // The show's name leads the line when the episode belongs to one.
+        meta: hero_meta(hero.parent.as_deref(), false, &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
@@ -246,21 +245,6 @@ fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
         favourite: None,
         body: GuiHeroBodyFrame::None,
     }
-}
-
-/// The Hero's meta line (design D3, D6): the show's name first when the
-/// episode belongs to one, then the episode's own short facts in their old
-/// order.
-fn hero_meta(hero: &GuiPodcastsHero) -> Vec<GuiHeroMetaFrame> {
-    let mut meta = parent_name(hero).map_or_else(Vec::new, |parent| vec![meta_entry(parent)]);
-    meta.extend(meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills));
-    meta
-}
-
-/// The largest unit's name, when the episode belongs to one: `None` for an
-/// episode with no show name.
-fn parent_name(hero: &GuiPodcastsHero) -> Option<&str> {
-    hero.parent.as_deref().filter(|parent| !parent.is_empty())
 }
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.

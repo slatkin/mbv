@@ -26,6 +26,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
+use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::icons::Check;
 use crate::window::theme::{EfToken, ef_var};
 
@@ -62,17 +63,14 @@ pub const PLAY_CHECK_PX: u16 = 12;
 /// logical pixels (design D3).
 pub const PLAY_MARK_GAP_PX: f32 = 6.0;
 
-/// The progress circle's stroke width in logical pixels (user direction
-/// 2026-12-07): the queue row's ring stroke, so the two circles read as one
-/// mark.
-const PROGRESS_RING_STROKE_PX: f32 = 2.5;
-
-/// The progress circle's radius in logical pixels: the mark slot's half, less
-/// the stroke's outward half, so the circle fills the slot exactly.
-const PROGRESS_RING_RADIUS_PX: f32 = 4.5;
-
-/// The progress circle's circumference in logical pixels: `2π × 4.5`.
-const PROGRESS_RING_CIRCUMFERENCE_PX: f32 = 28.3;
+/// The progress circle's geometry in logical pixels (user direction
+/// 2026-12-07): the mark slot's box, a 4.5 px radius so the circle fills the
+/// slot, and the queue row's ring stroke, so the two circles read as one mark.
+const PROGRESS_RING: RingGeometry = RingGeometry {
+    size: PLAY_MARK_SLOT_PX,
+    radius: 4.5,
+    stroke: 2.5,
+};
 
 /// An unplayed row's title weight (design D1).
 pub const UNPLAYED_TITLE_WEIGHT: f32 = 600.0;
@@ -312,57 +310,21 @@ pub fn PlayMark(props: PlayMarkProps) -> Element {
 }
 
 /// The progress circle (user direction 2026-12-07): the ring a queue row
-/// paints, at the mark slot's size — the track circle under the played arc,
-/// turned so the arc starts at the top. Each circle names `currentColor` and
-/// carries its token in its own computed `color`: the svg painter cannot parse
-/// a `var()` in a `stroke` attribute, and the serialiser resolves
-/// `currentColor` per element.
+/// paints, at the mark slot's size.
 fn progress_ring(percent: u8) -> Element {
-    let arc = progress_arc(percent);
-    let centre = PLAY_MARK_SLOT_PX / 2.0;
-    let track = ef_var(EfToken::Bg2);
-    let fill = ef_var(EfToken::Orange);
     rsx! {
         span {
             class: "flex flex-none",
             style: "width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px;",
             "data-progress": "{percent}",
-            svg {
-                class: "-rotate-90",
-                view_box: "0 0 {PLAY_MARK_SLOT_PX} {PLAY_MARK_SLOT_PX}",
-                width: "{PLAY_MARK_SLOT_PX}",
-                height: "{PLAY_MARK_SLOT_PX}",
-                "aria-hidden": "true",
-                circle {
-                    cx: "{centre}",
-                    cy: "{centre}",
-                    r: "{PROGRESS_RING_RADIUS_PX}",
-                    fill: "none",
-                    stroke: "currentColor",
-                    style: "color: {track};",
-                    "stroke-width": "{PROGRESS_RING_STROKE_PX}",
-                }
-                circle {
-                    cx: "{centre}",
-                    cy: "{centre}",
-                    r: "{PROGRESS_RING_RADIUS_PX}",
-                    fill: "none",
-                    stroke: "currentColor",
-                    style: "color: {fill};",
-                    "stroke-width": "{PROGRESS_RING_STROKE_PX}",
-                    "stroke-linecap": "round",
-                    "stroke-dasharray": "{arc} {PROGRESS_RING_CIRCUMFERENCE_PX}",
-                }
-            }
+            {ring_svg(PROGRESS_RING, percent_fraction(percent), ef_var(EfToken::Bg2), ef_var(EfToken::Orange), "-rotate-90")}
         }
     }
 }
 
-/// The played arc's length in logical pixels: the percent of the
-/// circumference, clamped to the circle.
-fn progress_arc(percent: u8) -> f32 {
-    let percent = f32::from(percent.min(100));
-    PROGRESS_RING_CIRCUMFERENCE_PX * percent / 100.0
+/// The share of the circle `percent` plays.
+fn percent_fraction(percent: u8) -> f32 {
+    f32::from(percent) / 100.0
 }
 
 #[cfg(test)]

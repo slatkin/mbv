@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::clean_overview;
 use mbv_ui_model::ui_util::fmt_duration_short;
+use mbv_ui_model::ui_util::{description_line, joined_genres};
 
 use super::super::artwork::{emby_media_kind, emby_row_source, row_art};
 use super::super::list_layout::GuiListLayout;
@@ -41,26 +41,15 @@ pub(in crate::gui_core::gui_library) fn favourites_row(
     plain_row(app, layout, item, None)
 }
 
-/// One row of the feed-group lists (row 8.1): the TUI row's primary label,
-/// with the programme (root folder) the item sits in on `subtitle` — the user
-/// rule of 2026-12-30, so a flat All row names the programme it belongs to —
-/// and the production year filling the Date column.
-pub(super) fn feed_row(
-    app: &App,
-    layout: Option<GuiListLayout>,
-    item: &EmbyItem,
-    programme: Option<String>,
-    sort_letter: Option<char>,
-) -> GuiEmbyRow {
-    emby_row(app, layout, item, programme, sort_letter)
-}
-
 /// One row of the active list (row 8.1): the TUI row's primary label and
 /// kind, the mode's own subtitle, the item's facts for the Fact columns, its
 /// description, its rail letter, the row art its item's Hero artwork policy
 /// declares (gui-delineated-rows design D5), read from the cache alone, and the
-/// shared play state the one Emby derivation gives the item.
-fn emby_row(
+/// shared play state the one Emby derivation gives the item. A feed-group
+/// list's row carries the programme (root folder) the item sits in on
+/// `subtitle` — the user rule of 2026-12-30, so a flat All row names the
+/// programme it belongs to.
+pub(super) fn emby_row(
     app: &App,
     layout: Option<GuiListLayout>,
     item: &EmbyItem,
@@ -73,8 +62,8 @@ fn emby_row(
         subtitle,
         year: row_year(item),
         runtime: row_runtime(item),
-        genre: row_genre(item),
-        description: row_description(item),
+        genre: joined_genres(&item.genres),
+        description: description_line(&item.overview),
         sort_letter,
         kind: row_kind(item),
         art: row_art(app, layout, emby_row_source(item).as_ref()),
@@ -94,26 +83,6 @@ fn row_year(item: &EmbyItem) -> Option<String> {
 /// column. `None` when the item carries no runtime.
 fn row_runtime(item: &EmbyItem) -> Option<String> {
     (item.runtime_ticks > 0).then(|| fmt_duration_short(item.runtime_ticks / TICKS_PER_SECOND))
-}
-
-/// The row's genres joined with `/` (design D8), the convention the item's
-/// other genre lists follow. `None` when the item carries no non-empty genre.
-fn row_genre(item: &EmbyItem) -> Option<String> {
-    let genres = item
-        .genres
-        .iter()
-        .filter(|genre| !genre.is_empty())
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("/");
-    (!genres.is_empty()).then_some(genres)
-}
-
-/// The row's description line (design D8): the item's overview, cleaned by the
-/// one shared cleaner, `None` when it cleans to nothing.
-fn row_description(item: &EmbyItem) -> Option<String> {
-    let overview = clean_overview(&item.overview);
-    (!overview.is_empty()).then_some(overview)
 }
 
 /// The programme (root folder) an item sits in (row 8.1): the root listing's

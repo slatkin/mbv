@@ -162,7 +162,7 @@ fn the_row_role_decides_whether_a_row_takes_a_press(
 #[case::middle(228.0, WorkspaceFit::NoRun)]
 #[case::narrow(180.0, WorkspaceFit::TitleOnly)]
 fn the_measured_width_decides_which_columns_the_table_paints(
-    #[case] width: f64,
+    #[case] width: f32,
     #[case] fit: WorkspaceFit,
 ) {
     assert_eq!(WorkspaceFit::of(width), fit);

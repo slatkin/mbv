@@ -7,6 +7,7 @@
 //! Service, worker, or mock transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::GuiRowRole;
 use crate::gui_core::test_support::{gui_feeds_select, set_gui_list_sort, with_stub_gui};
 use crate::gui_core::{GuiFeedEntryId, GuiListSort, GuiSortTarget};

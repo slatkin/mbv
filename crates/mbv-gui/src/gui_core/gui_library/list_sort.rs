@@ -308,14 +308,7 @@ pub(in crate::gui_core::gui_library) fn install_list_sort(
     identity: TabIdentity,
     sort: GuiListSort,
 ) {
-    match gui
-        .list_sorts
-        .iter_mut()
-        .find(|(stored, _)| stored == &identity)
-    {
-        Some(entry) => entry.1 = sort,
-        None => gui.list_sorts.push((identity, sort)),
-    }
+    install_by_identity(&mut gui.list_sorts, identity, sort);
 }
 
 /// The sort the store holds for `identity` (design D3, D10): the restore reads
@@ -326,10 +319,33 @@ pub(in crate::gui_core::gui_library) fn list_sort_stored(
     gui: &GuiClientState,
     identity: &TabIdentity,
 ) -> Option<GuiListSort> {
-    gui.list_sorts
+    stored_by_identity(&gui.list_sorts, identity)
+}
+
+/// The value a per-destination store holds for `identity`: the one read the
+/// sort store and the layout store share.
+pub(in crate::gui_core::gui_library) fn stored_by_identity<T: Copy>(
+    store: &[(TabIdentity, T)],
+    identity: &TabIdentity,
+) -> Option<T> {
+    store
         .iter()
         .find(|(stored, _)| stored == identity)
-        .map(|(_, sort)| *sort)
+        .map(|(_, value)| *value)
+}
+
+/// Install one destination's value in a per-destination store by its stable
+/// identity: the entry is replaced in place, or pushed when the destination
+/// has none, so the store keeps the order its destinations were first set in.
+pub(in crate::gui_core::gui_library) fn install_by_identity<T>(
+    store: &mut Vec<(TabIdentity, T)>,
+    identity: TabIdentity,
+    value: T,
+) {
+    match store.iter_mut().find(|(stored, _)| stored == &identity) {
+        Some(entry) => entry.1 = value,
+        None => store.push((identity, value)),
+    }
 }
 
 /// The stable identity `target`'s sort is keyed by (design D3): the

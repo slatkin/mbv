@@ -13,7 +13,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::RowPlay;
-use super::{PROGRESS_RING_CIRCUMFERENCE_PX, PlayCluster, progress_arc};
+use super::{PROGRESS_RING, PlayCluster, percent_fraction};
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::test_fixture::{attribute_values, poll_until_idle};
@@ -94,7 +94,7 @@ fn an_in_progress_row_paints_the_progress_circle_in_its_mark_slot() {
         .and_then(|length| length.parse::<f32>().ok())
         .expect("the arc's stroke-dasharray starts with its length");
     assert!(
-        (arc - progress_arc(PERCENT)).abs() < 0.01,
+        (arc - PROGRESS_RING.arc(percent_fraction(PERCENT))).abs() < 0.01,
         "the circle's arc is not the row's fraction of its circumference: {arcs:?}"
     );
 }
@@ -103,12 +103,12 @@ fn an_in_progress_row_paints_the_progress_circle_in_its_mark_slot() {
 /// of the ring's circumference, clamped to the whole circle.
 #[rstest]
 #[case(0, 0.0)]
-#[case(PERCENT, PROGRESS_RING_CIRCUMFERENCE_PX * 0.4)]
-#[case(100, PROGRESS_RING_CIRCUMFERENCE_PX)]
-#[case(150, PROGRESS_RING_CIRCUMFERENCE_PX)]
+#[case(PERCENT, PROGRESS_RING.circumference() * 0.4)]
+#[case(100, PROGRESS_RING.circumference())]
+#[case(150, PROGRESS_RING.circumference())]
 fn the_circles_arc_is_the_rows_fraction_of_its_circumference(
     #[case] percent: u8,
     #[case] arc: f32,
 ) {
-    assert!((progress_arc(percent) - arc).abs() < 0.01);
+    assert!((PROGRESS_RING.arc(percent_fraction(percent)) - arc).abs() < 0.01);
 }

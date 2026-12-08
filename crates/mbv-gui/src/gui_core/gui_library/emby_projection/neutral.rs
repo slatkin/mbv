@@ -75,7 +75,6 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::GuiHeroFactsFrame;
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
@@ -94,7 +93,9 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::{heading_mark, letter_heading, meta_entries};
+use crate::gui_core::gui_library::neutral_common::{
+    fact_rows, heading_mark, hero_meta, letter_heading,
+};
 use crate::gui_core::{
     GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
     GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView, GuiListLayout,
@@ -483,13 +484,12 @@ fn item_actions(kind: GuiEmbyRowKind) -> Vec<GuiRowActionId> {
 /// its own short facts and no entry carries the library place. The Favourites
 /// Hero paints this same frame.
 pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> GuiHeroFrame {
-    let facts = GuiHeroFactsFrame::from(&hero.facts);
     GuiHeroFrame {
         title: hero.title.clone(),
         // A library's own Hero is already at the item's place.
         title_link: false,
-        meta: meta_entries(facts.pills),
-        rows: facts.rows,
+        meta: hero_meta(None, false, &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),

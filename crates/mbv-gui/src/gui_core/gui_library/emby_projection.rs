@@ -31,7 +31,7 @@ use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
 use mbv_ui_model::media_list::MediaSemanticState;
 
-use self::rows::{feed_row, plain_row, programme_of};
+use self::rows::{emby_row, plain_row, programme_of};
 use super::GuiLibraryArtwork;
 use super::GuiListSort;
 use super::GuiListSortFrame;
@@ -395,7 +395,7 @@ impl GuiCore {
         let rows: Vec<GuiEmbyRow> = items
             .iter()
             .map(|item| {
-                feed_row(
+                emby_row(
                     app,
                     layout,
                     item,

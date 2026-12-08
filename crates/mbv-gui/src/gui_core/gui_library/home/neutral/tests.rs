@@ -13,6 +13,7 @@ use mbv_queue::QueueItem;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroMetaFrame;
 
 /// One Continue Watching row's Emby item, `position_ticks` of resume.
 fn continue_item(id: &str, name: &str, position_ticks: i64, runtime_ticks: i64) -> EmbyItem {

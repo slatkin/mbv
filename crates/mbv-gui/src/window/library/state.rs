@@ -355,7 +355,7 @@ impl LibraryState {
         let Some(item) = item else {
             return false;
         };
-        self.ui.cloned().overview_expanded.as_ref() == Some(item)
+        self.ui.read().overview_expanded.as_ref() == Some(item)
     }
 
     /// Expand or cut the Hero's overview for `item` (design D4 of

@@ -39,7 +39,9 @@ pub(crate) fn episode_row_id(episode_id: &str) -> String {
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::QueueItem;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::{clean_overview, fmt_duration_short, premiere_number_label, row_date};
+use mbv_ui_model::ui_util::{
+    description_line, fmt_duration_short, premiere_number_label, row_date,
+};
 
 use self::items::{shows_default_series, shows_list_loading, shows_root_series};
 use super::GuiLibraryArtwork;
@@ -460,7 +462,7 @@ impl GuiCore {
                     None => (parts.title.text.clone(), None),
                 };
                 let art = row_art(&self.app, layout, emby_row_source(&episode).as_ref());
-                let description = row_description(&episode);
+                let description = description_line(&episode.overview);
                 GuiShowsRow {
                     sort_letter: sort.rail_letter(&title),
                     id: episode.id,
@@ -592,14 +594,6 @@ fn shows_new_series_name(item: &EmbyItem) -> &str {
     } else {
         &item.series_name
     }
-}
-
-/// The flat row's description line (gui-library-first-layout design D8): the
-/// episode's overview, cleaned by the one shared cleaner, `None` when it cleans
-/// to nothing.
-fn row_description(episode: &EmbyItem) -> Option<String> {
-    let overview = clean_overview(&episode.overview);
-    (!overview.is_empty()).then_some(overview)
 }
 
 /// One episode row of a season, as the tree and the Workspace paint it

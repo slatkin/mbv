@@ -19,7 +19,7 @@ use rstest::rstest;
 
 use super::actions::action_press;
 use super::art::ART_MAX_HEIGHT_PX;
-use super::meta::entry_press;
+use super::meta::press_entry;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
     GuiCastMemberFrame, GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame,
@@ -487,9 +487,7 @@ fn a_place_meta_entry_sends_the_title_act() {
                 place: true,
                 ..fact("The Series")
             };
-            entry_press(&place, open_url, send)
-                .expect("the place entry is pressable")
-                .call(());
+            press_entry(&place, open_url, send);
             rsx! {}
         },
         (Rc::clone(&acts), Rc::clone(&opened)),

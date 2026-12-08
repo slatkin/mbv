@@ -26,6 +26,7 @@ pub mod panel;
 pub mod play_mark;
 pub mod playlists;
 pub mod popup;
+pub mod progress_ring;
 pub mod queue_chooser_menu;
 pub mod queue_footer;
 pub mod queue_header;

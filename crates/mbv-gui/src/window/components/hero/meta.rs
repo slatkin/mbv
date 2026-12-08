@@ -60,17 +60,16 @@ fn entry_wire(entry: &GuiHeroMetaFrame) -> &'static str {
 /// One entry's press (design D3, D6): the entry's external URL opens through
 /// `open_url`, the place entry sends [`GuiHeroAct::Title`], and plain text
 /// carries no press at all.
-pub(in crate::window::components::hero) fn entry_press(
+pub(in crate::window::components::hero) fn press_entry(
     entry: &GuiHeroMetaFrame,
     open_url: Callback<String>,
     send: Callback<GuiHeroAct>,
-) -> Option<Callback<()>> {
+) {
     if let Some(url) = entry.link.clone() {
-        return Some(Callback::new(move |()| open_url.call(url.clone())));
+        open_url.call(url);
+    } else if entry.place {
+        send.call(GuiHeroAct::Title);
     }
-    entry
-        .place
-        .then(|| Callback::new(move |()| send.call(GuiHeroAct::Title)))
 }
 
 /// The Hero's meta line: one entry per fact, the linked and place entries
@@ -78,9 +77,12 @@ pub(in crate::window::components::hero) fn entry_press(
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMetaProps) -> Element {
     let library = consume_context::<LibraryState>();
-    let open_url = Callback::new(move |url: String| {
+    // The scope's one callback (`use_callback`): a plain `Callback::new`
+    // registers a scope entry per render, and the Hero re-renders per pick.
+    let open_url = use_callback(move |url: String| {
         library.link.library(GuiLibraryCommand::OpenUrl { url });
     });
+    let send = props.send;
     rsx! {
         div {
             class: "flex flex-wrap items-center",
@@ -88,7 +90,8 @@ pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMet
             ..vec![Attribute::new(own(props.attr, "meta"), "", None, false)],
             for (index, entry) in props.entries.iter().enumerate() {
                 {
-                    let press = entry_press(entry, open_url, props.send);
+                    let pressable = entry.link.is_some() || entry.place;
+                    let pressed = entry.clone();
                     let attrs = vec![Attribute::new(
                         own(props.attr, "meta-entry"),
                         entry_wire(entry),
@@ -100,12 +103,12 @@ pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMet
                         if index > 0 {
                             span { key: "{index}-separator", style: "{META_STYLE}", "{SEPARATOR}" }
                         }
-                        if let Some(press) = press {
+                        if pressable {
                             button {
                                 key: "{index}",
                                 "type": "button",
                                 style: "{META_LINK_STYLE}",
-                                onclick: move |_| press.call(()),
+                                onclick: move |_| press_entry(&pressed, open_url, send),
                                 ..attrs,
                                 TypedText { segments }
                             }

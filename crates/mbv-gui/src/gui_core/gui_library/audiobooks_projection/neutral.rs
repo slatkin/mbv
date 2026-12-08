@@ -96,9 +96,7 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
     GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame,
@@ -110,7 +108,7 @@ use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as noti
 use crate::gui_core::gui_library::neutral_common::duration_segment;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::meta_entries;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, lettered_list_rows,
@@ -225,8 +223,8 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
         title_link: false,
         // A book is its own largest unit, so no unit name leads the line and
         // its own short facts alone ride it.
-        meta: meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills),
-        rows: GuiHeroFactsFrame::from(&hero.facts).rows,
+        meta: hero_meta(None, false, &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),

@@ -261,7 +261,8 @@ const EPISODE_LANDSCAPE_IMAGE_TYPES: &[&str] = &["Primary", "Thumb", "Backdrop",
 /// Emby `ArtworkSource` for `chain`: Series keep the `:ser:`-infix key the
 /// Series artwork family and the image-completion gate are keyed by; every
 /// other item uses `{id}:{chain}`.
-pub(super) fn emby_source(item: &EmbyItem, chain: &[&str]) -> ArtworkSource {
+#[must_use]
+pub fn emby_source(item: &EmbyItem, chain: &[&str]) -> ArtworkSource {
     let image_types = chain.iter().map(ToString::to_string).collect();
     let cache_key = if item.item_type == "Series" {
         series_image_cache_key(&item.id, chain)

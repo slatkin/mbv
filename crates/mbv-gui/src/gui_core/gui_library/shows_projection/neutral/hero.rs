@@ -5,8 +5,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
-    GuiHeroMetaFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
@@ -17,7 +16,7 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::meta_entries;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWorkspace};
 
 use super::rows::workspace_episode_row;
@@ -35,8 +34,8 @@ pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame
         title: hero.title.clone(),
         // A Shows Hero is already at the series' place.
         title_link: false,
-        meta: hero_meta(hero, projection.workspace_loading),
-        rows: GuiHeroFactsFrame::from(&hero.facts).rows,
+        meta: shows_meta(hero, projection.workspace_loading),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
@@ -55,45 +54,22 @@ pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame
 /// own largest unit, so its pills — the year span, the genres, and the season
 /// count — lead, and the selected season's episode count follows. The
 /// Workspace's season choice already names the season, so the Hero does not.
-fn hero_meta(hero: &GuiShowsHero, workspace_loading: bool) -> Vec<GuiHeroMetaFrame> {
-    let mut meta = parent_name(hero).map_or_else(Vec::new, |parent| vec![meta_entry(parent)]);
-    meta.extend(meta_entries(GuiHeroFactsFrame::from(&hero.facts).pills));
+fn shows_meta(hero: &GuiShowsHero, workspace_loading: bool) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = hero_meta(hero.parent.as_deref(), false, &hero.facts);
     if let Some(workspace) = hero.workspace.as_ref() {
-        meta.extend(meta_entries(season_pills(
-            workspace_loading,
-            workspace.episodes.len(),
-        )));
+        meta.extend(season_entry(workspace_loading, workspace.episodes.len()));
     }
     meta
 }
 
-/// The larger unit's name as one plain meta entry (design D6): a Shows Hero
-/// names no library place, so a press opens nothing.
-fn meta_entry(parent: &str) -> GuiHeroMetaFrame {
-    GuiHeroMetaFrame {
-        segments: vec![GuiMetaSegmentFrame {
-            text: parent.to_owned(),
-            kind: GuiMetaKindFrame::Plain,
-        }],
-        link: None,
-        place: false,
-    }
-}
-
-/// The largest unit's name, when the item belongs to one: `None` for a series,
-/// which is its own largest unit, and for an episode with no series name.
-fn parent_name(hero: &GuiShowsHero) -> Option<&str> {
-    hero.parent.as_deref().filter(|parent| !parent.is_empty())
-}
-
-/// The selected season's episode count as one block pill: empty while the
-/// season's episodes have not landed. The whole line is one plain segment, as
-/// today, so the pill keeps its colour.
-fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> {
+/// The selected season's episode count as one meta entry: none while the
+/// season's episodes have not landed. The whole entry is one plain segment, as
+/// today, so it keeps its colour.
+fn season_entry(workspace_loading: bool, count: usize) -> Option<GuiHeroMetaFrame> {
     if workspace_loading || count == 0 {
-        return Vec::new();
+        return None;
     }
-    vec![GuiHeroPillFrame {
+    Some(GuiHeroMetaFrame {
         segments: vec![GuiMetaSegmentFrame {
             text: format!(
                 "{count} {}",
@@ -102,7 +78,8 @@ fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> 
             kind: GuiMetaKindFrame::Plain,
         }],
         link: None,
-    }]
+        place: false,
+    })
 }
 
 /// The Hero's action row (design D5), in paint order: Play, Shuffle, and

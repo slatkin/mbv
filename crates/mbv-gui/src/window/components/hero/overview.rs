@@ -16,6 +16,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::window::components::hero::frame::own;
+use crate::window::input::f32_from_f64;
+use crate::window::layout::length_moved;
 use crate::window::library::state::LibraryState;
 
 /// The overview text's look (design D2 of `gui-hero-design-polish`): the
@@ -25,7 +27,7 @@ const OVERVIEW_STYLE: &str =
 
 /// The text's line height, in CSS pixels: the look's 14 px at its 1.5 line
 /// spacing.
-const OVERVIEW_LINE_HEIGHT_PX: f32 = 21.0;
+const OVERVIEW_LINE_HEIGHT_PX: f32 = 14.0 * 1.5;
 
 /// The lines the cut shows.
 const OVERVIEW_CUT_LINES: f32 = 6.0;
@@ -60,15 +62,10 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
     let expanded = library.hero_overview_expanded(props.item.as_ref());
     // The text block's own height, in CSS pixels: the block reports it on
     // every resize, so the control follows the text at the pane's width.
-    let mut full_height = use_signal(|| 0.0_f64);
+    let mut full_height = use_signal(|| 0.0_f32);
     // The control shows only while the text runs past the cut.
-    let past_the_cut = full_height() > f64::from(OVERVIEW_CUT_HEIGHT_PX) + 0.5;
-    let press_library = library;
+    let past_the_cut = full_height() > OVERVIEW_CUT_HEIGHT_PX + 0.5;
     let item = props.item.clone();
-    let on_press = Callback::new(move |()| {
-        let expanded = press_library.hero_overview_expanded(item.as_ref());
-        press_library.set_hero_overview(item.as_ref(), !expanded);
-    });
     let cut_style = if expanded {
         OVERVIEW_STYLE.to_owned()
     } else {
@@ -90,8 +87,8 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
                         let Ok(border) = event.data().get_border_box_size() else {
                             return;
                         };
-                        let measured = border.height;
-                        if (*full_height.peek() - measured).abs() > 0.5 {
+                        let measured = f32_from_f64(border.height);
+                        if length_moved(Some(*full_height.peek()), measured) {
                             full_height.set(measured);
                         }
                     },
@@ -102,7 +99,10 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
                 button {
                     "type": "button",
                     style: "{CONTROL_STYLE}",
-                    onclick: move |_| on_press.call(()),
+                    onclick: move |_| {
+                        let expanded = library.hero_overview_expanded(item.as_ref());
+                        library.set_hero_overview(item.as_ref(), !expanded);
+                    },
                     ..vec![Attribute::new(own(props.attr, "overview-toggle"), control_wire, None, false)],
                     "{control}"
                 }

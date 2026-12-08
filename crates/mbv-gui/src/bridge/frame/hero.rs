@@ -7,7 +7,7 @@
 //! Hero.
 
 use crate::art::GuiArtRef;
-use crate::gui_core::{GuiCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill};
+use crate::gui_core::{GuiCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroPill};
 
 use super::library::{GuiArtShapeFrame, GuiMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
@@ -162,26 +162,6 @@ pub enum GuiHeroBodyFrame {
     Workspace(GuiListFrame),
 }
 
-/// One Hero's facts (design D1 of `gui-hero-design-polish`): the header
-/// band's pills and the detail block's labelled rows, each in paint order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiHeroFactsFrame {
-    /// One short fact per pill, in paint order.
-    pub pills: Vec<GuiHeroPillFrame>,
-    /// One labelled fact per row, in paint order.
-    pub rows: Vec<GuiHeroFactRowFrame>,
-}
-
-/// One short Hero fact (design D1): its typed segments, so the pill's text
-/// and type colour stay as today, and the optional URL a link pill opens.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiHeroPillFrame {
-    /// The pill's typed runs of text.
-    pub segments: Vec<GuiMetaSegmentFrame>,
-    /// The URL a link pill opens (`None` on a plain fact pill).
-    pub link: Option<String>,
-}
-
 /// One labelled Hero fact row (design D1): the window paints the label word
 /// from the label enum, and the value through its typed segments.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -208,24 +188,6 @@ pub enum GuiHeroFactLabelFrame {
     Author,
     /// The podcast episode's or the feed entry's publish date.
     Published,
-}
-
-impl From<&GuiHeroFacts> for GuiHeroFactsFrame {
-    fn from(facts: &GuiHeroFacts) -> Self {
-        Self {
-            pills: facts.pills.iter().map(GuiHeroPillFrame::from).collect(),
-            rows: facts.rows.iter().map(GuiHeroFactRowFrame::from).collect(),
-        }
-    }
-}
-
-impl From<&GuiHeroPill> for GuiHeroPillFrame {
-    fn from(pill: &GuiHeroPill) -> Self {
-        Self {
-            segments: gui_meta_segments(&pill.segments),
-            link: pill.link.clone(),
-        }
-    }
 }
 
 impl From<&GuiHeroPill> for GuiHeroMetaFrame {

@@ -25,7 +25,7 @@ use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, Audiobooksh
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_episode;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::{clean_overview, fmt_duration_short, row_date};
+use mbv_ui_model::ui_util::{description_line, fmt_duration_short, row_date};
 use mbv_ui_msg::PodcastEpisodeTarget;
 use std::collections::HashSet;
 
@@ -433,11 +433,7 @@ fn podcast_row(
         subtitle: show.map(|show| show.title.clone()),
         date: row_date(episode.published_at),
         duration: episode_duration(episode.duration_seconds, progress, &row_state),
-        description: episode
-            .description
-            .as_deref()
-            .map(clean_overview)
-            .filter(|description| !description.is_empty()),
+        description: episode.description.as_deref().and_then(description_line),
         state: row_state,
         sort_letter: sort.rail_letter(&episode.title),
         art,

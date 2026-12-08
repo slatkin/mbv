@@ -10,7 +10,7 @@
 use mbv_emby_model::EmbyItem;
 use mbv_music_model::MusicAlbum;
 use mbv_queue::ServiceKind;
-use mbv_ui_model::library_hero::producers::music_album_source;
+use mbv_ui_model::library_hero::producers::{emby_source, music_album_source};
 use mbv_ui_model::library_hero::{
     ArtworkShape, ArtworkSource, HeroArtwork, painted_shape_for_pixels,
 };
@@ -367,21 +367,7 @@ fn cover_hero_item(item: &EmbyItem) -> bool {
 /// A Series keeps its `:ser:` key family, so the image-completion gate
 /// recognises the key as the series' own.
 fn thumbnails_hero_source(item: &EmbyItem) -> Option<ArtworkSource> {
-    const CHAIN: [&str; 2] = ["Backdrop", "Primary"];
-    if item.id.is_empty() {
-        return None;
-    }
-    let cache_key = if item.item_type == "Series" {
-        mbv_images::series_image_cache_key(&item.id, &CHAIN)
-    } else {
-        format!("{}:{}", item.id, CHAIN.join(","))
-    };
-    Some(ArtworkSource::Emby {
-        item_id: item.id.clone(),
-        series_id: item.series_id.clone(),
-        image_types: CHAIN.iter().map(ToString::to_string).collect(),
-        cache_key,
-    })
+    (!item.id.is_empty()).then(|| emby_source(item, &["Backdrop", "Primary"]))
 }
 
 /// The Hero's artwork for an Audiobookshelf cover source: the Service-scoped

@@ -59,8 +59,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
-    GuiHeroMetaFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -73,6 +72,7 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 use crate::gui_core::{
     GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowKind,
     GuiListLayout,
@@ -334,14 +334,13 @@ fn list_notice(projection: &GuiHomeProjection) -> Option<GuiListNoticeFrame> {
 /// their old order, and its labelled rows.
 fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
     let parent = hero.parent.as_deref().filter(|parent| !parent.is_empty());
-    let facts = GuiHeroFactsFrame::from(&hero.facts);
     GuiHeroFrame {
         title: hero.title.clone(),
         // The item's place in its library opens from the larger unit's name
         // while it has one (user request 2026-11-29), its own title otherwise.
         title_link: parent.is_none() && hero.library_target.is_some(),
-        meta: hero_meta(parent, hero.library_target.is_some(), facts.pills),
-        rows: facts.rows,
+        meta: hero_meta(parent, hero.library_target.is_some(), &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
@@ -351,42 +350,6 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
         favourite: hero.heart.as_ref().map(hero_favourite),
         body: GuiHeroBodyFrame::None,
     }
-}
-
-/// The Hero's meta line (design D3, D6): the larger unit's name first, as the
-/// place entry while the item has a library place, then the item's own short
-/// facts in their old order.
-fn hero_meta(
-    parent: Option<&str>,
-    has_place: bool,
-    pills: Vec<GuiHeroPillFrame>,
-) -> Vec<GuiHeroMetaFrame> {
-    let mut meta = Vec::new();
-    if let Some(parent) = parent {
-        meta.push(GuiHeroMetaFrame {
-            segments: vec![GuiMetaSegmentFrame {
-                text: parent.to_owned(),
-                kind: GuiMetaKindFrame::Plain,
-            }],
-            link: None,
-            place: has_place,
-        });
-    }
-    meta.extend(meta_entries(pills));
-    meta
-}
-
-/// The item's own short facts as meta entries (design D3): each pill's
-/// segments and its external link, and no place entry.
-fn meta_entries(pills: Vec<GuiHeroPillFrame>) -> Vec<GuiHeroMetaFrame> {
-    pills
-        .into_iter()
-        .map(|pill| GuiHeroMetaFrame {
-            segments: pill.segments,
-            link: pill.link,
-            place: false,
-        })
-        .collect()
 }
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.

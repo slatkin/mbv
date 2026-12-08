@@ -159,10 +159,7 @@ pub(in crate::gui_core::gui_library) fn list_layout_stored(
     gui: &GuiClientState,
     identity: &TabIdentity,
 ) -> Option<GuiListLayout> {
-    gui.list_layouts
-        .iter()
-        .find(|(stored, _)| stored == identity)
-        .map(|(_, layout)| *layout)
+    super::list_sort::stored_by_identity(&gui.list_layouts, identity)
 }
 
 /// The command a press on `list`'s layout switch runs (design D7): the list the
@@ -222,14 +219,7 @@ pub(in crate::gui_core::gui_library) fn install_list_layout(
     identity: TabIdentity,
     layout: GuiListLayout,
 ) {
-    match gui
-        .list_layouts
-        .iter_mut()
-        .find(|(stored, _)| stored == &identity)
-    {
-        Some(entry) => entry.1 = layout,
-        None => gui.list_layouts.push((identity, layout)),
-    }
+    super::list_sort::install_by_identity(&mut gui.list_layouts, identity, layout);
 }
 
 /// The stable identity `list`'s layout is keyed by (design D7): the

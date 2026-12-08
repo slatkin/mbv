@@ -30,6 +30,7 @@ use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
+use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
@@ -39,8 +40,11 @@ use crate::window::theme::role_var;
 /// stay constants rather than look tokens.
 const RING_SIZE_PX: f32 = 52.0;
 const RING_STROKE_PX: f32 = 3.0;
-const RING_RADIUS_PX: f32 = (RING_SIZE_PX - RING_STROKE_PX) / 2.0;
-const RING_CIRCUMFERENCE_PX: f32 = 2.0 * std::f32::consts::PI * RING_RADIUS_PX;
+const RING: RingGeometry = RingGeometry {
+    size: RING_SIZE_PX,
+    radius: (RING_SIZE_PX - RING_STROKE_PX) / 2.0,
+    stroke: RING_STROKE_PX,
+};
 const ART_SIZE_PX: f32 = RING_SIZE_PX - 2.0 * RING_STROKE_PX - 4.0;
 
 /// The props of the collapsed rail (the `CollapsedRail` props).
@@ -71,9 +75,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     // The played fraction the ring paints, clamped to `[0, 1]`: the
     // playhead's prediction (design D5).
     let progress = playhead.fraction.cloned();
-    // The played arc's length in ring pixels.
-    let played_arc = crate::window::input::f32_from_f64(progress) * RING_CIRCUMFERENCE_PX;
-    let ring_centre = RING_SIZE_PX / 2.0;
+    let played = crate::window::input::f32_from_f64(progress);
     // The remaining time paints only while the runtime is known (the
     // the former client `$runtimeTicks > 0`).
     let show_remaining = playhead.runtime.cloned() > 0;
@@ -103,43 +105,12 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             style: style::rail_style(),
             ..attrs,
             // The artwork with the played fraction as a ring around it: the
-            // track circle in the progress-track role, the arc in the
-            // accent. Each circle names `currentColor` and carries its role in
-            // its own computed `color`: Blitz serialises the inline svg to usvg
-            // for painting, and usvg cannot parse a `var()` in a `stroke`
-            // attribute (it drops the stroke), while the serialiser resolves
-            // `currentColor` per element.
+            // track circle in the progress-track role, the arc in the accent.
             div {
                 class: "relative flex shrink-0 items-center justify-center",
                 style: "width: {RING_SIZE_PX}px; height: {RING_SIZE_PX}px;",
                 "data-target": "visualSlot",
-                svg {
-                    class: "absolute inset-0 -rotate-90",
-                    view_box: "0 0 {RING_SIZE_PX} {RING_SIZE_PX}",
-                    width: "{RING_SIZE_PX}",
-                    height: "{RING_SIZE_PX}",
-                    "aria-hidden": "true",
-                    circle {
-                        cx: "{ring_centre}",
-                        cy: "{ring_centre}",
-                        r: "{RING_RADIUS_PX}",
-                        fill: "none",
-                        stroke: "currentColor",
-                        style: "color: var(--panel-ring-track);",
-                        "stroke-width": "{RING_STROKE_PX}",
-                    }
-                    circle {
-                        cx: "{ring_centre}",
-                        cy: "{ring_centre}",
-                        r: "{RING_RADIUS_PX}",
-                        fill: "none",
-                        stroke: "currentColor",
-                        style: "color: var(--panel-ring-arc);",
-                        "stroke-width": "{RING_STROKE_PX}",
-                        "stroke-linecap": "round",
-                        "stroke-dasharray": "{played_arc} {RING_CIRCUMFERENCE_PX}",
-                    }
-                }
+                {ring_svg(RING, played, "var(--panel-ring-track)", "var(--panel-ring-arc)", "absolute inset-0 -rotate-90")}
                 ArtImage {
                     art: props.art.clone(),
                     alt: String::new(),

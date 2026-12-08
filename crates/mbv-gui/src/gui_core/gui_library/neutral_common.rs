@@ -3,12 +3,13 @@
 //! as meta entries, a letter heading, and a duration segment.
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroMetaFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
     GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
+use crate::gui_core::GuiHeroFacts;
 
 /// The Hero's action row (design D5): one control per `(id, label)` pair, in
 /// paint order.
@@ -22,31 +23,33 @@ pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {
         .collect()
 }
 
-/// One Hero meta entry per short fact (design D3): the pill's typed segments
-/// and its external link, and no place entry. A Hero's own facts follow the
-/// larger unit's name in their old order.
-pub(super) fn meta_entries(pills: Vec<GuiHeroPillFrame>) -> Vec<GuiHeroMetaFrame> {
-    pills
+/// The Hero's meta line (design D3, D6): the larger unit's name first when the
+/// item belongs to one — the library-place link when `place` — then the item's
+/// own short facts in their old order, each with its external link.
+pub(super) fn hero_meta(
+    parent: Option<&str>,
+    place: bool,
+    facts: &GuiHeroFacts,
+) -> Vec<GuiHeroMetaFrame> {
+    let parent = parent
+        .filter(|name| !name.is_empty())
+        .map(|name| GuiHeroMetaFrame {
+            segments: vec![GuiMetaSegmentFrame {
+                text: name.to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            }],
+            link: None,
+            place,
+        });
+    parent
         .into_iter()
-        .map(|pill| GuiHeroMetaFrame {
-            segments: pill.segments,
-            link: pill.link,
-            place: false,
-        })
+        .chain(facts.pills.iter().map(GuiHeroMetaFrame::from))
         .collect()
 }
 
-/// The larger unit's name as one meta entry (design D3, D6): plain text that
-/// opens no URL and names no library place, so a press picks nothing.
-pub(super) fn meta_entry(name: &str) -> GuiHeroMetaFrame {
-    GuiHeroMetaFrame {
-        segments: vec![GuiMetaSegmentFrame {
-            text: name.to_owned(),
-            kind: GuiMetaKindFrame::Plain,
-        }],
-        link: None,
-        place: false,
-    }
+/// The Hero's labelled fact rows (design D1), in paint order.
+pub(super) fn fact_rows(facts: &GuiHeroFacts) -> Vec<GuiHeroFactRowFrame> {
+    facts.rows.iter().map(GuiHeroFactRowFrame::from).collect()
 }
 
 /// One letter heading: a `Heading` row under `key` that paints no press.

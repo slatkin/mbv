@@ -18,7 +18,7 @@ use mbv_ui_model::audiobookshelf_browse::BookRow;
 use mbv_ui_model::audiobookshelf_browse::books::audiobookshelf_book_item;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_book;
-use mbv_ui_model::ui_util::{clean_overview, fmt_duration_gutter};
+use mbv_ui_model::ui_util::{description_line, fmt_duration_gutter, joined_genres};
 
 use super::GuiLibraryArtwork;
 use super::GuiListSort;
@@ -260,10 +260,7 @@ impl GuiCore {
         // The shared book producer's facts for the artwork policy's source,
         // with the D1 builder's pills and rows beside them.
         let content = hero_content_abs_book(&book);
-        let overview = description
-            .as_deref()
-            .map(mbv_ui_model::ui_util::clean_overview)
-            .filter(|overview| !overview.is_empty());
+        let overview = description.as_deref().and_then(description_line);
         let art = match &content.facts.artwork.source {
             Some(ArtworkSource::AudiobookshelfCover {
                 library_item_id,
@@ -335,33 +332,12 @@ fn book_row(
             .narrator
             .clone()
             .filter(|narrator| !narrator.is_empty()),
-        genre: row_genre(book),
-        description: row_description(book),
+        genre: joined_genres(&book.genres),
+        description: description_line(book.description.as_deref().unwrap_or_default()),
         sort_letter: book_row_letter(book, sort),
         art: row_art(app, layout, catalog_book_row_source(book).as_ref()),
         media: GuiRowMediaKind::Audio,
     }
-}
-
-/// The book's genres joined with `/` (gui-library-first-layout design D8), the
-/// convention the item's other genre lists follow. `None` when the book carries
-/// no non-empty genre.
-fn row_genre(book: &mbv_audiobookshelf::AudiobookshelfBook) -> Option<String> {
-    let genres = book
-        .genres
-        .iter()
-        .filter(|genre| !genre.is_empty())
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("/");
-    (!genres.is_empty()).then_some(genres)
-}
-
-/// The row's description line (design D8): the book's description, cleaned by
-/// the one shared cleaner, `None` when it cleans to nothing.
-fn row_description(book: &mbv_audiobookshelf::AudiobookshelfBook) -> Option<String> {
-    let overview = clean_overview(book.description.as_deref().unwrap_or_default());
-    (!overview.is_empty()).then_some(overview)
 }
 
 /// The rail letter a book row carries (design D6): the first letter of the

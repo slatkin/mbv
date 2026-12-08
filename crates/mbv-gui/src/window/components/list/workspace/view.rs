@@ -26,6 +26,7 @@ use crate::bridge::intent::GuiListAct;
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::layout::width_resize;
 use crate::window::list_states::ListStates;
 
 use super::fit::WorkspaceFit;
@@ -51,8 +52,8 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
     // width, deduped at half a pixel, and the columns follow the fit that width
     // holds. An unreported box is zero wide and holds every column, so the
     // table never loses one before its first report.
-    let mut width = use_signal(|| 0.0_f64);
-    let fit = WorkspaceFit::of(width.cloned());
+    let width = use_signal(|| 0.0_f32);
+    let fit = WorkspaceFit::of(width());
 
     // The table's acts (design D7): the sink stamps the body list's identity
     // into every act, and the consumer's send carries each one to the core.
@@ -112,15 +113,7 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{TOKENS}",
             "data-workspace-list": "",
-            onresize: move |event: Event<ResizeData>| {
-                let Ok(border) = event.data().get_border_box_size() else {
-                    return;
-                };
-                let measured = border.width;
-                if (*width.peek() - measured).abs() > 0.5 {
-                    width.set(measured);
-                }
-            },
+            onresize: width_resize(width),
             {workspace_header(&frame, &state, &states, fit, header_send)}
             {list_viewport(&wiring)}
         }

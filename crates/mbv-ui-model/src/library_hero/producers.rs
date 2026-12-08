@@ -13,7 +13,7 @@ use crate::library_hero::HeroFacts;
 
 pub use self::artwork::{
     SERIES_IMAGE_CACHE_KEY_INFIX, abs_book_artwork_policy, abs_episode_artwork_policy,
-    emby_artwork_policy, feed_artwork_policy, music_album_artwork, music_album_source,
+    emby_artwork_policy, emby_source, feed_artwork_policy, music_album_artwork, music_album_source,
     series_image_cache_key,
 };
 pub use self::content::{

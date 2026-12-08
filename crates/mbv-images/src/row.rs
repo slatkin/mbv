@@ -63,10 +63,7 @@ pub fn emby_row_request_for(
 ) -> ImageFetchReq {
     let emby = row_image(tags, series_id, size);
     let types = emby.as_ref().map_or_else(
-        || match size {
-            RowSize::Compact => ROW_IMAGE_KINDS.iter().map(ToString::to_string).collect(),
-            RowSize::Large | RowSize::Tile => vec![ROW_PRIMARY_KIND.to_owned()],
-        },
+        || row_kinds(size).iter().map(ToString::to_string).collect(),
         |image| vec![image.kind.clone()],
     );
     ImageFetchReq {
@@ -83,21 +80,21 @@ pub fn emby_row_request_for(
 /// the Large and Tile sizes ask the item's own `Primary` image alone (design
 /// D10).
 fn row_image(tags: &EmbyImageTags, series_id: &str, size: RowSize) -> Option<RowEmbyImage> {
+    row_kinds(size).iter().find_map(|kind| {
+        let tag = declared_tag(tags, series_id, kind);
+        (!tag.is_empty()).then(|| RowEmbyImage {
+            kind: (*kind).to_owned(),
+            tag: tag.to_owned(),
+        })
+    })
+}
+
+/// The image kinds a row of `size` walks, in order: the row chain for Compact,
+/// and the item's own `Primary` alone for Large and Tile (design D10).
+const fn row_kinds(size: RowSize) -> &'static [&'static str] {
     match size {
-        RowSize::Compact => ROW_IMAGE_KINDS.iter().find_map(|kind| {
-            let tag = declared_tag(tags, series_id, kind);
-            (!tag.is_empty()).then(|| RowEmbyImage {
-                kind: (*kind).to_owned(),
-                tag: tag.to_owned(),
-            })
-        }),
-        RowSize::Large | RowSize::Tile => {
-            let tag = declared_tag(tags, "", ROW_PRIMARY_KIND);
-            (!tag.is_empty()).then(|| RowEmbyImage {
-                kind: ROW_PRIMARY_KIND.to_owned(),
-                tag: tag.to_owned(),
-            })
-        }
+        RowSize::Compact => &ROW_IMAGE_KINDS,
+        RowSize::Large | RowSize::Tile => &[ROW_PRIMARY_KIND],
     }
 }
 
