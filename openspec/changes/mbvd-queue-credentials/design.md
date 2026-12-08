@@ -139,10 +139,15 @@ map from `ServiceKind` to the held credential, and it is always empty on
    have no slot left, and apply runtime changes (D5).
 
 The prune step ("drop a credential with the last slot of its kind") also runs
-once after every other queue mutation on the packaged owner: remove, clear,
-consume, and natural completion. It runs at the point where the event loop
-broadcasts the changed queue state. Each mutation then needs no hook of its
-own.
+after every other queue mutation on the packaged owner through one shared
+helper, `prune_credentials_to_queue`, called at each packaged mutation site:
+the remove, remove-slots, and clear handlers in `control/queue_edit.rs`, and
+the consume and natural-completion observation path that broadcasts through
+the event loop (`handle_track_completed` / `handle_player_event`). There is no
+single broadcast choke point: ctrl-path handlers broadcast directly, so each
+site calls the helper after acceptance and broadcast. Each call drops every
+credential whose kind has no slot left and drops its runtime with the task-4.1
+drop functions.
 
 ### D4. Admission reads a role-specific source
 
@@ -178,6 +183,31 @@ Every install or replacement advances `SetupGeneration`, so completions from an
 earlier credential are ignored. Same-account refresh (D2) also advances it.
 `DaemonStartupContext::new` builds no runtime for `DaemonRole::Packaged`.
 `EmbyOwnerContext.revision` is `0` on packaged runtimes.
+
+### D5a. Playback-time credential rejection is a new hook per kind
+
+No daemon-side credential-rejection path exists today: Audiobookshelf
+progress-refresh failures are logged and ignored, and neither Emby nor Subsonic
+playback or reporting failures distinguish rejection from transient errors, so
+there is no existing path to reuse. The implementer builds the hook per kind,
+keyed on the existing failure classifications:
+
+- Emby: `EmbyFailureClass::AuthenticationRejected` (401/403) from lookup,
+  source preparation, reporting, or WebSocket handling;
+- Audiobookshelf: `AudiobookshelfFailureClass::AuthenticationRejected` from
+  playback open or progress and reporting;
+- Subsonic: `SubsonicError::CredentialRejected` from source preparation,
+  reporting, or Cast URL building.
+
+On an explicit rejection the packaged owner reports "the <kind> credential is
+no longer valid" (identity fields only, never secrets), keeps every queue
+slot, drops that kind's runtime (Emby: stop the WebSocket, clear the Player's
+Emby pair, runtime to `None`; Audiobookshelf and Subsonic: clear the Player
+context, runtime to `None`), and advances `SetupGeneration` so in-flight work
+from the rejected credential cannot mutate the new state. Held slots of that
+kind become unplayable until a queue edit brings a valid credential.
+Transient failures keep the existing behavior: the credential is preserved
+and the failure is reported visibly.
 
 ### D6. Subsonic token form
 
