@@ -98,25 +98,13 @@ pub(super) const fn column_width(kind: GuiFactColumn) -> f32 {
     }
 }
 
-/// The narrowest width a shown column paints at, in logical pixels (design D8):
-/// the Description column's floor, and every other column's own width, which is
-/// fixed.
-#[must_use]
-pub(super) const fn column_min_width(kind: GuiFactColumn) -> f32 {
-    match kind {
-        GuiFactColumn::Description => DESCRIPTION_MIN_WIDTH_PX,
-        fixed => column_width(fixed),
-    }
-}
-
 /// One visible column's cell geometry (design D8): the column's kind with the
-/// width and the minimum its cell paints at.
+/// width its cell paints at.
 #[must_use]
 pub(super) const fn row_column(kind: GuiFactColumn) -> RowFactColumn {
     RowFactColumn {
         kind,
         width: column_width(kind),
-        min_width: column_min_width(kind),
     }
 }
 

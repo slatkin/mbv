@@ -188,11 +188,10 @@ pub(in crate::window::components::list) fn plain_trail(
 pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> Element {
     let column = cell.column;
     let width = column.width;
-    let min_width = column.min_width;
     let sizing = if column.is_flexible() {
-        format!("flex: 1 1 {width}px; min-width: {min_width}px;")
+        format!("flex: 1 1 {width}px; min-width: {width}px;")
     } else {
-        format!("flex: 0 0 {width}px; width: {width}px; min-width: {min_width}px;")
+        format!("flex: 0 0 {width}px; width: {width}px; min-width: {width}px;")
     };
     let style = format!(
         "font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted); white-space: nowrap; {sizing}"

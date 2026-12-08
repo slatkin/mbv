@@ -135,11 +135,8 @@ pub struct RowFactColumn {
     /// The column's kind, which names the cell in the painted structure.
     pub kind: GuiFactColumn,
     /// The width the cell paints at, in logical pixels: the column's fixed
-    /// width, and the flexible column's basis.
+    /// width, and the flexible column's basis and floor.
     pub width: f32,
-    /// The narrowest width the cell paints at, in logical pixels: the flexible
-    /// column's floor, and the fixed column's own width.
-    pub min_width: f32,
 }
 
 impl RowFactColumn {
