@@ -135,24 +135,21 @@ impl RemotePlayer {
                 source,
                 start_position_secs,
                 credentials,
-            } => {
+            } => CtrlCmd::UnifiedQueueReplace {
+                queue,
+                items: items.iter().map(|slot| slot.item.clone()).collect(),
+                slots: items,
+                start_idx,
+                source,
                 // An owner without the capability ignores the field and would
                 // start the slot at its resume source instead — never send it
                 // there (queue-handoff-and-take spec, owner without the
                 // capability).
-                let start_position_secs =
-                    start_position_secs.filter(|_| self.supports_queue_replace_start_position());
-                CtrlCmd::UnifiedQueueReplace {
-                    queue,
-                    items: items.iter().map(|slot| slot.item.clone()).collect(),
-                    slots: items,
-                    start_idx,
-                    source,
-                    start_position_secs,
-                    op,
-                    credentials: self.gated_queue_credentials(credentials),
-                }
-            }
+                start_position_secs: start_position_secs
+                    .filter(|_| self.supports_queue_replace_start_position()),
+                op,
+                credentials: self.gated_queue_credentials(credentials),
+            },
             QueueOp::Append {
                 items,
                 before,

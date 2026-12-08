@@ -56,6 +56,7 @@ impl App {
             QueueOp::RemoveSlot { .. }
             | QueueOp::RemoveSlots { .. }
             | QueueOp::MoveSlot { .. }
+            | QueueOp::MoveSlots { .. }
             | QueueOp::PlaySlot { .. }
             | QueueOp::PlayQueue { .. }
             | QueueOp::Clear

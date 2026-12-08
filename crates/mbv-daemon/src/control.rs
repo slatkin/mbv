@@ -534,6 +534,7 @@ fn dispatch_ctrl_command(
         | CtrlCmd::UnifiedQueueRemoveSlot { .. }
         | CtrlCmd::UnifiedQueueRemoveSlots { .. }
         | CtrlCmd::UnifiedQueueMoveSlot { .. }
+        | CtrlCmd::UnifiedQueueMoveSlots { .. }
         | CtrlCmd::UnifiedQueueShuffle { .. }
         | CtrlCmd::UnifiedQueuePlaySlot { .. }
         | CtrlCmd::UnifiedQueueClear
@@ -545,7 +546,7 @@ fn dispatch_ctrl_command(
 }
 
 /// Dispatches one unified queue command. The caller hands this function those
-/// eleven variants only, so the fallthrough arm is unreachable: a new unified
+/// twelve variants only, so the fallthrough arm is unreachable: a new unified
 /// queue command first needs an arm here and in the dispatcher's own list,
 /// which is where the compiler stops it.
 fn dispatch_unified_queue_command(
