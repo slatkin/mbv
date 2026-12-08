@@ -51,4 +51,4 @@
 
 ## 9. Integration checks
 
-- [ ] 9.1 Run `make format`, `make checks`, `make test`, and `make docs-links` for the whole workspace. Verify: every gate passes and the `make test` run stays inside the nextest `local` budget.
+- [x] 9.1 Run `make format`, `make checks`, `make test`, and `make docs-links` for the whole workspace. Verify: every gate passes and the `make test` run stays inside the nextest `local` budget.
