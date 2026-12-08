@@ -40,8 +40,8 @@
 ## 7. The window: drag sources
 
 - [x] 7.1 Make the Queue level a `Reorder` source (design D3): the row press in `viewport/shell.rs` arms the session on a plain primary press of a row that takes a press, the carried rows come from `GuiQueue.marks` when the pressed row is marked, and the drop sends `GuiListAct::Reorder(rows, anchor)` through the level's sender. Remove the old `ReorderPress`, `ReorderCapability`, `ReorderMarker`, and `reorder_art` from `reorder.rs`, with its middle-split tests. Verify: a Queue list test shows a press on a marked row arms a drag carrying the marked rows in queue order, and a Ctrl press arms none.
-- [ ] 7.2 Make the Library list level an `Enqueue` source through a prop that only the Library panel's main list passes: a row arms the session only when its `hover_actions` hold `Enqueue`, and the drop sends `GuiListAct::Drop` through the Library list's sender. Verify: Library list tests show an album row arms a drag, an Upcoming row that offers no Enqueue arms none, the Search results list arms none, and a press with no motion still sends `Press`.
-- [ ] 7.3 Make the Workspace level an `Enqueue` source in the same way, sending `GuiHeroAct::Body(GuiListAct::Drop(..))`. Verify: a Workspace test shows a track row arms a drag, a heading row arms none, and an Audiobooks chapter row (Play only) arms none.
+- [x] 7.2 Make the Library list level an `Enqueue` source through a prop that only the Library panel's main list passes: a row arms the session only when its `hover_actions` hold `Enqueue`, and the drop sends `GuiListAct::Drop` through the Library list's sender. Verify: Library list tests show an album row arms a drag, an Upcoming row that offers no Enqueue arms none, the Search results list arms none, and a press with no motion still sends `Press`.
+- [x] 7.3 Make the Workspace level an `Enqueue` source in the same way, sending `GuiHeroAct::Body(GuiListAct::Drop(..))`. Verify: a Workspace test shows a track row arms a drag, a heading row arms none, and an Audiobooks chapter row (Play only) arms none.
 
 ## 8. The window: drop targets
 
