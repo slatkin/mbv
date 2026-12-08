@@ -58,6 +58,7 @@ pub(crate) mod music;
 pub mod open_token;
 pub mod owner_link;
 pub(crate) mod queue_card_artwork;
+mod queue_credentials;
 mod queue_footer_projection;
 pub mod queue_playback_projection;
 mod queue_summary_projection;
