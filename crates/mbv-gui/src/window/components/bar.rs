@@ -70,6 +70,9 @@ pub enum BarLook {
     SettingsStatus,
     /// The Queue footer: the queue column's floor.
     QueueFooter,
+    /// The Hero footer (user request 2026-12-08): the Wide Hero pane's floor,
+    /// the band that carries the pane's collapse control.
+    HeroFooter,
 }
 
 impl BarLook {
@@ -82,6 +85,7 @@ impl BarLook {
             Self::LibraryStatus => "library-status",
             Self::SettingsStatus => "settings-status",
             Self::QueueFooter => "queue-footer",
+            Self::HeroFooter => "hero-footer",
         }
     }
 }

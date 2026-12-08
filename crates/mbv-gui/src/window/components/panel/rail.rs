@@ -197,19 +197,28 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 }
             }
             span { class: "flex-1" }
-            // The expand control: the `z` toggle's second direction, the
-            // same `collapse` target the footer band's control reports.
-            IconButton {
-                glyph: ControlGlyph::ChevronLeft,
-                label: "Expand panel".to_owned(),
-                title: Some("Expand panel (z)".to_owned()),
-                look: IconButtonLook::Chevron,
-                tone: IconButtonTone::Muted,
-                onpress: press_act(
-                    link,
-                    RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
-                ),
-                attrs: vec![Attribute::new("data-target", "collapse", None, false)],
+            // The expand control (user request 2026-12-08): the `z` toggle's
+            // second direction, the same `collapse` target the footer band's
+            // control reports. It sits in the footer band's own height
+            // (`--bar-height`), so its press target keeps the height and the
+            // centre line the expanded footer's collapse control paints —
+            // the rail used to put it at the rail padding's height before.
+            div {
+                class: "flex w-full flex-none items-center justify-center",
+                style: "height: var(--bar-height);",
+                "data-panel-expand-band": "",
+                IconButton {
+                    glyph: ControlGlyph::ChevronLeft,
+                    label: "Expand panel".to_owned(),
+                    title: Some("Expand panel (z)".to_owned()),
+                    look: IconButtonLook::Chevron,
+                    tone: IconButtonTone::Muted,
+                    onpress: press_act(
+                        link,
+                        RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
+                    ),
+                    attrs: vec![Attribute::new("data-target", "collapse", None, false)],
+                }
             }
         }
     }

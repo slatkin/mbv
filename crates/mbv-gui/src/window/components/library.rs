@@ -41,8 +41,9 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
-use crate::window::arrangement::GuiArrangement;
+use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::hero::HeroView;
+use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
@@ -206,6 +207,17 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         .as_ref()
         .is_some_and(|section| section.hero.is_some());
     let overlay_open = arrangement == GuiArrangement::Narrow && hero_presents && !ui.hero_dismissed;
+    // The Wide Hero pane's collapse (user request 2026-12-08): the Hero
+    // footer's chevron toggles the pane between its full width and its
+    // rail, the way the Queue panel's `z` toggle collapses it. The
+    // collapsed rail paints the footer alone — no Hero frame, no divider
+    // to drag — and the list takes the room the pane frees.
+    let hero_collapsed = ui.hero_collapsed;
+    let pane_width = if hero_collapsed {
+        HERO_RAIL_WIDTH_PX
+    } else {
+        props.hero_width
+    };
 
     // The right-click item menu's press surface (design D8, D15): the
     // viewport-anchored card at the pointer position, painted while the
@@ -257,40 +269,59 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         "data-library-region": "hero",
                         class: "flex min-h-0 flex-none flex-col border-r",
                         style: format!(
-                            "width: {}px; background: var(--canvas-library-column); border-color: var(--canvas-border);",
-                            props.hero_width
+                            "width: {pane_width}px; background: var(--canvas-library-column); border-color: var(--canvas-border);",
                         ),
-                        if let Some(section) = neutral.as_deref()
-                            && let Some(hero) = hero_painter(section)
-                        {
-                            { hero }
+                        ..if hero_collapsed {
+                            vec![Attribute::new("data-library-hero-collapsed", "", None, false)]
+                        } else {
+                            Vec::new()
+                        },
+                        if !hero_collapsed {
+                            if let Some(section) = neutral.as_deref()
+                                && let Some(hero) = hero_painter(section)
+                            {
+                                    { hero }
+                            }
                         }
+                        // The pane's footer band: the collapse control, at
+                        // the pane's floor in both states.
+                        HeroFooter { collapsed: hero_collapsed }
                     }
-                    // The Wide Hero pane's divider (design D1, D2): dragging it
-                    // resizes the pane, a double-click returns its default
-                    // width.
-                    PanelDivider {
-                        side: DividerSide::Left,
-                        name: DividerName::Hero,
-                        width: props.hero_width,
-                        on_drag: move |width| {
-                            drag_widths.drag_hero_width(width, props.library_column);
-                        },
-                        on_reset: move |()| {
-                            reset_widths.reset_hero_width();
-                        },
+                    // The Wide Hero pane's divider (design D1, D2): dragging
+                    // it resizes the pane, a double-click returns its default
+                    // width. The collapsed rail carries none: its width is
+                    // the toggle's own.
+                    if !hero_collapsed {
+                        PanelDivider {
+                            side: DividerSide::Left,
+                            name: DividerName::Hero,
+                            width: props.hero_width,
+                            on_drag: move |width| {
+                                drag_widths.drag_hero_width(width, props.library_column);
+                            },
+                            on_reset: move |()| {
+                                reset_widths.reset_hero_width();
+                            },
+                        }
                     }
                 }
                 // The list region: the neutral section's one list (design D6),
                 // painted by the level its frame's shape names. It takes the
                 // width the Hero pane leaves, and the whole Library column
-                // while no Hero paints beside it (design D1).
+                // while no Hero paints beside it (design D1). The Library
+                // Status bar closes this column only (user request
+                // 2026-12-08): the Hero pane's own footer is its floor, so
+                // the two bands never stack in the column.
                 div {
                     "data-library-region": "list",
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
                     style: "background: var(--canvas-library-panel);",
                     if let Some(section) = list_frame.as_ref() {
                         { list_painter(section) }
+                    }
+                    LibraryStatusBar {
+                        section: neutral.clone(),
+                        status,
                     }
                 }
                 if overlay_open {
@@ -331,14 +362,6 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         }
                     }
                 }
-            }
-            // The Library Status bar (design D10, D9 of
-            // `move-playback-header-into-queue-footer`): under the list
-            // region, closing the column with the Search field and the
-            // location while the panel paints.
-            LibraryStatusBar {
-                section: neutral,
-                status,
             }
             if let Some((menu, point)) = menu_open {
                 {

@@ -53,6 +53,11 @@ pub struct LibraryUiState {
     /// D3): only the row menu's View Detail paints it again — a press or a pick
     /// never does — and Esc or a press on its backdrop closes it.
     pub hero_dismissed: bool,
+    /// Whether the Wide Hero pane is collapsed to its rail (user request
+    /// 2026-12-08): the Hero footer's chevron toggles it, the same toggle in
+    /// both directions. The Narrow overlay and the Mini view paint no pane,
+    /// so the fact rides unused there.
+    pub hero_collapsed: bool,
     /// The item whose Hero overview paints in full (`gui-library-first-layout`
     /// design D4): the expanded fact names the item on show, so the overview
     /// of any other item stays cut. `None` while every overview is cut.
@@ -73,6 +78,8 @@ impl LibraryUiState {
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
+            // The pane paints at its full width: no collapse has happened.
+            hero_collapsed: false,
             // No overview has been expanded yet: every Hero shows its cut.
             overview_expanded: None,
             row_menu: None,
@@ -311,6 +318,22 @@ impl LibraryState {
     pub fn close_library_hero(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| ui.hero_dismissed = true);
+    }
+
+    /// Whether the Wide Hero pane is collapsed to its rail (user request
+    /// 2026-12-08). A peek read: the paint side reads the state through its
+    /// own subscribed read of [`Self::ui`], so this stays for handlers.
+    #[must_use]
+    pub fn hero_collapsed(&self) -> bool {
+        self.ui.peek().hero_collapsed
+    }
+
+    /// Toggle the Wide Hero pane's collapse (user request 2026-12-08): the
+    /// Hero footer's chevron press, the same toggle in both directions, as
+    /// the Queue panel's collapse toggle is.
+    pub fn toggle_library_hero_collapse(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.hero_collapsed = !ui.hero_collapsed);
     }
 
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu

@@ -12,6 +12,7 @@ pub mod field;
 pub mod folded_queue;
 pub mod gesture;
 pub mod hero;
+pub mod hero_footer;
 pub mod library;
 pub mod library_attr;
 pub mod library_dropdown;

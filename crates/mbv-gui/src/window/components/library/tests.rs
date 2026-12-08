@@ -32,7 +32,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::test_fixture::{attribute_values, poll_until_idle};
+use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
 
 /// The Hero pane's painted width, in pixels.
 const HERO_WIDTH: f32 = 260.0;
@@ -96,12 +96,13 @@ fn section(hero: bool) -> GuiLibrarySection {
     }
 }
 
-/// The fixture root's props: the arrangement to paint in, and the cell the root
-/// hands its section store back through.
+/// The fixture root's props: the arrangement to paint in, and the cells the
+/// root hands its section and Library stores back through.
 #[derive(Clone)]
 struct FixtureProps {
     arrangement: GuiArrangement,
     sections: Rc<RefCell<Option<Sections>>>,
+    library: Rc<RefCell<Option<LibraryState>>>,
 }
 
 /// The root: the contexts `App` provides the panel, then the panel itself.
@@ -109,6 +110,7 @@ fn panel(props: FixtureProps) -> Element {
     let FixtureProps {
         arrangement,
         sections: handle,
+        library: library_handle,
     } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
@@ -133,7 +135,8 @@ fn panel(props: FixtureProps) -> Element {
             Arc::clone(&clock),
         )
     });
-    provide_context(library);
+    provide_context(library.clone());
+    library_handle.borrow_mut().replace(library);
     rsx! {
         div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
             LibraryPanel {
@@ -150,6 +153,7 @@ fn panel(props: FixtureProps) -> Element {
 struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
+    library: LibraryState,
     _core: Receiver<CoreInput>,
 }
 
@@ -159,12 +163,14 @@ impl Fixture {
     fn built(arrangement: GuiArrangement, hero: bool) -> Self {
         let (sender, core) = mpsc::channel();
         let handle = Rc::new(RefCell::new(None));
+        let library = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
                 panel,
                 FixtureProps {
                     arrangement,
                     sections: Rc::clone(&handle),
+                    library: Rc::clone(&library),
                 },
             ),
             DocumentConfig {
@@ -178,13 +184,29 @@ impl Fixture {
             .borrow_mut()
             .take()
             .expect("the root handed its section store over");
+        let library = library
+            .borrow_mut()
+            .take()
+            .expect("the root handed its Library store over");
         let mut fixture = Self {
             doc,
             sections,
+            library,
             _core: core,
         };
         fixture.write(hero);
         fixture
+    }
+
+    /// Press the Hero footer's collapse control, as the painted control's
+    /// callback does: the toggle is the Library panel's own state, so the
+    /// test runs it directly.
+    fn toggle_hero(&mut self) {
+        let library = self.library.clone();
+        self.doc.vdom.in_runtime(move || {
+            library.toggle_library_hero_collapse();
+        });
+        poll_until_idle(&mut self.doc);
     }
 
     /// Write the panel's section, as the core's batch would.
@@ -218,4 +240,58 @@ fn the_wide_library_paints_the_hero_pane_before_the_list(
 
     assert_eq!(fixture.values("data-library-region"), regions);
     assert_eq!(fixture.values("data-divider"), dividers);
+}
+
+/// Contract (user request 2026-12-08): the Wide Hero pane carries its own
+/// footer band, whose chevron collapses the pane to its rail — the footer
+/// alone, no Hero frame, no divider — and expands it again, its glyph
+/// reversed. The control sits in the band's floor in both states, so its
+/// press target keeps its height and edge.
+#[test]
+fn the_hero_footer_collapses_the_pane_to_its_rail() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, true);
+    assert_eq!(
+        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
+        ["Collapse the Hero pane"],
+        "the expanded pane's control did not name the collapse"
+    );
+
+    fixture.toggle_hero();
+    assert_eq!(
+        fixture.values("data-library-hero-collapsed"),
+        [String::new()],
+        "the pane did not paint its collapsed rail"
+    );
+    assert_eq!(
+        fixture.values("data-hero"),
+        Vec::<String>::new(),
+        "the collapsed rail did not drop the Hero frame"
+    );
+    assert_eq!(
+        fixture.values("data-divider"),
+        Vec::<String>::new(),
+        "the collapsed rail did not drop the divider"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
+        ["Expand the Hero pane"],
+        "the rail's control did not reverse"
+    );
+
+    fixture.toggle_hero();
+    assert_eq!(
+        fixture.values("data-library-hero-collapsed"),
+        Vec::<String>::new(),
+        "the expanded pane did not drop the collapsed rail"
+    );
+    assert_eq!(
+        fixture.values("data-divider"),
+        ["hero"],
+        "the expanded pane did not mount its divider again"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
+        ["Collapse the Hero pane"],
+        "the expanded control did not name the collapse again"
+    );
 }

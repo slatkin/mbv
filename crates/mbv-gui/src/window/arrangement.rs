@@ -20,6 +20,11 @@ pub const QUEUE_PANEL_MAX_WIDTH_PX: f32 = 800.0;
 /// The Queue panel's collapsed width: the `z` toggle's 72 px rail.
 pub const QUEUE_RAIL_WIDTH_PX: f32 = 72.0;
 
+/// The Hero pane's collapsed width (user request 2026-12-08): the rail the
+/// Hero footer's chevron collapses the pane to. The rail keeps its own footer
+/// band, so the chevron never moves between the two states.
+pub const HERO_RAIL_WIDTH_PX: f32 = 60.0;
+
 /// The Settings screen's sidebar width: the canvas's 240 px nav. The sidebar
 /// sits fixed at the left window edge, in the Queue column's former place,
 /// and takes neither the session's drag nor the collapse toggle; the screen's
