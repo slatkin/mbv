@@ -1,7 +1,8 @@
 use crate::gui_launch_state::{load_gui_launch_state_at, save_gui_launch_state_at};
 use crate::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchShowsView, GuiLaunchState, TabIdentity, TestTempDir,
+    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchShowsView, GuiLaunchState, TabIdentity,
+    TestTempDir,
 };
 use mbv_queue::ServiceKind;
 
@@ -33,6 +34,10 @@ fn two_group_location() -> GuiLaunchState {
         }],
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: vec![GuiLaunchListLayout {
+            destination: music_destination(),
+            layout: GuiLaunchLayout::Large,
+        }],
         pinned: false,
     }
 }
@@ -45,7 +50,28 @@ fn gui_launch_state_round_trips_a_two_group_location() {
 
     save_gui_launch_state_at(&path, &state).unwrap();
 
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(written["layouts"][0]["layout"], "large");
     assert_eq!(load_gui_launch_state_at(&path), Some(state));
+}
+
+/// A file an earlier build wrote without the layouts field still loads, as no
+/// saved layout: the destination and its collections survive
+/// (gui-library-first-layout design D7).
+#[test]
+fn gui_launch_state_without_layouts_loads_as_no_saved_layout() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let mut value = serde_json::to_value(two_group_location()).unwrap();
+    value.as_object_mut().unwrap().remove("layouts");
+    std::fs::write(&path, value.to_string()).unwrap();
+
+    let loaded = load_gui_launch_state_at(&path).expect("the older file loads");
+
+    assert_eq!(loaded.layouts, Vec::new());
+    assert_eq!(loaded.destination, music_destination());
+    assert_eq!(loaded.collections, two_group_location().collections);
 }
 
 /// An aggregate destination's member selection round-trips under the new
@@ -71,6 +97,7 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         }],
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 

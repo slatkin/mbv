@@ -1,8 +1,11 @@
-//! Headless tests of the list header's Service mark (task 8.5 of
-//! `add-subsonic-service`): a destination's frame names the Service, and the
-//! header paints that Service's own mark. The test mounts the header in a
-//! headless document and reads the mark's hook; no window opens and nothing
-//! reaches the core.
+//! Headless tests of the list header: a destination's frame names the Service,
+//! and the header paints that Service's own mark (task 8.5 of
+//! `add-subsonic-service`); and the title line's trailing group paints in the
+//! order the `gui-client` requirement names, with the List layout switch
+//! offering the three layouts and marking the active one (task 3.4 of
+//! `gui-library-first-layout`). Each test builds the header in a headless
+//! document and reads the parts' hooks; no window opens and nothing reaches
+//! the core.
 
 use std::sync::Arc;
 
@@ -12,48 +15,103 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListShape, GuiServiceMarkFrame,
+    GuiChoiceFrame, GuiChoiceId, GuiChoiceMarkFrame, GuiListFrame, GuiListHeaderFrame,
+    GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
 };
 use crate::bridge::intent::GuiListAct;
+use crate::gui_core::{GuiListLayout, GuiListSort, GuiListSortFrame, GuiSortTarget};
 use crate::window::list_states::{ListState, ListStates};
 
 use super::library_list_header;
 
-/// A frame whose header carries `mark` alone: the destination's Service mark
-/// and no control.
-fn frame(mark: GuiServiceMarkFrame) -> GuiListFrame {
+/// The title line's five parts, in the order the `gui-client` requirement
+/// names them, by each part's own hook.
+const TITLE_LINE: [&str; 5] = [
+    "data-library-list-mark",
+    "data-library-refresh",
+    "data-library-layout-switch",
+    "data-library-choice-trigger",
+    "data-library-sort-control",
+];
+
+/// The List layout switch's every choice.
+const CHOICE: &str = "[data-library-layout-choice]";
+
+/// The switch's one current choice: the segment's radio state and its current
+/// fill.
+const CURRENT_CHOICE: &str =
+    "[data-library-layout-choice][aria-checked=\"true\"][data-control-current]";
+
+/// A header whose heading is `mark` alone: the destination's Service mark and
+/// no control.
+fn mark_header(mark: GuiServiceMarkFrame) -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Mark { mark, name: None },
+        sort: None,
+        layout: None,
+        columns: Vec::new(),
+        choices: Vec::new(),
+        filter: None,
+        refresh: GuiListRefreshFrame::None,
+        expand_all: false,
+        collapse_all: false,
+    }
+}
+
+/// A header that paints the title line's whole trailing group: the refresh
+/// control, the List layout switch in the Large list layout, one collection
+/// dropdown, and the sort control.
+fn full_header() -> GuiListHeaderFrame {
+    GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Mark {
+            mark: GuiServiceMarkFrame::Emby,
+            name: None,
+        },
+        sort: Some(GuiListSortFrame {
+            target: GuiSortTarget::Library(0),
+            active: GuiListSort::Title,
+            choices: vec![GuiListSort::Title],
+        }),
+        layout: Some(GuiListLayout::Large),
+        columns: Vec::new(),
+        choices: vec![GuiChoiceFrame {
+            id: GuiChoiceId::new("collection"),
+            label: "Collection".to_owned(),
+            mark: GuiChoiceMarkFrame::Radio,
+            filter: None,
+            entries: Vec::new(),
+        }],
+        filter: None,
+        refresh: GuiListRefreshFrame::Idle,
+        expand_all: false,
+        collapse_all: false,
+    }
+}
+
+/// The list frame that carries `header`.
+fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library-list"),
         shape: GuiListShape::Flat,
         selected: None,
-        header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Mark(mark),
-            sort: None,
-            choices: Vec::new(),
-            filter: None,
-            refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
-        }),
+        header: Box::new(header),
         rows: Arc::from(Vec::new()),
         letters: None,
         notice: None,
     }
 }
 
-/// A document whose root mounts the list header of the `mark` destination.
-fn mounted(mark: GuiServiceMarkFrame) -> DioxusDocument {
+/// A document whose root mounts the header of `frame`.
+fn mounted(frame: GuiListFrame) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
-            |mark: GuiServiceMarkFrame| {
-                let frame = frame(mark);
+            |frame: GuiListFrame| {
                 let state = ListState::default();
                 let states = ListStates::new();
                 let send = Callback::new(|_: GuiListAct| {});
                 rsx! { {library_list_header(&frame, &state, &states, send)} }
             },
-            mark,
+            frame,
         ),
         DocumentConfig::default(),
     );
@@ -61,25 +119,55 @@ fn mounted(mark: GuiServiceMarkFrame) -> DioxusDocument {
     doc
 }
 
-/// The marks the mounted header paints, as their `data-library-list-mark` slug.
-fn painted_slugs(doc: &DioxusDocument) -> Vec<String> {
+/// The `attribute` values of the nodes `selector` matches, in paint order.
+fn values(doc: &DioxusDocument, selector: &str, attribute: &str) -> Vec<String> {
     let dom = doc.inner();
-    let nodes = dom
-        .query_selector_all("[data-library-list-mark]")
-        .expect("the selector is valid");
+    let Ok(nodes) = dom.query_selector_all(selector) else {
+        return Vec::new();
+    };
     nodes
-        .iter()
-        .filter_map(|node| dom.get_node(*node))
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
+        .filter_map(|node| node.attr(attribute.into()).map(str::to_owned))
+        .collect()
+}
+
+/// The texts of the nodes `selector` matches, in paint order.
+fn texts(doc: &DioxusDocument, selector: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let Ok(nodes) = dom.query_selector_all(selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
+        .map(blitz_dom::Node::text_content)
+        .collect()
+}
+
+/// The title line's painted parts, in document order: whichever hook of
+/// [`TITLE_LINE`] each painted node carries.
+fn title_line(doc: &DioxusDocument) -> Vec<String> {
+    let selector = TITLE_LINE.map(|part| format!("[{part}]")).join(", ");
+    let dom = doc.inner();
+    let Ok(nodes) = dom.query_selector_all(&selector) else {
+        return Vec::new();
+    };
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
         .filter_map(|node| {
-            node.attr("data-library-list-mark".into())
+            TITLE_LINE
+                .into_iter()
+                .find(|part| node.attr((*part).into()).is_some())
                 .map(str::to_owned)
         })
         .collect()
 }
 
-/// Contract (task 8.5): a destination's header paints its own Service's mark,
-/// so a Subsonic destination resolves the Subsonic mark and an Emby
-/// destination still resolves its own.
+/// Contract (task 8.5 of `add-subsonic-service`): a destination's header paints
+/// its own Service's mark, so a Subsonic destination resolves the Subsonic mark
+/// and an Emby destination still resolves its own.
 #[rstest]
 #[case::subsonic(GuiServiceMarkFrame::Subsonic, "subsonic")]
 #[case::emby(GuiServiceMarkFrame::Emby, "emby")]
@@ -87,6 +175,72 @@ fn a_destination_header_paints_its_own_service_mark(
     #[case] mark: GuiServiceMarkFrame,
     #[case] slug: &str,
 ) {
-    let doc = mounted(mark);
-    assert_eq!(painted_slugs(&doc), vec![slug.to_owned()]);
+    let doc = mounted(frame(mark_header(mark)));
+    assert_eq!(
+        values(&doc, "[data-library-list-mark]", "data-library-list-mark"),
+        vec![slug.to_owned()]
+    );
+}
+
+/// Contract (user request 2026-12-08): the heading paints the destination's
+/// library name beside the mark, and a mark with no name paints the Service's
+/// own name.
+#[test]
+fn a_named_mark_paints_the_destination_name_beside_the_mark() {
+    let mut header = mark_header(GuiServiceMarkFrame::Emby);
+    header.heading = GuiListHeadingFrame::Mark {
+        mark: GuiServiceMarkFrame::Emby,
+        name: Some("Sci-Fi Movies".to_owned()),
+    };
+    let named = mounted(frame(header));
+    assert_eq!(
+        values(
+            &named,
+            "[data-library-list-mark-name]",
+            "data-library-list-mark-name"
+        ),
+        vec![String::new()],
+        "the name span carries its hook"
+    );
+    assert_eq!(
+        texts(&named, "[data-library-list-mark-name]"),
+        ["Sci-Fi Movies"],
+        "the heading did not paint the library name beside the mark"
+    );
+
+    let unnamed = mounted(frame(mark_header(GuiServiceMarkFrame::Emby)));
+    assert_eq!(
+        texts(&unnamed, "[data-library-list-mark-name]"),
+        ["Emby"],
+        "a mark with no name did not paint the Service's own"
+    );
+}
+
+/// Contract (task 3.4 of `gui-library-first-layout`): the title line paints the
+/// Service mark, then the refresh control, then the List layout switch, then
+/// the collection dropdown trigger, then the sort control.
+#[test]
+fn the_title_line_paints_its_parts_in_the_named_order() {
+    let doc = mounted(frame(full_header()));
+    assert_eq!(title_line(&doc), TITLE_LINE);
+}
+
+/// Contract (task 3.4, design D7): the List layout switch paints the three
+/// layouts in the requirement's order, names each choice for a screen reader,
+/// and marks the frame's own layout as its only current choice.
+#[test]
+fn the_layout_switch_paints_its_choices_and_marks_the_active_layout() {
+    let doc = mounted(frame(full_header()));
+    assert_eq!(
+        values(&doc, CHOICE, "data-library-layout-choice"),
+        ["compact", "large", "thumbnails"]
+    );
+    assert_eq!(
+        values(&doc, CHOICE, "aria-label"),
+        ["Compact list", "Large list", "Thumbnails"]
+    );
+    assert_eq!(
+        values(&doc, CURRENT_CHOICE, "data-library-layout-choice"),
+        ["large"]
+    );
 }

@@ -11,7 +11,7 @@ use crate::gui_panel_widths::{GuiPanelWidths, load_gui_panel_widths_at, save_gui
 fn both_dragged() -> GuiPanelWidths {
     GuiPanelWidths {
         queue: Some(500),
-        list: Some(420),
+        hero: Some(420),
         full_view: Some(960),
     }
 }
@@ -29,6 +29,8 @@ fn gui_panel_widths_round_trips_a_dragged_width() {
 
 /// An earlier build wrote no full-view width: the file still loads with its
 /// saved columns, and the full-view width reads as its default (design D10).
+/// That build's `list` width measured the column the Hero pane now takes, so
+/// it is ignored and the Hero pane loads at its default (design D2).
 #[test]
 fn gui_panel_widths_without_full_view_loads_the_default() {
     let scratch = TestTempDir::new();
@@ -39,7 +41,7 @@ fn gui_panel_widths_without_full_view_loads_the_default() {
         load_gui_panel_widths_at(&path),
         GuiPanelWidths {
             queue: Some(500),
-            list: Some(420),
+            hero: None,
             full_view: None,
         }
     );

@@ -14,7 +14,10 @@
 //! `a` queues it, Right opens it, Left closes it, and `/` arms the list's
 //! filter field. A row key the pointer does not mark raises
 //! nothing, and a key while the filter field holds the keyboard is the field's
-//! own (its DOM handlers run first), so the map stays out of the way.
+//! own (its DOM handlers run first), so the map stays out of the way. Over a
+//! Thumbnails layout's tile row neither Right nor Left is the map's
+//! (gui-library-first-layout design D9): a tile opens and closes nothing, so the
+//! key falls through to the router unconsumed and nothing picks.
 //!
 //! The movement keys are the list's own: Up and Down step by the row at the
 //! top edge, Page Up and Page Down by the viewport, and Home and End go to the
@@ -22,7 +25,9 @@
 //! The offset is the window's list state (design D11) and the rule is LIST
 //! BASE's [`scroll_step`]; the level builds the painted rows the step measures
 //! and reports no cursor, because a Library list paints none (the `gui-client`
-//! spec), so nothing but the offset moves.
+//! spec), so nothing but the offset moves. A Thumbnails list needs no key of its
+//! own for its grid: the row at the top edge is a tile row, so Down and Up step
+//! by the whole tile row (gui-library-first-layout design D9).
 //!
 //! The tree's open fact is the TREE level's write (task 7.1): this map sends
 //! the Toggle act — and, for a tree's frame, lets the level's machine record
@@ -34,6 +39,7 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
+use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
 use crate::window::input::{KeyOutcome, bare, list_move};
 use crate::window::list_states::ListStates;
@@ -103,6 +109,16 @@ pub fn route_library_list_key(
     if key.key == "/" {
         states.open_filter(id);
         return Some(KeyOutcome::Handled);
+    }
+    // A Thumbnails list's Left and Right do nothing (gui-library-first-layout
+    // design D9): the layout's rows are tiles, and a tile opens and closes
+    // nothing, so neither key is this map's. The key falls through to the core's
+    // router unconsumed and sends no Toggle act, so nothing opens, closes, or
+    // picks over the grid. A Compact, Large, or tree list keeps its acts.
+    if frame.header.layout == Some(GuiListLayout::Thumbnails)
+        && matches!(key.key.as_str(), "ArrowLeft" | "ArrowRight")
+    {
+        return None;
     }
     let row = pointer.row.as_deref().map(GuiRowKey::new);
     let act = match key.key.as_str() {

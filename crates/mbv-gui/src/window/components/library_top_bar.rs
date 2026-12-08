@@ -503,6 +503,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                     BarTab {
                         label: tab.label.clone(),
                         current: Some(tab.position) == props.current_tab,
+                        glyph: None,
                         onpress: Callback::new(move |()| {
                             open_destination(&tab_library, position, tab_opened);
                         }),

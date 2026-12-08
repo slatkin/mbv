@@ -30,6 +30,7 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod library_view;
+mod list_layout;
 mod list_notice;
 mod list_sort;
 pub(crate) mod marks;
@@ -94,7 +95,7 @@ pub(crate) use self::feeds::{feeds_effective_set, feeds_entries};
 pub(crate) use self::feeds_projection::feeds_projection;
 pub use self::feeds_projection::{GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow};
 pub use self::hero_facts::{
-    GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
+    GuiCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
     hero_facts_abs_book, hero_facts_abs_episode, hero_facts_emby, hero_facts_feed,
     hero_facts_queue, hero_facts_series,
 };
@@ -107,7 +108,11 @@ pub(crate) use self::item_actions::{library_item, music_row_destination};
 pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu};
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
-pub(crate) use self::launch::presented_destinations;
+pub(crate) use self::launch::destinations::presented_destinations;
+#[cfg(test)]
+pub(crate) use self::list_layout::list_layout;
+pub(crate) use self::list_layout::offered_layout;
+pub use self::list_layout::{GuiLayoutList, GuiListLayout};
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};

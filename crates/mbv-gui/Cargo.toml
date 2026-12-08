@@ -62,8 +62,8 @@ mimalloc.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 # The art reply's bytes, which the Blitz net stack already carries as
-# `bytes::Bytes`: a cached source, a static placeholder, and a cached backdrop
-# JPEG reach the handler without a copy.
+# `bytes::Bytes`: a cached source and a static placeholder reach the handler
+# without a copy.
 bytes = { version = "1.11" }
 
 # The window dependencies (replace-tauri-with-blitz design D2): exact pins on

@@ -134,19 +134,17 @@ pub const SUBSONIC_CACHE_KEY_PREFIX: &str = "subsonic:";
 /// row width the other Services' square row covers ask for.
 pub const SUBSONIC_ROW_COVER_SIZE: u32 = 128;
 
-/// The pixel size a `Subsonic` cover fetch asks for in a `Hero` or `Backdrop`
-/// rendition: a square large enough for the Hero artwork box at 2x, and still
-/// a cheap transfer.
+/// The pixel size a `Subsonic` cover fetch asks for in a `Hero` rendition: a
+/// square large enough for the Hero artwork box at 2x, and still a cheap
+/// transfer.
 pub const SUBSONIC_HERO_COVER_SIZE: u32 = 600;
 
 /// The `size` a `Subsonic` cover fetch asks for in one rendition (design D13).
-/// Album art has no small backdrop of its own, so a `Backdrop` request asks for
-/// the Hero size and the Hero's own art serves the blur.
 #[must_use]
 pub fn subsonic_cover_size(rendition: &ImageRendition) -> u32 {
     match rendition {
         ImageRendition::Row(_) => SUBSONIC_ROW_COVER_SIZE,
-        ImageRendition::Hero | ImageRendition::Backdrop => SUBSONIC_HERO_COVER_SIZE,
+        ImageRendition::Hero => SUBSONIC_HERO_COVER_SIZE,
     }
 }
 
@@ -297,15 +295,18 @@ pub fn is_row_cache_key(key: &str) -> bool {
     key.starts_with(ROW_IMAGE_CACHE_KEY_PREFIX)
 }
 
-/// Cache key for an Emby row image (design D6): `row:{item_id}:{type}:{tag}`,
-/// or `row:{item_id}:untagged` when the item declares no tag in the row chain.
+/// Cache key for an Emby row image (design D6, D10):
+/// `row:{item_id}:{type}:{tag}`, or `row:{item_id}:untagged` when the item
+/// declares no tag in the row chain, with the size class's suffix when it is
+/// not Compact.
 #[must_use]
-pub fn emby_row_cache_key(item_id: &str, image: Option<&RowEmbyImage>) -> String {
+pub fn emby_row_cache_key(item_id: &str, image: Option<&RowEmbyImage>, size: RowSize) -> String {
+    let suffix = size.cache_key_suffix();
     image.map_or_else(
-        || format!("{ROW_IMAGE_CACHE_KEY_PREFIX}{item_id}:untagged"),
+        || format!("{ROW_IMAGE_CACHE_KEY_PREFIX}{item_id}:untagged{suffix}"),
         |image| {
             format!(
-                "{ROW_IMAGE_CACHE_KEY_PREFIX}{item_id}:{}:{}",
+                "{ROW_IMAGE_CACHE_KEY_PREFIX}{item_id}:{}:{}{suffix}",
                 image.kind, image.tag
             )
         },
@@ -316,16 +317,23 @@ pub fn emby_row_cache_key(item_id: &str, image: Option<&RowEmbyImage>) -> String
 /// setup change can drop them with the other Audiobookshelf entries.
 pub const ABS_ROW_CACHE_KEY_PREFIX: &str = "row:abs:";
 
-/// Cache key for an Audiobookshelf row cover (design D6):
+/// Cache key for an Audiobookshelf row cover (design D6, D10):
 /// `row:abs:{server_hash}:{library_item_id}:{updated_at}`, where
 /// `{updated_at}` is the library item's update time in milliseconds (`0` when
-/// the catalog has none). A cover upload updates the item, so a new update
-/// time makes a new key and changed art never reuses old bytes.
+/// the catalog has none), followed by the size class's suffix when it is not
+/// Compact. A cover upload updates the item, so a new update time makes a new
+/// key and changed art never reuses old bytes.
 #[must_use]
-pub fn abs_row_cache_key(server_url: &str, library_item_id: &str, updated_at_ms: u64) -> String {
+pub fn abs_row_cache_key(
+    server_url: &str,
+    library_item_id: &str,
+    updated_at_ms: u64,
+    size: RowSize,
+) -> String {
     format!(
-        "{ABS_ROW_CACHE_KEY_PREFIX}{:016x}:{library_item_id}:{updated_at_ms}",
-        url_hash(server_url)
+        "{ABS_ROW_CACHE_KEY_PREFIX}{:016x}:{library_item_id}:{updated_at_ms}{}",
+        url_hash(server_url),
+        size.cache_key_suffix()
     )
 }
 
@@ -360,23 +368,44 @@ pub enum ImageRendition {
     #[default]
     Hero,
     Row(RowRendition),
-    /// The tiny image the Hero backdrop blurs: a few pixels wide, under the
-    /// source's `{key}:BD` key. A 32 px request is what makes the blur cheap.
-    Backdrop,
 }
 
-/// The cache key of the tiny backdrop source for the Hero art cached under
-/// `cache_key`.
-#[must_use]
-pub fn backdrop_cache_key(cache_key: &str) -> String {
-    format!("{cache_key}:BD")
+/// The painted size class of a `Row` request (design D10): the width its image
+/// is requested at, and the cache-key suffix that keeps one class's bytes out
+/// of another's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowSize {
+    /// The Compact layout's row box: the smallest request, and the key suffix
+    /// none, so its requests and keys stay as they were before the class
+    /// existed.
+    #[default]
+    Compact,
+    /// The Large layout's row box.
+    Large,
+    /// A Thumbnails grid tile's art box.
+    Tile,
 }
 
-/// The resolved data of one `Row` request (design D6): the declared artwork
-/// arm that sizes the request, and the Emby image kind the item declares a tag
-/// for, when it declares one.
+impl RowSize {
+    /// The cache-key suffix that isolates one size class's entries from
+    /// another's: none for Compact, `:L` for Large, and `:T` for Tile.
+    #[must_use]
+    pub fn cache_key_suffix(self) -> &'static str {
+        match self {
+            Self::Compact => "",
+            Self::Large => ":L",
+            Self::Tile => ":T",
+        }
+    }
+}
+
+/// The resolved data of one `Row` request (design D6, D10): the painted size
+/// class and declared artwork arm that size the request, and the Emby image
+/// kind the item declares a tag for, when it declares one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowRendition {
+    /// The painted size class the request serves (design D10).
+    pub size: RowSize,
     /// Whether the item's declared artwork arm is Square. The request asks for
     /// a square image (the painted row box's 2x on both sides) instead of the
     /// landscape/portrait 2x width.

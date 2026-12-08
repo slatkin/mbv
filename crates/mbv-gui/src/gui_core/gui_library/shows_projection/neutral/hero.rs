@@ -5,8 +5,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame,
-    GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame, GuiHeroPillFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
@@ -15,26 +14,32 @@ use crate::bridge::frame::list::{
     GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListShape, GuiMetaKindFrame,
     GuiMetaSegmentFrame, GuiRowKey,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWorkspace};
 
 use super::rows::workspace_episode_row;
 use super::{
-    EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HEADING,
-    WORKSPACE_HERO_ACTIONS,
+    EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HERO_ACTIONS,
 };
 
-/// The Shows Hero's neutral frame (design D5): the selected series' Hero with
-/// its Episodes body, or the selected episode's Hero with no body. `None`
-/// while no row is selected, which is the Upcoming view and an empty list.
+/// The Shows Hero's neutral frame (design D3, D6): the picked item's own name
+/// as the title, the meta line, and the labelled rows, with the selected
+/// series' Episodes body or none. `None` while no row is selected, which is the
+/// Upcoming view and an empty list.
 pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(GuiHeroFrame {
-        header: hero_header(hero),
-        detail: hero_detail(hero, projection.workspace_loading),
+        title: hero.title.clone(),
+        // A Shows Hero is already at the series' place.
+        title_link: false,
+        meta: shows_meta(hero, projection.workspace_loading),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
+        // No Shows item carries a cast (design D6).
         cast: Vec::new(),
         actions: hero_actions(hero),
         menu: Vec::new(),
@@ -43,76 +48,28 @@ pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame
     })
 }
 
-/// The Hero's header band (design D5): the series' name on a series Hero, and
-/// the series' name on an episode Hero too, because the episode's own name
-/// paints in the detail block.
-fn hero_header(hero: &GuiShowsHero) -> GuiHeroHeaderFrame {
-    GuiHeroHeaderFrame {
-        title: header_title(hero),
-        title_link: false, // A Shows Hero is already at the series' place.
-        pills: GuiHeroFactsFrame::from(&hero.facts).pills,
+/// The Hero's meta line (design D3, D6): the larger unit's name first, then the
+/// item's own short facts in their old order. A flat episode belongs to its
+/// series, so the series leads and the episode's pills follow; a series is its
+/// own largest unit, so its pills — the year span, the genres, and the season
+/// count — lead, and the selected season's episode count follows. The
+/// Workspace's season choice already names the season, so the Hero does not.
+fn shows_meta(hero: &GuiShowsHero, workspace_loading: bool) -> Vec<GuiHeroMetaFrame> {
+    let mut meta = hero_meta(hero.parent.as_deref(), false, &hero.facts);
+    if let Some(workspace) = hero.workspace.as_ref() {
+        meta.extend(season_entry(workspace_loading, workspace.episodes.len()));
     }
+    meta
 }
 
-/// The header's title: the item's own title on a series Hero, and the parent
-/// series' name on an episode Hero — the invariant 30 header title rule.
-fn header_title(hero: &GuiShowsHero) -> String {
-    if hero.workspace.is_some() {
-        return hero.title.clone();
-    }
-    parent_name(hero).map_or_else(|| hero.title.clone(), ToString::to_string)
-}
-
-/// The largest unit's name, when the item belongs to one: `None` for a series,
-/// which is its own largest unit, and for an episode with no series name.
-fn parent_name(hero: &GuiShowsHero) -> Option<&str> {
-    hero.parent.as_deref().filter(|parent| !parent.is_empty())
-}
-
-/// The Hero's detail block (design D5): the series' block over the selected
-/// season and the season's episode count, and the episode's block over the
-/// series that took the header.
-fn hero_detail(hero: &GuiShowsHero, workspace_loading: bool) -> GuiHeroDetailFrame {
-    let rows = GuiHeroFactsFrame::from(&hero.facts).rows;
-    let Some(workspace) = hero.workspace.as_ref() else {
-        return GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: parent_name(hero).map(|_| hero.title.clone()),
-            // A Latest Hero's item is an episode, whose name line paints one
-            // step smaller than a season's.
-            name_episode: true,
-            pills: Vec::new(),
-            rows,
-        };
-    };
-    GuiHeroDetailFrame {
-        label: hero.title.clone(),
-        eyebrow: None,
-        name: Some(selected_season_name(workspace)),
-        name_episode: false,
-        pills: season_pills(workspace_loading, workspace.episodes.len()),
-        rows,
-    }
-}
-
-/// The selected season's name, empty while the Workspace holds no season.
-fn selected_season_name(workspace: &GuiShowsWorkspace) -> String {
-    workspace
-        .seasons
-        .iter()
-        .find(|season| season.selected)
-        .map_or_else(String::new, |season| season.name.clone())
-}
-
-/// The selected season's episode count as one block pill: empty while the
-/// season's episodes have not landed. The whole line is one plain segment, as
-/// today, so the pill keeps its colour.
-fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> {
+/// The selected season's episode count as one meta entry: none while the
+/// season's episodes have not landed. The whole entry is one plain segment, as
+/// today, so it keeps its colour.
+fn season_entry(workspace_loading: bool, count: usize) -> Option<GuiHeroMetaFrame> {
     if workspace_loading || count == 0 {
-        return Vec::new();
+        return None;
     }
-    vec![GuiHeroPillFrame {
+    Some(GuiHeroMetaFrame {
         segments: vec![GuiMetaSegmentFrame {
             text: format!(
                 "{count} {}",
@@ -121,7 +78,8 @@ fn season_pills(workspace_loading: bool, count: usize) -> Vec<GuiHeroPillFrame> 
             kind: GuiMetaKindFrame::Plain,
         }],
         link: None,
-    }]
+        place: false,
+    })
 }
 
 /// The Hero's action row (design D5), in paint order: Play, Shuffle, and
@@ -183,12 +141,17 @@ fn body_id(projection: &GuiShowsProjection) -> GuiListId {
     }
 }
 
-/// A Workspace list's header (design D4): the table's name, the season
-/// dropdown, and no sort, filter, refresh, or tree control.
+/// A Workspace list's header (design D4): an untitled heading, the season
+/// dropdown, and no sort, List layout, filter, refresh, or tree control.
 fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
+        // An empty title paints the body bare, with no section label (user
+        // direction 2026-12-07: the TV Hero carries no "Episodes" label rule,
+        // as the Music Hero carries no "Tracklist" one).
+        heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
+        layout: offered_layout(GuiLayoutList::HeroBody),
+        columns: Vec::new(),
         choices: vec![seasons_choice(workspace)],
         filter: None,
         refresh: GuiListRefreshFrame::None,

@@ -22,6 +22,7 @@
 //!
 //! Nothing mounts the level yet (task 8.3 does, through HERO BASE's body).
 
+mod fit;
 mod header;
 mod heights;
 mod row;

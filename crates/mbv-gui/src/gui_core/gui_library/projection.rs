@@ -22,6 +22,7 @@ use mbv_ui_model::ui_util::fmt_duration_short;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, artist_row_source, row_art};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::collection_command::GuiCollectionSite;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::tabs::MusicDestination;
 use super::{GuiGroupAlbums, GuiMusicCollectionSite};
 use crate::gui_core::GuiCore;
@@ -251,7 +252,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest));
     let sources = music_sources(app, dest, set.as_ref());
     let union = music_union(app, gui, dest, &sources);
-    let artists = music_artists(app, dest, &union);
+    let artists = music_artists(app, music_tree_layout(app, gui), dest, &union);
     let hero = music_hero(app, gui, dest, set.as_ref(), &artists, &collections);
     let selected = music_picked_row(hero.as_ref());
     let track = music_picked_track(gui, dest, hero.as_ref());
@@ -418,6 +419,7 @@ fn extend_music_union<'a>(
 /// per `ArtistKey` at its first occurrence.
 fn music_artists(
     app: &App,
+    layout: Option<GuiListLayout>,
     dest: MusicDestination,
     union: &GuiMusicUnion<'_>,
 ) -> Vec<GuiMusicArtist> {
@@ -441,7 +443,7 @@ fn music_artists(
                 name: artist.clone(),
                 sort_letter: sort_letter(artist),
                 albums: Vec::new(),
-                art: music_artist_row_art(app, dest.service, key),
+                art: music_artist_row_art(app, layout, dest.service, key),
                 media: GuiRowMediaKind::Audio,
             });
             let position = artists.len() - 1;
@@ -479,6 +481,13 @@ fn music_album(
     }
 }
 
+/// The List layout the Music tree carries (design D10): the tree offers no
+/// List layout, so its artist rows read the Compact size today, and the read is
+/// the store's all the same.
+fn music_tree_layout(app: &App, gui: &GuiClientState) -> Option<GuiListLayout> {
+    list_layout(app, gui, GuiLayoutList::MusicTree)
+}
+
 /// The identity one album row's Service cache is read by: the destination's
 /// Service and the album's own id (add-subsonic-service design D3).
 fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
@@ -493,13 +502,18 @@ fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
 /// the row cache alone, and the fallback identity — a name the Service never
 /// named — has no source. The Service owns the source, so an artist of a
 /// Service that holds no Music paints no art.
-pub(crate) fn music_artist_row_art(app: &App, service: ServiceKind, key: &ArtistKey) -> GuiRowArt {
+pub(crate) fn music_artist_row_art(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    service: ServiceKind,
+    key: &ArtistKey,
+) -> GuiRowArt {
     match service {
         ServiceKind::Emby => match key {
-            ArtistKey::Service(id) => row_art(app, Some(&artist_row_source(id))),
+            ArtistKey::Service(id) => row_art(app, layout, Some(&artist_row_source(id))),
             ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
                 .map_or(GuiRowArt::NoSource, |id| {
-                    row_art(app, Some(&artist_row_source(id)))
+                    row_art(app, layout, Some(&artist_row_source(id)))
                 }),
         },
         // The Audiobookshelf Service holds books and podcasts, never Music, so
@@ -657,7 +671,7 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     let set = effective_music_set(app, gui, dest);
     let sources = music_sources(app, dest, set.as_ref());
     let union = music_union(app, gui, dest, &sources);
-    let artists = music_artists(app, dest, &union);
+    let artists = music_artists(app, music_tree_layout(app, gui), dest, &union);
     artists
         .iter()
         .find(|artist| &artist.artist_key == key)

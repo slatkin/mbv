@@ -50,7 +50,7 @@ fn shows_hero_source(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<ArtworkSource> {
-    let item = super::shows_item(app, gui, lib_idx, item_id)?;
+    let item = super::items::shows_item(app, gui, lib_idx, item_id)?;
     hero_content_series_with_episode(&item, None, false, None)
         .facts
         .artwork
@@ -83,7 +83,7 @@ impl GuiCore {
     /// facts, the series' `Primary` poster, and the Workspace the series detail
     /// holds.
     pub(super) fn shows_hero(&mut self, lib_idx: usize, selected: &str) -> Option<GuiShowsHero> {
-        let series = super::shows_item(&self.app, &self.gui, lib_idx, selected)?;
+        let series = super::items::shows_item(&self.app, &self.gui, lib_idx, selected)?;
         let seasons = self
             .app
             .series_detail(selected)

@@ -278,7 +278,9 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
             // so an aggregate's non-lead member is the aggregate destination
             // and never a destination of its own.
             let lead = super::aggregate::destination_of(app, lib_idx)?;
-            Some(super::launch::emby_destination_kind(app, lead))
+            Some(super::launch::destinations::emby_destination_kind(
+                app, lead,
+            ))
         }
         TabSelection::AudiobookshelfLibrary(index)
             if index < app.audiobookshelf_libraries().len() =>
@@ -364,7 +366,7 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
 fn presented_tab_positions(app: &App) -> Vec<usize> {
     let mut positions = vec![0];
     positions.extend(
-        super::launch::presented_destinations(app)
+        super::launch::destinations::presented_destinations(app)
             .into_iter()
             .filter_map(|kind| destination_position(app, kind)),
     );
@@ -418,7 +420,7 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
 /// the restore cannot disagree.
 #[must_use]
 pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
-    let tabs = super::launch::presented_destinations(app)
+    let tabs = super::launch::destinations::presented_destinations(app)
         .into_iter()
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;

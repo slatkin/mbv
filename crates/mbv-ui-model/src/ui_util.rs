@@ -303,6 +303,27 @@ pub fn clean_overview(s: &str) -> String {
     regex_strip_urls(s).trim().to_string()
 }
 
+/// A list row's description line: the overview cleaned by `clean_overview`,
+/// `None` when it cleans to nothing.
+#[must_use]
+pub fn description_line(s: &str) -> Option<String> {
+    Some(clean_overview(s)).filter(|line| !line.is_empty())
+}
+
+/// The non-empty genres joined with `/`, the convention every genre list
+/// follows. `None` when no genre is non-empty.
+#[must_use]
+pub fn joined_genres(genres: &[String]) -> Option<String> {
+    let mut joined = String::new();
+    for genre in genres.iter().filter(|genre| !genre.is_empty()) {
+        if !joined.is_empty() {
+            joined.push('/');
+        }
+        joined.push_str(genre);
+    }
+    Some(joined).filter(|joined| !joined.is_empty())
+}
+
 /// "S02:E07", "S02" or "E07"; "no number" when the notice carries neither.
 /// The one owner of the premiere number's text: the TUI's upcoming rows and
 /// the GUI Client's Home `Upcoming` rows both paint it.

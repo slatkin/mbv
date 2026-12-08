@@ -121,7 +121,7 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
         );
         return;
     }
-    if !super::shows_projection::shows_root_holds_series(app, gui, lib_idx, series_id) {
+    if !super::shows_projection::items::shows_root_holds_series(app, gui, lib_idx, series_id) {
         super::log_stale_library_item("tvSelectSeries", series_id);
         return;
     }

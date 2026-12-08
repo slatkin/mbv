@@ -22,6 +22,7 @@
 //! favourite, and it paints no body band.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -62,6 +63,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(context.list, key),
         GuiListAct::RowAction(key, action) => row_action(context.list, key, *action),
         GuiListAct::Header(act) => header(*act),
+        GuiListAct::Layout(layout) => {
+            layout_command(GuiLayoutList::Favourites(context.destination), *layout)
+        }
         GuiListAct::Choose(id, key) => choose(context, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(context.list, keys)),
         // The list is flat: no open parent paints, so the open-parent report

@@ -1,10 +1,12 @@
 //! The Library Hero's artwork arm (gui-hero-design-polish design D2, the
 //! rework of `LibraryHeroArt`): every art paints inside a rounded frame, with
-//! no bezel or stroke around it, and a landscape box takes
-//! the larger share of the row beside the text column, dropping above the
-//! text when the Hero is too narrow (the detail block's wrap rule, kept).
-//! Square and portrait keep their 300 px width. Once art paints, it fills
-//! that width instead of shrinking to the image file's own pixel count.
+//! no bezel or stroke around it. The box is the first part of the stacked
+//! column (`gui-library-first-layout` design D3), so it takes the column's
+//! inner width — the pane width less the stack's padding — whatever the item's
+//! shape (user direction 2026-12-07). Once art paints, it fills that width
+//! instead of shrinking to the image file's own pixel count. The box's height
+//! stays inside the pinned header's budget (task 8.3, user direction
+//! 2026-12-07), so the parts scrolling under the header always keep their room.
 //!
 //! `attr` names the destination's own attributes (`data-library-shows-hero-art`),
 //! so a destination's tests keep their hook.
@@ -19,10 +21,6 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
 use crate::window::theme::canvas_var;
 
-/// The canvas's box width, in CSS pixels: the Music Hero's 300 px side,
-/// which the portrait and square arms keep.
-const ART_WIDTH: f32 = 300.0;
-
 /// The box height per arm while art loads, in CSS pixels: the aspect the
 /// artwork shape reserves. Paintable art takes its height from its own aspect
 /// at the arm's width.
@@ -32,15 +30,17 @@ const ART_HEIGHT: [f32; 3] = [
     450.0, // portrait
 ];
 
-/// The tallest a landscape reserve grows while art loads, in CSS pixels. The
-/// cap holds only the empty reserve; a painted still fills its arm's width and
-/// takes its height from the image's aspect.
-const BAND_MAX_HEIGHT: f32 = 360.0;
-
-/// The landscape box's flex basis, in CSS pixels: the larger share of the row
-/// beside the text column's 320 px basis (the artboard's proportion). The
-/// grow of `1.6` over the text column's `1` keeps the share once both fit.
-const BAND_FLEX_BASIS_PX: f32 = 380.0;
+/// The tallest the art box grows, in CSS pixels (task 8.3, user direction
+/// 2026-12-07): the Hero pins this box and the title above its scrolling body,
+/// so the box's height is what the body's room is made of. The pinned header
+/// spends its 18 px top padding, its 18 px gap, the title's own line (about
+/// 20 px, more while it wraps) and its 18 px bottom padding, so a 320 px box
+/// keeps the body at least 126 px even under a three-line title at the
+/// shortest pane the Hero pans in Wide (560 px: the arrangement's 600 px
+/// threshold less the 40 px Status bar). The cap holds the empty reserve and a
+/// painted still alike: taller art is cropped inside the box, never stretched,
+/// so its aspect stays its own.
+pub(super) const ART_MAX_HEIGHT_PX: f32 = 320.0;
 
 /// The frame's look: no bezel or stroke around the art, whose corners are
 /// rounded and clipped by the frame itself (user request 2026-12-04).
@@ -128,40 +128,37 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     let paintable = paintable(props.art.as_ref());
     let art_height = ART_HEIGHT[height_index(props.shape)];
 
-    // The root's placement in the detail block's wrapped row (design D2): the
-    // landscape box takes the larger share beside the text column; the square
-    // and portrait boxes keep their own width.
-    let root_style = if band {
-        format!("position: relative; flex: 1.6 1 {BAND_FLEX_BASIS_PX}px; min-width: 0;")
-    } else {
-        "position: relative; flex: none;".to_owned()
-    };
+    // The root's placement in the Hero's stacked column (design D3 of
+    // `gui-library-first-layout`): the box takes the column's inner width, so
+    // it fills the pane between the stack's padding whatever the art's shape
+    // (user direction 2026-12-07), and it stays inside the height the pinned
+    // header can spend, so the parts under it keep the body alive. The corners
+    // round here too, so the cropped box keeps the frame's shape.
+    let root_style = format!(
+        "position: relative; flex: none; min-width: 0; width: 100%; max-height: {ART_MAX_HEIGHT_PX}px; border-radius: 10px; overflow: hidden;"
+    );
 
-    // The frame's width: the landscape frame fills its flex share; the square
-    // and portrait frames keep the 300 px art width. A loaded image fills this frame instead of stopping
-    // at its own pixel count, so a low-resolution still does not shrink inside
-    // the Hero.
+    // The frame's width: every arm fills the box its root sized. A loaded
+    // image fills this frame instead of stopping at its own pixel count, so a
+    // low-resolution still does not shrink inside the Hero.
     let mut frame = FRAME_STYLE.to_owned();
-    if band {
-        let _ = write!(frame, " width: 100%;");
-    } else {
-        let _ = write!(frame, " width: {ART_WIDTH}px; max-width: 100%;");
-    }
+    let _ = write!(frame, " width: 100%;");
 
     // The art area's own sizing inside the frame. While art loads, the area
     // reserves the shape's box. Once art paints, it fills the frame's width and
-    // takes its height from the image's own aspect: a landscape still uses the
-    // Hero share it was given, and a poster or cover uses its 300 px arm.
+    // takes its height from the image's own aspect. Either way the root's cap
+    // bounds the visible box, so an over-tall reservation and an over-tall
+    // painted still are cropped here instead of squeezed.
     let mut area = "overflow: hidden; border-radius: 10px;".to_owned();
     if paintable {
         let _ = write!(area, " width: 100%; height: auto;");
     } else if band {
         let _ = write!(
             area,
-            " width: 100%; aspect-ratio: 16 / 9; max-height: {BAND_MAX_HEIGHT}px; box-sizing: border-box;"
+            " width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box;"
         );
     } else {
-        let _ = write!(area, " width: {ART_WIDTH}px; height: {art_height}px;");
+        let _ = write!(area, " width: 100%; height: {art_height}px;");
     }
     let _ = write!(
         area,

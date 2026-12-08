@@ -3,10 +3,10 @@
 //!
 //! The heading line is BAR BASE's `list-header` look. Its title slot carries
 //! the frame's heading — a Service mark or Home's text title — and its trailing
-//! slots carry the control group: the refresh control, the tree list's Expand
-//! all and Collapse all controls, the dropdowns, and the sort control. The frame
-//! decides which of them paint (design D6), so a flat list paints no tree
-//! control and a list with no sort paints none.
+//! slots carry the control group: the refresh control, the List layout switch,
+//! the tree list's Expand all and Collapse all controls, the dropdowns, and the
+//! sort control. The frame decides which of them paint (design D6), so a flat
+//! list paints no tree control and a list with no sort paints none.
 //!
 //! Every control sends a [`GuiListAct`] for this list (design D7): the header
 //! controls as [`GuiListAct::Header`], and a dropdown entry as
@@ -27,7 +27,7 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiServiceMarkFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
-use crate::gui_core::GuiListSortFrame;
+use crate::gui_core::{GuiListLayout, GuiListSortFrame};
 use crate::window::components::bar::{
     Bar, BarIcon, BarInk, BarLook, BarMark, BarMenu, BarSegmentProps, BarSlot, BarTab, BarText,
 };
@@ -94,10 +94,11 @@ pub(super) fn library_list_header(
 fn paints_band(header: &GuiListHeaderFrame) -> bool {
     let titled = match &header.heading {
         GuiListHeadingFrame::Title(title) => !title.is_empty(),
-        GuiListHeadingFrame::Mark(_) => true,
+        GuiListHeadingFrame::Mark { .. } => true,
     };
     titled
         || header.sort.is_some()
+        || header.layout.is_some()
         || !header.choices.is_empty()
         || header.filter.is_some()
         || header.refresh.paints()
@@ -108,7 +109,11 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
 /// The heading's slot (design D6): a Service mark, or Home's text title.
 fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
     match heading {
-        GuiListHeadingFrame::Mark(mark) => BarSlot::Mark(BarMark::new(service_mark(*mark))),
+        GuiListHeadingFrame::Mark { mark, name } => {
+            let mark = service_mark(*mark);
+            let name = name.clone().unwrap_or_else(|| mark.label().to_owned());
+            BarSlot::Mark(BarMark::named(mark, name))
+        }
         GuiListHeadingFrame::Title(title) => BarSlot::Text(
             BarText::ink(title.clone(), BarInk::Heading).attrs(vec![Attribute::new(
                 "data-library-list-title",
@@ -123,6 +128,7 @@ fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
 /// The window's mark for a frame's Service mark (design D6).
 fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
     match mark {
+        GuiServiceMarkFrame::Home => ServiceMark::Home,
         GuiServiceMarkFrame::Emby => ServiceMark::Emby,
         GuiServiceMarkFrame::Audiobookshelf => ServiceMark::Audiobookshelf,
         GuiServiceMarkFrame::Subsonic => ServiceMark::Subsonic,
@@ -131,8 +137,9 @@ fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
     }
 }
 
-/// The trailing control group (design D6): the refresh control, the tree
-/// controls, the dropdowns in the frame's order, and the sort control.
+/// The trailing control group (design D6): the refresh control, the List layout
+/// switch, the tree controls, the dropdowns in the frame's order, and the sort
+/// control.
 fn trail_slots(
     header: &GuiListHeaderFrame,
     state: &ListState,
@@ -158,6 +165,9 @@ fn trail_slots(
             })),
             attrs: vec![Attribute::new("data-library-refresh", "", None, false)],
         }));
+    }
+    if let Some(layout) = header.layout {
+        trail.push(layout_control(layout, send));
     }
     if header.expand_all {
         trail.push(tree_control(
@@ -312,6 +322,49 @@ fn choice_entries(choice: &GuiChoiceFrame, filter: &str) -> Vec<MenuEntry> {
         .collect()
 }
 
+/// The List layout switch's three choices, in the order the requirement names
+/// them (design D7): the layout, its accessible name, and its hook's value.
+const LAYOUT_CHOICES: [(GuiListLayout, &str, &str); 3] = [
+    (GuiListLayout::Compact, "Compact list", "compact"),
+    (GuiListLayout::Large, "Large list", "large"),
+    (GuiListLayout::Thumbnails, "Thumbnails", "thumbnails"),
+];
+
+/// The List layout switch (design D7): one segmented control of three icon
+/// buttons, directly after the refresh control. Its glyph is the layout's own
+/// mark, its label is that mark's accessible name, and the frame's layout is
+/// the one current choice. A press sends the layout it chose, so the core
+/// stores it for the destination; the switch binds no key.
+fn layout_control(layout: GuiListLayout, send: Callback<GuiListAct>) -> BarSlot {
+    let choices = LAYOUT_CHOICES
+        .iter()
+        .map(|&(choice, name, hook)| BarTab {
+            label: name.to_owned(),
+            current: choice == layout,
+            glyph: Some(ControlGlyph::ListLayout(choice)),
+            attrs: vec![Attribute::new(
+                "data-library-layout-choice",
+                hook,
+                None,
+                false,
+            )],
+            onpress: Callback::new(move |()| {
+                send.call(GuiListAct::Layout(choice));
+            }),
+        })
+        .collect();
+    BarSlot::Segment(BarSegmentProps {
+        label: "List layout".to_owned(),
+        choices,
+        attrs: vec![Attribute::new(
+            "data-library-layout-switch",
+            "",
+            None,
+            false,
+        )],
+    })
+}
+
 /// The sort control (design D6, D7): one segmented control over the frame's own
 /// choices, closing the trailing group. A press sends the chosen sort.
 fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot {
@@ -323,6 +376,7 @@ fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot 
         .map(|choice| BarTab {
             label: choice.label().to_owned(),
             current: choice == active,
+            glyph: None,
             attrs: vec![
                 Attribute::new("data-library-sort-choice", choice.label(), None, false),
                 Attribute::new(

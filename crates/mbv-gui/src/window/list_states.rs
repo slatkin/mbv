@@ -339,6 +339,7 @@ impl ListStates {
         let settled = ListScroll {
             scroll_top: clamp_scroll_top_to(total, scroll_top, held.viewport_height),
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         };
         self.write_scroll(id, settled);
     }
@@ -376,26 +377,31 @@ impl ListStates {
         let settled = ListScroll {
             scroll_top: scroll_step(&painted.layout, scroll, mv),
             viewport_height: scroll.viewport_height,
+            viewport_width: scroll.viewport_width,
         };
         drop(held);
         self.write_scroll(id, settled);
     }
 
-    /// Report a list's measured viewport height: the rows in view follow it,
+    /// Report a list's measured viewport: the rows in view follow the height,
     /// the offset stays inside the narrower range, and `selected` scrolls back
-    /// into view when the measurement moved it.
+    /// into view when the measurement moved it. The width is the scroller's
+    /// border box (gui-library-first-layout design D8), which a flat list fits
+    /// its row and its Fact columns to; the offset rules read the height alone.
     pub fn measure<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
         layout: &RowLayout,
         selected: Option<&Key>,
+        viewport_width: f32,
         viewport_height: f32,
     ) {
         let held = self.scroll(id);
         let settled = ListScroll {
             scroll_top: measure_scroll_top(rows, layout, selected, held, viewport_height),
             viewport_height,
+            viewport_width,
         };
         self.write_scroll(id, settled);
     }
@@ -420,6 +426,7 @@ impl ListStates {
         let settled = ListScroll {
             scroll_top: clamp_scroll_top_to(layout.total(), top, held.viewport_height),
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         };
         self.write_scroll(id, settled);
     }

@@ -10,9 +10,9 @@
 
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole,
+    GUI_RAIL_LETTERS, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame,
+    GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::neutral_common::duration_segment;
 use crate::gui_core::gui_library::neutral_common::letter_heading;
@@ -61,6 +61,8 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -101,6 +103,8 @@ fn season_row(series: &GuiShowsSeries, season: &GuiShowsSeasonNode) -> GuiListRo
             facts: season_facts(season),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -180,6 +184,8 @@ fn episode_row(
             facts: Vec::new(),
             trailing: duration_segment(&episode.duration),
         },
+        columns: Vec::new(),
+        description: None,
         play: Some(GuiHomeRowStateFrame::from(&episode.state)),
         playing,
         span: None,
@@ -192,10 +198,20 @@ fn episode_row(
     }
 }
 
-/// One flat New or Upcoming row: a leaf at depth zero, whose date paints the
-/// trailing cell and whose thumb carries the row's art. An Upcoming row is
+/// One flat New or Upcoming row: a leaf at depth zero, whose thumb carries the
+/// row's art. `columns` names the destination's Fact columns: the New view's
+/// `Date` column paints the row's date and leaves the trailing text empty,
+/// because a fact shows in one place, and the Upcoming list, which names no
+/// column, keeps the date as its trailing text. An Upcoming row is
 /// display-only, so it offers no hover action.
-pub(super) fn flat_row(row: &GuiShowsRow) -> GuiListRowFrame {
+pub(super) fn flat_row(row: &GuiShowsRow, columns: &[GuiFactColumn]) -> GuiListRowFrame {
+    // One place for one fact (gui-library-first-layout design D8): a view whose
+    // columns paint the date leaves the trailing text empty.
+    let trailing = if columns.contains(&GuiFactColumn::Date) {
+        None
+    } else {
+        date_segment(row)
+    };
     GuiListRowFrame {
         key: GuiRowKey::new(row.id.clone()),
         role: GuiRowRole::Leaf,
@@ -205,11 +221,13 @@ pub(super) fn flat_row(row: &GuiShowsRow) -> GuiListRowFrame {
             title: row.title.clone(),
             subtitle: row.subtitle.clone(),
             facts: Vec::new(),
-            trailing: row.date.clone().map(|date| GuiMetaSegmentFrame {
-                text: date,
-                kind: GuiMetaKindFrame::Date,
-            }),
+            trailing,
         },
+        columns: columns
+            .iter()
+            .map(|column| row_fact(row, *column))
+            .collect(),
+        description: row.description.clone(),
         play: None,
         playing: false,
         span: None,
@@ -227,6 +245,31 @@ pub(super) fn flat_row(row: &GuiShowsRow) -> GuiListRowFrame {
             toggle: false,
         },
     }
+}
+
+/// One Fact cell (gui-library-first-layout design D8): the row's fact for
+/// `column` as the typed segment the column paints, `None` where the row holds
+/// no fact for it — an empty cell keeps its place, so a value never shifts into
+/// another column.
+fn row_fact(row: &GuiShowsRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
+    match column {
+        GuiFactColumn::Date => date_segment(row),
+        GuiFactColumn::Year
+        | GuiFactColumn::Runtime
+        | GuiFactColumn::Duration
+        | GuiFactColumn::Genre
+        | GuiFactColumn::Narrator
+        | GuiFactColumn::Description
+        | GuiFactColumn::Trailing => None,
+    }
+}
+
+/// The row's date as a typed segment: `None` while the row carries none.
+fn date_segment(row: &GuiShowsRow) -> Option<GuiMetaSegmentFrame> {
+    row.date.clone().map(|date| GuiMetaSegmentFrame {
+        text: date,
+        kind: GuiMetaKindFrame::Date,
+    })
 }
 
 /// The rail over the All tree (design D6): A to Z, each letter anchored on the

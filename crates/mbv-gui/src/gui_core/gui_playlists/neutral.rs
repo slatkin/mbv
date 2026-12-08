@@ -50,6 +50,8 @@ use crate::bridge::frame::list::{
     GuiRowRole,
 };
 
+use crate::gui_core::gui_library::{GuiLayoutList, offered_layout};
+
 use super::{GuiPlaylistItemProjection, GuiPlaylistRowProjection, GuiPlaylistsProjection};
 
 /// The list's identity (design D6): the screen paints one tree.
@@ -128,12 +130,14 @@ pub(crate) fn list_frame(projection: &GuiPlaylistsProjection) -> GuiListFrame {
 
 /// The list header's facts (design D6): the screen's own title and its Refresh
 /// control, whose glyph spins while the saved list's fetch is out — the
-/// loading fact's paint. The screen paints no sort, no selector, and no tree
-/// control.
+/// loading fact's paint. The screen paints no sort, no List layout, no
+/// selector, and no tree control.
 fn list_header(frame: &GuiPlaylistsProjection) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(HEADING.to_owned()),
         sort: None,
+        layout: offered_layout(GuiLayoutList::Playlists),
+        columns: Vec::new(),
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::Idle.with_refreshing(frame.loading),
@@ -175,6 +179,8 @@ fn playlist_row(playlist: &GuiPlaylistRowProjection) -> GuiListRowFrame {
                 kind: GuiMetaKindFrame::Count,
             }),
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -201,6 +207,8 @@ fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -230,6 +238,8 @@ fn rename_field_row(id: &str) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,

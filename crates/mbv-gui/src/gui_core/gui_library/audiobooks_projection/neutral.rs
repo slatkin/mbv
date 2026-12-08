@@ -21,6 +21,8 @@
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this catalog.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `abs-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the book's `library_item_id` |
 //! | `sort` | the header's `sort` |
+//! | the List layout | the header's `layout`, present on the book list and on no Hero body |
+//! | the destination's Fact columns (gui-library-first-layout design D8) | the header's `columns`: `Duration, Narrator, Genre` |
 //! | a landed list holding no row | the notice, `Empty` with `No audiobooks` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the header's Refresh control | the header's `refresh` |
@@ -35,7 +37,10 @@
 //! | `id` | the row's key, the book's stable `library_item_id` |
 //! | `title` | the row's title cell |
 //! | `subtitle` | the row's subtitle cell: the author credit |
-//! | `duration` | the row's trailing segment, typed as a time; `None` while the catalog holds no duration |
+//! | `duration` | the `Duration` column's cell, typed as a time; `None` while the catalog holds no duration |
+//! | `narrator` | the `Narrator` column's cell, typed as plain text |
+//! | `genre` | the `Genre` column's cell, typed as plain text |
+//! | `description` | the row's `description`, which the Large layout paints under the title; Audiobooks names no Description column |
 //! | `sort_letter` | the `Heading` row above the first row of the letter, and the rail's entry |
 //! | `art` | the row's `art` thumb, with the image's fit and its loading state |
 //! | `media` | the thumb frame's media kind, which the thumb paints in place of a missing image |
@@ -59,13 +64,18 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `title` | the header's title and the detail's label: a book is its own largest unit, so no name line paints |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's `title`: the book's own name; no title is a link |
+//! | `facts.pills` | the meta line, in their old order: a book is its own largest unit, so no unit name leads it |
+//! | `facts.rows` | the Hero's labelled fact rows, the Author row among them |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape`, the portrait box |
 //! | `art` | the Hero's `art` |
 //! | `workspace` | the body's `Workspace` list: the book's chapter rows |
+//!
+//! The spec's larger-unit examples name no author for a book, and its fact rule
+//! puts an author in a label-and-value row, so a book has no larger-unit meta
+//! entry: the `Author` row carries the author, and the meta line is the book's
+//! own short facts.
 //!
 //! [`GuiAudiobooksWorkspaceFrame`] → the body's list:
 //!
@@ -86,19 +96,19 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame,
-    GuiServiceMarkFrame,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
+    GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame,
+    GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::duration_segment;
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, lettered_list_rows,
@@ -106,11 +116,22 @@ use crate::bridge::frame::library::{
 };
 use crate::gui_core::{
     GuiAudiobooksChapterRow, GuiAudiobooksHero, GuiAudiobooksProjection, GuiAudiobooksRow, GuiCore,
+    GuiListLayout,
 };
 
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the book list's headings keep today.
 const HEADING_KEY: &str = "abs-letter";
+
+/// The Fact columns the book list names (gui-library-first-layout design D8),
+/// in priority order: the book's duration, its narrator, and its genres. The
+/// author stays the row's subtitle, and the description is the Large layout's
+/// line alone, so it names no column.
+const COLUMNS: [GuiFactColumn; 3] = [
+    GuiFactColumn::Duration,
+    GuiFactColumn::Narrator,
+    GuiFactColumn::Genre,
+];
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -153,8 +174,9 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection = core.gui_audiobooks_projection(lib_idx);
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Audiobooks(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(lib_idx, &projection, layout, label),
         hero: hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
@@ -165,47 +187,48 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Audiobooks list's neutral frame (design D6): the book list with its
 /// header facts, its letter headings, and its one notice.
-fn list_frame(lib_idx: usize, projection: &GuiAudiobooksProjection) -> GuiListFrame {
+fn list_frame(
+    lib_idx: usize,
+    projection: &GuiAudiobooksProjection,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
+) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
             .rows
             .iter()
-            .map(|row| (row.sort_letter, item_row(row))),
+            .map(|row| (row.sort_letter, item_row(row, &COLUMNS))),
     );
     GuiListFrame {
         id: GuiListId::new(format!("audiobooks:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(projection)),
+        header: Box::new(list_header(projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
     }
 }
 
-/// The book Hero's neutral frame (design D5): the selected book's Hero with its
-/// Chapters body. `None` while no book is selected, which is an empty catalog.
+/// The book Hero's neutral frame (design D3, D5): the book's own name as the
+/// title, its meta line, its labelled rows, and its Chapters body. `None` while
+/// no book is selected, which is an empty catalog.
 fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: hero.title.clone(),
-            // The Audiobooks Hero is already at the book's place.
-            title_link: false,
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: None,
-            name_episode: false,
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        // The picked book's own name titles the Hero (design D3).
+        title: hero.title.clone(),
+        // The Audiobooks Hero is already at the book's place.
+        title_link: false,
+        // A book is its own largest unit, so no unit name leads the line and
+        // its own short facts alone ride it.
+        meta: hero_meta(None, false, &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
+        // No Audiobooks item carries a cast (design D6).
         cast: Vec::new(),
         actions: hero_actions(),
         menu: Vec::new(),
@@ -233,10 +256,16 @@ fn location(projection: &GuiAudiobooksProjection, label: Option<&str>) -> Vec<St
 /// library's sort control, the refresh control, and the `/` filter field, which
 /// names the books it narrows. Audiobooks has no collection selector, no view
 /// dropdown, and no tree, so it carries no choice and no tree control.
-fn list_header(list: &GuiAudiobooksProjection) -> GuiListHeaderFrame {
+fn list_header(
+    list: &GuiAudiobooksProjection,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
+) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
+        heading: heading_mark(GuiServiceMarkFrame::Audiobookshelf, label),
         sort: list.sort.clone(),
+        layout,
+        columns: COLUMNS.to_vec(),
         choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter books".to_owned(),
@@ -255,11 +284,13 @@ fn list_notice(list: &GuiAudiobooksProjection) -> Option<GuiListNoticeFrame> {
     notice(list.loading, list.failed, list.rows.is_empty(), &TEXTS)
 }
 
-/// One book row (design D6): a flat leaf that carries the author credit as its
-/// subtitle, its duration as typed trailing text, its art thumb, and the hover
-/// controls a book offers. A book carries no play state and is never the
-/// playing row.
-fn item_row(row: &GuiAudiobooksRow) -> GuiListRowFrame {
+/// One book row (design D6, D8): a flat leaf that carries the author credit as
+/// its subtitle, the row's facts in the Fact columns `columns` names — one cell
+/// per column, a column the row holds no fact for staying empty — the row's
+/// description line, its art thumb, and the hover controls a book offers. No
+/// fact rides the trailing text any more, so the columns are the row's only
+/// gutter. A book carries no play state and is never the playing row.
+fn item_row(row: &GuiAudiobooksRow, columns: &[GuiFactColumn]) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(row.id.clone()),
         role: GuiRowRole::Leaf,
@@ -269,8 +300,13 @@ fn item_row(row: &GuiAudiobooksRow) -> GuiListRowFrame {
             title: row.title.clone(),
             subtitle: row.subtitle.clone(),
             facts: Vec::new(),
-            trailing: duration_segment(&row.duration),
+            trailing: None,
         },
+        columns: columns
+            .iter()
+            .map(|column| row_fact(row, *column))
+            .collect(),
+        description: row.description.clone(),
         play: None,
         playing: false,
         span: None,
@@ -284,6 +320,33 @@ fn item_row(row: &GuiAudiobooksRow) -> GuiListRowFrame {
             toggle: false,
         },
     }
+}
+
+/// One Fact cell (gui-library-first-layout design D8): the row's fact for
+/// `column` as the typed segment the column paints, `None` where the row holds
+/// no fact for it — an empty cell keeps its place, so a value never shifts into
+/// another column.
+fn row_fact(row: &GuiAudiobooksRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
+    match column {
+        GuiFactColumn::Duration => duration_segment(&row.duration),
+        GuiFactColumn::Narrator => plain_segment(row.narrator.as_deref()),
+        GuiFactColumn::Genre => plain_segment(row.genre.as_deref()),
+        GuiFactColumn::Year
+        | GuiFactColumn::Date
+        | GuiFactColumn::Runtime
+        | GuiFactColumn::Description
+        | GuiFactColumn::Trailing => None,
+    }
+}
+
+/// One plain-text Fact cell: the row's text as the column paints it, `None`
+/// while the row carries none.
+fn plain_segment(text: Option<&str>) -> Option<GuiMetaSegmentFrame> {
+    let text = text?;
+    (!text.is_empty()).then(|| GuiMetaSegmentFrame {
+        text: text.to_owned(),
+        kind: GuiMetaKindFrame::Plain,
+    })
 }
 
 /// The Hero's action row (design D5): Play, then Enqueue, in paint order.
@@ -318,6 +381,8 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title(WORKSPACE_HEADING.to_owned()),
             sort: None,
+            layout: offered_layout(GuiLayoutList::HeroBody),
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
@@ -359,6 +424,8 @@ fn chapter_row(row: &GuiAudiobooksChapterRow, playing: bool) -> GuiListRowFrame 
             facts: Vec::new(),
             trailing: duration_segment(&row.duration),
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: playing.then_some(GuiRowSpanFrame {

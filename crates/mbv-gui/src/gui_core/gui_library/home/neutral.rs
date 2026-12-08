@@ -16,7 +16,8 @@
 //! | `rows` (`Spacer`) | a `Spacer` row, keyed by the heading it precedes: the gap between two sections, with no cell, no press, and no art |
 //! | `rows` (`Item`) | a flat `Leaf` row at depth zero |
 //! | a landed list holding no row | the notice, `Empty` with `Nothing to play` |
-//! | the list's title | the header's `Title("Home")` heading |
+//! | the list's title | the header's `Mark(Home)` heading, the route mark the other destinations' Service marks sit beside |
+//! | the header's Fact column (gui-library-first-layout design D8) | the header's `columns`: `Trailing` alone |
 //! | the header's Refresh control | the header's `refresh` |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //! | the A to Z rail (Home paints none) | `letters: None` |
@@ -28,7 +29,8 @@
 //! | `id` | the row's key, `GuiHomeRowId::row_key` (`home-continue:{item_id}` / `home-recent:{provider}:{value}`) |
 //! | `title` | the row's title cell |
 //! | `subtitle` | the row's subtitle cell |
-//! | `trailing` | the row's trailing segment, typed by the row's section: `Time` on a `Continue` watching row (the time left), `Date` on a `Recently added` row; `None` while the row carries no text |
+//! | `trailing` | the `Trailing` column's cell, typed by the row's section: `Time` on a `Continue` watching row (the time left), `Date` on a `Recently added` row; `None` while the row carries no text |
+//! | `description` | the row's `description`, which the Large layout paints under the title |
 //! | `kind` | the hover controls: `Play` and `Enqueue` on every row, and `Shuffle` on a `Collection` row alone |
 //! | `state` | the row's `play` state, with the Continue Watching resume progress |
 //! | `art` | the row's `art` thumb, with the image's fit and its loading state |
@@ -39,16 +41,16 @@
 //!
 //! | projection fact | neutral field |
 //! | --- | --- |
-//! | `title` | the detail's label, and the header's title while no parent took it |
-//! | `parent` | the header's title, and the detail's name line (which also makes it an episode line) |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's title: the item's own name (design D3) |
+//! | `parent` | the meta line's first entry: the larger unit's name |
+//! | `facts.pills` | the meta entries after the larger unit's name, in their old order |
+//! | `facts.rows` | the Hero's labelled fact rows |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape` |
 //! | `art` | the Hero's `art` |
-//! | `cast` | the Hero's `cast` |
+//! | `cast` | the Hero's `cast`: each member's name and role (design D6; user request 2026-12-08) |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
-//! | `library_target` | the header's `title_link`: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation |
+//! | `library_target` | `place` on the larger unit's meta entry: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation. The title links there instead while the item has no larger unit |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (Home paints none) | `body: None` |
 //!
@@ -57,21 +59,23 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroCastMemberFrame, GuiHeroDetailFrame,
-    GuiHeroFactsFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiHeroHeaderFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
 };
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
+    GuiFactColumn, GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
     GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 use crate::gui_core::{
     GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowKind,
+    GuiListLayout,
 };
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
@@ -93,12 +97,18 @@ const LOADING_TEXT: &str = "Loading…";
 /// The word the list paints while it landed holding no row.
 const EMPTY_TEXT: &str = "Nothing to play";
 
+/// The Fact column Home names (gui-library-first-layout design D8): the row's
+/// trailing text, which is the time left on a `Continue watching` row and the
+/// date on a `Recently added` one.
+const COLUMNS: [GuiFactColumn; 1] = [GuiFactColumn::Trailing];
+
 /// The Home destination's section frames (design D6, D5): the list, the
 /// selected row's Hero, and the Status bar's location segments.
 pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrarySection {
     let projection = core.gui_home_projection();
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Home);
     GuiLibrarySection {
-        list: list_frame(&projection),
+        list: list_frame(&projection, layout),
         hero: hero_frame(&projection),
         // The section's chrome (the tabs, the current tab, and the Home fact)
         // is the Library's, not one destination's, so the caller fills it.
@@ -112,7 +122,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
 /// The Home list's neutral frame (design D6): the two sections' heading
 /// rows, the gap between them, and the item rows, with the list's one
 /// notice.
-fn list_frame(projection: &GuiHomeProjection) -> GuiListFrame {
+fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library:home"),
         shape: GuiListShape::Flat,
@@ -121,8 +131,13 @@ fn list_frame(projection: &GuiHomeProjection) -> GuiListFrame {
             .as_ref()
             .map(|row| GuiRowKey::new(row.row_key())),
         header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
+            heading: GuiListHeadingFrame::Mark {
+                mark: GuiServiceMarkFrame::Home,
+                name: None,
+            },
             sort: None,
+            layout,
+            columns: COLUMNS.to_vec(),
             choices: Vec::new(),
             filter: Some(GuiListFilterFrame {
                 placeholder: "Filter home".to_owned(),
@@ -196,6 +211,8 @@ fn heading_row(text: &str) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -219,6 +236,8 @@ fn spacer_row(following_heading: &str) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -228,8 +247,9 @@ fn spacer_row(following_heading: &str) -> GuiListRowFrame {
     }
 }
 
-/// One item row: a flat leaf whose trailing text is typed by its section and
-/// whose hover offers play and enqueue, plus shuffle on a collection.
+/// One item row: a flat leaf whose `Trailing` column is typed by its section —
+/// the row's only gutter, so it rides no trailing text — and whose hover offers
+/// play and enqueue, plus shuffle on a collection.
 fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(item.id.row_key()),
@@ -240,8 +260,10 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
             title: item.title.clone(),
             subtitle: item.subtitle.clone(),
             facts: Vec::new(),
-            trailing: trailing_segment(item),
+            trailing: None,
         },
+        columns: vec![trailing_segment(item)],
+        description: item.description.clone(),
         play: Some(GuiHomeRowStateFrame::from(&item.state)),
         playing: false,
         span: None,
@@ -257,8 +279,9 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
     }
 }
 
-/// The row's trailing text and its data type (design D6): the time left on a
-/// `Continue watching` row, and the gutter date on a `Recently added` one.
+/// The `Trailing` column's cell and its data type (design D6, D8): the time
+/// left on a `Continue watching` row, and the gutter date on a `Recently added`
+/// one.
 fn trailing_segment(item: &GuiHomeItemRow) -> Option<GuiMetaSegmentFrame> {
     let kind = if item.id.is_continue() {
         GuiMetaKindFrame::Time
@@ -305,31 +328,23 @@ fn list_notice(projection: &GuiHomeProjection) -> Option<GuiListNoticeFrame> {
     })
 }
 
-/// The Home Hero's bands (design D5): the split title's parent titles the
-/// header and the item's own name paints in the detail's name line, one step
-/// smaller.
+/// The Home Hero's frame (design D3, D6): the selected item's own name as the
+/// title, the larger unit's name as the meta line's first entry — the
+/// library-place link while the row has one — then the item's short facts in
+/// their old order, and its labelled rows.
 fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
     let parent = hero.parent.as_deref().filter(|parent| !parent.is_empty());
     GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: parent.map_or_else(|| hero.title.clone(), ToString::to_string),
-            // The title links to the item's place in its library (user request
-            // 2026-11-29): only an item that has one paints a link.
-            title_link: hero.library_target.is_some(),
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: parent.map(|_| hero.title.clone()),
-            name_episode: parent.is_some(),
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        title: hero.title.clone(),
+        // The item's place in its library opens from the larger unit's name
+        // while it has one (user request 2026-11-29), its own title otherwise.
+        title_link: parent.is_none() && hero.library_target.is_some(),
+        meta: hero_meta(parent, hero.library_target.is_some(), &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        cast: hero.cast.iter().map(GuiHeroCastMemberFrame::from).collect(),
+        cast: hero.cast.iter().map(Into::into).collect(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),

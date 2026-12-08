@@ -22,6 +22,7 @@
 //! all.
 
 use super::super::GuiLibraryCommand;
+use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -52,6 +53,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
+        GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Audiobooks(lib_idx), *layout),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // The list is flat: no open parent paints, so the open-parent report
         // names none.
@@ -231,12 +233,14 @@ fn body_act(
         GuiListAct::RowAction(key, action) => body_row_action(lib_idx, list, hero, key, *action),
         // The Workspace keeps no cursor, so a press changes nothing; it paints
         // no row menu and no header control, carries no open control and no
-        // rename draft, and its rows-in-view report belongs to LIST BASE.
+        // rename draft, offers no List layout, and its rows-in-view report
+        // belongs to LIST BASE.
         GuiListAct::Press(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

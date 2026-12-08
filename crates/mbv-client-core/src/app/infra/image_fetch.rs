@@ -123,10 +123,10 @@ impl App {
             .map(|setup| setup.server_url.clone())
     }
 
-    /// The `Row` request for one Audiobookshelf cover (design D6): the row
-    /// cache key holding the library item's update time, the book's width or
-    /// the podcast cover's, and the Service credentials. `None` with no server
-    /// configured or no stored credential.
+    /// The `Row` request for one Audiobookshelf cover (design D6, D10): the
+    /// row cache key holding the library item's update time and the size
+    /// class, the book's width or the podcast cover's, and the Service
+    /// credentials. `None` with no server configured or no stored credential.
     ///
     /// # Panics
     /// Panics if the settings mutex is poisoned: a previous holder panicked.
@@ -135,6 +135,7 @@ impl App {
         library_item_id: &str,
         book: bool,
         updated_at_ms: u64,
+        size: mbv_images::RowSize,
     ) -> Option<mbv_images::ImageFetchReq> {
         let setup = self.config.lock().unwrap().audiobookshelf_setup.clone()?;
         let api_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)?;
@@ -143,6 +144,7 @@ impl App {
                 &setup.server_url,
                 library_item_id,
                 updated_at_ms,
+                size,
             ),
             item_id: library_item_id.to_string(),
             series_id: String::new(),
@@ -152,6 +154,7 @@ impl App {
                 api_key,
             },
             rendition: mbv_images::ImageRendition::Row(mbv_images::RowRendition {
+                size,
                 square: !book,
                 emby: None,
             }),

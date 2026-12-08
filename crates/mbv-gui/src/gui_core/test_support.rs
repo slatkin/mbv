@@ -305,9 +305,15 @@ pub(crate) fn gui_home_projection(app: &mut App) -> crate::gui_core::GuiHomeProj
 #[cfg(test)]
 pub(crate) fn music_artist_row_art(
     app: &App,
+    layout: Option<crate::gui_core::GuiListLayout>,
     key: &mbv_ui_model::music_grouping::ArtistKey,
 ) -> crate::gui_core::GuiRowArt {
-    crate::gui_core::gui_library::music_artist_row_art(app, mbv_queue::ServiceKind::Emby, key)
+    crate::gui_core::gui_library::music_artist_row_art(
+        app,
+        layout,
+        mbv_queue::ServiceKind::Emby,
+        key,
+    )
 }
 
 /// One flat list's active sort over a stub `App` a test holds, read from the

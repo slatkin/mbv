@@ -1,21 +1,509 @@
-//! Headless test of HERO BASE's contract (`gui-component-architecture` design
-//! D7): an action press sends `GuiHeroAct::Action` for the action's own id.
-//! The pills' look is CONTROL BASE's and the stylesheet's work, so no test
-//! paints a Hero, opens a window, or waits.
+//! Headless tests of HERO BASE's painted contract (`gui-library-first-layout`
+//! design D3, D6): the Hero's parts paint as one stacked column in the order
+//! the `gui-client` requirement names, the meta line's place entry sends the
+//! act that opens the item's library place, and an action press names the
+//! action's own id (design D7 of `gui-component-architecture`). The parts'
+//! looks are the stylesheet's work, so no test opens a window, sleeps, or
+//! reaches the core.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 
+use blitz_dom::Document as _;
+use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::actions::action_press;
-use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroActionId};
+use super::art::ART_MAX_HEIGHT_PX;
+use super::meta::press_entry;
+use crate::art::GuiArtRef;
+use crate::bridge::frame::hero::{
+    GuiCastMemberFrame, GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame,
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFrame, GuiHeroMetaFrame,
+};
+use crate::bridge::frame::library::GuiArtShapeFrame;
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey,
+};
 use crate::bridge::intent::GuiHeroAct;
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::components::art_image::ArtEvents;
+use crate::window::components::hero::HeroView;
+use crate::window::components::library_attr::library_attr;
+use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
+use crate::window::sections::Sections;
+use crate::window::test_fixture::{attribute_values, marked_texts, marked_values, poll_until_idle};
 
-/// Contract (design D7): a press on one of the Hero's actions sends the act
-/// that names that action's own id, so the core resolves the action the user
-/// pressed.
+/// The Hero's item key: the picked row the fixture's Hero shows.
+const ITEM: &str = "show:1";
+
+/// The Hero acts one scenario sends.
+type SentActs = Rc<RefCell<Vec<GuiHeroAct>>>;
+
+/// The external URLs one scenario opens.
+type OpenedUrls = Rc<RefCell<Vec<String>>>;
+
+/// The Hero's own parts, top to bottom, as their hooks name them.
+const PARTS: [&str; 8] = [
+    "art", "title", "meta", "actions", "overview", "rows", "cast", "list",
+];
+
+/// The body band the fixture's Hero carries: one flat list under its heading,
+/// so the last part of the stack paints.
+fn body() -> GuiListFrame {
+    body_with(GuiListHeadingFrame::Title("Chapters".to_owned()))
+}
+
+/// The body band under `heading`: a titled band paints the section header over
+/// the list, and an untitled one paints the list bare.
+fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
+    GuiListFrame {
+        id: GuiListId::new("chapters"),
+        shape: GuiListShape::Flat,
+        selected: None,
+        header: Box::new(GuiListHeaderFrame {
+            heading,
+            sort: None,
+            layout: None,
+            columns: Vec::new(),
+            choices: Vec::new(),
+            filter: None,
+            refresh: GuiListRefreshFrame::None,
+            expand_all: false,
+            collapse_all: false,
+        }),
+        rows: Vec::new().into(),
+        letters: None,
+        notice: None,
+    }
+}
+
+/// One meta entry of plain text.
+fn fact(text: &str) -> GuiHeroMetaFrame {
+    GuiHeroMetaFrame {
+        segments: vec![GuiMetaSegmentFrame {
+            text: text.to_owned(),
+            kind: GuiMetaKindFrame::Plain,
+        }],
+        link: None,
+        place: false,
+    }
+}
+
+/// A Hero carrying every part the stack can paint.
+fn hero() -> GuiHeroFrame {
+    GuiHeroFrame {
+        title: "The Show".to_owned(),
+        title_link: false,
+        meta: vec![fact("2024")],
+        rows: vec![GuiHeroFactRowFrame {
+            label: GuiHeroFactLabelFrame::Director,
+            value: vec![GuiMetaSegmentFrame {
+                text: "A Director".to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            }],
+        }],
+        art_shape: GuiArtShapeFrame::Landscape,
+        art: Some(GuiArtRef::Loading),
+        overview: Some("A film about a long climb.".to_owned()),
+        cast: vec![GuiCastMemberFrame {
+            name: "An Actor".to_owned(),
+            role: None,
+        }],
+        actions: vec![GuiHeroActionFrame {
+            id: GuiHeroActionId::new("play"),
+            label: "Play".to_owned(),
+        }],
+        menu: Vec::new(),
+        favourite: None,
+        body: GuiHeroBodyFrame::Workspace(body()),
+    }
+}
+
+/// The handles the root hands the test: the Library store and the Hero's own
+/// props, which a pick changes.
+type FixtureHandles = (
+    LibraryState,
+    Signal<GuiHeroFrame>,
+    Signal<Option<GuiRowKey>>,
+);
+
+/// The root's props: the Hero's first frame and the handle the test drives the
+/// pick through.
+#[derive(Clone)]
+struct FixtureProps {
+    frame: GuiHeroFrame,
+    handle: Rc<RefCell<Option<FixtureHandles>>>,
+}
+
+/// The root: the contexts the Hero reads, then the Hero itself.
+fn painted(props: FixtureProps) -> Element {
+    let FixtureProps { frame, handle } = props;
+    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let link = CoreLink::new(sender);
+    provide_context(CoreLink::clone(&link));
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    provide_context(Arc::clone(&clock));
+    provide_context(use_hook(ArtEvents::new));
+    provide_context(use_hook(FiredTimers::new));
+    provide_context(use_hook(ListStates::new));
+    let library = use_hook(|| {
+        LibraryState::new(Sections::new(), link, Memo::new(|| 0.0), Arc::clone(&clock))
+    });
+    provide_context(library.clone());
+    // The Hero's own props as the core's next section carries them: a pick
+    // changes the frame and the item key together.
+    let held_frame = use_signal(|| frame);
+    let held_item = use_signal(|| Some(GuiRowKey::new(ITEM)));
+    handle
+        .borrow_mut()
+        .replace((library, held_frame, held_item));
+    rsx! {
+        HeroView {
+            frame: held_frame.cloned(),
+            list: GuiListId::new("library"),
+            item: held_item.cloned(),
+        }
+    }
+}
+
+/// One mounted Hero.
+struct Fixture {
+    doc: DioxusDocument,
+    /// The Library store the Hero settles the overview's expanded fact in.
+    library: LibraryState,
+    frame: Signal<GuiHeroFrame>,
+    item: Signal<Option<GuiRowKey>>,
+    _core: Receiver<CoreInput>,
+}
+
+impl Fixture {
+    /// Mount the Hero over `frame`.
+    fn built(frame: GuiHeroFrame) -> Self {
+        let (sender, core) = mpsc::channel();
+        let handle = Rc::new(RefCell::new(None));
+        let mut doc = DioxusDocument::new(
+            VirtualDom::new_with_props(
+                painted,
+                FixtureProps {
+                    frame,
+                    handle: Rc::clone(&handle),
+                },
+            ),
+            DocumentConfig {
+                viewport: Some(Viewport::new(1200, 800, 1.0, ColorScheme::Light)),
+                ..DocumentConfig::default()
+            },
+        );
+        doc.initial_build();
+        let _ = sender;
+        poll_until_idle(&mut doc);
+        let (library, frame, item) = handle
+            .borrow_mut()
+            .take()
+            .expect("the root handed its handles over");
+        Self {
+            doc,
+            library,
+            frame,
+            item,
+            _core: core,
+        }
+    }
+
+    /// Run `f` inside the virtual dom's runtime, so its writes mark their
+    /// subscribers, and let the re-render land.
+    fn in_runtime(&mut self, f: impl FnOnce() + 'static) {
+        self.doc.vdom.in_runtime(f);
+        poll_until_idle(&mut self.doc);
+    }
+
+    /// Pick another item: the Hero paints `frame` for `item`, and the change's
+    /// effects run to their re-renders.
+    fn pick(&mut self, frame: GuiHeroFrame, item: Option<GuiRowKey>) {
+        let mut hero = self.frame;
+        let mut key = self.item;
+        self.in_runtime(move || {
+            hero.set(frame);
+            key.set(item);
+        });
+    }
+
+    /// The Hero's painted parts, top to bottom: each part's own hook, read in
+    /// document order, and only those under a node carrying `scope` while one
+    /// is named.
+    fn parts_under(&self, scope: Option<&str>) -> Vec<String> {
+        let selector = PARTS
+            .map(|part| match scope {
+                Some(scope) => format!("[{scope}] [{}]", library_attr("hero", part)),
+                None => format!("[{}]", library_attr("hero", part)),
+            })
+            .join(", ");
+        let dom = self.doc.inner();
+        let Ok(nodes) = dom.query_selector_all(&selector) else {
+            return Vec::new();
+        };
+        nodes
+            .into_iter()
+            .filter_map(|id| {
+                let node = dom.get_node(id)?;
+                PARTS
+                    .iter()
+                    .copied()
+                    .find(|part| node.attr(library_attr("hero", part).into()).is_some())
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The Hero's painted parts, top to bottom, wherever they paint.
+    fn parts(&self) -> Vec<String> {
+        self.parts_under(None)
+    }
+}
+
+/// Contract (design D3 of `gui-library-first-layout`, task 8.3, user direction
+/// 2026-12-07): the Hero paints its parts as one stacked column, in the
+/// `gui-client` requirement's order, so no part sits beside another. The
+/// artwork and the title are pinned — they paint outside the column's scroll
+/// container — and every part below them, from the meta line through the body,
+/// paints inside it, so the parts scroll under the art and the title. The
+/// pinned header is bounded: the art box carries the height cap, so an
+/// over-tall artwork never takes the scrolling body's room away.
+#[test]
+fn the_hero_paints_its_parts_in_one_stack() {
+    let fixture = Fixture::built(hero());
+    let pinned = library_attr("hero", "pinned");
+    let scroll = library_attr("hero", "scroll");
+
+    assert_eq!(fixture.parts(), PARTS);
+    assert_eq!(
+        fixture.parts_under(Some(pinned)),
+        ["art", "title"],
+        "the pinned header did not hold exactly the art and the title"
+    );
+    assert_eq!(
+        fixture.parts_under(Some(scroll)),
+        ["meta", "actions", "overview", "rows", "cast", "list"],
+        "the scroll container did not hold every part below the title"
+    );
+
+    let art_style = marked_values(&fixture.doc, library_attr("hero", "art"), "style");
+    assert_eq!(art_style.len(), 1, "the Hero painted no one art box");
+    assert!(
+        art_style[0].contains(&format!("max-height: {ART_MAX_HEIGHT_PX}px")),
+        "the art box has no height cap, so the pinned header can starve the body: {:?}",
+        art_style[0]
+    );
+
+    let pinned_style = marked_values(&fixture.doc, pinned, "style");
+    assert_eq!(
+        pinned_style.len(),
+        1,
+        "the Hero painted no one pinned header"
+    );
+    assert!(
+        !pinned_style[0].contains("overflow"),
+        "the pinned header scrolls its art and title: {:?}",
+        pinned_style[0]
+    );
+
+    let scroll_style = marked_values(&fixture.doc, scroll, "style");
+    assert_eq!(
+        scroll_style.len(),
+        1,
+        "the Hero painted no one scroll container"
+    );
+    assert!(
+        scroll_style[0].contains("overflow-y: auto"),
+        "the body's parts do not scroll: {:?}",
+        scroll_style[0]
+    );
+}
+
+/// Contract (design D3 of `gui-library-first-layout`): the artwork part paints
+/// for every Hero — the frame's `art` promises the window's own placeholder
+/// while the item obtains no art from the image cache, so an item without art
+/// keeps the column's first part instead of starting the stack at the title.
+#[test]
+fn a_hero_without_art_still_paints_the_art_part() {
+    let fixture = Fixture::built(GuiHeroFrame {
+        art: None,
+        ..hero()
+    });
+
+    assert_eq!(fixture.parts(), PARTS);
+    assert_eq!(
+        attribute_values(&fixture.doc, library_attr("hero", "art")),
+        ["none".to_owned()],
+        "the art box painted the placeholder reserve"
+    );
+}
+
+/// Contract (design D6 of `gui-library-first-layout`, user direction
+/// 2026-12-07; user request 2026-12-08): the cast paints one bordered, rounded
+/// card, a row per member — the name, then the member's role at the row's
+/// right end when the item credits one — the rows alternating the artboard's
+/// two opaque fills, and no photo or initials.
+#[test]
+fn the_cast_paints_one_card_of_members_that_alternate_its_fills() {
+    let members = [
+        ("An Actor", None),
+        ("A Second Actor", Some("Second Lead")),
+        ("A Third Actor", Some("Cameo")),
+    ];
+    let fixture = Fixture::built(GuiHeroFrame {
+        cast: members
+            .iter()
+            .map(|(name, role)| GuiCastMemberFrame {
+                name: (*name).to_owned(),
+                role: role.map(str::to_owned),
+            })
+            .collect(),
+        ..hero()
+    });
+
+    let card = library_attr("hero", "cast");
+    let card_style = marked_values(&fixture.doc, card, "style");
+    assert_eq!(
+        card_style.len(),
+        1,
+        "the cast painted no one card: {card_style:?}"
+    );
+    assert!(
+        card_style[0].contains("border: 1px solid var(--canvas-border)")
+            && card_style[0].contains("border-radius: 10px")
+            && card_style[0].contains("overflow: hidden"),
+        "the cast card is not the old bordered, rounded card: {:?}",
+        card_style[0]
+    );
+
+    assert_eq!(
+        marked_values(&fixture.doc, library_attr("hero", "cast-member"), "style"),
+        [
+            "background: #2e383c; padding: 8px 12px;".to_owned(),
+            "background: #232a2e; padding: 8px 12px;".to_owned(),
+            "background: #2e383c; padding: 8px 12px;".to_owned(),
+        ],
+        "the cast rows did not alternate the card's two fills"
+    );
+
+    assert_eq!(
+        marked_texts(&fixture.doc, library_attr("hero", "cast-name")),
+        ["An Actor", "A Second Actor", "A Third Actor"],
+        "the cast did not paint its members' names"
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, library_attr("hero", "cast-role")),
+        ["Second Lead", "Cameo"],
+        "the cast did not paint the roles beside their members' names"
+    );
+
+    for part in ["cast-photo", "cast-initials"] {
+        assert!(
+            marked_values(&fixture.doc, library_attr("hero", part), "style").is_empty(),
+            "the cast painted a {part}, which the card's design forbids"
+        );
+    }
+}
+
+/// Contract (design D3 of `gui-library-first-layout`, user direction
+/// 2026-12-07): a body whose heading carries no title paints bare — the
+/// WORKSPACE list alone, with no section header and no label rule — so the
+/// Shows Hero paints no "Episodes" band above its table, as the Music track
+/// band paints none.
+#[test]
+fn an_untitled_body_paints_bare() {
+    let fixture = Fixture::built(GuiHeroFrame {
+        body: GuiHeroBodyFrame::Workspace(body_with(GuiListHeadingFrame::Title(String::new()))),
+        ..hero()
+    });
+
+    assert!(
+        !fixture.parts().iter().any(|part| part == "list"),
+        "an untitled body painted the section header band"
+    );
+    assert!(
+        !attribute_values(&fixture.doc, "data-workspace-list").is_empty(),
+        "the untitled body painted no WORKSPACE list"
+    );
+}
+
+/// Contract (design D4 of `gui-library-first-layout`): a new pick shows the new
+/// overview cut even when the item between two picks carries no overview. The
+/// Hero settles the expanded fact, not the overview part — an item without an
+/// overview paints no overview part — so the former item is cut when it is
+/// picked again.
+#[test]
+fn an_item_without_an_overview_settles_the_expanded_overview() {
+    let mut fixture = Fixture::built(hero());
+    let series = GuiRowKey::new(ITEM);
+    let episode = GuiRowKey::new("episode:1");
+    let library = fixture.library.clone();
+    let expanded_item = series.clone();
+    fixture.in_runtime(move || library.set_hero_overview(Some(&expanded_item), true));
+    assert!(
+        fixture.library.hero_overview_expanded(Some(&series)),
+        "the press did not expand the overview"
+    );
+
+    let overviewless = GuiHeroFrame {
+        overview: None,
+        ..hero()
+    };
+    fixture.pick(overviewless, Some(episode));
+    assert!(
+        !fixture.parts().iter().any(|part| part == "overview"),
+        "the item without an overview painted an overview part"
+    );
+
+    fixture.pick(hero(), Some(GuiRowKey::new(ITEM)));
+    assert!(
+        !fixture.library.hero_overview_expanded(Some(&series)),
+        "a re-picked item kept the expansion the Hero did not settle"
+    );
+}
+
+/// Contract (design D3, D6 of `gui-library-first-layout`): a press on the meta
+/// line's place entry sends `GuiHeroAct::Title`, so the core opens the item's
+/// place in its library, and the entry opens no external URL.
+#[test]
+fn a_place_meta_entry_sends_the_title_act() {
+    let acts = Rc::new(RefCell::new(Vec::new()));
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let mut vdom = VirtualDom::new_with_props(
+        |(acts, opened): (SentActs, OpenedUrls)| {
+            let send = Callback::new(move |act: GuiHeroAct| acts.borrow_mut().push(act));
+            let open_url = Callback::new(move |url: String| opened.borrow_mut().push(url));
+            let place = GuiHeroMetaFrame {
+                place: true,
+                ..fact("The Series")
+            };
+            press_entry(&place, open_url, send);
+            rsx! {}
+        },
+        (Rc::clone(&acts), Rc::clone(&opened)),
+    );
+    vdom.rebuild_in_place();
+
+    assert_eq!(*acts.borrow(), vec![GuiHeroAct::Title]);
+    assert!(
+        opened.borrow().is_empty(),
+        "the place entry opened an external URL"
+    );
+}
+
+/// Contract (design D7 of `gui-component-architecture`): a press on one of the
+/// Hero's actions sends the act that names that action's own id, so the core
+/// resolves the action the user pressed.
 #[rstest]
 #[case::play("play")]
 #[case::shuffle("shuffle")]

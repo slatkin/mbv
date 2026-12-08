@@ -21,11 +21,12 @@
 pub(super) mod neutral;
 pub(super) mod resolve;
 
+use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_feed::FeedPlatform;
 use mbv_queue::FeedEntry;
 use mbv_ui_model::library_hero::producers::hero_content_feed;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::row_date;
+use mbv_ui_model::ui_util::{fmt_duration_short, row_date};
 
 use super::GuiListSort;
 use super::GuiSortTarget;
@@ -34,6 +35,7 @@ use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_or_first};
 use super::hero_facts::{GuiHeroFacts, hero_facts_feed};
 use super::home::{GuiArtShape, artwork_shape};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -245,7 +247,8 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
                 })
         });
     }
-    let rows = feeds_rows(app, &entries, sort);
+    let layout = list_layout(app, gui, GuiLayoutList::Feeds);
+    let rows = feeds_rows(app, &entries, sort, layout);
     let selected = feeds_selected(gui, &rows);
     let hero = selected
         .as_deref()
@@ -280,19 +283,18 @@ pub(in crate::gui_core::gui_library) fn feeds_subscriptions(app: &App) -> Vec<(S
 /// D4): the projection has already ordered the entries by the list's sort,
 /// and these rows carry that order as it is, with the rail letter a name sort
 /// gives each row (design D6).
-fn feeds_rows(app: &App, entries: &[&FeedEntry], sort: GuiListSort) -> Vec<GuiFeedsRow> {
+fn feeds_rows(
+    app: &App,
+    entries: &[&FeedEntry],
+    sort: GuiListSort,
+    layout: Option<GuiListLayout>,
+) -> Vec<GuiFeedsRow> {
     entries
         .iter()
-        .map(|entry| feeds_row(app, entry, sort))
+        .map(|entry| feeds_row(app, entry, sort, layout))
         .collect()
 }
 
-/// One row of the active list (row 11.1): the TUI feed row's facts — the
-/// entry title, its subscription's name, and the publish date in the
-/// right-aligned gutter — with the row's played state, the rail letter a name
-/// sort gives it (design D6), the art its artwork policy declares
-/// (gui-delineated-rows design D5: none, so the row is the no-source state),
-/// and the media kind that state shows.
 /// The row id an entry's Feeds row carries (design D6): the entry's
 /// `GuiFeedEntryId`, encoded, with an entry that has no feed id using the empty
 /// feed. The Feeds rows and the playing-entry mark both read it, so they agree.
@@ -304,17 +306,38 @@ pub(crate) fn feed_entry_row_id(entry: &FeedEntry) -> String {
     .encode()
 }
 
-fn feeds_row(app: &App, entry: &FeedEntry, sort: GuiListSort) -> GuiFeedsRow {
+/// One row of the active list (row 11.1): the TUI feed row's facts — the entry
+/// title with its subscription's name staying under it, the publish date
+/// filling the Date column, and the duration filling the Duration column — with
+/// the row's played state, the rail letter a name sort gives it (design D6),
+/// the art its artwork policy declares (gui-delineated-rows design D5: none, so
+/// the row is the no-source state), and the media kind that state shows.
+fn feeds_row(
+    app: &App,
+    entry: &FeedEntry,
+    sort: GuiListSort,
+    layout: Option<GuiListLayout>,
+) -> GuiFeedsRow {
     GuiFeedsRow {
         id: feed_entry_row_id(entry),
         title: entry.title.clone(),
         subtitle: feeds_subscription_name(app, entry.feed_id.as_deref()).map(str::to_string),
         date: row_date(entry.pub_date_secs),
+        duration: entry_duration(entry),
+        description: None,
         state: MediaSemanticState::from_feed_entry(entry),
         sort_letter: sort.rail_letter(&entry.title),
-        art: row_art(app, feed_row_source(entry).as_ref()),
+        art: row_art(app, layout, feed_row_source(entry).as_ref()),
         media: feed_media_kind(entry),
     }
+}
+
+/// The row's Duration column (design D8): the entry's total duration in the
+/// list's short form, whatever position the entry holds — a feed row never
+/// paints time left. `None` when the entry carries no duration.
+fn entry_duration(entry: &FeedEntry) -> Option<String> {
+    let ticks = i64::try_from(entry.duration_ticks?).unwrap_or(i64::MAX);
+    (ticks > 0).then(|| fmt_duration_short(ticks / TICKS_PER_SECOND))
 }
 
 /// The entry the Hero shows (row 11.1): the core's pick while the active

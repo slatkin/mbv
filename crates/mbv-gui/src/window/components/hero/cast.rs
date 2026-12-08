@@ -1,122 +1,93 @@
-//! The Hero's cast grid (gui-hero-design-polish design D2, D3): the movie's
-//! cast as the artboard's two-column grid of members, wrapped to one column
-//! when the Hero is too narrow. A member paints the photo in the round box,
-//! or the initials in it while no photo shows — the photo reference carries
-//! the fetch's loading state, and the initials fill paints until it lands.
+//! The Hero's cast (`gui-library-first-layout` design D6): the people who are
+//! not directors, in the old cast card's presentation (user direction
+//! 2026-12-07), as a two-column table (user request 2026-12-08): one bordered,
+//! rounded card of flush rows, each row the member's name and, when the item
+//! credits one, the role at the row's right end. The rows alternate two opaque
+//! fills. No photo and no initials — the core fetches no cast image — and a
+//! director shows in the director fact row instead (`fact_rows.rs`).
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::hero::GuiHeroCastMemberFrame;
-use crate::window::components::art_image::ArtImage;
-use crate::window::components::hero::frame::{FALLBACK_PANE_WIDTH, HeroPaneWidth, own};
-
-/// The round box's side, in CSS pixels (the artboard's 52 px at two times).
-const PHOTO_BOX_PX: f32 = 26.0;
+use crate::bridge::frame::hero::GuiCastMemberFrame;
+use crate::window::components::hero::frame::own;
 
 /// The card's look: one bordered, rounded frame that clips its flush rows.
 const CARD_STYLE: &str =
     "border: 1px solid var(--canvas-border); border-radius: 10px; overflow: hidden;";
 
-/// The member's look: the artboard's row padding around the box and the
-/// name-and-role column.
-const MEMBER_STYLE: &str = "gap: 10px; padding: 8px 12px;";
+/// A row's look: the old card's row padding around the name.
+const ROW_STYLE: &str = "padding: 8px 12px;";
 
-/// The pane width from which the grid paints two columns.
+/// A name's look: the artboard's name line.
+const NAME_STYLE: &str = "font-size: 13px; color: var(--canvas-text);";
+
 /// The two row fills of the zebra: the light row over the dark one, both
 /// opaque and both away from the pane, so the card reads as one box.
 const CAST_LIGHT_ROW: &str = "#2e383c";
 const CAST_DARK_ROW: &str = "#232a2e";
 
-const TWO_COLUMN_MIN_PANE_PX: f32 = 640.0;
+/// A role's look: the name line's size in the muted tone, at the row's right
+/// end.
+const ROLE_STYLE: &str = "font-size: 13px; color: var(--canvas-muted);";
 
-/// The props of the cast grid (the `LibraryHeroCast` props, in order).
+/// The props of the cast card (the `LibraryHeroCast` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub(in crate::window::components::hero) struct LibraryHeroCastProps {
     /// The cast members, in Emby order.
-    pub members: Vec<GuiHeroCastMemberFrame>,
+    pub cast: Vec<GuiCastMemberFrame>,
     /// The destination's attribute prefix: empty for Music, as in `shows` or
     /// `emby` for the rest.
     pub attr: &'static str,
-    /// The grid's own attribute part, as in `cast`.
+    /// The card's own attribute part, as in `cast`.
     pub hook: &'static str,
 }
 
-/// The Hero's cast: one bordered card of flush rows, two members to a row when
-/// the pane is wide and one when it is narrow. The rows alternate two fills
-/// (the artboard's zebra), each member the photo's round box (or the
-/// initials in it) beside the name and role.
+/// The Hero's cast: one bordered card of members, a row per member — the
+/// name, then the role at its right end when the item credits one — the rows
+/// alternating the artboard's two fills.
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroCast(props: LibraryHeroCastProps) -> Element {
-    let pane =
-        try_consume_context::<HeroPaneWidth>().map_or(FALLBACK_PANE_WIDTH, |pane| *pane.0.read());
-    let columns: usize = if pane >= TWO_COLUMN_MIN_PANE_PX { 2 } else { 1 };
     rsx! {
         div {
-            style: "display: grid; grid-template-columns: repeat({columns}, minmax(0, 1fr)); {CARD_STYLE}",
+            class: "flex flex-col",
+            style: "{CARD_STYLE}",
             ..vec![Attribute::new(own(props.attr, props.hook), "", None, false)],
-            for (index, member) in props.members.iter().enumerate() {
+            for (index, member) in props.cast.iter().enumerate() {
                 {
-                    let initials = member.initials.clone();
-                    let fill = row_fill(index, columns);
+                    let fill = row_fill(index);
+                    let name = member.name.clone();
+                    let role = member.role.clone();
                     rsx! {
                         div {
                             key: "{index}",
-                            class: "flex min-w-0 items-center",
-                            style: "background: {fill}; {MEMBER_STYLE}",
+                            class: "flex min-w-0 items-center justify-between gap-3",
+                            style: "background: {fill}; {ROW_STYLE}",
                             ..vec![Attribute::new(own(props.attr, "cast-member"), "", None, false)],
-                            div {
-                                class: "flex flex-none items-center justify-center overflow-hidden",
-                                style: "width: {PHOTO_BOX_PX}px; height: {PHOTO_BOX_PX}px; border-radius: 999px; background: #414b50;",
-                                ..vec![Attribute::new(own(props.attr, "cast-photo"), "", None, false)],
-                                ArtImage {
-                                    art: member.photo.clone(),
-                                    alt: member.name.clone(),
-                                    uncapped: true,
-                                    class: "block".to_owned(),
-                                    style: "width: 100%; height: 100%; object-fit: cover;".to_owned(),
-                                    fallback: Some(rsx! {
-                                        span {
-                                            class: "font-mono",
-                                            style: "font-size: 10px; color: #d3c6aa;",
-                                            ..vec![Attribute::new(own(props.attr, "cast-initials"), "", None, false)],
-                                            "{initials}"
-                                        }
-                                    }),
-                                }
+                            span {
+                                class: "min-w-0",
+                                style: "{NAME_STYLE}",
+                                ..vec![Attribute::new(own(props.attr, "cast-name"), "", None, false)],
+                                "{name}"
                             }
-                            div {
-                                class: "flex min-w-0 flex-col",
-                                style: "gap: 2px;",
+                            if let Some(role) = role {
                                 span {
-                                    class: "min-w-0",
-                                    style: "font-size: 14px; color: #d3c6aa;",
-                                    ..vec![Attribute::new(own(props.attr, "cast-name"), "", None, false)],
-                                    "{member.name}"
-                                }
-                                span {
-                                    class: "font-mono min-w-0",
-                                    style: "font-size: 11px; color: #9da9a0;",
+                                    class: "min-w-0 text-right",
+                                    style: "{ROLE_STYLE}",
                                     ..vec![Attribute::new(own(props.attr, "cast-role"), "", None, false)],
-                                    "{member.role}"
+                                    "{role}"
                                 }
                             }
                         }
                     }
                 }
             }
-            // A last row with one member: the empty cell takes the row's fill,
-            // so no hole shows the pane through the card.
-            if !props.members.len().is_multiple_of(columns) {
-                div { style: "background: {row_fill(props.members.len(), columns)};" }
-            }
         }
     }
 }
 
-/// The fill of the member at `index`: both cells of a visual row share one
-/// colour, and the rows alternate from the light one.
-fn row_fill(index: usize, columns: usize) -> &'static str {
-    if (index / columns).is_multiple_of(2) {
+/// The fill of the member at `index`: the rows alternate from the light one.
+fn row_fill(index: usize) -> &'static str {
+    if index.is_multiple_of(2) {
         CAST_LIGHT_ROW
     } else {
         CAST_DARK_ROW

@@ -65,8 +65,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(&projection, keys)),
-        // Music carries no rename draft, and its rows never reorder.
-        GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        // Music paints a tree, which offers no List layout (design D7), so its
+        // layout switch's act names no list. It also carries no rename draft,
+        // and its rows never reorder.
+        GuiListAct::Layout(_) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
     }
 }
 
@@ -488,11 +490,12 @@ fn body_act(
         }
         // A tracklist keeps no cursor, so a press changes nothing, and the body
         // carries no open control, no rename draft, no header control, no
-        // dropdown, and no rows-in-view report of its own.
+        // dropdown, no List layout, and no rows-in-view report of its own.
         GuiListAct::Press(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

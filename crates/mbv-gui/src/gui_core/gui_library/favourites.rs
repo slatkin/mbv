@@ -27,6 +27,7 @@ use super::GuiEmbyHero;
 use super::GuiEmbyRow;
 use super::emby::GuiEmbyRootItems;
 use super::library_view::GuiLibraryView;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::request::GuiSectionRequest;
 use crate::gui_core::GuiCore;
@@ -108,9 +109,10 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
             item.id.clone(),
         )
     });
+    let layout = favourites_list_layout(app, gui);
     let rows: Vec<GuiEmbyRow> = items
         .iter()
-        .map(|item| super::emby_projection::favourites_row(app, item))
+        .map(|item| super::emby_projection::rows::favourites_row(app, layout, item))
         .collect();
     let selected = gui
         .favourites_picks
@@ -121,7 +123,7 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     let hero = selected
         .as_deref()
         .and_then(|selected| items.iter().find(|item| item.id == selected))
-        .map(|item| super::emby_projection::emby_hero(app, item));
+        .map(|item| super::emby_projection::emby_hero(app, layout, item));
     GuiFavouritesProjection {
         loading,
         rows,
@@ -130,11 +132,19 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     }
 }
 
+/// The List layout the Favourites list carries (design D10): the layout of the
+/// active destination's own Favourites view, which is the view this list
+/// paints, so its rows request the size it paints them at.
+fn favourites_list_layout(app: &App, gui: &GuiClientState) -> Option<GuiListLayout> {
+    let destination = super::tabs::active_destination(app)?;
+    list_layout(app, gui, GuiLayoutList::Favourites(destination))
+}
+
 /// Whether a favourite row belongs to the list's collections group (design
 /// D6, D9): the items that hold items — a Series, a `BoxSet`, a music artist, a
 /// music album — take the same rule the list's row kind takes.
 fn favourites_collection(item: &EmbyItem) -> bool {
-    super::emby_projection::row_kind(item) == super::GuiEmbyRowKind::Collection
+    super::emby_projection::rows::row_kind(item) == super::GuiEmbyRowKind::Collection
 }
 
 /// Start `lib_idx`'s favourites fetch (design D7): entering the view, the

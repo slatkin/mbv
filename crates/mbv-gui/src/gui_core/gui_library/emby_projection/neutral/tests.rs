@@ -10,6 +10,7 @@ use mbv_client_core::make_app_stub;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
+use mbv_ui_model::feed::{FeedHomeVideoSelection, FeedHomeVideoState};
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 
@@ -55,9 +56,10 @@ fn folder(id: &str, name: &str) -> EmbyItem {
 }
 
 /// A stub `App` whose `YouTube` home-video library is active in the feed-group
-/// mode, with its root listing holding one folder per `(id, name)` pair: the
-/// state a landed root listing leaves, read with no Service behind it.
-fn home_video_app(folders: &[(&str, &str)]) -> App {
+/// mode, with its root listing holding one folder per `(id, name)` pair and the
+/// All group holding `items`: the state a landed root listing and feed fetch
+/// leave, read with no Service behind it.
+fn home_video_app(folders: &[(&str, &str)], clips: Vec<EmbyItem>) -> App {
     let mut app = make_app_stub();
     let mut library = make_item("YouTube", "CollectionFolder");
     library.id = LIB_ID.into();
@@ -82,6 +84,10 @@ fn home_video_app(folders: &[(&str, &str)]) -> App {
             all_items: None,
             letter_filter: None,
             tv_content_mode: None,
+        });
+        library.feed_home_video = Some(FeedHomeVideoState {
+            items: [(FeedHomeVideoSelection::All, clips)].into_iter().collect(),
+            ..FeedHomeVideoState::default()
         });
     });
     app
@@ -142,7 +148,7 @@ fn the_same_item_carries_the_same_play_mark_in_the_plain_and_favourites_lists() 
 #[test]
 fn the_home_video_header_carries_one_dropdown_over_categories_and_favourites() {
     let _guard = TestStateDirGuard::new();
-    let mut app = home_video_app(&[("f-1", "Channel 1"), ("f-2", "Channel 2")]);
+    let mut app = home_video_app(&[("f-1", "Channel 1"), ("f-2", "Channel 2")], Vec::new());
 
     let frame = section_of(&mut app);
     let choices = &frame.list.header.choices;
@@ -162,6 +168,103 @@ fn the_home_video_header_carries_one_dropdown_over_categories_and_favourites() {
         keys,
         [ALL_KEY, "f-1", "f-2", "favourites"],
         "the dropdown offers All, every category, and Favourites"
+    );
+}
+
+/// The text of each Fact cell of `row`, in column order: `None` for an empty
+/// cell.
+fn column_texts(row: &GuiListRowFrame) -> Vec<Option<&str>> {
+    row.columns
+        .iter()
+        .map(|cell| cell.as_ref().map(|cell| cell.text.as_str()))
+        .collect()
+}
+
+/// Contract (gui-library-first-layout design D8): a plain Emby list names the
+/// Year, Runtime, and Genre columns and fills each from the item, an item that
+/// holds no fact leaves its cell empty without shifting the others, no fact
+/// rides the subtitle or the trailing text, and the item's cleaned overview is
+/// the row's description.
+#[test]
+fn the_plain_rows_fill_the_year_runtime_and_genre_columns() {
+    let _guard = TestStateDirGuard::new();
+    let mut dated = movie("m-1", "A Movie", 1999);
+    dated.runtime_ticks = 5400 * mbv_emby_model::TICKS_PER_SECOND;
+    dated.genres = vec!["Drama".into(), String::new(), "Comedy".into()];
+    dated.overview = "  A quiet http://example.com story.  ".into();
+    let mut app = library_app(vec![dated, movie("m-2", "B Movie", 0)]);
+
+    let frame = section_of(&mut app);
+
+    assert_eq!(
+        frame.list.header.columns,
+        [
+            GuiFactColumn::Year,
+            GuiFactColumn::Runtime,
+            GuiFactColumn::Genre
+        ],
+        "the plain list names the year, runtime, and genre columns"
+    );
+    let filled = row(&frame.list, "m-1");
+    assert_eq!(
+        column_texts(filled),
+        [Some("1999"), Some("1:30:00"), Some("Drama/Comedy")],
+        "the item's year, runtime, and non-empty genres fill the columns"
+    );
+    assert_eq!(
+        filled.description.as_deref(),
+        Some("A quiet story."),
+        "the item's cleaned overview is the row's description"
+    );
+    assert!(
+        filled.cells.subtitle.is_none() && filled.cells.trailing.is_none(),
+        "no fact rides the subtitle or the trailing text"
+    );
+    let sparse = row(&frame.list, "m-2");
+    assert_eq!(
+        column_texts(sparse),
+        [None, None, None],
+        "an item that holds no fact keeps its cell empty"
+    );
+    assert!(
+        sparse.description.is_none(),
+        "an item with no overview fills no description"
+    );
+}
+
+/// Contract (gui-library-first-layout design D8): the feed-group mode names the
+/// Date and Runtime columns, fills the date from the production year the
+/// trailing gutter used to carry, and keeps the programme (root folder) as the
+/// row's subtitle.
+#[test]
+fn the_feed_group_rows_fill_the_date_and_runtime_columns() {
+    let _guard = TestStateDirGuard::new();
+    let mut clip = movie("v-1", "A Clip", 2020);
+    clip.runtime_ticks = 900 * mbv_emby_model::TICKS_PER_SECOND;
+    clip.parent_id = "f-1".into();
+    let mut app = home_video_app(&[("f-1", "Channel 1")], vec![clip]);
+
+    let frame = section_of(&mut app);
+
+    assert_eq!(
+        frame.list.header.columns,
+        [GuiFactColumn::Date, GuiFactColumn::Runtime],
+        "the feed-group list names the date and runtime columns"
+    );
+    let painted = row(&frame.list, "v-1");
+    assert_eq!(
+        column_texts(painted),
+        [Some("2020"), Some("15:00")],
+        "the production year fills the date column and the runtime the next"
+    );
+    assert_eq!(
+        painted.cells.subtitle.as_deref(),
+        Some("Channel 1"),
+        "the programme stays under the title"
+    );
+    assert!(
+        painted.cells.trailing.is_none(),
+        "the date no longer rides the trailing text"
     );
 }
 
@@ -206,11 +309,7 @@ fn the_list_frame_carries_the_row_the_hero_shows() {
         "the frame names the first row while no pick is stored"
     );
     assert_eq!(
-        frame
-            .hero
-            .expect("the picked row's Hero paints")
-            .header
-            .title,
+        frame.hero.expect("the picked row's Hero paints").title,
         "A Movie",
         "the Hero shows the row the frame names"
     );

@@ -25,6 +25,7 @@ use super::artwork::{
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -75,10 +76,11 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
             ArtistNameLookup::request(app, name);
         }
     }
+    let layout = scope_layout(app, gui, scope);
     let requests: Vec<ImageFetchReq> = ids
         .iter()
         .filter_map(|id| row_source(app, gui, scope, id))
-        .filter_map(|source| row_fetch_req(app, &source))
+        .filter_map(|source| row_fetch_req(app, layout, &source))
         .collect();
     app.fetch_row_images(requests);
 }
@@ -93,15 +95,40 @@ fn touch_in_view_row_images(
     scope: GuiRowArtScope,
     ids: &[String],
 ) {
+    let layout = scope_layout(app, gui, scope);
     let keys: Vec<String> = ids
         .iter()
         .filter_map(|id| row_source(app, gui, scope, id))
-        .filter_map(|source| row_fetch_req(app, &source))
+        .filter_map(|source| row_fetch_req(app, layout, &source))
         .map(|req| req.cache_key)
         .collect();
     for key in keys {
         app.touch_row_image(&key);
     }
+}
+
+/// The List layout whose row image size the rows in view of `scope` take
+/// (design D10): the layout of the flat list the active destination paints, so
+/// a row requests the size its own list paints. The scopes that paint a tree or
+/// a list that offers no layout carry none, and their rows stay Compact.
+fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Option<GuiListLayout> {
+    let list = match scope {
+        GuiRowArtScope::Home => GuiLayoutList::Home,
+        GuiRowArtScope::Emby => GuiLayoutList::Library(active_library_index(app)?),
+        GuiRowArtScope::ShowsNew => GuiLayoutList::ShowsNew(active_shows_library_index(app)?),
+        GuiRowArtScope::Favourites => {
+            GuiLayoutList::Favourites(super::tabs::active_destination(app)?)
+        }
+        GuiRowArtScope::Podcasts => GuiLayoutList::Podcasts(active_podcast_library_index(app)?),
+        GuiRowArtScope::Audiobooks => {
+            GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
+        }
+        GuiRowArtScope::Feeds => GuiLayoutList::Feeds,
+        GuiRowArtScope::Music | GuiRowArtScope::ShowsSeries | GuiRowArtScope::ShowsUpcoming => {
+            return None;
+        }
+    };
+    list_layout(app, gui, list)
 }
 
 /// The scope whose rows the active destination paints (design D7): the one
@@ -189,7 +216,9 @@ fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gui
 /// episode, as the New list's projection builds it.
 fn shows_new_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<GuiRowSource> {
     let lib_idx = active_shows_library_index(app)?;
-    emby_row_source(&super::shows_projection::shows_item(app, gui, lib_idx, id)?)
+    emby_row_source(&super::shows_projection::items::shows_item(
+        app, gui, lib_idx, id,
+    )?)
 }
 
 /// The row art source of a Favourites row (emby-favourites design D6): the

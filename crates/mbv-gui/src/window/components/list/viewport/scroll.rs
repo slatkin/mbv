@@ -39,13 +39,18 @@ pub enum ListMove {
 }
 
 /// One list's scroll position: the native offset in pixels, and the viewport
-/// height the list measured (`0` until it measures).
+/// the list measured (`0` until it measures).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ListScroll {
     /// The list's native scroll offset, in pixels.
     pub scroll_top: f32,
     /// The viewport height the list measured, in pixels.
     pub viewport_height: f32,
+    /// The viewport width the list measured, in pixels: the scroller's border
+    /// box width (gui-library-first-layout design D8). The rows in view follow
+    /// the height, and a flat list's Fact columns and the Large row it paints
+    /// follow this width, so the same `onresize` report carries both.
+    pub viewport_width: f32,
 }
 
 /// The state a list's scroll store starts with: unscrolled and unmeasured.
@@ -74,6 +79,7 @@ pub(super) fn set_scroll_top(store: Signal<ListScroll>, scroll_top: f32) {
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -92,6 +98,7 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
         ListScroll {
             scroll_top: 0.0,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -171,6 +178,25 @@ fn show_row(
     scroll_top_to_show_span(span, layout.total(), scroll_top, viewport_height)
 }
 
+/// The scroll offset a List layout change leaves (gui-library-first-layout
+/// design D9): the display row that holds the picked key, scrolled fully into
+/// view, else the list's top. A layout change rebuilds every row's display row,
+/// width, and height, so the offset the user held names no row the new model
+/// paints and the pick is the one row worth keeping on screen. A key the new
+/// model does not hold — a pick the filter cut — leaves the list at its top.
+#[must_use]
+pub fn layout_change_scroll_top<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    layout: &RowLayout,
+    picked: Option<&Key>,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> f32 {
+    selected_index(rows, picked).map_or(0.0, |index| {
+        show_row(layout, Some(index), scroll_top, viewport_height)
+    })
+}
+
 /// The scroll offset that keeps the row at `span` fully visible (design D3):
 /// the row's top when it sits above the viewport, its bottom edge when it sits
 /// below, and an unchanged, clamped offset while it already shows. `total` is
@@ -212,6 +238,7 @@ pub fn reveal_span(store: Signal<ListScroll>, total: f32, span: (f32, f32)) {
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
 }
@@ -227,6 +254,7 @@ pub fn scroll_span_to_top(store: Signal<ListScroll>, total: f32, span: (f32, f32
         ListScroll {
             scroll_top,
             viewport_height: held.viewport_height,
+            viewport_width: held.viewport_width,
         },
     );
     scroll_top

@@ -1365,6 +1365,15 @@ button[data-control] {
 	position: relative;
 }
 
+/* The Hero footer (user request 2026-12-08): the Wide Hero pane's floor, the
+   band that carries the pane's collapse control. It paints at the footer
+   band's height over the pane's own fill, with the canvas border as its
+   rule, so the band reads as the pane's own floor under the Hero. */
+[data-bar="hero-footer"] {
+	--bar-height: 40px;
+	--bar-border-top: 1px solid var(--canvas-border);
+}
+
 /* The Queue header's switcher box: the dropdown's own anchor, so the open
    chooser's card hangs under the switcher with its leading edge on the
    switcher's. The box clips nothing of its own — the title keeps that — so the
@@ -1452,7 +1461,11 @@ button[data-control] {
 [data-panel="rail"] {
 	--panel-align: center;
 	--panel-shrink: 0;
-	--panel-padding: var(--mbv-cell-row) 0;
+	/* No bottom padding: the expand control sits in the footer band's own
+	   height at the rail's floor (user request 2026-12-08), so its press
+	   target keeps the height and centre line the expanded footer's collapse
+	   control paints. */
+	--panel-padding: var(--mbv-cell-row) 0 0;
 	--panel-gap: var(--mbv-cell-row);
 	--panel-fill: var(--canvas-dim);
 }

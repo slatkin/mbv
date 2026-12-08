@@ -87,6 +87,8 @@ fn row(key: String, role: GuiRowRole, depth: usize, expandable: bool) -> GuiList
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -125,6 +127,8 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Music".to_owned()),
             sort: None,
+            layout: None,
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
@@ -267,6 +271,8 @@ struct Measure {
     rows: Vec<ListRow<GuiRowKey, ()>>,
     layout: RowLayout,
     selected: GuiRowKey,
+    /// The measured viewport, alternating by one pixel so the reveal path runs.
+    width: f32,
     height: f32,
 }
 
@@ -293,6 +299,7 @@ fn measure_fixture() -> Measure {
         rows,
         layout: laid,
         selected: last,
+        width: VIEWPORT,
         height: VIEWPORT,
     }
 }
@@ -313,6 +320,7 @@ fn measure(c: &mut Criterion) {
                 &fixture.rows,
                 &fixture.layout,
                 Some(&fixture.selected),
+                fixture.width,
                 fixture.height,
             );
         });

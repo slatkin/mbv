@@ -22,6 +22,8 @@
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `podcasts-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(library_item_id, episode_id)` identity |
 //! | `sort` | the header's `sort` |
+//! | the List layout | the header's `layout` |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Date, Duration, Description` |
 //! | a landed list holding no row | the notice, `Empty` with `No episodes` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
@@ -31,9 +33,11 @@
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
 //! [`GuiEntryRowFrame`] → one flat `Leaf` row: the shared entry-list mapping,
-//! which carries the row's title and subtitle cells, its gutter date as typed
-//! trailing text, its played or resume state, its art thumb, and the hover
-//! controls an entry offers. The Feeds list paints the same mapping.
+//! which carries the row's title and subtitle cells — the show's name stays
+//! under the title — its facts in the `Date, Duration, Description` Fact
+//! columns, its description line, its played or resume state, its art thumb,
+//! and the hover controls an entry offers. The Feeds list paints the same
+//! mapping over its own columns.
 //!
 //! [`GuiPodcastsDetail`] → [`GuiHeroFrame`]:
 //!
@@ -46,10 +50,10 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `title` | the detail's label, and the header's title while no parent took it |
-//! | `parent` | the header's title, and the detail's name line, which is an episode line |
-//! | `facts.pills` | the header's pills |
-//! | `facts.rows` | the detail's labelled fact rows |
+//! | `title` | the Hero's `title`: the episode's own name; no title is a link |
+//! | `parent` | the meta line's first entry, the show's name, when the episode belongs to one |
+//! | `facts.pills` | the meta line's remaining entries, in their old order |
+//! | `facts.rows` | the Hero's labelled fact rows |
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape`, the episode policy's Square |
 //! | `art` | the Hero's `art`, the parent show's cover |
@@ -59,19 +63,19 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroDetailFrame, GuiHeroFactsFrame, GuiHeroFrame,
-    GuiHeroHeaderFrame,
-};
+use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
-use crate::gui_core::{GuiCore, GuiPodcastsHero, GuiPodcastsProjection};
+use crate::gui_core::{GuiCore, GuiListLayout, GuiPodcastsHero, GuiPodcastsProjection};
 
 use super::super::entry_list::neutral_row;
 use crate::bridge::frame::library::collections::{GuiCollectionsFrame as _, collections_choice};
@@ -84,6 +88,15 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the episode list's headings keep today.
 const HEADING_KEY: &str = "podcasts-letter";
+
+/// The Fact columns the Podcasts list names (design D8), in priority order: the
+/// publish date, the episode's duration (the time left while it resumes), and
+/// the description. The show's name stays under the title, not in a column.
+const PODCAST_COLUMNS: [GuiFactColumn; 3] = [
+    GuiFactColumn::Date,
+    GuiFactColumn::Duration,
+    GuiFactColumn::Description,
+];
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -119,8 +132,9 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection: GuiPodcastsProjection = core.gui_podcasts_projection(lib_idx);
+    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Podcasts(lib_idx));
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection),
+        list: list_frame(lib_idx, &projection, layout, label),
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -131,13 +145,18 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The Podcasts list's neutral frame (design D6): the selection's episode list
 /// with its header facts, its letter headings, and its one notice.
-fn list_frame(lib_idx: usize, projection: &GuiPodcastsProjection) -> GuiListFrame {
+fn list_frame(
+    lib_idx: usize,
+    projection: &GuiPodcastsProjection,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
+) -> GuiListFrame {
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
             .rows
             .iter()
-            .map(|row| (row.sort_letter, neutral_row(row))),
+            .map(|row| (row.sort_letter, neutral_row(row, &PODCAST_COLUMNS))),
     );
     GuiListFrame {
         id: GuiListId::new(format!("podcasts:{lib_idx}")),
@@ -146,6 +165,8 @@ fn list_frame(lib_idx: usize, projection: &GuiPodcastsProjection) -> GuiListFram
         header: Box::new(list_header(
             &projection.collections,
             projection.sort.as_ref(),
+            layout,
+            label,
         )),
         rows: Arc::from(rows),
         letters,
@@ -176,10 +197,14 @@ fn location(projection: &GuiPodcastsProjection, label: Option<&str>) -> Vec<Stri
 fn list_header(
     collections: &crate::gui_core::GuiCollections,
     sort: Option<&crate::gui_core::GuiListSortFrame>,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Audiobookshelf),
+        heading: heading_mark(GuiServiceMarkFrame::Audiobookshelf, label),
         sort: sort.cloned(),
+        layout,
+        columns: PODCAST_COLUMNS.to_vec(),
         choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         filter: Some(GuiListFilterFrame {
             placeholder: format!("Filter {}", collections.label()),
@@ -198,30 +223,22 @@ fn list_notice(list: &GuiPodcastsProjection) -> Option<GuiListNoticeFrame> {
     notice(list.loading, list.failed, list.rows.is_empty(), &TEXTS)
 }
 
-/// The episode Hero's bands (design D5): the parent show titles the header and
-/// the episode's own name paints in the detail's name line, one step smaller.
+/// The episode Hero's neutral frame (design D3, D5): the episode's own name as
+/// the title, its meta line, and its labelled rows. Podcasts paints no list
+/// band.
 fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
-    let parent = hero.parent.as_deref().filter(|parent| !parent.is_empty());
     GuiHeroFrame {
-        header: GuiHeroHeaderFrame {
-            title: parent.map_or_else(|| hero.title.clone(), ToString::to_string),
-            // The Podcasts Hero is already at the episode's place.
-            title_link: false,
-            pills: GuiHeroFactsFrame::from(&hero.facts).pills,
-        },
-        detail: GuiHeroDetailFrame {
-            label: hero.title.clone(),
-            eyebrow: None,
-            name: parent.map(|_| hero.title.clone()),
-            // A Podcasts Hero's item is an episode, whose name line paints one
-            // step smaller than a show's.
-            name_episode: true,
-            pills: Vec::new(),
-            rows: GuiHeroFactsFrame::from(&hero.facts).rows,
-        },
+        // The picked episode's own name titles the Hero (design D3).
+        title: hero.title.clone(),
+        // The Podcasts Hero is already at the episode's place.
+        title_link: false,
+        // The show's name leads the line when the episode belongs to one.
+        meta: hero_meta(hero.parent.as_deref(), false, &hero.facts),
+        rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
+        // No Podcasts item carries a cast (design D6).
         cast: Vec::new(),
         actions: hero_actions(),
         menu: Vec::new(),

@@ -219,6 +219,7 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         collections: Vec::new(),
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     };
 
@@ -359,11 +360,15 @@ fn all_merges_two_subscriptions_in_date_order_with_the_default_hero() {
     assert_eq!(
         projection.list.rows[0].date.as_deref(),
         Some(mbv_ui_model::ui_util::fmt_publish_date_short(300).as_str()),
-        "the gutter carries the publish date"
+        "the Date fact carries the publish date"
     );
     assert_eq!(
         projection.list.rows[4].date, None,
-        "an undated entry carries no gutter"
+        "an undated entry carries no Date fact"
+    );
+    assert_eq!(
+        projection.list.rows[0].duration, None,
+        "an entry the fetch carries no duration for fills no Duration fact"
     );
     assert_eq!(
         projection.list.rows[0].id,

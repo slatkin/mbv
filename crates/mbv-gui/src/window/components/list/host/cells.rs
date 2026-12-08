@@ -11,7 +11,10 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiHomeRowStateFrame, GuiMetaSegmentFrame, GuiRowCellsFrame};
+use crate::bridge::frame::list::{
+    GuiFactColumn, GuiHomeRowStateFrame, GuiMetaSegmentFrame, GuiRowCellsFrame,
+};
+use crate::window::components::list::row::FactColumnCell;
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
 use crate::window::components::typed_text::TypedText;
@@ -43,20 +46,32 @@ pub(in crate::window::components::list) fn title(
 }
 
 /// The top-level row's title block: the title, its subtitle while it carries
-/// one, and its typed facts while it carries any.
+/// one, its typed facts while it carries any, and the Large layout's description
+/// line under them. `basis` names the width the block keeps while a Description
+/// column takes the row's remaining width (gui-library-first-layout design D8),
+/// and `None` keeps its equal share of the row. `description` is the one line
+/// the Large layout paints under the block's content (design D9), cut by
+/// [`Truncate`] like the title; `None` paints no node at all.
 pub(in crate::window::components::list) fn flat_title_block(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
     subtitle_tone: &str,
+    basis: Option<f32>,
+    description: Option<&str>,
 ) -> Element {
     let title_css = format!("color: {tone}; font-weight: {weight};");
     let subtitle_css = format!("font-size: {SMALL_TEXT_PX}px; color: {subtitle_tone};");
+    let description_css = format!("font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted);");
     let subtitle = cells.subtitle.clone().filter(|text| !text.is_empty());
+    let (class, basis) = match basis {
+        Some(basis) => ("flex min-w-0 flex-col", format!(" flex: 0 1 {basis}px;")),
+        None => ("flex min-w-0 flex-1 flex-col", String::new()),
+    };
     rsx! {
         span {
-            class: "flex min-w-0 flex-1 flex-col",
-            style: "gap: 2px;",
+            class: "{class}",
+            style: "gap: 2px;{basis}",
             Truncate {
                 text: cells.title.clone(),
                 css: title_css,
@@ -75,6 +90,14 @@ pub(in crate::window::components::list) fn flat_title_block(
                 span {
                     "data-list-facts": "",
                     TypedText { segments: cells.facts.clone(), repeat: true }
+                }
+            }
+            if let Some(description) = description {
+                Truncate {
+                    text: description.to_owned(),
+                    css: description_css,
+                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    attrs: vec![Attribute::new("data-list-description", "", None, false)],
                 }
             }
         }
@@ -154,4 +177,49 @@ pub(in crate::window::components::list) fn plain_trail(
             "{text}"
         }
     })
+}
+
+/// One visible Fact column's cell (gui-library-first-layout design D8): the box
+/// the column paints at its width, with the row's typed value when it carries
+/// one. An empty cell paints the same box, so a list's columns align down the
+/// rows. The description column takes the row's remaining width at its minimum,
+/// and every other column keeps its fixed width; the box clips, so a value too
+/// long for its column never bleeds into the next one.
+pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> Element {
+    let column = cell.column;
+    let width = column.width;
+    let sizing = if column.is_flexible() {
+        format!("flex: 1 1 {width}px; min-width: {width}px;")
+    } else {
+        format!("flex: 0 0 {width}px; width: {width}px; min-width: {width}px;")
+    };
+    let style = format!(
+        "font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted); white-space: nowrap; {sizing}"
+    );
+    let name = fact_column_name(column.kind);
+    rsx! {
+        span {
+            class: "flex items-center overflow-hidden",
+            style: "{style}",
+            "data-list-fact-column": name,
+            if let Some(value) = cell.value.as_ref() {
+                TypedText { segments: vec![value.clone()], repeat: true }
+            }
+        }
+    }
+}
+
+/// A Fact column's name in the painted structure (design D8): the marker the
+/// structure tests and the stylesheet read.
+fn fact_column_name(kind: GuiFactColumn) -> &'static str {
+    match kind {
+        GuiFactColumn::Year => "year",
+        GuiFactColumn::Date => "date",
+        GuiFactColumn::Runtime => "runtime",
+        GuiFactColumn::Duration => "duration",
+        GuiFactColumn::Genre => "genre",
+        GuiFactColumn::Narrator => "narrator",
+        GuiFactColumn::Description => "description",
+        GuiFactColumn::Trailing => "trailing",
+    }
 }

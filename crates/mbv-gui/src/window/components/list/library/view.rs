@@ -19,18 +19,22 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::library::grid::library_rows;
 use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
-use crate::window::components::list::library::rows::{painted_rows, rail_entries};
+use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
-    ViewportWiring, list_viewport, reset_scroll_top, use_list_rows,
+    RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
+    reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::layout::length_moved;
 use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
@@ -44,6 +48,22 @@ pub(super) const SHELL_PADDING: &str = "8px 8px 8px 8px";
 /// [`SHELL_PADDING`] spells in CSS, in the one place a reader can add it up.
 pub(super) const SHELL_PADDING_PX: f32 = 8.0;
 
+/// The row width a list's scroller leaves, in logical pixels, from the width
+/// the shell measured: the scroller's own horizontal padding comes off, because
+/// the row inside it spends no padding of its own for the fit to reserve
+/// (gui-library-first-layout design D8). A rail list pads its rows off the rail
+/// edge alone — the rail is painted outside the scroller, so its right side
+/// takes none — and a list with no rail pads both sides.
+#[must_use]
+pub(super) fn row_width(measured: f32, lettered: bool) -> f32 {
+    let horizontal = if lettered {
+        SHELL_PADDING_PX
+    } else {
+        2.0 * SHELL_PADDING_PX
+    };
+    (measured - horizontal).max(0.0)
+}
+
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
@@ -53,7 +73,10 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 /// padding. A consumer that shows a list in a card sizes the card to this
 /// height, so the card holds the rows it painted and the list's own scroller
 /// holds the rest — the Search results dropdown's rule, which paints a list in
-/// the dropdown instead of a scroller of its own.
+/// the dropdown instead of a scroller of its own. A Thumbnails list's heights
+/// come from its measured width ([`grid`](super::grid)), which this rule holds
+/// none of, so it sizes no Thumbnails list; the lists it sizes offer no List
+/// layout.
 #[must_use]
 pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     let heights = library_heights(frame);
@@ -120,13 +143,41 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     // rows, narrowed by the list's filter text. Both are a function of the
     // frame's revision and the filter, so a scroll — which re-renders this view
     // through the list map — paints the rows that revision already built.
+    // The row width the columns fit into (design D8): the scroller's measured
+    // border box less its horizontal padding, so a width change rebuilds the
+    // row model in the next frame. A Thumbnails list reads the same width for
+    // its grid (design D9): its rows are display rows, and a display row states
+    // its own height from that width.
+    let rows_width = row_width(states.scroll(&id).viewport_width, lettered);
     let cached = use_list_rows(
-        (SectionRef::clone(&section), state.filter.clone()),
+        (
+            SectionRef::clone(&section),
+            state.filter.clone(),
+            rows_width,
+        ),
         heights,
         None,
-        || painted_rows(frame, &state.filter),
+        || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    // The row this list paints as its pick (design D6): the core's pick where
+    // the frame carries one, else the row the window's press picked.
+    let picked = painted_pick(frame, &state);
+    // A width or a List layout change rebuilds the grid (design D9): the display
+    // row that holds a row moves, so a layout change follows the frame's pick
+    // and a width change remaps the offset by row key before the viewport below
+    // windows the rows and reports them.
+    use_grid_remap(
+        &states,
+        &id,
+        PaintedModel {
+            kind: frame.header.layout,
+            row_width: rows_width,
+            rows: Arc::clone(&rows),
+            layout: cached.layout.clone(),
+        },
+        frame.selected.as_ref(),
+    );
     // The painted facts the window's movement keys measure against (design D3):
     // a flat list has no open facts, so the key step reads the layout alone.
     states.publish_painted(
@@ -140,7 +191,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
-        painted_pick(frame, &state),
+        picked.clone(),
         state.clone(),
         lettered,
         sink,
@@ -152,13 +203,17 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
-    let selected = state.selected.clone();
-    let on_measure = use_callback(move |height: f32| {
+    // The resize keeps the picked row in view (design D2, D9): the layout's span
+    // is the display row that holds it, so a Thumbnails tile is revealed with
+    // its whole tile row.
+    let selected = picked;
+    let on_measure = use_callback(move |(width, height): (f32, f32)| {
         measure_states.measure(
             &measure_id,
             &measure_rows,
             &measure_layout,
             selected.as_ref(),
+            width,
             height,
         );
     });
@@ -201,7 +256,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
     });
     let rail = frame.letters.as_ref().map(|letters| {
-        let entries = rail_entries(&rows, letters);
+        let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());
         (!entries.is_empty()).then(|| {
             rsx! {
                 LibraryLetterRail {
@@ -233,4 +288,107 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             {shell}
         }
     }
+}
+
+/// The row model one render painted (gui-library-first-layout design D9): the
+/// List layout, the row width its rows were built from, and the rows and their
+/// layout. A Thumbnails list's display rows come from the measured width, so a
+/// width change moves every row after the first tile row and the offset the user
+/// held then points at a different row; the view keeps the previous model to map
+/// the row it showed onto the row model this render built.
+#[derive(Clone)]
+struct PaintedModel {
+    /// The List layout the rows were built for, `None` on a list that offers
+    /// none.
+    kind: Option<GuiListLayout>,
+    /// The row width the grid and the Fact columns were built at, in logical
+    /// pixels.
+    row_width: f32,
+    /// The rows this render paints, in paint order.
+    rows: Arc<[ListRow<GuiRowKey, ()>]>,
+    /// Their display rows' top edges and heights.
+    layout: RowLayout,
+}
+
+/// What a render changed about the list's grid (gui-library-first-layout design
+/// D9): the List layout itself, the row width its display rows were built at, or
+/// nothing at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GridChange {
+    /// Neither moved: every row paints in the display row it did.
+    None,
+    /// The List layout is not the one the render before painted (design D9): the
+    /// display rows, their widths, and their heights are all new, so the offset
+    /// follows the frame's pick.
+    Layout,
+    /// The List layout is the same and its Thumbnails row width moved (design
+    /// D9): every row after the first tile row paints in another display row, so
+    /// the first in-view row anchors the offset.
+    Width,
+}
+
+/// What `after` is against `before` (gui-library-first-layout design D9): a List
+/// layout change into, out of, or between layouts; a row width change while the
+/// layout is the Thumbnails grid's; or no change. A filter and a frame refresh
+/// rebuild the rows without moving them between display rows, and the Compact
+/// and Large layouts' rows share one row model, so neither moves the offset.
+fn grid_change(before: &PaintedModel, after: &PaintedModel) -> GridChange {
+    if before.kind != after.kind {
+        return GridChange::Layout;
+    }
+    let thumbnails = after.kind == Some(GuiListLayout::Thumbnails);
+    if thumbnails && length_moved(Some(before.row_width), after.row_width) {
+        return GridChange::Width;
+    }
+    GridChange::None
+}
+
+/// Keep the list on the row the user was looking at across a change of the grid
+/// (gui-library-first-layout design D9). A List layout change rebuilds every
+/// row, so the offset follows `picked` — the display row that holds it, scrolled
+/// fully into view, else the list's top ([`layout_change_scroll_top`]). A width
+/// change keeps the row order, so the first in-view row anchors the offset by
+/// its key ([`remap_scroll_top`]). Either write goes through the list's own
+/// scroll path, which holds it inside the new range, and lands before the
+/// viewport built below reads the offset, so the base windows the corrected grid
+/// — and reports its rows in view — in the same render; a width change whose new
+/// model holds no anchor leaves the clamped offset alone.
+fn use_grid_remap(
+    states: &ListStates,
+    id: &GuiListId,
+    model: PaintedModel,
+    picked: Option<&GuiRowKey>,
+) {
+    let mut previous: CopyValue<Option<PaintedModel>> = use_hook(|| CopyValue::new(None));
+    let before = previous.peek().as_ref().cloned();
+    if let Some(before) = before {
+        let scroll = states.scroll(id);
+        let total = model.layout.total();
+        match grid_change(&before, &model) {
+            GridChange::None => {}
+            GridChange::Layout => {
+                let scroll_top = layout_change_scroll_top(
+                    &model.rows,
+                    &model.layout,
+                    picked,
+                    scroll.scroll_top,
+                    scroll.viewport_height,
+                );
+                states.set_scroll(id, total, scroll_top);
+            }
+            GridChange::Width => {
+                if let Some(scroll_top) = remap_scroll_top(
+                    &before.rows,
+                    &before.layout,
+                    &model.rows,
+                    &model.layout,
+                    scroll.scroll_top,
+                    scroll.viewport_height,
+                ) {
+                    states.set_scroll(id, total, scroll_top);
+                }
+            }
+        }
+    }
+    previous.set(Some(model));
 }

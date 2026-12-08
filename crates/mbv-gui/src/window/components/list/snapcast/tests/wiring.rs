@@ -299,6 +299,7 @@ fn wired(snapcast: GuiSnapcastFrame) -> Wired {
         &RowLayout::default(),
         None,
         900.0,
+        900.0,
     );
     poll_until_idle(&mut doc);
     // Two resolves so the scroller's onresize chain settles: the box and the

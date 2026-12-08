@@ -665,9 +665,9 @@ the secondary title's purple, which the GUI adds.
 | role and character | `--canvas-type-role` (`--canvas-owner`) |
 
 A line that joins values of several types is built as typed segments where it
-is built, never split in the window. The Hero's fact pills and fact rows
+is built, never split in the window. The Hero's meta line and fact rows
 carry segments built in the core (`src/gui_core/gui_library/hero_facts.rs`,
-the frame mirror in `src/bridge/frame/library/hero_facts.rs`), and
+the frames in `src/bridge/frame/hero.rs`), and
 `src/window/components/typed_text.rs` paints them: each segment maps its
 kind to its token, and a plain segment inherits the line's own colour. A
 time or a date repeated down a list — a duration column, a Music tree row's
@@ -1404,12 +1404,11 @@ carries the core's answer back.
 ### The Hero heart
 
 Every non-music Emby Hero — the plain library's, the Shows one, the Favourites
-one, and a Home row's — paints a heart control in its header band's upper
-right exactly when its item `supports_favourite()` (emby-favourites design
-D10). The facts ride each Hero projection as `GuiHeroHeart` (`item_id`,
-`favourite`) and the frames carry it through unchanged; the shared Hero frame
-exposes the header band's right-end slot (`header_action`), and
-`LibraryHeroHeart` (`src/window/components/library_hero_heart.rs`) is the one
+one, and a Home row's — paints a heart control in its actions row exactly when
+its item `supports_favourite()` (emby-favourites design D10). The facts ride
+each Hero projection as `GuiHeroHeart` (`item_id`, `favourite`) and the frames
+carry it through unchanged; the shared Hero frame paints it as the actions
+row's one toggle (`HeroHeart`, `src/window/components/hero/heart.rs`), the one
 control every destination passes. A press sends
 `GuiLibraryCommand::SetFavourite`, which runs the menu entry's own write
 through the shared context-action executor, so the heart, the menu entry, and
@@ -1716,25 +1715,28 @@ Outside Mini the view is unaffected: every other arrangement paints both
 columns. Narrow mounts both panels, and
 the row menu's View Detail entry opens the Hero as an overlay over the list;
 a press or a pick never does. Wide mounts both
-panels with the Hero beside the list — the list at the left edge of the
-Library panel, the Hero pane to its right. The Queue panel keeps its four states
+panels with the Hero beside the list — the Hero pane at the left edge of the
+Library panel, the list to its right, between the Hero pane and the Queue
+panel. The Queue panel keeps its four states
 inside every arrangement, and a resize across a threshold moves no active
 row, collection selection, or picked item, because those live in the window
 content and the core.
 
-Both columns are resizable (`src/window/resize.rs`). A drag on either
-divider (`src/window/components/panel_divider.rs`) captures the pointer on
-the divider's own press and reports the sized column's new width in
-pixels — the Queue panel's column, or the Wide arrangement's list column —
+Both dividers are draggable (`src/window/resize.rs`). A drag on either one
+(`src/window/components/panel/divider.rs`) captures the pointer on the
+divider's own press and reports the sized column's new width in
+pixels — the Queue panel's column, or the Wide arrangement's Hero pane —
 and the window content keeps it for the session. A width survives tab and
-breakpoint changes because the store is module state, and every drag is saved
-to `gui-panel-widths.toml` in the state directory, so the next launch
-reads the widths back; a corrupt value falls back to the defaults. The list
-column defaults to 368 px, the canvas's 320 px index 15 % wider. The Queue
-column holds between its 400 px artboard and the lesser of its 800 px cap
-and the width that leaves the Library column its 480 px Mini threshold, and
-the list column holds between
-320 px and 640 px, short enough to leave the Hero pane its minimum.
+breakpoint changes because the store sits at the window root, and every drag is
+saved to `gui-panel-widths.toml` in the state directory, so the next launch
+reads the widths back; a corrupt value falls back to the defaults, and a `list`
+width an earlier window saved loads as no width, because it measured the other
+column. The Hero pane defaults to 260 px, and the list takes every pixel the
+pane leaves. The Queue column holds between its 400 px artboard and the lesser
+of its 800 px cap and the width that leaves the Library column its 480 px Mini
+threshold, and the Hero pane holds between 220 px and 368 px, never wider than
+the room the list keeps at its 320 px minimum, so a drag squeezes no pane
+away.
 `panelWidths` resolves the two painted widths and the Library column they
 leave, and the arrangement classifies that same value, so a drag paints the
 geometry the thresholds measure and the two never disagree. A divider takes
@@ -2145,76 +2147,59 @@ one handling:
 [Invariant 30](../invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 governs these. The Hero's shared layout (`src/window/components/hero/frame.rs`)
 is the only Hero layout, for Home, Music, Shows, Podcasts,
-Audiobooks, Feeds, and Movies (gui-hero-design-polish D2). It paints, top to
-bottom: the backdrop layer, the header band, the detail block, and the bands.
+Audiobooks, Feeds, and Movies. It paints one stacked column, with no part
+beside another, top to bottom: the artwork (`hero/art.rs`), the title, the
+[`Hero meta line`](../../CONTEXT.md#hero-meta-line) (`hero/meta.rs`), the
+actions row with the favourite heart (`hero/actions.rs`, `hero/heart.rs`), the
+overview (`hero/overview.rs`), the labelled fact rows (`hero/fact_rows.rs`, a
+label word and its value), the cast (`hero/cast.rs`, one carded list of names),
+and the destination's list band. An absent part leaves no space, and the Wide
+Hero pane and the Narrow overlay paint the same column. The Hero paints no
+header band and no backdrop.
 
-The header band holds the title and the fact pills
-(`LibraryHeroPills`). The backdrop is the Hero's art, blurred and baked as one
-opaque image behind the header and the detail block at the pane's full width
-(`Hero backdrop`, the `backdrop/` art path). The detail block
-(`LibraryHeroDetail`) holds the art in an inset frame, the text column with the
-block's eyebrow and name lines, the action row, and the fact rows
-(`LibraryHeroFactRows`, a label word and its value). The overview sits in the
-frame, not the block. Each band sits under a section header with a rule
-(`LibraryHeroSection`): Overview when the item has one, Cast when it has cast
-(`LibraryHeroCast`, a two-column grid of round photos or initials, one column
-when narrow), then the destination's list band. A Shows series passes Episodes,
+The artwork and the title are pinned (`hero-pinned`): they never scroll. The
+meta line down through the list band scrolls under them as one body
+(`hero-scroll`), so the Hero has one scroll site whichever surface mounts it.
+The art box takes the pane's inner width in the shape its artwork policy
+declares, and stops at 320 px tall, so the body keeps its room under a title
+that wraps.
+
+The title is the picked item's own name. When the item belongs to a larger unit
+(an episode's series or podcast, an entry's feed, an album's artist), the meta
+line starts with that unit's name, then the item's short facts. A Home Hero's
+link to the item's library place is the larger unit's name when the item has
+one, else the title. The IMDb link is an entry of the meta line, so no separate
+IMDb action paints.
+
+A meta entry is one short fact of the Hero meta line, in the line's one fine
+mono row, and keeps today's formats (for example `01:37:32`). The album Hero's
+meta line starts with the artist, then the album's year, track count, and total
+time. The artist page's carries the artist's album count, the span of its
+release years, and its track count and total time once every album's tracks
+have loaded. Neither shows the selected collections: those facts stay in the
+Library Status bar.
+
+The cast is the Emby people that are not directors, in Emby's order
+(`hero_cast_emby`), by name only. A director shows in the director fact row
+instead, and the core fetches no cast image, so no member carries a photo, an
+initials, or a role.
+
+The list band sits under a section header with a rule (`LibraryHeroSection`)
+while the body's heading carries a title: a Shows series passes Episodes,
 Audiobooks passes Chapters, and Feeds passes Entries. Music passes no list title,
 so its track list paints bare under the frame with no label rule (user direction
 2026-11-26). Podcasts, Home, the plain Emby libraries, and a flat Shows episode
 pass no list band.
 
-The Hero title follows the parent rule: when the queue item has a parent (a
-series, a show, an artist, or a feed), the header title is the parent and the
-detail block's name is the item title. Otherwise the header title is the item
-title. The IMDb link is the IMDb fact pill, so the header carries no IMDb
-action.
-
-The album Hero passes no header pills. It passes its track count and total time
-as block pills. The artist page passes the selected collections as the first
-header pill, then its album count, year span, and (once loaded) track count and
-total time. The page's block has no rows. The track list sits bare under the
-detail block, with no section header.
-
-A pill is one short fact, [`Fact pill`](../../CONTEXT.md#fact-pill-gui), in the pill style of the header. The
-fact pill text keeps today's formats (for example `01:37:32`).
-
-The cast is the Emby people that are not directors, in Emby's order
-(`hero_cast_emby`). A member carries `name`, `role`, `initials`, and `photo`.
-`photo` is `None` when the person has no Emby id or no Primary tag. Otherwise
-the core starts one bounded Primary fetch through the card cache
-(`fetch_card_image`), and the window reads it through `mbv-art` like other Hero
-art. The ctrl wire carries `EmbyPerson` `id` and `primary_image_tag` under the
-additive `emby-person-images` capability (`CTRL_CAP_EMBY_PERSON_IMAGES`), with no
-protocol version bump.
-
-The backdrop is a baked image on the `backdrop/{style}/{width}/{key}` art path
-(`ArtPath::Backdrop`). `art.rs` maps the Hero's `image` card URL to that path,
-and the Library panel provides the pane width the Hero asks for (rounded up to
-a 200 px step). A `placeholder` or `Loading` art has no backdrop. The source is
-a tiny (`maxWidth=32`) Backdrop image that the Emby Hero's projection fetches
-under the key `{art key}:BD` (the series' Backdrop for an episode, Primary when
-the item has none); a Music Hero blurs its own art. While the tiny image is in
-flight the request answers missing and the window retries. A cached JPEG
-answers on the core thread. Otherwise the core queues the source bytes to the
-one `mbv-art-backdrop` worker, which reads the image disk cache first, then
-shrinks them to 32 px,
-cover-fits them to the width by 560 px, blurs them at sigma 8, bakes the
-vertical and horizontal scrims over the pane colour `#272e33`, and answers
-`image/jpeg`. The worker keeps the last 32 results and writes each bake to the
-image disk cache, so a restart does not bake again. The bottom row equals the
-pane colour, and the title area keeps 4.5:1 against the title colour, so the
-window paints no CSS opacity, gradient, or blur filter.
 Two lists stripe, with two rules that stay apart. The cast card
-(`LibraryHeroCast`) is a bordered, rounded grid with no gap: it stripes by
-visual row (`#2e383c`, then `#232a2e`), both cells of a row share a fill, an
-empty last cell takes its row's fill, and it paints two columns from a 640 px
-pane. A free list (`LibraryWorkspaceTable`: tracks and episodes) has no
+(`LibraryHeroCast`) is a bordered, rounded card with no gap between its rows: it
+stripes by row (`#2e383c`, then `#232a2e`) and paints one column. A free list
+(`LibraryWorkspaceTable`: tracks and episodes) has no
 container, `gap: 2px` between rows, and stripes by index from 0 within the
 list: even rows are the pane's `#272e33`, odd rows `--canvas-list-stripe`
 `#2b3338`. The playing row overrides the stripe with `#333f4a`.
 `LibraryWorkspaceTable` paints the list band's rows,
-`LibraryHeroActions` the Play and Enqueue buttons,
+`hero/actions.rs` the action buttons and the More actions control,
 `LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
 season and a filter field, one open state in `LibraryUiState.shows_seasons`),
 `RowHost`
@@ -2235,11 +2220,11 @@ every list, and the three GUI trees — the Music artist→album→track tree, t
 Shows All series→season→episode tree, and the Playlists playlist→item tree —
 are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
 whose role is `Root`, `Branch`, or `Leaf`, beside the level's `Heading`,
-`Spacer`, and `Field` rows, and the host paints each role through its role
-painters: `flat()` for the row at depth 0, `branch()`
-(`list/host/branch.rs`) for a nested parent, and `leaf()`
-(`list/host/leaf.rs`) for a nested leaf, with `rails` (`list/host/rails.rs`)
-and the one `TreeRail` part
+`Spacer`, and `Field` rows. The host paints the structural rows and the shared
+`flat()` body, and the level paints its own two roles through its sealed
+`paint_row` hook: `branch()` (`list/library/tree/branch.rs`) for a nested
+parent and `leaf()` (`list/library/tree/leaf.rs`) for a nested leaf, with
+`row_rails` (`list/host/rails.rs`) and the one `TreeRail` part
 (`crates/mbv-gui/src/window/components/tree_rail.rs`) for the rails. A
 destination supplies its hook prefix (`data-library-<attr>-*`), its text, its
 thumb, and its handlers, and never restates the look.
@@ -2259,8 +2244,8 @@ design D1, D2): Home, the Emby lists, the Music artist rows, the Shows series
 rows, the New and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
 list's rows at depth 0. The row is 56 px high with square corners, an 8 px
 inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
-`LibraryVirtualList` paints the matching rule over the list's first row, so the
-list frame has one top rule in every destination.
+the viewport's shell (`list/viewport/shell.rs`) paints the matching rule over
+the list's first row, so the list frame has one top rule in every destination.
 
 The thumb is a 72 × 40 box on `--canvas-well`: a landscape image cover-fills
 it, a square or portrait image shows whole at the box's height, centred, on no

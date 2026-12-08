@@ -41,20 +41,19 @@ pub use self::gui_library::{
     GuiAudiobooksWorkspace,
 };
 pub use self::gui_library::{
-    GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
-    GuiFavouritesProjection, GuiHeroCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts,
-    GuiHeroHeart, GuiHeroPill, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero,
-    GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeasonPill, GuiShowsSeries,
-    GuiShowsWorkspace, MusicDestination,
+    GuiCastMember, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
+    GuiFavouritesProjection, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroHeart,
+    GuiHeroPill, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow,
+    GuiShowsSeasonNode, GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace, MusicDestination,
 };
 pub use self::gui_library::{
     GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow, GuiFeedsSelection,
-    GuiLaunchOpen, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu,
-    GuiLibraryTab, GuiLibraryTabs, GuiListSort, GuiListSortFrame, GuiMusicAlbum, GuiMusicArtist,
-    GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
-    GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId, GuiPodcastsHero,
-    GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
-    MusicRowTarget,
+    GuiLaunchOpen, GuiLayoutList, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryMenuRow,
+    GuiLibraryRowMenu, GuiLibraryTab, GuiLibraryTabs, GuiListLayout, GuiListSort, GuiListSortFrame,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject,
+    GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId,
+    GuiPodcastsHero, GuiPodcastsProjection, GuiPodcastsRow, GuiSearchProjection, GuiSearchRow,
+    GuiSortTarget, MusicRowTarget,
 };
 pub use self::gui_library::{
     GuiLibraryCommand, GuiRowArt, GuiRowArtScope, GuiRowDestination, GuiRowMediaKind, GuiRowSource,

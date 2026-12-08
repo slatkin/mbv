@@ -14,11 +14,6 @@ use std::fmt::Write as _;
 
 use bytes::Bytes;
 
-/// The backdrop encoder (design D4): the pure bytes-to-JPEG step the backdrop
-/// request's worker thread runs.
-pub(crate) mod backdrop;
-use backdrop::{BackdropRequest, BackdropStyle};
-
 /// The scheme host the window loads images through (design D7).
 /// The net provider answers the scheme `mbv-art://localhost/<path>`.
 const SCHEME_HOST: &str = "mbv-art://localhost";
@@ -69,32 +64,6 @@ pub fn card_path(cache_key: &str) -> String {
     format!("card/{}", percent_encode(cache_key))
 }
 
-/// The backdrop URL for the artwork `art` names (design D4): the `mbv-art`
-/// backdrop URL for the same cache key the art's image URL names, baked at
-/// `width` in `style`. A `Placeholder` names no cache key and a `Loading`
-/// reference names no URL, so both map to `None`, as does an image URL that
-/// names no card.
-#[must_use]
-pub(crate) fn backdrop_from_art(
-    art: &GuiArtRef,
-    width: u32,
-    style: BackdropStyle,
-) -> Option<String> {
-    match art {
-        GuiArtRef::Image { src } => {
-            let path = src.strip_prefix(SCHEME_HOST)?.strip_prefix('/')?;
-            match parse_path(path) {
-                Some(ArtPath::Card(key)) => {
-                    let request = BackdropRequest { key, width, style };
-                    Some(art_url(&format!("backdrop/{}", request.path_tail())))
-                }
-                Some(ArtPath::Backdrop(_) | ArtPath::Placeholder) | None => None,
-            }
-        }
-        GuiArtRef::Placeholder { .. } | GuiArtRef::Loading => None,
-    }
-}
-
 /// One request the window's image load raised (design D7): the percent-encoded
 /// request path and the one-shot edge that answers it. Production wires the
 /// `reply` to the net provider's responder; the tests mock it, so
@@ -128,8 +97,7 @@ pub enum ArtResponse {
         mime: &'static str,
         /// The cached bytes, as the server sent them. They reach the window's
         /// handler as the net stack's own `Bytes`, so a source the cache hands
-        /// over, a static placeholder, and a cached backdrop JPEG cross without
-        /// a copy.
+        /// over and a static placeholder cross without a copy.
         bytes: Bytes,
     },
     /// The cache holds nothing under the path's key, or the path is malformed.
@@ -137,17 +105,16 @@ pub enum ArtResponse {
 }
 
 /// The path an art request names (design D7): the image-cache key a card
-/// names, the backdrop rendition key, or the placeholder.
+/// names, or the placeholder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ArtPath {
     Card(String),
-    Backdrop(BackdropRequest),
     Placeholder,
 }
 
-/// Parse a request path (design D7): the three forms only. A card or backdrop
-/// segment is percent-decoded; another prefix, a missing segment, or an
-/// undecodable one is malformed, and the request answers `Missing`.
+/// Parse a request path (design D7): the two forms only. A card segment is
+/// percent-decoded; another prefix, a missing segment, or an undecodable one
+/// is malformed, and the request answers `Missing`.
 pub(crate) fn parse_path(path: &str) -> Option<ArtPath> {
     if path == PLACEHOLDER_PATH {
         return Some(ArtPath::Placeholder);
@@ -155,7 +122,6 @@ pub(crate) fn parse_path(path: &str) -> Option<ArtPath> {
     let (kind, rest) = path.split_once('/')?;
     match kind {
         "card" => Some(ArtPath::Card(percent_decode(rest)?)),
-        "backdrop" => BackdropRequest::parse_tail(rest).map(ArtPath::Backdrop),
         _ => None,
     }
 }

@@ -4,10 +4,35 @@
 //! boxset row, and the row art each mode's items paint.
 
 use super::*;
+use crate::bridge::frame::hero::{GuiCastMemberFrame, GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::intent::GuiListAct;
+use crate::gui_core::GuiArtShape;
 use mbv_emby_model::EmbyPerson;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_model::meta::MetaKind;
 use rstest::rstest;
+
+/// The Hero frame the window paints for the active destination.
+fn painted_hero(app: &mut App) -> GuiHeroFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .hero
+        .expect("the selected row's Hero paints")
+}
+
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
 
 fn movie_item(id: &str, name: &str, year: u32, runtime_ticks: i64) -> EmbyItem {
     let mut item = make_item(name, "Movie");
@@ -168,48 +193,42 @@ fn an_emby_row_carries_the_shared_play_state(
     assert_eq!(row.state, expected, "{why}");
 }
 
+/// The plain mode's three-movie catalog (row 8.1, contract a): a dated movie
+/// with a director, a cast member, and an `IMDb` link, a movie whose only fact
+/// is its runtime, and a digit-led name that sorts past Z.
+fn plain_movie_catalog() -> Vec<EmbyItem> {
+    let mut dated = movie_item(
+        "m-1",
+        "A Movie",
+        1999,
+        5400 * mbv_emby_model::TICKS_PER_SECOND,
+    );
+    dated.premiere_date = "1999-06-01T00:00:00Z".into();
+    dated.people = vec![
+        person("Kirsten Johnson", "", "Director", "", ""),
+        person("Jane Doe", "Lead", "Actor", "person-9", "tag-9"),
+    ];
+    dated.external_urls = vec![mbv_emby_model::EmbyLink {
+        name: "IMDb".into(),
+        url: "https://www.imdb.com/title/tt0000001".into(),
+    }];
+    vec![
+        dated,
+        movie_item("m-2", "B Movie", 0, 900 * mbv_emby_model::TICKS_PER_SECOND),
+        movie_item("m-3", "9th Street", 0, 0),
+    ]
+}
+
 /// The plain mode's projection (row 8.1, contract a): the rows are the
 /// root-list store's rows in the server's `SortName` order, each with its
-/// rail letter over the article-stripped sort name (`#` past Z), the first
-/// row is the Hero default, the Hero is the D1 builder's facts with no
-/// Workspace, and the mode carries no pill at all.
+/// rail letter over the article-stripped sort name (`#` past Z), each row's
+/// year and runtime as the Fact columns' facts and no subtitle (design D8),
+/// the first row is the Hero default, the Hero is the D1 builder's facts with
+/// no Workspace, and the mode carries no pill at all.
 #[test]
 fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = plain_movies_app(vec![
-        {
-            let mut item = movie_item(
-                "m-1",
-                "A Movie",
-                1999,
-                5400 * mbv_emby_model::TICKS_PER_SECOND,
-            );
-            item.premiere_date = "1999-06-01T00:00:00Z".into();
-            item.people = vec![
-                mbv_emby_model::EmbyPerson {
-                    name: "Kirsten Johnson".into(),
-                    role: String::new(),
-                    kind: "Director".into(),
-                    id: String::new(),
-                    primary_image_tag: String::new(),
-                },
-                mbv_emby_model::EmbyPerson {
-                    name: "Jane Doe".into(),
-                    role: "Lead".into(),
-                    kind: "Actor".into(),
-                    id: "person-9".into(),
-                    primary_image_tag: "tag-9".into(),
-                },
-            ];
-            item.external_urls = vec![mbv_emby_model::EmbyLink {
-                name: "IMDb".into(),
-                url: "https://www.imdb.com/title/tt0000001".into(),
-            }];
-            item
-        },
-        movie_item("m-2", "B Movie", 0, 900 * mbv_emby_model::TICKS_PER_SECOND),
-        movie_item("m-3", "9th Street", 0, 0),
-    ]);
+    let mut app = plain_movies_app(plain_movie_catalog());
 
     let projection = gui_emby_projection(&mut app, 0);
 
@@ -224,16 +243,32 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         .collect();
     assert_eq!(letters, ['M', 'B', '#'], "the rail letters read the names");
     assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
+        projection.rows[0].year.as_deref(),
         Some("1999"),
-        "a year rides the row's subtitle"
+        "a year rides the row's Year fact"
     );
     assert_eq!(
-        projection.rows[1].subtitle.as_deref(),
-        Some("15:00"),
-        "a runtime rides the row's subtitle when no year exists"
+        projection.rows[0].runtime.as_deref(),
+        Some("1:30:00"),
+        "the runtime rides the row's Runtime fact beside the year"
     );
-    assert!(projection.rows.iter().all(|row| row.date.is_none()));
+    assert_eq!(
+        projection.rows[1].runtime.as_deref(),
+        Some("15:00"),
+        "a runtime rides the row's Runtime fact when no year exists"
+    );
+    assert_eq!(
+        (
+            projection.rows[1].year.as_deref(),
+            projection.rows[2].runtime.as_deref()
+        ),
+        (None, None),
+        "an item with no year or runtime leaves its facts empty"
+    );
+    assert!(
+        projection.rows.iter().all(|row| row.subtitle.is_none()),
+        "the plain rows carry no subtitle: their facts ride the Fact columns"
+    );
     assert!(
         projection.collections.is_none() && !projection.feed_group,
         "the plain mode carries no collection selector"
@@ -270,22 +305,46 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         ],
         "the rows are the director and the release date"
     );
-    // The cast (design D3): the people that are not directors, with Jane
-    // Doe's photo fetched — the director paints in the Director row only.
-    assert_eq!(
-        cast_facts(&hero.cast),
-        vec![("Jane Doe", "Lead", "JD", true)]
-    );
+    // The cast (design D6; user request 2026-12-08): the members with their
+    // roles, so the director paints in the Director row only and no photo
+    // fetch starts.
+    assert_eq!(cast_names(&hero.cast), ["Jane Doe"]);
+    assert_eq!(hero.cast[0].role.as_deref(), Some("Lead"));
     assert!(hero.overview.is_none());
     // No image tag declares a source, so the Hero carries none and the
     // window paints its own placeholder.
     assert!(hero.art.is_none());
+
+    // The painted Hero (design D3, D6): the movie's own name titles it, and
+    // its old header pills are its meta line in their old order — with the
+    // IMDb link intact and no larger unit to lead with.
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "A Movie",
+        "the item's own name is the Hero's title"
+    );
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["1999", "01:30:00", "IMDb"],
+        "the item's own short facts are the meta line, in their old order"
+    );
+    assert_eq!(
+        frame.meta[2].link.as_deref(),
+        Some("https://www.imdb.com/title/tt0000001"),
+        "a link pill keeps the URL it opens"
+    );
+    assert_eq!(
+        frame_cast_names(&frame.cast),
+        ["Jane Doe"],
+        "the painted cast carries the projected members"
+    );
 }
 
 /// The feed-group mode's projection (row 8.1, contract b; 2.6, design D2, D3,
 /// D4): the pills are All and each root folder, with the checked set's pill
 /// checked, the checked folders' items are the rows in the stored date order
-/// with the year gutter and no rail letter, and the mode's flag is set.
+/// with the production year as their Date fact, the programme as their
+/// subtitle, and no rail letter, and the mode's flag is set.
 #[test]
 fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -362,9 +421,9 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
         "the date-ordered list shows no rail"
     );
     assert_eq!(
-        projection.rows[1].date.as_deref(),
+        projection.rows[1].year.as_deref(),
         Some("2020"),
-        "the year rides the feed row's gutter"
+        "the production year rides the feed row's Date fact"
     );
     assert_eq!(
         projection.rows[0].subtitle.as_deref(),
@@ -413,6 +472,145 @@ fn a_folder_or_a_boxset_row_paints_no_hero() {
     );
 }
 
+/// The stub's one Emby library id, the destination the Hero's layout is keyed
+/// by.
+const HERO_LIBRARY: &str = "lib-hero";
+
+/// The picked row's id, whose Hero the contract reads, and its neighbour's,
+/// whose art the Hero's warm fills.
+const PICKED: &str = "pick-1";
+const NEIGHBOUR: &str = "pick-2";
+
+/// The chains a case expects, as the suffix each key carries.
+const POSTER_FIRST: &str = ":Primary,Backdrop";
+const BACKDROP_FIRST: &str = ":Backdrop,Primary";
+
+/// A video Hero item that declares its poster alone: the artwork policy's
+/// portrait arm, whose chain a Compact list keeps.
+fn layout_video_item(id: &str) -> EmbyItem {
+    let mut item = movie_item(id, "A Movie", 1999, 0);
+    item.image_tags.primary = "p-1".into();
+    item
+}
+
+/// An album: the artwork policy's cover arm.
+fn layout_audio_item(id: &str) -> EmbyItem {
+    let mut item = make_item("An Album", "MusicAlbum");
+    item.id = id.into();
+    item
+}
+
+/// A stub `App` whose one active Emby library holds `items` as its root list —
+/// the pick first, its neighbour second — and names no collection type, so the
+/// Hero gate admits a video item and an audio item alike. The image protocol is
+/// on and no Emby client is installed, so a fetch reservation stays visible and
+/// no fetch leaves the process.
+fn layout_app(items: Vec<EmbyItem>) -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("Library", "CollectionFolder");
+    library.id = HERO_LIBRARY.into();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.clear_emby_runtime_for_test();
+    app.enable_image_protocol_for_test();
+    stub_gui_state(|gui| {
+        gui.emby_roots.insert(
+            0,
+            crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(items),
+        );
+    });
+    app
+}
+
+/// Store `layout` for the presented library through the layout switch's own
+/// act, so the layout the Hero reads is the one a press writes.
+fn set_list_layout(app: &mut App, layout: GuiListLayout) {
+    let command = with_stub_gui(app, |core| {
+        core.resolve_library_list(&GuiListAct::Layout(layout))
+    })
+    .expect("the flat Emby list resolves a layout press");
+    apply_gui_library_command(app, command);
+}
+
+/// The Hero's artwork follows the destination's List layout (design D11 of
+/// `gui-library-first-layout`), and the warm that fills the cache around the
+/// pick reads the same layout: a Compact list keeps the artwork policy's chain
+/// — the poster a video item declares — while a Thumbnails list requests the
+/// `Backdrop, Primary` chain under its own cache key with the landscape box a
+/// backdrop names, and an audio item's Thumbnails Hero carries no art and
+/// starts no fetch, because the tile beside it already paints its cover.
+#[rstest]
+#[case::compact_video(
+    GuiListLayout::Compact,
+    vec![layout_video_item(PICKED), layout_video_item(NEIGHBOUR)],
+    Some(POSTER_FIRST),
+    GuiArtShape::Portrait
+)]
+#[case::thumbnails_video(
+    GuiListLayout::Thumbnails,
+    vec![layout_video_item(PICKED), layout_video_item(NEIGHBOUR)],
+    Some(BACKDROP_FIRST),
+    GuiArtShape::Landscape
+)]
+#[case::thumbnails_audio(
+    GuiListLayout::Thumbnails,
+    vec![layout_audio_item(PICKED), layout_audio_item(NEIGHBOUR)],
+    None,
+    GuiArtShape::Square
+)]
+fn the_hero_artwork_follows_the_list_layout(
+    #[case] layout: GuiListLayout,
+    #[case] items: Vec<EmbyItem>,
+    #[case] chain: Option<&str>,
+    #[case] shape: GuiArtShape,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    // The press paints the list once at the layout it replaces, and that paint
+    // requests the replaced layout's art; the contract reads a second `App`,
+    // which starts from the stored layout with an empty image cache.
+    let mut pressed = layout_app(items.clone());
+    set_list_layout(&mut pressed, layout);
+    let mut app = layout_app(items);
+    // The neighbour warm waits out the navigation-idle window, as the Music
+    // Hero's does.
+    app.backdate_navigation_for_test(std::time::Duration::from_secs(1));
+    let hero = gui_emby_projection(&mut app, 0)
+        .hero
+        .expect("the selected item paints a Hero");
+
+    assert_eq!(
+        hero.art_shape, shape,
+        "the Hero's box is the one {layout:?} names"
+    );
+    if let Some(chain) = chain {
+        let requested = format!("{PICKED}{chain}");
+        assert!(
+            app.image_cache().is_loading(&requested),
+            "the Hero requests {requested}, the chain {layout:?} names"
+        );
+        assert_eq!(
+            hero.art,
+            Some(GuiLibraryArtwork::Loading),
+            "the Hero paints the loading state until {requested} lands"
+        );
+        let warmed = format!("{NEIGHBOUR}{chain}");
+        assert!(
+            app.image_cache().is_loading(&warmed),
+            "the warm fills {warmed}, the key the next pick's Hero requests"
+        );
+    } else {
+        assert!(
+            hero.art.is_none(),
+            "an audio item's Thumbnails Hero carries no art"
+        );
+        assert!(
+            !app.image_cache().has_loading_images(),
+            "an audio item's Thumbnails Hero requests no art, and its neighbour warms none"
+        );
+    }
+}
+
 /// A row image for the cache, as a thumbnail rendition would decode: a
 /// landscape still at the Emby row's size.
 fn row_image() -> image::DynamicImage {
@@ -432,7 +630,8 @@ fn the_plain_mode_rows_paint_their_row_art() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut tagged = movie_item("m-1", "A Movie", 1999, 0);
     tagged.image_tags.thumb = "t1".into();
-    let key = mbv_images::row::emby_row_request(&tagged, false).cache_key;
+    let key =
+        mbv_images::row::emby_row_request(&tagged, false, mbv_images::RowSize::Compact).cache_key;
     let untagged = movie_item("m-2", "B Movie", 0, 0);
     let mut app = plain_movies_app(vec![tagged, untagged]);
     app.seed_card_image_for_test(key.clone(), row_image());
@@ -470,21 +669,17 @@ fn pill_facts(facts: &GuiHeroFacts) -> Vec<(String, Option<MetaKind>, Option<Str
         .collect()
 }
 
-/// One row of `facts` as `(label, text)`, in paint order.
-/// The cast as `(name, role, initials, has photo)`, in the order the Hero carries it.
-fn cast_facts(cast: &[GuiHeroCastMember]) -> Vec<(&str, &str, &str, bool)> {
-    cast.iter()
-        .map(|member| {
-            (
-                member.name.as_str(),
-                member.role.as_str(),
-                member.initials.as_str(),
-                member.photo.is_some(),
-            )
-        })
-        .collect()
+/// The cast's names, in the order the Hero carries them.
+fn cast_names(cast: &[GuiCastMember]) -> Vec<&str> {
+    cast.iter().map(|member| member.name.as_str()).collect()
 }
 
+/// The painted cast's names, in the order the Hero carries them.
+fn frame_cast_names(cast: &[GuiCastMemberFrame]) -> Vec<&str> {
+    cast.iter().map(|member| member.name.as_str()).collect()
+}
+
+/// One row of `facts` as `(label, text)`, in paint order.
 fn row_facts(facts: &GuiHeroFacts) -> Vec<(GuiHeroFactLabel, String)> {
     facts
         .rows
@@ -505,33 +700,36 @@ fn cast_app(people: Vec<EmbyPerson>) -> App {
     plain_movies_app(vec![item])
 }
 
-/// One cast outcome the frame carries: the member's name, role, and
-/// initials, and whether a photo rides.
-type ExpectedMember = (&'static str, &'static str, &'static str, bool);
-
-/// The cast of a movie's Hero (gui-hero-design-polish design D3; spec
-/// scenario "A cast member with no photo"): the director paints in the
-/// Director row and not in the cast; a person with an id and a tag has a
-/// photo; a person with no tag has the initials and no photo.
+/// The cast of a movie's Hero (design D6 of `gui-library-first-layout`;
+/// user request 2026-12-08): the people that are not directors, each with the
+/// role the item credits them with, in the order Emby gives — a person's id
+/// and tag no longer fetch a photo, so only the name and role ride.
 #[rstest]
 #[case::a_director_is_not_in_the_cast(
     vec![person("Kirsten Johnson", "", "Director", "", "")],
-    Vec::<ExpectedMember>::new(),
+    Vec::<&str>::new(),
+    Vec::new(),
     "the director is the Director row, not a cast member",
 )]
-#[case::a_person_with_an_id_and_a_tag_has_a_photo(
-    vec![person("Jane Doe", "Lead", "Actor", "person-9", "tag-9")],
-    vec![("Jane Doe", "Lead", "JD", true)],
-    "the id and tag start the Primary photo fetch, so the photo rides",
+#[case::the_non_directors_ride_in_emby_order(
+    vec![
+        person("Jane Doe", "Lead", "Actor", "person-9", "tag-9"),
+        person("John Roe", "Second", "Actor", "person-8", ""),
+    ],
+    vec!["Jane Doe", "John Roe"],
+    vec![Some("Lead"), Some("Second")],
+    "the cast is the non-directors' names and roles, whether or not a person carries a tag",
 )]
-#[case::a_person_with_no_tag_has_initials_and_no_photo(
-    vec![person("Jane Doe", "Lead", "Actor", "person-9", "")],
-    vec![("Jane Doe", "Lead", "JD", false)],
-    "no tag means no photo, and the initials fall in",
+#[case::a_roleless_member_names_alone(
+    vec![person("Jane Doe", "", "Actor", "", "")],
+    vec!["Jane Doe"],
+    vec![None],
+    "a member the payload gives no role still rides, with no role",
 )]
-fn the_cast_carries_the_non_directors_and_their_photo_rules(
+fn the_cast_carries_the_non_directors_names_and_roles(
     #[case] people: Vec<EmbyPerson>,
-    #[case] expected: Vec<ExpectedMember>,
+    #[case] expected: Vec<&str>,
+    #[case] expected_roles: Vec<Option<&str>>,
     #[case] why: &str,
 ) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -540,7 +738,15 @@ fn the_cast_carries_the_non_directors_and_their_photo_rules(
     let projection = gui_emby_projection(&mut app, 0);
 
     let hero = projection.hero.expect("the Hero paints");
-    assert_eq!(cast_facts(&hero.cast), expected, "{why}");
+    assert_eq!(cast_names(&hero.cast), expected, "{why}");
+    assert_eq!(
+        hero.cast
+            .iter()
+            .map(|member| member.role.as_deref())
+            .collect::<Vec<_>>(),
+        expected_roles,
+        "{why}"
+    );
 }
 
 /// Every row an Emby list paints resolves through the right-click menu's row

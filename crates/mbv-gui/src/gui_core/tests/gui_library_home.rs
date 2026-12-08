@@ -345,7 +345,8 @@ fn home_rows_paint_their_row_art_and_fetch_nothing_before_rows_in_view() {
         1200 * mbv_emby_model::TICKS_PER_SECOND,
     );
     movie.image_tags.thumb = "t1".into();
-    let movie_key = mbv_images::row::emby_row_request(&movie, false).cache_key;
+    let movie_key =
+        mbv_images::row::emby_row_request(&movie, false, mbv_images::RowSize::Compact).cache_key;
     let mut app = home_app(vec![movie]);
     app.config_for_test(|config| {
         config.audiobookshelf_setup = Some(mbv_config::AudiobookshelfSetup::new(server));
@@ -361,7 +362,8 @@ fn home_rows_paint_their_row_art_and_fetch_nothing_before_rows_in_view() {
     });
     app.seed_feed_entries_for_test(vec![recent_feed_entry("feed-entry", now - 2 * 3600)]);
     app.seed_card_image_for_test(movie_key.clone(), landscape_row_image());
-    let episode_key = mbv_images::abs_row_cache_key(server, "pod-lib", 0);
+    let episode_key =
+        mbv_images::abs_row_cache_key(server, "pod-lib", 0, mbv_images::RowSize::Compact);
     app.seed_card_image_for_test(episode_key.clone(), square_row_image());
 
     let projection = gui_home_projection(&mut app);

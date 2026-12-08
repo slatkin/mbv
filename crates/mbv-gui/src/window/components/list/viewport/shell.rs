@@ -46,7 +46,7 @@ use crate::window::components::list::viewport::scroll::{
 use crate::window::components::list::viewport::scrollbar::list_scrollbar;
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
-    ListRow, ListSink, ListSource, painted_state, role_takes_press,
+    ListRow, ListSink, ListSource, TileBox, painted_state, role_takes_press,
 };
 use crate::window::input::f32_from_f64;
 use crate::window::layout::length_moved;
@@ -71,8 +71,10 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub store: Signal<ListScroll>,
     /// The scroller's padding.
     pub padding: &'static str,
-    /// The measured viewport height, reported to the list's scroll store.
-    pub on_measure: Callback<f32>,
+    /// The measured viewport, reported to the list's scroll store: the
+    /// scroller's border box as its width and height in pixels, which the
+    /// rows in view, a flat list's Fact columns, and its Large row all read.
+    pub on_measure: Callback<(f32, f32)>,
     /// The native scroll offset, reported to the list's scroll store.
     pub on_scroll: Callback<f32>,
     /// Whether the list reports its rows in view to the core, through its sink.
@@ -177,8 +179,8 @@ where
                             style: "height: {above}px;",
                             "aria-hidden": "true",
                         }
-                        for (offset, row) in painted.iter().enumerate() {
-                            {painted_row(wiring, row, scrolled.start + offset, &reorder, pressed)}
+                        for run in display_runs(painted) {
+                            {painted_row(wiring, &run, scrolled.start, &reorder, pressed)}
                         }
                         li {
                             style: "height: {below}px;",
@@ -192,15 +194,49 @@ where
     }
 }
 
-/// Paint one row of the window: its box, its pointer marker and height, the
-/// press that arms the reorder drag when the level's row build passed its
-/// sink, which records the row a pointer pressed (so the pick reveal can tell
-/// a press's pick from a navigation's), the row's host, and the drag's art
-/// while the row anchors one.
+/// One display row of the window (design D3; gui-library-first-layout design
+/// D9): the row that opens it, and the tiles that paint inside that row's box —
+/// empty on every row that paints a display row of its own.
+struct DisplayRun<'a, Key, Extra> {
+    /// The run's first row's index in the painted rows.
+    offset: usize,
+    /// The row that opens the display row, and carries its height.
+    head: &'a ListRow<Key, Extra>,
+    /// The Thumbnails tiles that paint beside the head inside its box.
+    tiles: &'a [ListRow<Key, Extra>],
+}
+
+/// The painted rows as the display rows they paint (design D9): a Thumbnails
+/// tile row as the tile that opens it with the tiles that follow it, and every
+/// other row as itself with no tile beside it.
+fn display_runs<Key, Extra>(painted: &[ListRow<Key, Extra>]) -> Vec<DisplayRun<'_, Key, Extra>> {
+    let mut runs = Vec::new();
+    let mut offset = 0;
+    while let Some(head) = painted.get(offset) {
+        let tiles = painted[offset + 1..]
+            .iter()
+            .take_while(|row| row.tile.is_some_and(|tile| !tile.head))
+            .count();
+        runs.push(DisplayRun {
+            offset,
+            head,
+            tiles: &painted[offset + 1..offset + 1 + tiles],
+        });
+        offset += 1 + tiles;
+    }
+    runs
+}
+
+/// Paint one display row of the window: its box, its pointer marker and height,
+/// the press that arms the reorder drag when the level's row build passed its
+/// sink, which records the row a pointer pressed (so the pick reveal can tell a
+/// press's pick from a navigation's), the row's host, and the drag's art while
+/// the row anchors one. A Thumbnails tile row paints through [`painted_tiles`]
+/// instead (design D9).
 fn painted_row<S>(
     wiring: &ViewportWiring<'_, S>,
-    row: &ListRow<S::Key, S::Extra>,
-    index: usize,
+    run: &DisplayRun<'_, S::Key, S::Extra>,
+    window_start: usize,
     reorder: &ReorderCapability<S::Extra>,
     mut pressed: Signal<Option<S::Key>>,
 ) -> Element
@@ -208,6 +244,11 @@ where
     S: ListSource,
     S::Extra: RowPainter,
 {
+    let index = window_start + run.offset;
+    if run.head.tile.is_some() {
+        return painted_tiles(wiring, run, index, pressed);
+    }
+    let row = run.head;
     let rows = &wiring.cached.rows;
     let caps = wiring.source.caps();
     let heights = wiring.heights;
@@ -255,6 +296,97 @@ where
     }
 }
 
+/// Paint one Thumbnails tile row (gui-library-first-layout design D9): the one
+/// box the tile row's height spans, and the run's tiles top-aligned inside it,
+/// each at its own width with its own gap after it, so the row's bottom gap
+/// stays empty. A tile carries its own pointer marker and records its own press:
+/// the tile row's box carries neither, because the pointer over the gap between
+/// two tiles resolves to no tile rather than to whichever tile opened the row.
+///
+/// A tile starts no drag: the level's row build passed no sink, so the row
+/// holds no boxes to resolve a drop against, and the tile paints no arm.
+fn painted_tiles<S>(
+    wiring: &ViewportWiring<'_, S>,
+    run: &DisplayRun<'_, S::Key, S::Extra>,
+    index: usize,
+    pressed: Signal<Option<S::Key>>,
+) -> Element
+where
+    S: ListSource,
+    S::Extra: RowPainter,
+{
+    let heights = wiring.heights;
+    let sink = wiring.source.sink();
+    let height = heights.of(run.head);
+    let id = sink.row_key(run.head.key.clone()).to_string();
+    rsx! {
+        li {
+            key: "{id}",
+            class: "flex items-start",
+            style: "position: relative; height: {height}px;",
+            for (offset, (tile, tile_box)) in tiles_of(run).enumerate() {
+                {painted_tile(wiring, tile, tile_box, index + offset, pressed)}
+            }
+        }
+    }
+}
+
+/// The tiles of one display row with the boxes they paint in, in row-major
+/// order: the row that opens the display row, then the run's later tiles.
+fn tiles_of<'a, Key, Extra>(
+    run: &'a DisplayRun<'a, Key, Extra>,
+) -> impl Iterator<Item = (&'a ListRow<Key, Extra>, TileBox)> {
+    std::iter::once(run.head)
+        .chain(run.tiles.iter())
+        .filter_map(|row| Some((row, row.tile?)))
+}
+
+/// One tile of a Thumbnails tile row (design D9): the box the level's grid gave
+/// it, its own pointer marker, the press it records, and its own row host. Every
+/// tile is a row of the level's model, so its fill, its play look, its hover
+/// controls, and its three acts are its own.
+fn painted_tile<S>(
+    wiring: &ViewportWiring<'_, S>,
+    row: &ListRow<S::Key, S::Extra>,
+    tile: TileBox,
+    index: usize,
+    mut pressed: Signal<Option<S::Key>>,
+) -> Element
+where
+    S: ListSource,
+    S::Extra: RowPainter,
+{
+    let rows = &wiring.cached.rows;
+    let caps = wiring.source.caps();
+    let sink = wiring.source.sink();
+    let state = painted_state(row, wiring.source.row_state(row), caps);
+    let subtree = subtree_facts(rows, index, state.open);
+    let key = sink.row_key(row.key.clone());
+    let id = key.to_string();
+    let pressed_key = row.key.clone();
+    let sender = sink.sender();
+    let (width, height, gap) = (tile.width, tile.height, tile.gap);
+    let tile_style = format!(
+        "position: relative; flex: none; width: {width}px; height: {height}px; margin-right: {gap}px;"
+    );
+    let host_row = row.clone().into_key(key);
+    rsx! {
+        div {
+            key: "{id}",
+            style: "{tile_style}",
+            "data-pointer-row": "{id}",
+            onpointerdown: move |_event: PointerEvent| pressed.set(Some(pressed_key.clone())),
+            RowHost::<S::Extra> {
+                row: host_row,
+                state,
+                subtree,
+                height,
+                sender,
+            }
+        }
+    }
+}
+
 /// Report the list's measured box (design D3, D4, D5): the rows in view follow
 /// the height, and a drag resolves its drop against the box and keeps the last
 /// insertion point outside it. This is the scroller's `onresize` handler: the
@@ -262,13 +394,15 @@ where
 /// the one fact a resize event does not carry — comes from the mounted
 /// handle's client rect, re-read on the same event. The box the drag resolves
 /// against is that size at that origin on every resize — a width-only resize
-/// from a divider drag moves the box too — while the height reaches the list's
-/// scroll store and the cursor reveal re-runs (D5) only when the height moves
-/// by more than half a pixel (D5).
+/// from a divider drag moves the box too — while the size reaches the list's
+/// scroll store, and the cursor reveal re-runs (D5) only when the height moves
+/// by more than half a pixel (D5). The width reaches the store beside the
+/// height because a flat list fits its row and its Fact columns to it
+/// (gui-library-first-layout design D8).
 fn measured_height_resize(
     mounted: Signal<Option<Event<MountedData>>>,
     viewport: Signal<ListBox>,
-    on_measure: Callback<f32>,
+    on_measure: Callback<(f32, f32)>,
     mut reveal: Signal<u64>,
 ) -> impl FnMut(Event<ResizeData>) + 'static {
     let mut last_width: Signal<Option<f32>> = use_signal(|| None);
@@ -289,7 +423,9 @@ fn measured_height_resize(
         }
         if height_moved {
             last_height.set(Some(height));
-            on_measure.call(height);
+        }
+        on_measure.call((width, height));
+        if height_moved {
             *reveal.write() += 1;
         }
         let mounted = mounted.cloned();
@@ -316,12 +452,13 @@ fn measured_height_resize(
 /// fires only when its box changes, so a list that opens into the box the
 /// previous list left never reports its height and its window stays empty.
 /// The effect follows the list instance and its unmeasured fact, and reads
-/// the mounted box once for an unmeasured list.
+/// the mounted box once for an unmeasured list; a flat list's Fact columns and
+/// its Large row need the width, so the one read reports both sides.
 fn use_measure_unmeasured(
     mounted: Signal<Option<Event<MountedData>>>,
     list: String,
     view: ListScroll,
-    on_measure: Callback<f32>,
+    on_measure: Callback<(f32, f32)>,
 ) {
     let unmeasured = view.viewport_height <= 0.0;
     use_effect(use_reactive(
@@ -337,7 +474,7 @@ fn use_measure_unmeasured(
                 if let Ok(rect) = event.get_client_rect().await {
                     let height = f32_from_f64(rect.size.height);
                     if height > 0.0 {
-                        on_measure.call(height);
+                        on_measure.call((f32_from_f64(rect.size.width), height));
                     }
                 }
             });

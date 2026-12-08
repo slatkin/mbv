@@ -571,6 +571,14 @@ _Avoid_: application popup, Sidebar, full-window overlay, separate detail block
 The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
 _Avoid_: player strip
 
+### List layout
+The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, the Shows New view, and every Favourites view offer it. The Music and Shows tree lists, the Shows Upcoming view, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.
+_Avoid_: view mode, display mode, list mode
+
+### Fact column
+A typed, aligned column of item fact text beside the title on a flat *GUI Library panel* row in the Compact list and Large list layouts. Each destination names its columns in priority order: year, runtime, and genre on a plain Emby library; date, duration, and description on Podcasts; duration, narrator, and genre on Audiobooks. The list shows a column only while its own measured width holds the title's minimum width and every column of higher priority, and a list that narrows drops the highest priority number first. A fact that a column holds leaves the row's subtitle and trailing text, and an item with no value leaves its cell empty. The played mark keeps its place after the last column and never drops. A tree list has none. The Large list paints the item's description on a line under the title, so the Description column does not show there.
+_Avoid_: extra column, metadata column
+
 ### List sort
 The single-choice order of a flat *GUI Library panel* list: Title, Author on Audiobooks, Newest, or Oldest. Exactly one is active per destination, and it is sticky per destination.
 _Avoid_: date order (for the control), sort pill
@@ -595,9 +603,9 @@ _Avoid_: debounce (names the settle window only, not the rule), throttle, freeze
 The Library panel slot for one browse pill bar. A letter range, group, bucket, section, or the Feeds watched-filter pills followed by feed groups are examples.
 _Avoid_: selector bar
 
-### Fact pill (GUI)
-A short Hero fact in a pill in the Hero's header band, such as a year, a genre, a runtime, or a count. A pill may link to a provider page. The Hero's longer facts sit in fact rows of the detail block instead.
-_Avoid_: chip, tag, badge
+### Hero meta line
+The line of short Hero facts under the title. When the item belongs to a larger unit, that unit's name starts the line; short facts follow. A meta entry may be an external link, and a Home larger-unit entry may be the library-place link. Longer facts that need labels stay in fact rows.
+_Avoid_: chip, tag, badge, fact pill (the retired name)
 
 ### Branch swatch (GUI)
 The flat colour square on a branch row of a *GUI Library panel* tree that tells it apart from its siblings. It carries no meaning and no artwork.
@@ -607,12 +615,8 @@ _Avoid_: chip, colour chip, tag
 The recessed block that holds the leaf rows of one open parent in a *GUI Library panel* tree.
 _Avoid_: tray (the *Tray* is the desktop status icon), card
 
-### Hero backdrop (GUI)
-The Hero's own art, heavily blurred into soft colour fields, behind the header and the detail block at the full width of the Hero pane, fading into the pane's background towards the bottom. The core bakes it as one opaque JPEG on the `backdrop/` art path, so the window uses no opacity, gradient, or filter. It is not a glow: no halo, shadow, or tint. It differs from the dimmed scrim of the Library Hero overlay and from a CSS blur filter.
-_Avoid_: glow, background image
-
 ### Hero header
-The Wide Library panel slot for selected-item facts and artwork. Its closed content-derived shapes are Landscape (artwork above text), Portrait and Square (text beside artwork). The panel derives the shape from the artwork policy. A destination never selects an arm.
+The Hero's top: the artwork and the title, one above the other and never beside each other. The artwork box takes the shape the artwork policy declares — Landscape, Portrait, or Square — and the panel derives it; a destination never selects an arm. In the GUI Library panel the header is pinned above the Hero's one scrolling body, so the meta line, the actions, the overview, the fact rows, the cast, and the list band scroll under it while the artwork and the title stay.
 _Avoid_: hero variant
 
 ### Workspace
@@ -628,7 +632,7 @@ The *GUI Library panel*'s Music Hero state for a picked artist. A press on an ar
 _Avoid_: artist detail page, artist screen, artist hero
 
 ### Hero pane
-The fixed `#1e2326` slot `BgDim` dark sheet of the Wide hero pane that holds the hero. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
+The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the left edge of the Library panel, before the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
 _Avoid_: recessed box, hero panel, detail panel
 
 ### Main content box
@@ -720,7 +724,7 @@ The *List base* level for every Hero list band and the Music artist page. It add
 _Avoid_: workspace table, detail table, track table
 
 ### Hero base
-The GUI component level that paints one `GuiHeroFrame`: the header band, the detail block, the artwork, the overview, the cast, the actions, the favourite heart, the backdrop, and the optional *Workspace list* body. A Hero carries data only, never an `Element` or a child slot. It is `crates/mbv-gui/src/window/components/hero.rs` and `hero/`.
+The GUI component level that paints one `GuiHeroFrame` as one stacked column: the artwork, the title, the *Hero meta line*, the actions with the favourite heart, the overview, the fact rows, the cast, and the optional *Workspace list* body. A Hero carries data only, never an `Element` or a child slot. It is `crates/mbv-gui/src/window/components/hero.rs` and `hero/`.
 _Avoid_: hero component, hero painter, hero frame (the frame is the data)
 
 ### Control base

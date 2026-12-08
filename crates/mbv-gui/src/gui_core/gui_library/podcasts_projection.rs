@@ -19,13 +19,13 @@ pub(super) mod resolve;
 use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfProgress, AudiobookshelfShow,
 };
-use mbv_emby_model::seconds_to_ticks;
+use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
 use mbv_queue::{AudiobookshelfEpisodeCatalog, AudiobookshelfQueueItem};
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, AudiobookshelfEpisodeFilter};
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_episode;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::row_date;
+use mbv_ui_model::ui_util::{description_line, fmt_duration_short, row_date};
 use mbv_ui_msg::PodcastEpisodeTarget;
 use std::collections::HashSet;
 
@@ -37,6 +37,7 @@ use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_or_first};
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -198,7 +199,8 @@ fn podcasts_projection(
     let sort = sort_frame.active;
     let collections =
         super::collection_command::collections(app, gui, GuiCollectionTarget::Podcasts(lib_idx));
-    let (rows, loading, failed) = podcast_rows(app, lib_idx, set.as_ref(), sort);
+    let layout = list_layout(app, gui, GuiLayoutList::Podcasts(lib_idx));
+    let (rows, loading, failed) = podcast_rows(app, lib_idx, set.as_ref(), sort, layout);
     let selected = podcast_selected(gui, lib_idx, &rows);
     let hero = selected
         .as_deref()
@@ -239,6 +241,7 @@ fn podcast_rows(
     lib_idx: usize,
     set: &GuiCollectionSet,
     sort: GuiListSort,
+    layout: Option<GuiListLayout>,
 ) -> (Vec<GuiPodcastsRow>, bool, bool) {
     let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
         return (Vec::new(), true, false);
@@ -302,7 +305,7 @@ fn podcast_rows(
     };
     let rows = episodes
         .iter()
-        .map(|episode| podcast_row(app, state, episode, sort))
+        .map(|episode| podcast_row(app, state, episode, sort, layout))
         .collect();
     (
         rows,
@@ -403,9 +406,10 @@ fn podcast_episode_artwork(app: &mut App, show_id: &str) -> Option<GuiLibraryArt
     Some(super::artwork::resolve_gui_art(app, &cache_key))
 }
 
-/// One row of the active list (row 10.1): the TUI podcast row's facts —
-/// the episode title, the parent show's title, and the publish date in the
-/// right-aligned gutter — with the row's played state, the rail letter the
+/// One row of the active list (row 10.1): the TUI podcast row's facts — the
+/// episode title, with the parent show's title staying under it — the publish
+/// date filling the Date column, the Duration column, the cleaned description
+/// filling the Description column, the row's played state, the rail letter the
 /// list's name sort gives it (design D6), and the show cover the episode
 /// artwork policy names (gui-delineated-rows design D5), read from the cache
 /// alone.
@@ -414,23 +418,48 @@ fn podcast_row(
     state: &AudiobookshelfBrowseState,
     episode: &AudiobookshelfDownloadedEpisode,
     sort: GuiListSort,
+    layout: Option<GuiListLayout>,
 ) -> GuiPodcastsRow {
     let show = show_of(state, &episode.library_item_id);
     let progress = state
         .progress
         .get(&(episode.library_item_id.clone(), episode.episode_id.clone()));
-    let art = row_art(app, show.and_then(catalog_show_row_source).as_ref());
+    let art = row_art(app, layout, show.and_then(catalog_show_row_source).as_ref());
+    let row_state = episode_row_state(progress, episode.duration_seconds);
     GuiPodcastsRow {
         id: GuiPodcastEpisodeId::new(episode.library_item_id.clone(), episode.episode_id.clone())
             .encode(),
         title: episode.title.clone(),
         subtitle: show.map(|show| show.title.clone()),
         date: row_date(episode.published_at),
-        state: episode_row_state(progress, episode.duration_seconds),
+        duration: episode_duration(episode.duration_seconds, progress, &row_state),
+        description: episode.description.as_deref().and_then(description_line),
+        state: row_state,
         sort_letter: sort.rail_letter(&episode.title),
         art,
         media: GuiRowMediaKind::Audio,
     }
+}
+
+/// The row's Duration column (design D8): the episode's total duration in the
+/// list's short form, or — while the row resumes — the time it has left, the
+/// duration minus the saved position clamped at zero, under the same
+/// `should_resume` gate that makes the row `Active`. A finished episode keeps
+/// its total, as an unstarted one does. `None` when the episode carries no
+/// duration.
+fn episode_duration(
+    duration_seconds: Option<f64>,
+    progress: Option<&AudiobookshelfProgress>,
+    state: &MediaSemanticState,
+) -> Option<String> {
+    let total = seconds_to_ticks(duration_seconds?);
+    let position = match (state, progress) {
+        (MediaSemanticState::Active { .. }, Some(progress)) => {
+            seconds_to_ticks(progress.current_time_seconds)
+        }
+        _ => 0,
+    };
+    (total > 0).then(|| fmt_duration_short((total - position).max(0) / TICKS_PER_SECOND))
 }
 
 /// The parent show of `library_item_id` in the published show list.

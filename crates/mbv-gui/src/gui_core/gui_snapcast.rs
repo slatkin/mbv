@@ -133,6 +133,7 @@ impl GuiCore {
                 types: Vec::new(),
                 source: mbv_images::ImageSource::Snapcast { art_url },
                 rendition: mbv_images::ImageRendition::Row(mbv_images::RowRendition {
+                    size: mbv_images::RowSize::Compact,
                     square: true,
                     emby: None,
                 }),

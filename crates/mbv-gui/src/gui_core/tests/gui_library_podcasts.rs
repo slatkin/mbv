@@ -109,7 +109,9 @@ fn projection_app() -> App {
 }
 
 /// All merges every listed show's episodes in the date order (row 10.1,
-/// contract a): newest first with the undated episode last, the pill row All
+/// contract a): newest first with the undated episode last, each row's publish
+/// date as its Date fact, its total duration as its Duration fact and its
+/// cleaned description as the description line (design D8), the pill row All
 /// plus one pill per show by title with All checked, the first row as the
 /// selected episode, and the Hero carrying that episode's facts, its
 /// description, and the parent show's Square cover.
@@ -133,16 +135,33 @@ fn all_merges_two_shows_in_date_order_with_the_default_hero() {
     assert_eq!(
         projection.rows[0].subtitle.as_deref(),
         Some("Show B"),
-        "the merged row names its own show"
+        "the merged row names its own show under the title"
     );
     assert_eq!(
         projection.rows[0].date.as_deref(),
         Some(mbv_ui_model::ui_util::fmt_publish_date_short(1_800_000_000).as_str()),
-        "the gutter carries the publish date"
+        "the Date fact carries the publish date"
     );
     assert_eq!(
         projection.rows[2].date, None,
-        "an undated episode carries no gutter"
+        "an undated episode carries no Date fact"
+    );
+    assert_eq!(
+        (
+            projection.rows[0].duration.as_deref(),
+            projection.rows[1].duration.as_deref()
+        ),
+        (Some("20:00"), Some("10:00")),
+        "an unstarted episode's Duration fact is its total duration"
+    );
+    assert_eq!(
+        (
+            projection.rows[0].description.as_deref(),
+            projection.rows[2].description.as_deref()
+        ),
+        (Some("The B show's newest episode."), None),
+        "the episode's cleaned description is the row's description line, and \\
+         an episode with none fills none"
     );
 
     let collections = &projection.collections;
@@ -362,7 +381,9 @@ fn a_vanished_checked_show_falls_back_to_all() {
 /// The rows carry the shared row rule (row 10.1, spec `playback-resume`):
 /// the Audiobookshelf constructor's states — a finished episode is `Played`
 /// whatever its position, an unfinished one that Play would resume is
-/// `Active` with its percent, and every other episode is `Ordinary`.
+/// `Active` with its percent, and every other episode is `Ordinary` — and the
+/// Duration fact follows it (design D8): a resuming row shows the time it has
+/// left, and a finished or unstarted row shows the total.
 #[test]
 fn the_rows_carry_the_played_and_resume_state() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -386,6 +407,17 @@ fn the_rows_carry_the_played_and_resume_state() {
             },
             MediaSemanticState::Played,
         ]
+    );
+    let durations: Vec<Option<&str>> = projection
+        .rows
+        .iter()
+        .map(|row| row.duration.as_deref())
+        .collect();
+    assert_eq!(
+        durations,
+        [Some("20:00"), Some("5:00"), Some("10:00")],
+        "the resuming row shows the time it has left, and the unstarted and \\
+         the finished rows show their total"
     );
 }
 
@@ -576,7 +608,7 @@ fn a_podcast_row_shows_its_show_cover() {
     let server = app
         .audiobookshelf_server_url()
         .expect("the app names its Audiobookshelf server");
-    let key = mbv_images::abs_row_cache_key(&server, "show-b", 0);
+    let key = mbv_images::abs_row_cache_key(&server, "show-b", 0, mbv_images::RowSize::Compact);
     let cover = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
         72,
         72,

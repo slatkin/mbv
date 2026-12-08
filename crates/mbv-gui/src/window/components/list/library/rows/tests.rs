@@ -2,19 +2,35 @@
 //! letter's press scrolls the list to the first painted row under the letter,
 //! so the rail's target is that row's key and never the letter heading above
 //! it. The letter's face and the rail's geometry are the stylesheet's work, so
-//! no test here paints a letter, opens a window, or waits.
+//! the rail's own test paints no letter and opens no window.
 //!
 //! A list under a non-name sort carries no rail at all: the frame side owns
 //! that state (`gui_library_emby::projection`'s date-ordered list test).
+//!
+//! The Large List layout's painted structure (gui-library-first-layout design
+//! D9, task 5.1) is the one test here that paints: the row model the level
+//! builds carries the frame's layout, and the base's row host paints the
+//! media-shaped art box and the one description line from it. The fixture is
+//! the level's frame and the shared row host, with no window and no wait.
 
 use std::sync::Arc;
 
-use crate::bridge::frame::list::{
-    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
-    GuiListId, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-};
+use blitz_traits::shell::{ColorScheme, Viewport};
+use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 
+use crate::bridge::frame::list::{
+    GuiFactColumn, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame,
+    GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
+};
+use crate::bridge::intent::GuiListIntent;
+use crate::gui_core::GuiListLayout;
+use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::{ListSink, RowState};
+use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
+
+use super::super::heights::library_heights;
 use super::{RailEntry, painted_rows, rail_entries};
 
 /// One letter heading, as a projection mints it: a `Heading` row titled with
@@ -40,6 +56,8 @@ fn row(key: &str, title: &str, role: GuiRowRole) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -62,6 +80,8 @@ fn frame() -> GuiListFrame {
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Audiobooks".to_owned()),
             sort: None,
+            layout: None,
+            columns: Vec::new(),
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
@@ -103,7 +123,11 @@ fn a_rail_letter_press_targets_the_letter_heading() {
     let frame = frame();
     let letters = frame.letters.as_ref().expect("the fixture paints a rail");
 
-    let entries = rail_entries(&painted_rows(&frame, ""), letters);
+    let entries = rail_entries(
+        &painted_rows(&frame, "", 0.0),
+        letters,
+        GuiListLayout::Compact,
+    );
 
     assert_eq!(
         entries,
@@ -121,5 +145,174 @@ fn a_rail_letter_press_targets_the_letter_heading() {
                 first: None,
             },
         ]
+    );
+}
+
+/// The description the fixture's first item carries.
+const DESCRIPTION: &str = "A ship, a crew, and a war that outlived them.";
+
+/// The width the fixture's rows fit their Fact columns into, in logical pixels:
+/// wide enough for the Date column at the Large layout's 96 px art box, and too
+/// narrow for the Description column, which the layout drops before the fit.
+const ROW_WIDTH: f32 = 500.0;
+
+/// The Large layout's item row height, in logical pixels (design D9).
+const LARGE_HEIGHT: f32 = 112.0;
+
+/// One item row of the fixture: `title`, `description`, and its art thumb.
+fn item(
+    key: &str,
+    title: &str,
+    description: Option<&str>,
+    art: GuiRowThumbFrame,
+) -> GuiListRowFrame {
+    let mut built = row(key, title, GuiRowRole::Leaf);
+    built.description = description.map(str::to_owned);
+    built.art = Some(art);
+    built.columns = vec![
+        Some(crate::bridge::frame::list::GuiMetaSegmentFrame {
+            text: "2024".to_owned(),
+            kind: crate::bridge::frame::list::GuiMetaKindFrame::Date,
+        }),
+        Some(crate::bridge::frame::list::GuiMetaSegmentFrame {
+            text: DESCRIPTION.to_owned(),
+            kind: crate::bridge::frame::list::GuiMetaKindFrame::Date,
+        }),
+    ];
+    built
+}
+
+/// The Large layout's fixture: one heading, a video item with a description
+/// whose image is still loading, and an audio item with no description and no
+/// art source. The header names the Date and Description columns, so the fit
+/// and the layout dropping the description are both painted.
+fn large_frame() -> GuiListFrame {
+    let mut frame = frame();
+    frame.header = Box::new(GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Title("Movies".to_owned()),
+        sort: None,
+        layout: Some(GuiListLayout::Large),
+        columns: vec![GuiFactColumn::Date, GuiFactColumn::Description],
+        choices: Vec::new(),
+        filter: None,
+        refresh: GuiListRefreshFrame::None,
+        expand_all: false,
+        collapse_all: false,
+    });
+    frame.letters = None;
+    frame.rows = Arc::from([
+        heading('A'),
+        item(
+            "a-1",
+            "Ancillary Justice",
+            Some(DESCRIPTION),
+            GuiRowThumbFrame::Loading(GuiRowMediaKind::Video),
+        ),
+        item(
+            "a-2",
+            "Aurora",
+            None,
+            GuiRowThumbFrame::NoSource(GuiRowMediaKind::Audio),
+        ),
+    ]);
+    frame
+}
+
+/// The root: the frame's painted rows through the base's row host, at the
+/// Large layout's height.
+fn large_rows() -> Element {
+    let frame = large_frame();
+    let mut rows = painted_rows(&frame, "", ROW_WIDTH).into_iter();
+    rows.next().expect("the fixture paints its heading");
+    let described = rows.next().expect("the fixture paints its video item");
+    let bare = rows.next().expect("the fixture paints its audio item");
+    let sink = ListSink::new(
+        GuiListId::new("library-list"),
+        Callback::new(|_: GuiListIntent| {}),
+        Callback::new(|key: GuiRowKey| key),
+    );
+    let sender = sink.sender();
+    rsx! {
+        for row in [described, bare] {
+            RowHost::<()> {
+                row,
+                state: RowState::default(),
+                subtree: SubtreeFacts::default(),
+                height: LARGE_HEIGHT,
+                sender: sender.clone(),
+            }
+        }
+    }
+}
+
+/// The fixture's document, after its first build settled.
+fn large_document() -> DioxusDocument {
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(1200, 900, 1.0, ColorScheme::Dark)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = DioxusDocument::new(VirtualDom::new(large_rows), config);
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// Contract (gui-library-first-layout design D9, task 5.1): the Large layout
+/// paints 112 px rows, a media-shaped art box on every thumb state — 64 × 96 px
+/// for a video item and 96 × 96 px for an audio one — and one description line
+/// under the title block's content on an item that carries a description, and
+/// no description node on an item that carries none. The layout drops the
+/// Description Fact column, whose line takes its place.
+#[test]
+fn a_large_row_paints_its_shaped_thumb_and_one_description_line() {
+    let frame = large_frame();
+    let heights = library_heights(&frame);
+    assert_eq!(
+        (heights.root, heights.leaf),
+        (LARGE_HEIGHT, LARGE_HEIGHT),
+        "the Large layout's item rows are not 112 px"
+    );
+    assert_eq!(
+        (heights.heading, heights.spacer),
+        (28.0, 20.0),
+        "a heading or a spacer row changed height with the layout"
+    );
+
+    let doc = large_document();
+    let boxes = marked_values(&doc, "data-list-thumb", "style");
+    assert_eq!(
+        boxes.len(),
+        2,
+        "each Large item row paints one art box: {boxes:?}"
+    );
+    assert!(
+        boxes[0].contains("width: 64px") && boxes[0].contains("height: 96px"),
+        "the video row's art box is not 64 × 96 px: {:?}",
+        boxes[0]
+    );
+    assert!(
+        boxes[1].contains("width: 96px") && boxes[1].contains("height: 96px"),
+        "the audio row's art box is not 96 × 96 px: {:?}",
+        boxes[1]
+    );
+    assert_eq!(
+        marked_values(&doc, "data-list-thumb", "data-list-thumb"),
+        vec!["loading".to_owned(), "none".to_owned()],
+        "the fixture's art states changed"
+    );
+
+    assert_eq!(
+        marked_texts(&doc, "data-list-description"),
+        vec![DESCRIPTION.to_owned()],
+        "the Large rows did not paint exactly the described item's one line"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-list-fact-column", "data-list-fact-column"),
+        vec!["date".to_owned(), "date".to_owned()],
+        "the Large layout painted a Description Fact column or dropped another"
+    );
+    assert!(
+        marked_values(&doc, "data-list-title", "data-list-title").len() == 2,
+        "the fixture's two item rows lost their titles"
     );
 }

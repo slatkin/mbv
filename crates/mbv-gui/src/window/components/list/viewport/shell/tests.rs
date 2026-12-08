@@ -24,7 +24,12 @@ fn mirror_host() -> Element {
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let viewport = use_signal(ListBox::default);
     let laid_out = use_signal(|| 0_u64);
-    let resize = measured_height_resize(mounted, viewport, Callback::new(|_: f32| {}), laid_out);
+    let resize = measured_height_resize(
+        mounted,
+        viewport,
+        Callback::new(|_: (f32, f32)| {}),
+        laid_out,
+    );
     use_scroll_mirror(mounted, HELD_OFFSET, laid_out());
     rsx! {
         div {

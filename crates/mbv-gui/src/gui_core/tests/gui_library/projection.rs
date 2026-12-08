@@ -8,8 +8,31 @@
 //! that file stays within its line ceiling.
 
 use super::*;
+use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
 use mbv_ui_model::music_grouping::ArtistKey;
 use rstest::rstest;
+
+/// The Hero frame the window paints for the active destination.
+fn painted_hero(app: &mut App) -> GuiHeroFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .hero
+        .expect("the Music Hero paints")
+}
+
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
 
 /// The album the Hero shows, by Service id (add-gui-library-panel design D13):
 /// the `Album` subject's id. The artist page picks no album, so a page
@@ -175,7 +198,9 @@ fn a_pick_move_warms_no_neighbour_until_navigation_is_idle() {
 }
 
 /// The Hero's facts for the picked album: the artist header, the album block,
-/// and the tracklist from the cached tracks (add-gui-library-panel design D5).
+/// and the tracklist from the cached tracks (add-gui-library-panel design D5),
+/// and the painted Hero's own name as its title with the artist leading its
+/// meta line (design D3 of `gui-library-first-layout`).
 #[test]
 fn a_picked_album_with_cached_tracks_yields_the_hero_facts_and_tracklist() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -241,6 +266,21 @@ fn a_picked_album_with_cached_tracks_yields_the_hero_facts_and_tracklist() {
             duration: "11:58".to_string(),
         }),
         "the artist header counts every loaded album's tracks"
+    );
+
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "Licensed to Ill",
+        "the album's own name is the Hero's title"
+    );
+    assert!(
+        !frame.title_link,
+        "an album sits inside its artist, so its title opens nothing"
+    );
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["Beastie Boys", "1986", "2 tracks", "8:43"],
+        "the artist leads, then the album's year, track count, and time: no selected collections"
     );
 }
 
@@ -426,7 +466,7 @@ fn a_fallback_artist_row_requests_the_artist_item_its_tracks_named() {
     app.record_artist_name_for_test("Beastie Boys", "artist-7");
 
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Fallback("Beastie Boys".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Fallback("Beastie Boys".into())),
         GuiRowArt::Loading
     );
 }
@@ -453,6 +493,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
         "",
         &mbv_emby_model::EmbyImageTags::default(),
         true,
+        mbv_images::RowSize::Compact,
     )
     .cache_key;
     let cover = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
@@ -471,7 +512,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
     );
     assert_eq!(projection.artists[0].media, GuiRowMediaKind::Audio);
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Service("artist-1".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Service("artist-1".into())),
         GuiRowArt::Image {
             key: key.clone(),
             square: true
@@ -479,7 +520,7 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
         "a Service-named artist shows its own cached image"
     );
     assert_eq!(
-        music_artist_row_art(&app, &ArtistKey::Fallback("Beastie Boys".into())),
+        music_artist_row_art(&app, None, &ArtistKey::Fallback("Beastie Boys".into())),
         GuiRowArt::NoSource
     );
 }
@@ -546,6 +587,26 @@ fn assert_subject(hero: &GuiMusicHero, expected: Subject) {
     }
 }
 
+/// The title the case's subject paints (design D3): the album's own name, or
+/// the artist's name for the artist page.
+fn subject_title(subject: Subject) -> &'static str {
+    match subject {
+        Subject::Album("alb-ill") => "Licensed to Ill",
+        Subject::Album("alb-paul") => "Paul's Boutique",
+        Subject::Album(other) => panic!("the table seeds no album {other}"),
+        Subject::ArtistPage { .. } => "Beastie Boys",
+    }
+}
+
+/// The case's first meta entry (design D3): the album's artist, or the artist
+/// page's album count — never the selected collections.
+fn subject_meta_lead(subject: Subject) -> &'static str {
+    match subject {
+        Subject::Album(_) => "Beastie Boys",
+        Subject::ArtistPage { .. } => "2 albums",
+    }
+}
+
 /// The Hero subject's resolution rule (gui-music-artist-page design D1, D8):
 /// no page pick heroes the album; a page pick for an artist the union holds
 /// heroes the artist page with the artist's albums in the union's order and
@@ -598,6 +659,17 @@ fn the_hero_subject_resolves_the_page_pick_against_the_union(
         .expect("the Hero is never blank while the albums are loaded");
 
     assert_subject(&hero, expected);
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title,
+        subject_title(expected),
+        "the picked item's own name titles the Hero"
+    );
+    assert_eq!(
+        meta_text(&frame.meta).first().cloned(),
+        Some(subject_meta_lead(expected).to_owned()),
+        "the meta line leads with the larger unit's name, or the page's album count"
+    );
     if then_pick.is_some() {
         assert!(
             crate::gui_core::test_support::stub_gui_state(|gui| !gui

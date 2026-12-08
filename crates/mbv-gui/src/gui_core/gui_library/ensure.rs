@@ -186,7 +186,7 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
         return;
     };
     let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
-    match super::launch::emby_destination_kind(app, lead) {
+    match super::launch::destinations::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
             // A landed series lives in the All tree, so a New, Upcoming, or
             // Favourites view the library last showed gives way to All.
@@ -461,7 +461,7 @@ impl GuiDestinationLoads for ShowsLoads {
         // All is left alone (design D4).
         let Some(source) = super::emby_aggregate::scope_members(app, gui, self.lib_idx)
             .into_iter()
-            .find(|source| super::shows_projection::shows_root_needs_load(app, *source))
+            .find(|source| super::shows_projection::items::shows_root_needs_load(app, *source))
         else {
             return GuiStepOutcome::Continue;
         };
@@ -470,7 +470,8 @@ impl GuiDestinationLoads for ShowsLoads {
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let Some(series_id) = super::shows_projection::shows_default_series(app, gui, self.lib_idx)
+        let Some(series_id) =
+            super::shows_projection::items::shows_default_series(app, gui, self.lib_idx)
         else {
             return GuiStepOutcome::Continue;
         };
@@ -482,7 +483,8 @@ impl GuiDestinationLoads for ShowsLoads {
     }
 
     fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
-        let Some(series_id) = super::shows_projection::shows_default_series(app, gui, self.lib_idx)
+        let Some(series_id) =
+            super::shows_projection::items::shows_default_series(app, gui, self.lib_idx)
         else {
             return;
         };

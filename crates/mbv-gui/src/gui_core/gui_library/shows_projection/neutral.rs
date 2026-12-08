@@ -26,6 +26,8 @@
 //! | `loading` | the list's one notice, `Loading` |
 //! | `upcoming_failed` | the notice, `Failed`, with `Upcoming fetch failed`; the core clears the fact today, so the line never paints |
 //! | `sort` | the header's `sort`, present on the New view alone |
+//! | the List layout | the header's `layout`, present on the New view alone |
+//! | the destination's Fact columns (gui-library-first-layout design D8) | the header's `columns`: `Date` on the New view, and none on the All tree and the Upcoming list |
 //! | `series` | `Root` rows at depth zero, each under the `Heading` row of its rail letter, with `Branch` season rows at depth one and `Leaf` episode rows at depth two |
 //! | `rows` | flat `Leaf` rows at depth zero |
 //! | `favourites` | no neutral field here: the favourites views paint the favourites list, which task 2.6 projects |
@@ -70,7 +72,8 @@
 //! | `id` | the row's key |
 //! | `title` | the row's title cell |
 //! | `subtitle` | the row's subtitle cell |
-//! | `date` | the row's trailing segment, typed as a date |
+//! | `date` | the `Date` column's cell on the New view, typed as a date, and the row's trailing segment on the Upcoming list, which names no column |
+//! | `description` | the row's `description`, which the Large layout paints under the title |
 //! | `sort_letter` | the rail's entry for the letter, on the New view's name sort |
 //! | `display_only` | no hover action: an Upcoming premiere takes no play and no enqueue |
 //! | `art` | the row's `art` thumb |
@@ -118,6 +121,7 @@ mod list;
 mod rows;
 
 use crate::bridge::frame::library::GuiLibrarySection;
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::NoticeTexts;
 use crate::gui_core::{GuiCore, GuiDestinationKind, GuiLibraryView, GuiShowsProjection};
 
@@ -154,10 +158,6 @@ const WORKSPACE_HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The word the body list's header names (design D4): the table's accessible
-/// name today.
-const WORKSPACE_HEADING: &str = "Episodes";
-
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
 
@@ -186,22 +186,44 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> Option<GuiLibrarySection> {
     let projection = core.gui_shows_projection(lib_idx);
+    let destination = GuiDestinationKind::Shows { lib_idx };
     if projection.view.is_favourites_view() {
+        let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Favourites(destination));
         return super::super::favourites::neutral::section(
             projection.favourites.as_ref(),
             lib_idx,
-            GuiDestinationKind::Shows { lib_idx },
+            destination,
+            layout,
             label,
         );
     }
+    let layout = list_layout(&core.app, &core.gui, shows_list(projection.view, lib_idx));
     Some(GuiLibrarySection {
-        list: list::list_frame(lib_idx, &projection),
+        list: list::list_frame(lib_idx, &projection, layout, label),
         hero: hero::hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
         location: location(&projection, label),
     })
+}
+
+/// The Shows list a view paints (gui-library-first-layout design D7): the All
+/// series tree and the Upcoming list offer no List layout, and the flat New
+/// list does. A favourites view paints the Favourites list, whose section runs
+/// before the list frame this function's caller builds. The layout switch's
+/// resolver reads the same mapping, so the two cannot name different lists.
+pub(super) fn shows_list(view: GuiLibraryView, lib_idx: usize) -> GuiLayoutList {
+    match view {
+        GuiLibraryView::New => GuiLayoutList::ShowsNew(lib_idx),
+        GuiLibraryView::Upcoming => GuiLayoutList::ShowsUpcoming,
+        GuiLibraryView::All => GuiLayoutList::ShowsTree,
+        GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => {
+            GuiLayoutList::Favourites(GuiDestinationKind::Shows { lib_idx })
+        }
+    }
 }
 
 /// The Status bar's location segments (design D10): the destination's tab

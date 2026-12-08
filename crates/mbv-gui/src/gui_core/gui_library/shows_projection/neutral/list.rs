@@ -8,19 +8,42 @@ use std::sync::Arc;
 use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::list::{
     GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey, GuiChoiceMarkFrame,
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_notice::list_notice as notice;
-use crate::gui_core::{GuiDestinationKind, GuiLibraryView, GuiShowsProjection};
+use crate::gui_core::gui_library::neutral_common::heading_mark;
+use crate::gui_core::{GuiDestinationKind, GuiLibraryView, GuiListLayout, GuiShowsProjection};
 
 use super::rows::{flat_letters, flat_row, series_letters, series_rows};
 use super::{COLLECTIONS_CHOICE_ID, TEXTS, VIEW_CHOICE_ID};
 
+/// The Fact columns the New view names (gui-library-first-layout design D8):
+/// the row's date alone. The All tree and the Upcoming list name no column, so
+/// an Upcoming row keeps its date as its trailing text.
+const NEW_COLUMNS: [GuiFactColumn; 1] = [GuiFactColumn::Date];
+
+/// The Fact columns the active view names (design D8).
+fn flat_columns(view: GuiLibraryView) -> &'static [GuiFactColumn] {
+    match view {
+        GuiLibraryView::New => &NEW_COLUMNS,
+        GuiLibraryView::All
+        | GuiLibraryView::Upcoming
+        | GuiLibraryView::Favourites
+        | GuiLibraryView::FavouriteShows
+        | GuiLibraryView::FavouriteEpisodes => &[],
+    }
+}
+
 /// The Shows list's neutral frame (design D6): the All series tree or the flat
 /// New and Upcoming list, with its header facts, its letter rail, and its one
 /// notice.
-pub(super) fn list_frame(lib_idx: usize, projection: &GuiShowsProjection) -> GuiListFrame {
+pub(super) fn list_frame(
+    lib_idx: usize,
+    projection: &GuiShowsProjection,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
+) -> GuiListFrame {
     let (shape, rows, letters) = match projection.view {
         GuiLibraryView::All => (
             GuiListShape::Tree,
@@ -29,7 +52,11 @@ pub(super) fn list_frame(lib_idx: usize, projection: &GuiShowsProjection) -> Gui
         ),
         GuiLibraryView::New | GuiLibraryView::Upcoming => (
             GuiListShape::Flat,
-            projection.rows.iter().map(flat_row).collect(),
+            projection
+                .rows
+                .iter()
+                .map(|row| flat_row(row, flat_columns(projection.view)))
+                .collect(),
             flat_letters(&projection.rows),
         ),
         GuiLibraryView::Favourites
@@ -52,7 +79,7 @@ pub(super) fn list_frame(lib_idx: usize, projection: &GuiShowsProjection) -> Gui
         id: GuiListId::new(format!("shows:{lib_idx}:{}", projection.view.key())),
         shape,
         selected,
-        header: Box::new(list_header(lib_idx, projection)),
+        header: Box::new(list_header(lib_idx, projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -63,11 +90,18 @@ pub(super) fn list_frame(lib_idx: usize, projection: &GuiShowsProjection) -> Gui
 /// on an aggregate destination's All list — the member-library selector beside
 /// it, the New view's sort control, the refresh control, the All tree's Expand
 /// all and Collapse all controls, and the `/` filter field.
-fn list_header(lib_idx: usize, projection: &GuiShowsProjection) -> GuiListHeaderFrame {
+fn list_header(
+    lib_idx: usize,
+    projection: &GuiShowsProjection,
+    layout: Option<GuiListLayout>,
+    label: Option<&str>,
+) -> GuiListHeaderFrame {
     let tree = projection.view == GuiLibraryView::All;
     GuiListHeaderFrame {
-        heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Emby),
+        heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: projection.sort.clone(),
+        layout,
+        columns: flat_columns(projection.view).to_vec(),
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter shows".to_owned(),

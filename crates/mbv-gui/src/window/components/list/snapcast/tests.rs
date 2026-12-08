@@ -208,6 +208,7 @@ fn built_with_pane(
         &RowLayout::default(),
         picked_key.as_ref(),
         900.0,
+        900.0,
     );
     if let Some(key) = picked_key {
         states.select(&snapcast_list_id(), Some(key));

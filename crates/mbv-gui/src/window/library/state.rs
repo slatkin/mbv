@@ -14,6 +14,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -52,6 +53,15 @@ pub struct LibraryUiState {
     /// D3): only the row menu's View Detail paints it again — a press or a pick
     /// never does — and Esc or a press on its backdrop closes it.
     pub hero_dismissed: bool,
+    /// Whether the Wide Hero pane is collapsed to its rail (user request
+    /// 2026-12-08): the Hero footer's chevron toggles it, the same toggle in
+    /// both directions. The Narrow overlay and the Mini view paint no pane,
+    /// so the fact rides unused there.
+    pub hero_collapsed: bool,
+    /// The item whose Hero overview paints in full (`gui-library-first-layout`
+    /// design D4): the expanded fact names the item on show, so the overview
+    /// of any other item stays cut. `None` while every overview is cut.
+    pub overview_expanded: Option<GuiRowKey>,
     /// The right-click item menu (the row-menu command), `None` while no
     /// right-click menu is up.
     pub row_menu: Option<RowMenu>,
@@ -68,6 +78,10 @@ impl LibraryUiState {
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
             hero_dismissed: true,
+            // The pane paints at its full width: no collapse has happened.
+            hero_collapsed: false,
+            // No overview has been expanded yet: every Hero shows its cut.
+            overview_expanded: None,
             row_menu: None,
         }
     }
@@ -306,6 +320,22 @@ impl LibraryState {
         ui.with_mut(|ui| ui.hero_dismissed = true);
     }
 
+    /// Whether the Wide Hero pane is collapsed to its rail (user request
+    /// 2026-12-08). A peek read: the paint side reads the state through its
+    /// own subscribed read of [`Self::ui`], so this stays for handlers.
+    #[must_use]
+    pub fn hero_collapsed(&self) -> bool {
+        self.ui.peek().hero_collapsed
+    }
+
+    /// Toggle the Wide Hero pane's collapse (user request 2026-12-08): the
+    /// Hero footer's chevron press, the same toggle in both directions, as
+    /// the Queue panel's collapse toggle is.
+    pub fn toggle_library_hero_collapse(&self) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.hero_collapsed = !ui.hero_collapsed);
+    }
+
     /// View Detail, the row menu's entry (user request 2026-11-20): the menu
     /// closes and the Narrow Hero overlay paints for the row the right-click
     /// selected. It is the only way the overlay opens.
@@ -315,6 +345,43 @@ impl LibraryState {
             ui.hero_dismissed = false;
             ui.row_menu = None;
         });
+    }
+
+    /// Whether the Hero's overview paints in full for `item` (design D4 of
+    /// `gui-library-first-layout`): the expanded fact names the item on show,
+    /// so a new pick shows the new overview cut.
+    #[must_use]
+    pub fn hero_overview_expanded(&self, item: Option<&GuiRowKey>) -> bool {
+        let Some(item) = item else {
+            return false;
+        };
+        self.ui.read().overview_expanded.as_ref() == Some(item)
+    }
+
+    /// Expand or cut the Hero's overview for `item` (design D4 of
+    /// `gui-library-first-layout`): the fact names the item the press showed,
+    /// and a Hero that names no item keeps its cut.
+    pub fn set_hero_overview(&self, item: Option<&GuiRowKey>, expanded: bool) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.overview_expanded = if expanded { item.cloned() } else { None };
+        });
+    }
+
+    /// Drop the Hero overview's expanded fact when the Hero paints another item
+    /// (design D4 of `gui-library-first-layout`): the fact names the item the
+    /// press showed, so a Hero on another item shows its cut overview, and a
+    /// later pick of the former item shows its cut overview again. A Hero that
+    /// names no item drops the fact too. A write happens only while the fact
+    /// names some other item, so the paint's own render subscribes to nothing
+    /// here.
+    pub fn settle_hero_overview_item(&self, item: Option<&GuiRowKey>) {
+        let shown = self.ui.peek().overview_expanded.clone();
+        if shown.is_none() || shown.as_ref() == item {
+            return;
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.overview_expanded = None);
     }
 
     /// Close the right-click item menu: a chosen entry closes it, and so do Esc,

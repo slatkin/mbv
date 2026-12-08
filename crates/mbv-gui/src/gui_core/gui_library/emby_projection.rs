@@ -13,30 +13,35 @@
 //! (`MediaSemanticState::from_emby`, gui-emby-row-played-marks design D1):
 //! collections included, and music ordinary through the derivation's music
 //! exception.
+//!
+//! `rows` holds one list row's shape: the plain, Favourites, and feed-group row
+//! builders with the item facts and art they read.
 
 pub(super) mod neutral;
 pub(super) mod resolve;
+pub(super) mod rows;
 
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_emby_model::EmbyItem;
 use mbv_ui_model::feed::FeedHomeVideoTarget;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::fmt_duration_short;
 
+use self::rows::{emby_row, plain_row, programme_of};
 use super::GuiLibraryArtwork;
 use super::GuiListSort;
 use super::GuiListSortFrame;
 use super::GuiSortTarget;
-use super::artwork::{GuiRowArt, GuiRowMediaKind, emby_media_kind, emby_row_source, row_art};
+use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
-use super::hero_facts::{GuiHeroCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
+use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -65,12 +70,24 @@ pub struct GuiEmbyRow {
     /// The row's primary label: the TUI browse row's primary, with a
     /// folder's item-count decoration (`Name · N items`, `Name [count]`).
     pub title: String,
-    /// The row's secondary label (plain mode): the production year, else the
-    /// runtime. `None` in feed-group mode, whose row label rides the gutter.
+    /// The row's secondary label: the feed-group mode's programme, the root
+    /// folder the item sits in, which stays under the title (design D8). `None`
+    /// on a plain Emby list and its Favourites, whose facts ride the Fact
+    /// columns.
     pub subtitle: Option<String>,
-    /// The gutter date (feed-group mode): the TUI row's trailing gutter, the
-    /// production year. `None` in plain mode, whose year rides `subtitle`.
-    pub date: Option<String>,
+    /// The row's production year (design D8): the Year column's fact on a plain
+    /// Emby list and its Favourites, and the Date column's fact in the
+    /// feed-group mode. `None` when the item carries no year.
+    pub year: Option<String>,
+    /// The row's runtime in the list's short form (design D8). `None` when the
+    /// item carries no runtime.
+    pub runtime: Option<String>,
+    /// The row's genres joined with `/`, the user-facing genre-list convention
+    /// (design D8). `None` when the item carries no genre.
+    pub genre: Option<String>,
+    /// The row's description line (design D8): the item's overview as the shared
+    /// cleaner leaves it. `None` when that cleans to nothing.
+    pub description: Option<String>,
     /// The row's rail letter (design D6): the first letter of the
     /// article-stripped sort name, or `#`. Set exactly while the list's sort
     /// is a name sort, so a date-ordered list shows no rail.
@@ -126,17 +143,22 @@ pub struct GuiEmbyHero {
     pub facts: GuiHeroFacts,
     /// The cleaned overview text, when the item's payload carries one.
     pub overview: Option<String>,
-    /// The artwork box the Hero reserves: the artwork policy's declared
-    /// shape (`emby_artwork_policy`).
+    /// The artwork box the Hero reserves: the shape the destination's List
+    /// layout names (design D11 of `gui-library-first-layout`), else the
+    /// artwork policy's declared shape (`emby_artwork_policy`). The fetched
+    /// image's own pixels re-arm it either way.
     pub art_shape: GuiArtShape,
-    /// The Hero's artwork, fetched through the image cache at the artwork
-    /// policy's chain. `None` when the item declares no image source; the
-    /// window content paints its own placeholder there.
+    /// The Hero's artwork, fetched through the image cache at the chain the
+    /// destination's List layout names. `None` when the item declares no image
+    /// source, and on an audio item's Thumbnails Hero (design D11); the window
+    /// content paints its own placeholder there.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast (gui-hero-design-polish design D3): the people that
-    /// are not directors, in the order Emby gives. Empty when the item is
-    /// not a movie or carries no people.
-    pub cast: Vec<GuiHeroCastMember>,
+    /// The movie's cast members (design D6 of `gui-library-first-layout`;
+    /// user request 2026-12-08): the
+    /// people that are not directors, in the order Emby gives. Empty when the
+    /// item is not a movie or carries no people. The core fetches no cast
+    /// photo, so a name is all a member carries.
+    pub cast: Vec<GuiCastMember>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which
@@ -311,9 +333,17 @@ impl GuiCore {
                     .then_with(|| left.id.cmp(&right.id))
             });
         }
+        let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
             .into_iter()
-            .map(|item| plain_row(app, item, sort.rail_letter(effective_sort_str(item))))
+            .map(|item| {
+                plain_row(
+                    app,
+                    layout,
+                    item,
+                    sort.rail_letter(effective_sort_str(item)),
+                )
+            })
             .collect();
         let view = super::library_view::library_view(gui, lib_idx);
         let selected = self.emby_selected(lib_idx, &rows);
@@ -337,10 +367,11 @@ impl GuiCore {
     /// The feed-group mode's projection (row 8.1; gui-collection-dropdown
     /// design D2, D3, D4): the All-and-folders pill row over the GUI's
     /// effective set, the checked folders' merged items in the stored date
-    /// order with the gutter and no rail, and the selected row's Hero. The
-    /// effective set is the frame's one read — the items and the pill names
-    /// read the set it borrows — and the programme lookup's id-to-name map is
-    /// built once, so a row's programme is one hash probe.
+    /// order, its production year as the Date column's fact, and no rail, and
+    /// the selected row's Hero. The effective set is the frame's one read —
+    /// the items and the pill names read the set it borrows — and the
+    /// programme lookup's id-to-name map is built once, so a row's programme
+    /// is one hash probe.
     fn emby_feed_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
         let set = super::emby::emby_feed_effective_set(&self.app, &self.gui, lib_idx);
         let folders = root_folder_names(&self.app, lib_idx);
@@ -360,13 +391,14 @@ impl GuiCore {
         let sort = sort_frame.active;
         let (items, loading) = feed_items(&self.app, lib_idx, set.as_ref(), sort);
         let app = &self.app;
+        let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
             .iter()
             .map(|item| {
-                feed_row(
+                emby_row(
                     app,
+                    layout,
                     item,
-                    feed_row_date(item),
                     programme_of(item, &programmes),
                     sort.rail_letter(effective_sort_str(item)),
                 )
@@ -417,43 +449,46 @@ impl GuiCore {
 
     /// The selected row's Hero, when the row paints one (row 8.1): the
     /// resolved row's own Hero gate, and the artwork fetched through the image
-    /// cache at the producer's declared chain.
+    /// cache at the chain the destination's List layout names.
     pub(in crate::gui_core::gui_library) fn emby_hero_for(
         &mut self,
         lib_idx: usize,
         selected: Option<&str>,
     ) -> Option<GuiEmbyHero> {
         let item = emby_item(&self.app, &self.gui, lib_idx, selected?)?;
-        hero_item(&self.app, lib_idx, &item).then(|| self.hero(&item))
+        hero_item(&self.app, lib_idx, &item).then(|| self.hero(lib_idx, &item))
     }
 
     /// The selected row's Hero facts (row 8.1): the item's facts as the D1
     /// builders split them, with the artwork fetched through the image cache
-    /// at the artwork policy's declared chain and the movie's cast built
-    /// through the shared cast helper.
-    fn hero(&mut self, item: &EmbyItem) -> GuiEmbyHero {
-        emby_hero(&mut self.app, item)
+    /// at the chain the destination's List layout names and the movie's cast
+    /// built through the shared cast helper.
+    fn hero(&mut self, lib_idx: usize, item: &EmbyItem) -> GuiEmbyHero {
+        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::Library(lib_idx));
+        emby_hero(&mut self.app, layout, item)
     }
 }
 
 /// The Hero facts for one Emby item (row 8.1; emby-favourites design D6): the
 /// item's facts as the D1 builders split them, the artwork fetched through the
-/// image cache at the artwork policy's declared chain, and the item's cast.
-/// It paints no `hero_item` gate, so a Series, a `BoxSet`, an album, or an artist
-/// paints a Hero — the Favourites list's rule, where every row paints one.
-pub(in crate::gui_core::gui_library) fn emby_hero(app: &mut App, item: &EmbyItem) -> GuiEmbyHero {
+/// image cache at the chain `layout` names (design D11 of
+/// `gui-library-first-layout`), and the item's cast. It paints no `hero_item`
+/// gate, so a Series, a `BoxSet`, an album, or an artist paints a Hero — the
+/// Favourites list's rule, where every row paints one.
+pub(in crate::gui_core::gui_library) fn emby_hero(
+    app: &mut App,
+    layout: Option<GuiListLayout>,
+    item: &EmbyItem,
+) -> GuiEmbyHero {
     let content = hero_content_emby(item);
-    let art = super::artwork::emby_hero_art(app, content.facts.artwork.source.as_ref());
-    let cast = hero_cast_emby(app, item);
+    let artwork = super::artwork::layout_hero_artwork(layout, item, content.facts.artwork);
+    let art = super::artwork::emby_hero_art(app, artwork.source.as_ref());
+    let cast = hero_cast_emby(item);
     GuiEmbyHero {
         title: content.facts.title.clone(),
         facts: hero_facts_emby(item),
         overview: content.overview.clone(),
-        art_shape: artwork_shape(super::artwork::hero_shape(
-            app,
-            content.facts.artwork.shape,
-            art.as_ref(),
-        )),
+        art_shape: artwork_shape(super::artwork::hero_shape(app, artwork.shape, art.as_ref())),
         art,
         cast,
         heart: GuiHeroHeart::of_item(item),
@@ -526,11 +561,14 @@ fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     !movies || item.item_type == "Movie"
 }
 
-/// The artwork source the Hero paints for `item_id`: the shared Emby hero
-/// producer's policy source, and `None` for a row the Hero gate excludes — a
+/// The artwork source the Hero paints for `item_id`: the source the pick's Hero
+/// fetches at the destination's stored List layout (design D11 of
+/// `gui-library-first-layout`), and `None` for a row the Hero gate excludes — a
 /// folder, or a non-`Movie` in a Movies library — or an id the App no longer
-/// holds. It reads only the core's Emby library state, so it is a core
-/// function the Hero's neighbour warm reaches through the App it already has.
+/// holds. It reads the layout and the policy source the Hero's own fetch reads,
+/// so a warmed neighbour lands under the very key the next pick requests. It
+/// reads only the core's Emby library state, so it is a core function the
+/// Hero's neighbour warm reaches through the App it already has.
 fn emby_hero_source(
     app: &App,
     gui: &GuiClientState,
@@ -541,7 +579,9 @@ fn emby_hero_source(
     if !hero_item(app, lib_idx, &item) {
         return None;
     }
-    hero_content_emby(&item).facts.artwork.source
+    let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
+    super::artwork::layout_hero_artwork(layout, &item, hero_content_emby(&item).facts.artwork)
+        .source
 }
 
 /// The root listing's folders as borrowed `(id, name)` pairs (row 8.1): the
@@ -656,114 +696,6 @@ fn gather_feed_target<'a>(
         }
     }
     false
-}
-
-/// One row of the plain list (row 8.1): the TUI browse row's primary label,
-/// with the year on `subtitle` — the plain list's rail replaces the TUI's
-/// letter-range pill row, so the row carries no gutter date.
-pub(in crate::gui_core::gui_library) fn plain_row(
-    app: &App,
-    item: &EmbyItem,
-    sort_letter: Option<char>,
-) -> GuiEmbyRow {
-    emby_row(app, item, row_secondary(item), None, sort_letter)
-}
-
-/// One row of the Favourites list (emby-favourites design D6): the plain
-/// list's row shape, with no rail letter — the Favourites view paints no
-/// letter heading and no rail.
-pub(in crate::gui_core::gui_library) fn favourites_row(app: &App, item: &EmbyItem) -> GuiEmbyRow {
-    plain_row(app, item, None)
-}
-
-/// One row of the feed-group lists (row 8.1): the TUI row's primary label,
-/// with the programme (root folder) the item sits in on `subtitle` — the user
-/// rule of 2026-12-30, so a flat All row names the programme it belongs to —
-/// and the list's production-year date in the gutter.
-fn feed_row(
-    app: &App,
-    item: &EmbyItem,
-    date: Option<String>,
-    programme: Option<String>,
-    sort_letter: Option<char>,
-) -> GuiEmbyRow {
-    emby_row(app, item, programme, date, sort_letter)
-}
-
-/// One row of the active list (row 8.1): the TUI row's primary label and
-/// kind, the mode's own subtitle, date, and rail letter, the row art its
-/// item's Hero artwork policy declares (gui-delineated-rows design D5), read
-/// from the cache alone, and the shared play state the one Emby derivation
-/// gives the item.
-fn emby_row(
-    app: &App,
-    item: &EmbyItem,
-    subtitle: Option<String>,
-    date: Option<String>,
-    sort_letter: Option<char>,
-) -> GuiEmbyRow {
-    GuiEmbyRow {
-        id: item.id.clone(),
-        title: row_title(item),
-        subtitle,
-        date,
-        sort_letter,
-        kind: row_kind(item),
-        art: row_art(app, emby_row_source(item).as_ref()),
-        media: emby_media_kind(item),
-        state: MediaSemanticState::from_emby(item),
-    }
-}
-
-/// The All and folder lists' gutter date (row 8.1): the production year, as
-/// the TUI's feed-group rows paint it.
-fn feed_row_date(item: &EmbyItem) -> Option<String> {
-    (item.production_year > 0).then(|| item.production_year.to_string())
-}
-
-/// The programme (root folder) an item sits in (row 8.1): the root listing's
-/// folder whose id is the item's containing item's id. `None` for a loose
-/// root video — whose containing item is the library itself — and for an
-/// item whose folder the listing does not hold. `programmes` is the id-to-
-/// name map the projection built once, so the lookup is one probe.
-fn programme_of(item: &EmbyItem, programmes: &HashMap<&str, &str>) -> Option<String> {
-    programmes
-        .get(item.parent_id.as_str())
-        .copied()
-        .map(str::to_string)
-}
-
-/// The TUI browse row's primary label (`row_for`, `crates/mbv-components/
-/// src/emby_library_content.rs`): a root folder's item-count decorations,
-/// else the item's display name.
-fn row_title(item: &EmbyItem) -> String {
-    if item.is_folder && item.item_type == "Folder" && item.total_count > 0 {
-        format!("{} · {} items", item.display_name(), item.total_count)
-    } else if item.is_folder && item.unplayed_item_count > 0 && item.item_type != "Series" {
-        format!("{} [{}]", item.display_name(), item.unplayed_item_count)
-    } else {
-        item.display_name()
-    }
-}
-
-/// The row's secondary label (row 8.1): the production year, else the
-/// runtime, as the plain list's row facts.
-fn row_secondary(item: &EmbyItem) -> Option<String> {
-    if item.production_year > 0 {
-        return Some(item.production_year.to_string());
-    }
-    (item.runtime_ticks > 0).then(|| fmt_duration_short(item.runtime_ticks / TICKS_PER_SECOND))
-}
-
-/// The row's kind (row 8.1): a folder or a boxset is the container the
-/// folder-play rule expands. The Favourites list's collections group is the
-/// same rule (emby-favourites design D6).
-pub(in crate::gui_core::gui_library) fn row_kind(item: &EmbyItem) -> GuiEmbyRowKind {
-    if item.is_folder || item.item_type == "BoxSet" {
-        GuiEmbyRowKind::Collection
-    } else {
-        GuiEmbyRowKind::Media
-    }
 }
 
 /// The checked collection names the Library Status bar's location reads

@@ -8,11 +8,42 @@
 
 use super::*;
 
+use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::frame::list::{GuiFactColumn, GuiListFrame, GuiMetaKindFrame};
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
+
+/// The Hero frame the window paints for the active destination.
+fn painted_hero(app: &mut App) -> GuiHeroFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .hero
+        .expect("the selected row's Hero paints")
+}
+
+/// The list frame the window paints for the active destination.
+fn painted_list(app: &mut App) -> GuiListFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section")
+        .list
+}
+
+/// The text of each Hero meta entry, in paint order: the entry's segments
+/// joined.
+fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
+    meta.iter()
+        .map(|entry| {
+            entry
+                .segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect()
+        })
+        .collect()
+}
 
 /// The library view a stub `App` holds beside it (`crate::gui_core::test_support::stub_gui_state`
 /// takes the Client's core, and these tests hold the state in the sidecar).
@@ -30,7 +61,9 @@ fn series_item(id: &str, name: &str, sort_name: &str) -> EmbyItem {
     item
 }
 
-/// A browse level over `items`, as the series list's root level.
+/// A browse level over `items`, as the series list's landed All root: the
+/// Series item type and the `SortName` order the All fetch asks for, and the
+/// All mode stamped on it.
 fn level(items: Vec<EmbyItem>) -> mbv_ui_model::browse::BrowseLevel {
     mbv_ui_model::browse::BrowseLevel {
         parent_id: "lib-tv".to_string(),
@@ -38,14 +71,14 @@ fn level(items: Vec<EmbyItem>) -> mbv_ui_model::browse::BrowseLevel {
         items,
         rows: mbv_ui_model::browse::ServerRows::new(0),
         resting: mbv_ui_model::browse::BrowseResting::new(0, 0),
-        item_types: None,
+        item_types: Some("Series".to_string()),
         unplayed_only: false,
         sort_by: "SortName".to_string(),
         sort_order: "Ascending".to_string(),
         loading: false,
         all_items: None,
         letter_filter: None,
-        tv_content_mode: None,
+        tv_content_mode: Some(TvContentMode::All),
     }
 }
 
@@ -62,10 +95,13 @@ fn empty_shows_app() -> App {
 }
 
 /// A stub `App` whose Shows library is the active destination, with the
-/// series list's root level.
+/// series list's root level landed in the All mode.
 fn shows_app(items: Vec<EmbyItem>) -> App {
     let mut app = empty_shows_app();
-    app.edit_library_for_test(0, |library| library.nav_stack.push(level(items)));
+    app.edit_library_for_test(0, |library| {
+        library.tv_content_mode = Some(TvContentMode::All);
+        library.nav_stack.push(level(items));
+    });
     app
 }
 
@@ -254,6 +290,27 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
         ],
         "the Workspace rows carry the played/progress states"
     );
+
+    // The painted Hero (design D3, D6): the series' own name titles it, and
+    // its pills lead the meta line — the year span, the genres, and the
+    // season count — with the selected season's episode count after them. A
+    // series is its own largest unit, so nothing leads the line and no entry
+    // opens a place.
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "Alfred",
+        "the series' own name is the Hero's title"
+    );
+    assert!(!frame.title_link, "a series sits in no larger unit");
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["2013 - 2022", "Drama", "2 Seasons", "2 episodes"],
+        "the series' own short facts lead, and the season's count follows"
+    );
+    assert!(
+        frame.cast.is_empty(),
+        "no Shows item carries a cast, so none rides"
+    );
 }
 
 /// A stale selection falls back to the first row (design D2, D12): a stored
@@ -323,12 +380,14 @@ fn the_series_heroes_art_box_follows_the_fetched_images_own_aspect() {
 }
 
 /// One episode of a TV library's New list, dated by `date_added` as the TV
-/// Latest fetch returns it.
+/// Latest fetch returns it, with a runtime so its Hero's meta line carries a
+/// short fact after the series name.
 fn new_episode(id: &str, name: &str, date_added: &str) -> EmbyItem {
     let mut item = make_item(name, "Episode");
     item.id = id.to_string();
     item.series_name = "Show".into();
     item.date_added = date_added.into();
+    item.runtime_ticks = 1200 * mbv_emby_model::TICKS_PER_SECOND;
     item
 }
 
@@ -417,6 +476,26 @@ fn the_new_view_paints_the_merged_latest_episodes() {
         Some("Show"),
         "the flat episode's parent is its series, from the split title"
     );
+
+    // The painted Hero (design D3, D6): the episode's own name titles it, and
+    // its series leads the meta line, because the episode belongs to it — then
+    // the episode's own short facts, and no body.
+    let frame = painted_hero(&mut app);
+    assert_eq!(
+        frame.title, "New",
+        "the episode's own name is the Hero's title"
+    );
+    assert_eq!(
+        meta_text(&frame.meta),
+        ["Show", "20:00"],
+        "the series leads the meta line, then the episode's own runtime"
+    );
+    assert_eq!(
+        frame.meta[0].segments.first().map(|segment| segment.kind),
+        Some(GuiMetaKindFrame::Plain),
+        "the series is a plain entry: no Shows row names a library place"
+    );
+    assert!(!frame.meta[0].place, "the series entry opens nothing");
 }
 
 /// Contract (design D9): Upcoming paints the merged premieres, soonest first,
@@ -449,6 +528,104 @@ fn the_upcoming_view_paints_display_only_premieres() {
     );
 }
 
+/// Contract (gui-library-first-layout design D8): the New view names the Date
+/// column and fills it from the episode's own date, so no fact rides the
+/// trailing text, and the episode's cleaned overview is the row's description.
+/// The Upcoming list names no column, so its rows keep the date as their
+/// trailing text and carry no description of their own.
+#[test]
+fn the_new_view_fills_the_date_column_and_the_upcoming_list_keeps_its_trailing_date() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    let later = premiere("series-a", "Show A", "2026-12-01T00:00:00.0000000Z");
+    app.seed_tv_upcoming_snapshot_for_test("lib-a", vec![later]);
+    let mut episode = new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z");
+    episode.overview = "  A quiet http://example.com return.  ".into();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new
+            .insert("lib-a".into(), GuiSectionRequest::Landed(vec![episode]));
+    });
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::New,
+        },
+    );
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+    let new = painted_list(&mut app);
+
+    assert_eq!(
+        new.header.columns,
+        [GuiFactColumn::Date],
+        "the New view names the date column"
+    );
+    let painted = &new.rows[0];
+    let date = painted.columns[0]
+        .as_ref()
+        .expect("the date cell is filled");
+    assert_eq!(
+        Some(date.text.as_str()),
+        projection.rows[0].date.as_deref(),
+        "the date column paints the row's own date"
+    );
+    assert_eq!(
+        date.kind,
+        GuiMetaKindFrame::Date,
+        "the date cell keeps the date type"
+    );
+    assert!(
+        painted.cells.trailing.is_none(),
+        "the date no longer rides the trailing text"
+    );
+    assert_eq!(
+        painted.description.as_deref(),
+        Some("A quiet return."),
+        "the episode's cleaned overview is the row's description"
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::LibrarySetView {
+            lib_idx: 0,
+            view: GuiLibraryView::Upcoming,
+        },
+    );
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+    let upcoming = painted_list(&mut app);
+
+    assert!(
+        upcoming.header.columns.is_empty(),
+        "the Upcoming list names no Fact column"
+    );
+    let premiere_row = &upcoming.rows[0];
+    assert!(
+        premiere_row.columns.is_empty(),
+        "an Upcoming row fills no cell"
+    );
+    let trailing = premiere_row
+        .cells
+        .trailing
+        .as_ref()
+        .expect("the Upcoming row keeps its date as trailing text");
+    assert_eq!(
+        Some(trailing.text.as_str()),
+        projection.rows[0].date.as_deref(),
+        "the Upcoming row's trailing text is its own date"
+    );
+    assert_eq!(
+        trailing.kind,
+        GuiMetaKindFrame::Date,
+        "the Upcoming date keeps the date type"
+    );
+    assert!(
+        premiere_row.description.is_none(),
+        "a premiere notice carries no overview, so no description line is invented"
+    );
+}
+
 /// Contract (design D9): a play or enqueue command on an Upcoming row acts on
 /// nothing, so the Owner's queue stays untouched.
 #[test]
@@ -476,7 +653,7 @@ fn an_upcoming_row_resolves_no_playable_item() {
 
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::shows_projection::shows_item(&app, gui, 0, &id)
+            crate::gui_core::gui_library::shows_projection::items::shows_item(&app, gui, 0, &id)
         }),
         None
     );
@@ -519,7 +696,8 @@ fn an_upcoming_row_shows_its_series_image() {
     let _guard = TestStateDirGuard::new();
     let mut series = series_item("series-a", "Show A", "Show A");
     series.image_tags.thumb = "t1".into();
-    let key = mbv_images::row::emby_row_request(&series, false).cache_key;
+    let key =
+        mbv_images::row::emby_row_request(&series, false, mbv_images::RowSize::Compact).cache_key;
     let mut app = shows_app(vec![series]);
     app.seed_tv_upcoming_snapshot_for_test(
         "lib-a",

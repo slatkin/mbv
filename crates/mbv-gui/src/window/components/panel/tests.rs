@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -19,13 +20,19 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::GuiPanelWidths;
 
+use super::rail::CollapsedRail;
 use super::{DividerName, DividerSide, PanelDivider, painted_toggles};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
+use crate::window::clock::{Clock, RecordingClock};
 use crate::window::input::f32_from_f64;
 use crate::window::panel::{GuiPanelState, panel_state};
+use crate::window::playhead::{Playhead, Times};
 use crate::window::resize::PanelWidthsStore;
-use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::sections::Sections;
+use crate::window::test_fixture::{PointerKind, marked_values, pointer, poll_until_idle};
 
 /// A container tall enough for the expanded artboard, so the size picks no
 /// state and only the toggles do.
@@ -194,6 +201,96 @@ fn a_collapsed_pinned_queue_only_window_paints_the_rail() {
     let toggles = painted_toggles(collapsed(false), false, true);
 
     assert_eq!(panel_state(TALL, &toggles), GuiPanelState::Rail);
+}
+
+/// The times the rail fixture drives: a frozen monotonic clock (D10).
+struct FrozenTimes;
+
+impl Times for FrozenTimes {
+    fn now_ms(&self) -> f64 {
+        0.0
+    }
+
+    fn wall_now_ms(&self) -> i64 {
+        0
+    }
+}
+
+/// The handle the root hands the test.
+#[derive(Clone)]
+struct RailProps {
+    handle: Rc<RefCell<Option<Sections>>>,
+}
+
+/// The root of the rail fixture: the collapsed rail over the contexts it
+/// consumes, with the cell the root hands its section store back through.
+fn rail_app(props: RailProps) -> Element {
+    let RailProps { handle } = props;
+    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let link = CoreLink::new(sender);
+    provide_context(CoreLink::clone(&link));
+    let sections = use_hook(Sections::new);
+    provide_context(sections.clone());
+    handle.borrow_mut().replace(sections);
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    let times: Arc<dyn Times> = Arc::new(FrozenTimes);
+    let playhead_clock = Arc::clone(&clock);
+    provide_context(use_hook(move || Playhead::new(playhead_clock, times)));
+    provide_context(Arc::clone(&clock));
+    provide_context(use_hook(
+        crate::window::components::art_image::ArtEvents::new,
+    ));
+    provide_context(use_hook(crate::window::clock::FiredTimers::new));
+    rsx! {
+        CollapsedRail { art: None }
+    }
+}
+
+/// One mounted collapsed rail, with the store the test reads nothing from —
+/// the rail paints its own frame.
+fn built_rail() -> DioxusDocument {
+    let handle = Rc::new(RefCell::new(None));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            rail_app,
+            RailProps {
+                handle: Rc::clone(&handle),
+            },
+        ),
+        DocumentConfig {
+            viewport: Some(Viewport::new(1280, 800, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    doc
+}
+
+/// Contract (user request 2026-12-08): the rail's expand control paints at
+/// the exact location the expanded footer's collapse control paints — the
+/// footer band's height at the rail's floor, at the column's inner edge with
+/// the band's own padding — so the press target never moves between the two
+/// states.
+#[test]
+fn the_rail_expand_control_paints_at_the_footer_control_location() {
+    let doc = built_rail();
+
+    assert_eq!(
+        marked_values(&doc, "data-panel-expand-band", "style"),
+        ["height: var(--bar-height); padding: var(--bar-padding);"],
+        "the expand band did not paint the footer band's height and padding"
+    );
+    // The expand control paints inside the band: the descendant query names
+    // it by its accessible name, which only the expand control carries.
+    let dom = doc.inner();
+    let inside = dom
+        .query_selector_all("[data-panel-expand-band] [aria-label='Expand panel']")
+        .expect("the descendant selector parsed");
+    assert_eq!(
+        inside.len(),
+        1,
+        "the expand control did not paint in the band"
+    );
 }
 
 /// Contract (task 2.3, the spec's "A divider drag leaves the window"): the

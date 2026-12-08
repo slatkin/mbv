@@ -91,3 +91,37 @@ pub(crate) fn poll_until_idle(doc: &mut DioxusDocument) {
     }
     panic!("document did not become idle");
 }
+
+/// The `attribute` values of every painted node that carries `marker`, in paint
+/// order: the painted-structure reader a test uses where one hook names the
+/// nodes and another carries the fact.
+pub(crate) fn marked_values(doc: &DioxusDocument, marker: &str, attribute: &str) -> Vec<String> {
+    let dom = doc.inner();
+    marked(doc, marker)
+        .into_iter()
+        .filter_map(|id| {
+            dom.get_node(id)
+                .and_then(|node| node.attr(attribute.into()))
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// The text of every painted node that carries `marker`, in paint order, which
+/// is the fact a title hook carries.
+pub(crate) fn marked_texts(doc: &DioxusDocument, marker: &str) -> Vec<String> {
+    let dom = doc.inner();
+    marked(doc, marker)
+        .into_iter()
+        .filter_map(|id| dom.get_node(id).map(blitz_dom::Node::text_content))
+        .collect()
+}
+
+/// The painted nodes that carry `marker`, in paint order.
+fn marked(doc: &DioxusDocument, marker: &str) -> Vec<blitz_dom::NodeId> {
+    let selector = format!("[{marker}]");
+    doc.inner()
+        .query_selector_all(&selector)
+        .unwrap_or_default()
+        .to_vec()
+}

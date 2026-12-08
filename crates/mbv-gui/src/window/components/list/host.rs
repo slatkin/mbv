@@ -13,6 +13,12 @@
 //! A level's own cells paint through its [`RowExtra`], which the host composes
 //! inside the row.
 //!
+//! The row's art box and its description line follow the row's own List layout
+//! fact (gui-library-first-layout design D9): a Large row paints a media-shaped
+//! art box and one description line under the title block's content, and a
+//! Compact row paints the 72 × 40 box and no line. The host reads the fact; it
+//! never infers a layout from the row's shape.
+//!
 //! Every fact the host paints is data: the neutral row the core minted, the
 //! window's [`RowState`] (design D11), and the two subtree facts the shell
 //! derives from the rows — a row that closes an open subtree takes the divider
@@ -35,6 +41,7 @@ mod cells;
 mod hover_actions;
 mod rails;
 mod thumb;
+mod tile;
 
 #[cfg(test)]
 mod tests;
@@ -43,6 +50,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiPressMode;
+use crate::gui_core::GuiListLayout;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
@@ -59,10 +67,11 @@ use crate::window::theme::canvas_var;
 
 // The shared parts a level's own painter reads: the cell layouts, the rail
 // painter, and the subtree facts the shell derives.
-pub(super) use cells::{leaf_title, number_cell, plain_trail, title, trail_class};
+pub(super) use cells::{
+    flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class,
+};
 pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
-
-use cells::flat_title_block;
+pub(super) use thumb::{media_of, thumb_width};
 
 /// The row box's left and right padding, in logical pixels (design D3).
 pub(super) const ROW_PADDING_PX: f32 = 8.0;
@@ -81,7 +90,13 @@ pub(super) fn tail_border(subtree: SubtreeFacts) -> String {
 }
 
 /// The gap between a top-level row's thumb and its text, in logical pixels.
-const ROW_GAP_PX: f32 = 12.0;
+pub(super) const ROW_GAP_PX: f32 = 12.0;
+
+/// The width a top-level row's title keeps beside its Fact columns, in logical
+/// pixels (gui-library-first-layout design D8): the title's share of the row
+/// while a Description column takes the rest, and the title's minimum in the
+/// row width a destination's columns fit into.
+pub(super) const TITLE_MINIMUM_PX: f32 = 200.0;
 
 /// The gap between a nested row's parts, in logical pixels.
 pub(super) const NESTED_GAP_PX: f32 = 8.0;
@@ -135,7 +150,13 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
             };
             match Extra::paint_row(&paint) {
                 Some(painted) => painted,
-                None => flat(&row, state, subtree, reveal, &handlers, actions),
+                // A Thumbnails tile paints the base's tile look (design D9):
+                // the art box in the item's shape, the title band beneath it,
+                // and the row's mark, so a level names no tile painter.
+                None => match row.tile {
+                    Some(tile_box) => tile::tile(&paint, tile_box),
+                    None => flat(&row, state, subtree, reveal, &handlers, actions),
+                },
             }
         }
     }
@@ -188,8 +209,9 @@ fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>, subtree: SubtreeFacts
     }
 }
 
-/// A top-level or flat row (design D3): the art thumb, the title over its
-/// subtitle and typed facts, the trailing text, and the row divider. A tree
+/// A top-level or flat row (design D3, D8): the art thumb, the title over its
+/// subtitle and typed facts, the Fact columns the level's fit gave it, the
+/// trailing end with the play mark's one place, and the row divider. A tree
 /// parent paints none of its divider while it shows children, and starts its
 /// open rail at the list's left edge instead.
 fn flat<Extra: RowExtra>(
@@ -218,7 +240,30 @@ fn flat<Extra: RowExtra>(
         || canvas_var("muted"),
         |play| play.secondary_tone().to_owned(),
     );
-    let title = flat_title_block(&row.cells, &title_css, title_weight, &subtitle_tone);
+    // The title block gives up its flexing while a Description column takes the
+    // row's remaining width (gui-library-first-layout design D8): it keeps its
+    // own minimum as a basis instead, so the description truly takes the rest.
+    let description_column = row
+        .fact_columns
+        .iter()
+        .any(|cell| cell.column.is_flexible());
+    let title_basis = description_column.then_some(TITLE_MINIMUM_PX);
+    // The Large layout's description line (gui-library-first-layout design D9):
+    // one line under the title block's content, on a Large item row that carries
+    // a description, and on no other row. The layout is the row's own fact, so
+    // the line never follows a description alone.
+    let description = (row.layout == GuiListLayout::Large)
+        .then_some(row.description.as_deref())
+        .flatten()
+        .filter(|text| !text.is_empty());
+    let title = flat_title_block(
+        &row.cells,
+        &title_css,
+        title_weight,
+        &subtitle_tone,
+        title_basis,
+        description,
+    );
     let mark = play.and_then(RowPlay::mark_of_row);
     let trail = {
         let tone = trail_tone(row_play);
@@ -228,11 +273,12 @@ fn flat<Extra: RowExtra>(
         } else {
             class
         };
-        plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
-            .map(|text| cluster(row_play, mark, class, text))
+        let text = plain_trail(row.cells.trailing.as_ref(), &tone, text_class);
+        cluster(row_play, mark, class, text)
     };
     let thumb = thumb::row_thumb(
         row.art.as_ref(),
+        row.layout,
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
@@ -257,6 +303,12 @@ fn flat<Extra: RowExtra>(
                 ..row_markers(row, state),
                 {thumb}
                 {title}
+                // The visible Fact columns, in the destination's order: every
+                // one paints its box, so a list's columns align down its rows
+                // (gui-library-first-layout design D8).
+                for cell in row.fact_columns.iter() {
+                    {cells::fact_cell(cell)}
+                }
                 if let Some(trail) = trail {
                     {trail}
                 }
@@ -422,22 +474,24 @@ pub(super) fn trail_tone(play: Option<RowPlay>) -> String {
         .map_or_else(|| canvas_var("muted"), str::to_owned)
 }
 
-/// The row's trailing end (design D3): a row that carries a play state paints
-/// the one trailing cluster — the mark, then the trailing text — and the
+/// The row's trailing end (design D3, D8): a row that carries a play state
+/// paints the one trailing cluster — the mark, then the trailing text — and the
 /// cluster carries the hover swap, so the mark and the text hide together while
-/// the hover controls show. A row that carries no play state keeps the bare
-/// trailing text. `mark` is the mark the row paints, `None` while the row paints
-/// its own progress run in the mark's slot.
+/// the hover controls show. The mark place paints even when the row carries no
+/// trailing text, because it never drops from the row (design D8). A row that
+/// carries no play state keeps the bare trailing text, and a row with neither
+/// paints nothing. `mark` is the mark the row paints, `None` while the row
+/// paints its own progress run in the mark's slot.
 pub(super) fn cluster(
     play: Option<RowPlay>,
     mark: Option<RowPlay>,
     class: &'static str,
-    text: Element,
-) -> Element {
+    text: Option<Element>,
+) -> Option<Element> {
     match play {
-        Some(_) => rsx! {
+        Some(_) => Some(rsx! {
             PlayCluster { class, play: mark, {text} }
-        },
+        }),
         None => text,
     }
 }

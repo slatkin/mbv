@@ -315,6 +315,18 @@ pub const ROW_BOOK_COVER_WIDTH: u32 = 128;
 /// square row box.
 pub const ROW_PODCAST_COVER_WIDTH: u32 = 72;
 
+/// The width of a Large book's row cover request (design D10): 2x the 64 px
+/// wide painted box.
+pub const ROW_LARGE_BOOK_COVER_WIDTH: u32 = 128;
+
+/// The width of a Large podcast's row cover request (design D10): 2x the 96 px
+/// wide square painted box.
+pub const ROW_LARGE_PODCAST_COVER_WIDTH: u32 = 192;
+
+/// The width of a Thumbnails tile's cover request (design D10): 2x the 200 px
+/// art box.
+pub const ROW_TILE_COVER_WIDTH: u32 = 400;
+
 /// The row-sized cover path for one library item (design D6): `width` is the
 /// row cover's 2x painted width and the response is JPEG, so the request never
 /// carries the full-size `raw=1` parameter.

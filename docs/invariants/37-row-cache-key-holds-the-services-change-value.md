@@ -17,7 +17,10 @@ A row image's cache key SHALL contain the Service's change value for that
 image: the Emby image tag the item declares for the requested type
 (`row:{item_id}:{type}:{tag}`), or the Audiobookshelf library item's last update
 time in epoch milliseconds
-(`row:abs:{server_hash}:{library_item_id}:{updated_at}`). A request whose item
+(`row:abs:{server_hash}:{library_item_id}:{updated_at}`). The key SHALL also
+name the thumb size class it serves, so one List layout's bytes never answer
+another's request: no suffix for the Compact list's thumb, `:L` for the Large
+list's, and `:T` for a Thumbnails tile's. A request whose item
 declares no such value SHALL say so in the key rather than borrow another
 image's key: Emby's untagged chain uses `row:{item_id}:untagged`, and a
 catalog entry with no `updatedAt` keys `{updated_at}` as `0`.
@@ -31,9 +34,11 @@ new cover would keep painting the old bytes: the fetch would read the existing
 disk entry under the same key and never ask the Service. With it, a changed
 cover is a new key, so the new art loads and the old file ages out.
 
-The Hero image is a different key on purpose. A row costs its own 128 px or
-72 px request (design D6) instead of downloading and scaling the 1280-pixel
-Hero image.
+The Hero image is a different key on purpose. A row costs its own thumb-sized
+request instead of downloading and scaling the 1280-pixel Hero image: the
+Compact list asks 128 px wide, or 72 px on a side for its square arm, the
+Large list 128 px or 192 px, and a Thumbnails tile 400 px on a side (design
+D6, D10).
 
 ## How the code upholds it today
 
@@ -47,6 +52,9 @@ Hero image.
 - `abs_row_cache_key` puts the library item's `updated_at_ms` in the key, and
   the catalog parse reads `updatedAt` from the library item DTO for both books
   and podcasts, defaulting it to `0` when the server sends none.
+- `RowSize::cache_key_suffix` appends `:L` or `:T` to both keys outside the
+  Compact class, and the fetch sizes the request from the same class, so a
+  layout change asks for its own size under its own key.
 - The row remove/evict paths (`ImageCache::remove_image`,
   `touch_cache_budget`) key on the exact cache key, so a changed tag or update
   time leaves the previous key's entry alone until the disk eviction reclaims

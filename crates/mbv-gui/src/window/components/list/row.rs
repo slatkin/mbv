@@ -13,9 +13,10 @@ use std::fmt::Debug;
 use dioxus_native::prelude::{Element, Event, MountedData, Signal};
 
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
+    GuiFactColumn, GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
 };
+use crate::gui_core::GuiListLayout;
 
 use super::host::{RowHandlers, SubtreeFacts};
 use super::private;
@@ -125,6 +126,65 @@ impl RowExtra for () {
     }
 }
 
+/// One Fact column a row paints (gui-library-first-layout design D8): the
+/// column's kind and the width the level's fit gave it. The level owns the
+/// widths and the fit; the base paints the cell at the width it is handed, so
+/// no destination fact and no column width reaches this module.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowFactColumn {
+    /// The column's kind, which names the cell in the painted structure.
+    pub kind: GuiFactColumn,
+    /// The width the cell paints at, in logical pixels: the column's fixed
+    /// width, and the flexible column's basis and floor.
+    pub width: f32,
+}
+
+impl RowFactColumn {
+    /// Whether the column takes the row's remaining width rather than a fixed
+    /// one: only the description column does (design D8).
+    #[must_use]
+    pub fn is_flexible(self) -> bool {
+        self.kind == GuiFactColumn::Description
+    }
+}
+
+/// One visible Fact column's cell on a row (gui-library-first-layout design
+/// D8): the column it fills and the typed value the row carries, `None` on an
+/// empty cell — which still paints its box, so the columns of a list align.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FactColumnCell {
+    /// The column the cell fills.
+    pub column: RowFactColumn,
+    /// The value the cell paints, `None` while the row carries none.
+    pub value: Option<GuiMetaSegmentFrame>,
+}
+
+/// One Thumbnails tile's box (gui-library-first-layout design D9): the pixels
+/// the tile paints at inside its tile row, and whether it opens that row.
+///
+/// A tile row is one display row of the list: its tiles paint side by side
+/// inside the one box the tile that opens the row carries. Every tile is still
+/// a row of the level's model, so each keeps its own key, fill, art, play
+/// state, hover controls, and acts. The base reads these pixels as data and
+/// names no size of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TileBox {
+    /// Whether the tile opens its tile row: it carries the display row's height
+    /// and the tiles after it paint inside its box.
+    pub head: bool,
+    /// The tile's width, in logical pixels.
+    pub width: f32,
+    /// The tile's height, in logical pixels: its art box and the title band
+    /// beneath it.
+    pub height: f32,
+    /// The art box's height, in logical pixels: the tile's width in the item's
+    /// media shape.
+    pub art_height: f32,
+    /// The gap after the tile in its tile row, in logical pixels, and zero on
+    /// the row's last tile.
+    pub gap: f32,
+}
+
 /// One row of a list level (design D2, D3, D6): the level's identity, the
 /// neutral facts the core minted, and the level's own cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -138,6 +198,19 @@ pub struct ListRow<Key, Extra> {
     pub depth: usize,
     /// The row's text cells.
     pub cells: GuiRowCellsFrame,
+    /// The row's visible Fact columns, in paint order (gui-library-first-layout
+    /// design D8): the columns the level's fit gave the row, empty on a level
+    /// that paints no columns.
+    pub fact_columns: Vec<FactColumnCell>,
+    /// The row's description line, which the Large layout paints under the
+    /// title (gui-library-first-layout design D8), `None` on a row that paints
+    /// no description.
+    pub description: Option<String>,
+    /// The List layout the row paints in (gui-library-first-layout design D9):
+    /// the level's own layout fact, which the Library level fills from its
+    /// frame's header. Compact everywhere else, so a row of a list that offers
+    /// no List layout keeps the compact cells.
+    pub layout: GuiListLayout,
     /// The row's played or resume state, `None` on a list that carries none.
     pub play: Option<GuiHomeRowStateFrame>,
     /// Whether the playhead is on this row.
@@ -153,6 +226,9 @@ pub struct ListRow<Key, Extra> {
     /// The painted pixels the level adds to the role's height (design D3): a
     /// tree leaf's well gaps, and zero on every other row.
     pub extra_height: f32,
+    /// The Thumbnails tile box this row paints in (gui-library-first-layout
+    /// design D9), `None` on every row that paints a display row of its own.
+    pub tile: Option<TileBox>,
     /// The level's own cells.
     pub extra: Extra,
 }
@@ -160,7 +236,9 @@ pub struct ListRow<Key, Extra> {
 impl<Extra> ListRow<GuiRowKey, Extra> {
     /// The row from one neutral row frame and the level's own cells: the
     /// frame's key is the level's key, so a Library list names its rows by the
-    /// core's own key.
+    /// core's own key. The row starts with no Fact column — the level's fit
+    /// fills the ones the measured width holds, because only the level knows
+    /// its widths — and keeps the frame's description beside them.
     #[must_use]
     pub fn from_frame(frame: GuiListRowFrame, extra: Extra) -> Self {
         Self {
@@ -168,6 +246,9 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             role: frame.role,
             depth: frame.depth,
             cells: frame.cells,
+            fact_columns: Vec::new(),
+            description: frame.description,
+            layout: GuiListLayout::Compact,
             play: frame.play,
             playing: frame.playing,
             span: frame.span,
@@ -175,6 +256,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
             extra_height: 0.0,
+            tile: None,
             extra,
         }
     }
@@ -191,6 +273,9 @@ impl<Key, Extra> ListRow<Key, Extra> {
             role: self.role,
             depth: self.depth,
             cells: self.cells,
+            fact_columns: self.fact_columns,
+            description: self.description,
+            layout: self.layout,
             play: self.play,
             playing: self.playing,
             span: self.span,
@@ -198,6 +283,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             expandable: self.expandable,
             hover_actions: self.hover_actions,
             extra_height: self.extra_height,
+            tile: self.tile,
             extra: self.extra,
         }
     }

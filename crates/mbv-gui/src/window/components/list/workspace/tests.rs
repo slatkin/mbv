@@ -17,6 +17,7 @@ use dioxus_native::prelude::dioxus_html::input_data::{
 use dioxus_native::prelude::*;
 use rstest::rstest;
 
+use super::fit::WorkspaceFit;
 use super::source::WorkspaceCells;
 use crate::bridge::frame::list::{
     GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
@@ -106,6 +107,8 @@ fn data_row() -> ListRow<GuiRowKey, WorkspaceCells> {
                 facts: Vec::new(),
                 trailing: None,
             },
+            columns: Vec::new(),
+            description: None,
             play: None,
             playing: false,
             span: None,
@@ -116,7 +119,7 @@ fn data_row() -> ListRow<GuiRowKey, WorkspaceCells> {
                 toggle: false,
             },
         },
-        WorkspaceCells,
+        WorkspaceCells::new(WorkspaceFit::Whole),
     )
 }
 
@@ -150,6 +153,19 @@ fn the_row_role_decides_whether_a_row_takes_a_press(
     #[case] takes_press: bool,
 ) {
     assert_eq!(role_takes_press(role), takes_press);
+}
+
+/// Contract (task 2.8): the table drops the resume run first and the duration
+/// next, so a narrow Hero pane keeps the number and the title (design D12).
+#[rstest]
+#[case::wide(320.0, WorkspaceFit::Whole)]
+#[case::middle(228.0, WorkspaceFit::NoRun)]
+#[case::narrow(180.0, WorkspaceFit::TitleOnly)]
+fn the_measured_width_decides_which_columns_the_table_paints(
+    #[case] width: f32,
+    #[case] fit: WorkspaceFit,
+) {
+    assert_eq!(WorkspaceFit::of(width), fit);
 }
 
 /// Contract (task 13.32): a press on a data row sends `Press` for that row's

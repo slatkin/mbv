@@ -31,92 +31,130 @@ pub struct ListWindow {
     pub end: usize,
 }
 
-/// The top edge of every row of one list, in paint order (design D3): the
-/// cumulative heights, built once so the window, the list's painted height, and
-/// a row's span are reads rather than walks. A list's rows and heights change
-/// far less often than its scroll offset does, so the viewport holds one of
-/// these for the list's revision and asks it where each frame's window starts.
+/// The top edge of every row of one list, in paint order, with the display row
+/// each one paints in (design D3; gui-library-first-layout design D9): built
+/// once so the window, the list's painted height, and a row's span are reads
+/// rather than walks. A list's rows and heights change far less often than its
+/// scroll offset does, so the viewport holds one of these for the list's
+/// revision and asks it where each frame's window starts.
+///
+/// The spans are the *display rows'*, not each row's own box: a Thumbnails tile
+/// row paints its tiles inside the one box its first tile carries, so a later
+/// tile's span is that box's — the same top edge and the same height its first
+/// tile has. Every other row is a display row of its own, so its span is its
+/// box.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RowLayout {
-    /// `tops[i]` is the top edge of the row at `i`, and the last entry is the
-    /// list's painted height, so a list of `n` rows holds `n + 1` edges. The
-    /// edges are shared, so a view's per-render clone is a pointer copy.
-    tops: Arc<[f32]>,
+    /// `spans[i]` is the display row the row at `i` paints in. The value is
+    /// shared, so a view's per-render clone is a pointer copy.
+    spans: Arc<[RowSpan]>,
+    /// The list's painted height: the sum of its display rows' heights.
+    total: f32,
+}
+
+/// The display row one row paints in (design D9): its top edge and its painted
+/// height, and whether the row opens it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RowSpan {
+    /// The display row's top edge, in logical pixels.
+    top: f32,
+    /// The display row's painted height, in logical pixels.
+    height: f32,
+    /// Whether the row is the one that opens the display row: a later tile of a
+    /// Thumbnails tile row paints inside the box the row before it opened.
+    opens: bool,
 }
 
 impl RowLayout {
-    /// Lay `rows` out at `heights`.
+    /// Lay `rows` out at `heights`, folding a Thumbnails tile row's tiles into
+    /// the one display row its first tile carries.
     #[must_use]
     pub fn new<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
-        let mut tops = Vec::with_capacity(rows.len() + 1);
-        let mut edge = 0.0;
-        tops.push(edge);
+        let mut spans = Vec::with_capacity(rows.len());
+        let mut total = 0.0;
+        // The display row the next row paints in, and the height it paints at:
+        // the box the row that opened it carries (design D9).
+        let mut top = 0.0;
+        let mut height = 0.0;
         for row in rows {
-            edge += heights.of(row);
-            tops.push(edge);
+            let opening = opens(row);
+            if opening {
+                top = total;
+                height = heights.of(row);
+                total += height;
+            }
+            spans.push(RowSpan {
+                top,
+                height,
+                opens: opening,
+            });
         }
-        Self { tops: tops.into() }
+        Self {
+            spans: spans.into(),
+            total,
+        }
     }
 
     /// The number of rows laid out.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.tops.len().saturating_sub(1)
+        self.spans.len()
     }
 
     /// Whether the layout holds no row.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.spans.is_empty()
     }
 
-    /// The painted height of the whole list: the sum of its rows' heights
-    /// (design D3).
+    /// The painted height of the whole list: the sum of its display rows'
+    /// heights (design D3).
     #[must_use]
     pub fn total(&self) -> f32 {
-        self.tops.last().copied().unwrap_or(0.0)
+        self.total
     }
 
     /// The top edge of the row at `index`, from the list's first row (design
-    /// D3); an index past the last row names the list's painted height.
+    /// D3), in the display row it paints in; an index past the last row names
+    /// the list's painted height.
     #[must_use]
     pub fn top(&self, index: usize) -> f32 {
-        self.tops
-            .get(index)
-            .copied()
-            .unwrap_or_else(|| self.total())
+        self.spans.get(index).map_or(self.total, |span| span.top)
     }
 
-    /// The top edge and the painted height of the row at `index`, or `None`
-    /// when the list holds no such row (design D3).
+    /// The top edge and the painted height of the row at `index`'s display row,
+    /// or `None` when the list holds no such row (design D3, D9).
     #[must_use]
     pub fn span(&self, index: usize) -> Option<(f32, f32)> {
-        let top = *self.tops.get(index)?;
-        let bottom = *self.tops.get(index + 1)?;
-        Some((top, bottom - top))
+        self.spans.get(index).map(|span| (span.top, span.height))
     }
 
-    /// The painted height of the row whose span holds `offset` (design D2): the
-    /// row the first visible pixel belongs to, by one partition point over the
-    /// edges. An empty layout has no row to cover anything, and an offset past
-    /// the last row keeps the last row's height, exactly the contract the
-    /// rows-walking rule it replaces held.
+    /// The painted height of the display row whose span holds `offset` (design
+    /// D2): the display row the first visible pixel belongs to, by one
+    /// partition point over the top edges. A tile row's later tiles share their
+    /// tile row's span, so a step from anywhere inside a tile row moves by the
+    /// tile row's height. An empty layout has no row to cover anything, and an
+    /// offset past the last row keeps the last display row's height, as the
+    /// rows-walking rule it replaces did.
     #[must_use]
     pub fn height_covering(&self, offset: f32) -> f32 {
-        if self.is_empty() {
+        if self.spans.is_empty() {
             return 0.0;
         }
         let top = offset.max(0.0);
-        // The first edge past `top`; the first edge is the list's first edge,
-        // which is never past it.
-        let index = (self.tops.partition_point(|edge| *edge <= top) - 1).min(self.len() - 1);
+        // The first top edge past `top`; the first edge is the list's first
+        // edge, which is never past it.
+        let index =
+            (self.spans.partition_point(|span| span.top <= top) - 1).min(self.spans.len() - 1);
         self.span(index).map_or(0.0, |(_, height)| height)
     }
 
     /// The rows that intersect `[scroll_top, scroll_top + viewport_height)`
-    /// (design D3): an unmeasured viewport paints nothing, so a long list never
-    /// paints in full while it waits for its first measurement. The edges are
-    /// sorted, so both ends of the window are a partition point.
+    /// (design D3, D9): an unmeasured viewport paints nothing, so a long list
+    /// never paints in full while it waits for its first measurement. The top
+    /// edges are sorted, so both ends of the window are a partition point, and
+    /// the window starts and ends on whole display rows — a tile row paints
+    /// every tile it holds, from the tile that opens it.
     #[must_use]
     pub fn window(&self, scroll_top: f32, viewport_height: f32) -> ListWindow {
         if viewport_height <= 0.0 {
@@ -125,13 +163,85 @@ impl RowLayout {
         let len = self.len();
         let top = scroll_top.max(0.0);
         let bottom = top + viewport_height;
-        // The first row whose bottom edge is past the top edge: the first entry
-        // is the list's first edge, which is never past it.
-        let start = (self.tops.partition_point(|edge| *edge <= top) - 1).min(len);
-        // One past the last row whose top edge is inside the viewport.
-        let end = self.tops[..len].partition_point(|edge| *edge < bottom);
-        ListWindow { start, end }
+        // The display row whose span holds the top edge, and no row once the
+        // offset is past the last one: every row's first top edge is the list's
+        // own, so an offset inside the list always names one.
+        let covering = if top >= self.total {
+            len
+        } else {
+            self.spans
+                .partition_point(|span| span.top <= top)
+                .saturating_sub(1)
+        };
+        // One past the last row whose top edge is inside the viewport. A tile
+        // row's tiles share their tile row's top edge, so a tile row whose
+        // first tile shows is painted whole.
+        let end = self.spans[..len].partition_point(|span| span.top < bottom);
+        ListWindow {
+            start: self.display_start(covering),
+            end,
+        }
     }
+
+    /// The row that opens the display row the row at `index` paints in (design
+    /// D9): a later tile shares its tile row's top edge, so the row the top edge
+    /// covered can be any tile of the run, and the window paints whole display
+    /// rows. Walking back over the rows that open nothing names the tile that
+    /// opened the run.
+    fn display_start(&self, index: usize) -> usize {
+        let mut start = index;
+        while start > 0 && self.spans.get(start).is_some_and(|span| !span.opens) {
+            start -= 1;
+        }
+        start
+    }
+}
+
+/// Whether `row` opens a display row of its own (design D9): every row does,
+/// but the later tiles of a Thumbnails tile row, which paint inside the box the
+/// tile before them opened.
+fn opens<Key, Extra>(row: &ListRow<Key, Extra>) -> bool {
+    row.tile.is_none_or(|tile| tile.head)
+}
+
+/// The scroll offset that keeps the row nearest the top in view across a change
+/// of the display rows (gui-library-first-layout design D9): the first row in
+/// view of `layout`'s window anchors the new offset by its *key*, so a width or
+/// a layout change that rebuilds the row model — which moves every row's index,
+/// display row, and height — still shows the row the user was looking at.
+///
+/// The anchor's place inside its own display row is kept as a fraction of that
+/// display row's height, so an offset part way through a tile row stays part way
+/// through the tile row that holds the row now, and a row that a new grid puts
+/// inside another row's tile row is placed by that tile row's box. The key is
+/// the whole identity: no content, index, or height is compared.
+///
+/// `None` when there is no usable anchor — an unmeasured viewport, a list whose
+/// window holds no row, or a key the new model does not hold (a row the new
+/// model filtered out) — and the caller then keeps its own clamped offset.
+#[must_use]
+pub fn remap_scroll_top<Key: PartialEq, Extra>(
+    rows: &[ListRow<Key, Extra>],
+    layout: &RowLayout,
+    next: &[ListRow<Key, Extra>],
+    next_layout: &RowLayout,
+    scroll_top: f32,
+    viewport_height: f32,
+) -> Option<f32> {
+    if viewport_height <= 0.0 {
+        return None;
+    }
+    let window = layout.window(scroll_top, viewport_height);
+    let anchor = rows.get(window.start)?;
+    let (top, height) = layout.span(window.start)?;
+    let place = if height > 0.0 {
+        ((scroll_top.max(0.0) - top) / height).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let index = next.iter().position(|row| row.key == anchor.key)?;
+    let (next_top, next_height) = next_layout.span(index)?;
+    Some(next_top + place * next_height)
 }
 
 /// The keys a `RowsInView` report carries (design D7): the painted window's rows

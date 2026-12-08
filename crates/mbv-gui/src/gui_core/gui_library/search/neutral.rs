@@ -24,7 +24,7 @@
 //! | `results[].title` | the row's title cell |
 //! | `results[].subtitle` | the row's subtitle cell; the frame's empty string is `None`, which paints one line |
 //! | the results' card, its row look, its highlight | the window's paint and its list state (design D11) |
-//! | no heading line, no sort, no selector, no refresh, no tree control | the header carries an empty `Title` with every control off |
+//! | no heading line, no sort, no List layout, no selector, no refresh, no tree control | the header carries an empty `Title` with every control off |
 //! | no art, no play state, no hover control | `art: None`, `play: None`, and empty hover actions |
 
 use std::sync::Arc;
@@ -34,6 +34,7 @@ use crate::bridge::frame::list::{
     GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame,
     GuiRowKey, GuiRowRole,
 };
+use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::{GuiSearchProjection, GuiSearchRow};
 
@@ -84,6 +85,8 @@ fn list_header() -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title(String::new()),
         sort: None,
+        layout: offered_layout(GuiLayoutList::Search),
+        columns: Vec::new(),
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
@@ -107,6 +110,8 @@ fn result_row(row: &GuiSearchRow) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,

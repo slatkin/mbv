@@ -65,6 +65,7 @@ impl GuiCore {
             | GuiLibraryCommand::CollectionToggle { .. }
             | GuiLibraryCommand::CollectionAll { .. }
             | GuiLibraryCommand::ListSort { .. }
+            | GuiLibraryCommand::ListLayout { .. }
             | GuiLibraryCommand::LibrarySetView { .. }
             | GuiLibraryCommand::ShowDetail { .. }
             | GuiLibraryCommand::ShowAlbum { .. }

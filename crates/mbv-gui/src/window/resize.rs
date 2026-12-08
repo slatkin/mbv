@@ -1,6 +1,6 @@
 //! The two dividers (`replace-tauri-with-blitz` D9, D14; the port of
 //! `lib/bridge/resize.ts`): the Queue panel's column and the Wide
-//! arrangement's list column are resized by dragging. The widths persist
+//! arrangement's Hero pane are resized by dragging. The widths persist
 //! across launches: a drag end and a double-click reset write them through
 //! `mbv-config`'s `gui-panel-widths.toml` (D14), and the next start reads them
 //! back. A width the user dragged also outlives tab and breakpoint changes,
@@ -28,15 +28,22 @@ use crate::window::arrangement::{
 };
 use crate::window::input::f32_from_f64;
 
-/// The list column's default width: the canvas's 320 px index, 15 % wider.
-pub const LIBRARY_LIST_DEFAULT_WIDTH_PX: f32 = 368.0;
+/// The Hero pane's default width: the pane the Wide arrangement paints to the
+/// left of the list.
+pub const HERO_PANE_DEFAULT_WIDTH_PX: f32 = 260.0;
+
+/// The Hero pane's narrowest: 220 px, so the pane keeps its own column beside
+/// the list.
+pub const HERO_PANE_MIN_WIDTH_PX: f32 = 220.0;
+
+/// The Hero pane's widest: 368 px, the width the list column started from
+/// before the Hero took its place (user direction 2026-12-07). The pane holds
+/// one image and one column of facts, so a wider pane only stretches them,
+/// and the list takes every pixel above this.
+pub const HERO_PANE_MAX_WIDTH_PX: f32 = 368.0;
 
 /// The list column's narrowest: the canvas's 320 px index.
 pub const LIBRARY_LIST_MIN_WIDTH_PX: f32 = 320.0;
-
-/// The narrowest the Hero pane keeps beside the list, so neither pane squeezes
-/// the other away: the list column's own minimum.
-pub const HERO_MIN_WIDTH_PX: f32 = LIBRARY_LIST_MIN_WIDTH_PX;
 
 /// A divider's grab band width. The band overlays the seam between two
 /// columns and takes no width in the row, so the columns meet directly and the
@@ -50,8 +57,8 @@ pub const DIVIDER_WIDTH_PX: f32 = 6.0;
 pub struct DraggedWidths {
     /// The Queue column's dragged width, `None` at its default.
     pub queue: Option<f32>,
-    /// The list column's dragged width, `None` at its default.
-    pub list: Option<f32>,
+    /// The Hero pane's dragged width, `None` at its default.
+    pub hero: Option<f32>,
 }
 
 /// The save edge (D14): every width change writes through it. The window's
@@ -70,13 +77,14 @@ pub fn clamp_queue_width(width: f32, container_width: f32) -> f32 {
     width.round().clamp(QUEUE_PANEL_WIDTH_PX, max)
 }
 
-/// A list column width held between the canvas index and the room the Hero
-/// pane leaves beside it at its minimum. A Library column too narrow for both
-/// panes gives the list its minimum.
+/// A Hero pane width held between the pane's own minimum and its 368 px cap,
+/// and never wider than the room the list column keeps at its minimum. A
+/// Library column too narrow for both panes gives the Hero its minimum.
 #[must_use]
-pub fn clamp_list_width(width: f32, library_column: f32) -> f32 {
-    let max = LIBRARY_LIST_MIN_WIDTH_PX.max(library_column.round() - HERO_MIN_WIDTH_PX);
-    width.round().clamp(LIBRARY_LIST_MIN_WIDTH_PX, max)
+pub fn clamp_hero_width(width: f32, library_column: f32) -> f32 {
+    let room = library_column.round() - LIBRARY_LIST_MIN_WIDTH_PX;
+    let max = HERO_PANE_MIN_WIDTH_PX.max(HERO_PANE_MAX_WIDTH_PX.min(room));
+    width.round().clamp(HERO_PANE_MIN_WIDTH_PX, max)
 }
 
 /// The widths the window paints, and the Library column the Queue column
@@ -85,8 +93,8 @@ pub fn clamp_list_width(width: f32, library_column: f32) -> f32 {
 pub struct PanelWidths {
     /// The Queue panel's painted column width: the rail while collapsed.
     pub queue: f32,
-    /// The list column's painted width, which only Wide paints.
-    pub list: f32,
+    /// The Hero pane's painted width, which only Wide paints.
+    pub hero: f32,
     /// The Library column's width: the container minus the Queue column.
     pub library_column: f32,
 }
@@ -111,8 +119,8 @@ pub fn panel_widths(
     let library_column = library_column_width(container, queue);
     PanelWidths {
         queue,
-        list: clamp_list_width(
-            dragged.list.unwrap_or(LIBRARY_LIST_DEFAULT_WIDTH_PX),
+        hero: clamp_hero_width(
+            dragged.hero.unwrap_or(HERO_PANE_DEFAULT_WIDTH_PX),
             library_column,
         ),
         library_column,
@@ -126,7 +134,7 @@ pub fn panel_widths(
 #[derive(Clone)]
 pub struct PanelWidthsStore {
     queue: Signal<Option<f32>>,
-    list: Signal<Option<f32>>,
+    hero: Signal<Option<f32>>,
     /// The Full view's pinned width (design D6), `None` at its default. It is
     /// read through `pin::state::full_view_width`, which clamps it.
     full_view: Signal<Option<f32>>,
@@ -141,7 +149,7 @@ impl std::fmt::Debug for PanelWidthsStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PanelWidthsStore")
             .field("queue", &self.queue.peek().clone())
-            .field("list", &self.list.peek().clone())
+            .field("hero", &self.hero.peek().clone())
             .field("full_view", &self.full_view.peek().clone())
             .field(
                 "last_ui_reset_epoch",
@@ -170,7 +178,7 @@ impl PanelWidthsStore {
     pub fn new(from_launch: GuiPanelWidths, write_widths: WidthsSaver) -> Self {
         Self {
             queue: Signal::new(from_launch.queue.map(saved_width_px)),
-            list: Signal::new(from_launch.list.map(saved_width_px)),
+            hero: Signal::new(from_launch.hero.map(saved_width_px)),
             full_view: Signal::new(from_launch.full_view.map(saved_width_px)),
             last_ui_reset_epoch: Signal::new(None),
             saver: write_widths,
@@ -182,7 +190,7 @@ impl PanelWidthsStore {
     pub fn dragged(&self) -> DraggedWidths {
         DraggedWidths {
             queue: self.queue.cloned(),
-            list: self.list.cloned(),
+            hero: self.hero.cloned(),
         }
     }
 
@@ -194,10 +202,10 @@ impl PanelWidthsStore {
         self.save();
     }
 
-    /// A drag on the list column's divider: the column's new width, held
-    /// inside the Library column the Queue panel leaves, and saved (D14).
-    pub fn drag_list_width(&mut self, width: f32, library_column: f32) {
-        self.list.set(Some(clamp_list_width(width, library_column)));
+    /// A drag on the Hero pane's divider: the pane's new width, held inside
+    /// the Library column the Queue panel leaves, and saved (D14).
+    pub fn drag_hero_width(&mut self, width: f32, library_column: f32) {
+        self.hero.set(Some(clamp_hero_width(width, library_column)));
         self.save();
     }
 
@@ -233,9 +241,9 @@ impl PanelWidthsStore {
         self.save();
     }
 
-    /// A double-click on the list column's divider: the default width again.
-    pub fn reset_list_width(&mut self) {
-        self.list.set(None);
+    /// A double-click on the Hero pane's divider: the default width again.
+    pub fn reset_hero_width(&mut self) {
+        self.hero.set(None);
         self.save();
     }
 
@@ -244,7 +252,7 @@ impl PanelWidthsStore {
     /// too.
     pub fn reset_panel_widths(&mut self) {
         self.queue.set(None);
-        self.list.set(None);
+        self.hero.set(None);
         self.full_view.set(None);
         self.save();
     }
@@ -276,7 +284,7 @@ impl PanelWidthsStore {
     fn save(&self) {
         let widths = GuiPanelWidths {
             queue: saved_width(self.queue.cloned()),
-            list: saved_width(self.list.cloned()),
+            hero: saved_width(self.hero.cloned()),
             full_view: saved_width(self.full_view.cloned()),
         };
         (self.saver)(&widths);
@@ -284,7 +292,7 @@ impl PanelWidthsStore {
 }
 
 /// A held width as the file carries it (D14): the clamps hold every width at
-/// the list minimum or above and finite, so the conversion cannot miss; a
+/// its own minimum or above and finite, so the conversion cannot miss; a
 /// non-finite outlier saturates at the top rather than storing a wrong small
 /// width.
 fn saved_width(width: Option<f32>) -> Option<u32> {

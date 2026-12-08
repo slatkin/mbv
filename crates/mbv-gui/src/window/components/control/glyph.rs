@@ -17,13 +17,15 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
+use crate::gui_core::GuiListLayout;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
     ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
     ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
-    Keyboard, Library, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play,
-    Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
-    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
+    Keyboard, LayoutGrid, LayoutList, Library, List, ListOrdered, ListVideo, Monitor, MonitorPlay,
+    Pause, Pin, PinOff, Play, Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search,
+    Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X,
+    Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -113,6 +115,10 @@ pub enum ControlGlyph {
     Speaker,
     /// A playback target's brand mark.
     Brand(TargetBrand),
+    /// One choice of a List layout switch (gui-library-first-layout design
+    /// D7): the layout's own mark, so the switch's three segments paint the
+    /// three Lucide icons the requirement names.
+    ListLayout(GuiListLayout),
     /// The Settings sidebar's Back control.
     Back,
     /// A Settings sidebar section's mark.
@@ -182,6 +188,7 @@ impl ControlGlyph {
             | Self::ChevronStepLeft
             | Self::ChevronStepRight
             | Self::List
+            | Self::ListLayout(_)
             | Self::Speaker
             | Self::SaveOn
             | Self::SaveOff => self.band_glyph(paint, class),
@@ -214,10 +221,23 @@ impl ControlGlyph {
             Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
             Self::ChevronStepRight => rsx! { ChevronRight { size, stroke_width: stroke, class } },
             Self::List => rsx! { ListOrdered { size, stroke_width: stroke, class } },
+            Self::ListLayout(layout) => list_layout_glyph(layout, paint, class),
             Self::Speaker => rsx! { Speaker { size, stroke_width: stroke, class } },
             Self::SaveOn => rsx! { SaveCheck { size, stroke_width: stroke, class } },
             _ => rsx! { SaveOff { size, stroke_width: stroke, class } },
         }
+    }
+}
+
+/// The List layout switch's three marks (gui-library-first-layout design D7):
+/// Lucide `list` for Compact list, `layout-list` for Large list, and
+/// `layout-grid` for Thumbnails.
+fn list_layout_glyph(layout: GuiListLayout, paint: GlyphPaint, class: &'static str) -> Element {
+    let GlyphPaint { size, stroke } = paint;
+    match layout {
+        GuiListLayout::Compact => rsx! { List { size, stroke_width: stroke, class } },
+        GuiListLayout::Large => rsx! { LayoutList { size, stroke_width: stroke, class } },
+        GuiListLayout::Thumbnails => rsx! { LayoutGrid { size, stroke_width: stroke, class } },
     }
 }
 

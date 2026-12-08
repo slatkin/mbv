@@ -5,10 +5,11 @@
 //! the split title parts, and the gutter date are the TUI's flat projection's
 //! (`crates/mbv-components/src/home_content/flat.rs`), rebuilt over the GUI's
 //! row vocabulary so each row also carries its stable id, row state, trailing
-//! text, and art. A `Continue watching` row's trailing text is the time left
-//! (gui-delineated-rows design D9). The projection reads `App` data only — and
-//! its row art is one cache read per row, never a fetch — so the TUI's own
-//! projections and paint do not change.
+//! text, description, and art. A `Continue watching` row's trailing text is the
+//! time left (gui-delineated-rows design D9), and it is the value the row's
+//! `Trailing` Fact column paints (gui-library-first-layout design D8). The
+//! projection reads `App` data only — and its row art is one cache read per
+//! row, never a fetch — so the TUI's own projections and paint do not change.
 
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_queue::{QueueItem, QueueItemContentId};
@@ -18,13 +19,14 @@ use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource};
 use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_ui_model::targets::HomeItemTarget;
-use mbv_ui_model::ui_util::row_date;
+use mbv_ui_model::ui_util::{description_line, row_date};
 
 use super::GuiLibraryArtwork;
 use super::artwork::{
     GuiRowArt, GuiRowMediaKind, queue_item_media_kind, queue_item_row_source, row_art,
 };
-use super::hero_facts::{GuiHeroCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_queue};
+use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_queue};
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -156,8 +158,8 @@ pub enum GuiHomeRowKind {
 
 /// One item row of the flat Home list (design D12): the stable id, the split
 /// title parts the TUI's flat projection paints, the gutter date, the
-/// Continue Watching progress where the item carries it, and the row's
-/// artwork.
+/// Continue Watching progress where the item carries it, the row's description,
+/// and the row's artwork.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiHomeItemRow {
     /// The row's stable identity: the id a select, play, or enqueue command
@@ -173,8 +175,13 @@ pub struct GuiHomeItemRow {
     /// The row's trailing text (gui-delineated-rows design D2, D9): the time
     /// left on a `Continue watching` row, and the gutter date on a `Recently
     /// added` row. The GUI carries the formatted text — not the raw seconds —
-    /// so the window keeps no time or date rule.
+    /// so the window keeps no time or date rule. The `Trailing` Fact column
+    /// paints it (gui-library-first-layout design D8).
     pub trailing: Option<String>,
+    /// The row's description line (design D8): the queue item's overview as the
+    /// shared cleaner leaves it. `None` when it carries none, which is every
+    /// Feeds, Twitch, and Subsonic row.
+    pub description: Option<String>,
     /// The row's kind.
     pub kind: GuiHomeRowKind,
     /// The row's state: the shared media-list semantic state the queue-item
@@ -219,10 +226,10 @@ pub struct GuiHomeHero {
     /// content paints its own placeholder there, as the shared header
     /// painter does.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast (gui-hero-design-polish design D3): the people that
-    /// are not directors, in the order Emby gives. Empty on every other
-    /// item kind.
-    pub cast: Vec<GuiHeroCastMember>,
+    /// The movie's cast members (design D6 of `gui-library-first-layout`;
+    /// user request 2026-12-08): the people that are not directors, in the
+    /// order Emby gives. Empty on every other item kind.
+    pub cast: Vec<GuiCastMember>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which
@@ -349,6 +356,9 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     gui: &GuiClientState,
 ) -> GuiHomeProjection {
     let now_secs = mbv_ui_model::feed_age::current_time_secs();
+    // The layout Home's list paints, so its rows read the size it paints them
+    // at (design D10).
+    let layout = list_layout(app, gui, GuiLayoutList::Home);
     // The `Continue watching` rows keep the snapshot's order, with no gutter
     // date — the TUI's flat list's rule.
     let continue_items: Vec<QueueItem> = app
@@ -361,7 +371,7 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     let mut continue_rows = Vec::new();
     for item in &continue_items {
         let id = GuiHomeRowId::Continue(item.id().to_owned());
-        continue_rows.push(home_item(app, item, id, None, time_left(item)));
+        continue_rows.push(home_item(app, layout, item, id, None, time_left(item)));
     }
     // The `Recently added` rows: the merged store-and-Feeds rows inside the
     // 14-day cutoff (`App::home_recent_rows`'s merge order, newest first),
@@ -375,7 +385,7 @@ pub(in crate::gui_core::gui_library) fn home_projection(
         }
         let id = GuiHomeRowId::Recent(item.content_id());
         let date = row_date(provider_timestamp_secs(item));
-        recent_rows.push(home_item(app, item, id, feed_name.as_deref(), date));
+        recent_rows.push(home_item(app, layout, item, id, feed_name.as_deref(), date));
     }
 
     // The selection (design D2, D12): the core's stored row while the list
@@ -427,11 +437,12 @@ pub(in crate::gui_core::gui_library) fn home_projection(
 }
 
 /// One item row beside the queue item that projects it (design D12): the
-/// row's title parts, kind, state, trailing text, and art read the item alone.
-/// `trailing` is the caller's text for a row whose trailing fact is not the
-/// time left (a `Recently added` row's date).
+/// row's title parts, kind, state, trailing text, description, and art read the
+/// item alone. `trailing` is the caller's text for a row whose trailing fact is
+/// not the time left (a `Recently added` row's date).
 fn home_item(
     app: &App,
+    layout: Option<GuiListLayout>,
     item: &QueueItem,
     id: GuiHomeRowId,
     feed_name: Option<&str>,
@@ -445,7 +456,7 @@ fn home_item(
     let kind = home_item_kind(item);
     let state = MediaSemanticState::from_queue_item(item);
     let media = queue_item_media_kind(item);
-    let art = row_art(app, queue_item_row_source(app, item).as_ref());
+    let art = row_art(app, layout, queue_item_row_source(app, item).as_ref());
     GuiHomeItem {
         item: item.clone(),
         feed_name: feed_name.map(str::to_string),
@@ -454,6 +465,8 @@ fn home_item(
             title,
             subtitle,
             trailing,
+            // Every Feeds, Twitch, and Subsonic row cleans to no line.
+            description: description_line(item.overview().unwrap_or_default()),
             kind,
             state,
             art,
@@ -480,7 +493,7 @@ fn home_hero(
     let content = hero_content_queue(&item.item);
     let parts = item.item.playback_title_parts(item.feed_name.as_deref());
     let cast = match &item.item {
-        QueueItem::Emby(emby) => hero_cast_emby(app, emby),
+        QueueItem::Emby(emby) => hero_cast_emby(emby),
         _ => Vec::new(),
     };
     // The heart is an Emby item's (emby-favourites design D10): a Home row

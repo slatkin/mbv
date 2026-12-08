@@ -1,11 +1,15 @@
 //! Frame builders that more than one section's neutral projection paints the
-//! same way: the Hero's action row, a letter heading, and a duration segment.
+//! same way: the Hero's action row, its larger unit's name and its short facts
+//! as meta entries, a letter heading, and a duration segment.
 
-use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroActionId};
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole,
+use crate::bridge::frame::hero::{
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
 };
+use crate::bridge::frame::list::{
+    GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+};
+use crate::gui_core::GuiHeroFacts;
 
 /// The Hero's action row (design D5): one control per `(id, label)` pair, in
 /// paint order.
@@ -17,6 +21,35 @@ pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {
             label: (*label).to_owned(),
         })
         .collect()
+}
+
+/// The Hero's meta line (design D3, D6): the larger unit's name first when the
+/// item belongs to one — the library-place link when `place` — then the item's
+/// own short facts in their old order, each with its external link.
+pub(super) fn hero_meta(
+    parent: Option<&str>,
+    place: bool,
+    facts: &GuiHeroFacts,
+) -> Vec<GuiHeroMetaFrame> {
+    let parent = parent
+        .filter(|name| !name.is_empty())
+        .map(|name| GuiHeroMetaFrame {
+            segments: vec![GuiMetaSegmentFrame {
+                text: name.to_owned(),
+                kind: GuiMetaKindFrame::Plain,
+            }],
+            link: None,
+            place,
+        });
+    parent
+        .into_iter()
+        .chain(facts.pills.iter().map(GuiHeroMetaFrame::from))
+        .collect()
+}
+
+/// The Hero's labelled fact rows (design D1), in paint order.
+pub(super) fn fact_rows(facts: &GuiHeroFacts) -> Vec<GuiHeroFactRowFrame> {
+    facts.rows.iter().map(GuiHeroFactRowFrame::from).collect()
 }
 
 /// One letter heading: a `Heading` row under `key` that paints no press.
@@ -32,6 +65,8 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             facts: Vec::new(),
             trailing: None,
         },
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -50,4 +85,15 @@ pub(super) fn duration_segment(duration: &str) -> Option<GuiMetaSegmentFrame> {
         text: duration.to_owned(),
         kind: GuiMetaKindFrame::Time,
     })
+}
+
+/// A list header's mark beside the destination's library name (user request
+/// 2026-12-08): the tab's label, the library's display name. A destination
+/// with no label — the Feeds platform and Home's route — paints the mark's own
+/// Service name.
+pub(super) fn heading_mark(mark: GuiServiceMarkFrame, label: Option<&str>) -> GuiListHeadingFrame {
+    GuiListHeadingFrame::Mark {
+        mark,
+        name: label.map(ToOwned::to_owned),
+    }
 }

@@ -43,8 +43,10 @@ pub use cached::{ListRows, use_list_rows};
 pub use drag::use_list_drag;
 pub use heights::RowHeights;
 pub use scroll::{
-    ListMove, ListScroll, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
-    reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
+    ListMove, ListScroll, clamp_scroll_top_to, initial_list_scroll, layout_change_scroll_top,
+    measure_scroll_top, reset_scroll_top, scroll_step, scroll_top_to_show_cursor,
 };
 pub use shell::{ViewportWiring, list_viewport};
-pub use window::{ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, rows_in_view_keys};
+pub use window::{
+    ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, remap_scroll_top, rows_in_view_keys,
+};

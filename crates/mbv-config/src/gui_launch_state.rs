@@ -64,6 +64,12 @@ pub struct GuiLaunchState {
     /// and each destination opens on its own default sort.
     #[serde(default)]
     pub sorts: Vec<GuiLaunchListSort>,
+    /// One entry per destination whose List layout the session changed, in the
+    /// store's order (gui-library-first-layout design D7). An older file
+    /// without the field loads as no saved layout, and every destination opens
+    /// as Compact.
+    #[serde(default)]
+    pub layouts: Vec<GuiLaunchListLayout>,
     /// Whether the GUI window was pinned at exit. An older file without the
     /// field loads as unpinned.
     #[serde(default)]
@@ -108,6 +114,29 @@ pub enum GuiLaunchSort {
 pub struct GuiLaunchListSort {
     pub destination: TabIdentity,
     pub sort: GuiLaunchSort,
+}
+
+/// The one List layout a flat GUI Library list held at exit
+/// (gui-library-first-layout design D7). The saved value names the layout only;
+/// the lists that offer one and the default of each are the Client's, so a
+/// value a list no longer offers falls back to Compact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuiLaunchLayout {
+    /// The compact rows every flat list paints by default.
+    Compact,
+    /// Taller rows with a larger thumb and the item's description line.
+    Large,
+    /// A grid of tiles.
+    Thumbnails,
+}
+
+/// The saved List layout of one destination: its stable identity, never a tab
+/// or a library position, and the layout that identity held.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuiLaunchListLayout {
+    pub destination: TabIdentity,
+    pub layout: GuiLaunchLayout,
 }
 
 /// The selected collections of one destination: the destination's stable
@@ -199,6 +228,7 @@ pub fn first_launch() -> GuiLaunchState {
         collections: Vec::new(),
         shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
+        layouts: Vec::new(),
         pinned: false,
     }
 }

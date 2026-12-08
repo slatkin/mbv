@@ -13,7 +13,9 @@ use mbv_queue::{
 use crate::library_hero::{ArtworkShape, HeroArtwork, HeroFacts, HeroLink};
 use crate::meta::{MetaKind, MetaSegment};
 use crate::playback::HeroImageState;
-use crate::ui_util::{clean_overview, fmt_duration_hms, fmt_publish_date, format_release_date};
+use crate::ui_util::{
+    clean_overview, fmt_duration_hms, fmt_publish_date, format_release_date, joined_genres,
+};
 
 use super::artwork::{
     abs_book_artwork_policy, abs_episode_artwork_policy, emby_artwork_policy, emby_source,
@@ -49,14 +51,7 @@ pub fn hero_content_emby(item: &EmbyItem) -> HeroContentData {
                     .join("|"),
             )]);
         }
-        let genres = item
-            .genres
-            .iter()
-            .filter(|genre| !genre.is_empty())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("/");
-        if !genres.is_empty() {
+        if let Some(genres) = joined_genres(&item.genres) {
             meta_rows.push(vec![MetaSegment::plain(genres)]);
         }
         let mut credits = Vec::new();
