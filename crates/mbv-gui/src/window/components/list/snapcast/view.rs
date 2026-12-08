@@ -124,9 +124,14 @@ pub(crate) fn SnapcastView(
                 open_rename.set(Some(draft));
             }
         }
-        GuiListAct::Reorder(dragged, anchor) => {
+        GuiListAct::Reorder(keys, anchor) => {
+            // The list drags one row until group 6 sends every carried row, so
+            // the drag's own row is the first key.
+            let Some(dragged) = keys.first() else {
+                return;
+            };
             let marked = act_marked.peek().clone();
-            if let Some(command) = drag_move(&act_frame, &dragged, &anchor, &marked) {
+            if let Some(command) = drag_move(&act_frame, dragged, &anchor, &marked) {
                 act_controls.command.call(command);
             }
         }
@@ -155,7 +160,9 @@ pub(crate) fn SnapcastView(
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Layout(_)
-        | GuiListAct::Header(_) => {}
+        | GuiListAct::Header(_)
+        // The screen is no source of a cross-list drop.
+        | GuiListAct::Drop(..) => {}
     });
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));
 

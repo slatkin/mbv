@@ -56,7 +56,7 @@ fn a_reorder_sends_the_drop_index(
         GuiRowAnchor::After(anchor_key)
     };
     let dragged = QueueSlotId::from_raw(dragged);
-    let msg = queue_reorder(&mut queue, &queue_row_key(dragged), &anchor);
+    let msg = queue_reorder(&mut queue, &[queue_row_key(dragged)], &anchor);
     assert_eq!(
         msg,
         Some(Msg::Queue(QueueRequest::MoveToIndex {

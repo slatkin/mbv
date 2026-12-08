@@ -43,7 +43,7 @@ fn a_drop_sends_the_dragged_row_and_the_anchor_row(
 
     let act = drop_at(&rows, content_y).map(|drop| drop.act(&dragged));
 
-    assert_eq!(act, Some(GuiListAct::Reorder(dragged, anchor)));
+    assert_eq!(act, Some(GuiListAct::Reorder(vec![dragged], anchor)));
 }
 
 /// Contract (task 13.28): a drop that names no row sends nothing, so a release

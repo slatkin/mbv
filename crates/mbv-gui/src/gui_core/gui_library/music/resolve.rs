@@ -68,7 +68,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // Music paints a tree, which offers no List layout (design D7), so its
         // layout switch's act names no list. It also carries no rename draft,
         // and its rows never reorder.
-        GuiListAct::Layout(_) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        GuiListAct::Layout(_)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -499,7 +503,9 @@ fn body_act(
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 

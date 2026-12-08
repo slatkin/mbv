@@ -94,7 +94,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
         // rename draft, and its rows never reorder.
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -464,7 +468,9 @@ fn body_act(
         | GuiListAct::Layout(_)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 

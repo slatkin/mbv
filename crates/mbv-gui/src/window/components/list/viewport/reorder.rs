@@ -137,10 +137,10 @@ impl RowDrop {
         }
     }
 
-    /// The act a drop of `dragged` sends (design D9): the dragged row's key and
+    /// The act a drop of `dragged` sends (design D9): the dragged row alone and
     /// this drop's anchor, so a reorder names rows and never positions.
     fn act(&self, dragged: &GuiRowKey) -> GuiListAct {
-        GuiListAct::Reorder(dragged.clone(), self.anchor())
+        GuiListAct::Reorder(vec![dragged.clone()], self.anchor())
     }
 }
 

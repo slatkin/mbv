@@ -63,7 +63,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::Reorder(..) => None,
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -244,7 +246,9 @@ fn body_act(
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        | GuiListAct::Drop(..) => None,
     }
 }
 

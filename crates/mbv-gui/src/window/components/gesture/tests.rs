@@ -515,7 +515,7 @@ fn a_row_drag_that_ends_outside_the_window_drops_at_the_last_insertion_point() {
     assert_eq!(
         list.reorders(),
         vec![GuiListAct::Reorder(
-            GuiRowKey::new("1"),
+            vec![GuiRowKey::new("1")],
             GuiRowAnchor::After(GuiRowKey::new("2")),
         )],
         "the one drop names the dragged slot and the insertion point it last showed"

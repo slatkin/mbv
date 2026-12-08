@@ -99,7 +99,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
             queue_row_activate(queue, key)
         }
         GuiListAct::Menu(key) => queue_row_menu(queue, key),
-        GuiListAct::Reorder(key, anchor) => queue_reorder(queue, key, anchor),
+        GuiListAct::Reorder(keys, anchor) => queue_reorder(queue, keys, anchor),
         // A queue row's hover offers Play alone, so every other row action
         // names no control it paints. The open control, the rename draft, the
         // header controls, the dropdowns, and the List layout switch are the
@@ -116,7 +116,9 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Header(..)
         | GuiListAct::Layout(..)
         | GuiListAct::Choose(..)
-        | GuiListAct::OpenRowsInView(..) => None,
+        | GuiListAct::OpenRowsInView(..)
+        // The Queue is no source of a cross-list drop.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -177,11 +179,23 @@ fn queue_row_menu(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
 /// no longer hold the dragged slot or its anchor. The drop's final index is
 /// the Surface state's own resolution of the insertion side, so the request
 /// and a pointer drag's release cannot disagree.
-fn queue_reorder(queue: &mut QueueSurface, key: &GuiRowKey, anchor: &GuiRowAnchor) -> Option<Msg> {
+///
+/// The move is a single row's until task 5.3 turns a several-row move and the
+/// `End` anchor into one slot-run move; the Queue has no group to land on, so
+/// an `Onto` anchor resolves to nothing here.
+fn queue_reorder(
+    queue: &mut QueueSurface,
+    keys: &[GuiRowKey],
+    anchor: &GuiRowAnchor,
+) -> Option<Msg> {
+    let [key] = keys else {
+        return None;
+    };
     let slot_id = queue_row_slot(key)?;
     let (anchor_slot, side) = match anchor {
         GuiRowAnchor::Before(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::Before),
         GuiRowAnchor::After(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::After),
+        GuiRowAnchor::Onto(..) | GuiRowAnchor::End => return None,
     };
     if !queue.begin_row_drag(slot_id) {
         return None;

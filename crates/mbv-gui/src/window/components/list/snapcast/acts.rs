@@ -62,11 +62,12 @@ pub(super) fn drag_move(
 }
 
 /// The group a drop on `anchor` moves into: the group row it lands on, or the
-/// group of the Snapclient row it lands on. A drop on any other row moves
-/// nothing.
+/// group of the Snapclient row it lands on. A drop on any other row, and a drop
+/// below every row, moves nothing.
 fn drop_group(frame: &GuiSnapcastFrame, anchor: &GuiRowAnchor) -> Option<String> {
     let key = match anchor {
-        GuiRowAnchor::Before(key) | GuiRowAnchor::After(key) => key,
+        GuiRowAnchor::Before(key) | GuiRowAnchor::After(key) | GuiRowAnchor::Onto(key) => key,
+        GuiRowAnchor::End => return None,
     };
     frame
         .group(key)
