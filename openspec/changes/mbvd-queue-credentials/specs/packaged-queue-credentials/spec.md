@@ -14,6 +14,14 @@ Packaged `mbvd` SHALL get every Emby, Audiobookshelf, and Subsonic credential it
 - **THEN** it SHALL start with no Service credential and SHALL NOT read those files
 - **THEN** it SHALL leave those files unchanged
 
+#### Scenario: Failed run on a host with an old secret file
+- **WHEN** a playback run on packaged `mbvd` fails and its state directory holds an Emby Service secret file from an earlier version
+- **THEN** the owner SHALL NOT read that file or apply its token; the held Queue credential's token SHALL remain in effect
+
+#### Scenario: Queue enrichment uses the held credential
+- **WHEN** the queue holds an Audiobookshelf credential and packaged `mbvd` refreshes progress for its slots
+- **THEN** the refresh SHALL use the held Queue credential's API key and SHALL NOT read a Service secret file
+
 #### Scenario: Queue holds a Subsonic credential at shutdown
 - **WHEN** packaged `mbvd` stops while its queue holds a Subsonic credential
 - **THEN** no file SHALL contain that credential after the stop

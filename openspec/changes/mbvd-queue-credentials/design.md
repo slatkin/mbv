@@ -11,6 +11,13 @@ See proposal.md for the motivation. The current state that shapes the approach:
   Audiobookshelf and Subsonic player contexts with
   `install_daemon_audiobookshelf_context` and `install_daemon_subsonic_context`.
   Both read the secret from disk again.
+- Beyond startup, several runtime paths re-read a Service secret from disk at
+  point of use: `install_daemon_audiobookshelf_context` and
+  `spawn_audiobookshelf_progress_refresh` (`audiobookshelf.rs`),
+  `install_daemon_subsonic_context` (`subsonic.rs`), the Cast contexts
+  (`cast_resolve.rs`, `cast/progress.rs`), and `refresh_emby_secret_if_rotated`
+  (`event_loop/player_events.rs`), which runs after every failed playback on
+  both roles.
 - `ApplyServiceSetup` swaps a runtime in place through `reconcile_packaged_emby`,
   `reconcile_packaged_audiobookshelf`, and `reconcile_packaged_subsonic`
   (`reconciliation.rs`). The Local Owner uses this path for Audiobookshelf and
@@ -158,6 +165,15 @@ The install part takes plain setup values and a secret.
   key, and `device_id()`.
 - **Subsonic:** build `SubsonicPlayerContext` with the token form (D6).
 
+The owner contexts carry their secret from that install input:
+`AudiobookshelfOwnerContext` gains the API key and `SubsonicOwnerContext` gains
+the `SubsonicAuth`. Every point-of-use reader named in Context
+(`install_daemon_audiobookshelf_context`, `spawn_audiobookshelf_progress_refresh`,
+`abs_cast_context`, `install_daemon_subsonic_context`, `subsonic_cast_context`,
+`build_subsonic_reporting`) reads the runtime's carried secret on both roles.
+`refresh_emby_secret_if_rotated` is Local-only: a packaged owner has no secret
+file to heal from, so a failed run never swaps a stale on-disk token in.
+
 Every install or replacement advances `SetupGeneration`, so completions from an
 earlier credential are ignored. Same-account refresh (D2) also advances it.
 `DaemonStartupContext::new` builds no runtime for `DaemonRole::Packaged`.
@@ -222,6 +238,8 @@ with the same name. Rejected.
   error category (`serde_json::Error::classify`), line, and column, and never
   its `Display` text.
 - Rejection reasons are built from identity fields only.
+- No remaining `mbv_config::load_service_secret` call site in `mbv-daemon` runs
+  on `DaemonRole::Packaged` (task 4.4), so a leftover secret file is never read.
 
 ### D10. Packaged ApplyServiceSetup is refused
 
