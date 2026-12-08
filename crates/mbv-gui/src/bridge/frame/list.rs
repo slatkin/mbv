@@ -444,6 +444,8 @@ pub enum GuiListHeadingFrame {
 /// The window maps each variant to its own brand mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceMarkFrame {
+    /// Home's route mark: the house the top bar's Home control paints.
+    Home,
     /// Emby.
     Emby,
     /// Audiobookshelf.

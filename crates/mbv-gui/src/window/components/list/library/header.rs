@@ -124,6 +124,7 @@ fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
 /// The window's mark for a frame's Service mark (design D6).
 fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
     match mark {
+        GuiServiceMarkFrame::Home => ServiceMark::Home,
         GuiServiceMarkFrame::Emby => ServiceMark::Emby,
         GuiServiceMarkFrame::Audiobookshelf => ServiceMark::Audiobookshelf,
         GuiServiceMarkFrame::Subsonic => ServiceMark::Subsonic,

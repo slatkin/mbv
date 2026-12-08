@@ -21,7 +21,7 @@
 use dioxus_native::prelude::*;
 use mbv_feed::FeedPlatform;
 
-use crate::window::icons::Rss;
+use crate::window::icons::{House, Rss};
 use crate::window::theme::canvas_var;
 
 /// The Emby path, on a 24 × 24 view box: the playback-target chooser's Emby
@@ -85,6 +85,9 @@ const INTERNET_ARCHIVE_PATH: &str = "M22.667 22.884V24H1.333v-1.116zm-.842-1.675
 /// A Service or Feed platform mark, as the GUI Library header paints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceMark {
+    /// Home's route mark: the house icon the top bar's Home control paints,
+    /// in the theme's heading colour (user request 2026-12-08).
+    Home,
     /// Emby.
     Emby,
     /// Audiobookshelf.
@@ -117,6 +120,7 @@ impl ServiceMark {
     /// Everything this mark paints.
     fn paint(self) -> MarkPaint {
         match self {
+            Self::Home => MarkPaint::new("home", "Home", Fill::Lucide(LucideIcon::House)),
             Self::Emby => MarkPaint::brand("emby", "Emby", EMBY_COLOR, EMBY_PATH),
             Self::Audiobookshelf => MarkPaint::brand(
                 "audiobookshelf",
@@ -126,7 +130,7 @@ impl ServiceMark {
             ),
             Self::Snapcast => MarkPaint::brand("snapcast", "Snapcast", "#FFC107", SNAPCAST_PATH),
             Self::Subsonic => MarkPaint::brand("subsonic", "Subsonic", "#33B5E5", SUBSONIC_PATH),
-            Self::Rss => MarkPaint::new("rss", "RSS", Fill::Lucide),
+            Self::Rss => MarkPaint::new("rss", "RSS", Fill::Lucide(LucideIcon::Rss)),
             Self::Feed(platform) => match platform {
                 FeedPlatform::YouTube => {
                     MarkPaint::brand("youtube", "YouTube", "#FF0000", YOUTUBE_PATH)
@@ -177,6 +181,15 @@ struct MarkPaint {
     fill: Fill,
 }
 
+/// The Lucide icon one mark paints, from `window/icons.rs`.
+#[derive(Debug, Clone, Copy)]
+enum LucideIcon {
+    /// The RSS icon: the generic feed's mark.
+    Rss,
+    /// The house icon: Home's route mark.
+    House,
+}
+
 /// How a mark's glyph fills.
 enum Fill {
     /// A simple-icons path in its brand hex.
@@ -186,9 +199,9 @@ enum Fill {
     },
     /// A simple-icons path in the theme's heading colour.
     Heading(&'static str),
-    /// The Lucide RSS icon in the theme's heading colour, painted from
+    /// A Lucide icon in the theme's heading colour, painted from
     /// `window/icons.rs`.
-    Lucide,
+    Lucide(LucideIcon),
 }
 
 impl MarkPaint {
@@ -229,10 +242,10 @@ pub fn SnapcastGlyph(size: u16) -> Element {
 #[component]
 pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> Element {
     let MarkPaint { slug, label, fill } = mark.paint();
-    let (color, path) = match fill {
-        Fill::Brand { color, path } => (color.to_owned(), Some(path)),
-        Fill::Heading(path) => (canvas_var("heading"), Some(path)),
-        Fill::Lucide => (canvas_var("heading"), None),
+    let (color, path, lucide) = match fill {
+        Fill::Brand { color, path } => (color.to_owned(), Some(path), None),
+        Fill::Heading(path) => (canvas_var("heading"), Some(path), None),
+        Fill::Lucide(icon) => (canvas_var("heading"), None, Some(icon)),
     };
     match path {
         Some(path) => rsx! {
@@ -252,14 +265,25 @@ pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> E
         // The Lucide shell takes no extra attributes, so the span above the
         // icon carries the hook and the accessible name: one hook per mark,
         // whichever painter draws it.
-        None => rsx! {
-            span {
-                class: "inline-flex",
-                role: "img",
-                "aria-label": label,
-                "data-library-list-mark": slug,
-                Rss { size, color }
-            }
+        None => match lucide {
+            Some(LucideIcon::House) => rsx! {
+                span {
+                    class: "inline-flex",
+                    role: "img",
+                    "aria-label": label,
+                    "data-library-list-mark": slug,
+                    House { size, color }
+                }
+            },
+            _ => rsx! {
+                span {
+                    class: "inline-flex",
+                    role: "img",
+                    "aria-label": label,
+                    "data-library-list-mark": slug,
+                    Rss { size, color }
+                }
+            },
         },
     }
 }

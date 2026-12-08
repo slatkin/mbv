@@ -16,7 +16,7 @@
 //! | `rows` (`Spacer`) | a `Spacer` row, keyed by the heading it precedes: the gap between two sections, with no cell, no press, and no art |
 //! | `rows` (`Item`) | a flat `Leaf` row at depth zero |
 //! | a landed list holding no row | the notice, `Empty` with `Nothing to play` |
-//! | the list's title | the header's `Title("Home")` heading |
+//! | the list's title | the header's `Mark(Home)` heading, the route mark the other destinations' Service marks sit beside |
 //! | the header's Fact column (gui-library-first-layout design D8) | the header's `columns`: `Trailing` alone |
 //! | the header's Refresh control | the header's `refresh` |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
@@ -69,7 +69,7 @@ use crate::bridge::frame::list::{
     GuiFactColumn, GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
     GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -131,7 +131,7 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
             .as_ref()
             .map(|row| GuiRowKey::new(row.row_key())),
         header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Title(LIST_HEADING.to_owned()),
+            heading: GuiListHeadingFrame::Mark(GuiServiceMarkFrame::Home),
             sort: None,
             layout,
             columns: COLUMNS.to_vec(),
