@@ -14,6 +14,7 @@
 use super::*;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
+use mbv_ui_msg::QueueInsertAt;
 mod data_path;
 
 /// Press one show in the Podcasts destination's collection dropdown.
@@ -477,7 +478,7 @@ fn the_play_and_queue_commands_replace_and_append_under_the_admission() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: row,
         },
     );
@@ -526,7 +527,7 @@ fn a_denied_podcast_owner_flashes_the_owner_unavailable_toast() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: row,
         },
     );
@@ -576,7 +577,7 @@ fn stale_podcast_ids_change_nothing() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Podcasts { lib_idx: 1 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: gone,
         },
     );

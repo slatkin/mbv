@@ -133,8 +133,13 @@ impl GuiCore {
     /// Add the artist whose albums are `album_ids` to the queue
     /// (gui-music-artist-page design D2): the Music seam's album append, which
     /// concatenates each album's playable tracks in the caller's order.
-    pub(super) fn enqueue_gui_artist(&mut self, dest: MusicDestination, album_ids: &[String]) {
-        enqueue_artist(&mut self.app, &self.gui, dest, album_ids);
+    pub(super) fn enqueue_gui_artist(
+        &mut self,
+        dest: MusicDestination,
+        album_ids: &[String],
+        before: Option<u64>,
+    ) {
+        enqueue_artist(&mut self.app, &self.gui, dest, album_ids, before);
     }
 
     /// Play the artist page's track `track_id` (gui-music-artist-page design
@@ -161,8 +166,9 @@ impl GuiCore {
         &mut self,
         dest: MusicDestination,
         target: &MusicRowTarget,
+        before: Option<u64>,
     ) {
-        enqueue_music_row(&mut self.app, &self.gui, dest, target);
+        enqueue_music_row(&mut self.app, &self.gui, dest, target, before);
     }
 
     /// Play the item (design D8), as the GUI Library's explicit play: the
@@ -187,8 +193,8 @@ impl GuiCore {
     /// album, a folder, an item the cache does not hold — takes the shared
     /// add path unchanged. The TUI's own add paths keep their per-item
     /// appends; only the GUI Library's add applies the rule.
-    pub(super) fn add_gui_library_item_to_queue(&mut self, item_id: &str) {
-        add_library_item(&mut self.app, &self.gui, item_id);
+    pub(super) fn add_gui_library_item_to_queue(&mut self, item_id: &str, before: Option<u64>) {
+        add_library_item(&mut self.app, &self.gui, item_id, before);
     }
 }
 
@@ -304,11 +310,14 @@ pub(in crate::gui_core::gui_library) fn play_library_item(
     app.select_item(lib_idx, item);
 }
 
-/// Add the item to the queue with the Library's autoload rule (design D8).
+/// Add the item to the queue with the Library's autoload rule (design D8),
+/// ahead of the resolved `before` anchor (`gui-native-drag-and-drop` design
+/// D12), which every tail below takes.
 pub(in crate::gui_core::gui_library) fn add_library_item(
     app: &mut App,
     gui: &GuiClientState,
     item_id: &str,
+    before: Option<u64>,
 ) {
     let Some((lib_idx, item)) = library_item(app, gui, item_id) else {
         super::log_stale_library_item("addToQueue", item_id);
@@ -317,26 +326,26 @@ pub(in crate::gui_core::gui_library) fn add_library_item(
     // A music artist row appends its tracks, never its folder (emby-favourites
     // design D8).
     if is_music_artist(&item) {
-        super::favourites::enqueue_favourite_artist(app, lib_idx, &item.id);
+        super::favourites::enqueue_favourite_artist(app, lib_idx, &item.id, before);
         return;
     }
     let autoload = app.autoload_enabled();
     if item.is_folder || !is_playable(&item) || !autoload {
-        app.enqueue_lib_item(lib_idx, item, None);
+        app.enqueue_lib_item(lib_idx, item, before);
         return;
     }
     let Some(album_id) = track_album_id(app, &item.id) else {
-        app.enqueue_lib_item(lib_idx, item, None);
+        app.enqueue_lib_item(lib_idx, item, before);
         return;
     };
     let Some((tracks, start_idx)) = app.resolve_playable_album_tracks(&album_id, &item.id) else {
-        app.enqueue_lib_item(lib_idx, item, None);
+        app.enqueue_lib_item(lib_idx, item, before);
         return;
     };
     // The autoload block enters as one append in disc/track order, with
     // the admission checks and tail append the shared plural path runs.
     let tracks = tracks.into_iter().skip(start_idx).collect();
-    app.enqueue_lib_items(lib_idx, tracks, None);
+    app.enqueue_lib_items(lib_idx, tracks, before);
 }
 
 /// Whether `item` is a music artist row (emby-favourites design D8): the

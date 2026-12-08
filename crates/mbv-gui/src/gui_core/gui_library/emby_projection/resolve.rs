@@ -31,6 +31,7 @@ use crate::gui_core::{
     GuiCore, GuiDestinationKind, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiLibraryMenuRow,
     GuiLibraryView, GuiRowDestination, GuiRowVerb,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
@@ -143,7 +144,11 @@ fn row_action(
     let row = item_row(list, key)?;
     match action {
         GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, row.id.clone())),
-        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            row.id.clone(),
+        )),
         GuiRowActionId::Shuffle => {
             (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(row.id.clone()),
@@ -251,7 +256,11 @@ fn hero_action(
     let item_id = selected_row(list)?;
     match id.as_str() {
         HERO_PLAY => Some(row_act(lib_idx, GuiRowVerb::Play, item_id)),
-        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
+        HERO_ENQUEUE => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id,
+        )),
         _ => None,
     }
 }

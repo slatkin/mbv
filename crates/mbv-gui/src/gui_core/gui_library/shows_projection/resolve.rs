@@ -31,6 +31,7 @@ use crate::gui_core::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
     GuiShowsSeries,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::neutral::{
@@ -268,7 +269,11 @@ fn row_action(
     let item_id = row_item_id(&row)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, &item_id)),
-        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id,
+        )),
         GuiRowActionId::Shuffle => match row {
             ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(item_id),
@@ -416,7 +421,11 @@ fn hero_action(
                 row: GuiLibraryMenuRow::Emby(item_id),
             })
         }
-        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
+        HERO_ENQUEUE => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id,
+        )),
         _ => None,
     }
 }
@@ -495,7 +504,11 @@ fn body_row_action(
     let episode_id = body_episode(hero, key)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, episode_id)),
-        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, episode_id.to_owned())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            episode_id.to_owned(),
+        )),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }

@@ -10,6 +10,7 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use crate::gui_core::GuiHomeRowId;
+use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
 
 /// The stub's plain Emby library id.
@@ -124,7 +125,7 @@ fn hero_resolved(site: Site, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
     Site::Home,
     GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
     GuiLibraryCommand::HomeRow {
-        verb: GuiRowVerb::Queue,
+        verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
         row: GuiHomeRowId::Continue("cw-1".to_string()),
     },
 )]
@@ -142,7 +143,7 @@ fn hero_resolved(site: Site, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
     GuiHeroAct::Action(GuiHeroActionId::new("enqueue")),
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Emby { lib_idx: 0 },
-        verb: GuiRowVerb::Queue,
+        verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
         id: MOVIE.to_string(),
     },
 )]

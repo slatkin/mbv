@@ -7,7 +7,23 @@
 //! command channel, so no test reads an optimistic Client write.
 
 use super::*;
+use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
+
+/// The first slot id the seeded queue holds: `emby_unified_state` numbers the
+/// slots from 100, so the drop's anchor names the queue's first slot.
+const ANCHOR_SLOT: u64 = 100;
+
+/// Two albums' tracks, each album's list in an order the fan-out's own natural
+/// track sort must restore, so the append shows both the album order and the
+/// within-album order.
+const ILL_TRACKS: &str = r#"{"Items":[
+    {"Id":"ill-2","Name":"Ill Two","Type":"Audio","MediaType":"Audio"},
+    {"Id":"ill-1","Name":"Ill One","Type":"Audio","MediaType":"Audio"}
+]}"#;
+const PAUL_TRACKS: &str = r#"{"Items":[
+    {"Id":"paul-1","Name":"Paul One","Type":"Audio","MediaType":"Audio"}
+]}"#;
 
 /// A stub `App` whose Owner records the queue ops it receives and whose Emby
 /// runtime holds a client over `http`, with one Music library tab at index 0:
@@ -205,6 +221,54 @@ fn play_artist_track_skips_an_uncached_album_and_still_plays() {
         "the uncached album adds nothing to the sequence"
     );
     assert_eq!(start, Some(1), "playback starts at the picked track");
+}
+
+/// `AddArtistToQueue` of two albums at `Before(s)` sends one append of both
+/// albums' tracks, in album order, ahead of `s` (`gui-native-drag-and-drop`
+/// design D12): the anchor resolves once in the command apply, the Music
+/// seam's album fan-out keeps the caller's album order, and the Owner sees one
+/// edit rather than one per album.
+#[test]
+fn add_artist_to_queue_appends_both_albums_before_the_anchor() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("alb-ill", 200, ILL_TRACKS);
+    http.respond_when("alb-paul", 200, PAUL_TRACKS);
+    let (mut app, cmd_rx) = music_app_with_owner(&http);
+    app.seed_local_queue_snapshot_for_test(&emby_unified_state(&make_items(2), 0));
+    while cmd_rx.try_recv().is_ok() {}
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::AddArtistToQueue {
+            dest: MusicDestination::emby(0),
+            album_ids: vec!["alb-ill".to_string(), "alb-paul".to_string()],
+            at: QueueInsertAt::Before(mbv_queue::QueueSlotId::from_raw(ANCHOR_SLOT)),
+        },
+    );
+
+    let appends: Vec<(Vec<String>, Option<u64>)> = cmd_rx
+        .try_iter()
+        .filter_map(|command| match command {
+            mbv_ctrl::CtrlCmd::UnifiedQueueAppend { items, before, .. } => Some((
+                items.iter().map(|item| item.id().to_string()).collect(),
+                before,
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        appends,
+        vec![(
+            vec![
+                "ill-1".to_string(),
+                "ill-2".to_string(),
+                "paul-1".to_string()
+            ],
+            Some(ANCHOR_SLOT)
+        )],
+        "one append holds both albums in album order, ahead of the drop's slot"
+    );
 }
 
 /// The Music destination's ensure pass requests the shown artist page's

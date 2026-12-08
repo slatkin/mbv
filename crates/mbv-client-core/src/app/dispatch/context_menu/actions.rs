@@ -210,13 +210,13 @@ impl App {
                     self.home_play_target(first, false);
                 }
                 for item in items {
-                    self.home_enqueue_target(item, false);
+                    self.home_enqueue_target(item, false, None);
                 }
                 None
             }
             Some(ContextAction::HomeEnqueueSelection(items)) => {
                 for item in items {
-                    self.home_enqueue_target(item, false);
+                    self.home_enqueue_target(item, false, None);
                 }
                 None
             }

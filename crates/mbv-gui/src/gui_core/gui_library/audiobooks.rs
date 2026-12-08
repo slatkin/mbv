@@ -66,13 +66,15 @@ impl GuiCore {
         play_abs_chapter(&mut self.app, lib_idx, book_id, chapter_id);
     }
 
-    /// Add the book a command names to the queue (row 9.1).
+    /// Add the book a command names to the queue (row 9.1), ahead of the
+    /// resolved `before` anchor (`gui-native-drag-and-drop` design D12).
     pub(in crate::gui_core::gui_library) fn enqueue_gui_abs_book(
         &mut self,
         lib_idx: usize,
         book_id: &str,
+        before: Option<u64>,
     ) {
-        enqueue_abs_book(&mut self.app, lib_idx, book_id);
+        enqueue_abs_book(&mut self.app, lib_idx, book_id, before);
     }
 }
 
@@ -256,13 +258,15 @@ pub(in crate::gui_core::gui_library) fn play_abs_chapter(
 }
 
 /// Add the book a command names to the queue (row 9.1): the TUI's enqueue
-/// path — one append at the tail — with the Owner's Audiobookshelf admission
-/// honoured. A refusal flashes the TUI's owner-unavailable toast; a stale id
-/// queues nothing.
+/// path — one append, ahead of the resolved `before` anchor
+/// (`gui-native-drag-and-drop` design D12) — with the Owner's Audiobookshelf
+/// admission honoured. A refusal flashes the TUI's owner-unavailable toast; a
+/// stale id queues nothing.
 pub(in crate::gui_core::gui_library) fn enqueue_abs_book(
     app: &mut App,
     lib_idx: usize,
     book_id: &str,
+    before: Option<u64>,
 ) {
     let Some(item) = abs_book_queue_item(app, lib_idx, book_id) else {
         super::log_stale_library_item("absQueue", book_id);
@@ -272,7 +276,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_abs_book(
         flash_abs_owner_unavailable(app);
         return;
     }
-    let _ = app.submit_queue_item(item, false, None);
+    let _ = app.submit_queue_item(item, false, before);
 }
 
 /// The TUI's owner-unavailable toast (row 9.1, row 10.1): every play and

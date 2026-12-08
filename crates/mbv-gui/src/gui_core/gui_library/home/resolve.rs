@@ -30,6 +30,7 @@ use crate::gui_core::{
     GuiCore, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId, GuiHomeRowKind,
     GuiLibraryMenuRow,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 
@@ -120,7 +121,7 @@ fn row_action(
             row: item.id.clone(),
         }),
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::HomeRow {
-            verb: GuiRowVerb::Queue,
+            verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
             row: item.id.clone(),
         }),
         GuiRowActionId::Shuffle => {
@@ -202,7 +203,7 @@ fn hero_action(projection: &GuiHomeProjection, id: &GuiHeroActionId) -> Option<G
             row,
         }),
         HERO_ENQUEUE => Some(GuiLibraryCommand::HomeRow {
-            verb: GuiRowVerb::Queue,
+            verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
             row,
         }),
         _ => None,

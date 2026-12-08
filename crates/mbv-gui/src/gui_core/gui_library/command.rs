@@ -11,6 +11,7 @@ use super::{
     GuiListSort, GuiSortTarget,
 };
 use super::{MusicDestination, MusicRowTarget};
+use mbv_ui_msg::QueueInsertAt;
 
 /// The Library list whose rows a `RowsInView` set names (gui-delineated-rows
 /// design D7): the destination list the ids belong to, so the core resolves
@@ -45,14 +46,16 @@ pub enum GuiRowArtScope {
 /// What a press on a Library row asks for (design D2, D12): the three verbs a
 /// row's keys, its hover controls, and the Hero's actions share, so one
 /// command shape serves every destination's list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiRowVerb {
     /// Show the row in the Hero.
     Select,
     /// Play the row, replacing the queue under the Owner's admission rule.
     Play,
-    /// Add the row to the queue.
-    Queue,
+    /// Add the row to the queue at `at` (`gui-native-drag-and-drop` design
+    /// D12): the row's hover control and the Hero's Enqueue name the tail,
+    /// and a drop on the Queue list names the slot it painted.
+    Queue(QueueInsertAt),
 }
 
 /// The destination list a row belongs to (design D2, D12): the list that
@@ -144,17 +147,22 @@ pub enum GuiLibraryCommand {
     },
     /// Play the item (design D8).
     Play { item_id: String },
-    /// Add the item to the queue (design D8).
-    AddToQueue { item_id: String },
+    /// Add the item to the queue at `at` (design D8; `gui-native-drag-and-drop`
+    /// design D12): the Hero's Enqueue names the tail, and a drop on the Queue
+    /// list names the slot it painted.
+    AddToQueue { item_id: String, at: QueueInsertAt },
     /// Play the Music row `target` of `dest` (add-subsonic-service design D12).
     PlayMusic {
         dest: MusicDestination,
         target: MusicRowTarget,
     },
-    /// Add the Music row `target` of `dest` to the queue (design D12).
+    /// Add the Music row `target` of `dest` to the queue at `at` (design D12;
+    /// `gui-native-drag-and-drop` design D12): the row's own Enqueue names the
+    /// tail, and a drop on the Queue list names the slot it painted.
     EnqueueMusic {
         dest: MusicDestination,
         target: MusicRowTarget,
+        at: QueueInsertAt,
     },
     /// Shuffle the artist whose albums are `album_ids` in `dest` (design D8,
     /// D3).
@@ -177,10 +185,12 @@ pub enum GuiLibraryCommand {
         dest: MusicDestination,
         album_ids: Vec<String>,
     },
-    /// Add the artist whose albums are `album_ids` to the queue (D2, D12).
+    /// Add the artist whose albums are `album_ids` to the queue at `at` (D2,
+    /// D12; `gui-native-drag-and-drop` design D12).
     AddArtistToQueue {
         dest: MusicDestination,
         album_ids: Vec<String>,
+        at: QueueInsertAt,
     },
     /// Play the artist page's track `track_id` (gui-music-artist-page D2, D4)
     /// inside `dest`: the page's albums in their shown order name the sequence

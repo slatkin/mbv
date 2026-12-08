@@ -50,22 +50,25 @@ impl App {
     }
 
     /// Enqueue the Home flat-list item the shell resolved at the Model
-    /// boundary (task 5.3d, Home typed-effect prep). Uses the supplied item
-    /// directly instead of any App-owned cursor.
-    pub fn home_enqueue_target(&mut self, item: QueueItem, from_cw: bool) {
+    /// boundary (task 5.3d, Home effect typed-effect prep). Uses the supplied
+    /// item directly instead of any App-owned cursor. `before` is the owner
+    /// slot the items enter ahead of (`None` at the tail,
+    /// `gui-native-drag-and-drop` design D12), resolved by the caller before
+    /// this path fetches or appends anything.
+    pub fn home_enqueue_target(&mut self, item: QueueItem, from_cw: bool, before: Option<u64>) {
         if from_cw {
             // CW items enqueue through the item-targeted helper with the
             // already-resolved item (task 5.3d, Home effect decoupling)
             // instead of temporarily forcing `home.section` to 0 and
             // re-reading it via `enqueue_selected(None)`.
             if let QueueItem::Emby(item) = item {
-                self.enqueue_home_item(*item, None);
+                self.enqueue_home_item(*item, before);
             }
         } else {
             match item {
-                QueueItem::Emby(item) => self.do_enqueue_folder(&item, None),
+                QueueItem::Emby(item) => self.do_enqueue_folder(&item, before),
                 other => {
-                    self.submit_queue_item(other, false, None);
+                    self.submit_queue_item(other, false, before);
                 }
             }
         }

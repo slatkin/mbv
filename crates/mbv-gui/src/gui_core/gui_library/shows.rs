@@ -338,15 +338,17 @@ pub(in crate::gui_core::gui_library) fn play_shows_item(
 
 /// Add the Shows episode to the queue (design D12): the shared add path,
 /// routed from the row's own member library (change `aggregate-libraries`
-/// design D7).
+/// design D7), ahead of the resolved `before` anchor
+/// (`gui-native-drag-and-drop` design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_shows_item(
     app: &mut App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
+    before: Option<u64>,
 ) {
     match super::shows_projection::items::shows_item_member(app, gui, lib_idx, item_id) {
-        Some((member, item)) => app.enqueue_lib_item(member, item, None),
+        Some((member, item)) => app.enqueue_lib_item(member, item, before),
         None => super::log_stale_library_item("showsQueue", item_id),
     }
 }

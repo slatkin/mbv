@@ -170,18 +170,21 @@ impl GuiCore {
     }
 
     /// Add the Podcasts episode a row id names to the queue (design D12, row
-    /// 10.1): `a` on the row. The episode's identity is the frame's opaque row
-    /// id; a string that is no encoding of it changes nothing.
+    /// 10.1): `a` on the row, ahead of the resolved `before` anchor
+    /// (`gui-native-drag-and-drop` design D12). The episode's identity is the
+    /// frame's opaque row id; a string that is no encoding of it changes
+    /// nothing.
     pub(in crate::gui_core::gui_library) fn enqueue_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
+        before: Option<u64>,
     ) {
         let Some(episode) = GuiPodcastEpisodeId::decode(item_id) else {
             super::log_stale_library_item("podcastQueue", item_id);
             return;
         };
-        enqueue_podcast_episode(&mut self.app, lib_idx, &episode.target());
+        enqueue_podcast_episode(&mut self.app, lib_idx, &episode.target(), before);
     }
 }
 
@@ -317,11 +320,13 @@ pub(in crate::gui_core::gui_library) fn play_podcast_episode(
     app.play_selected_audiobookshelf_episode_target(lib_idx, target);
 }
 
-/// Add the episode a command names to the queue (row 10.1).
+/// Add the episode a command names to the queue (row 10.1), ahead of the
+/// resolved `before` anchor (`gui-native-drag-and-drop` design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_podcast_episode(
     app: &mut App,
     lib_idx: usize,
     target: &PodcastEpisodeTarget,
+    before: Option<u64>,
 ) {
     let Some(item) = app.selected_audiobookshelf_queue_item_target(lib_idx, target) else {
         super::log_stale_library_item("podcastQueue", target.episode_id());
@@ -331,7 +336,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_podcast_episode(
         super::audiobooks::flash_abs_owner_unavailable(app);
         return;
     }
-    let _ = app.submit_queue_item(item, false, None);
+    let _ = app.submit_queue_item(item, false, before);
 }
 
 /// The effective selection the list and the pill row paint (row 10.1;

@@ -199,7 +199,7 @@ fn run_library_menu_entry(
             super::item_actions::play_library_item(app, gui, *lib_idx, item.clone());
         }
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Library { item, .. }) => {
-            super::item_actions::add_library_item(app, gui, &item.id);
+            super::item_actions::add_library_item(app, gui, &item.id, None);
         }
         // A Music row's entries run the Music seam's own intents
         // (add-subsonic-service design D12): the album, the track, or the
@@ -215,7 +215,7 @@ fn run_library_menu_entry(
             super::item_actions::play_music_row(app, gui, *dest, target, true);
         }
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Music { dest, target }) => {
-            super::item_actions::enqueue_music_row(app, gui, *dest, target);
+            super::item_actions::enqueue_music_row(app, gui, *dest, target, None);
         }
         // A Music row offers no other entry: it carries no played state, no
         // favourite flag, and no folder of its own, so the shared executor's
@@ -239,7 +239,7 @@ fn run_library_menu_entry(
             Some(ContextAction::EnqueueFolder(_)),
             GuiLibraryMenuTarget::Library { lib_idx, item },
         ) if super::item_actions::is_music_artist(item) => {
-            super::favourites::enqueue_favourite_artist(app, *lib_idx, &item.id);
+            super::favourites::enqueue_favourite_artist(app, *lib_idx, &item.id, None);
         }
         (
             Some(ContextAction::Play),
@@ -257,7 +257,11 @@ fn run_library_menu_entry(
                 continue_watching,
             },
         ) => {
-            app.home_enqueue_target(QueueItem::Emby(Box::new(item.clone())), *continue_watching);
+            app.home_enqueue_target(
+                QueueItem::Emby(Box::new(item.clone())),
+                *continue_watching,
+                None,
+            );
         }
         // The Continue Watching removal needs the row's item, as the TUI's
         // own Home menu passes it; every other Home action carries its own
