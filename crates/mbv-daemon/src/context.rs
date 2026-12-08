@@ -48,16 +48,32 @@ impl EmbyOwnerContext {
 /// Owner-local Audiobookshelf state. Constructing this value never
 /// authenticates; the daemon may start even when the configured server is
 /// unavailable.
-#[derive(Clone, Debug)]
+///
+/// The context carries the API key it was installed with, so every reader of
+/// the key takes it from here and not from owner storage (design D5).
+#[derive(Clone)]
 pub struct AudiobookshelfOwnerContext {
     pub setup: mbv_config::AudiobookshelfSetup,
+    /// The API key of this runtime's credential.
+    pub api_key: String,
     pub device_id: String,
     pub generation: mbv_core::service_runtime::SetupGeneration,
 }
 
+impl std::fmt::Debug for AudiobookshelfOwnerContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AudiobookshelfOwnerContext")
+            .field("setup", &self.setup)
+            .field("api_key", &"<redacted>")
+            .field("device_id", &self.device_id)
+            .field("generation", &self.generation)
+            .finish()
+    }
+}
+
 impl AudiobookshelfOwnerContext {
-    /// The runtime one Audiobookshelf install reads: the values' setup, the
-    /// owner's stable device identity, and the given generation.
+    /// The runtime one Audiobookshelf install reads: the values' setup and API
+    /// key, the owner's stable device identity, and the given generation.
     #[must_use]
     pub(crate) fn from_values(
         values: crate::reconciliation::AudiobookshelfRuntimeValues,
@@ -65,6 +81,7 @@ impl AudiobookshelfOwnerContext {
     ) -> Self {
         Self {
             setup: values.setup,
+            api_key: values.api_key,
             device_id: mbv_emby::device_id(),
             generation,
         }
@@ -77,15 +94,21 @@ impl AudiobookshelfOwnerContext {
 /// `subsonic-queue` transport is static, so an Owner with no stored setup
 /// still advertises it and can receive its first `ApplyServiceSetup`
 /// (add-subsonic-service design D10).
+///
+/// The context carries the auth it was installed with, so every reader of the
+/// credential takes it from here and not from owner storage (design D5).
 #[derive(Clone, Debug)]
 pub struct SubsonicOwnerContext {
     pub setup: mbv_config::SubsonicSetup,
+    /// The credential of this runtime: the stored password on the Local role,
+    /// one fixed token and salt pair on the packaged role.
+    pub auth: mbv_subsonic::SubsonicAuth,
     pub generation: mbv_core::service_runtime::SetupGeneration,
 }
 
 impl SubsonicOwnerContext {
-    /// The runtime one Subsonic install reads: the values' setup and the given
-    /// generation.
+    /// The runtime one Subsonic install reads: the values' setup and auth, and
+    /// the given generation.
     #[must_use]
     pub(crate) fn from_values(
         values: crate::reconciliation::SubsonicRuntimeValues,
@@ -93,6 +116,7 @@ impl SubsonicOwnerContext {
     ) -> Self {
         Self {
             setup: values.setup,
+            auth: values.auth,
             generation,
         }
     }

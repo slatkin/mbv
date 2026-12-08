@@ -481,7 +481,7 @@ pub(super) struct DaemonOwnerContext<'a> {
     /// an episode needs its setup to open the playback session (design D6).
     pub(super) audiobookshelf: Option<&'a AudiobookshelfOwnerContext>,
     /// The Subsonic owner runtime, when connected: a Cast resolve for a track
-    /// needs its setup and the Service secret to build the stream URL
+    /// needs its setup and its carried auth to build the stream URL
     /// (add-subsonic-service design D11).
     pub(super) subsonic: Option<&'a SubsonicOwnerContext>,
 }

@@ -57,8 +57,8 @@ pub enum CastProgressTarget {
     },
     /// A Subsonic track's completion is judged by the player's one scrobble
     /// verdict (design D11), so the target names no ids: the loaded slot's
-    /// item, the owner's setup, and the Service secret give the reporter
-    /// everything it reports.
+    /// item, the owner's setup, and the runtime's carried auth give the
+    /// reporter everything it reports.
     Subsonic,
 }
 
@@ -106,13 +106,13 @@ impl fmt::Debug for AbsCastContext {
     }
 }
 
-/// What one Subsonic track's resolve needs: the owner's setup and the Service
-/// secret, enough to build the track's stream URL. The credential builds a URL
-/// and nothing more: it never reaches a log, a ctrl frame, or the queue.
+/// What one Subsonic track's resolve needs: the owner's setup and the
+/// runtime's auth, enough to build the track's stream URL. The auth builds a
+/// URL and nothing more: it never reaches a log, a ctrl frame, or the queue.
 pub struct SubsonicCastContext {
     pub server_url: String,
     pub username: String,
-    pub credential: String,
+    pub auth: mbv_subsonic::SubsonicAuth,
 }
 
 impl fmt::Debug for SubsonicCastContext {
@@ -120,7 +120,7 @@ impl fmt::Debug for SubsonicCastContext {
         f.debug_struct("SubsonicCastContext")
             .field("server_url", &self.server_url)
             .field("username", &self.username)
-            .field("credential", &"<redacted>")
+            .field("auth", &self.auth)
             .finish()
     }
 }
@@ -256,11 +256,10 @@ fn resolve_subsonic_cast_item(
     let Some(subsonic) = ctx.subsonic.as_ref() else {
         return Err(CastError::subsonic_unavailable(&track.title));
     };
-    let auth = mbv_subsonic::SubsonicAuth::Password(subsonic.credential.clone());
     let url = mbv_subsonic::stream_url(
         &subsonic.server_url,
         &subsonic.username,
-        &auth,
+        &subsonic.auth,
         &track.track_id,
     );
     Ok(CastSource {
@@ -273,34 +272,40 @@ fn resolve_subsonic_cast_item(
 }
 
 /// The Audiobookshelf context one bounded-session call needs, built from the
-/// owner runtime: the runtime's client and the Service secret. Shared by the
-/// resolve (`owner_resolve_context`) and the loaded item's progress reporting
-/// (`build_progress_reporting`'s Audiobookshelf arm), so both drive the same
-/// server with the same credential.
+/// owner runtime: the runtime's client and its carried API key (design D5).
+/// Shared by the resolve (`owner_resolve_context`) and the loaded item's
+/// progress reporting (`build_progress_reporting`'s Audiobookshelf arm), so
+/// both drive the same server with the same credential. `None` when the
+/// runtime holds no key, which makes an episode uncastable rather than loading
+/// a session with a missing credential.
 pub(crate) fn abs_cast_context(
     runtime: &super::AudiobookshelfOwnerContext,
 ) -> Option<AbsCastContext> {
-    let credential = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)?;
+    if runtime.api_key.trim().is_empty() {
+        return None;
+    }
     let client = AudiobookshelfClient::new(&runtime.setup.server_url).ok()?;
     Some(AbsCastContext {
         client,
-        credential,
+        credential: runtime.api_key.clone(),
         device_id: runtime.device_id.clone(),
     })
 }
 
 /// The Subsonic context one track's resolve needs, built from the owner
-/// runtime: the runtime's setup and the Service secret. `None` when the secret
-/// is unavailable, which makes a track uncastable rather than loading a stream
-/// with a stale or missing credential.
+/// runtime: the runtime's setup and its carried auth (design D5). `None` when
+/// the auth is blank, which makes a track uncastable rather than loading a
+/// stream with a stale or missing credential.
 pub(crate) fn subsonic_cast_context(
     runtime: &super::SubsonicOwnerContext,
 ) -> Option<SubsonicCastContext> {
-    let credential = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)?;
+    if runtime.auth.is_blank() {
+        return None;
+    }
     Some(SubsonicCastContext {
         server_url: runtime.setup.server_url.clone(),
         username: runtime.setup.username.clone(),
-        credential,
+        auth: runtime.auth.clone(),
     })
 }
 

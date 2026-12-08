@@ -29,14 +29,20 @@ pub(super) struct EmbyRuntimeValues {
     pub revision: u64,
 }
 
-/// The setup one Audiobookshelf runtime install needs.
+/// The setup and API key one Audiobookshelf runtime install needs. The
+/// packaged role fills the key from a Queue credential, the Local role from its
+/// Service secret.
 pub(super) struct AudiobookshelfRuntimeValues {
     pub setup: AudiobookshelfSetup,
+    pub api_key: String,
 }
 
-/// The setup one Subsonic runtime install needs.
+/// The setup and auth one Subsonic runtime install needs. The packaged role
+/// fills the auth from a Queue credential's token and salt, the Local role from
+/// its Service password.
 pub(super) struct SubsonicRuntimeValues {
     pub setup: SubsonicSetup,
+    pub auth: mbv_subsonic::SubsonicAuth,
 }
 
 pub(crate) fn remaining(deadline: Instant) -> Duration {
@@ -98,15 +104,21 @@ pub(super) fn read_audiobookshelf_values(
     let Some(setup) = config.audiobookshelf_setup.as_ref() else {
         return Ok(None);
     };
-    let secret_ready = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-        .is_some_and(|api_key| !api_key.trim().is_empty());
-    if setup.server_url.trim().is_empty() || !secret_ready {
+    let api_key = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
+        .filter(|api_key| !api_key.trim().is_empty());
+    let Some(api_key) = api_key else {
+        return Err(crate::DaemonLibError::owner_context(
+            "Audiobookshelf Service secret is unavailable",
+        ));
+    };
+    if setup.server_url.trim().is_empty() {
         return Err(crate::DaemonLibError::owner_context(
             "Audiobookshelf setup is incomplete in owner storage",
         ));
     }
     Ok(Some(AudiobookshelfRuntimeValues {
         setup: setup.clone(),
+        api_key,
     }))
 }
 
@@ -119,15 +131,21 @@ pub(super) fn read_subsonic_values(
     let Some(setup) = config.subsonic_setup.as_ref() else {
         return Ok(None);
     };
-    let secret_ready = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)
-        .is_some_and(|password| !password.trim().is_empty());
-    if setup.server_url.trim().is_empty() || setup.username.trim().is_empty() || !secret_ready {
+    let password = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)
+        .filter(|password| !password.trim().is_empty());
+    let Some(password) = password else {
+        return Err(crate::DaemonLibError::owner_context(
+            "Subsonic Service secret is unavailable",
+        ));
+    };
+    if setup.server_url.trim().is_empty() || setup.username.trim().is_empty() {
         return Err(crate::DaemonLibError::owner_context(
             "Subsonic setup is incomplete in owner storage",
         ));
     }
     Ok(Some(SubsonicRuntimeValues {
         setup: setup.clone(),
+        auth: mbv_subsonic::SubsonicAuth::Password(password),
     }))
 }
 
@@ -302,18 +320,14 @@ fn drop_emby_runtime(
 }
 
 /// Install the Audiobookshelf runtime from `values` at `generation` (design
-/// D5): the owner context with the setup and the owner's stable device
-/// identity.
+/// D5): the owner context with the setup, the API key, and the owner's stable
+/// device identity.
 fn install_audiobookshelf_runtime(
     values: AudiobookshelfRuntimeValues,
     generation: mbv_core::service_runtime::SetupGeneration,
     current: &mut Option<AudiobookshelfOwnerContext>,
 ) {
-    *current = Some(AudiobookshelfOwnerContext {
-        setup: values.setup,
-        device_id: mbv_emby::device_id(),
-        generation,
-    });
+    *current = Some(AudiobookshelfOwnerContext::from_values(values, generation));
 }
 
 /// Install the Subsonic runtime from `values` at `generation` (design D5).
@@ -322,10 +336,7 @@ fn install_subsonic_runtime(
     generation: mbv_core::service_runtime::SetupGeneration,
     current: &mut Option<SubsonicOwnerContext>,
 ) {
-    *current = Some(SubsonicOwnerContext {
-        setup: values.setup,
-        generation,
-    });
+    *current = Some(SubsonicOwnerContext::from_values(values, generation));
 }
 
 /// The Service runtimes a starting owner reads from its own storage: one for

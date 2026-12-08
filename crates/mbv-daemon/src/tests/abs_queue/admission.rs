@@ -519,6 +519,7 @@ fn capable_peer_abs_item_is_admitted_with_installed_runtime() {
     // hermetic (no client, no request).
     let abs_runtime = AudiobookshelfOwnerContext {
         setup: mbv_config::AudiobookshelfSetup::default(),
+        api_key: "test-key".into(),
         device_id: "test-device".into(),
         generation: SetupGeneration::new(1),
     };

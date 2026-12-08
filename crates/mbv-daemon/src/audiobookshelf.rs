@@ -10,7 +10,8 @@ use std::sync::mpsc;
 
 /// Install (or clear) the daemon player's Audiobookshelf context from the
 /// owner runtime, wiring the player's acknowledged-progress sender into the
-/// daemon event loop. Mirrors the bare-mode install in the TUI app.
+/// daemon event loop. Mirrors the bare-mode install in the TUI app. The
+/// runtime's carried API key is the one credential the player sees (design D5).
 pub(super) fn install_daemon_audiobookshelf_context(
     player: &Player,
     runtime: Option<&AudiobookshelfOwnerContext>,
@@ -20,15 +21,10 @@ pub(super) fn install_daemon_audiobookshelf_context(
         player.update_audiobookshelf_context(None);
         return;
     };
-    let Some(api_key) = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-    else {
-        player.update_audiobookshelf_context(None);
-        return;
-    };
     let Some(context) = mbv_player::AudiobookshelfPlayerContext::new(
         runtime.generation,
         runtime.setup.clone(),
-        api_key,
+        runtime.api_key.clone(),
         runtime.device_id.clone(),
     ) else {
         player.update_audiobookshelf_context(None);
@@ -68,7 +64,9 @@ pub(super) fn install_daemon_audiobookshelf_context(
 /// Fetch current Audiobookshelf progress for the queue's episode and book
 /// slots off the daemon event-loop thread, filter it to exactly those items,
 /// and send one `DaemonEvent::AudiobookshelfProgressRefreshed`. A failed fetch
-/// is logged and ignored, the same as an Emby enrichment failure.
+/// is logged and ignored, the same as an Emby enrichment failure. The runtime's
+/// carried API key authorizes the request (design D5): the refresh reads no
+/// Service secret.
 pub(crate) fn spawn_audiobookshelf_progress_refresh(
     runtime: &AudiobookshelfOwnerContext,
     episode_keys: HashSet<(String, String)>,
@@ -77,6 +75,7 @@ pub(crate) fn spawn_audiobookshelf_progress_refresh(
 ) {
     let setup = runtime.setup.clone();
     let generation = runtime.generation;
+    let key = runtime.api_key.clone();
     let tx = merged_tx.clone();
     std::thread::spawn(mbv_core::applog::carry_context(move || {
         let client = match mbv_audiobookshelf::AudiobookshelfClient::new(&setup.server_url) {
@@ -86,11 +85,10 @@ pub(crate) fn spawn_audiobookshelf_progress_refresh(
                 return;
             }
         };
-        let Some(key) = mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf)
-        else {
-            tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", "Audiobookshelf progress refresh has no Service secret");
+        if key.trim().is_empty() {
+            tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", "Audiobookshelf progress refresh has no API key");
             return;
-        };
+        }
         // ponytail: `progress_bounded` and `book_progress_bounded` are two
         // identical `GET /api/me/progress` requests; merge them into one call
         // if the request count ever matters.

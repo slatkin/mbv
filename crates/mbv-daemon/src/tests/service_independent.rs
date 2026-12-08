@@ -45,6 +45,60 @@ fn packaged_startup_context_is_service_independent() {
     );
 }
 
+/// Contract: spec *Packaged mbvd takes Service credentials only from its
+/// queue*, scenarios *Failed run on a host with an old secret file* and *Queue
+/// enrichment uses the held credential* — a packaged daemon whose host still
+/// holds Service setup and secret files reads none of them: a failed run keeps
+/// the held Emby token, and the Audiobookshelf readers take the runtime's
+/// carried key.
+#[test]
+fn a_packaged_owner_reads_no_leftover_service_secret() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
+    let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
+    t.event_loop.client.lock().unwrap().token = "held-emby-token".into();
+    t.event_loop.audiobookshelf_runtime = Some(AudiobookshelfOwnerContext {
+        setup: mbv_config::AudiobookshelfSetup::new("https://books.example.test"),
+        api_key: "held-abs-key".into(),
+        device_id: "held-device".into(),
+        generation: SetupGeneration::default(),
+    });
+    let run_identity = t
+        .event_loop
+        .player
+        .status
+        .lock()
+        .unwrap()
+        .sequence_generation;
+
+    t.event_loop
+        .handle_event(DaemonEvent::Player(PlayerEvent::Stopped {
+            slot_id: None,
+            run_identity,
+            position_ticks: 0,
+            played: false,
+            consume: false,
+            error: Some("the run failed".into()),
+        }));
+
+    assert_eq!(
+        t.event_loop.client.lock().unwrap().token,
+        "held-emby-token",
+        "a failed run must not swap the leftover Emby secret in"
+    );
+    let abs = crate::cast_resolve::abs_cast_context(
+        t.event_loop
+            .audiobookshelf_runtime
+            .as_ref()
+            .expect("the held Audiobookshelf runtime"),
+    )
+    .expect("the held key builds the Audiobookshelf context");
+    assert_eq!(
+        abs.credential, "held-abs-key",
+        "the Audiobookshelf readers use the held key, not the leftover secret"
+    );
+}
+
 /// Contract: spec `ctrl-protocol` — a packaged `mbvd` holds no Service setup,
 /// so it refuses `ApplyServiceSetup` for every Service kind with
 /// `UnsupportedService` and reads no Service setup: the setups on its host
