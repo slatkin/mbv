@@ -96,7 +96,8 @@ fn origin(pointer: DragPoint, grab: DragPoint) -> DragPoint {
 /// radius the toast cards paint — so the card reads as one floating surface.
 fn card_style(at: DragPoint) -> String {
     format!(
-        "left: {}px; top: {}px; max-width: {CARD_MAX_WIDTH_PX}px; height: {CARD_HEIGHT_PX}px; \
+        "position: absolute; left: {}px; top: {}px; max-width: {CARD_MAX_WIDTH_PX}px; \
+         height: {CARD_HEIGHT_PX}px; \
          background: {}; border: 1px solid {}; box-shadow: {}; border-radius: {CARD_RADIUS_PX}px; \
          padding: {CARD_PAD_PX}px; color: {};",
         at.x,

@@ -171,7 +171,13 @@ fn a_started_drag_paints_one_card_with_the_title_the_subtitle_and_the_count() {
         "the card did not paint the two further rows it carries"
     );
     let style = marked_values(&doc, "data-drag-preview", "style");
-    let corner = format!("left: {}px; top: {}px;", CORNER.x, CORNER.y);
+    // The `position` belongs to the assertion: without it the card is `static`,
+    // so its insets are ignored and it paints at the window's top-left instead
+    // of under the pointer (the review's blocking finding on 27f15a3ec).
+    let corner = format!(
+        "position: absolute; left: {}px; top: {}px;",
+        CORNER.x, CORNER.y
+    );
     assert!(
         style
             .first()
