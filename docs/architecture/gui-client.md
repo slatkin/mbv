@@ -2271,11 +2271,12 @@ the bright 3 px open rail at the list's left edge, and every row of its
 subtree — a branch row, a leaf row's outer strip, and a draft `Field` row
 under the parent — carries the muted 3 px group rail at the same edge,
 through the one `TreeRail` part with its `Open` and `Group` tones. The
-rail stays whole under any scroll because the segments meet. The group's last
-row paints the root's 1 px `--list-row-divider` in place of the divider the
-root gave up (the row's `SubtreeFacts`, derived from the rows' depths in
-`list/host/rails.rs`), so the group ends with the line the top-level rows
-keep.
+rail stays whole under any scroll because the segments meet. A branch row
+that is the group's last row paints the root's 1 px `--list-row-divider` in
+place of the divider the root gave up (the row's `SubtreeFacts`, derived from
+the rows' depths in `list/host/rails.rs`), so the group ends with the line the
+top-level rows keep. A leaf row that is the group's last row paints no such
+divider: the leaf well's own edge lines already close the group.
 
 `branch()` paints the nested parent row — a Music album, a Shows season — as
 a 42 px row on the group fill: the flat colour
