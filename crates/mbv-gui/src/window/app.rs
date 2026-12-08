@@ -224,9 +224,11 @@ pub fn App() -> Element {
     // The window's one list drag (gui-native-drag-and-drop design D1, D2): the
     // session a source level arms and a drop target registers with, over the one
     // gesture above. The root is its capture site, so a source list can unmount
-    // mid-drag without losing the drag.
-    let drag_session = use_hook(|| ListDragSession::new(Some(drag_gesture)));
-    provide_context(drag_session);
+    // mid-drag without losing the drag. Its autoscroll ticks arrive as fired
+    // timers, so the root hands them back to the session (design D9).
+    let drag_session = use_hook(|| ListDragSession::new(Some(drag_gesture), Arc::clone(&clock)));
+    provide_context(drag_session.clone());
+    drag::use_autoscroll(drag_session.clone());
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections
@@ -464,10 +466,10 @@ pub fn App() -> Element {
     let gesture_release = drag_gesture;
     let gesture_lost = drag_gesture;
     let gesture_click = drag_gesture;
-    let session_press = drag_session;
-    let session_move = drag_session;
-    let session_release = drag_session;
-    let session_lost = drag_session;
+    let session_press = drag_session.clone();
+    let session_move = drag_session.clone();
+    let session_release = drag_session.clone();
+    let session_lost = drag_session.clone();
     // The root is the drag's capture site (design D2), so it is the element the
     // crossing motion captures the pointer on. The bind is not mutable: an
     // `onmounted` event is set once, and the capture reads the value.
@@ -522,7 +524,7 @@ pub fn App() -> Element {
             onpointerdown: move |_event: PointerEvent| {
                 pointer::press(
                     &mut gesture_press,
-                    session_press,
+                    session_press.clone(),
                     &press_library,
                     &press_lists,
                     press_anchor,
@@ -534,14 +536,14 @@ pub fn App() -> Element {
                 pointer::activity(&release_link);
                 // The release that ends the session's drag (design D2): it sends
                 // the drop, or ends the arm a press that never moved left.
-                drag::release(session_release, gesture_release, &event);
+                drag::release(session_release.clone(), gesture_release, &event);
             },
             onpointermove: move |event: PointerEvent| {
                 pointer::activity(&move_link);
                 // The motion that crosses the threshold captures the pointer on
                 // this root (design D2), so the drag outlives the list it
                 // started in.
-                drag::motion(session_move, gesture_move, root_capture.cloned(), &event);
+                drag::motion(session_move.clone(), gesture_move, root_capture.cloned(), &event);
             },
             // The wheel scrolls natively, since the panels scroll their own
             // boxes in CSS pixels, so the window reports only the activity.
@@ -562,7 +564,7 @@ pub fn App() -> Element {
             // capture's target, so it is the element that sees the loss, and the
             // drag ends with it.
             onlostpointercapture: move |_event: PointerEvent| {
-                drag::lost_capture(session_lost, gesture_lost);
+                drag::lost_capture(session_lost.clone(), gesture_lost);
             },
             // A started drag's release raises its click on the capture's target,
             // this root (design D2): the click is the drag's, not the root's, so

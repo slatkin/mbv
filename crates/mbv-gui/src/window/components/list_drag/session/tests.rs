@@ -1,15 +1,20 @@
-//! The list drag's state machine (design D1, D3, D4, D6): the target a release
-//! lands on, the position it shows, and the four causes that end a drag with no
-//! drop. The machine holds no signal and no window, so each test builds the
-//! facts, drives the machine, and asserts the drops the source level received.
+//! The list drag's state machine (design D1, D3, D4, D6, D9): the target a
+//! release lands on, the position it shows, the four causes that end a drag with
+//! no drop, and the autoscroll a pointer resting near an edge arms. The machine
+//! holds no signal and no window, so each test builds the facts, drives the
+//! machine, and asserts the drops the source level received and the deadlines the
+//! [`RecordingClock`] holds.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use super::{Drag, DragKind, DragPreview, DragSource, NoopRule, TargetFacts};
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListDrop, GuiRowAnchor};
+use crate::window::clock::{RecordingClock, TimerId};
 use crate::window::components::gesture::DragPoint;
+use crate::window::components::list_drag::autoscroll::AUTOSCROLL_TICK;
 use crate::window::components::list_drag::resolve::{
     DropAccepts, DropKind, ListBox, RowBox, RowBoxes,
 };
@@ -100,14 +105,16 @@ fn source(list: GuiListId, kind: DragKind, rows: &[&str], log: &Log) -> DragSour
 #[test]
 fn a_release_outside_every_target_sends_nothing() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
     drag.arm(
         PRESS,
         source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
     );
 
-    drag.pointer_move(OUTSIDE, &[queue_target()]);
-    drag.pointer_up(OUTSIDE);
+    drag.pointer_move(OUTSIDE, &[queue_target()], &clock);
+    drag.pointer_up(OUTSIDE, &clock);
 
     assert!(drag.hover().is_none(), "no target shows no position");
     assert!(drops(&log).is_empty(), "no target sends nothing");
@@ -119,15 +126,17 @@ fn a_release_outside_every_target_sends_nothing() {
 #[test]
 fn a_release_over_the_queue_sends_one_drop_at_the_shown_position() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
     drag.arm(
         PRESS,
         source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
     );
 
-    drag.pointer_move(BEFORE_THIRD, &[queue_target()]);
+    drag.pointer_move(BEFORE_THIRD, &[queue_target()], &clock);
     let shown = drag.hover().cloned().expect("the Queue shows a position");
-    drag.pointer_up(BEFORE_THIRD);
+    drag.pointer_up(BEFORE_THIRD, &clock);
 
     assert_eq!(shown.anchor, GuiRowAnchor::Before(GuiRowKey::new("c")));
     assert_eq!(
@@ -150,11 +159,16 @@ fn a_release_over_the_queue_sends_one_drop_at_the_shown_position() {
 #[test]
 fn a_reorder_dropped_over_its_own_list_names_that_list() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
-    drag.arm(PRESS, source(queue(), DragKind::Reorder, &["b"], &log));
+    drag.arm(
+        PRESS,
+        source(queue(), DragKind::Reorder, &["b"], &log),
+        &clock,
+    );
 
-    drag.pointer_move(BEFORE_FIRST, &[queue_target()]);
-    drag.pointer_up(BEFORE_FIRST);
+    drag.pointer_move(BEFORE_FIRST, &[queue_target()], &clock);
+    drag.pointer_up(BEFORE_FIRST, &clock);
 
     assert_eq!(
         drops(&log),
@@ -171,11 +185,16 @@ fn a_reorder_dropped_over_its_own_list_names_that_list() {
 #[test]
 fn a_no_op_position_sends_nothing() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
-    drag.arm(PRESS, source(queue(), DragKind::Reorder, &["b"], &log));
+    drag.arm(
+        PRESS,
+        source(queue(), DragKind::Reorder, &["b"], &log),
+        &clock,
+    );
 
-    drag.pointer_move(BEFORE_SECOND, &[queue_target()]);
-    drag.pointer_up(BEFORE_SECOND);
+    drag.pointer_move(BEFORE_SECOND, &[queue_target()], &clock);
+    drag.pointer_up(BEFORE_SECOND, &clock);
 
     assert!(
         drag.hover().is_none(),
@@ -190,15 +209,17 @@ fn a_no_op_position_sends_nothing() {
 #[test]
 fn an_escape_leaves_the_drag_with_no_drop() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
     drag.arm(
         PRESS,
         source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
     );
-    drag.pointer_move(BEFORE_THIRD, &[queue_target()]);
+    drag.pointer_move(BEFORE_THIRD, &[queue_target()], &clock);
 
-    drag.cancel();
-    drag.pointer_up(BEFORE_THIRD);
+    drag.cancel(&clock);
+    drag.pointer_up(BEFORE_THIRD, &clock);
 
     assert!(drag.hover().is_none(), "the cancel clears the position");
     assert!(drops(&log).is_empty(), "a cancelled drag drops nothing");
@@ -209,18 +230,21 @@ fn an_escape_leaves_the_drag_with_no_drop() {
 #[test]
 fn a_new_press_leaves_the_previous_drag_with_no_drop() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
     drag.arm(
         PRESS,
         source(library(), DragKind::Enqueue, &["first"], &log),
+        &clock,
     );
-    drag.pointer_move(BEFORE_THIRD, &[queue_target()]);
+    drag.pointer_move(BEFORE_THIRD, &[queue_target()], &clock);
 
     drag.arm(
         SECOND_PRESS,
         source(library(), DragKind::Enqueue, &["second"], &log),
+        &clock,
     );
-    drag.pointer_up(SECOND_PRESS);
+    drag.pointer_up(SECOND_PRESS, &clock);
 
     assert!(drag.hover().is_none(), "the new press shows no position");
     assert!(drops(&log).is_empty(), "the armed-over drag sends nothing");
@@ -231,10 +255,12 @@ fn a_new_press_leaves_the_previous_drag_with_no_drop() {
 #[test]
 fn a_self_only_target_takes_no_enqueue_drag() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
     drag.arm(
         PRESS,
         source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
     );
     let snaps = TargetFacts {
         list: GuiListId::new("snapcast"),
@@ -243,8 +269,8 @@ fn a_self_only_target_takes_no_enqueue_drag() {
         ..queue_target()
     };
 
-    drag.pointer_move(BEFORE_THIRD, &[snaps]);
-    drag.pointer_up(BEFORE_THIRD);
+    drag.pointer_move(BEFORE_THIRD, &[snaps], &clock);
+    drag.pointer_up(BEFORE_THIRD, &clock);
 
     assert!(drag.hover().is_none(), "the target takes the drag nowhere");
     assert!(drops(&log).is_empty(), "an unaccepted drag sends nothing");
@@ -256,8 +282,13 @@ fn a_self_only_target_takes_no_enqueue_drag() {
 #[test]
 fn an_onto_targets_own_rule_hides_the_group_it_cannot_move() {
     let log = Log::default();
+    let clock = RecordingClock::new();
     let mut drag = Drag::new();
-    drag.arm(PRESS, source(queue(), DragKind::Reorder, &["b"], &log));
+    drag.arm(
+        PRESS,
+        source(queue(), DragKind::Reorder, &["b"], &log),
+        &clock,
+    );
     let kitchen = TargetFacts {
         kind: DropKind::Onto,
         noop: Some(NoopRule::new(|_rows, anchor| {
@@ -266,12 +297,180 @@ fn an_onto_targets_own_rule_hides_the_group_it_cannot_move() {
         ..queue_target()
     };
 
-    drag.pointer_move(BEFORE_THIRD, &[kitchen]);
-    drag.pointer_up(BEFORE_THIRD);
+    drag.pointer_move(BEFORE_THIRD, &[kitchen], &clock);
+    drag.pointer_up(BEFORE_THIRD, &clock);
 
     assert!(
         drag.hover().is_none(),
         "the level's rule says the group does not take the drop"
     );
     assert!(drops(&log).is_empty(), "a refused group sends nothing");
+}
+
+/// The point ten pixels into the bottom edge band of the autoscroll tests'
+/// viewport: a depth of `0.6` of its 25 px band, so one step moves 8.64 px.
+const IN_BOTTOM_BAND: DragPoint = DragPoint { x: 250.0, y: 190.0 };
+
+/// The point on the bottom edge of that viewport: the whole step.
+const AT_BOTTOM_EDGE: DragPoint = DragPoint { x: 250.0, y: 200.0 };
+
+/// One step at the depth of [`IN_BOTTOM_BAND`]: `24 px × 0.6²`.
+const ONE_STEP: f32 = 8.64;
+
+/// Six rows `a` to `f`, each 40 px tall: 240 px of content, more than the
+/// autoscroll tests' 100 px viewport shows, so a step has range to move through.
+fn tall_boxes() -> RowBoxes {
+    [
+        ("a", 0.0),
+        ("b", 40.0),
+        ("c", 80.0),
+        ("d", 120.0),
+        ("e", 160.0),
+        ("f", 200.0),
+    ]
+    .into_iter()
+    .map(|(key, top)| {
+        let key = GuiRowKey::new(key);
+        RowBox::new(key.clone(), top, 40.0, Some(key))
+    })
+    .collect::<Vec<_>>()
+    .into()
+}
+
+/// The Queue's target over `boxes` in a 100 px viewport, scrolled to `top`: the
+/// box is 100 px tall from y 100, so its edge band is the 25 px nearest each edge.
+fn scrolled_target(boxes: RowBoxes, top: f32) -> TargetFacts {
+    TargetFacts {
+        viewport: ListBox::new(200.0, 100.0, 300.0, 100.0),
+        scroll_top: top,
+        boxes,
+        ..queue_target()
+    }
+}
+
+/// The id the clock fires for the tick the machine armed (design D9): the test
+/// drives the deadline queue itself, so nothing waits.
+fn fire(clock: &RecordingClock) -> TimerId {
+    let due = clock.fire_due(Instant::now() + AUTOSCROLL_TICK);
+    due.first().copied().expect("the tick is armed")
+}
+
+/// Contract (task 6.4, design D9, spec "The Queue scrolls while a drag rests near
+/// its edge"): each fired tick moves the list one step toward the edge the
+/// pointer rests near, arms the next tick, and resolves the position again at the
+/// pointer's last point, so the insertion line follows the rows under it.
+#[test]
+fn a_pointer_in_the_bottom_band_scrolls_a_step_per_tick() {
+    let log = Log::default();
+    let clock = RecordingClock::new();
+    let mut drag = Drag::new();
+    drag.arm(
+        PRESS,
+        source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
+    );
+    drag.pointer_move(
+        IN_BOTTOM_BAND,
+        &[scrolled_target(tall_boxes(), 0.0)],
+        &clock,
+    );
+    let shown = drag.hover().cloned().expect("the Queue shows a position");
+
+    let first = drag
+        .autoscroll_tick(fire(&clock), &clock, &[scrolled_target(tall_boxes(), 0.0)])
+        .expect("the tick moves the list");
+    let armed = clock.pending();
+    let second = drag
+        .autoscroll_tick(
+            fire(&clock),
+            &clock,
+            &[scrolled_target(tall_boxes(), first.top)],
+        )
+        .expect("the next tick moves the list again");
+    let moved = drag.hover().cloned().expect("the Queue shows a position");
+
+    assert_eq!(shown.anchor, GuiRowAnchor::Before(GuiRowKey::new("c")));
+    assert!(
+        (first.top - ONE_STEP).abs() < 0.01,
+        "the tick moves one step toward the bottom edge, was {}",
+        first.top
+    );
+    assert_eq!(armed, 1, "the tick arms the next one");
+    assert!(
+        (second.top - 2.0 * ONE_STEP).abs() < 0.01,
+        "each fired tick moves one more step, was {}",
+        second.top
+    );
+    assert_eq!(
+        moved.anchor,
+        GuiRowAnchor::Before(GuiRowKey::new("d")),
+        "the position follows the rows under the pointer"
+    );
+}
+
+/// Contract (task 6.4, design D9, spec "The scroll stops at the end"): the step
+/// that reaches the list's last row writes the held end, and the tick after it
+/// changes nothing, so it writes nothing and arms none. A pointer that stays in
+/// the band scrolls no further.
+#[test]
+fn the_scroll_stops_at_the_end_of_the_list() {
+    let log = Log::default();
+    let clock = RecordingClock::new();
+    let mut drag = Drag::new();
+    drag.arm(
+        PRESS,
+        source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
+    );
+    drag.pointer_move(AT_BOTTOM_EDGE, &[scrolled_target(boxes(), 0.0)], &clock);
+
+    let end = drag
+        .autoscroll_tick(fire(&clock), &clock, &[scrolled_target(boxes(), 0.0)])
+        .expect("the tick moves the list");
+    let settled = drag.hover().cloned().expect("the Queue shows a position");
+    let further = drag.autoscroll_tick(fire(&clock), &clock, &[scrolled_target(boxes(), end.top)]);
+
+    assert!(
+        (end.top - 20.0).abs() < 0.01,
+        "the step stops at 120 px of content less the 100 px viewport, was {}",
+        end.top
+    );
+    assert!(
+        further.is_none(),
+        "a tick that changes nothing at the end writes nothing"
+    );
+    assert_eq!(clock.pending(), 0, "and it arms none, so the scroll stops");
+    assert_eq!(
+        settled.anchor,
+        GuiRowAnchor::After(GuiRowKey::new("c")),
+        "the position rests at the list's last row"
+    );
+}
+
+/// Contract (task 6.4, design D9): the release that drops the drag cancels the
+/// pending tick, so no list moves after the drop. The clock's own contract makes
+/// a cancelled timer send nothing at its deadline, so the fired set is empty.
+#[test]
+fn a_drop_leaves_no_pending_autoscroll() {
+    let log = Log::default();
+    let clock = RecordingClock::new();
+    let mut drag = Drag::new();
+    drag.arm(
+        PRESS,
+        source(library(), DragKind::Enqueue, &["album"], &log),
+        &clock,
+    );
+    drag.pointer_move(
+        IN_BOTTOM_BAND,
+        &[scrolled_target(tall_boxes(), 0.0)],
+        &clock,
+    );
+    let armed = clock.pending();
+
+    drag.pointer_up(IN_BOTTOM_BAND, &clock);
+    let after_drop = clock.fire_due(Instant::now() + AUTOSCROLL_TICK);
+
+    assert_eq!(armed, 1, "the band arms one tick");
+    assert!(after_drop.is_empty(), "the drop leaves no tick to fire");
+    assert_eq!(drops(&log).len(), 1, "the release is the drag's own drop");
 }

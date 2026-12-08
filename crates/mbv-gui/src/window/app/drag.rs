@@ -17,6 +17,7 @@
 use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
+use crate::window::clock::FiredTimers;
 use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list_drag::{DragKind, ListDragSession};
 
@@ -123,6 +124,24 @@ pub(super) fn click(gesture: DragGesture, event: &MouseEvent) {
     if gesture.took_release() {
         event.stop_propagation();
     }
+}
+
+/// The root's autoscroll effect (design D9): a fired tick of the session's timer
+/// steps the list the pointer rests in, moves the insertion position with it, and
+/// arms the next tick. The effect reads the armed timer, so the session's arm —
+/// a write to its state — re-runs it and subscribes it to the fired timers, and a
+/// tick that leaves none armed unsubscribes it. A drag that ends, a pointer that
+/// leaves the band, and a target that unmounts all clear the timer, so the effect
+/// then reads nothing.
+pub(super) fn use_autoscroll(session: ListDragSession) {
+    let mut session = session;
+    let mut fired = use_hook(consume_context::<FiredTimers>);
+    use_effect(move || {
+        let Some(timer) = session.autoscroll_timer() else {
+            return;
+        };
+        session.autoscroll(timer, &mut fired);
+    });
 }
 
 #[cfg(test)]

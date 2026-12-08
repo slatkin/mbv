@@ -90,6 +90,14 @@ impl RowBox {
 /// against. A list builds it once per paint and every row's press shares it.
 pub type RowBoxes = Arc<[RowBox]>;
 
+/// A list's painted content height (design D9): the last row's bottom edge, and
+/// `0` while the list paints no row. An autoscroll clamps its offset to this
+/// height less the viewport's.
+#[must_use]
+pub(super) fn content_height(boxes: &[RowBox]) -> f32 {
+    boxes.last().map_or(0.0, RowBox::bottom)
+}
+
 /// Every row's box, in paint order, for a list whose rows drag (design D3, D4):
 /// the level's keys through its sink, and the level's heights, laid out from the
 /// list's first row. Every row names its own key as its drop key, which is the
@@ -154,6 +162,20 @@ impl ListBox {
     #[must_use]
     pub fn content_y(&self, at: DragPoint, scroll_top: f32) -> f32 {
         at.y - self.top + scroll_top
+    }
+
+    /// The box's top edge, in the window's client pixels: where the list's
+    /// visible rows start (design D9).
+    #[must_use]
+    pub(super) fn top(&self) -> f32 {
+        self.top
+    }
+
+    /// The box's height, in the window's client pixels: the viewport an
+    /// autoscroll's edge band and its range read (design D9).
+    #[must_use]
+    pub(super) fn height(&self) -> f32 {
+        self.height
     }
 }
 

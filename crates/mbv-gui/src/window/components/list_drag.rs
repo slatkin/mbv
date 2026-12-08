@@ -17,16 +17,26 @@
 //! rule, and the cancel causes keep one implementation. A list that accepts
 //! drops calls [`use_drop_target`], which registers its spec and retires it when
 //! the list unmounts.
+//!
+//! A drag that rests near a target's edge scrolls its list (design D9): the
+//! machine arms a [`Clock`] timer, the root's effect hands the fired tick back
+//! ([`ListDragSession::autoscroll_timer`]), and the step's offset goes into the
+//! target's scroll store.
+
+use std::fmt;
+use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::GuiRowAnchor;
+use crate::window::clock::{Clock, FiredTimers, TimerId};
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
-use crate::window::components::list::viewport::ListScroll;
+use crate::window::components::list::viewport::{ListScroll, set_scroll_top};
 use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListBox, RowBoxes};
-use crate::window::components::list_drag::session::{Drag, NoopRule, TargetFacts};
+use crate::window::components::list_drag::session::{Drag, NoopRule, ScrollWrite, TargetFacts};
 
+pub mod autoscroll;
 pub mod resolve;
 pub mod session;
 
@@ -63,7 +73,7 @@ pub struct DropTargetSpec {
 /// targets, and the window's one drag gesture it arms. The root creates it once
 /// and provides it as context; a source level arms it, a target list registers
 /// with it, and the root's own handlers drive it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 pub struct ListDragSession {
     /// The window's one drag gesture, `None` in a tree that provides none (a
     /// headless list paints no drag).
@@ -73,17 +83,20 @@ pub struct ListDragSession {
     /// The mounted targets, in registration order: a list appears once, and a
     /// list that unmounts leaves none.
     targets: Signal<Vec<DropTargetSpec>>,
+    /// The window's clock, which the drag's autoscroll arms (design D9).
+    clock: Arc<dyn Clock>,
 }
 
 impl ListDragSession {
-    /// The session of one window: the window's drag gesture and no registered
-    /// target.
+    /// The session of one window: the window's drag gesture, the clock its
+    /// autoscroll arms, and no registered target.
     #[must_use]
-    pub fn new(gesture: Option<DragGesture>) -> Self {
+    pub fn new(gesture: Option<DragGesture>, clock: Arc<dyn Clock>) -> Self {
         Self {
             gesture,
             state: Signal::new(Drag::new()),
             targets: Signal::new(Vec::new()),
+            clock,
         }
     }
 
@@ -94,27 +107,59 @@ impl ListDragSession {
         if let Some(mut gesture) = self.gesture {
             gesture.arm(at, self.handlers());
         }
-        self.state.write().arm(at, source);
+        self.state.write().arm(at, source, self.clock.as_ref());
     }
 
     /// A motion: the position it names over the mounted targets (design D5). A
-    /// point outside every accepting target's box leaves no position.
+    /// point outside every accepting target's box leaves no position, and a
+    /// point in a target's edge band arms that list's autoscroll (design D9).
     pub fn pointer_move(&mut self, at: DragPoint) {
         let facts = self.facts();
-        self.state.write().pointer_move(at, &facts);
+        self.state
+            .write()
+            .pointer_move(at, &facts, self.clock.as_ref());
     }
 
     /// The release that ends the drag (design D4): a release while a position
     /// shows sends the source level one drop, and a release with no position
-    /// sends nothing.
+    /// sends nothing. The pending autoscroll ends with the drag (design D9).
     pub fn pointer_up(&mut self, at: DragPoint) {
-        self.state.write().pointer_up(at);
+        self.state.write().pointer_up(at, self.clock.as_ref());
     }
 
     /// Cancel the drag with no effect (design D1). The gesture reports it for a
-    /// new press, a cancelled pointer, a lost capture, and Esc.
+    /// new press, a cancelled pointer, a lost capture, and Esc, and the pending
+    /// autoscroll ends with it (design D9).
     pub fn cancel(&mut self) {
-        self.state.write().cancel();
+        self.state.write().cancel(self.clock.as_ref());
+    }
+
+    /// One fired autoscroll tick (design D9): the machine steps the list the
+    /// pointer rests in, resolves the position again at the pointer's last point,
+    /// and arms the next tick, and the step's offset goes into the target's
+    /// scroll store. A tick the session did not arm, or one it already took,
+    /// changes nothing.
+    pub fn autoscroll(&mut self, timer: TimerId, fired: &mut FiredTimers) {
+        if !fired.take(timer) {
+            return;
+        }
+        let facts = self.facts();
+        let Some(write) = self
+            .state
+            .write()
+            .autoscroll_tick(timer, self.clock.as_ref(), &facts)
+        else {
+            return;
+        };
+        self.write_scroll(&write);
+    }
+
+    /// The armed autoscroll tick (design D9), `None` while the pointer rests in
+    /// no band. The root's effect reads it to find the tick it consumes, so the
+    /// read subscribes.
+    #[must_use]
+    pub fn autoscroll_timer(&self) -> Option<TimerId> {
+        self.state.read().autoscroll()
     }
 
     /// Register a list's drop target (design D4), replacing the entry a previous
@@ -128,9 +173,15 @@ impl ListDragSession {
     }
 
     /// Retire a list's drop target (design D4): a list that unmounts is no
-    /// target, and the registry holds only the targets that are mounted.
+    /// target, and the registry holds only the targets that are mounted. The
+    /// band is read again, so the tick a target took with it is cancelled
+    /// (design D9).
     pub fn unregister(&mut self, list: &GuiListId) {
         self.targets.write().retain(|target| &target.list != list);
+        let facts = self.facts();
+        self.state
+            .write()
+            .recheck_autoscroll(&facts, self.clock.as_ref());
     }
 
     /// The card the running drag shows, `None` while no drag runs (design D8).
@@ -163,9 +214,9 @@ impl ListDragSession {
     /// The handlers the armed drag reports to: this session's own steps, so the
     /// gesture keeps the threshold, the release, and the cancel causes.
     fn handlers(&self) -> DragHandlers {
-        let mut moved = *self;
-        let mut dropped = *self;
-        let mut cancelled = *self;
+        let mut moved = self.clone();
+        let mut dropped = self.clone();
+        let mut cancelled = self.clone();
         DragHandlers::new(
             Callback::new(move |at: DragPoint| moved.pointer_move(at)),
             Callback::new(move |at: DragPoint| dropped.pointer_up(at)),
@@ -173,10 +224,36 @@ impl ListDragSession {
         )
     }
 
+    /// Write one autoscroll step's offset into its target's scroll store (design
+    /// D9). The step already held the value inside the list's range, because the
+    /// store writes it as given.
+    fn write_scroll(&self, write: &ScrollWrite) {
+        let target = self
+            .targets
+            .peek()
+            .iter()
+            .find(|target| target.list == write.list)
+            .map(|target| target.scroll);
+        if let Some(scroll) = target {
+            set_scroll_top(scroll, write.top);
+        }
+    }
+
     /// The mounted targets as the machine sees them (design D4): each spec's
     /// signals read now, in registration order.
     fn facts(&self) -> Vec<TargetFacts> {
         self.targets.peek().iter().map(facts_of).collect()
+    }
+}
+
+impl fmt::Debug for ListDragSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The clock is the window's resource; the drag and its targets are what
+        // a log can name.
+        f.debug_struct("ListDragSession")
+            .field("armed", &self.armed())
+            .field("targets", &self.targets.peek().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -207,8 +284,9 @@ fn noop_rule(callback: Callback<(Vec<GuiRowKey>, GuiRowAnchor), bool>) -> NoopRu
 pub fn use_drop_target(spec: DropTargetSpec) {
     let session = try_consume_context::<ListDragSession>();
     let list = spec.list.clone();
+    let registering = session.clone();
     use_hook(move || {
-        if let Some(mut session) = session {
+        if let Some(mut session) = registering {
             session.register(spec);
         }
     });

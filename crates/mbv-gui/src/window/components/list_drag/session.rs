@@ -18,9 +18,11 @@ use dioxus_native::prelude::Callback;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey, GuiRowThumbFrame};
 use crate::bridge::intent::{GuiListDrop, GuiRowAnchor};
+use crate::window::clock::{Clock, TimerId};
 use crate::window::components::gesture::DragPoint;
+use crate::window::components::list_drag::autoscroll::{AUTOSCROLL_TICK, edge_depth, next_top};
 use crate::window::components::list_drag::resolve::{
-    DropAccepts, DropKind, ListBox, RowBoxes, between, is_no_op, onto,
+    DropAccepts, DropKind, ListBox, RowBoxes, between, content_height, is_no_op, onto,
 };
 
 /// What a drag carries (design D3). It decides which targets take the drag, and
@@ -233,9 +235,20 @@ impl TargetFacts {
     }
 }
 
+/// One autoscroll step's write (design D9): the target list whose store takes
+/// the offset, and the offset itself, already held inside the list's range.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScrollWrite {
+    /// The target list whose scroll store the session writes.
+    pub list: GuiListId,
+    /// The offset to write, in pixels.
+    pub top: f32,
+}
+
 /// The window's one list drag (design D1): the armed payload, the pointer's last
-/// point, and the position a release would land at. The window's session keeps
-/// it in one signal; a drag that ends takes its payload with it.
+/// point, the position a release would land at, and the pending autoscroll tick.
+/// The window's session keeps it in one signal; a drag that ends takes its
+/// payload and its tick with it.
 #[derive(Debug, Default)]
 pub struct Drag {
     /// The armed drag's payload, `None` while no drag runs.
@@ -246,6 +259,9 @@ pub struct Drag {
     /// Where a release would drop now, `None` while the pointer names no target
     /// or a position that changes nothing.
     hover: Option<DragHover>,
+    /// The armed autoscroll tick (design D9), `None` while the pointer rests in
+    /// no target's edge band.
+    autoscroll: Option<TimerId>,
 }
 
 impl Drag {
@@ -256,8 +272,10 @@ impl Drag {
     }
 
     /// Arm the drag a source level's press carries (design D1, D3). A new press
-    /// cancels the drag already armed, so arming starts with no position.
-    pub fn arm(&mut self, at: DragPoint, source: DragSource) {
+    /// cancels the drag already armed, so arming starts with no position and no
+    /// pending autoscroll.
+    pub fn arm(&mut self, at: DragPoint, source: DragSource, clock: &dyn Clock) {
+        self.stop_autoscroll(clock);
         self.source = Some(source);
         self.pointer = Some(at);
         self.hover = None;
@@ -265,16 +283,20 @@ impl Drag {
 
     /// A motion: record the point and resolve the position it names (design D5).
     /// A point outside every accepting target's box, or on a position that
-    /// changes nothing, leaves no position, so a release there sends nothing.
-    pub fn pointer_move(&mut self, at: DragPoint, targets: &[TargetFacts]) {
+    /// changes nothing, leaves no position, so a release there sends nothing. A
+    /// motion into a target's edge band arms the autoscroll (design D9).
+    pub fn pointer_move(&mut self, at: DragPoint, targets: &[TargetFacts], clock: &dyn Clock) {
         self.pointer = Some(at);
         self.hover = self.hover_at(at, targets);
+        self.follow_autoscroll(at, targets, clock);
     }
 
     /// The release that ends the drag (design D4): a release while a position
     /// shows sends its drop to the source level, and a release with no position
-    /// sends nothing.
-    pub fn pointer_up(&mut self, at: DragPoint) {
+    /// sends nothing. Either way the pending autoscroll ends with the drag
+    /// (design D9).
+    pub fn pointer_up(&mut self, at: DragPoint, clock: &dyn Clock) {
+        self.stop_autoscroll(clock);
         self.pointer = Some(at);
         let source = self.source.take();
         let hover = self.hover.take();
@@ -289,9 +311,65 @@ impl Drag {
 
     /// Cancel the drag with no effect (design D1): Esc and a new press end it
     /// through the window's gesture, which reports this, and nothing is sent.
-    pub fn cancel(&mut self) {
+    pub fn cancel(&mut self, clock: &dyn Clock) {
+        self.stop_autoscroll(clock);
         self.source = None;
         self.hover = None;
+    }
+
+    /// One autoscroll tick (design D9): the offset the tick writes and the target
+    /// whose store takes it. The position is resolved again at the pointer's last
+    /// point over the scrolled target, so the insertion line follows the rows
+    /// under the pointer, and the next tick is armed only while the pointer still
+    /// rests in a band and the step moved the list. A list at its end arms none,
+    /// which is how the ticks stop.
+    pub fn autoscroll_tick(
+        &mut self,
+        timer: TimerId,
+        clock: &dyn Clock,
+        targets: &[TargetFacts],
+    ) -> Option<ScrollWrite> {
+        if self.autoscroll != Some(timer) {
+            return None;
+        }
+        self.autoscroll = None;
+        let at = self.pointer?;
+        let index = self.target_index(at, targets)?;
+        let target = targets.get(index)?;
+        let top = next_top(
+            target.viewport,
+            at,
+            target.scroll_top,
+            content_height(&target.boxes),
+        )?;
+        let mut scrolled = targets.to_vec();
+        if let Some(slot) = scrolled.get_mut(index) {
+            slot.scroll_top = top;
+        }
+        self.hover = self.hover_at(at, &scrolled);
+        self.autoscroll = Some(clock.after(AUTOSCROLL_TICK));
+        Some(ScrollWrite {
+            list: target.list.clone(),
+            top,
+        })
+    }
+
+    /// The armed autoscroll tick (design D9), `None` while the pointer rests in
+    /// no band. The window root reads it to find the tick it consumes, so the
+    /// read subscribes.
+    #[must_use]
+    pub fn autoscroll(&self) -> Option<TimerId> {
+        self.autoscroll
+    }
+
+    /// Re-read the band after the registered targets changed (design D9): the
+    /// target that unmounted under the pointer takes its pending tick with it.
+    pub fn recheck_autoscroll(&mut self, targets: &[TargetFacts], clock: &dyn Clock) {
+        let Some(at) = self.pointer else {
+            self.stop_autoscroll(clock);
+            return;
+        };
+        self.follow_autoscroll(at, targets, clock);
     }
 
     /// The pointer's last window point, `None` before the first press.
@@ -326,23 +404,59 @@ impl Drag {
         self.hover.as_ref()
     }
 
+    /// Arm the autoscroll while the pointer rests in a target's edge band, and
+    /// cancel it otherwise (design D9). A motion within the band keeps the timer
+    /// already armed, so the ticks stay one frame apart.
+    fn follow_autoscroll(&mut self, at: DragPoint, targets: &[TargetFacts], clock: &dyn Clock) {
+        if !self.rests_in_band(at, targets) {
+            self.stop_autoscroll(clock);
+            return;
+        }
+        if self.autoscroll.is_none() {
+            self.autoscroll = Some(clock.after(AUTOSCROLL_TICK));
+        }
+    }
+
+    /// Cancel the pending autoscroll tick, if one is armed (design D9).
+    fn stop_autoscroll(&mut self, clock: &dyn Clock) {
+        if let Some(timer) = self.autoscroll.take() {
+            clock.cancel(timer);
+        }
+    }
+
+    /// Whether the pointer rests in an accepting target's edge band (design D9):
+    /// the band an autoscroll arms in, whether or not the position there takes
+    /// the drop.
+    fn rests_in_band(&self, at: DragPoint, targets: &[TargetFacts]) -> bool {
+        self.target_index(at, targets)
+            .and_then(|index| targets.get(index))
+            .is_some_and(|target| edge_depth(target.viewport, at).is_some())
+    }
+
     /// The position a pointer at `at` names over the registered targets (design
     /// D5, D6): the first target in registration order that takes the drag and
     /// holds the point, whose anchor the resolvers name, unless that position
     /// changes nothing.
     fn hover_at(&self, at: DragPoint, targets: &[TargetFacts]) -> Option<DragHover> {
-        let source = self.source.as_ref()?;
-        let target = targets
-            .iter()
-            .find(|target| target.takes(source) && target.viewport.contains(at))?;
+        let index = self.target_index(at, targets)?;
+        let target = targets.get(index)?;
         let anchor = target.anchor(self.hover.as_ref(), at)?;
-        if target.drops_nothing(source, &anchor) {
+        if target.drops_nothing(self.source.as_ref()?, &anchor) {
             return None;
         }
         Some(DragHover {
             target: target.list.clone(),
             anchor,
         })
+    }
+
+    /// The index of the target that takes this drag at `at` (design D4): the
+    /// first registered target that accepts the drag and holds the point.
+    fn target_index(&self, at: DragPoint, targets: &[TargetFacts]) -> Option<usize> {
+        let source = self.source.as_ref()?;
+        targets
+            .iter()
+            .position(|target| target.takes(source) && target.viewport.contains(at))
     }
 }
 
