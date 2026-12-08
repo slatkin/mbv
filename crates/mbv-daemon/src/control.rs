@@ -535,13 +535,9 @@ fn dispatch_ctrl_command(
         CtrlCmd::UnifiedQueueShuffle { queue, .. } => {
             queue_edit::handle_queue_shuffle(ctx, queue);
         }
-        // The slot-run move has no handler yet (gui-native-drag-and-drop task
-        // 3.1 gives it one), so the Owner refuses it the way it refuses any
-        // command it cannot run, and changes no queue state.
-        CtrlCmd::UnifiedQueueMoveSlots { .. } => reject_command(
-            &ctx.rejection_context(queue_lineage),
-            "slot-run move is not supported",
-        ),
+        CtrlCmd::UnifiedQueueMoveSlots { runs, queue, .. } => {
+            queue_edit::handle_queue_move_slots(ctx, queue_lineage, &runs, queue);
+        }
         CtrlCmd::UnifiedQueuePlaySlot { slot_id, queue, .. } => {
             queue_edit::handle_queue_play_slot(ctx, queue_lineage, slot_id, queue);
         }

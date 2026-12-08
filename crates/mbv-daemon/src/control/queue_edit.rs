@@ -6,6 +6,36 @@ use super::{
 use mbv_queue::NamedQueueId;
 use std::ops::ControlFlow;
 
+/// The reason a slot-run move is refused: the move is checked whole before
+/// anything moves, so one slot the queue no longer holds skips every run
+/// (gui-native-drag-and-drop design D15).
+pub(super) const SLOT_MOVE_SKIPPED: &str = "slot not found; move skipped";
+
+/// The order a slot-run move produces on `queue`: `Some(order)` when the move
+/// changes the order, `None` when it leaves the order as it is, and `Err` when
+/// it names a slot, as a moved slot or as an anchor, that the queue does not
+/// hold. The move is checked whole, so nothing may move on `Err`
+/// (gui-native-drag-and-drop design D15).
+pub(super) fn slot_run_order(
+    queue: &PlaybackQueue,
+    runs: &[mbv_ctrl::UnifiedQueueSlotRun],
+) -> Result<Option<Vec<QueueSlotId>>, mbv_queue::SlotRunError> {
+    let current: Vec<QueueSlotId> = queue.slots().iter().map(|slot| slot.slot_id).collect();
+    let runs: Vec<mbv_queue::SlotRun> = runs
+        .iter()
+        .map(|run| mbv_queue::SlotRun {
+            slots: run
+                .slot_ids
+                .iter()
+                .map(|raw| QueueSlotId::from_raw(*raw))
+                .collect(),
+            before: run.before.map(QueueSlotId::from_raw),
+        })
+        .collect();
+    let order = mbv_queue::apply_slot_runs(&current, &runs)?;
+    Ok((order != current).then_some(order))
+}
+
 /// Tracks the current queue's start slot through a removal (gui-named-queues
 /// design D4, spec `named-queues` "Each queue has a start slot"): when the
 /// removed slot was the start slot, the slot now at its position becomes the
@@ -342,6 +372,83 @@ pub(super) fn handle_queue_move_slot(
         );
         ctx.player
             .send_command(PlayerCommand::QueueMove(sid, to_index));
+    }
+}
+
+/// `CtrlCmd::UnifiedQueueMoveSlots`: move each run's slots, in the order the
+/// run lists them, directly before the run's anchor, or to the tail when it
+/// names none, as one edit (gui-native-drag-and-drop design D15). One snapshot
+/// and one `QueueReorder` carry the result, so no output observes a
+/// half-applied order.
+pub(super) fn handle_queue_move_slots(
+    ctx: &mut CtrlContext<'_>,
+    lineage: mbv_queue::QueueLineage,
+    runs: &[mbv_ctrl::UnifiedQueueSlotRun],
+    named: Option<NamedQueueId>,
+) {
+    let ControlFlow::Continue(resting) = named_queue::edit_target(ctx, named) else {
+        return;
+    };
+    if let Some(index) = resting {
+        named_queue::move_slots(ctx, index, runs);
+        return;
+    }
+    let except_op_client = ctx.except_op_client();
+    let DaemonPlayerOwner {
+        core:
+            PlayerOwnerState {
+                queue,
+                source,
+                transitions,
+                ..
+            },
+        ..
+    } = &mut *ctx.owner;
+    let order = match slot_run_order(queue, runs) {
+        Ok(Some(order)) => order,
+        // An order that matches the current one edits nothing, so there is
+        // no revision, no client snapshot, and no player reorder (spec
+        // scenario "A slot-run move is one queue edit"; the dispatcher's own
+        // answer still reports the unchanged queue).
+        Ok(None) => return,
+        // The move is refused whole: one stale slot leaves every run where
+        // it was (spec scenario "A moved slot is gone").
+        Err(_) => {
+            reject_command(
+                &RejectContext {
+                    reply_tx: ctx.reply_tx,
+                    ctrl_clients: ctx.ctrl_clients,
+                    client_id: ctx.client_id,
+                    player: ctx.player,
+                    queue: &*queue,
+                    source: &*source,
+                    lineage,
+                    start_slot: ctx.shared_queue.start_slot(),
+                    op: &ctx.op,
+                },
+                SLOT_MOVE_SKIPPED,
+            );
+            return;
+        }
+    };
+    if matches!(
+        queue.reorder_slots(&order),
+        mbv_queue::QueueMutationResult::Applied(())
+    ) {
+        broadcast_queue_state(
+            ctx.ctrl_clients,
+            ctx.player,
+            ctx.shared_queue,
+            queue,
+            source,
+            transitions,
+            except_op_client,
+        );
+        // One command carries the whole new order, exactly as shuffle's does:
+        // the run applies it inside one handler and keeps its `current_idx` on
+        // the playing slot, so a moved active slot keeps playing (spec
+        // scenario "The active slot moves").
+        ctx.player.send_command(PlayerCommand::QueueReorder(order));
     }
 }
 

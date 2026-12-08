@@ -78,6 +78,29 @@ fn run_queue_cmd_with_shared(
     );
 }
 
+/// Contract for a whole-order edit that forwards one reorder
+/// (queue-content-shuffle task 3.3, gui-native-drag-and-drop design D15): the
+/// run receives exactly one command — a `QueueReorder` carrying the full new
+/// order — and no per-slot `QueueMove`, so the reorder applies inside one
+/// command handler and no mpv `EndFile` can land against a partially applied
+/// order.
+pub(super) fn assert_one_queue_reorder(
+    cmd_rx: &mpsc::Receiver<PlayerCommand>,
+    after_order: &[mbv_queue::QueueSlotId],
+) {
+    let mut reorder = None;
+    while let Ok(cmd) = cmd_rx.try_recv() {
+        match cmd {
+            PlayerCommand::QueueReorder(order) => reorder = Some(order),
+            PlayerCommand::QueueMove(..) => {
+                panic!("a whole-order edit must not forward per-slot QueueMove commands")
+            }
+            other => panic!("expected a QueueReorder, got {other:?}"),
+        }
+    }
+    assert_eq!(reorder.as_deref(), Some(after_order));
+}
+
 pub fn owner_with(items: Vec<QueueItem>, active: usize) -> DaemonPlayerOwner {
     DaemonPlayerOwner {
         core: PlayerOwnerState::new(
@@ -90,6 +113,8 @@ pub fn owner_with(items: Vec<QueueItem>, active: usize) -> DaemonPlayerOwner {
 
 // Queue mutations preserve canonical order and mirror changes to the player.
 mod queue_mutations;
+// A slot-run move applies as one edit with one snapshot (design D15).
+mod queue_move_slots;
 // Shuffle reorders the queue once with the active slot first.
 mod queue_shuffle;
 // Queue state persists and is taken over across owner restarts.

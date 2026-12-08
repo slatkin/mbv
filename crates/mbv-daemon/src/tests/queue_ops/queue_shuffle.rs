@@ -9,28 +9,6 @@ use rand::SeedableRng;
 use super::*;
 use crate::emby_session::{EmbySessionLoadedItem, EmbySessionOutput};
 
-/// The contract for the forwarded reorder (queue-content-shuffle task 3.3):
-/// the run receives exactly one command — a `QueueReorder` carrying the full
-/// shuffled order — and no per-slot `QueueMove`, so the reorder applies
-/// inside one command handler and no mpv `EndFile` can land against a
-/// partially applied order.
-fn assert_one_queue_reorder_carries_the_shuffled_order(
-    cmd_rx: &mpsc::Receiver<PlayerCommand>,
-    after_order: &[mbv_queue::QueueSlotId],
-) {
-    let mut reorder = None;
-    while let Ok(cmd) = cmd_rx.try_recv() {
-        match cmd {
-            PlayerCommand::QueueReorder(order) => reorder = Some(order),
-            PlayerCommand::QueueMove(..) => {
-                panic!("a shuffle must not forward per-slot QueueMove commands")
-            }
-            other => panic!("expected a QueueReorder, got {other:?}"),
-        }
-    }
-    assert_eq!(reorder.as_deref(), Some(after_order));
-}
-
 #[test]
 fn unified_queue_shuffle_reorders_once_with_the_active_slot_first_and_the_same_slots() {
     let player = cold_player();
@@ -122,7 +100,7 @@ fn unified_queue_shuffle_reorders_once_with_the_active_slot_first_and_the_same_s
         .iter()
         .map(|slot| slot.slot_id)
         .collect();
-    assert_one_queue_reorder_carries_the_shuffled_order(&cmd_rx, &after_order);
+    assert_one_queue_reorder(&cmd_rx, &after_order);
 
     // A Next after the shuffle follows the new order (task 3.3): the owner
     // resolves the step against the reordered queue, so it jumps to the slot
@@ -233,7 +211,7 @@ fn an_idle_shuffle_reorders_every_slot_and_keeps_the_play_anchor() {
         .iter()
         .map(|slot| slot.slot_id)
         .collect();
-    assert_one_queue_reorder_carries_the_shuffled_order(&cmd_rx, &after_order);
+    assert_one_queue_reorder(&cmd_rx, &after_order);
 }
 
 /// An Emby Session output that holds the Owner's loaded slot but whose
@@ -377,7 +355,7 @@ fn a_shuffle_while_a_session_presents_foreign_content_does_not_pin_the_stale_act
         .iter()
         .map(|slot| slot.slot_id)
         .collect();
-    assert_one_queue_reorder_carries_the_shuffled_order(&cmd_rx, &after_order);
+    assert_one_queue_reorder(&cmd_rx, &after_order);
 }
 
 /// Contract (PR #957 review): a shuffle whose computed order already matches
