@@ -55,7 +55,11 @@ handshake refuses an Owner with a different build id.
   core answer sends the request and reads the next batch.
 - List interaction state (D11): the window owns scroll, hover, open tree nodes,
   filter text, and the rename draft, generic over `GuiListId` in one `ListStates`
-  map; the Queue's viewport and drag gesture stay window-side too. The core owns
+  map; the Queue's viewport stays window-side too, and the window's one List
+  drag lives in the `ListDragSession` provided from `window/app.rs` — pointer
+  capture at the window root, `DragSourceSpec` opt-in per list level,
+  `DropTargetSpec` registration per Drop target — not in a per-list reorder
+  gesture. The core owns
   the data selection, the Queue's active row, marks, prefix mode, folds, and the
   open menu. Never reimplement a core interaction rule here, and never hold a
   second copy of a value the core owns.
