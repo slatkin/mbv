@@ -16,6 +16,7 @@ mod open_launch;
 mod owner_action;
 mod player_events;
 mod service_events;
+mod service_runtimes;
 mod tray;
 pub(crate) use open_launch::{OpenLaunchState, PendingOpenToken};
 pub(crate) use tray::TrayState;

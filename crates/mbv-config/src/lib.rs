@@ -23,7 +23,7 @@ mod types_setup;
 #[doc(inline)]
 pub use types_setup::{
     AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup,
-    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup, SubsonicSetup,
+    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup, SubsonicSetup, normalize_server_url,
 };
 mod snapcast_tls;
 #[doc(inline)]

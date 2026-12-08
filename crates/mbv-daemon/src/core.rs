@@ -441,6 +441,15 @@ pub(super) struct DaemonPlayerOwner {
     /// (gui-named-queues design D1). The current queue's slots, source,
     /// lineage, and run stay in `core`; this store holds the other queues.
     pub(super) named_queues: NamedQueueStore,
+    /// The Service credentials the packaged owner takes from its queue
+    /// (design D3 of `mbvd-queue-credentials`): at most one for each Service
+    /// kind, in memory only. Always empty on `DaemonRole::Local`, which reads
+    /// Service credentials from its own storage.
+    pub(super) queue_credentials: crate::QueueCredentials,
+    /// The Service runtime installs and drops a queue edit leaves for the event
+    /// loop (design D3 step 5). The loop owns the runtimes, so the edit records
+    /// the kinds it changed instead of touching them.
+    pub(super) service_runtimes: crate::ServiceRuntimes,
 }
 
 impl Default for DaemonPlayerOwner {
@@ -455,6 +464,8 @@ impl Default for DaemonPlayerOwner {
             pending_cast_resolve: None,
             rng: rand::rngs::SmallRng::from_rng(&mut rand::rng()),
             named_queues: NamedQueueStore::first_start(),
+            queue_credentials: crate::QueueCredentials::default(),
+            service_runtimes: crate::ServiceRuntimes::default(),
         }
     }
 }

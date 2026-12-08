@@ -101,16 +101,31 @@ impl CtrlContext<'_> {
         crate::control::has_emby(self.client)
     }
 
-    /// Every input `daemon_admits` reads for this command (add-subsonic-service
-    /// design D10): the audio-only rule and the Service runtimes the Owner
-    /// holds.
+    /// Every input `daemon_admits` reads for this command of the current queue
+    /// (add-subsonic-service design D10): the audio-only rule and the Service
+    /// capabilities the Owner holds.
     pub(super) fn admission(&self) -> DaemonAdmission {
+        self.admission_for(&self.owner.queue_credentials)
+    }
+
+    /// Every input `daemon_admits` reads, with the Service capabilities taken
+    /// from `credentials`. The Local role reads them from its runtimes, and the
+    /// packaged role from the Queue credentials the edit stages (design D4 of
+    /// `mbvd-queue-credentials`).
+    pub(super) fn admission_for(&self, credentials: &crate::QueueCredentials) -> DaemonAdmission {
         DaemonAdmission {
             audio_only: self.audio_only,
-            services: OwnerServices {
-                emby: self.has_emby(),
-                audiobookshelf: self.audiobookshelf.is_some(),
-                subsonic: self.subsonic.is_some(),
+            services: match self.role {
+                crate::DaemonRole::Local => OwnerServices {
+                    emby: self.has_emby(),
+                    audiobookshelf: self.audiobookshelf.is_some(),
+                    subsonic: self.subsonic.is_some(),
+                },
+                crate::DaemonRole::Packaged => OwnerServices {
+                    emby: credentials.holds(mbv_queue::ServiceKind::Emby),
+                    audiobookshelf: credentials.holds(mbv_queue::ServiceKind::Audiobookshelf),
+                    subsonic: credentials.holds(mbv_queue::ServiceKind::Subsonic),
+                },
             },
         }
     }
@@ -496,6 +511,7 @@ fn dispatch_ctrl_command(
             source: new_source,
             start_position_secs,
             queue,
+            credentials,
             ..
         } => queue_setup::handle_queue_replace(
             ctx,
@@ -506,14 +522,16 @@ fn dispatch_ctrl_command(
             start_position_secs,
             new_source,
             queue,
+            &credentials,
         ),
         CtrlCmd::UnifiedQueueAppend {
             items,
             before,
             queue,
+            credentials,
             ..
         } => {
-            queue_setup::handle_queue_append(ctx, queue_lineage, items, before, queue);
+            queue_setup::handle_queue_append(ctx, queue_lineage, items, before, queue, &credentials)
         }
         CtrlCmd::UnifiedQueueRefresh { .. } => queue_setup::handle_queue_refresh(ctx),
         CtrlCmd::UnifiedQueueRemoveSlot { slot_id, queue, .. } => {

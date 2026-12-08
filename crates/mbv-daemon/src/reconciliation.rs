@@ -15,10 +15,6 @@ pub const EMBY_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5
 pub const ABS_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5);
 const SUBSONIC_REPLACEMENT_FINALIZE_HARD_BOUND: Duration = Duration::from_secs(5);
 
-fn normalized_server_url(url: &str) -> String {
-    url.trim().trim_end_matches('/').to_string()
-}
-
 /// The setup one Emby runtime install needs: the server, the account, its
 /// token, and the setup revision the values came from. A Queue credential
 /// installs through the same values as a local setup does.
@@ -205,7 +201,7 @@ fn update_player_queue(
 /// server change finalizes the active Emby run and purges its Bound slots
 /// before the new client installs. Every install starts the new client's
 /// WebSocket, updates the Player's Emby pair, and registers capabilities.
-fn install_emby_runtime(
+pub(super) fn install_emby_runtime(
     values: &EmbyRuntimeValues,
     generation: mbv_core::service_runtime::SetupGeneration,
     current: &mut Option<EmbyOwnerContext>,
@@ -214,53 +210,8 @@ fn install_emby_runtime(
     direct_commands: &[String],
     audio_only: bool,
     ctx: &mut DaemonOwnerContext<'_>,
-) -> Result<(), ServiceSetupRejection> {
-    let is_replacement = current
-        .as_ref()
-        .is_some_and(|old| !same_server(old, &values.server_url));
-    if is_replacement {
-        let DaemonPlayerOwner {
-            core:
-                PlayerOwnerState {
-                    queue,
-                    source,
-                    transitions,
-                    ..
-                },
-            ..
-        } = &mut *ctx.owner;
-        let active_old_emby = queue
-            .active_slot()
-            .is_some_and(|slot| matches!(slot.item, QueueItem::Emby(_)));
-        if active_old_emby && !stop_old_emby_run(ctx.player) {
-            return Err(ServiceSetupRejection::TransitionRejected);
-        }
-        let (items, _) = purge_queue(queue, |item| matches!(item, QueueItem::Emby(_)));
-        let active_index = queue.active_index();
-        *source = if items.is_empty() {
-            QueueSource::Unknown
-        } else {
-            source.clone()
-        };
-        *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
-        *ctx.shared_queue.source.lock().unwrap() = source.clone();
-        // Purging a service's slots interrupts any slot jump; a reset here
-        // cannot strand a queued-transition origin (see daemon_ws).
-        transitions.reset();
-        broadcast_queue_state(
-            ctx.ctrl_clients,
-            ctx.player,
-            ctx.shared_queue,
-            queue,
-            source,
-            transitions,
-            None,
-        );
-        retarget_emby_client(ctx.client, values);
-        update_player_queue(ctx.player, items, active_index, ctx.client);
-    } else {
-        retarget_emby_client(ctx.client, values);
-    }
+) {
+    retarget_emby_client(ctx.client, values);
 
     let next = EmbyOwnerContext {
         client: Arc::clone(ctx.client),
@@ -292,6 +243,55 @@ fn install_emby_runtime(
         }
     });
     let _ = ws_sender.send_text("{\"MessageType\":\"KeepAlive\"}".to_string());
+}
+
+/// Finalize the active Emby run and purge every Emby Bound slot before a
+/// different server's runtime installs. A stored setup that names another
+/// server invalidates the queue's Emby items; a Queue credential never does,
+/// because the edit that carries it carries the items too.
+fn purge_replaced_emby(
+    values: &EmbyRuntimeValues,
+    ctx: &mut DaemonOwnerContext<'_>,
+) -> Result<(), ServiceSetupRejection> {
+    let DaemonPlayerOwner {
+        core:
+            PlayerOwnerState {
+                queue,
+                source,
+                transitions,
+                ..
+            },
+        ..
+    } = &mut *ctx.owner;
+    let active_old_emby = queue
+        .active_slot()
+        .is_some_and(|slot| matches!(slot.item, QueueItem::Emby(_)));
+    if active_old_emby && !stop_old_emby_run(ctx.player) {
+        return Err(ServiceSetupRejection::TransitionRejected);
+    }
+    let (items, _) = purge_queue(queue, |item| matches!(item, QueueItem::Emby(_)));
+    let active_index = queue.active_index();
+    *source = if items.is_empty() {
+        QueueSource::Unknown
+    } else {
+        source.clone()
+    };
+    *ctx.shared_queue.queue.lock().unwrap() = queue.clone();
+    *ctx.shared_queue.source.lock().unwrap() = source.clone();
+    // Purging a service's slots interrupts any slot jump; a reset here
+    // cannot strand a queued-transition origin (see daemon_ws).
+    transitions.reset();
+    broadcast_queue_state(
+        ctx.ctrl_clients,
+        ctx.player,
+        ctx.shared_queue,
+        queue,
+        source,
+        transitions,
+        None,
+    );
+    retarget_emby_client(ctx.client, values);
+    update_player_queue(ctx.player, items, active_index, ctx.client);
     Ok(())
 }
 
@@ -306,23 +306,27 @@ fn retarget_emby_client(client: &Arc<Mutex<mbv_emby::EmbyClient>>, values: &Emby
 }
 
 /// Drop the Emby runtime (design D5): stop the WebSocket, clear the Player's
-/// Emby pair, and set the runtime to `None`.
-fn drop_emby_runtime(
+/// Emby pair and the owner's Emby client, and set the runtime to `None`. The
+/// client carries no token afterwards, so nothing reads it as a usable Emby
+/// credential.
+pub(super) fn drop_emby_runtime(
     current: &mut Option<EmbyOwnerContext>,
     ws_send_tx: &mut Option<mbv_ws::WsSender>,
     player: &Player,
+    client: &Arc<Mutex<mbv_emby::EmbyClient>>,
 ) {
     if let Some(ws_sender) = ws_send_tx.take() {
         ws_sender.shutdown();
     }
     player.update_emby_credentials(String::new(), String::new());
+    client.lock().unwrap().token.clear();
     *current = None;
 }
 
 /// Install the Audiobookshelf runtime from `values` at `generation` (design
 /// D5): the owner context with the setup, the API key, and the owner's stable
 /// device identity.
-fn install_audiobookshelf_runtime(
+pub(super) fn install_audiobookshelf_runtime(
     values: AudiobookshelfRuntimeValues,
     generation: mbv_core::service_runtime::SetupGeneration,
     current: &mut Option<AudiobookshelfOwnerContext>,
@@ -331,7 +335,7 @@ fn install_audiobookshelf_runtime(
 }
 
 /// Install the Subsonic runtime from `values` at `generation` (design D5).
-fn install_subsonic_runtime(
+pub(super) fn install_subsonic_runtime(
     values: SubsonicRuntimeValues,
     generation: mbv_core::service_runtime::SetupGeneration,
     current: &mut Option<SubsonicOwnerContext>,
@@ -366,19 +370,21 @@ pub(super) fn stored_runtimes(
 }
 
 fn same_server(old: &EmbyOwnerContext, new_server_url: &str) -> bool {
-    normalized_server_url(&old.client.lock().unwrap().config.server_url)
-        == normalized_server_url(new_server_url)
+    mbv_config::normalize_server_url(&old.client.lock().unwrap().config.server_url)
+        == mbv_config::normalize_server_url(new_server_url)
 }
 
 fn same_audiobookshelf_server(
     old: &AudiobookshelfOwnerContext,
     new_setup: &AudiobookshelfSetup,
 ) -> bool {
-    normalized_server_url(&old.setup.server_url) == normalized_server_url(&new_setup.server_url)
+    mbv_config::normalize_server_url(&old.setup.server_url)
+        == mbv_config::normalize_server_url(&new_setup.server_url)
 }
 
 fn same_subsonic_server(old: &SubsonicOwnerContext, new_setup: &SubsonicSetup) -> bool {
-    normalized_server_url(&old.setup.server_url) == normalized_server_url(&new_setup.server_url)
+    mbv_config::normalize_server_url(&old.setup.server_url)
+        == mbv_config::normalize_server_url(&new_setup.server_url)
 }
 
 /// Reconcile the Local owner's Emby runtime by rereading owner storage. It is
@@ -398,11 +404,17 @@ pub(super) fn reconcile_packaged_emby(
         tracing::warn!(name: "daemon.emby_context_load.failed", target: "daemon", error = %error, "failed to load Emby owner context");
         ServiceSetupRejection::StorageUnavailable
     })? else {
-        drop_emby_runtime(current, ws_send_tx, ctx.player);
+        drop_emby_runtime(current, ws_send_tx, ctx.player, ctx.client);
         return Ok(());
     };
     if values.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);
+    }
+    if current
+        .as_ref()
+        .is_some_and(|old| !same_server(old, &values.server_url))
+    {
+        purge_replaced_emby(&values, ctx)?;
     }
     let generation = next_generation(current.as_ref().map(|old| old.generation));
     install_emby_runtime(
@@ -414,7 +426,8 @@ pub(super) fn reconcile_packaged_emby(
         direct_commands,
         audio_only,
         ctx,
-    )
+    );
+    Ok(())
 }
 
 /// Finalize any live active Audiobookshelf session and purge the
@@ -436,7 +449,12 @@ fn purge_audiobookshelf_slots(
     if !finalize_active_audiobookshelf(ctx.player, queue) {
         return Err(ServiceSetupRejection::TransitionRejected);
     }
-    let (items, _) = purge_queue(queue, QueueItem::is_audiobookshelf);
+    let (items, purged) = purge_queue(queue, QueueItem::is_audiobookshelf);
+    // A purge that removed nothing leaves the queue, its transitions, and the
+    // live run alone: only the runtime goes.
+    if !purged {
+        return Ok(());
+    }
     let active_index = queue.active_index();
     *source = if items.is_empty() {
         QueueSource::Unknown
@@ -463,7 +481,7 @@ fn purge_audiobookshelf_slots(
 
 /// Drop the Audiobookshelf runtime (design D5): finalize its active session,
 /// purge its Bound slots, then set the runtime to `None`.
-fn drop_audiobookshelf_runtime(
+pub(super) fn drop_audiobookshelf_runtime(
     current: &mut Option<AudiobookshelfOwnerContext>,
     ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {
@@ -526,6 +544,11 @@ fn purge_subsonic_slots(ctx: &mut DaemonOwnerContext<'_>) -> Result<(), ServiceS
         return Err(ServiceSetupRejection::TransitionRejected);
     }
     let (items, purged) = purge_queue(queue, QueueItem::is_subsonic);
+    // A purge that removed nothing leaves the queue, its transitions, and the
+    // live run alone: only the runtime goes.
+    if !purged {
+        return Ok(());
+    }
     let active_index = queue.active_index();
     *source = if items.is_empty() {
         QueueSource::Unknown
@@ -546,19 +569,14 @@ fn purge_subsonic_slots(ctx: &mut DaemonOwnerContext<'_>) -> Result<(), ServiceS
         transitions,
         None,
     );
-    // Resubmitting the retained queue stops and reloads the live run even
-    // when the purge removed nothing, so skip it when every slot survived
-    // (add-subsonic-service review): the player's queue did not change.
-    if purged {
-        update_player_queue(ctx.player, items, active_index, ctx.client);
-    }
+    update_player_queue(ctx.player, items, active_index, ctx.client);
     Ok(())
 }
 
 /// Drop the Subsonic runtime (design D5): finalize its active item, purge its
 /// Bound slots, then set the runtime to `None`. The `subsonic-queue`
 /// capability stays advertised, so a later first setup still arrives.
-fn drop_subsonic_runtime(
+pub(super) fn drop_subsonic_runtime(
     current: &mut Option<SubsonicOwnerContext>,
     ctx: &mut DaemonOwnerContext<'_>,
 ) -> Result<(), ServiceSetupRejection> {

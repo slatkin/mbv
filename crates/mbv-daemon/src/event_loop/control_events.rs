@@ -109,6 +109,9 @@ impl DaemonLoop {
                 op: std::cell::Cell::new(None),
             },
         );
+        // A queue edit changed the packed owner's credential set: install or
+        // drop the Service runtimes it recorded (design D3 step 5).
+        self.apply_service_runtimes();
         if refresh_snapclient_tray {
             crate::snapclient::publish_saved_state(&self.snapclient_tray);
         }
