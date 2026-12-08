@@ -57,10 +57,8 @@ or for a new field on an existing message.
    through `ClientCore::tick` (`crates/mbv-gui/src/core_thread.rs`).
    *Proof:* `cargo check -p mbv-client-core -p mbv-gui`.
 7. **Packaged `mbvd` parity.** `mbvd` runs the `mbv-daemon` library, so step 5
-   covers its Owner path. Also check the `CtrlEvent` decode in
-   `crates/mbvd/src/reconcile.rs` (`reconcile_event_outcome`,
-   `wait_for_reconcile_outcome`, and the `CtrlEvent::Hello` decode). It must
-   still match the new shape.
+   covers its Owner path. `crates/mbvd/src/main.rs` decodes no `CtrlEvent` and
+   reconciles no Service setup, so a new shape adds no site there.
    *Proof:* `cargo nextest run -p mbvd`.
 8. **Fixtures.** Add or update the fixture for the new shape in
    `protocol/ctrl/` (the current version directory, `protocol/ctrl/v10/`), and

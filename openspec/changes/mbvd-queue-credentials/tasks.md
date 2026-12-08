@@ -40,7 +40,7 @@ for every ctrl site. No new dependency (design *Dependencies*).
 ## 6. mbvd loses its admin actions (design D11)
 
 - [x] 6.1 In `crates/mbvd/src/main.rs`, remove `Action::ConnectEmby`, `ConnectAbs`, `ConnectSubsonic`, `DisconnectAbs`, and `DisconnectSubsonic`, their parse arms, and the functions `connect_*`, `disconnect_*`, `validate_and_commit_subsonic`, `exchange_emby_credentials`, `commit_emby_setup`, `clear_*_owned_state`, and `classified_subsonic_error`. Remove the `reconcile` module, the administration lock, and their tests. Update the usage text. Delete any code and `mbvd` dependency that becomes unused, and keep the `mbv-config` functions the GUI uses. Verify: one parse test that `--connect emby` is an unknown argument; `make checks` and `make test PKG=mbvd`.
-- [ ] 6.2 Update `docs/recipes.md` step 7 (*Packaged `mbvd` parity*): no Service-setup reconcile decode in `crates/mbvd` any more. Verify: `make docs-links`.
+- [x] 6.2 Update `docs/recipes.md` step 7 (*Packaged `mbvd` parity*): no Service-setup reconcile decode in `crates/mbvd` any more. Verify: `make docs-links`.
 
 ## 7. The Client attaches credentials (design D7)
 
