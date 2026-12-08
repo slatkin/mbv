@@ -483,6 +483,7 @@ mod queue {
     mod feed;
     mod operations;
     mod schema;
+    mod slot_runs;
     mod subsonic;
     mod title_parts;
     mod twitch;
