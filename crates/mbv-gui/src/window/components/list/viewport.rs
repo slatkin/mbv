@@ -30,7 +30,7 @@
 
 mod cached;
 mod drag;
-mod heights;
+pub(in crate::window::components) mod heights;
 mod reorder;
 mod scroll;
 mod scrollbar;

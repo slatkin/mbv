@@ -6,17 +6,16 @@
 
 use rstest::rstest;
 
-use super::{RowBox, drop_at};
+use super::drop_at;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiListAct, GuiRowAnchor};
+use crate::window::components::list_drag::resolve::RowBox;
 
-/// One row's box, `height` tall, starting at `top`.
+/// One row's box, `height` tall, starting at `top`, naming its own key for a
+/// drop on the row: the table a `Between` target resolves against.
 fn row_box(key: &str, top: f32, height: f32) -> RowBox {
-    RowBox {
-        key: GuiRowKey::new(key),
-        top,
-        height,
-    }
+    let key = GuiRowKey::new(key);
+    RowBox::new(key.clone(), top, height, Some(key))
 }
 
 /// Three rows of equal height, in paint order: `a` on top, then `b`, then `c`.

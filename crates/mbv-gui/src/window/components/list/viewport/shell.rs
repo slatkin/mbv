@@ -38,7 +38,7 @@ use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::reorder::{
-    ListBox, ReorderCapability, ReorderMarker, RowDrag,
+    ReorderCapability, ReorderMarker, RowDrag,
 };
 use crate::window::components::list::viewport::scroll::{
     ListScroll, reveal_span, scroll_span_to_top,
@@ -48,6 +48,7 @@ use crate::window::components::list::viewport::window::{ListWindow, RowLayout, r
 use crate::window::components::list::{
     ListRow, ListSink, ListSource, TileBox, painted_state, role_takes_press,
 };
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::input::f32_from_f64;
 use crate::window::layout::length_moved;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};

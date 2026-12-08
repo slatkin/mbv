@@ -7,8 +7,9 @@
 //! lands before or after; a cancel leaves the drag with no effect.
 //!
 //! The base owns the mechanic (design D3): the row boxes come from the level's
-//! heights and row keys, the ghost paints through the base's row host, and the
-//! look is the level's `--list-row-insertion`, `--list-row-ghost`, and
+//! heights and row keys through `list_drag::resolve`, which the whole window's
+//! list drag shares (design D4), the ghost paints through the base's row host,
+//! and the look is the level's `--list-row-insertion`, `--list-row-ghost`, and
 //! `--list-row-ghost-shadow` token values (design D10). The QUEUE level turns
 //! the drop into the move request it sends today.
 //!
@@ -31,9 +32,9 @@ use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::components::list::host::{RowHost, SubtreeFacts};
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::sink::RowSender;
-use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::scroll::ListScroll;
-use crate::window::components::list::{ListRow, ListSink, RowState, role_takes_press};
+use crate::window::components::list::{ListRow, RowState, role_takes_press};
+use crate::window::components::list_drag::resolve::{ListBox, RowBox, RowBoxes};
 
 /// The ghost card's corner radius, in logical pixels: the Queue's drag ghost.
 const GHOST_RADIUS_PX: f32 = 6.0;
@@ -49,68 +50,6 @@ const INSERTION_RADIUS_PX: f32 = 1.0;
 
 /// The insertion line's inset from the row's edges, in logical pixels.
 const INSERTION_INSET_PX: f32 = 8.0;
-
-/// One row's box in the list's painted content (design D3): its key, its top
-/// edge, and its height, so a pointer's content y resolves to a row without
-/// reading the DOM again.
-#[derive(Debug, Clone)]
-pub(super) struct RowBox {
-    key: GuiRowKey,
-    top: f32,
-    height: f32,
-}
-
-/// Every row's box, in paint order: the table one drag resolves its drop
-/// against. The list builds it once per paint and every row's press shares it.
-pub(super) type RowBoxes = Arc<[RowBox]>;
-
-/// The list's visible box in the window's client pixels (design D4): the
-/// scroller's left, top, width, and height, measured by the shell. A motion
-/// outside it keeps the insertion point the drag last showed, and a release
-/// outside it drops at that point.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ListBox {
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
-}
-
-impl ListBox {
-    /// The box the shell measured for the scroller.
-    pub(super) fn new(left: f32, top: f32, width: f32, height: f32) -> Self {
-        Self {
-            left,
-            top,
-            width,
-            height,
-        }
-    }
-
-    /// Whether `at` lies inside the box. A box the shell has not measured yet
-    /// holds every point, so a drag before the first measure resolves as it
-    /// did without the box.
-    fn contains(&self, at: DragPoint) -> bool {
-        if self.width <= 0.0 || self.height <= 0.0 {
-            return true;
-        }
-        at.x >= self.left
-            && at.x <= self.left + self.width
-            && at.y >= self.top
-            && at.y <= self.top + self.height
-    }
-
-    /// The content y a window point names, from the list's scroll offset.
-    fn content_y(&self, at: DragPoint, scroll_top: f32) -> f32 {
-        at.y - self.top + scroll_top
-    }
-}
-
-impl Default for ListBox {
-    fn default() -> Self {
-        Self::new(0.0, 0.0, 0.0, 0.0)
-    }
-}
 
 /// Which side of the anchor row the drop lands on (design D9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,29 +92,6 @@ pub(super) struct ReorderMarker<Extra> {
     /// The drop the pointer's last position resolved, `None` before the first
     /// motion past the threshold.
     drop: Option<RowDrop>,
-}
-
-/// Every row's box, in paint order, for a list that reorders (design D3, D9):
-/// the level's keys through its sink, and the level's heights, laid out from
-/// the list's first row. Building these is the one declaration of a
-/// reordering list — the row build passes its sink to `use_list_rows`.
-pub(super) fn row_boxes<Key: Clone + 'static, Extra>(
-    rows: &[ListRow<Key, Extra>],
-    heights: RowHeights,
-    sink: &ListSink<Key>,
-) -> RowBoxes {
-    let mut top = 0.0;
-    let mut boxes = Vec::with_capacity(rows.len());
-    for row in rows {
-        let height = heights.of(row);
-        boxes.push(RowBox {
-            key: sink.row_key(row.key.clone()),
-            top,
-            height,
-        });
-        top += height;
-    }
-    boxes.into()
 }
 
 /// The drop a pointer at `content_y` makes against the row boxes (design D9):

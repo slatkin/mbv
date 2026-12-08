@@ -19,8 +19,8 @@ use dioxus_native::prelude::*;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::heights::RowHeights;
-use crate::window::components::list::viewport::reorder::{RowBoxes, row_boxes};
 use crate::window::components::list::viewport::window::RowLayout;
+use crate::window::components::list_drag::resolve::{RowBoxes, row_boxes};
 
 #[cfg(test)]
 mod tests;

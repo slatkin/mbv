@@ -21,6 +21,7 @@ pub mod library_search_control;
 pub mod library_status_bar;
 pub mod library_top_bar;
 pub mod list;
+pub mod list_drag;
 pub mod list_frame_notices;
 pub mod panel;
 pub mod play_mark;
