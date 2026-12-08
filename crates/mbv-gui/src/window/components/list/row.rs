@@ -329,6 +329,10 @@ pub struct RowState {
     /// D7): it paints the carried mute, `data-list-carried`, which the
     /// stylesheet tones down through `--list-row-carried`.
     pub carried: bool,
+    /// The row's drop key is the hovered one of an `Onto` target
+    /// (gui-native-drag-and-drop design D7): it paints `data-drop-target`,
+    /// which the stylesheet fills through `--list-row-drop-target`.
+    pub drop_target: bool,
 }
 
 impl RowState {

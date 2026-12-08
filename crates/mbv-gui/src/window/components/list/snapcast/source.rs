@@ -21,12 +21,16 @@ use dioxus_native::prelude::Element;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowCellsFrame, GuiRowKey};
 use crate::bridge::frame::snapcast::{
-    GuiSnapcastClientFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
+    GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
+use crate::bridge::intent::{GuiListAct, GuiListDrop};
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
+use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::{ListCaps, ListRow, ListSource, RowExtra};
+use crate::window::components::list_drag::DragSourceSpec;
+use crate::window::components::list_drag::resolve::{RowBox, RowBoxes};
 use crate::window::components::snapcast::SnapcastControls;
 
 use super::card::CardPlace;
@@ -100,7 +104,8 @@ impl private::RowPainter for SnapcastCells {
     }
 }
 
-/// One screen list's data (design D2, D6).
+/// One screen list's data (design D2, D6, and `gui-native-drag-and-drop`
+/// design D3, D16).
 pub(super) struct SnapcastSource {
     /// The screen list's identity, which the window keys its state by.
     id: GuiListId,
@@ -114,11 +119,25 @@ pub(super) struct SnapcastSource {
     /// The Snapclients the user marked, by their Snapserver ids: a marked row
     /// paints the marked fill.
     marked: Vec<String>,
+    /// The frame's groups, which name each Snapclient row's group: the key a
+    /// drop on the row names (design D16).
+    groups: Vec<GuiSnapcastGroupFrame>,
+    /// The drag the level's rows arm (design D3): a `Reorder` of the marked
+    /// Snapclient rows in paint order, sent through this level's sink.
+    drag: DragSourceSpec,
+    /// The rows the armed drag carries (gui-native-drag-and-drop design D7),
+    /// which paint the carried state; `None` while no drag runs.
+    carried: Option<Vec<GuiRowKey>>,
+    /// The group key an `Onto` drag hovers (design D16), whose rows paint
+    /// `data-drop-target`; `None` while no drag hovers a group.
+    drop_target: Option<GuiRowKey>,
 }
 
 impl SnapcastSource {
     /// The source of one screen: its list identity, its rows, its sink, the
-    /// row the window picked, and the marked Snapclients.
+    /// row the window picked, the marked Snapclients, the frame's groups, the
+    /// drag its rows arm, and the rows the armed drag carries and the group it
+    /// hovers.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
@@ -126,6 +145,10 @@ impl SnapcastSource {
         sink: ListSink<GuiRowKey>,
         selected: Option<GuiRowKey>,
         marked: Vec<String>,
+        frame: &GuiSnapcastFrame,
+        drag: DragSourceSpec,
+        carried: Option<Vec<GuiRowKey>>,
+        drop_target: Option<GuiRowKey>,
     ) -> Self {
         Self {
             id,
@@ -133,6 +156,10 @@ impl SnapcastSource {
             sink,
             selected,
             marked,
+            groups: frame.groups.clone(),
+            drag,
+            carried,
+            drop_target,
         }
     }
 }
@@ -153,7 +180,8 @@ impl ListSource for SnapcastSource {
 
     // The drag reorder (design D9) is no capability here: the snapcast list's
     // row build arms it by passing its sink to [`super::view`]'s
-    // [`use_list_rows`], so its rows always carry their drag boxes.
+    // [`use_list_rows`], so its rows always carry their drag boxes, and the
+    // level's drag source is the one a row press reads (design D3, D16).
     fn caps(&self) -> ListCaps {
         ListCaps::default()
     }
@@ -180,11 +208,105 @@ impl ListSource for SnapcastSource {
             },
             cursor: false,
             open: None,
-            carried: false,
+            carried: self
+                .carried
+                .as_ref()
+                .is_some_and(|carried| carried.contains(&row.key)),
+            drop_target: self
+                .drop_target
+                .as_ref()
+                .is_some_and(|hovered| drop_key_of(row, &self.groups).as_ref() == Some(hovered)),
         }
     }
 
     fn pick(&self) -> Option<&GuiRowKey> {
         self.selected.as_ref()
+    }
+
+    fn drag_source(&self) -> Option<DragSourceSpec> {
+        Some(self.drag.clone())
+    }
+}
+
+/// The key a drop on `row` names (design D16): the group key for a group row
+/// and for its Snapclient rows, and `None` for the other rows — streams,
+/// headings, and gaps — which take no drop.
+#[must_use]
+pub(super) fn drop_key_of(
+    row: &ListRow<GuiRowKey, SnapcastCells>,
+    groups: &[GuiSnapcastGroupFrame],
+) -> Option<GuiRowKey> {
+    match &row.extra.data {
+        SnapcastRowData::Group { group, .. } => Some(group.key.clone()),
+        SnapcastRowData::Client { client, .. } => groups
+            .iter()
+            .find(|group| group.clients.iter().any(|row| row.key == client.key))
+            .map(|group| group.key.clone()),
+        SnapcastRowData::Stream { .. } | SnapcastRowData::Heading | SnapcastRowData::Gap => None,
+    }
+}
+
+/// Every row's box in paint order for the `Onto` target the screen registers
+/// (design D4, D16): like the base's row table, but each row's drop key is the
+/// group it belongs to, so a pointer over the row resolves to that group.
+#[must_use]
+pub(super) fn drop_boxes(
+    rows: &[ListRow<GuiRowKey, SnapcastCells>],
+    heights: RowHeights,
+    groups: &[GuiSnapcastGroupFrame],
+) -> RowBoxes {
+    let mut top = 0.0;
+    let mut boxes = Vec::with_capacity(rows.len());
+    for row in rows {
+        let height = heights.of(row);
+        boxes.push(RowBox::new(
+            row.key.clone(),
+            top,
+            height,
+            drop_key_of(row, groups),
+        ));
+        top += height;
+    }
+    boxes.into()
+}
+
+/// The rows a Snapcast drag starting on `pressed` carries (design D3): every
+/// marked Snapclient row, in paint order, when the pressed row is marked, and
+/// the pressed row alone otherwise. A pressed key the rows do not hold carries
+/// itself alone, so the drag still names the row the user pressed.
+#[must_use]
+pub(super) fn carried_rows(
+    rows: &[ListRow<GuiRowKey, SnapcastCells>],
+    marks: &[String],
+    pressed: &GuiRowKey,
+) -> Vec<GuiRowKey> {
+    let marked = |row: &ListRow<GuiRowKey, SnapcastCells>| match &row.extra.data {
+        SnapcastRowData::Client { client, .. } => marks.contains(&client.id),
+        SnapcastRowData::Group { .. }
+        | SnapcastRowData::Stream { .. }
+        | SnapcastRowData::Heading
+        | SnapcastRowData::Gap => false,
+    };
+    if !rows.iter().any(|row| &row.key == pressed && marked(row)) {
+        return vec![pressed.clone()];
+    }
+    rows.iter()
+        .filter(|row| marked(row))
+        .map(|row| row.key.clone())
+        .collect()
+}
+
+/// The Snapcast level's drop (design D3, D16): a release over the screen's own
+/// list sends one `Reorder` of the rows the drag carries to the group the
+/// release hovered, which the view turns into the group move; a release over
+/// any other target sends nothing.
+pub(super) fn send_drop(
+    sink: &ListSink<GuiRowKey>,
+    list: &GuiListId,
+    rows: Vec<GuiRowKey>,
+    drop: GuiListDrop,
+) {
+    if drop.target == *list {
+        sink.send(GuiListAct::Reorder(rows, drop.anchor));
     }
 }

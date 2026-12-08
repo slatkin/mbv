@@ -35,7 +35,7 @@ use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::role_name;
-use crate::window::components::list::row::{LevelRow, RowFill};
+use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, StreamPicker, cancel_rename, commit_rename,
     press_snapcast_row, stream_control_label,
@@ -169,7 +169,10 @@ fn row_attrs(role: GuiRowRole, id: &str, muted: bool) -> Vec<Attribute> {
     attrs
 }
 
-/// The base's row-role marker, which every level row paints.
+/// The base's row-role marker, which every level row paints, beside the
+/// drag-session marks the row's state carries (gui-native-drag-and-drop
+/// design D7): the carried mark while the armed drag carries the row, and
+/// `data-drop-target` while an `Onto` drag hovers the row's group.
 fn role_attr(role: GuiRowRole) -> Vec<Attribute> {
     vec![Attribute::new(
         "data-list-row",
@@ -177,6 +180,18 @@ fn role_attr(role: GuiRowRole) -> Vec<Attribute> {
         None,
         false,
     )]
+}
+
+/// The drag-session marks `state` gives the row's box (design D7).
+fn drag_marks(state: RowState) -> Vec<Attribute> {
+    let mut attrs = Vec::new();
+    if state.carried {
+        attrs.push(Attribute::new("data-list-carried", "", None, false));
+    }
+    if state.drop_target {
+        attrs.push(Attribute::new("data-drop-target", "", None, false));
+    }
+    attrs
 }
 
 /// One card row's box: the card's fill and edges as its place names them, and
@@ -218,6 +233,7 @@ fn group_row(
     let style = card_box(place, fill, &layout);
     let mut attrs = row_attrs(paint.row.role, &group.id, group.muted);
     attrs.push(card_place(place));
+    attrs.extend(drag_marks(paint.state));
     if picked {
         attrs.push(Attribute::new(
             "data-snapcast-group-picked",
@@ -253,8 +269,10 @@ fn client_row(
     stream_playing: bool,
 ) -> Element {
     let context = paint.handlers.context;
-    let mut attrs = row_attrs(paint.row.role, &client.id, client.muted);
     let place = place.unwrap_or(CardPlace::Only);
+    let mut attrs = row_attrs(paint.row.role, &client.id, client.muted);
+    attrs.push(card_place(place));
+    attrs.extend(drag_marks(paint.state));
     let fill = match paint.state.fill {
         RowFill::Selected => PICKED_ROW_FILL,
         RowFill::Marked => "var(--canvas-library-raise)",

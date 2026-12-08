@@ -243,6 +243,7 @@ impl ListSource for TreeSource {
             cursor: false,
             open: self.open.get(&row.key).copied(),
             carried: false,
+            drop_target: false,
         }
     }
 

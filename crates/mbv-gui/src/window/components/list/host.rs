@@ -401,10 +401,11 @@ fn press_mode(modifiers: Modifiers) -> GuiPressMode {
 }
 
 /// The row's painted markers: its role, its open state as a tree parent, a
-/// selection mark while the selection holds it, and the carried mark while the
-/// armed drag carries it (gui-native-drag-and-drop design D7). They name the
-/// row type in the painted structure; the pointer marker on the list item
-/// names the row's key.
+/// selection mark while the selection holds it, the carried mark while the
+/// armed drag carries it, and the drop-target mark while an `Onto` drag
+/// hovers the group the row belongs to (gui-native-drag-and-drop design D7).
+/// They name the row type in the painted structure; the pointer marker on the
+/// list item names the row's key.
 pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
@@ -428,6 +429,9 @@ pub(super) fn row_markers<Extra: RowExtra>(
     }
     if state.carried {
         attrs.push(Attribute::new("data-list-carried", "", None, false));
+    }
+    if state.drop_target {
+        attrs.push(Attribute::new("data-drop-target", "", None, false));
     }
     attrs
 }

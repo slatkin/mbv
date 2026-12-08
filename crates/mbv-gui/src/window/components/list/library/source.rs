@@ -129,6 +129,7 @@ impl ListSource for LibraryListSource {
             cursor: false,
             open: row.expandable.then(|| self.state.open.contains(&row.key)),
             carried: false,
+            drop_target: false,
         }
     }
 

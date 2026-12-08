@@ -168,6 +168,7 @@ impl ListSource for WorkspaceSource {
             cursor: false,
             open: None,
             carried: false,
+            drop_target: false,
         }
     }
 

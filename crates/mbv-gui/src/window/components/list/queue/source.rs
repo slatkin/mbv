@@ -158,6 +158,7 @@ impl ListSource for QueueSource {
                 .carried
                 .as_ref()
                 .is_some_and(|carried| carried.contains(&queue_row_key(row.key))),
+            drop_target: false,
         }
     }
 

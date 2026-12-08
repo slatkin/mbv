@@ -288,6 +288,7 @@
 	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
 	--list-drop-target: var(--canvas-insertion); /* the empty list's drop ring while a drag hovers it */
 	--list-row-carried: var(--canvas-muted); /* a carried row's muted ink while its drag runs */
+	--list-row-drop-target: var(--canvas-insertion); /* a hovered drop-target row's ring while an Onto drag hovers its group */
 	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
 	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
@@ -319,6 +320,13 @@
 [data-list-carried] [data-ordinal],
 [data-list-carried] [data-duration] {
 	color: var(--list-row-carried);
+}
+
+/* Every row of the group an Onto drag hovers paints the drop-target ring
+   through --list-row-drop-target (gui-native-drag-and-drop design D7). */
+[data-drop-target] {
+	box-shadow: 0 0 0 2px var(--list-row-drop-target);
+	border-radius: 6px;
 }
 
 [data-workspace-list] {
