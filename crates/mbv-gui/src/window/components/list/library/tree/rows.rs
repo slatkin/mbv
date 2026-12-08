@@ -127,6 +127,6 @@ fn build(
     if let Some(draft) = state.rename.clone() {
         rename_cells(&mut rows, &draft, states, &id, &sink);
     }
-    let cached = ListRows::new(rows, heights, None);
+    let cached = ListRows::new(rows, heights, Some(&sink));
     TreeRows { cached, open, sink }
 }

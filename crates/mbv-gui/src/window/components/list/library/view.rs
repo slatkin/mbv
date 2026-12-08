@@ -2,12 +2,12 @@
 //! entry, over one neutral frame.
 //!
 //! The view builds the list's data — its filtered rows, its heights, its rail,
-//! its notice, its sink — and paints the base's viewport with it, the rail
-//! beside the scroller, and the header band above both. The scroll position,
-//! the filter text, the pick, and the open nodes come from the window's list
-//! map, and the three DOM reports go back into it: the measured viewport, the
-//! native offset, and the rows in view (which the base sends to the core as the
-//! row art scope's report, design D6).
+//! its notice, its sink, and the drag the panel's flag makes its rows arm — and
+//! paints the base's viewport with it, the rail beside the scroller, and the
+//! header band above both. The scroll position, the filter text, the pick, and
+//! the open nodes come from the window's list map, and the three DOM reports go
+//! back into it: the measured viewport, the native offset, and the rows in view
+//! (which the base sends to the core as the row art scope's report, design D6).
 //!
 //! The level's look is a value at this root (design D10): a lettered list keeps
 //! the base's letter-heading tokens, and a list whose headings are section names
@@ -23,6 +23,7 @@ use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::library::drag::use_drag_source;
 use crate::window::components::list::library::grid::library_rows;
 use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
@@ -37,6 +38,9 @@ use crate::window::components::list::{ListRow, ListSink};
 use crate::window::layout::length_moved;
 use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
+
+#[cfg(test)]
+mod tests;
 
 /// The scroller's padding inside a list that paints a rail, and inside one that
 /// paints none: a rail list keeps its rows off the rail's edge alone, and a list
@@ -90,8 +94,12 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
 
 /// One Library destination's list (design D1, D4): the header band, the rows
 /// over native scroll, and the letter rail where the frame carries one.
+///
+/// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
+/// design D3): the Library panel passes it to the list it paints, and the Search
+/// results list passes nothing, so its rows arm no drag.
 #[component]
-pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
+pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -156,7 +164,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             rows_width,
         ),
         heights,
-        None,
+        Some(&sink),
         || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
@@ -187,6 +195,10 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
             open: None,
         },
     );
+    // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
+    // panel's flag decides whether this list is a source at all, so the Search
+    // results list paints the same level and arms none.
+    let drag_source = use_drag_source(drag, Arc::clone(&rows), &sink);
     let source = LibraryListSource::new(
         id.clone(),
         Arc::clone(&rows),
@@ -195,6 +207,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>) -> Element {
         state.clone(),
         lettered,
         sink,
+        drag_source,
     );
 
     // The three DOM reports (design D11): the measured viewport, the native

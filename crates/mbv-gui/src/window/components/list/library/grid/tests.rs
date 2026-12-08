@@ -254,6 +254,7 @@ fn tile_grid() -> Element {
         ListState::default(),
         false,
         sink,
+        None,
     );
     let wiring = ViewportWiring {
         source: &source,

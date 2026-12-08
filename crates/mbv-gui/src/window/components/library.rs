@@ -120,13 +120,18 @@ fn use_list_frame(
 /// level paints the frame the core minted, by the frame's own shape. The
 /// list reads its carried frame through the panel's one handle for it, so a
 /// repaint never deep-clones a list's rows for it.
+///
+/// Both levels are the panel's `Enqueue` drag source
+/// (`gui-native-drag-and-drop` design D3): the flag is passed here and nowhere
+/// else, so the Search results list and the Playlists tree — which mount the
+/// same levels — arm no drag.
 fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
     match section.shape {
         GuiListShape::Flat => rsx! {
-            LibraryListView { section: section.clone() }
+            LibraryListView { section: section.clone(), drag: true }
         },
         GuiListShape::Tree => rsx! {
-            LibraryTreeView { section: section.clone() }
+            LibraryTreeView { section: section.clone(), drag: true }
         },
     }
 }
