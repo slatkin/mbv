@@ -227,20 +227,34 @@ pub fn hero_facts_subsonic(item: &SubsonicQueueItem) -> GuiHeroFacts {
     facts
 }
 
-/// The movie's cast (design D6 of `gui-library-first-layout`): the names of the
-/// people that are not directors, in the order Emby gives. A non-movie carries
-/// no cast, as the shared producer's credits table does. The Hero paints the
-/// names alone and the Client core fetches no cast photo, so this starts no
-/// fetch.
+/// One cast member of a movie's Hero (user request 2026-12-08): the person's
+/// name and the role the item credits them with, when it names one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiCastMember {
+    /// The person's name.
+    pub name: String,
+    /// The role the item credits the person with, when the payload carries
+    /// one.
+    pub role: Option<String>,
+}
+
+/// The movie's cast (design D6 of `gui-library-first-layout`; user request
+/// 2026-12-08): the people that are not directors, in the order Emby gives,
+/// each with the role the item credits them with. A non-movie carries no cast,
+/// as the shared producer's credits table does. The Client core fetches no
+/// cast photo, so this starts no fetch.
 #[must_use]
-pub fn hero_cast_emby(item: &EmbyItem) -> Vec<String> {
+pub fn hero_cast_emby(item: &EmbyItem) -> Vec<GuiCastMember> {
     if item.item_type != "Movie" {
         return Vec::new();
     }
     item.people
         .iter()
         .filter(|person| person.kind != "Director")
-        .map(|person| person.name.clone())
+        .map(|person| GuiCastMember {
+            name: person.name.clone(),
+            role: (!person.role.is_empty()).then(|| person.role.clone()),
+        })
         .collect()
 }
 

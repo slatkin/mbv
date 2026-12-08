@@ -7,7 +7,7 @@
 //! Hero.
 
 use crate::art::GuiArtRef;
-use crate::gui_core::{GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill};
+use crate::gui_core::{GuiCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill};
 
 use super::library::{GuiArtShapeFrame, GuiMenuEntryFrame};
 use super::list::{GuiListFrame, GuiMetaSegmentFrame, GuiRowKey, gui_meta_segments};
@@ -35,9 +35,9 @@ pub struct GuiHeroFrame {
     pub art: Option<GuiArtRef>,
     /// The cleaned overview text, when the item's payload carries one.
     pub overview: Option<String>,
-    /// The movie's cast names, in the order Emby gives. Empty on every other
+    /// The movie's cast members, in the order Emby gives. Empty on every other
     /// item kind.
-    pub cast: Vec<String>,
+    pub cast: Vec<GuiCastMemberFrame>,
     /// The action row, painted by CONTROL BASE.
     pub actions: Vec<GuiHeroActionFrame>,
     /// The picked item's menu entries the More-actions control paints (design
@@ -50,6 +50,26 @@ pub struct GuiHeroFrame {
     pub favourite: Option<GuiHeroFavouriteFrame>,
     /// The Hero's body band.
     pub body: GuiHeroBodyFrame,
+}
+
+/// One cast member of a Hero (user request 2026-12-08): the person's name and
+/// the role the item credits them with, when it names one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiCastMemberFrame {
+    /// The person's name.
+    pub name: String,
+    /// The role the item credits the person with, when the payload carries
+    /// one.
+    pub role: Option<String>,
+}
+
+impl From<&GuiCastMember> for GuiCastMemberFrame {
+    fn from(member: &GuiCastMember) -> Self {
+        Self {
+            name: member.name.clone(),
+            role: member.role.clone(),
+        }
+    }
 }
 
 /// One Hero meta entry (design D6): one short fact the band paints under the

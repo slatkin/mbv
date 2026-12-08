@@ -68,7 +68,7 @@
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape` |
 //! | `art` | the Hero's `art` |
-//! | `cast` | the Hero's `cast`: the names alone (design D6) |
+//! | `cast` | the Hero's `cast`: each member's name and role (design D6; user request 2026-12-08) |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (the plain library paints none) | `body: None` |
@@ -491,9 +491,9 @@ pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> G
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        // The picked item's cast names alone (design D6): the core fetches no
-        // cast photo.
-        cast: hero.cast.clone(),
+        // The picked item's cast, each member's name and role (design D6;
+        // user request 2026-12-08): the core fetches no cast photo.
+        cast: hero.cast.iter().map(Into::into).collect(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),

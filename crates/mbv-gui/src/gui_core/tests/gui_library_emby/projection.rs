@@ -4,7 +4,7 @@
 //! boxset row, and the row art each mode's items paint.
 
 use super::*;
-use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::frame::hero::{GuiCastMemberFrame, GuiHeroFrame, GuiHeroMetaFrame};
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiArtShape;
 use mbv_emby_model::EmbyPerson;
@@ -305,9 +305,11 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         ],
         "the rows are the director and the release date"
     );
-    // The cast (design D6): the names alone, so the director paints in the
-    // Director row only and no photo fetch starts.
+    // The cast (design D6; user request 2026-12-08): the members with their
+    // roles, so the director paints in the Director row only and no photo
+    // fetch starts.
     assert_eq!(cast_names(&hero.cast), ["Jane Doe"]);
+    assert_eq!(hero.cast[0].role.as_deref(), Some("Lead"));
     assert!(hero.overview.is_none());
     // No image tag declares a source, so the Hero carries none and the
     // window paints its own placeholder.
@@ -332,9 +334,9 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         "a link pill keeps the URL it opens"
     );
     assert_eq!(
-        cast_names(&frame.cast),
+        frame_cast_names(&frame.cast),
         ["Jane Doe"],
-        "the painted cast is the names alone"
+        "the painted cast carries the projected members"
     );
 }
 
@@ -668,8 +670,13 @@ fn pill_facts(facts: &GuiHeroFacts) -> Vec<(String, Option<MetaKind>, Option<Str
 }
 
 /// The cast's names, in the order the Hero carries them.
-fn cast_names(cast: &[String]) -> Vec<&str> {
-    cast.iter().map(String::as_str).collect()
+fn cast_names(cast: &[GuiCastMember]) -> Vec<&str> {
+    cast.iter().map(|member| member.name.as_str()).collect()
+}
+
+/// The painted cast's names, in the order the Hero carries them.
+fn frame_cast_names(cast: &[GuiCastMemberFrame]) -> Vec<&str> {
+    cast.iter().map(|member| member.name.as_str()).collect()
 }
 
 /// One row of `facts` as `(label, text)`, in paint order.
@@ -693,13 +700,15 @@ fn cast_app(people: Vec<EmbyPerson>) -> App {
     plain_movies_app(vec![item])
 }
 
-/// The cast of a movie's Hero (design D6 of `gui-library-first-layout`): the
-/// people that are not directors, by name alone and in the order Emby gives —
-/// a person's id and tag no longer fetch a photo, so only the names ride.
+/// The cast of a movie's Hero (design D6 of `gui-library-first-layout`;
+/// user request 2026-12-08): the people that are not directors, each with the
+/// role the item credits them with, in the order Emby gives — a person's id
+/// and tag no longer fetch a photo, so only the name and role ride.
 #[rstest]
 #[case::a_director_is_not_in_the_cast(
     vec![person("Kirsten Johnson", "", "Director", "", "")],
     Vec::<&str>::new(),
+    Vec::new(),
     "the director is the Director row, not a cast member",
 )]
 #[case::the_non_directors_ride_in_emby_order(
@@ -708,11 +717,19 @@ fn cast_app(people: Vec<EmbyPerson>) -> App {
         person("John Roe", "Second", "Actor", "person-8", ""),
     ],
     vec!["Jane Doe", "John Roe"],
-    "the cast is the non-directors' names, whether or not a person carries a tag",
+    vec![Some("Lead"), Some("Second")],
+    "the cast is the non-directors' names and roles, whether or not a person carries a tag",
 )]
-fn the_cast_carries_the_non_directors_names_alone(
+#[case::a_roleless_member_names_alone(
+    vec![person("Jane Doe", "", "Actor", "", "")],
+    vec!["Jane Doe"],
+    vec![None],
+    "a member the payload gives no role still rides, with no role",
+)]
+fn the_cast_carries_the_non_directors_names_and_roles(
     #[case] people: Vec<EmbyPerson>,
     #[case] expected: Vec<&str>,
+    #[case] expected_roles: Vec<Option<&str>>,
     #[case] why: &str,
 ) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -722,6 +739,14 @@ fn the_cast_carries_the_non_directors_names_alone(
 
     let hero = projection.hero.expect("the Hero paints");
     assert_eq!(cast_names(&hero.cast), expected, "{why}");
+    assert_eq!(
+        hero.cast
+            .iter()
+            .map(|member| member.role.as_deref())
+            .collect::<Vec<_>>(),
+        expected_roles,
+        "{why}"
+    );
 }
 
 /// Every row an Emby list paints resolves through the right-click menu's row

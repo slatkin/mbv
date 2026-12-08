@@ -38,7 +38,7 @@ use super::GuiListSortFrame;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
-use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_emby};
+use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
@@ -153,11 +153,12 @@ pub struct GuiEmbyHero {
     /// source, and on an audio item's Thumbnails Hero (design D11); the window
     /// content paints its own placeholder there.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast names (design D6 of `gui-library-first-layout`): the
+    /// The movie's cast members (design D6 of `gui-library-first-layout`;
+    /// user request 2026-12-08): the
     /// people that are not directors, in the order Emby gives. Empty when the
     /// item is not a movie or carries no people. The core fetches no cast
     /// photo, so a name is all a member carries.
-    pub cast: Vec<String>,
+    pub cast: Vec<GuiCastMember>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which

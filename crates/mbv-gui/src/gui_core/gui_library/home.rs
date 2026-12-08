@@ -25,7 +25,7 @@ use super::GuiLibraryArtwork;
 use super::artwork::{
     GuiRowArt, GuiRowMediaKind, queue_item_media_kind, queue_item_row_source, row_art,
 };
-use super::hero_facts::{GuiHeroFacts, hero_cast_emby, hero_facts_queue};
+use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_queue};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -226,10 +226,10 @@ pub struct GuiHomeHero {
     /// content paints its own placeholder there, as the shared header
     /// painter does.
     pub art: Option<GuiLibraryArtwork>,
-    /// The movie's cast names (design D6 of `gui-library-first-layout`): the
-    /// people that are not directors, in the order Emby gives. Empty on every
-    /// other item kind.
-    pub cast: Vec<String>,
+    /// The movie's cast members (design D6 of `gui-library-first-layout`;
+    /// user request 2026-12-08): the people that are not directors, in the
+    /// order Emby gives. Empty on every other item kind.
+    pub cast: Vec<GuiCastMember>,
     /// The heart control's facts (emby-favourites design D10): the item's id
     /// and favourite state, present exactly when the item supports
     /// favourites. `None` for an item whose type never favourites, which

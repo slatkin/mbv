@@ -95,8 +95,9 @@ pub(crate) use self::feeds::{feeds_effective_set, feeds_entries};
 pub(crate) use self::feeds_projection::feeds_projection;
 pub use self::feeds_projection::{GuiFeedEntryId, GuiFeedsHero, GuiFeedsProjection, GuiFeedsRow};
 pub use self::hero_facts::{
-    GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill, hero_facts_abs_book,
-    hero_facts_abs_episode, hero_facts_emby, hero_facts_feed, hero_facts_queue, hero_facts_series,
+    GuiCastMember, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroPill,
+    hero_facts_abs_book, hero_facts_abs_episode, hero_facts_emby, hero_facts_feed,
+    hero_facts_queue, hero_facts_series,
 };
 pub use self::home::{
     GuiArtShape, GuiHomeHero, GuiHomeItemRow, GuiHomeLibraryTarget, GuiHomeProjection, GuiHomeRow,

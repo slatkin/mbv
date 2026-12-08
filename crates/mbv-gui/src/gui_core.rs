@@ -41,7 +41,7 @@ pub use self::gui_library::{
     GuiAudiobooksWorkspace,
 };
 pub use self::gui_library::{
-    GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
+    GuiCastMember, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
     GuiFavouritesProjection, GuiHeroFactLabel, GuiHeroFactRow, GuiHeroFacts, GuiHeroHeart,
     GuiHeroPill, GuiLibraryView, GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow,
     GuiShowsSeasonNode, GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace, MusicDestination,

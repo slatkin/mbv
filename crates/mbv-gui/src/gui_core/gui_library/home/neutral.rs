@@ -48,7 +48,7 @@
 //! | `overview` | the Hero's `overview` |
 //! | `art_shape` | the Hero's `art_shape` |
 //! | `art` | the Hero's `art` |
-//! | `cast` | the Hero's `cast`: the names alone (design D6) |
+//! | `cast` | the Hero's `cast`: each member's name and role (design D6; user request 2026-12-08) |
 //! | `heart` | the Hero's `favourite`, with the item's key and its state |
 //! | `library_target` | `place` on the larger unit's meta entry: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation. The title links there instead while the item has no larger unit |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
@@ -342,7 +342,7 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
         art_shape: GuiArtShapeFrame::from(hero.art_shape),
         art: hero.art.as_ref().map(crate::art::GuiArtRef::from),
         overview: hero.overview.clone(),
-        cast: hero.cast.clone(),
+        cast: hero.cast.iter().map(Into::into).collect(),
         actions: hero_actions(),
         menu: Vec::new(),
         favourite: hero.heart.as_ref().map(hero_favourite),

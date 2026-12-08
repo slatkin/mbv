@@ -22,8 +22,8 @@ use super::art::ART_MAX_HEIGHT_PX;
 use super::meta::entry_press;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame, GuiHeroFactLabelFrame,
-    GuiHeroFactRowFrame, GuiHeroFrame, GuiHeroMetaFrame,
+    GuiCastMemberFrame, GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame,
+    GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
@@ -114,7 +114,10 @@ fn hero() -> GuiHeroFrame {
         art_shape: GuiArtShapeFrame::Landscape,
         art: Some(GuiArtRef::Loading),
         overview: Some("A film about a long climb.".to_owned()),
-        cast: vec!["An Actor".to_owned()],
+        cast: vec![GuiCastMemberFrame {
+            name: "An Actor".to_owned(),
+            role: None,
+        }],
         actions: vec![GuiHeroActionFrame {
             id: GuiHeroActionId::new("play"),
             label: "Play".to_owned(),
@@ -346,15 +349,25 @@ fn a_hero_without_art_still_paints_the_art_part() {
 }
 
 /// Contract (design D6 of `gui-library-first-layout`, user direction
-/// 2026-12-07): the cast paints the names alone in the old cast card's
-/// presentation — one bordered, rounded card, a row per name, the rows
-/// alternating the artboard's two opaque fills — and no photo, initials, or
-/// role, which the names-only design forbids.
+/// 2026-12-07; user request 2026-12-08): the cast paints one bordered, rounded
+/// card, a row per member — the name, then the member's role at the row's
+/// right end when the item credits one — the rows alternating the artboard's
+/// two opaque fills, and no photo or initials.
 #[test]
-fn the_cast_paints_one_card_of_names_that_alternate_its_fills() {
-    let names = ["An Actor", "A Second Actor", "A Third Actor"];
+fn the_cast_paints_one_card_of_members_that_alternate_its_fills() {
+    let members = [
+        ("An Actor", None),
+        ("A Second Actor", Some("Second Lead")),
+        ("A Third Actor", Some("Cameo")),
+    ];
     let fixture = Fixture::built(GuiHeroFrame {
-        cast: names.map(str::to_owned).to_vec(),
+        cast: members
+            .iter()
+            .map(|(name, role)| GuiCastMemberFrame {
+                name: (*name).to_owned(),
+                role: role.map(str::to_owned),
+            })
+            .collect(),
         ..hero()
     });
 
@@ -385,14 +398,19 @@ fn the_cast_paints_one_card_of_names_that_alternate_its_fills() {
 
     assert_eq!(
         marked_texts(&fixture.doc, library_attr("hero", "cast-name")),
-        names.map(str::to_owned),
-        "the cast did not paint its names alone"
+        ["An Actor", "A Second Actor", "A Third Actor"],
+        "the cast did not paint its members' names"
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, library_attr("hero", "cast-role")),
+        ["Second Lead", "Cameo"],
+        "the cast did not paint the roles beside their members' names"
     );
 
-    for part in ["cast-photo", "cast-initials", "cast-role"] {
+    for part in ["cast-photo", "cast-initials"] {
         assert!(
             marked_values(&fixture.doc, library_attr("hero", part), "style").is_empty(),
-            "the cast painted a {part}, which the names-only design forbids"
+            "the cast painted a {part}, which the card's design forbids"
         );
     }
 }

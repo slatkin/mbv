@@ -289,7 +289,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                     LibraryHeroFactRows { attr, hook: "rows", rows: frame.rows.clone() }
                 }
                 if !frame.cast.is_empty() {
-                    LibraryHeroCast { attr, hook: "cast", names: frame.cast.clone() }
+                    LibraryHeroCast { attr, hook: "cast", cast: frame.cast.clone() }
                 }
                 if let Some(body_band) = body_band {
                     { body_band }
