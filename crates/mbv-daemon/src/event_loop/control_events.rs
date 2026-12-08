@@ -112,6 +112,11 @@ impl DaemonLoop {
         // A queue edit changed the packed owner's credential set: install or
         // drop the Service runtimes it recorded (design D3 step 5).
         self.apply_service_runtimes();
+        // The replaced queue starts only now, on the runtimes just installed,
+        // so the first play after a credential arrives uses that credential.
+        if self.owner.pending_replace_start.is_some() {
+            self.finish_pending_replace(client_id, reply_tx);
+        }
         if refresh_snapclient_tray {
             crate::snapclient::publish_saved_state(&self.snapclient_tray);
         }
@@ -119,6 +124,31 @@ impl DaemonLoop {
             return EventOutcome::DIRTY;
         }
         EventOutcome::CONTINUE
+    }
+
+    /// Starts the queue a packaged replacement installed, and answers the queue
+    /// op it carried. The context is built here and not by the ctrl handler,
+    /// because the start must run on the Service runtimes `apply_service_runtimes`
+    /// just installed (design D3 step 5 of `mbvd-queue-credentials`): a first
+    /// Subsonic or Audiobookshelf credential resolves only through them.
+    fn finish_pending_replace(&mut self, client_id: CtrlClientId, reply_tx: &CtrlSender) {
+        crate::finish_queue_command(&mut CtrlContext {
+            reply_tx,
+            client_id,
+            client: &self.client,
+            player: &self.player,
+            audio_only: self.audio_only,
+            owner: &mut self.owner,
+            shared_queue: &self.shared_queue,
+            ctrl_clients: &self.ctrl_clients,
+            audiobookshelf: self.audiobookshelf_runtime.as_ref(),
+            subsonic: self.subsonic_runtime.as_ref(),
+            snapclient: self.snapclient.as_deref(),
+            merged_tx: &self.merged_tx,
+            owner_settings: Arc::clone(&self.owner_settings),
+            role: self.role,
+            op: std::cell::Cell::new(None),
+        });
     }
 
     /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses every kind, and

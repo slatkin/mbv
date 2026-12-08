@@ -439,7 +439,15 @@ pub(super) fn handle_queue_replace(
             mbv_queue::StartSlotObservation::Installed { start_slot },
         );
     }
-    start_replaced_queue(ctx, except_op_client, next_cursor, start_position_secs);
+    // The start waits for the Service runtimes the edit staged (design D3
+    // step 5): the loop installs them, then starts the queue, so a first
+    // credential of a kind plays on its first run.
+    ctx.owner.pending_replace_start = Some(crate::core::PendingReplaceStart {
+        except_op_client,
+        next_cursor,
+        start_position_secs,
+        op: ctx.op.get(),
+    });
 }
 
 /// Starts the queue [`install_replaced_queue`] just installed on the output that

@@ -8,6 +8,7 @@ use mbv_ctrl::QueueCredential;
 mod edits;
 mod prune;
 mod rejection;
+mod start_after_install;
 
 /// A packaged loop holding `items`, with a connected ctrl client.
 fn packaged_loop(

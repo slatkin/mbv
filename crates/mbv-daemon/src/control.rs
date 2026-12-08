@@ -367,8 +367,37 @@ pub(super) fn handle_ctrl_for_role(cmd: CtrlCmd, mut ctx: CtrlContext<'_>) {
     }
 
     dispatch_ctrl_command(cmd, &mut ctx, queue_lineage);
-    if let Some(op) = ctx.op.take() {
-        answer_queue_op(&ctx, op);
+    // A packaged replacement starts only after the event loop installed the
+    // Service runtimes its credentials staged (design D3 step 5 of
+    // `mbvd-queue-credentials`), so the loop finishes that command instead.
+    if ctx.role == crate::DaemonRole::Packaged && ctx.owner.pending_replace_start.is_some() {
+        return;
+    }
+    finish_queue_command(&mut ctx);
+}
+
+/// Finishes a dispatched queue command: run the start the handler deferred, then
+/// answer the queue op the command carried. The answer comes second because it
+/// carries the state the start left. The event loop finishes a packaged command
+/// through this function once it installed the runtimes the edit staged.
+pub(super) fn finish_queue_command(ctx: &mut CtrlContext<'_>) {
+    let pending = ctx.owner.pending_replace_start.take();
+    if let Some(pending) = pending {
+        queue_setup::start_replaced_queue(
+            ctx,
+            pending.except_op_client,
+            pending.next_cursor,
+            pending.start_position_secs,
+        );
+    }
+    // The packaged path builds a fresh context for the start, so the op it
+    // answers comes from the pending start instead of this command's cell.
+    let op = ctx
+        .op
+        .take()
+        .or_else(|| pending.and_then(|pending| pending.op));
+    if let Some(op) = op {
+        answer_queue_op(ctx, op);
     }
 }
 

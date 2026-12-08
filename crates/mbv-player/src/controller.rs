@@ -340,6 +340,23 @@ impl Player {
         self.credentials.lock().unwrap().clone()
     }
 
+    /// The generation of the installed Subsonic context, so the owner's wiring
+    /// is observable: a track's stream request resolves through that context
+    /// (change `mbvd-queue-credentials`, design D5a).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `subsonic_context` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn subsonic_generation(&self) -> Option<mbv_core::service_runtime::SetupGeneration> {
+        self.subsonic_context
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(SubsonicPlayerContext::generation)
+    }
+
     /// # Panics
     ///
     /// Panics if the `thread_handle` mutex is poisoned: a previous owner

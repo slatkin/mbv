@@ -90,8 +90,8 @@ pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
-    CtrlContext, handle_ctrl_for_role, owner_admin_transport_allowed, play_resolved_items,
-    start_queue_enrichment,
+    CtrlContext, finish_queue_command, handle_ctrl_for_role, owner_admin_transport_allowed,
+    play_resolved_items, start_queue_enrichment,
 };
 mod control_queue;
 #[cfg(test)]
