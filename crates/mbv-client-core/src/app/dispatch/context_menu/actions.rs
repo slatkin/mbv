@@ -54,9 +54,9 @@ impl App {
         let Some(first) = items.next() else {
             return;
         };
-        self.submit_queue_item(first, true);
+        self.submit_queue_item(first, true, None);
         for item in items {
-            self.submit_queue_item(item, false);
+            self.submit_queue_item(item, false, None);
         }
     }
 
@@ -154,14 +154,18 @@ impl App {
             Some(ContextAction::EnqueueSelection(items)) => {
                 if let Some(lib_idx) = lib_idx {
                     for item in items {
-                        self.enqueue_lib_item(lib_idx, item);
+                        self.enqueue_lib_item(lib_idx, item, None);
                     }
                 } else {
                     for item in items
                         .into_iter()
                         .filter(|item| !item.is_folder && mbv_ui_model::ui_util::is_playable(item))
                     {
-                        self.submit_queue_item(mbv_queue::QueueItem::Emby(Box::new(item)), false);
+                        self.submit_queue_item(
+                            mbv_queue::QueueItem::Emby(Box::new(item)),
+                            false,
+                            None,
+                        );
                     }
                 }
                 None
@@ -206,13 +210,13 @@ impl App {
                     self.home_play_target(first, false);
                 }
                 for item in items {
-                    self.home_enqueue_target(item, false);
+                    self.home_enqueue_target(item, false, None);
                 }
                 None
             }
             Some(ContextAction::HomeEnqueueSelection(items)) => {
                 for item in items {
-                    self.home_enqueue_target(item, false);
+                    self.home_enqueue_target(item, false, None);
                 }
                 None
             }
@@ -259,13 +263,13 @@ impl App {
                         .and_then(|lib| lib.nav_stack.last())
                         .map_or(0, |level| level.resting().cursor());
                     if let Some(item) = self.current_lib_item(lib_idx, cursor) {
-                        self.enqueue_lib_item(lib_idx, item);
+                        self.enqueue_lib_item(lib_idx, item, None);
                     }
                 }
                 None
             }
             Some(ContextAction::EnqueueFolder(item)) => {
-                self.do_enqueue_folder(&item);
+                self.do_enqueue_folder(&item, None);
                 None
             }
             Some(ContextAction::MarkPlayed(id)) => {
@@ -333,7 +337,7 @@ impl App {
                 None
             }
             Some(ContextAction::FeedsEnqueue(entries)) => {
-                self.enqueue_feed_entries(entries);
+                self.enqueue_feed_entries(entries, None);
                 None
             }
             Some(ContextAction::FeedsMarkPlayed(entries)) => {
@@ -380,7 +384,7 @@ impl App {
                     return None;
                 }
                 for item in self.audiobookshelf_menu_targets_queue_items(&targets) {
-                    self.submit_queue_item(item, false);
+                    self.submit_queue_item(item, false, None);
                 }
                 None
             }

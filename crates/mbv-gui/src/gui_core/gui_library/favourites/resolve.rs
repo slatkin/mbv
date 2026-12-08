@@ -31,6 +31,7 @@ use crate::gui_core::{
     GuiDestinationKind, GuiEmbyRow, GuiEmbyRowKind, GuiFavouritesProjection, GuiLibraryMenuRow,
     GuiLibraryView,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::super::emby_projection::neutral::{HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
 
@@ -76,7 +77,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -136,6 +139,7 @@ fn row_action(
         }),
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::AddToQueue {
             item_id: row.id.clone(),
+            at: QueueInsertAt::Tail,
         }),
         GuiRowActionId::Shuffle => {
             (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
@@ -215,7 +219,10 @@ fn hero_action(list: &GuiFavouritesProjection, id: &GuiHeroActionId) -> Option<G
     let item_id = selected_row(list)?;
     match id.as_str() {
         HERO_PLAY => Some(GuiLibraryCommand::Play { item_id }),
-        HERO_ENQUEUE => Some(GuiLibraryCommand::AddToQueue { item_id }),
+        HERO_ENQUEUE => Some(GuiLibraryCommand::AddToQueue {
+            item_id,
+            at: QueueInsertAt::Tail,
+        }),
         _ => None,
     }
 }

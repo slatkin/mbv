@@ -49,12 +49,14 @@ pub(super) fn play_artist(
 
 /// Add the artist whose albums are `album_ids` to the queue
 /// (gui-music-artist-page design D2): the albums in the caller's order, through
-/// the Music seam's album append.
+/// the Music seam's album append, whose one append enters ahead of the resolved
+/// `before` anchor (`gui-native-drag-and-drop` design D12).
 pub(super) fn enqueue_artist(
     app: &mut App,
     gui: &GuiClientState,
     dest: MusicDestination,
     album_ids: &[String],
+    before: Option<u64>,
 ) {
     let dest = artist_destination(app, gui, dest, album_ids);
     let Some(library) = music_library(app, dest, "addArtistToQueue") else {
@@ -67,7 +69,12 @@ pub(super) fn enqueue_artist(
         );
         return;
     }
-    app.enqueue_music(&library, MusicTarget::Albums(album_ids.to_vec()), false);
+    app.enqueue_music(
+        &library,
+        MusicTarget::Albums(album_ids.to_vec()),
+        false,
+        before,
+    );
 }
 
 /// Play the Music row `target` of `dest` (add-subsonic-service design D12):
@@ -93,12 +100,14 @@ pub(in crate::gui_core::gui_library) fn play_music_row(
 
 /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
 /// design D12), through `App::enqueue_music` inside the album's own member
-/// library.
+/// library, ahead of the resolved `before` anchor (`gui-native-drag-and-drop`
+/// design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_music_row(
     app: &mut App,
     gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
+    before: Option<u64>,
 ) {
     let dest = music_row_destination(app, gui, dest, target);
     let Some(library) = music_library(app, dest, "addToQueue") else {
@@ -107,7 +116,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_music_row(
     let Some(target) = intent_target(app, dest, target, "addToQueue") else {
         return;
     };
-    app.enqueue_music(&library, target, false);
+    app.enqueue_music(&library, target, false, before);
 }
 
 /// The destination a Music row plays inside (add-subsonic-service design D3;

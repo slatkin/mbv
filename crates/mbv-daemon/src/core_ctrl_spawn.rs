@@ -486,6 +486,11 @@ impl CtrlClientSession {
 /// `mbvd` keeps one queue and offers no create, rename, or close of its queues
 /// (gui-named-queues design D3, spec `named-queues` "Named queues are
 /// local-Owner only").
+///
+/// `queue-move-slots` needs no flag here: it is a static capability of the
+/// daemon build, because both roles dispatch `UnifiedQueueMoveSlots` through
+/// the same handler (gui-native-drag-and-drop design D15), so every role
+/// advertises it through `CtrlHello::current()`.
 fn daemon_hello(
     caps: DaemonHelloCaps,
     role: DaemonRole,

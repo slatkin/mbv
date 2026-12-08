@@ -514,6 +514,15 @@ impl RemotePlayer {
         self.ctrl_compatibility.supports_queue_shuffle
     }
 
+    /// The owner accepts `CtrlCmd::UnifiedQueueMoveSlots`, the one-command
+    /// move of several slot runs (gui-native-drag-and-drop design D15). A
+    /// false answer sends a single-slot move as `MoveSlot` and refuses a
+    /// group move instead.
+    #[must_use]
+    pub fn supports_queue_move_slots(&self) -> bool {
+        self.ctrl_compatibility.supports_queue_move_slots
+    }
+
     /// The owner honors the optional `start_position_secs` field on a
     /// whole-queue replacement (queue-handoff-and-take design D4).
     #[must_use]

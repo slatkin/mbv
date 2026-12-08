@@ -4,10 +4,22 @@
 //! roles that paint no control take no press. The column grid, the playing
 //! bars, and the zebra stripe are the stylesheet's and the painter's work, so
 //! no test here paints a row, opens a window, or waits.
+//!
+//! The table is also an `Enqueue` drag source (`gui-native-drag-and-drop` design
+//! D3, task 7.3): those tests mount the level over a laid-out document and
+//! dispatch real Blitz pointer events, so the press they send is the press the
+//! window sees. No window opens, nothing sleeps, and the acts land in a
+//! channel, never in a core.
 
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc;
 
+use blitz_dom::Document as _;
+use blitz_dom::UserAgentStylesheet;
+use blitz_traits::events::MouseEventButtons;
+use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::dioxus_html::geometry::{
     ClientPoint, ElementPoint, PagePoint, ScreenPoint,
 };
@@ -15,22 +27,42 @@ use dioxus_native::prelude::dioxus_html::input_data::{
     MouseButton, MouseButtonSet, decode_mouse_button_set,
 };
 use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::fit::WorkspaceFit;
 use super::source::WorkspaceCells;
 use crate::bridge::frame::list::{
-    GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::window::clock::{Clock, RecordingClock};
+use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::RowHandlers;
-use crate::window::components::list::{ListRow, ListSink, RowState, role_takes_press};
+use crate::window::components::list::{
+    ListRow, ListSink, RowState, WorkspaceView, role_takes_press,
+};
+use crate::window::components::list_drag::ListDragSession;
+use crate::window::input::f32_from_f64;
+use crate::window::list_states::ListStates;
+use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
 /// The list the fixture paints.
 const LIST: &str = "workspace-list";
 
 /// The data row the fixture presses.
 const ROW: &str = "episode";
+
+/// The table's track row: the row that offers Enqueue.
+const TRACK: &str = "track";
+
+/// The Audiobooks chapter row: the row that offers Play alone.
+const CHAPTER: &str = "chapter";
+
+/// The album label the body paints above its rows.
+const LABEL: &str = "label";
 
 /// The list instance the fixture's table names.
 fn list_id() -> GuiListId {
@@ -93,34 +125,83 @@ fn press() -> MouseEvent {
     MouseEvent::new(Rc::new(MouseData::new(Press)), true)
 }
 
+/// One body row keyed `key`, of `role`, titled `title`, offering `actions` on
+/// its hover.
+fn table_row(
+    key: &str,
+    role: GuiRowRole,
+    title: &str,
+    actions: Vec<GuiRowActionId>,
+) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: Some("1".to_owned()),
+            title: title.to_owned(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions,
+            toggle: false,
+        },
+    }
+}
+
 /// The table's data row: one leaf of the body's table.
 fn data_row() -> ListRow<GuiRowKey, WorkspaceCells> {
     ListRow::from_frame(
-        GuiListRowFrame {
-            key: key(),
-            role: GuiRowRole::Leaf,
-            depth: 0,
-            cells: GuiRowCellsFrame {
-                number: Some("1".to_owned()),
-                title: "Pilot".to_owned(),
-                subtitle: None,
-                facts: Vec::new(),
-                trailing: None,
-            },
-            columns: Vec::new(),
-            description: None,
-            play: None,
-            playing: false,
-            span: None,
-            art: None,
-            expandable: false,
-            hover_actions: GuiRowActionsFrame {
-                actions: Vec::new(),
-                toggle: false,
-            },
-        },
+        table_row(ROW, GuiRowRole::Leaf, "Pilot", Vec::new()),
         WorkspaceCells::new(WorkspaceFit::Whole),
     )
+}
+
+/// The fixture's body: an album label, then a track row — which offers Enqueue
+/// — and then an Audiobooks chapter row, which offers Play alone.
+fn body() -> GuiListFrame {
+    GuiListFrame {
+        id: list_id(),
+        shape: GuiListShape::Flat,
+        selected: None,
+        header: Box::new(GuiListHeaderFrame {
+            heading: GuiListHeadingFrame::Title("Ancillary Justice".to_owned()),
+            sort: None,
+            layout: None,
+            columns: Vec::new(),
+            choices: Vec::new(),
+            filter: None,
+            refresh: GuiListRefreshFrame::None,
+            expand_all: false,
+            collapse_all: false,
+        }),
+        rows: Arc::from([
+            table_row(LABEL, GuiRowRole::Heading, "Chapter One", Vec::new()),
+            table_row(
+                TRACK,
+                GuiRowRole::Leaf,
+                "Pilot",
+                vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+            ),
+            table_row(
+                CHAPTER,
+                GuiRowRole::Leaf,
+                "The Fall",
+                vec![GuiRowActionId::Play],
+            ),
+        ]),
+        letters: None,
+        notice: None,
+    }
 }
 
 /// The row's three acts, sent to the test's channel.
@@ -210,4 +291,195 @@ fn a_double_click_on_a_data_row_activates_it() {
         Some(GuiListIntent::new(list_id(), GuiListAct::Activate(key()))),
         "the double-click sent the wrong act"
     );
+}
+
+/// The fixture CSS: the utilities the table lays out with, so a press lands on
+/// the row's own box.
+const FIXTURE_CSS: &str = concat!(
+    ".flex { display: flex; }",
+    ".flex-col { flex-direction: column; }",
+    ".flex-1 { flex: 1 1 0%; }",
+    ".flex-none { flex: none; }",
+    ".grid { display: grid; }",
+    ".min-h-0 { min-height: 0; }",
+    ".min-w-0 { min-width: 0; }",
+    ".items-center { align-items: center; }",
+    ".justify-center { justify-content: center; }",
+    ".justify-end { justify-content: flex-end; }",
+    ".shrink-0 { flex-shrink: 0; }",
+    ".w-full { width: 100%; }",
+    ".h-full { height: 100%; }",
+    ".overflow-hidden { overflow: hidden; }",
+    ".relative { position: relative; }",
+    ".absolute { position: absolute; }",
+    ".text-right { text-align: right; }",
+    ".row-hover-host { position: relative; }",
+    ".row-hover-actions { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; align-items: center; }",
+    "[data-row-action] { width: 24px; height: 24px; }",
+    "button { padding: 0; border: 0; }",
+);
+
+/// The mounted table's props: the body frame it paints and the drag handles it
+/// hands back.
+#[derive(Clone)]
+struct TableProps {
+    frame: GuiListFrame,
+    handles: Rc<RefCell<Option<(DragGesture, ListDragSession)>>>,
+}
+
+/// The mounted table: the contexts a Workspace table reads — its list states
+/// and the window's drag gesture and session — and the level itself.
+fn table_app(props: TableProps) -> Element {
+    let TableProps { frame, handles } = props;
+    provide_context(use_hook(ListStates::new));
+    let gesture = use_hook(DragGesture::new);
+    provide_context(gesture);
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    let session = use_hook(|| ListDragSession::new(Some(gesture), Arc::clone(&clock)));
+    provide_context(session.clone());
+    handles.borrow_mut().replace((gesture, session));
+    let send = use_callback(|_intent: GuiListIntent| {});
+    rsx! {
+        WorkspaceView { frame, send }
+    }
+}
+
+/// A mounted Workspace table over a laid-out headless document, with the
+/// window's drag handles it armed.
+struct PaintedTable {
+    doc: DioxusDocument,
+    gesture: DragGesture,
+    session: ListDragSession,
+}
+
+/// The mounted table, laid out with its scroller measured.
+fn painted_table() -> PaintedTable {
+    let handles = Rc::new(RefCell::new(None));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            table_app,
+            TableProps {
+                frame: body(),
+                handles: Rc::clone(&handles),
+            },
+        ),
+        DocumentConfig {
+            viewport: Some(Viewport::new(600, 600, 1.0, ColorScheme::Light)),
+            ua_stylesheets: vec![
+                UserAgentStylesheet::default_sheet(),
+                UserAgentStylesheet::parse(FIXTURE_CSS),
+            ],
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    doc.inner.borrow_mut().resolve(0.0);
+    poll_until_idle(&mut doc);
+    doc.inner.borrow_mut().resolve(0.0);
+    poll_until_idle(&mut doc);
+    let (gesture, session) = handles
+        .borrow_mut()
+        .take()
+        .expect("the table handed its drag handles over");
+    PaintedTable {
+        doc,
+        gesture,
+        session,
+    }
+}
+
+impl PaintedTable {
+    /// The node ids the selector names, in tree order.
+    fn all(&self, selector: &str) -> Vec<blitz_dom::NodeId> {
+        self.doc
+            .inner()
+            .query_selector_all(selector)
+            .expect("the selector is valid")
+            .into_iter()
+            .collect()
+    }
+
+    /// The point at the centre of the `index`th row the selector names.
+    fn centre(&self, selector: &str, index: usize) -> (f32, f32) {
+        let node = self.all(selector)[index];
+        let rect = self
+            .doc
+            .inner()
+            .get_client_bounding_rect(node)
+            .expect("the row is laid out");
+        (
+            f32_from_f64(rect.x + rect.width / 2.0),
+            f32_from_f64(rect.y + rect.height / 2.0),
+        )
+    }
+
+    /// The primary press at `x`/`y`.
+    fn press(&mut self, x: f32, y: f32) {
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
+    }
+
+    /// Let the pending renders and effects land.
+    fn settle(&mut self) {
+        poll_until_idle(&mut self.doc);
+    }
+}
+
+/// Contract (`gui-drag-and-drop`, "A Library or Workspace row that offers
+/// Enqueue can be dragged", scenario "A Workspace track row is dragged"): a
+/// plain primary press on a track row arms the window's drag, carrying that
+/// row.
+#[test]
+fn a_track_row_arms_a_drag() {
+    let mut table = painted_table();
+    let (x, y) = table.centre("[data-list-row=\"leaf\"]", 0);
+
+    table.press(x, y);
+    table.settle();
+
+    assert!(
+        table.session.armed() && table.gesture.armed(),
+        "the press arms the window's one drag, and its gesture with it"
+    );
+    assert_eq!(
+        table.session.carried(),
+        Some(vec![GuiRowKey::new(TRACK)]),
+        "the drag carries the pressed track row"
+    );
+}
+
+/// Contract (design D3, `gui-drag-and-drop` "A row with no Enqueue does not
+/// drag"): a heading row takes no press, so a press on the album label arms no
+/// drag.
+#[test]
+fn a_heading_row_arms_none() {
+    let mut table = painted_table();
+    let (x, y) = table.centre("[data-list-row=\"heading\"]", 0);
+
+    table.press(x, y);
+    table.settle();
+
+    assert!(
+        !table.session.armed() && !table.gesture.armed(),
+        "a heading row arms no drag"
+    );
+    assert_eq!(table.session.carried(), None, "no drag carries any row");
+}
+
+/// Contract (design D3, `gui-drag-and-drop` "A row with no Enqueue does not
+/// drag"): an Audiobooks chapter row offers Play alone, so a press on it arms
+/// no drag.
+#[test]
+fn an_audiobooks_chapter_row_that_offers_no_enqueue_arms_none() {
+    let mut table = painted_table();
+    let (x, y) = table.centre("[data-list-row=\"leaf\"]", 1);
+
+    table.press(x, y);
+    table.settle();
+
+    assert!(
+        !table.session.armed() && !table.gesture.armed(),
+        "a row that offers no Enqueue arms no drag"
+    );
+    assert_eq!(table.session.carried(), None, "no drag carries any row");
 }

@@ -9,7 +9,7 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::{measured_height_resize, use_scroll_mirror};
-use crate::window::components::list::viewport::reorder::ListBox;
+use crate::window::components::list_drag::resolve::ListBox;
 
 /// The offset the list's scroll store holds when the scroller mounts.
 const HELD_OFFSET: f32 = 300.0;

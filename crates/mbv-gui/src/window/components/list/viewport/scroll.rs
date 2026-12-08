@@ -72,7 +72,10 @@ fn write(store: Signal<ListScroll>, next: ListScroll) {
 /// list's store, keeping its measured viewport (design D3): the scrollbar
 /// holds the offset inside the list's range before it writes, and the shell's
 /// mirror scrolls the element to it. An unchanged offset marks no subscriber.
-pub(super) fn set_scroll_top(store: Signal<ListScroll>, scroll_top: f32) {
+/// The list drag's autoscroll is the other caller (gui-native-drag-and-drop
+/// design D9), and it holds its offset inside the range for the same reason;
+/// the store itself does not clamp.
+pub(in crate::window::components) fn set_scroll_top(store: Signal<ListScroll>, scroll_top: f32) {
     let held = *store.peek();
     write(
         store,

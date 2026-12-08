@@ -172,7 +172,7 @@ impl App {
     }
 
     pub(in crate::app) fn cw_enqueue(&mut self, item: EmbyItem) {
-        self.enqueue_home_item(item);
+        self.enqueue_home_item(item, None);
     }
 
     pub fn cw_toggle_watched(&mut self, item: &EmbyItem) {

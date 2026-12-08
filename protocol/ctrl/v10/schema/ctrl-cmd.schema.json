@@ -1245,6 +1245,34 @@
       ],
       "type": "object"
     },
+    "UnifiedQueueSlotRun": {
+      "description": "One run of a slot-run move: the slots that move, and the slot they land\nbefore (`None` moves them to the tail). The Owner applies a run as one\nedit, so its slots stay contiguous in their listed order.",
+      "properties": {
+        "before": {
+          "default": null,
+          "description": "The slot the run lands before; `None` lands it at the tail.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "slot_ids": {
+          "description": "The slots that move, in the order they land.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "slot_ids"
+      ],
+      "type": "object"
+    },
     "WireCommand": {
       "description": "Wire-stable representation of a `PlayerCommand`, serialized across the\ndaemon/TUI process seam. Kept as a distinct type (rather than serializing\n`PlayerCommand` directly) so that renaming or restructuring in-process\nplayer commands cannot silently change the wire protocol: every variant\nhere has an explicit, pinned `serde(rename)` tag, and the conversions\nto/from `PlayerCommand` are exhaustive matches with no wildcard arm, so\nadding a new `PlayerCommand` variant is a compile error until this type\n(and its conversions) are updated too.",
       "oneOf": [
@@ -1851,6 +1879,53 @@
       },
       "required": [
         "UnifiedQueueMoveSlot"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Move every run's slots as one queue edit: each run lands before the\nslot it names, or at the tail when it names none. The owner applies\nall of them before publishing a single queue snapshot, so a group\nmove is never observable as a half-applied order. Requires the\n`queue-move-slots` capability; additive — no protocol-version bump.",
+      "properties": {
+        "UnifiedQueueMoveSlots": {
+          "properties": {
+            "op": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/QueueOpId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "queue": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NamedQueueId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The Named queue this edit addresses. `None` edits the current\nqueue (design D3 of `gui-named-queues`)."
+            },
+            "runs": {
+              "items": {
+                "$ref": "#/$defs/UnifiedQueueSlotRun"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "runs"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "UnifiedQueueMoveSlots"
       ],
       "type": "object"
     },

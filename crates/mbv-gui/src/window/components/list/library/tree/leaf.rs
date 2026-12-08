@@ -12,13 +12,12 @@
 //! comes from the row's own [`TreeExtra::Item`], so the well's gaps, its
 //! corners, and its edge lines reach the paint without a second walk. The
 //! strip's height is the viewport's: the row's extra height already holds the
-//! well's gaps, and the strip fills it with `box-sizing: border-box`, so the
-//! tail divider never changes the row height.
+//! well's gaps, and the strip fills it with `box-sizing: border-box`.
 //!
 //! A row that carries a play state derives its look from [`RowPlay`] and paints
 //! the one trailing cluster the hover controls hide together; a row that
-//! carries none paints the bare duration. The group's last row paints the
-//! divider its parent gave up (design D2).
+//! carries none paints the bare duration. The group's last row paints no
+//! divider: the well's own edge lines close the group.
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the
 //! shared row host carries no tree look.
@@ -28,8 +27,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::window::components::list::host::{
     NESTED_GAP_PX, ROW_PADDING_PX, cluster, face_class, leaf_title, number_cell, paints_actions,
-    plain_trail, row_fill, row_host_style, row_markers, row_rails, tail_border, title, trail_class,
-    trail_tone,
+    plain_trail, row_fill, row_host_style, row_markers, row_rails, title, trail_class, trail_tone,
 };
 use crate::window::components::list::row::{LevelRow, WellEdge};
 use crate::window::components::list::{ListRow, RowExtra, RowFill};
@@ -60,8 +58,7 @@ const WELL_RADIUS_PX: f32 = 6.0;
 const WELL_RULE_PX: f32 = 1.0;
 
 /// A nested leaf row: the strip, the well segment, and the row's button inside
-/// it. A row that closes an open subtree paints the divider its parent gave up;
-/// the group rail follows the row's depth.
+/// it. The group rail follows the row's depth.
 pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let row = paint.row;
     let state = paint.state;
@@ -72,12 +69,11 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let well = well_edge(row);
 
     // The strip (design D3): the group's fill, the well's gaps as padding so
-    // the row's height holds them, the well's insets, and the 1 px divider
-    // under the group's last row, which the open root gave up (design D2).
+    // the row's height holds them, and the well's insets. The strip paints no
+    // tail divider: the well's edge lines already close the group.
     let (top_gap, bottom_gap) = (well.top_gap(), well.bottom_gap());
-    let border = tail_border(subtree);
     let strip_style = format!(
-        "height: 100%; box-sizing: border-box; padding: {top_gap}px {WELL_RIGHT_GAP_PX}px {bottom_gap}px {WELL_X}px; background: var(--list-row-fill-nested); {border}"
+        "height: 100%; box-sizing: border-box; padding: {top_gap}px {WELL_RIGHT_GAP_PX}px {bottom_gap}px {WELL_X}px; background: var(--list-row-fill-nested);"
     );
 
     // The well segment (design D3, D6): the well's fill and the rounded
@@ -96,8 +92,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The row's fill (design D7): the well's fill at rest, the shared fill
     // precedence otherwise. It lives on the host as `--row-fill`, so the row
     // button and the hover controls that cover its trailing end paint the same
-    // fill, and the segment's clip rounds both. The tail divider is the
-    // strip's, below the segment, so the cover never reaches it.
+    // fill, and the segment's clip rounds both.
     let fill = if state.fill == RowFill::Rest {
         canvas_var("tree-well")
     } else {

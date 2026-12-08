@@ -15,13 +15,13 @@
 //! rules its keys, its native scroll, and its measurement share, and the shell
 //! reads that value and reports the DOM's two facts back into it.
 //!
-//! The drag reorder is the viewport's drag (design D9): a row press arms the
-//! window's one gesture over the level's row boxes — the boxes [`use_list_rows`]
-//! built because the level's row build passed its sink — and the shell paints
-//! the insertion line and the ghost card inside the anchored row's box
-//! (`reorder`). The element that captured the pointer drives the armed drag
-//! through the base's one driver ([`use_list_drag`]), which a level's root hands
-//! to the pointer events it paints (`drag`).
+//! The drag is the viewport's press (design D3): a plain primary press on a row
+//! of a source list arms the window's one drag over the level's row boxes — the
+//! boxes [`use_list_rows`] built, because the level's row build passed its sink
+//! — with the rows the level's rule carries and the card the row paints
+//! (`press`). The window root captures the pointer for the drag and drives it
+//! (`gui-native-drag-and-drop` design D2), so a source list that unmounts
+//! mid-drag keeps its drag.
 //!
 //! The scrollbar is the list's own (`scrollbar`): Blitz's overlay scrollbar
 //! fades out and refuses the pointer while hidden, so the shell hides it and
@@ -29,9 +29,9 @@
 //! track press jumps.
 
 mod cached;
-mod drag;
-mod heights;
-mod reorder;
+mod drop_line;
+pub(in crate::window::components) mod heights;
+mod press;
 mod scroll;
 mod scrollbar;
 mod shell;
@@ -40,8 +40,8 @@ mod tests;
 mod window;
 
 pub use cached::{ListRows, use_list_rows};
-pub use drag::use_list_drag;
 pub use heights::RowHeights;
+pub(in crate::window::components) use scroll::set_scroll_top;
 pub use scroll::{
     ListMove, ListScroll, clamp_scroll_top_to, initial_list_scroll, layout_change_scroll_top,
     measure_scroll_top, reset_scroll_top, scroll_step, scroll_top_to_show_cursor,

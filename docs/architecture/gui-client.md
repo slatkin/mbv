@@ -632,7 +632,7 @@ properties — the player backdrop, the recessed list, the header bar, the
 row and hover fills, the row states, the seek bar's greys, and the text
 colours — and the column's components read those tokens, never a literal
 hex. The `--canvas-*` tokens remain where components still read them: the
-drag chrome the rows paint — the insertion line and the ghost — the row
+drag chrome the rows paint — the drop position mark — the row
 menu, popover, and modal chrome, the Library
 column's panels, and the typed-text colour tokens. A
 `--canvas-*` token no component reads any more is deleted. No `theme.rs`
@@ -1089,28 +1089,41 @@ raise of the TUI's `pending_overlay`. Its `Remove` names every marked slot
 and the core applies it as one Owner `UnifiedQueueRemoveSlots` edit; a
 selection that holds the now-playing slot defers to the confirmation modal,
 whose answer carries the removal. The menu anchors on the first marked
-slot. The drag is the window's one gesture store
-(`src/window/components/gesture.rs`), the mechanic LIST BASE's `Reorder`
-capability arms (design D9): the first pointer motion past the threshold
-after a press on a row — anywhere in the row, with no grip (user request
-2026-11-23) — starts it, and a press with no motion arms none, so a plain
-click paints no drag chrome. The press arms the drag with no capture; the
-motion that crosses the threshold captures the pointer at the Queue list
-root. The capturing element drives its own moves, releases, and lost
-captures — the app root no longer routes drag moves, releases, or leaves to
-the gesture, and its handlers that do other work stay — so a drag continues
-outside the window and ends on the release there. The scrubber captures on
-the bar press, and each divider captures on its own press; each drives its
-own gesture the same way. The base resolves each motion against the
-list's row boxes and paints the insertion line and the ghost card the drop
-would leave — with no ordinal and no right column, painted with the dragged
-row's ring and percent — and the dragged row keeps its in-place paint (the
-canvas keeps it lit). The release sends the drop as `GuiListAct::Reorder`,
-with the dragged row's key and the row the drop lands before or after, and
-the QUEUE level turns the drop into the move request it sends today.
+slot. The *List drag* is one session (`ListDragSession` in
+`src/window/components/list_drag.rs`), created once in `window/app.rs` and
+provided as context: it owns the payload, the last pointer, the hover, the
+preview, and the drop-target registry, and it arms the window's one gesture
+store (`src/window/components/gesture.rs`), so the threshold, the release
+hold-back, and the cancel causes keep one implementation. A press on a row
+arms it through the level's opt-in `DragSourceSpec`: the Queue rows arm a
+`Reorder` drag (carrying the marks when the pressed row is marked), and the
+Library and Workspace rows that offer Enqueue arm an `Enqueue` drag —
+anywhere in the row, with no grip (user request 2026-11-23). The first
+pointer motion past the threshold starts the drag and captures the pointer
+at the window root (`main#mbv-root`, `window/app/drag.rs`), which drives the
+session's moves, releases, and lost captures, so a drag continues outside
+the window and ends on the release there; a press with no motion arms none,
+so a plain click paints no drag chrome. The scrubber captures on the bar
+press, and each divider captures on its own press; each drives its own
+gesture the same way. A list that accepts drops registers a `DropTargetSpec`
+with the session: the Queue list registers `Between`/`EnqueueAndSelf`, so a
+drop lands at an *Insertion position* between its rows or at either end,
+painted as one line that scrolls with the rows and shown nowhere a release
+would change nothing, and the Snapcast list registers `Onto`/`SelfOnly`, so a
+drop lands on a group. The session resolves each motion against the target's
+row boxes with hysteresis. The `DragPreviewLayer`
+(`list_drag/preview.rs`) mounts after `ToastStack` in the root render, so a
+preview card — the pressed row's art, title, subtitle, and a `+N` badge for
+the further carried rows — follows the pointer above every panel, modal, and
+toast. While the pointer rests in the edge band of a target's box, autoscroll
+steps that list through the Clock seam (`list_drag/autoscroll.rs`, 16 ms
+ticks), re-resolving the position on each tick. The release over a *Drop
+target* sends the drop through the source level's own sender: the Queue
+reorder as `GuiListAct::Reorder` with the carried rows and the anchor, and a
+Library or Workspace drop resolved through the row's own Enqueue.
 `Alt+J` and `Alt+K` ask the core for the same move on the selected row. A
-cancel — a `pointercancel`, a lost capture, or Esc — leaves the drag with
-no effect; a pointer leave no longer cancels.
+cancel — Esc, a new press, a lost capture, or a release outside every
+target — leaves the drag with no effect.
 
 The shared confirmation modal (`src/window/components/confirm_overlay.rs`) paints window-modal
 over every panel on the `--canvas-modal-scrim` backdrop. `ask_confirm` holds
@@ -2271,11 +2284,12 @@ the bright 3 px open rail at the list's left edge, and every row of its
 subtree — a branch row, a leaf row's outer strip, and a draft `Field` row
 under the parent — carries the muted 3 px group rail at the same edge,
 through the one `TreeRail` part with its `Open` and `Group` tones. The
-rail stays whole under any scroll because the segments meet. The group's last
-row paints the root's 1 px `--list-row-divider` in place of the divider the
-root gave up (the row's `SubtreeFacts`, derived from the rows' depths in
-`list/host/rails.rs`), so the group ends with the line the top-level rows
-keep.
+rail stays whole under any scroll because the segments meet. A branch row
+that is the group's last row paints the root's 1 px `--list-row-divider` in
+place of the divider the root gave up (the row's `SubtreeFacts`, derived from
+the rows' depths in `list/host/rails.rs`), so the group ends with the line the
+top-level rows keep. A leaf row that is the group's last row paints no such
+divider: the leaf well's own edge lines already close the group.
 
 `branch()` paints the nested parent row — a Music album, a Shows season — as
 a 42 px row on the group fill: the flat colour

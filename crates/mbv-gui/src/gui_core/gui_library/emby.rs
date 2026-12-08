@@ -175,13 +175,16 @@ impl GuiCore {
         play_emby_item(&mut self.app, &self.gui, lib_idx, item_id);
     }
 
-    /// Add the plain Emby-library row to the queue (design D12, row 8.1).
+    /// Add the plain Emby-library row to the queue (design D12, row 8.1)
+    /// ahead of the resolved `before` anchor (`gui-native-drag-and-drop`
+    /// design D12).
     pub(in crate::gui_core::gui_library) fn enqueue_gui_emby_item(
         &mut self,
         lib_idx: usize,
         item_id: &str,
+        before: Option<u64>,
     ) {
-        enqueue_emby_item(&mut self.app, &self.gui, lib_idx, item_id);
+        enqueue_emby_item(&mut self.app, &self.gui, lib_idx, item_id, before);
     }
 
     /// Refetch the feed-group library `lib_idx`'s items, keeping the rows it
@@ -688,16 +691,18 @@ pub(in crate::gui_core::gui_library) fn play_emby_item(
 
 /// Add the plain Emby-library row to the queue (design D12, row 8.1): the
 /// shared add path, routed from the row's own member library (change
-/// `aggregate-libraries` design D7).
+/// `aggregate-libraries` design D7), ahead of the resolved `before` anchor
+/// (`gui-native-drag-and-drop` design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_emby_item(
     app: &mut App,
     gui: &GuiClientState,
     lib_idx: usize,
     item_id: &str,
+    before: Option<u64>,
 ) {
     let item = super::emby_projection::emby_item_member(app, gui, lib_idx, item_id);
     match item {
-        Some((member, item)) => app.enqueue_lib_item(member, item),
+        Some((member, item)) => app.enqueue_lib_item(member, item, before),
         None => super::log_stale_library_item("embyQueue", item_id),
     }
 }

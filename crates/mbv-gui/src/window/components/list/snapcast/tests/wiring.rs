@@ -1,15 +1,17 @@
 //! The Snapcast screen's painted wiring (plan
 //! `2026-12-03-pr1091-review-fixes-and-wiring-hardening.md`, task 6): the
-//! window's screen gate routes the keys, the real Snapcast screen paints the
-//! rows, and the screen drives the row drag its row build armed. The level's other fixtures mount the view over hand-built controls,
-//! so a wiring bug of the PR 1091 class — right logic, dead paint/input
-//! wiring — paints none. These tests drive the real chain headlessly: a
-//! keydown meets the gate and the keys' store, and a pointer drag runs from
-//! the painted row through the section's driver to the core link, whose
-//! receiver answers. Every key is a real `KeyDown` the document delivers to
-//! the focused root; every drag step is a real Blitz pointer event. No test
-//! opens a window, sleeps, or addresses a row by a measured coordinate: the
-//! press and drop points are read from the laid-out rows at run time.
+//! window's screen gate routes the keys and the real Snapcast screen paints the
+//! rows. The level's other fixtures mount the view over hand-built controls, so
+//! a wiring bug of the PR 1091 class — right logic, dead paint/input wiring —
+//! paints none. These tests drive the real chain headlessly: a keydown meets the
+//! gate and the keys' store. Every key is a real `KeyDown` the document delivers
+//! to the focused root. No test opens a window or sleeps.
+//!
+//! The screen's row drag is the window root's capture now
+//! (`gui-native-drag-and-drop` design D2), and the root this fixture mounts
+//! paints no pointer handler, so the drag's own wiring test drives the
+//! session the root provides directly, as the screen's port to the session
+//! (task 8.2) arms it on a painted row's press.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -32,11 +34,12 @@ use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
-use crate::window::components::gesture::DragGesture;
+use crate::window::components::gesture::{DragGesture, DragPoint};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::RowLayout;
+use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::snapcast::{SnapcastControls, SnapcastScreen};
-use crate::window::input::KeyOutcome;
+use crate::window::input::{KeyOutcome, f32_from_f64};
 use crate::window::layout::ViewportSize;
 use crate::window::library::keys::core_target;
 use crate::window::library::state::LibraryState;
@@ -49,7 +52,7 @@ use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::state::SettingsState;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::{frame, marked_texts, name_cell_point, presents};
+use super::{frame, marked_texts, presents};
 use crate::window::components::list::snapcast::view::snapcast_list_id;
 
 /// The keydown the shell builds for `name`, with no modifier held and no text.
@@ -66,11 +69,12 @@ fn key_down(name: NamedKey) -> UiEvent {
     })
 }
 
-/// What the root's test reads back: the section stores, the list states, and
-/// the core link's sender.
+/// What the root's test reads back: the section stores, the list states, the
+/// window's drag session, and the core link's sender.
 type Out = (
     Rc<RefCell<Option<Sections>>>,
     Rc<RefCell<Option<ListStates>>>,
+    Rc<RefCell<Option<ListDragSession>>>,
     Sender<CoreInput>,
 );
 
@@ -85,7 +89,7 @@ struct Props {
 /// real Snapcast screen.
 fn wiring_root(props: Props) -> Element {
     let Props {
-        out: (sections_out, lists_out, sender),
+        out: (sections_out, lists_out, session_out, sender),
     } = props;
     let link = use_hook(move || CoreLink::new(sender));
     let sections = use_hook(Sections::new);
@@ -115,7 +119,14 @@ fn wiring_root(props: Props) -> Element {
     provide_context(library.clone());
     let settings = use_hook(|| SettingsState::new(CoreLink::clone(&link)));
     provide_context(settings.clone());
-    provide_context(use_hook(DragGesture::new));
+    let gesture = use_hook(DragGesture::new);
+    provide_context(gesture);
+    // The window's one list drag session, provided as the window root provides
+    // it (gui-native-drag-and-drop design D1): the screen registers its `Onto`
+    // target and arms its `Reorder` source with it.
+    let session = use_hook(|| ListDragSession::new(Some(gesture), Arc::clone(&clock)));
+    provide_context(session.clone());
+    session_out.borrow_mut().replace(session);
     let command_link = CoreLink::clone(&link);
     let command = use_callback(move |command: GuiSnapcastCommand| command_link.snapcast(command));
     let snapcast = use_hook(move || SnapcastControls::new(command));
@@ -178,10 +189,11 @@ fn wiring_root(props: Props) -> Element {
     }
 }
 
-/// A wired window: the document, and the receiver the core link's commands
-/// land on.
+/// A wired window: the document, the window's drag session, and the receiver
+/// the core link's commands land on.
 struct Wired {
     doc: DioxusDocument,
+    session: ListDragSession,
     receiver: Receiver<CoreInput>,
 }
 
@@ -202,56 +214,6 @@ impl Wired {
         self.doc.handle_ui_event(key_down(name));
         poll_until_idle(&mut self.doc);
     }
-
-    /// The pointer's hover motion to `at`, with no button held.
-    fn move_to(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Move,
-            at.0,
-            at.1,
-            MouseEventButtons::None,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The press with the primary button at `at`.
-    fn press(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Down,
-            at.0,
-            at.1,
-            MouseEventButtons::Primary,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The pointer's motion to `at` with the primary button held.
-    fn drag_to(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Move,
-            at.0,
-            at.1,
-            MouseEventButtons::Primary,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The release at `at`.
-    fn release(&mut self, at: (f32, f32)) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Up,
-            at.0,
-            at.1,
-            MouseEventButtons::None,
-        ));
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// The point the row `selector` names covers at its name cell's centre,
-    /// read from the laid-out document.
-    fn row_point(&self, selector: &str) -> (f32, f32) {
-        name_cell_point(&self.doc, selector)
-    }
 }
 
 /// Build the wired window over `snapcast`: the section stores written, the
@@ -262,11 +224,17 @@ fn wired(snapcast: GuiSnapcastFrame) -> Wired {
     let (sender, receiver) = channel::<CoreInput>();
     let sections_out: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
     let lists_out: Rc<RefCell<Option<ListStates>>> = Rc::new(RefCell::new(None));
+    let session_out: Rc<RefCell<Option<ListDragSession>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             wiring_root,
             Props {
-                out: (Rc::clone(&sections_out), Rc::clone(&lists_out), sender),
+                out: (
+                    Rc::clone(&sections_out),
+                    Rc::clone(&lists_out),
+                    Rc::clone(&session_out),
+                    sender,
+                ),
             },
         ),
         DocumentConfig {
@@ -316,7 +284,33 @@ fn wired(snapcast: GuiSnapcastFrame) -> Wired {
         .expect("the selector is valid")
         .expect("the wired root paints");
     doc.inner.borrow_mut().set_focus_to(root);
-    Wired { doc, receiver }
+    let session = session_out
+        .borrow_mut()
+        .take()
+        .expect("the root handed the drag session over");
+    Wired {
+        doc,
+        session,
+        receiver,
+    }
+}
+
+/// The point at the centre of the name cell of the row `row_selector` names.
+fn row_point(doc: &DioxusDocument, row_selector: &str) -> (f32, f32) {
+    let selector = format!("{row_selector} [data-snapcast-name]");
+    let node = doc
+        .inner()
+        .query_selector(&selector)
+        .expect("the selector is valid")
+        .expect("the row paints its name cell");
+    let rect = doc
+        .inner()
+        .get_client_bounding_rect(node)
+        .expect("the row is laid out");
+    (
+        f32_from_f64(rect.x + rect.width / 2.0),
+        f32_from_f64(rect.y + rect.height / 2.0),
+    )
 }
 
 /// Contract (PR 1091 review finding 1, "the row menu repaints on keyboard
@@ -361,20 +355,34 @@ fn escape_closes_the_painted_menu() {
     assert_eq!(window.commands(), Vec::new(), "the close sends nothing");
 }
 
-/// Contract (PR 1091 review finding 2, "the drag is armed from the painted
-/// window"): a painted press, drag, and release on a Snapclient row fires the
-/// move — the row build's sink arms the drag, the section drives it, and the
-/// drop sends the move to the group the drop landed in.
+/// Contract (spec `gui-snapcast-screen` *Snapclients move between groups*,
+/// `gui-native-drag-and-drop` design D16): a painted press on one group's
+/// Snapclient row arms the window's drag, and a release over another group's
+/// Snapclient row sends one `MoveClients` into that group — the real screen,
+/// its `Onto` target, and its `Reorder` source wired end to end.
 #[test]
 fn a_painted_drag_moves_the_snapclient() {
     let mut window = wired(frame());
-    let press = window.row_point("[data-pointer-row=\"client:kitchen\"]");
-    let drop = window.row_point("[data-pointer-row=\"client:desk\"]");
+    let (x, y) = row_point(&window.doc, "[data-snapcast-id=\"kitchen\"]");
+    window
+        .doc
+        .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
+    poll_until_idle(&mut window.doc);
+    assert!(
+        window.session.armed(),
+        "the painted press arms the window's one drag"
+    );
 
-    window.move_to(press);
-    window.press(press);
-    window.drag_to(drop);
-    window.release(drop);
+    let (dx, dy) = row_point(&window.doc, "[data-snapcast-id=\"desk\"]");
+    let at = DragPoint { x: dx, y: dy };
+    window.session.pointer_move(at);
+    poll_until_idle(&mut window.doc);
+    let session = window.session.clone();
+    window.doc.vdom.in_runtime(move || {
+        let mut session = session;
+        session.pointer_up(at);
+    });
+    poll_until_idle(&mut window.doc);
 
     assert_eq!(
         window.commands(),
@@ -382,6 +390,6 @@ fn a_painted_drag_moves_the_snapclient() {
             ids: vec!["kitchen".to_owned()],
             target: SnapcastMoveTarget::Group("office".to_owned()),
         }],
-        "the painted drag sends the drop's move"
+        "the release over the other group's row moves the dragged Snapclient"
     );
 }

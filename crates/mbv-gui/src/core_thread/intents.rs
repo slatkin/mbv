@@ -21,21 +21,30 @@
 //! a Hero act never belongs to the Search results or the Playlists tree, whose
 //! bands are no HERO BASE frame.
 //!
+//! A cross-list drop resolves here, ahead of any destination resolver (design
+//! D11 of `gui-native-drag-and-drop`): the dropped row's own Enqueue act runs
+//! through the resolver of the list the drop came from, and the command it
+//! resolves is re-anchored at the Queue slot the drop painted. So a drop can do
+//! nothing the row's Enqueue control cannot, and each destination keeps its one
+//! Enqueue rule.
+//!
 //! A resolver of the core is exhaustive over its act type, so the core hides no
 //! act behind a wildcard. An act that resolves to nothing is the window's own
 //! half of the gesture — a pick, an open node, a menu position (design D11) — or
 //! a row a repaint no longer carries.
 
 use mbv_surfaces::media_list::{MediaListOperation, RowIntent};
-use mbv_surfaces::queue::{QueueRowInsertionSide, QueueSurface};
+use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::context_menu::ContextMenuTargets;
-use mbv_ui_msg::{Msg, QueueRequest, ShellRequest};
+use mbv_ui_msg::{Msg, QueueInsertAt, QueueRequest, ShellRequest};
 
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_slot};
-use crate::bridge::intent::{GuiHeroIntent, GuiListAct, GuiListIntent, GuiPressMode, GuiRowAnchor};
+use crate::bridge::intent::{
+    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiPressMode, GuiRowAnchor,
+};
 use crate::gui_core::{GuiCore, GuiLibraryCommand};
 use crate::sections::PaintedFrames;
 
@@ -76,8 +85,47 @@ pub(super) fn resolve_list(
     if painted.library?.list.id != intent.list {
         return None;
     }
+    if let GuiListAct::Drop(key, drop) = &intent.act {
+        return resolve_list_drop(core, key, drop);
+    }
     core.resolve_library_list(&intent.act)
         .map(ResolvedCommand::Library)
+}
+
+/// A Library list row's drop on the Queue (design D11): the row's own Enqueue
+/// act, resolved by the same resolver its hover control reaches and re-anchored
+/// at the slot the drop painted, so a drop does nothing the control would not.
+fn resolve_list_drop(
+    core: &mut GuiCore,
+    key: &GuiRowKey,
+    drop: &GuiListDrop,
+) -> Option<ResolvedCommand> {
+    let at = drop_insert_at(drop)?;
+    core.resolve_library_list(&enqueue_row_act(key))?
+        .queued_at(at)
+        .map(ResolvedCommand::Library)
+}
+
+/// The act a drop re-points (design D11 step 3): the row's own Enqueue, the one
+/// control every source row of a drop paints.
+fn enqueue_row_act(key: &GuiRowKey) -> GuiListAct {
+    GuiListAct::RowAction(key.clone(), GuiRowActionId::Enqueue)
+}
+
+/// The insertion point a drop names (design D11 steps 1 and 2): the Queue's
+/// slot for the anchor row, the tail for the end of the Queue, and nothing for
+/// another target list or an anchor the Queue is no row of. The Queue has no
+/// group to land a row on, so `Onto` names no insertion point.
+fn drop_insert_at(drop: &GuiListDrop) -> Option<QueueInsertAt> {
+    if drop.target != queue_list_id() {
+        return None;
+    }
+    match &drop.anchor {
+        GuiRowAnchor::Before(key) => queue_row_slot(key).map(QueueInsertAt::Before),
+        GuiRowAnchor::After(key) => queue_row_slot(key).map(QueueInsertAt::After),
+        GuiRowAnchor::End => Some(QueueInsertAt::Tail),
+        GuiRowAnchor::Onto(..) => None,
+    }
 }
 
 /// The message one Queue list act sends today, or `None` while it sends none
@@ -99,7 +147,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
             queue_row_activate(queue, key)
         }
         GuiListAct::Menu(key) => queue_row_menu(queue, key),
-        GuiListAct::Reorder(key, anchor) => queue_reorder(queue, key, anchor),
+        GuiListAct::Reorder(keys, anchor) => queue_reorder(queue, keys, anchor),
         // A queue row's hover offers Play alone, so every other row action
         // names no control it paints. The open control, the rename draft, the
         // header controls, the dropdowns, and the List layout switch are the
@@ -116,7 +164,9 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Header(..)
         | GuiListAct::Layout(..)
         | GuiListAct::Choose(..)
-        | GuiListAct::OpenRowsInView(..) => None,
+        | GuiListAct::OpenRowsInView(..)
+        // The Queue is no source of a cross-list drop.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -172,29 +222,25 @@ fn queue_row_menu(queue: &mut QueueSurface, key: &GuiRowKey) -> Option<Msg> {
     ))))
 }
 
-/// A drop that reorders the queue: one move request when the drop changes the
-/// slot's place, and none when it lands the slot where it started or the rows
-/// no longer hold the dragged slot or its anchor. The drop's final index is
-/// the Surface state's own resolution of the insertion side, so the request
-/// and a pointer drag's release cannot disagree.
-fn queue_reorder(queue: &mut QueueSurface, key: &GuiRowKey, anchor: &GuiRowAnchor) -> Option<Msg> {
-    let slot_id = queue_row_slot(key)?;
-    let (anchor_slot, side) = match anchor {
-        GuiRowAnchor::Before(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::Before),
-        GuiRowAnchor::After(anchor) => (queue_row_slot(anchor)?, QueueRowInsertionSide::After),
+/// A drop that reorders the queue (design D13): one slot-run move of the rows
+/// the queue still holds, in the order the drop carried them, to the anchor the
+/// drop painted. A key the queue is no row of leaves the run, and a run the
+/// queue holds none of sends nothing. The queue has no row to land after its
+/// last one and no group to land a row on, so `End` and `Onto` name no move.
+fn queue_reorder(queue: &QueueSurface, keys: &[GuiRowKey], anchor: &GuiRowAnchor) -> Option<Msg> {
+    let at = match anchor {
+        GuiRowAnchor::Before(anchor) => QueueInsertAt::Before(queue_row_slot(anchor)?),
+        GuiRowAnchor::After(anchor) => QueueInsertAt::After(queue_row_slot(anchor)?),
+        GuiRowAnchor::Onto(..) | GuiRowAnchor::End => return None,
     };
-    if !queue.begin_row_drag(slot_id) {
+    let slot_ids = keys.iter().filter_map(queue_row_slot).collect::<Vec<_>>();
+    if slot_ids.is_empty() {
         return None;
     }
-    queue.preview_row_drag_drop(anchor_slot, side);
-    let drag = queue.take_row_drag()?;
-    if drag.drop_index == drag.from_index {
-        return None;
-    }
-    Some(Msg::Queue(QueueRequest::MoveToIndex {
+    Some(Msg::Queue(QueueRequest::MoveSlots {
         link: queue.link(),
-        slot_id: drag.slot_id,
-        to_index: drag.drop_index,
+        slot_ids,
+        at,
     }))
 }
 
@@ -209,7 +255,23 @@ pub(super) fn resolve_hero(
     if !paints_hero_list(section, &intent.list) {
         return None;
     }
+    if let GuiHeroAct::Body(GuiListAct::Drop(key, drop)) = &intent.act {
+        return resolve_hero_drop(core, key, drop);
+    }
     core.resolve_library_hero(&intent.act)
+}
+
+/// A Hero body row's drop on the Queue (design D11): the body row's own
+/// Enqueue act, resolved by the same resolver its hover control reaches and
+/// re-anchored at the slot the drop painted.
+fn resolve_hero_drop(
+    core: &mut GuiCore,
+    key: &GuiRowKey,
+    drop: &GuiListDrop,
+) -> Option<GuiLibraryCommand> {
+    let at = drop_insert_at(drop)?;
+    core.resolve_library_hero(&GuiHeroAct::Body(enqueue_row_act(key)))?
+        .queued_at(at)
 }
 
 /// Whether the Hero intent names a list the shown Hero paints (design D7): the

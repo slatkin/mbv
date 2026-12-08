@@ -87,6 +87,21 @@ fn peer_without_queue_shuffle_capability_reads_false() {
     peer.validate_peer().unwrap();
 }
 
+// gui-native-drag-and-drop task 2.1: the slot-run move is additive — the
+// current hello advertises `queue-move-slots`, a peer without it reads false
+// but still validates, and the protocol version stays 10 (design D15).
+#[test]
+fn peer_without_queue_move_slots_capability_reads_false() {
+    assert_eq!(CTRL_PROTOCOL_VERSION, 10);
+    assert!(CtrlHello::current().supports_queue_move_slots());
+
+    let mut peer = CtrlHello::current();
+    peer.capabilities
+        .retain(|cap| cap != CTRL_CAP_QUEUE_MOVE_SLOTS);
+    assert!(!peer.supports_queue_move_slots());
+    peer.validate_peer().unwrap();
+}
+
 // queue-handoff-and-take task 2.1: the start-position capability is additive,
 // so the current hello advertises it and a peer without it reads false — the
 // Client must not send `start_position_secs` to that peer (design D4).

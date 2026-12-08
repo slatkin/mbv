@@ -137,6 +137,27 @@ fn every_daemon_role_advertises_subsonic_queue() {
     );
 }
 
+/// Contract: gui-native-drag-and-drop design D15 — `queue-move-slots` is a
+/// static capability of the daemon build, so every role that dispatches
+/// `UnifiedQueueMoveSlots` advertises it. A Client never sends the one-command
+/// move to an Owner whose Hello leaves it out.
+#[test]
+fn every_daemon_role_advertises_queue_move_slots() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(packaged.supports_queue_move_slots());
+    assert!(local.supports_queue_move_slots());
+}
+
 /// Contract: add-snapcast-service design D12 — a service-setup admin
 /// connection carries both setup rereads, `ApplyServiceSetup` and
 /// `ApplySnapclientSetup`; every other command stays rejected on the

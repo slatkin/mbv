@@ -206,10 +206,15 @@ While a drag's pointer is inside an accepting target's box and within the edge b
 bottom edge, the session arms `clock.after(16 ms)`. The edge band is `min(48 px, 25 % of the box
 height)`. On each fired tick it does these steps:
 
-1. It writes `set_scroll_top(scroll, top ± step)`. The step is `AUTOSCROLL_MAX_STEP_PX = 24.0 × d²`,
-   where `d` is the depth into the band, from 0 to 1. The store clamps the value at both ends.
+1. It computes `top ± step`. The step is `AUTOSCROLL_MAX_STEP_PX = 24.0 × d²`, where `d` is the
+   depth into the band, from 0 to 1. It clamps the value to `[0, max_top]`, where `max_top` is
+   `max(0, content_height − viewport_height)`: `content_height` comes from the target's `boxes`, and
+   `viewport_height` from its `viewport`. Then it writes the value with `set_scroll_top`. The store
+   does not clamp: `set_scroll_top` writes the value as given, and every caller clamps first, as the
+   scrollbar does.
 2. It resolves the hover again at the last pointer.
-3. It arms the next tick if the pointer is still in the band and the scroll moved.
+3. It arms the next tick if the pointer is still in the band and the clamped value is not equal to
+   the old `top`. At either end the value does not change, so the ticks stop.
 
 A drop, a cancel, the pointer leaving the band, or the target unmounting cancels the pending timer.
 The tests drive it with `RecordingClock` and sleep for no time.
@@ -253,6 +258,7 @@ After(QueueSlotId) }`. The commands that enqueue carry it:
 - `GuiRowVerb::Queue(QueueInsertAt)`, which serves `HomeRow` and `Row`.
 - `AddToQueue { item_id, at }`.
 - `AddArtistToQueue { album_ids, at }`.
+- `EnqueueMusic { dest, target, at }`, the Music destination's row and Hero Enqueue.
 
 The Enqueue control and the menus pass `Tail`. Before the command enqueues anything, the GUI's
 command apply calls `App::queue_insert_before(at) -> Result<Option<u64>, StaleInsert>` once. That
@@ -268,10 +274,17 @@ function resolves the anchor against the full order of the queue that the edit t
 Then it passes the resolved `before: Option<u64>` down the existing tails: `add_library_item`,
 `enqueue_lib_item(s)`, `enqueue_home_item`, `enqueue_favourite_artist`, the shared context-action
 enqueue, `submit_queue_item`'s enqueue arm, the Feeds and Audiobookshelf enqueue paths,
-`enqueue_playlist_items`, `enqueue_artist_album_tracks`, and `do_enqueue_folder`. Each tail ends in
-`append_on_owner(items, before)`. `AddArtistToQueue` resolves once and appends each album before
-the same anchor, so the album order stays. The Owner's admission and rejection paths do not change.
-A refused item reports as the row's Enqueue reports it.
+`enqueue_playlist_items`, `App::enqueue_music`, and `do_enqueue_folder`. Each tail ends in
+`append_on_owner(items, before)`. `App::enqueue_music` takes the anchor itself and hands it to both
+of its arms: the Emby one through `enqueue_emby_music` and `enqueue_emby_albums` into
+`enqueue_lib_items`, and the Subsonic one, whose own `append_on_owner(items, None)` becomes
+`append_on_owner(items, before)`. Its two callers, `enqueue_music_row` and `enqueue_artist`, pass
+the anchor their command carries. `AddArtistToQueue` and `EnqueueMusic` both reach it, so a Music
+album row, a Music track row, the artist page, and the Hero's Enqueue keep one resolution and one
+anchor. `AddArtistToQueue` hands every album's tracks to one `enqueue_lib_items` append through
+`enqueue_emby_albums`, so the anchor names one insertion point and the album order stays. The
+Owner's admission and rejection paths do not change. A refused item reports as the row's Enqueue
+reports it.
 
 ### D13. A Queue reorder becomes a slot-run move
 

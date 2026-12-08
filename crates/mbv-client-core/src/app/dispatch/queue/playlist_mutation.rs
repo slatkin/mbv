@@ -173,10 +173,12 @@ impl App {
     /// resolved item directly instead of temporarily pointing `home.section`
     /// at section 0 and re-reading `current_home_item`. Folder/non-playable
     /// guards and the ancestor-route resolution match the legacy Home branch
-    /// exactly.
-    pub(in crate::app) fn enqueue_home_item(&mut self, item: EmbyItem) {
+    /// exactly. `before` is the owner slot the item enters ahead of, resolved
+    /// from the drop's anchor (`None` at the tail, `gui-native-drag-and-drop`
+    /// design D12).
+    pub(in crate::app) fn enqueue_home_item(&mut self, item: EmbyItem, before: Option<u64>) {
         if item.is_folder {
-            self.do_enqueue_folder(&item);
+            self.do_enqueue_folder(&item, before);
             return;
         }
         if !is_playable(&item) {
@@ -187,23 +189,25 @@ impl App {
         if self.enqueue_route_conflict(resolved.as_ref()) {
             return;
         }
-        self.append_item_to_queue(item);
+        self.append_item_to_queue(item, before);
     }
 
     /// Enqueue an explicitly resolved library-view item (task 5.3d, Album
     /// track focus): the shared Emby branch of `enqueue_selected` (deleted in
     /// task 4.3, R1), extracted so the shell can enqueue a focused album
     /// track whose item resolution lives at the shell/component boundary
-    /// rather than in `current_lib_item`.
-    pub fn enqueue_lib_item(&mut self, lib_idx: usize, item: EmbyItem) {
+    /// rather than in `current_lib_item`. `before` is the owner slot the item
+    /// enters ahead of, resolved from the drop's anchor (`None` at the tail,
+    /// `gui-native-drag-and-drop` design D12).
+    pub fn enqueue_lib_item(&mut self, lib_idx: usize, item: EmbyItem, before: Option<u64>) {
         if item.is_folder {
-            self.do_enqueue_folder(&item);
+            self.do_enqueue_folder(&item, before);
             return;
         }
         if !is_playable(&item) {
             return;
         }
-        self.enqueue_lib_items(lib_idx, vec![item]);
+        self.enqueue_lib_items(lib_idx, vec![item], before);
     }
 
     /// Enqueue explicitly resolved library-view items (add-gui-library-panel,
@@ -211,8 +215,10 @@ impl App {
     /// [`App::enqueue_lib_item`] runs for one item, applied to the whole
     /// block so every item enters as one append in the caller's order — the
     /// autoload rule's album block enters in disc/track order. An empty block
-    /// adds nothing, not even the request log line.
-    pub fn enqueue_lib_items(&mut self, lib_idx: usize, items: Vec<EmbyItem>) {
+    /// adds nothing, not even the request log line. `before` is the owner slot
+    /// the block enters ahead of, resolved once for the whole block (`None` at
+    /// the tail, `gui-native-drag-and-drop` design D12).
+    pub fn enqueue_lib_items(&mut self, lib_idx: usize, items: Vec<EmbyItem>, before: Option<u64>) {
         let Some(first) = items.first() else {
             return;
         };
@@ -233,7 +239,7 @@ impl App {
             .into_iter()
             .map(|item| QueueItem::Emby(Box::new(item)))
             .collect();
-        self.append_on_owner(items, None);
+        self.append_on_owner(items, before);
     }
 
     /// Appends one item to the viewed queue by sending the answered Append op
@@ -242,9 +248,11 @@ impl App {
     /// a legacy owner's later snapshot) is adopted. Marks local playlist
     /// metadata dirty and advances the queue epoch when the owner took the
     /// edit. The visible-queue mutation is the success confirmation; no
-    /// enqueue success toast is emitted.
-    pub(super) fn append_item_to_queue(&mut self, item: EmbyItem) {
-        self.append_on_owner(vec![QueueItem::Emby(Box::new(item))], None);
+    /// enqueue success toast is emitted. `before` is the owner slot the item
+    /// enters ahead of, and `None` admits it at the tail
+    /// (`gui-native-drag-and-drop` design D12).
+    pub(super) fn append_item_to_queue(&mut self, item: EmbyItem, before: Option<u64>) {
+        self.append_on_owner(vec![QueueItem::Emby(Box::new(item))], before);
     }
 }
 

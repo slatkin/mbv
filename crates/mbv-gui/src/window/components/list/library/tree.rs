@@ -33,11 +33,14 @@ use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
+use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
+use crate::window::components::list_drag::DragSourceSpec;
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
 use crate::window::sections::SectionRef;
 
@@ -151,7 +154,7 @@ impl crate::window::components::list::private::RowPainter for TreeExtra {
 }
 
 /// The level's source (design D2): the tree's painted rows, its capabilities,
-/// its sink, and the painted open fact of each row.
+/// its sink, the painted open fact of each row, and the drag its rows arm.
 pub(super) struct TreeSource {
     /// The list instance the core minted.
     id: GuiListId,
@@ -171,12 +174,15 @@ pub(super) struct TreeSource {
     /// hook shares them, so the source hands the base the facts without
     /// rebuilding the frame's walk.
     open: Arc<HashMap<GuiRowKey, bool>>,
+    /// The drag the level's rows arm (`gui-native-drag-and-drop` design D3),
+    /// `None` on a tree the panel made no source — the Playlists screen's.
+    drag: Option<DragSourceSpec>,
 }
 
 impl TreeSource {
     /// The source of one tree: its identity, its painted rows, its one
-    /// notice, the window state its rows paint from, and the painted open
-    /// facts.
+    /// notice, the window state its rows paint from, the painted open
+    /// facts, and the drag its rows arm.
     pub(super) fn new(
         id: GuiListId,
         rows: Arc<[ListRow<GuiRowKey, TreeExtra>]>,
@@ -185,6 +191,7 @@ impl TreeSource {
         lettered: bool,
         open: Arc<HashMap<GuiRowKey, bool>>,
         sink: ListSink<GuiRowKey>,
+        drag: Option<DragSourceSpec>,
     ) -> Self {
         let caps = if lettered { LETTERED_CAPS } else { PLAIN_CAPS };
         Self {
@@ -195,6 +202,7 @@ impl TreeSource {
             notice,
             selected,
             open,
+            drag,
         }
     }
 }
@@ -234,11 +242,17 @@ impl ListSource for TreeSource {
             },
             cursor: false,
             open: self.open.get(&row.key).copied(),
+            carried: false,
+            drop_target: false,
         }
     }
 
     fn notice(&self) -> Option<&GuiListNoticeFrame> {
         self.notice.as_ref()
+    }
+
+    fn drag_source(&self) -> Option<DragSourceSpec> {
+        self.drag.clone()
     }
 }
 
@@ -442,8 +456,12 @@ pub(super) fn intent_sink(
 /// the letter rail where the frame carries one. The list reads its carried
 /// frame through the section handle, so a panel repaint never deep-clones the
 /// frame's rows for it.
+///
+/// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
+/// design D3): the Library panel passes it to the list it paints, and the
+/// Playlists screen passes nothing, so its rows arm no drag.
 #[component]
-pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
+pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -474,6 +492,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         move |act: GuiListAct| sink.send(act)
     });
 
+    // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
+    // panel's flag decides whether this tree is a source at all, so the
+    // Playlists screen paints the same level and arms none.
+    let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
     let source = TreeSource::new(
         id.clone(),
         Arc::clone(&rows),
@@ -482,6 +504,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         lettered,
         open,
         tree.sink.clone(),
+        drag_source,
     );
 
     // The three DOM reports (design D11): the measured viewport, the native
@@ -514,6 +537,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>) -> Element {
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport: use_signal(ListBox::default),
         padding: if lettered {
             RAIL_PADDING
         } else {

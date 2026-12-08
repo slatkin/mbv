@@ -32,6 +32,7 @@ use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::{
     ListRows, ListScroll, ViewportWiring, list_viewport,
 };
+use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::ListState;
 use crate::window::test_fixture::{attribute_values, marked_texts, marked_values, poll_until_idle};
 
@@ -254,6 +255,7 @@ fn tile_grid() -> Element {
         ListState::default(),
         false,
         sink,
+        None,
     );
     let wiring = ViewportWiring {
         source: &source,
@@ -261,6 +263,7 @@ fn tile_grid() -> Element {
         heights,
         scroll,
         store,
+        viewport: use_signal(ListBox::default),
         padding: SHELL_PADDING,
         on_measure: Callback::new(|_: (f32, f32)| {}),
         on_scroll: Callback::new(|_: f32| {}),

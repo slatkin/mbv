@@ -52,6 +52,16 @@ pub enum QueueRequest {
         slot_id: QueueSlotId,
         to_index: usize,
     },
+    /// Move the named slots, in the order given, to `at` in the queue on
+    /// `link` (gui-native-drag-and-drop design D13). One request per group
+    /// drop: the anchor and the run are resolved when the shell executes the
+    /// request, because the queue may have changed since it was painted, and
+    /// the Owner applies the whole run as one edit.
+    MoveSlots {
+        link: mbv_ui_model::playback::QueueLink,
+        slot_ids: Vec<QueueSlotId>,
+        at: QueueInsertAt,
+    },
     Undo {
         link: mbv_ui_model::playback::QueueLink,
     },
@@ -63,6 +73,20 @@ pub enum QueueRequest {
 pub enum QueueMove {
     Up,
     Down,
+}
+
+/// Where items or moved slots go in a queue (gui-native-drag-and-drop design
+/// D12): at the tail, or directly before or after a slot the queue holds now.
+///
+/// The slot identity is the anchor the drop painted, so a reorder between
+/// paint and dispatch cannot name a neighbour by a stale index. `Before(s)`
+/// and `After(s)` both resolve to an insertion point; `After` is the slot
+/// that follows `s`, and the tail when `s` is last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueInsertAt {
+    Tail,
+    Before(QueueSlotId),
+    After(QueueSlotId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

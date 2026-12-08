@@ -32,6 +32,7 @@ use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiEntryRow, GuiFeedsProjection, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
 
@@ -64,7 +65,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -125,7 +128,10 @@ fn row_action(
     let row = item_row(list, key)?;
     match action {
         GuiRowActionId::Play => Some(row_act(GuiRowVerb::Play, row.id.clone())),
-        GuiRowActionId::Enqueue => Some(row_act(GuiRowVerb::Queue, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            row.id.clone(),
+        )),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
@@ -199,7 +205,7 @@ fn hero_action(list: &GuiFeedsProjection, id: &GuiHeroActionId) -> Option<GuiLib
     let item_id = selected_row(list)?;
     match id.as_str() {
         HERO_PLAY => Some(row_act(GuiRowVerb::Play, item_id)),
-        HERO_ENQUEUE => Some(row_act(GuiRowVerb::Queue, item_id)),
+        HERO_ENQUEUE => Some(row_act(GuiRowVerb::Queue(QueueInsertAt::Tail), item_id)),
         _ => None,
     }
 }
@@ -231,7 +237,9 @@ fn body_act(list: &GuiFeedsProjection, act: &GuiListAct) -> Option<GuiLibraryCom
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -258,7 +266,10 @@ fn body_row_action(
     let row = item_row(list, key)?;
     match action {
         GuiRowActionId::Play => Some(row_act(GuiRowVerb::Play, row.id.clone())),
-        GuiRowActionId::Enqueue => Some(row_act(GuiRowVerb::Queue, row.id.clone())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            row.id.clone(),
+        )),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }

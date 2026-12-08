@@ -318,19 +318,15 @@ impl App {
         self.defer_local_play(vec![item], 0, self.playback_queue().source().clone());
     }
 
-    pub(in crate::app) fn do_enqueue_folder(&mut self, item: &mbv_emby_model::EmbyItem) {
-        self.do_enqueue_folder_before(item, None);
-    }
-
-    /// [`App::do_enqueue_folder`] with the insertion anchor the folder's
-    /// playable items enter at: `before` is the owner slot they precede, and
-    /// `None` admits them at the tail (add-gui-library-panel design D8's play
-    /// next keeps a folder's items next).
+    /// Enqueue the playable items of folder `item`, ahead of the owner slot
+    /// `before` names — `None` admits them at the tail
+    /// (`gui-native-drag-and-drop` design D12, and add-gui-library-panel design
+    /// D8's play next, which keeps a folder's items next).
     ///
     /// # Panics
     ///
     /// Panics when the Emby client lock is poisoned.
-    pub(in crate::app) fn do_enqueue_folder_before(
+    pub(in crate::app) fn do_enqueue_folder(
         &mut self,
         item: &mbv_emby_model::EmbyItem,
         before: Option<u64>,
@@ -389,12 +385,20 @@ impl App {
     /// editable queue (row 5.3, design D6), so the view changes only through
     /// the owner's answer.
     /// Callers resolve their own provider-specific selection/admission ahead
-    /// of the call. Returns whether the submit succeeded.
-    pub fn submit_queue_item(&mut self, item: QueueItem, start_playback: bool) -> bool {
+    /// of the call. `before` is the owner slot the enqueue arm enters ahead of
+    /// (`None` at the tail, `gui-native-drag-and-drop` design D12); a play
+    /// replaces the queue, so it reads none. Returns whether the submit
+    /// succeeded.
+    pub fn submit_queue_item(
+        &mut self,
+        item: QueueItem,
+        start_playback: bool,
+        before: Option<u64>,
+    ) -> bool {
         // The shown queue is always the playback target's queue (ADR 0034),
         // so both submit shapes target one link.
         if !start_playback {
-            return self.append_on_owner(vec![item], None);
+            return self.append_on_owner(vec![item], before);
         }
         if self.player.is_remote_disconnected() {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);

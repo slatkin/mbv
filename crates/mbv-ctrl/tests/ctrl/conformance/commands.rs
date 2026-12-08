@@ -198,6 +198,7 @@ enum UnifiedShape {
     RemoveSlot,
     RemoveSlots,
     MoveSlot,
+    MoveSlots,
     Shuffle,
     PlaySlot,
     Clear,
@@ -219,6 +220,7 @@ impl UnifiedShape {
             UnifiedShape::RemoveSlot => "UnifiedQueueRemoveSlot",
             UnifiedShape::RemoveSlots => "UnifiedQueueRemoveSlots",
             UnifiedShape::MoveSlot => "UnifiedQueueMoveSlot",
+            UnifiedShape::MoveSlots => "UnifiedQueueMoveSlots",
             UnifiedShape::Shuffle => "UnifiedQueueShuffle",
             UnifiedShape::PlaySlot => "UnifiedQueuePlaySlot",
             UnifiedShape::Clear => "UnifiedQueueClear",
@@ -257,6 +259,20 @@ impl UnifiedShape {
                 slot_id: 4,
                 to_index: 1,
                 op: Some(QueueOpId(46)),
+                queue: None,
+            },
+            UnifiedShape::MoveSlots => CtrlCmd::UnifiedQueueMoveSlots {
+                runs: vec![
+                    UnifiedQueueSlotRun {
+                        slot_ids: vec![6, 7],
+                        before: Some(5),
+                    },
+                    UnifiedQueueSlotRun {
+                        slot_ids: vec![9],
+                        before: None,
+                    },
+                ],
+                op: Some(QueueOpId(57)),
                 queue: None,
             },
             UnifiedShape::Shuffle => CtrlCmd::UnifiedQueueShuffle {
@@ -410,6 +426,9 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             CommandShape::UnifiedQueue(UnifiedShape::RemoveSlots)
         }
         CtrlCmd::UnifiedQueueMoveSlot { .. } => CommandShape::UnifiedQueue(UnifiedShape::MoveSlot),
+        CtrlCmd::UnifiedQueueMoveSlots { .. } => {
+            CommandShape::UnifiedQueue(UnifiedShape::MoveSlots)
+        }
         CtrlCmd::UnifiedQueueShuffle { .. } => CommandShape::UnifiedQueue(UnifiedShape::Shuffle),
         CtrlCmd::UnifiedQueuePlaySlot { .. } => CommandShape::UnifiedQueue(UnifiedShape::PlaySlot),
         CtrlCmd::UnifiedQueueClear => CommandShape::UnifiedQueue(UnifiedShape::Clear),

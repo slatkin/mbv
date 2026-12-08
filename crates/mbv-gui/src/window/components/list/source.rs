@@ -10,6 +10,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame};
+use crate::window::components::list_drag::DragSourceSpec;
 
 use super::{ListCaps, ListRow, ListSink, RowExtra, RowState};
 
@@ -61,6 +62,15 @@ pub trait ListSource: super::private::Sealed + 'static {
     /// the list to it once when the pick changes, so a pick the core moved
     /// (a Search result opened in its library) shows without a manual scroll.
     fn pick(&self) -> Option<&Self::Key> {
+        None
+    }
+
+    /// The level's drag source (design D3), `None` on a list whose rows arm no
+    /// drag: what a plain primary press on one of its rows carries, what the
+    /// drop means, and the level's own sender. Only the lists the design names
+    /// return one — the Queue, the Library panel's main list, and the Workspace
+    /// table — so no other list arms the window's drag.
+    fn drag_source(&self) -> Option<DragSourceSpec> {
         None
     }
 }

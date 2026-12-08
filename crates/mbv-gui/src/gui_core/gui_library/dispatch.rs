@@ -13,8 +13,26 @@ use super::{item_actions, launch, library_view, tabs};
 use super::{log_ignored_library_command, log_stale_library_item};
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
+use mbv_client_core::dispatch::notify::ToastSeverity;
+use mbv_ui_msg::QueueInsertAt;
 
 use super::home::GuiHomeRowId;
+
+/// What the Client reports when a drop's anchor names a slot the queue no
+/// longer holds (`gui-native-drag-and-drop` design D12): the queue moved
+/// between the drop's paint and its dispatch, so nothing is added.
+const STALE_QUEUE_ANCHOR: &str = "The queue changed; nothing was added";
+
+/// The insertion anchor one queued command resolved before it acts
+/// (`gui-native-drag-and-drop` design D12): the owner slot its items enter
+/// ahead of, or the stale anchor the Client refuses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GuiQueueAnchor {
+    /// The items enter ahead of this owner slot; `None` is the tail.
+    Resolved(Option<u64>),
+    /// The drop's slot left the queue, so the command adds nothing.
+    Stale,
+}
 
 /// The command's row identity for a stale-frame log: a play or enqueue
 /// command names a Home row, so the ignored log carries the same identity
@@ -91,14 +109,18 @@ impl GuiCore {
                     None => log_stale_library_item("play", &item_id),
                 }
             }
-            GuiLibraryCommand::AddToQueue { item_id } => {
-                self.add_gui_library_item_to_queue(&item_id);
+            GuiLibraryCommand::AddToQueue { item_id, at } => {
+                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
+                    self.add_gui_library_item_to_queue(&item_id, before);
+                }
             }
             GuiLibraryCommand::PlayMusic { dest, target } => {
                 self.play_gui_music_row(dest, &target);
             }
-            GuiLibraryCommand::EnqueueMusic { dest, target } => {
-                self.add_gui_music_row_to_queue(dest, &target);
+            GuiLibraryCommand::EnqueueMusic { dest, target, at } => {
+                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
+                    self.add_gui_music_row_to_queue(dest, &target, before);
+                }
             }
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
@@ -109,8 +131,14 @@ impl GuiCore {
             GuiLibraryCommand::PlayArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, false);
             }
-            GuiLibraryCommand::AddArtistToQueue { dest, album_ids } => {
-                self.enqueue_gui_artist(dest, &album_ids);
+            GuiLibraryCommand::AddArtistToQueue {
+                dest,
+                album_ids,
+                at,
+            } => {
+                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
+                    self.enqueue_gui_artist(dest, &album_ids, before);
+                }
             }
             GuiLibraryCommand::PlayArtistTrack {
                 dest,
@@ -124,12 +152,8 @@ impl GuiCore {
             GuiLibraryCommand::MenuEntry { row, index } => {
                 self.run_gui_library_menu_entry(&row, index);
             }
-            GuiLibraryCommand::RowMenu { row } => {
-                self.gui.library_row_menu_target = Some(row);
-            }
-            GuiLibraryCommand::RowMenuClose => {
-                self.gui.library_row_menu_target = None;
-            }
+            GuiLibraryCommand::RowMenu { row } => self.gui.library_row_menu_target = Some(row),
+            GuiLibraryCommand::RowMenuClose => self.gui.library_row_menu_target = None,
             GuiLibraryCommand::Shuffle { row } => {
                 self.shuffle_gui_library_row(&row);
             }
@@ -242,6 +266,21 @@ impl GuiCore {
         library_view::paints_favourites(gui, lib_idx).then_some(lib_idx)
     }
 
+    /// The owner slot an enqueue command's items enter ahead of
+    /// (`gui-native-drag-and-drop` design D12): `at` resolves once, against the
+    /// full order of the queue the edit targets, before the command fetches or
+    /// appends anything, and the resolved anchor travels down the enqueue
+    /// path. A stale anchor flashes the Client's Warning and answers
+    /// [`GuiQueueAnchor::Stale`], so the command enqueues nothing.
+    pub(super) fn gui_queue_insert_before(&mut self, at: QueueInsertAt) -> GuiQueueAnchor {
+        if let Ok(before) = self.app.queue_insert_before(at) {
+            return GuiQueueAnchor::Resolved(before);
+        }
+        self.app
+            .flash(STALE_QUEUE_ANCHOR.into(), ToastSeverity::Warning);
+        GuiQueueAnchor::Stale
+    }
+
     /// Select a Home row (design D2, D12): the row the Hero shows. The
     /// selection is the core's, so the frame carries it back and the launch
     /// of a window-content reload keeps it.
@@ -267,13 +306,20 @@ impl GuiCore {
     /// for both the explicit add and the play-next label — the Owner owns
     /// the queue, and the command's intent reaches it through the same
     /// resolved row, never a direct queue mutation. `name` is the command's
-    /// intent, for the stale-frame log the item arms share.
-    pub(super) fn enqueue_gui_home_row(&mut self, row: &GuiHomeRowId, name: &str) {
+    /// intent, for the stale-frame log the item arms share, and `before` is
+    /// the resolved anchor the row's Queue verb carries
+    /// (`gui-native-drag-and-drop` design D12).
+    pub(super) fn enqueue_gui_home_row(
+        &mut self,
+        row: &GuiHomeRowId,
+        name: &str,
+        before: Option<u64>,
+    ) {
         let target = row.clone().into_home_item_target();
         let logged = home_row_command_id(name, row);
         let from_cw = row.is_continue();
         if let Some(item) = self.app.home_stable_target(&target) {
-            self.app.home_enqueue_target(item, from_cw);
+            self.app.home_enqueue_target(item, from_cw, before);
         } else {
             log_stale_library_item(name, &logged);
         }

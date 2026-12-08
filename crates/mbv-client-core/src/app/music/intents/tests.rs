@@ -115,14 +115,18 @@ fn last_replacement(
         })
 }
 
-/// The item ids of the last `UnifiedQueueAppend` the owner received.
-fn last_append(command_rx: &std::sync::mpsc::Receiver<CtrlCmd>) -> Option<Vec<String>> {
+/// The item ids of the last `UnifiedQueueAppend` the owner received, and the
+/// owner slot it enters ahead of.
+fn last_append(
+    command_rx: &std::sync::mpsc::Receiver<CtrlCmd>,
+) -> Option<(Vec<String>, Option<u64>)> {
     command_rx
         .try_iter()
         .fold(None, |last, command| match command {
-            CtrlCmd::UnifiedQueueAppend { items, .. } => {
-                Some(items.iter().map(|item| item.id().to_string()).collect())
-            }
+            CtrlCmd::UnifiedQueueAppend { items, before, .. } => Some((
+                items.iter().map(|item| item.id().to_string()).collect(),
+                before,
+            )),
             _ => last,
         })
 }
@@ -131,6 +135,10 @@ fn last_append(command_rx: &std::sync::mpsc::Receiver<CtrlCmd>) -> Option<Vec<St
 fn album_target() -> MusicTarget {
     MusicTarget::Albums(vec![ALBUM_B.into()])
 }
+
+/// The owner slot an anchored enqueue enters ahead of, resolved by the drop
+/// before the intent takes it (`gui-native-drag-and-drop` design D12).
+const ANCHOR: u64 = 7;
 
 #[test]
 fn music_album_play_queues_the_items_the_old_entry_point_queues() {
@@ -228,17 +236,36 @@ fn music_album_enqueue_appends_the_items_the_album_row_appends() {
     let old_http = MockHttp::new();
     old_http.respond(200, ALBUM_TRACKS);
     let (mut old, old_rx) = music_app(&old_http);
-    old.enqueue_lib_item(1, album_row());
+    old.enqueue_lib_item(1, album_row(), None);
     let old_appended = last_append(&old_rx);
 
     let new_http = MockHttp::new();
     new_http.respond(200, ALBUM_TRACKS);
     let (mut new, new_rx) = music_app(&new_http);
-    new.enqueue_music(&music_ref(MUSIC_B), album_target(), false);
+    new.enqueue_music(&music_ref(MUSIC_B), album_target(), false, None);
     let new_appended = last_append(&new_rx);
 
-    assert_eq!(old_appended, Some(vec!["trk-1".into(), "trk-2".into()]));
+    assert_eq!(
+        old_appended,
+        Some((vec!["trk-1".into(), "trk-2".into()], None))
+    );
     assert_eq!(new_appended, old_appended);
+}
+
+/// The Emby arm hands `App::enqueue_music`'s anchor to its append.
+#[test]
+fn the_emby_music_enqueue_appends_before_the_anchor() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond(200, ALBUM_TRACKS);
+    let (mut app, command_rx) = music_app(&http);
+
+    app.enqueue_music(&music_ref(MUSIC_B), album_target(), false, Some(ANCHOR));
+
+    assert_eq!(
+        last_append(&command_rx),
+        Some((vec!["trk-1".into(), "trk-2".into()], Some(ANCHOR)))
+    );
 }
 
 #[test]

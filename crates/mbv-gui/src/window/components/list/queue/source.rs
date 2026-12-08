@@ -1,13 +1,14 @@
 //! QUEUE's source (design D2, D4, D9, D11): the queue frame's rows as the
-//! base's list data, the level's capabilities, its sink, and the window's row
-//! facts.
+//! base's list data, the level's capabilities, its sink, the drag a row press
+//! arms, and the window's row facts.
 //!
 //! The source is the level's whole data, as LIST BASE's sealed [`ListSource`]
 //! requires: the list identity the consumer names, the rows in paint order
 //! ([`super::rows`]), the now-playing row mechanic the Queue turns on (the
-//! `ActiveRow` capability), and where its acts go. The base reads it as data
-//! and paints it. The drag reorder (design D9) is no capability: the Queue's
-//! row build arms it by passing its sink to `use_list_rows`.
+//! `ActiveRow` capability), where its acts go, and the drag its rows arm. The
+//! base reads it as data and paints it. The drag is a `Reorder` source (design
+//! D3): a press carries every marked row in queue order, and the drop moves
+//! them.
 //!
 //! The row facts are the window's own (design D11): the marked slot paints the
 //! marked fill, which the level's root token values name, and the slot under
@@ -24,17 +25,19 @@ use dioxus_native::prelude::Element;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowCellsFrame, GuiRowKey};
 use crate::bridge::frame::queue::{GuiQueue, GuiSemanticState};
+use crate::bridge::intent::{GuiListAct, GuiListDrop};
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
+use crate::window::components::list_drag::DragSourceSpec;
 use mbv_queue::QueueSlotId;
 
 use super::row::queue_row;
 
 /// The mechanics a Queue list turns on: the row the playhead is on (design D3,
-/// D4). The drag reorder (design D9) is no capability here: the Queue's row
-/// build arms it by passing its sink to [`super::view`]'s [`use_list_rows`].
+/// D4). The drag reorder is no capability: it is the level's drag source
+/// ([`QueueSource`]'s `drag`), which a row press reads.
 pub(super) const QUEUE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 
 /// The level's own cells (design D2): the row's slot, its played or resume
@@ -81,17 +84,26 @@ pub(super) struct QueueSource {
     /// The slot under the cursor: it reveals itself when the keyboard lands on
     /// it.
     cursor: Option<QueueSlotId>,
+    /// The drag the level's rows arm (design D3): a `Reorder` of the marked
+    /// rows in queue order, sent through this level's sink.
+    drag: DragSourceSpec,
+    /// The rows the armed drag carries (gui-native-drag-and-drop design D7),
+    /// which paint the carried state; `None` while no drag runs.
+    carried: Option<Vec<GuiRowKey>>,
 }
 
 impl QueueSource {
     /// The source of one queue list: its identity, its painted rows, the frame
-    /// facts its rows paint from, and where its acts go.
+    /// facts its rows paint from, where its acts go, the drag its rows arm, and
+    /// the rows the armed drag carries.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
         rows: Arc<[ListRow<QueueSlotId, QueueCells>]>,
         sink: ListSink<QueueSlotId>,
         queue: &GuiQueue,
+        drag: DragSourceSpec,
+        carried: Option<Vec<GuiRowKey>>,
     ) -> Self {
         Self {
             id,
@@ -105,6 +117,8 @@ impl QueueSource {
                 .map(QueueSlotId::from_raw)
                 .collect(),
             cursor: queue.cursor.map(QueueSlotId::from_raw),
+            drag,
+            carried,
         }
     }
 }
@@ -140,11 +154,55 @@ impl ListSource for QueueSource {
             },
             cursor: self.cursor.as_ref() == Some(&row.key),
             open: None,
+            carried: self
+                .carried
+                .as_ref()
+                .is_some_and(|carried| carried.contains(&queue_row_key(row.key))),
+            drop_target: false,
         }
     }
 
     fn cursor(&self) -> Option<&QueueSlotId> {
         self.cursor.as_ref()
+    }
+
+    fn drag_source(&self) -> Option<DragSourceSpec> {
+        Some(self.drag.clone())
+    }
+}
+
+/// The rows a Queue drag starting on `pressed` carries (design D3): every marked
+/// row, in queue order, when the pressed row is marked, and the pressed row
+/// alone otherwise. Queue order is the rows' paint order — the frame's row order
+/// — never the order the marks were made in, and a pressed key the rows do not
+/// hold carries itself alone, so the drag still names the row the user pressed.
+#[must_use]
+pub(super) fn carried_rows(
+    rows: &[ListRow<QueueSlotId, QueueCells>],
+    marks: &[u64],
+    pressed: &GuiRowKey,
+) -> Vec<GuiRowKey> {
+    let marked = |slot: &QueueSlotId| marks.contains(&slot.raw());
+    let pressed_slot = rows
+        .iter()
+        .find(|row| &queue_row_key(row.key) == pressed)
+        .map(|row| &row.key);
+    if !pressed_slot.is_some_and(marked) {
+        return vec![pressed.clone()];
+    }
+    rows.iter()
+        .filter(|row| marked(&row.key))
+        .map(|row| queue_row_key(row.key))
+        .collect()
+}
+
+/// The Queue level's drop (design D3): a release over the Queue's own list sends
+/// one `Reorder` of the rows the drag carries to the position the release
+/// showed, which the core turns into its one slot-run move; a release over any
+/// other target sends nothing.
+pub(super) fn send_drop(sink: &ListSink<QueueSlotId>, rows: Vec<GuiRowKey>, drop: GuiListDrop) {
+    if drop.target == *sink.list() {
+        sink.send(GuiListAct::Reorder(rows, drop.anchor));
     }
 }
 

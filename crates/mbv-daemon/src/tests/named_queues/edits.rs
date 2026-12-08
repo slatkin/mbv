@@ -89,6 +89,93 @@ fn append_to_a_resting_queue_edits_the_store() {
     assert_eq!(persisted.queues.len(), 2, "the whole store is persisted");
 }
 
+/// Contract: spec `unified-playback-queue` "A slot-run move is one queue edit",
+/// scenario "A resting Named queue" — a slot-run move that names `Kids` gives
+/// `Kids` the new order, and the queue that plays does not change.
+#[test]
+fn a_slot_run_move_that_names_a_resting_queue_edits_that_queue_only() {
+    let player = cold_player();
+    let cmd_rx = player.spy_on_commands();
+    let client = queue_client();
+    let registry = Arc::new(Mutex::new(CtrlClients::default()));
+    let (client_id, reply_tx, reply_rx) = {
+        let (id, _rx) = connect_client(&mut registry.lock().unwrap());
+        let (tx, reply_rx) = mpsc::channel();
+        (id, tx, reply_rx)
+    };
+    let shared_queue = shared_queue_state();
+    let mut owner = owner_with(vec![emby_qi("a", "Video", "Movie")], 0);
+    let resting_id = add_resting_queue(&mut owner, "Kids");
+    let kids = owner
+        .named_queues
+        .resting
+        .first_mut()
+        .expect("the resting queue the test just added");
+    let (k, l, m) = (
+        kids.queue.append(emby_qi("k", "Video", "Movie")),
+        kids.queue.append(emby_qi("l", "Video", "Movie")),
+        kids.queue.append(emby_qi("m", "Video", "Movie")),
+    );
+
+    let merged_rx = run_named_command(
+        CtrlCmd::UnifiedQueueMoveSlots {
+            queue: Some(resting_id),
+            runs: vec![mbv_ctrl::UnifiedQueueSlotRun {
+                slot_ids: vec![m.raw(), l.raw()],
+                before: Some(k.raw()),
+            }],
+            op: Some(mbv_ctrl::QueueOpId(74)),
+        },
+        client_id,
+        &reply_tx,
+        &client,
+        &player,
+        &mut owner,
+        &shared_queue,
+        &registry,
+    );
+
+    assert_eq!(resting_item_ids(&owner, 0), vec!["m", "l", "k"]);
+    assert_eq!(
+        owner
+            .core
+            .queue
+            .slots()
+            .iter()
+            .map(|slot| slot.item.id().to_string())
+            .collect::<Vec<_>>(),
+        vec!["a"],
+        "the queue that plays keeps its slots"
+    );
+    assert!(
+        cmd_rx.try_recv().is_err(),
+        "a resting queue's edit never reaches the player"
+    );
+    match recv_event(&reply_rx) {
+        CtrlEvent::QueueOpResult {
+            op: mbv_ctrl::QueueOpId(74),
+            outcome: mbv_ctrl::QueueOpOutcome::Applied(data),
+        } => {
+            assert_eq!(data.queue, Some(resting_id));
+            assert_eq!(
+                data.slots
+                    .iter()
+                    .map(|slot| slot.item.id().to_string())
+                    .collect::<Vec<_>>(),
+                vec!["m", "l", "k"]
+            );
+        }
+        _ => panic!("expected the resting queue's snapshot as the op answer"),
+    }
+    assert_eq!(
+        persisted_named_queues(&merged_rx, &owner, &shared_queue)
+            .queues
+            .len(),
+        2,
+        "the whole store is persisted"
+    );
+}
+
 /// Contract: spec `named-queues` "Queue edits name their queue" — an edit that
 /// names a queue the Owner no longer holds is rejected and no queue changes.
 #[test]

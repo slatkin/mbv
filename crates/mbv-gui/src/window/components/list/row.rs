@@ -40,10 +40,6 @@ pub struct LevelRow<'a, Extra: RowExtra> {
     /// none. The level places them; the base's shared painter puts them beside
     /// the row button.
     pub actions: Option<Element>,
-    /// Whether the paint is the drag ghost's card rather than a painted row
-    /// (design D9, D10): a level whose ghost keeps its own cells paints from
-    /// this fact, and every other paint keeps the row's look.
-    pub ghost: bool,
     /// What the rows' depths say about the row (design D3): whether it closes
     /// an open subtree and whether it is an open parent that shows children.
     pub(super) subtree: SubtreeFacts,
@@ -329,6 +325,14 @@ pub struct RowState {
     /// The row's open state as a tree parent: `None` on a row that opens
     /// nothing.
     pub open: Option<bool>,
+    /// The row is one the armed drag carries (gui-native-drag-and-drop design
+    /// D7): it paints the carried mute, `data-list-carried`, which the
+    /// stylesheet tones down through `--list-row-carried`.
+    pub carried: bool,
+    /// The row's drop key is the hovered one of an `Onto` target
+    /// (gui-native-drag-and-drop design D7): it paints `data-drop-target`,
+    /// which the stylesheet fills through `--list-row-drop-target`.
+    pub drop_target: bool,
 }
 
 impl RowState {

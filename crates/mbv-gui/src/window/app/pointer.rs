@@ -1,12 +1,15 @@
 //! The window root's pointer forwarding (D4 of `add-tauri-gui-client`, D9 of
 //! `gui-component-architecture`): the press handler that begins a gesture and
 //! closes the pointer-anchored surfaces, and the one activity report the other
-//! pointer events make. The root drives no drag: a drag belongs to the element
-//! that captured the pointer, which receives the motion, the release, and the
-//! lost capture itself.
+//! pointer events make. The root's own drag handlers sit beside this module
+//! ([`drag`](super::drag), design D2 of `gui-native-drag-and-drop`): the list drag
+//! belongs to the root, which captures the pointer for it, and every other drag
+//! belongs to the element that captured the pointer, which receives the motion,
+//! the release, and the lost capture itself.
 
 use crate::window::channel::CoreLink;
 use crate::window::components::gesture::DragGesture;
+use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
@@ -16,6 +19,7 @@ use crate::window::menu_anchor::MenuAnchor;
 /// it closes every pointer-anchored surface the press landed outside of.
 pub(super) fn press(
     gesture: &mut DragGesture,
+    session: ListDragSession,
     library: &LibraryState,
     lists: &ListStates,
     anchor: MenuAnchor,
@@ -25,6 +29,22 @@ pub(super) fn press(
     // A press begins a new gesture: the release the last drag took can no
     // longer claim a click (design D9).
     gesture.pointer_down();
+    // A press that lands while the list drag holds the pointer cancels that drag
+    // (`gui-native-drag-and-drop` design D1, D2): the press is a new gesture, and
+    // the drag it interrupts has no effect. A press on a row arms the next drag
+    // before this handler runs, and arming captures nothing, so this cancels only
+    // a drag already under way.
+    let mut session = session;
+    if gesture.captured() && session.armed() {
+        // A started drag holds the capture, so the press ends it. An arm that
+        // never started holds none: the capture belongs to another drag (the
+        // scrubber captures on its own press), so the press retires the stale
+        // arm and leaves that drag alone.
+        if gesture.started() {
+            gesture.cancel();
+        }
+        session.cancel();
+    }
     // A press outside the collection dropdown closes it and clears its filter
     // text, a press outside the view popover or the season dropdown closes it,
     // wherever in the window the press lands (gui-collection-dropdown design
@@ -54,10 +74,9 @@ pub(super) fn press(
 
 /// The pointer's activity over the root, in any of its pointer events: a
 /// motion, a release, the wheel, a cancelled pointer, or the pointer leaving
-/// the window. The core's prefix disarm reads it. A drag under way is the
-/// capturing element's, so the root only reports the activity: a pointer that
-/// leaves the window keeps the drag alive, and a captured drag keeps receiving
-/// the pointer wherever it goes.
+/// the window. The core's prefix disarm reads it. The report says nothing about
+/// a drag under way: its capture keeps the drag receiving the pointer wherever
+/// the pointer goes, so a pointer that leaves the window leaves the drag alive.
 pub(super) fn activity(link: &CoreLink) {
     link.pointer_activity();
 }

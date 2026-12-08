@@ -69,9 +69,12 @@ pub enum GuiListAct {
     RowAction(GuiRowKey, GuiRowActionId),
     /// The rename draft's commit, with the new text.
     Rename(GuiRowKey, String),
-    /// A drag drop that reorders the list: the dragged row's key, and the row
-    /// the drop lands before or after (design D9).
-    Reorder(GuiRowKey, GuiRowAnchor),
+    /// A drag drop that reorders the list: the carried rows in list order, and
+    /// the row the drop lands before or after (design D9, D10).
+    Reorder(Vec<GuiRowKey>, GuiRowAnchor),
+    /// A drop of this list's row onto another list (design D10): the dragged
+    /// row's key and the target list with the row's anchor there.
+    Drop(GuiRowKey, GuiListDrop),
     /// A press on one of the list header's controls.
     Header(GuiListHeaderAct),
     /// A press on one entry of a header dropdown.
@@ -91,13 +94,29 @@ pub enum GuiListAct {
 }
 
 /// Where a dragged row lands (design D9): the anchor row, named by its stable
-/// key, and the side of it the dragged row takes.
+/// key, and the position relative to it the dragged row takes — before it,
+/// after it, onto it, or at the end of the list (design D10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiRowAnchor {
     /// The dragged row lands above the carried row.
     Before(GuiRowKey),
     /// The dragged row lands below the carried row.
     After(GuiRowKey),
+    /// The dragged row lands on the carried row: the whole group it belongs to
+    /// (design D10).
+    Onto(GuiRowKey),
+    /// The dragged row lands below every row of the list (design D10).
+    End,
+}
+
+/// A drop of one list's row onto another list (design D10): the target list,
+/// and the position in that list the row lands at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListDrop {
+    /// The list the drop lands on.
+    pub target: GuiListId,
+    /// Where in the target list the row lands.
+    pub anchor: GuiRowAnchor,
 }
 
 /// One list header act (design D7): the flat list's sort, the refresh, and the

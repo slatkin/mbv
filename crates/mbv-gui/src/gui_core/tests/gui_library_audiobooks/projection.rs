@@ -7,6 +7,7 @@
 //! boundary is the lib event channel, so no request leaves the process.
 
 use super::*;
+use mbv_ui_msg::QueueInsertAt;
 
 /// A book with its author facts, as the projection's helper seeds them:
 /// `(id, title, author display, author sort key, duration seconds, cover)`.
@@ -396,7 +397,7 @@ fn the_queue_command_appends_the_book() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: "book-a".into(),
         },
     );
@@ -525,7 +526,7 @@ fn a_denied_owner_flashes_the_owner_unavailable_toast_and_submits_nothing() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: "book-a".into(),
         },
     );
@@ -568,7 +569,7 @@ fn stale_book_and_chapter_ids_change_nothing() {
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
             dest: crate::gui_core::gui_library::GuiRowDestination::Abs { lib_idx: 0 },
-            verb: crate::gui_core::gui_library::GuiRowVerb::Queue,
+            verb: crate::gui_core::gui_library::GuiRowVerb::Queue(QueueInsertAt::Tail),
             id: "gone".into(),
         },
     );

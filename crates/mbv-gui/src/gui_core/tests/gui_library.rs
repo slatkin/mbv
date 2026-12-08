@@ -34,6 +34,7 @@ mod home_emby_resolve;
 mod launch;
 mod music_resolve;
 mod projection;
+mod queued_at;
 mod row_shuffle;
 mod search_hero_resolve;
 mod selection;

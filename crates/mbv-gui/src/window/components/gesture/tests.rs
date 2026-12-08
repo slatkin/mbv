@@ -1,11 +1,12 @@
-//! The drag gesture's state machine (design D9) and the Queue's pointer capture
+//! The drag gesture's state machine (design D9) and a mounted Queue row's click
 //! (design D4): the threshold that decides a press is a drag, the release that
-//! ends it, and the two ways it is cancelled. The store's signals and
-//! callbacks need a scope, so the root builds them and hands them over; the
-//! tests then drive the store directly. The two capture tests mount the Queue
-//! list headlessly and dispatch real Blitz pointer events, so the crossing
-//! motion captures the pointer on the list and a release outside the window
-//! still reaches it.
+//! ends it, and the two ways it is cancelled. The store's signals and callbacks
+//! need a scope, so the root builds them and hands them over; the tests then
+//! drive the store directly. The click test mounts the Queue list headlessly and
+//! dispatches real Blitz pointer events, so a press that never crosses the
+//! threshold leaves the row's own control its click. The drag's capture site is
+//! the window root (`gui-native-drag-and-drop` design D2), which a headless list
+//! mounts no part of.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,7 +23,7 @@ use rstest::rstest;
 use super::{DRAG_START_PX, DragGesture, DragHandlers, DragPoint};
 use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::frame::queue::{GuiMediaKind, GuiQueue, GuiQueueRow, GuiSemanticState};
-use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiRowAnchor};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::list::QueueView;
@@ -312,7 +313,7 @@ fn queue() -> GuiQueue {
     }
 }
 
-/// The list's id in the capture tests.
+/// The list's id in the mounted-list test.
 fn list_id() -> GuiListId {
     GuiListId::new("queue-drag")
 }
@@ -340,26 +341,21 @@ const FIXTURE_CSS: &str = concat!(
     "button { padding: 0; border: 0; }",
 );
 
-/// The mounted list's props: the frame it paints, the acts it sends, and the
-/// handle the window's drag store travels out through.
+/// The mounted list's props: the frame it paints and the acts it sends.
 #[derive(Clone)]
 struct ListProps {
     queue: GuiQueue,
     sent: Rc<RefCell<Vec<GuiListIntent>>>,
-    handle: Rc<RefCell<Option<DragGesture>>>,
 }
 
-/// The mounted list: the contexts a Queue list reads, and the list itself.
+/// The mounted list: the contexts a Queue list reads, and the list itself. Its
+/// rows still arm the window's one drag on a press (`reorder`); the window root
+/// is the drag's capture site (`gui-native-drag-and-drop` design D2), so the
+/// list mounted alone here drives no drag.
 fn list_app(props: ListProps) -> Element {
-    let ListProps {
-        queue,
-        sent,
-        handle,
-    } = props;
+    let ListProps { queue, sent } = props;
     provide_context(use_hook(ListStates::new));
-    let gesture = use_hook(DragGesture::new);
-    provide_context(gesture);
-    handle.borrow_mut().replace(gesture);
+    provide_context(use_hook(DragGesture::new));
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FixedTimes);
     provide_context(use_hook(move || Playhead::new(clock, times)));
@@ -370,24 +366,21 @@ fn list_app(props: ListProps) -> Element {
 }
 
 /// A mounted Queue list over a laid-out headless document, with the acts it
-/// sent and the window's drag store it drives.
-struct DragList {
+/// sent.
+struct PaintedList {
     doc: DioxusDocument,
     sent: Rc<RefCell<Vec<GuiListIntent>>>,
-    gesture: DragGesture,
 }
 
 /// The mounted list, laid out with its scroller measured.
-fn built_list() -> DragList {
+fn painted_list() -> PaintedList {
     let sent: Rc<RefCell<Vec<GuiListIntent>>> = Rc::new(RefCell::new(Vec::new()));
-    let handle: Rc<RefCell<Option<DragGesture>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             list_app,
             ListProps {
                 queue: queue(),
                 sent: Rc::clone(&sent),
-                handle: Rc::clone(&handle),
             },
         ),
         DocumentConfig {
@@ -404,14 +397,10 @@ fn built_list() -> DragList {
     poll_until_idle(&mut doc);
     doc.inner.borrow_mut().resolve(0.0);
     poll_until_idle(&mut doc);
-    let gesture = handle
-        .borrow_mut()
-        .take()
-        .expect("the list handed the drag store over");
-    DragList { doc, sent, gesture }
+    PaintedList { doc, sent }
 }
 
-impl DragList {
+impl PaintedList {
     /// The node ids the selector names, in tree order.
     fn all(&self, selector: &str) -> Vec<blitz_dom::NodeId> {
         self.doc
@@ -449,12 +438,6 @@ impl DragList {
             .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
     }
 
-    /// The pointer's motion to `x`/`y` with the primary button held.
-    fn drag_to(&mut self, x: f32, y: f32) {
-        self.doc
-            .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::Primary));
-    }
-
     /// The press at `x`/`y`.
     fn press(&mut self, x: f32, y: f32) {
         self.doc
@@ -472,16 +455,6 @@ impl DragList {
         poll_until_idle(&mut self.doc);
     }
 
-    /// The reorder acts the list sent.
-    fn reorders(&self) -> Vec<GuiListAct> {
-        self.sent
-            .borrow()
-            .iter()
-            .filter(|intent| matches!(intent.act, GuiListAct::Reorder(..)))
-            .map(|intent| intent.act.clone())
-            .collect()
-    }
-
     /// The row actions the list sent.
     fn row_actions(&self) -> Vec<GuiListAct> {
         self.sent
@@ -493,40 +466,11 @@ impl DragList {
     }
 }
 
-/// Contract (spec "A Queue row drag ends outside the window"): a row drag whose
-/// pointer leaves the window keeps the insertion point the drag last showed, and
-/// the release outside the window drops there. The pointer capture the crossing
-/// motion takes is what keeps the outside motion and the release reaching the
-/// list.
-#[test]
-fn a_row_drag_that_ends_outside_the_window_drops_at_the_last_insertion_point() {
-    let mut list = built_list();
-    let rows = list.all("[data-list-row=\"root\"]");
-    let (x, y) = list.centre(rows[0]);
-    let (_, second_top, _, second_height) = list.rect(rows[1]);
-    let insertion = second_top + second_height - 1.0;
-
-    list.press(x, y);
-    list.drag_to(x, insertion);
-    list.drag_to(x, -50.0);
-    list.release(x, -50.0);
-    list.settle();
-
-    assert_eq!(
-        list.reorders(),
-        vec![GuiListAct::Reorder(
-            GuiRowKey::new("1"),
-            GuiRowAnchor::After(GuiRowKey::new("2")),
-        )],
-        "the one drop names the dragged slot and the insertion point it last showed"
-    );
-}
-
 /// Contract (design D4): a press on a row's play control arms the drag and
 /// captures nothing, so the click with no motion still reaches the control.
 #[test]
 fn a_click_on_the_row_play_control_reaches_it() {
-    let mut list = built_list();
+    let mut list = painted_list();
     let play = list.all("[data-row-action=\"play\"]")[0];
     let (x, y) = list.centre(play);
 
@@ -542,27 +486,5 @@ fn a_click_on_the_row_play_control_reaches_it() {
             GuiRowActionId::Play,
         )],
         "the play control receives its click"
-    );
-}
-
-/// Contract (design D4): a release the list never receives leaves no live
-/// arm. A press whose release lands where the list sees nothing (a fast flick
-/// out of the list before the drag threshold, or a release before the capture)
-/// would otherwise leave the arm live, and the next ordinary hover motion over
-/// the list would start a drag with no button held.
-#[test]
-fn a_hover_motion_after_a_missed_release_starts_no_drag() {
-    let mut list = built_list();
-    let rows = list.all("[data-list-row=\"root\"]");
-    let (x, y) = list.centre(rows[0]);
-    let (hover_x, hover_y) = list.centre(rows[2]);
-
-    list.press(x, y);
-    list.release(x, -50.0);
-    list.move_to(hover_x, hover_y);
-
-    assert!(
-        !list.gesture.armed() && !list.gesture.started(),
-        "the missed release left no live drag"
     );
 }

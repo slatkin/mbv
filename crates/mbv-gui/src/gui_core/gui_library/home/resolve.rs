@@ -30,6 +30,7 @@ use crate::gui_core::{
     GuiCore, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId, GuiHomeRowKind,
     GuiLibraryMenuRow,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 
@@ -58,7 +59,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::Reorder(..) => None,
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -118,7 +121,7 @@ fn row_action(
             row: item.id.clone(),
         }),
         GuiRowActionId::Enqueue => Some(GuiLibraryCommand::HomeRow {
-            verb: GuiRowVerb::Queue,
+            verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
             row: item.id.clone(),
         }),
         GuiRowActionId::Shuffle => {
@@ -200,7 +203,7 @@ fn hero_action(projection: &GuiHomeProjection, id: &GuiHeroActionId) -> Option<G
             row,
         }),
         HERO_ENQUEUE => Some(GuiLibraryCommand::HomeRow {
-            verb: GuiRowVerb::Queue,
+            verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
             row,
         }),
         _ => None,

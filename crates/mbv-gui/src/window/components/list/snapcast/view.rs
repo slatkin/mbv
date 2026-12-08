@@ -16,7 +16,9 @@
 //!
 //! The screen's two gestures (task 7.7) resolve against the frame here: a
 //! double-click on a group row or a Snapclient row opens that row's rename
-//! draft, and the base's drag drop becomes the move its anchor names.
+//! draft, and the base's drag drop becomes the move its anchor names. The window
+//! root captures the pointer and drives the row drag
+//! (`gui-native-drag-and-drop` design D2).
 
 use std::sync::Arc;
 
@@ -25,12 +27,13 @@ use mbv_core::service_runtime::ServiceState;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::window::channel::CoreLink;
-use crate::window::components::list::viewport::{
-    ViewportWiring, list_viewport, use_list_drag, use_list_rows,
-};
+use crate::bridge::intent::{GuiListAct, GuiListDrop, GuiListIntent, GuiRowAnchor};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListBox, RowBoxes};
+use crate::window::components::list_drag::{
+    DragKind, DragSourceSpec, DropTargetSpec, ListDragSession, use_drop_target,
+};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::Menu;
 use crate::window::components::popup::menu::MenuLook;
@@ -48,7 +51,7 @@ use super::header::screen_header;
 use super::heights::snapcast_heights;
 use super::menu::{menu_row_keys, row_menu};
 use super::rows::snapcast_rows;
-use super::source::{SnapcastCells, SnapcastSource};
+use super::source::{SnapcastCells, SnapcastSource, carried_rows, drop_boxes, send_drop};
 use crate::window::components::snapcast::track_width;
 
 /// The screen's one list identity: the frame mints no list identity, so the
@@ -90,14 +93,6 @@ pub(crate) fn SnapcastView(
     let row_menu_open = controls.row_menu;
     let states = consume_context::<ListStates>();
     let anchor = try_consume_context::<MenuAnchor>();
-    // The row drag's driver (design D9): a row's press arms the window's one
-    // drag and captures nothing, and this section is the element that sees the
-    // motion past the threshold, captures the pointer, and drives the armed
-    // drag's motion and release. This is the base's one driver, the one the
-    // Queue's list root carries too. The link is `None` in a tree that
-    // provides none, as the level's headless tests do.
-    let drag_link = try_consume_context::<CoreLink>();
-    let drag = use_list_drag();
     let id = snapcast_list_id();
     let state = states.state(&id);
     let heights = snapcast_heights();
@@ -124,9 +119,15 @@ pub(crate) fn SnapcastView(
                 open_rename.set(Some(draft));
             }
         }
-        GuiListAct::Reorder(dragged, anchor) => {
+        GuiListAct::Reorder(keys, anchor) => {
+            // The session sends every carried row; the drag's own row is the
+            // first key, and `drop_group` reads the `Onto` anchor as the group
+            // the release hovered (design D16).
+            let Some(dragged) = keys.first() else {
+                return;
+            };
             let marked = act_marked.peek().clone();
-            if let Some(command) = drag_move(&act_frame, &dragged, &anchor, &marked) {
+            if let Some(command) = drag_move(&act_frame, dragged, &anchor, &marked) {
                 act_controls.command.call(command);
             }
         }
@@ -155,7 +156,9 @@ pub(crate) fn SnapcastView(
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Layout(_)
-        | GuiListAct::Header(_) => {}
+        | GuiListAct::Header(_)
+        // The screen is no source of a cross-list drop.
+        | GuiListAct::Drop(..) => {}
     });
     let sink = ListSink::new(id.clone(), on_intent, use_callback(|key: GuiRowKey| key));
 
@@ -176,12 +179,84 @@ pub(crate) fn SnapcastView(
         || snapcast_rows(&frame, &controls, selected.as_ref()),
     );
     let rows: Arc<[ListRow<GuiRowKey, SnapcastCells>]> = Arc::clone(&cached.rows);
+
+    // The drop target the list registers with the window's session
+    // (gui-native-drag-and-drop design D4, D16): a drop lands on one row — the
+    // group row, or the Snapclient row of the group — and the screen takes only
+    // its own `Reorder` drags. The row table names each row's group as its drop
+    // key, and the level's own no-op rule is `drag_move(..).is_none()`: a drop
+    // that moves nothing shows no hover and sends nothing.
+    let session = try_consume_context::<ListDragSession>();
+    let viewport: Signal<ListBox> = use_signal(ListBox::default);
+    let boxes: Signal<RowBoxes> = use_signal(RowBoxes::default);
+    {
+        let box_rows = Arc::clone(&rows);
+        let box_groups = frame.groups.clone();
+        let mut boxes = boxes;
+        use_effect(use_reactive(&box_rows, move |rows| {
+            boxes.set(drop_boxes(&rows, heights, &box_groups));
+        }));
+    };
+    let noop_frame = SectionRef::clone(&frame);
+    let noop_marks = controls.marked;
+    let noop = use_callback(move |(carried, anchor): (Vec<GuiRowKey>, GuiRowAnchor)| {
+        let marked = noop_marks.peek().clone();
+        match carried.first() {
+            Some(dragged) => drag_move(&noop_frame, dragged, &anchor, &marked).is_none(),
+            None => true,
+        }
+    });
+    use_drop_target(DropTargetSpec {
+        list: id.clone(),
+        kind: DropKind::Onto,
+        accepts: DropAccepts::SelfOnly,
+        viewport,
+        scroll: states.store(&id),
+        boxes,
+        noop: Some(noop),
+    });
+
+    // The level's drag source (design D3, D16): the rows a press carries —
+    // every marked Snapclient row in paint order — and the drop that sends the
+    // `Reorder` through this level's sink. The rows rule is the scope's one
+    // callback, rebuilt with this render's rows and marks; the drop sender is a
+    // plain closure over the sink, so a drag that keeps it after this list
+    // unmounts still reaches it (design D2).
+    let carried_from = Arc::clone(&rows);
+    let carried_marks = marked.clone();
+    let carries = use_callback(move |pressed: GuiRowKey| {
+        carried_rows(&carried_from, &carried_marks, &pressed)
+    });
+    let drop_sink = sink.clone();
+    let drop_list = id.clone();
+    let on_drop = move |carried: Vec<GuiRowKey>, drop: GuiListDrop| {
+        send_drop(&drop_sink, &drop_list, carried, drop);
+    };
+    let drag = DragSourceSpec::new(DragKind::Reorder, carries, on_drop);
+
+    // The rows the armed drag carries, which the rows paint as carried, and
+    // the group an `Onto` drag hovers, whose rows paint `data-drop-target`
+    // (gui-native-drag-and-drop design D7). The reads subscribe this view, so
+    // the arm and the hover repaint the rows.
+    let carried = session.as_ref().and_then(ListDragSession::carried);
+    let drop_target = session
+        .as_ref()
+        .and_then(ListDragSession::hover)
+        .filter(|hover| hover.target == id)
+        .and_then(|hover| match hover.anchor {
+            GuiRowAnchor::Onto(key) => Some(key),
+            GuiRowAnchor::Before(..) | GuiRowAnchor::After(..) | GuiRowAnchor::End => None,
+        });
     let source = SnapcastSource::new(
         id.clone(),
         Arc::clone(&rows),
         sink,
         selected.clone(),
         marked,
+        &frame,
+        drag,
+        carried,
+        drop_target,
     );
 
     // The two DOM reports (design D11): the measured viewport and the native
@@ -212,6 +287,7 @@ pub(crate) fn SnapcastView(
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
+        viewport,
         padding: "4px 20px 20px",
         on_measure,
         on_scroll,
@@ -260,15 +336,7 @@ pub(crate) fn SnapcastView(
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
             style: "{TOKENS}",
             "data-snapcast-list": "",
-            onmounted: move |event: Event<MountedData>| drag.mount(event),
-            onpointerdown: move |event: PointerEvent| {
-                close_cards(event);
-                drag.press();
-            },
-            onpointermove: move |event: PointerEvent| drag.motion(&event, drag_link.as_ref()),
-            onpointerup: move |event: PointerEvent| drag.release(&event),
-            onlostpointercapture: move |_event: PointerEvent| drag.lost_capture(),
-            onclick: move |event: MouseEvent| drag.click(&event),
+            onpointerdown: move |event: PointerEvent| close_cards(event),
             if let Some(state_panel) = state_panel {
                 {state_panel}
             } else {

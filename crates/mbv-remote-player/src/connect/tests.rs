@@ -447,6 +447,24 @@ fn handshake_records_subsonic_queue_capability(#[case] advertised: bool) {
     assert_eq!(compatibility.supports_subsonic_queue, advertised);
 }
 
+/// gui-native-drag-and-drop design D15: the Client's compatibility records
+/// the Owner's `queue-move-slots` capability, which decides whether a group
+/// move crosses as one `UnifiedQueueMoveSlots` or falls back to one
+/// `MoveSlot` per single-slot move. An Owner that predates the capability
+/// leaves the flag clear.
+#[rstest]
+#[case::advertised(true)]
+#[case::absent(false)]
+fn handshake_records_queue_move_slots_capability(#[case] advertised: bool) {
+    let compatibility = negotiated_compatibility(move |hello| {
+        hello
+            .capabilities
+            .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS);
+    });
+
+    assert_eq!(compatibility.supports_queue_move_slots, advertised);
+}
+
 /// add-subsonic-service task 8.2 (spec `subsonic-service` *Subsonic is a
 /// singleton Remote Service*, design D10): the Subsonic setup signal reaches
 /// only an Owner that advertised `subsonic-queue`. An Owner without it never

@@ -156,9 +156,14 @@ impl GuiCore {
 
     /// Add the entry a row id names to the queue (row 11.1): `a` on the row,
     /// through the TUI's own enqueue path, whose no-playable-source guard
-    /// flashes the TUI's toast. A stale row id queues nothing.
-    pub(in crate::gui_core::gui_library) fn enqueue_gui_feed_row(&mut self, item_id: &str) {
-        enqueue_feed_row(&mut self.app, &self.gui, item_id);
+    /// flashes the TUI's toast, ahead of the resolved `before` anchor
+    /// (`gui-native-drag-and-drop` design D12). A stale row id queues nothing.
+    pub(in crate::gui_core::gui_library) fn enqueue_gui_feed_row(
+        &mut self,
+        item_id: &str,
+        before: Option<u64>,
+    ) {
+        enqueue_feed_row(&mut self.app, &self.gui, item_id, before);
     }
 
     /// The entries the selection lists (row 11.1), in App order.
@@ -220,17 +225,19 @@ pub(in crate::gui_core::gui_library) fn play_feed_row(
     app.play_feed_entry(entry);
 }
 
-/// Add the entry a row id names to the queue (row 11.1).
+/// Add the entry a row id names to the queue (row 11.1), ahead of the resolved
+/// `before` anchor (`gui-native-drag-and-drop` design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_feed_row(
     app: &mut App,
     gui: &GuiClientState,
     item_id: &str,
+    before: Option<u64>,
 ) {
     let Some(entry) = feed_entry(app, gui, item_id) else {
         super::log_stale_library_item("feedsQueue", item_id);
         return;
     };
-    app.enqueue_feed_entry(entry);
+    app.enqueue_feed_entry(entry, before);
 }
 
 /// The feed tab's presence rule (row 11.1): configured subscriptions make

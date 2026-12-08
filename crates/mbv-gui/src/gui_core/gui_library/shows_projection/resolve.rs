@@ -31,6 +31,7 @@ use crate::gui_core::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
     GuiShowsSeries,
 };
+use mbv_ui_msg::QueueInsertAt;
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::neutral::{
@@ -94,7 +95,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
         // rename draft, and its rows never reorder.
-        GuiListAct::Toggle(..) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -264,7 +269,11 @@ fn row_action(
     let item_id = row_item_id(&row)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, &item_id)),
-        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id,
+        )),
         GuiRowActionId::Shuffle => match row {
             ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(item_id),
@@ -412,7 +421,11 @@ fn hero_action(
                 row: GuiLibraryMenuRow::Emby(item_id),
             })
         }
-        HERO_ENQUEUE => Some(row_act(lib_idx, GuiRowVerb::Queue, item_id)),
+        HERO_ENQUEUE => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id,
+        )),
         _ => None,
     }
 }
@@ -464,7 +477,9 @@ fn body_act(
         | GuiListAct::Layout(_)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -489,7 +504,11 @@ fn body_row_action(
     let episode_id = body_episode(hero, key)?;
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, episode_id)),
-        GuiRowActionId::Enqueue => Some(row_act(lib_idx, GuiRowVerb::Queue, episode_id.to_owned())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            episode_id.to_owned(),
+        )),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }

@@ -10,6 +10,7 @@ use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::{QueueMove, QueueRequest};
 
 pub(in crate::app) use self::queue_op::{QUEUE_OP_ANSWER_BOUND, QueueOpEdit};
+mod move_slots;
 mod pending_playback;
 mod playlist;
 mod playlist_mutation;
@@ -310,11 +311,12 @@ impl App {
     /// Pops and reverses the most recent undoable edit in `link`'s queue by
     /// sending the inverse edit to the queue that edit reached (design D7):
     /// a removed item is re-appended before the entry now at its former
-    /// position, and a moved slot is moved back to where it came from. The
-    /// inverse edit names the Named queue the undone entry recorded, whichever
-    /// entry is shown now. The owner rejects an undo whose slot is gone as
-    /// stale slot addressing; the pump flashes that rejection. No-op if the
-    /// undo stack for that link is empty.
+    /// position, a moved slot is moved back to where it came from, and a group
+    /// move lands every slot it carried back in one slot-run move. The inverse
+    /// edit names the Named queue the undone entry recorded, whichever entry is
+    /// shown now. The owner rejects an undo whose slot is gone as stale slot
+    /// addressing; the pump flashes that rejection. No-op if the undo stack for
+    /// that link is empty.
     pub(in crate::app) fn undo_last_queue_edit(&mut self, link: QueueLink) {
         let Some(entry) = self.undo_stack_for_link_mut(link).pop() else {
             return;
@@ -353,6 +355,36 @@ impl App {
                 );
                 if sent == QueueOpEdit::Applied {
                     self.place_undo_cursor(target, from);
+                }
+            }
+            // A group move puts every slot it carried back in one edit: the
+            // stored runs name the slots and the anchors they held, so a slot
+            // that is gone makes the owner reject the whole undo (design D13).
+            // The owner must still move slot runs: an owner without the
+            // capability drops the unparsable command, so the popped entry
+            // would leave the move silently un-undoable.
+            UndoEntry::MoveRuns { runs, .. } => {
+                if !self
+                    .queue_owner_player(target.link)
+                    .supports_queue_move_slots()
+                {
+                    self.flash(
+                        move_slots::NO_GROUP_MOVE_MESSAGE.to_string(),
+                        ToastSeverity::Warning,
+                    );
+                    return;
+                }
+                let sent = self.send_slot_runs(target, &runs);
+                if sent == QueueOpEdit::Applied
+                    && let Some(first) = runs.first().and_then(|run| run.slots.first())
+                    && let Some(index) = self.view_for(target).and_then(|view| {
+                        view.slots().iter().position(|slot| slot.slot_id == *first)
+                    })
+                {
+                    // The applied answer adopted the restored order, so the
+                    // first restored slot's index there is the position the
+                    // edit left.
+                    self.place_undo_cursor(target, index);
                 }
             }
         }
@@ -450,6 +482,13 @@ impl App {
                 if from != to_index {
                     self.move_queue_item_to(self.queue_target(link), from, to_index);
                 }
+            }
+            // The row drag's group drop (gui-native-drag-and-drop design D13):
+            // the run and its anchor resolve against the shown view when the
+            // request executes, and a capable Owner takes the whole run as one
+            // edit.
+            QueueRequest::MoveSlots { link, slot_ids, at } => {
+                self.move_queue_slots(link, &slot_ids, at);
             }
             QueueRequest::ResizeColumnLive(width) => {
                 self.queue_column_width = width;

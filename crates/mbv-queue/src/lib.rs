@@ -51,3 +51,6 @@ pub use start_slot::{StartSlotObservation, start_slot_after};
 mod progress;
 #[doc(inline)]
 pub use progress::{ProgressObservation, SlotProgress};
+mod slot_runs;
+#[doc(inline)]
+pub use slot_runs::{SlotRun, SlotRunError, apply_slot_runs, inverse_slot_runs};

@@ -27,6 +27,7 @@ use crate::gui_core::{
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 use super::{album_row_id, artist_row_id};
+use mbv_ui_msg::QueueInsertAt;
 
 /// One row of the Music tree that a list act addresses.
 enum MusicListRow<'a> {
@@ -68,7 +69,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // Music paints a tree, which offers no List layout (design D7), so its
         // layout switch's act names no list. It also carries no rename draft,
         // and its rows never reorder.
-        GuiListAct::Layout(_) | GuiListAct::Rename(..) | GuiListAct::Reorder(..) => None,
+        GuiListAct::Layout(_)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -277,7 +282,11 @@ fn row_action(
     let target = music_row_target(&row)?;
     match action {
         GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic { dest, target }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
+            dest,
+            target,
+            at: QueueInsertAt::Tail,
+        }),
         GuiRowActionId::Shuffle => match target {
             MusicRowTarget::Album(_) | MusicRowTarget::Artist(_) => {
                 Some(GuiLibraryCommand::Shuffle {
@@ -428,6 +437,7 @@ fn album_action(dest: MusicDestination, album_id: &str, id: &str) -> Option<GuiL
         HERO_ENQUEUE => Some(GuiLibraryCommand::EnqueueMusic {
             dest,
             target: target(),
+            at: QueueInsertAt::Tail,
         }),
         _ => None,
     }
@@ -458,6 +468,7 @@ fn artist_action(
         HERO_ENQUEUE => Some(GuiLibraryCommand::AddArtistToQueue {
             dest,
             album_ids: album_ids(),
+            at: QueueInsertAt::Tail,
         }),
         _ => None,
     }
@@ -499,7 +510,9 @@ fn body_act(
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => None,
+        | GuiListAct::OpenRowsInView(_)
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
     }
 }
 
@@ -530,6 +543,7 @@ fn body_row_action(
                 album_id: album.album_id.clone(),
                 track_id: track.track_id.clone(),
             },
+            at: QueueInsertAt::Tail,
         }),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }

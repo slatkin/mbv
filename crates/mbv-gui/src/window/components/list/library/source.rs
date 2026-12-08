@@ -11,6 +11,10 @@
 //! its open state, so the base's rails and its `aria-expanded` follow the list
 //! state the window holds. The picked row's fill comes from the core's pick on
 //! the frame, which the Hero also paints (design D6).
+//!
+//! The drag is the Library panel's own (`gui-native-drag-and-drop` design D3):
+//! the panel passes the source flag to the list it paints, so the level's rows
+//! arm an `Enqueue` drag there and the Search results list arms none.
 
 use std::sync::Arc;
 
@@ -18,6 +22,7 @@ use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeFrame, Gu
 use crate::window::components::list::{
     ListCap, ListCaps, ListRow, ListSink, ListSource, RowFill, RowState,
 };
+use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::list_states::ListState;
 
 /// The mechanics a Library list whose frame carries no rail turns on: the
@@ -44,6 +49,9 @@ pub(super) struct LibraryListSource {
     selected: Option<GuiRowKey>,
     /// The window's row facts: the open nodes.
     state: ListState,
+    /// The drag the level's rows arm (design D3), `None` on a list the panel
+    /// made no source.
+    drag: Option<DragSourceSpec>,
 }
 
 /// The row a list fills (design D6, D11): the core's pick on the frame, else
@@ -59,7 +67,7 @@ pub(super) fn painted_pick(frame: &GuiListFrame, state: &ListState) -> Option<Gu
 
 impl LibraryListSource {
     /// The source of one list: its identity, its painted rows, its one notice,
-    /// and the window state its rows paint from.
+    /// the window state its rows paint from, and the drag they arm.
     #[must_use]
     pub(super) fn new(
         id: GuiListId,
@@ -69,6 +77,7 @@ impl LibraryListSource {
         state: ListState,
         lettered: bool,
         sink: ListSink<GuiRowKey>,
+        drag: Option<DragSourceSpec>,
     ) -> Self {
         let caps = if lettered { LETTERED_CAPS } else { PLAIN_CAPS };
         Self {
@@ -79,6 +88,7 @@ impl LibraryListSource {
             notice,
             selected,
             state,
+            drag,
         }
     }
 }
@@ -118,10 +128,16 @@ impl ListSource for LibraryListSource {
             },
             cursor: false,
             open: row.expandable.then(|| self.state.open.contains(&row.key)),
+            carried: false,
+            drop_target: false,
         }
     }
 
     fn notice(&self) -> Option<&GuiListNoticeFrame> {
         self.notice.as_ref()
+    }
+
+    fn drag_source(&self) -> Option<DragSourceSpec> {
+        self.drag.clone()
     }
 }

@@ -346,18 +346,20 @@ pub(in crate::gui_core::gui_library) fn play_favourite_artist(
     app.play_artist_tracks_from_start(tracks, shuffle);
 }
 
-/// Append a favourite music artist row's tracks to the queue's tail (design
-/// D8): the same synchronous fetch and order the play runs, appended through
-/// the shared plural add path.
+/// Append a favourite music artist row's tracks to the queue (design D8): the
+/// same synchronous fetch and order the play runs, appended through the shared
+/// plural add path ahead of the resolved `before` anchor
+/// (`gui-native-drag-and-drop` design D12).
 pub(in crate::gui_core::gui_library) fn enqueue_favourite_artist(
     app: &mut App,
     lib_idx: usize,
     artist_id: &str,
+    before: Option<u64>,
 ) {
     let Some(tracks) = artist_tracks(app, artist_id, false) else {
         return;
     };
-    app.enqueue_lib_items(lib_idx, tracks);
+    app.enqueue_lib_items(lib_idx, tracks, before);
 }
 
 /// The artist's playable tracks in album, disc, and track order (design D8),
