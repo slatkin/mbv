@@ -66,7 +66,7 @@ fn load_owner_config() -> Result<mbv_config::Config, ServiceSetupRejection> {
 
 /// The Local role's Emby install input: the stored setup and its Service
 /// secret. `None` means the owner storage holds no Emby setup, which a reconcile
-/// treats as a removal.
+/// rejects as unreadable storage.
 pub(super) fn read_emby_values(
     config: &mbv_config::Config,
 ) -> Result<Option<EmbyRuntimeValues>, crate::DaemonLibError> {
@@ -387,9 +387,11 @@ fn same_subsonic_server(old: &SubsonicOwnerContext, new_setup: &SubsonicSetup) -
         == mbv_config::normalize_server_url(&new_setup.server_url)
 }
 
-/// Reconcile the Local owner's Emby runtime by rereading owner storage. It is
-/// a storage read, then an install when a setup is stored, or a drop when none
-/// is. A mismatched revision or unreadable storage rejects without a change.
+/// Reconcile the Local owner's Emby runtime by rereading owner storage. It is a
+/// storage read, then an install when a setup is stored. A missing setup, a
+/// mismatched revision, or unreadable storage rejects without a change: Emby
+/// has no removal through this path, so the owner never answers "applied" for a
+/// setup it did not apply.
 pub(super) fn reconcile_packaged_emby(
     requested_revision: u64,
     current: &mut Option<EmbyOwnerContext>,
@@ -404,8 +406,7 @@ pub(super) fn reconcile_packaged_emby(
         tracing::warn!(name: "daemon.emby_context_load.failed", target: "daemon", error = %error, "failed to load Emby owner context");
         ServiceSetupRejection::StorageUnavailable
     })? else {
-        drop_emby_runtime(current, ws_send_tx, ctx.player, ctx.client);
-        return Ok(());
+        return Err(ServiceSetupRejection::StorageUnavailable);
     };
     if values.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);

@@ -585,3 +585,64 @@ fn reconcile_abs(
     let mut source = QueueSource::Unknown;
     reconcile_abs_with_queue(revision, current, &mut queue, &mut source)
 }
+
+/// Reconcile the Emby owner with a fresh, empty player and queue, as the Local
+/// role's `ApplyServiceSetup` does.
+fn reconcile_emby(
+    revision: u64,
+    current: &mut Option<super::EmbyOwnerContext>,
+) -> Result<(), ServiceSetupRejection> {
+    let player = cold_player();
+    let shared = shared_queue_state();
+    let clients = Arc::new(Mutex::new(CtrlClients::default()));
+    let client = Arc::new(Mutex::new(mbv_emby::EmbyClient::new(Config::default())));
+    let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
+    let mut owner = DaemonPlayerOwner::default();
+    let mut ws_send_tx = None;
+    reconcile_packaged_emby(
+        revision,
+        current,
+        &mut ws_send_tx,
+        &merged_tx,
+        &[],
+        false,
+        &mut DaemonOwnerContext {
+            player: &player,
+            client: &client,
+            owner: &mut owner,
+            shared_queue: &shared,
+            ctrl_clients: &clients,
+            merged_tx: &merged_tx,
+            audiobookshelf: None,
+            subsonic: None,
+        },
+    )
+}
+
+/// Contract: spec `ctrl-protocol` — *Packaged owner-service reconciliation is
+/// local-only*: an Emby reconcile with no stored setup answers
+/// `StorageUnavailable` and installs nothing. Guard for PR 1123 review: the
+/// runtime split made it drop the runtime and answer Applied, so a Client read
+/// a setup as applied that the owner never applied.
+#[test]
+fn emby_reconciliation_reports_storage_unavailable_without_a_stored_setup() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    // Owner storage holds an Audiobookshelf setup and no Emby setup.
+    mbv_config::persist_audiobookshelf_setup_and_secret(
+        &mbv_config::AudiobookshelfSetup::new("https://books.example"),
+        "owner-secret",
+    )
+    .unwrap();
+    let mut current = None;
+
+    let result = reconcile_emby(1, &mut current);
+
+    assert!(
+        matches!(result, Err(ServiceSetupRejection::StorageUnavailable)),
+        "an absent Emby setup rejects, got {result:?}"
+    );
+    assert!(
+        current.is_none(),
+        "a rejected reconciliation installs no runtime"
+    );
+}
