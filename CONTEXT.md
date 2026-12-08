@@ -327,6 +327,10 @@ _Avoid_: progress source, position source
 The one reconciled answer of the shell to where playback is. It names the Player owner that plays. It names the active slot in that owner's queue. It tells whether that slot is confirmed by the Player owner or is an optimistic prediction not yet acknowledged. A prediction records its reason. A queue edit moved the still-playing item, or a different item was selected to play. Reconciliation happens in one tick-phase step against owner status. It never happens during paint. Playback position itself stays a live read.
 _Avoid_: pending active index, cursor push, now-playing index, active_idx
 
+### Slot-run move
+One canonical-queue edit that the Player owner applies. It carries one or more runs of Queue slots. Each run lands directly before its anchor slot, or at the tail when it names none. Every other slot keeps its relative order. The owner checks the move whole before anything moves. It applies the edit as one edit and publishes one snapshot. A move that names a slot the queue no longer holds is rejected whole. Its undo is one step. It returns every moved slot to the place it held before the move.
+_Avoid_: batch move, multi-move, bulk reorder
+
 ## Browsing and tabs
 
 ### MediaList
