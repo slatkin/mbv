@@ -1,16 +1,41 @@
-//! The Queue reorder act's index contract (design D7): a drop before or after
-//! an anchor row sends the move index that places the dragged slot there,
-//! counted after the dragged slot leaves the list, whether the drag goes down
-//! the list or up it.
+//! The core thread's intent resolution (design D7 of
+//! `gui-component-architecture`, design D11 and D13 of
+//! `gui-native-drag-and-drop`): a Queue reorder becomes one slot-run move of
+//! the rows the queue still holds, and a Library list or Hero body drop
+//! resolves the row's own Enqueue command at the slot the drop painted.
 
-use super::queue_reorder;
-use crate::bridge::frame::queue::queue_row_key;
-use crate::bridge::intent::GuiRowAnchor;
+use super::{ResolvedCommand, queue_reorder, resolve_hero, resolve_list};
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
+use crate::bridge::frame::queue::{queue_list_id, queue_row_key};
+use crate::bridge::intent::{
+    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiRowAnchor,
+};
+use crate::gui_core::test_support::{GuiStateSeams, core_holding_stub_gui};
+use crate::gui_core::{GuiLibraryCommand, MusicDestination, MusicRowTarget};
+use crate::sections::PaintedFrames;
+use mbv_client_core::config::TestStateDirGuard;
+use mbv_client_core::{App, install_test_emby, make_app_stub};
+use mbv_emby_model::TICKS_PER_SECOND;
+use mbv_emby_model::test_support::make_item;
+use mbv_net::mock_http::MockHttp;
 use mbv_queue::QueueSlotId;
 use mbv_surfaces::queue::QueueSurface;
+use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
+use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::media_list::{MediaKind, MediaListRow, MediaSemanticState};
-use mbv_ui_msg::{Msg, QueueRequest};
+use mbv_ui_model::tab_selection::TabSelection;
+use mbv_ui_msg::{Msg, QueueInsertAt, QueueRequest};
 use rstest::rstest;
+
+/// The stub's Grouped Music library, and its one checked group.
+const LIB_ID: &str = "lib-music";
+const HIPHOP: &str = "grp-hiphop";
+
+/// The picked album, whose cached tracklist carries [`TRACK_ID`].
+const ALBUM_ID: &str = "alb-paul";
+const TRACK_ID: &str = "trk-2";
 
 /// One item row for `slot`.
 fn item_row(slot: u64) -> MediaListRow<QueueSlotId> {
@@ -34,35 +59,272 @@ fn queue_of(slots: &[u64]) -> QueueSurface {
     surface
 }
 
-/// The move index a drop sends: the pre-move insertion point shifts one place
-/// left when the dragged row sat above it, so the down cases and the up cases
-/// name the index that puts the row just before or after its anchor.
-#[rstest]
-#[case::down_before(1, 3, true, 1)]
-#[case::down_after(1, 3, false, 2)]
-#[case::up_before(4, 2, true, 1)]
-#[case::up_after(4, 2, false, 2)]
-fn a_reorder_sends_the_drop_index(
-    #[case] dragged: u64,
-    #[case] anchor: u64,
-    #[case] before: bool,
-    #[case] to_index: usize,
-) {
-    let mut queue = queue_of(&[1, 2, 3, 4]);
-    let anchor_key = queue_row_key(QueueSlotId::from_raw(anchor));
-    let anchor = if before {
-        GuiRowAnchor::Before(anchor_key)
-    } else {
-        GuiRowAnchor::After(anchor_key)
+/// A group row of the stub library's group level.
+fn group_item(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
+    let mut item = make_item(name, "MusicArtist");
+    item.id = id.to_string();
+    item.is_folder = true;
+    item
+}
+
+/// A browse level over `items`, hanging off `parent_id`.
+fn level(parent_id: &str, title: &str, items: Vec<mbv_emby_model::EmbyItem>) -> BrowseLevel {
+    BrowseLevel {
+        parent_id: parent_id.to_string(),
+        title: title.to_string(),
+        items,
+        rows: ServerRows::new(0),
+        resting: BrowseResting::new(0, 0),
+        item_types: None,
+        unplayed_only: false,
+        sort_by: "SortName".to_string(),
+        sort_order: "Ascending".to_string(),
+        loading: false,
+        all_items: None,
+        letter_filter: None,
+        tv_content_mode: None,
+    }
+}
+
+/// One cached track of the picked album.
+fn cached_track(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
+    let mut item = make_item(name, "Audio");
+    item.id = id.to_string();
+    item.media_type = "Audio".to_string();
+    item.index_number = 1;
+    item.runtime_ticks = 195 * TICKS_PER_SECOND;
+    item
+}
+
+/// A stub `App` whose active tab is a Grouped Music library over the
+/// in-memory mock transport: Hip-Hop is the one checked group, its store holds
+/// the picked album [`ALBUM_ID`], and the album's cached tracklist holds
+/// [`TRACK_ID`]. The store seeds alone, so no request leaves the process.
+fn music_app() -> App {
+    let http = MockHttp::new();
+    let mut app = make_app_stub();
+    let mut config = app.config_for_test(|config| config.clone());
+    config.server_url = "http://127.0.0.1:1".into();
+    install_test_emby(&mut app, config);
+    let client = app
+        .cached_emby_client_for_test()
+        .expect("the installed setup holds a client")
+        .with_test_agent(http.agent());
+    app.adopt_ready_emby_client_for_test(client);
+    app.seed_music_levels_for_test(&["group", "album"]);
+    let mut library = make_item("Music", "CollectionFolder");
+    library.id = LIB_ID.into();
+    library.collection_type = "music".into();
+    let mut tab = LibraryTab::new(library);
+    tab.nav_stack
+        .push(level(LIB_ID, "Music", vec![group_item(HIPHOP, "Hip-Hop")]));
+    tab.nav_stack.push(level(HIPHOP, "Hip-Hop", Vec::new()));
+    app.push_library_for_test(tab);
+    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_gui_library_groups_for_test(0, HIPHOP);
+    app.seed_gui_music_albums_for_test(0, HIPHOP, &[(ALBUM_ID, "Paul's Boutique")]);
+    app.pick_gui_album_for_test(0, HIPHOP, ALBUM_ID);
+    app.seed_album_track_items_for_test(ALBUM_ID, vec![cached_track(TRACK_ID, "Shake Your Rump")]);
+    app
+}
+
+/// The Library command one list resolution runs, or `None` while it runs no
+/// Library command.
+fn library_command(resolved: Option<ResolvedCommand>) -> Option<GuiLibraryCommand> {
+    match resolved {
+        Some(ResolvedCommand::Library(command)) => Some(command),
+        Some(ResolvedCommand::Playlists(_) | ResolvedCommand::Queue(_)) | None => None,
+    }
+}
+
+/// A drop of `key` onto `target`, anchored `anchor` rows down that list.
+fn drop_of(key: &str, target: GuiListId, anchor: GuiRowAnchor) -> GuiListAct {
+    GuiListAct::Drop(GuiRowKey::new(key), GuiListDrop { target, anchor })
+}
+
+/// The Workspace body the shown Hero paints, which a Hero body act names.
+fn workspace_body(section: &GuiLibrarySection) -> &GuiListFrame {
+    let hero = section
+        .hero
+        .as_ref()
+        .expect("the picked album paints its Hero");
+    let GuiHeroBodyFrame::Workspace(body) = &hero.body else {
+        panic!("the Music Hero paints its Workspace body");
     };
-    let dragged = QueueSlotId::from_raw(dragged);
-    let msg = queue_reorder(&mut queue, &[queue_row_key(dragged)], &anchor);
+    body
+}
+
+/// Contract (design D11): a Music album row dropped on the Queue resolves to
+/// the album's own Enqueue, re-anchored at the slot the drop painted, so a drop
+/// enqueues exactly what the row's Enqueue control enqueues.
+#[test]
+fn a_music_album_drop_on_the_queue_enqueues_the_album_at_the_drop_slot() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = core
+        .gui_library_section()
+        .expect("the Music destination paints its section");
+    let slot = QueueSlotId::from_raw(7);
+    let intent = GuiListIntent::new(
+        section.list.id.clone(),
+        drop_of(
+            "album:alb-paul",
+            queue_list_id(),
+            GuiRowAnchor::Before(queue_row_key(slot)),
+        ),
+    );
+    let mut queue = QueueSurface::new();
+
+    let resolved = resolve_list(
+        &mut core,
+        &mut queue,
+        PaintedFrames {
+            library: Some(&section),
+        },
+        &intent,
+    );
+
     assert_eq!(
-        msg,
-        Some(Msg::Queue(QueueRequest::MoveToIndex {
+        library_command(resolved),
+        Some(GuiLibraryCommand::EnqueueMusic {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Album(ALBUM_ID.to_owned()),
+            at: QueueInsertAt::Before(slot),
+        })
+    );
+}
+
+/// Contract (design D11 step 1): a drop that names a list other than the Queue
+/// resolves to nothing, because the Queue is the one list that takes a
+/// cross-list drop.
+#[test]
+fn a_drop_that_names_another_list_resolves_to_nothing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = core
+        .gui_library_section()
+        .expect("the Music destination paints its section");
+    let intent = GuiListIntent::new(
+        section.list.id.clone(),
+        drop_of(
+            "album:alb-paul",
+            GuiListId::new("library:home"),
+            GuiRowAnchor::Before(queue_row_key(QueueSlotId::from_raw(7))),
+        ),
+    );
+    let mut queue = QueueSurface::new();
+
+    let resolved = resolve_list(
+        &mut core,
+        &mut queue,
+        PaintedFrames {
+            library: Some(&section),
+        },
+        &intent,
+    );
+
+    assert!(
+        resolved.is_none(),
+        "a drop on a list the Queue is not runs nothing"
+    );
+}
+
+/// Contract (design D11 step 3): a Workspace track row dropped on the Queue
+/// resolves the body row's own Enqueue through the Hero's resolver, re-anchored
+/// at the slot the drop painted.
+#[test]
+fn a_workspace_track_drop_resolves_through_the_hero() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = core
+        .gui_library_section()
+        .expect("the Music destination paints its section");
+    let body = workspace_body(&section);
+    let slot = QueueSlotId::from_raw(7);
+    let intent = GuiHeroIntent {
+        list: body.id.clone(),
+        act: GuiHeroAct::Body(drop_of(
+            TRACK_ID,
+            queue_list_id(),
+            GuiRowAnchor::After(queue_row_key(slot)),
+        )),
+    };
+
+    let resolved = resolve_hero(
+        &mut core,
+        PaintedFrames {
+            library: Some(&section),
+        },
+        &intent,
+    );
+
+    assert_eq!(
+        resolved,
+        Some(GuiLibraryCommand::EnqueueMusic {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Track {
+                album_id: ALBUM_ID.to_owned(),
+                track_id: TRACK_ID.to_owned(),
+            },
+            at: QueueInsertAt::After(slot),
+        })
+    );
+}
+
+/// Contract (design D13): a reorder of one row sends one slot-run move of that
+/// row to the anchor the drop names, before or after it.
+#[rstest]
+#[case::before(true)]
+#[case::after(false)]
+fn a_reorder_sends_one_move_of_the_carried_slot(#[case] before: bool) {
+    let queue = queue_of(&[1, 2, 3, 4]);
+    let dragged = QueueSlotId::from_raw(4);
+    let anchor_slot = QueueSlotId::from_raw(2);
+    let (anchor, at) = if before {
+        (
+            GuiRowAnchor::Before(queue_row_key(anchor_slot)),
+            QueueInsertAt::Before(anchor_slot),
+        )
+    } else {
+        (
+            GuiRowAnchor::After(queue_row_key(anchor_slot)),
+            QueueInsertAt::After(anchor_slot),
+        )
+    };
+
+    assert_eq!(
+        queue_reorder(&queue, &[queue_row_key(dragged)], &anchor),
+        Some(Msg::Queue(QueueRequest::MoveSlots {
             link: queue.link(),
-            slot_id: dragged,
-            to_index,
+            slot_ids: vec![dragged],
+            at,
+        }))
+    );
+}
+
+/// Contract (design D13): a reorder of two rows is one slot-run move carrying
+/// both slots in the order the drag carried them.
+#[test]
+fn a_two_key_reorder_becomes_one_move_of_both_slots() {
+    let queue = queue_of(&[1, 2, 3, 4]);
+    let first = QueueSlotId::from_raw(1);
+    let second = QueueSlotId::from_raw(3);
+    let last = QueueSlotId::from_raw(4);
+    let anchor = GuiRowAnchor::After(queue_row_key(last));
+
+    assert_eq!(
+        queue_reorder(
+            &queue,
+            &[queue_row_key(first), queue_row_key(second)],
+            &anchor
+        ),
+        Some(Msg::Queue(QueueRequest::MoveSlots {
+            link: queue.link(),
+            slot_ids: vec![first, second],
+            at: QueueInsertAt::After(last),
         }))
     );
 }

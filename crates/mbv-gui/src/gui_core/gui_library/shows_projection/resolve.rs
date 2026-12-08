@@ -98,7 +98,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
-        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
 }
@@ -478,7 +478,7 @@ fn body_act(
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
-        // A cross-list drop resolves through the row's Enqueue in task 5.3.
+        // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
 }
