@@ -4,9 +4,10 @@ use super::{
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
-    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
+    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST,
+    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +63,7 @@ impl CtrlHello {
                 CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE.to_string(),
                 CTRL_CAP_ANSWERED_QUEUE_OPS.to_string(),
                 CTRL_CAP_QUEUE_SHUFFLE.to_string(),
+                CTRL_CAP_QUEUE_MOVE_SLOTS.to_string(),
                 CTRL_CAP_QUEUE_REPLACE_START_POSITION.to_string(),
                 CTRL_CAP_TWITCH_QUEUE.to_string(),
                 CTRL_CAP_SUBSONIC_QUEUE.to_string(),
@@ -260,6 +262,15 @@ impl CtrlHello {
         self.capabilities
             .iter()
             .any(|cap| cap == CTRL_CAP_QUEUE_SHUFFLE)
+    }
+
+    /// The peer accepts `CtrlCmd::UnifiedQueueMoveSlots`, which moves one or
+    /// more slot runs as one queue edit (gui-native-drag-and-drop design D15).
+    #[must_use]
+    pub fn supports_queue_move_slots(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == CTRL_CAP_QUEUE_MOVE_SLOTS)
     }
 
     /// Add the `snapclient-host` capability to the Hello of a peer that hosts

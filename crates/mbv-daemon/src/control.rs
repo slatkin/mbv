@@ -364,6 +364,7 @@ fn queue_op_id(cmd: &CtrlCmd) -> Option<QueueOpId> {
         | CtrlCmd::UnifiedQueueRemoveSlot { op, .. }
         | CtrlCmd::UnifiedQueueRemoveSlots { op, .. }
         | CtrlCmd::UnifiedQueueMoveSlot { op, .. }
+        | CtrlCmd::UnifiedQueueMoveSlots { op, .. }
         | CtrlCmd::UnifiedQueueShuffle { op, .. }
         | CtrlCmd::UnifiedQueuePlaySlot { op, .. }
         | CtrlCmd::UnifiedQueueSourceUpdate { op, .. } => *op,
@@ -534,6 +535,13 @@ fn dispatch_ctrl_command(
         CtrlCmd::UnifiedQueueShuffle { queue, .. } => {
             queue_edit::handle_queue_shuffle(ctx, queue);
         }
+        // The slot-run move has no handler yet (gui-native-drag-and-drop task
+        // 3.1 gives it one), so the Owner refuses it the way it refuses any
+        // command it cannot run, and changes no queue state.
+        CtrlCmd::UnifiedQueueMoveSlots { .. } => reject_command(
+            &ctx.rejection_context(queue_lineage),
+            "slot-run move is not supported",
+        ),
         CtrlCmd::UnifiedQueuePlaySlot { slot_id, queue, .. } => {
             queue_edit::handle_queue_play_slot(ctx, queue_lineage, slot_id, queue);
         }

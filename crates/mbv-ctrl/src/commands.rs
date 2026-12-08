@@ -11,6 +11,18 @@ use mbv_queue::{NamedQueueId, QueueLineage, QueueSource, ServiceKind};
 
 // ── CtrlCmd ──────────────────────────────────────────────────────────────
 
+/// One run of a slot-run move: the slots that move, and the slot they land
+/// before (`None` moves them to the tail). The Owner applies a run as one
+/// edit, so its slots stay contiguous in their listed order.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct UnifiedQueueSlotRun {
+    /// The slots that move, in the order they land.
+    pub slot_ids: Vec<u64>,
+    /// The slot the run lands before; `None` lands it at the tail.
+    #[serde(default)]
+    pub before: Option<u64>,
+}
+
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum CtrlCmd {
     Hello(CtrlHello),
@@ -123,6 +135,21 @@ pub enum CtrlCmd {
     UnifiedQueueMoveSlot {
         slot_id: u64,
         to_index: usize,
+        #[serde(default)]
+        op: Option<QueueOpId>,
+        /// The Named queue this edit addresses. `None` edits the current
+        /// queue (design D3 of `gui-named-queues`).
+        #[serde(default)]
+        queue: Option<NamedQueueId>,
+    },
+    /// Move every run's slots as one queue edit: each run lands before the
+    /// slot it names, or at the tail when it names none. The owner applies
+    /// all of them before publishing a single queue snapshot, so a group
+    /// move is never observable as a half-applied order. Requires the
+    /// `queue-move-slots` capability; additive — no protocol-version bump.
+    #[serde(rename = "UnifiedQueueMoveSlots")]
+    UnifiedQueueMoveSlots {
+        runs: Vec<UnifiedQueueSlotRun>,
         #[serde(default)]
         op: Option<QueueOpId>,
         /// The Named queue this edit addresses. `None` edits the current
@@ -310,6 +337,7 @@ impl CtrlCmd {
             | CtrlCmd::UnifiedQueueRemoveSlot { .. }
             | CtrlCmd::UnifiedQueueRemoveSlots { .. }
             | CtrlCmd::UnifiedQueueMoveSlot { .. }
+            | CtrlCmd::UnifiedQueueMoveSlots { .. }
             | CtrlCmd::UnifiedQueueShuffle { .. }
             | CtrlCmd::UnifiedQueuePlaySlot { .. }
             | CtrlCmd::UnifiedQueueClear
@@ -335,6 +363,7 @@ impl CtrlCmd {
             | CtrlCmd::UnifiedQueueRemoveSlot { .. }
             | CtrlCmd::UnifiedQueueRemoveSlots { .. }
             | CtrlCmd::UnifiedQueueMoveSlot { .. }
+            | CtrlCmd::UnifiedQueueMoveSlots { .. }
             | CtrlCmd::UnifiedQueueShuffle { .. }
             | CtrlCmd::UnifiedQueueClear
             | CtrlCmd::UnifiedQueueClearOp { .. }

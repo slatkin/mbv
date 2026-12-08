@@ -122,6 +122,9 @@ pub const CTRL_CAP_OUTPUT_SWITCH: &str = "output-switch";
 /// Peer supports `CtrlCmd::UnifiedQueueShuffle`, the one-time reorder of the
 /// queue contents. Additive — no protocol-version bump.
 pub const CTRL_CAP_QUEUE_SHUFFLE: &str = "queue-shuffle";
+/// Peer supports `CtrlCmd::UnifiedQueueMoveSlots`, the one-command move of
+/// one or more slot runs. Additive — no protocol-version bump.
+pub const CTRL_CAP_QUEUE_MOVE_SLOTS: &str = "queue-move-slots";
 /// Peer honors the optional `start_position_secs` field on
 /// `CtrlCmd::UnifiedQueueReplace`: the start slot begins at the carried
 /// position instead of its per-medium resume source. The field is additive
