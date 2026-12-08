@@ -4,11 +4,202 @@
 //! and Snapcast row drags share one hover rule, one preview, and one capture
 //! site.
 //!
-//! [`resolve`] is the part that reads no signal and paints nothing: a target's
-//! visible box, its row boxes, and the pure functions that turn a pointer's
-//! content y into the position a drop would land at (design D5) and into
-//! whether that position changes anything (design D6). The session that keeps
-//! the payload, the hover, the registry, and the paint is design D1's
-//! `ListDragSession`.
+//! [`session`] is the state machine: what a drag carries, the facts a target
+//! offers, and the four steps `arm`, `pointer_move`, `pointer_up`, and `cancel`
+//! over plain data, so its tests need no window. [`resolve`] is the pure
+//! resolution of a point against a target's boxes (design D5) and of the
+//! positions that change nothing (design D6).
+//!
+//! [`ListDragSession`] is the value the root creates once and provides as
+//! context: it keeps the machine and the registry in signals, reads the
+//! registry into the machine's facts at every motion, and arms the window's one
+//! [`DragGesture`] so the threshold, the release's click hold-back, the Esc
+//! rule, and the cancel causes keep one implementation. A list that accepts
+//! drops calls [`use_drop_target`], which registers its spec and retires it when
+//! the list unmounts.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
+use crate::bridge::intent::GuiRowAnchor;
+use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
+use crate::window::components::list::viewport::ListScroll;
+use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListBox, RowBoxes};
+use crate::window::components::list_drag::session::{Drag, NoopRule, TargetFacts};
 
 pub mod resolve;
+pub mod session;
+
+pub use session::{DragHover, DragKind, DragPreview, DragSource};
+
+/// One list's drop target (design D4): what the list takes, the signals its
+/// view reporters write, and the level's own no-op rule on an `Onto` target. The
+/// session reads the signals at every motion, so a scroll or a filtered row set
+/// under the pointer is the one a position resolves against.
+#[derive(Debug, Clone)]
+pub struct DropTargetSpec {
+    /// The target list's identity: the registry's key, and the list a drop there
+    /// names.
+    pub list: GuiListId,
+    /// Whether a position is between two rows or on one row.
+    pub kind: DropKind,
+    /// Which drags the list takes.
+    pub accepts: DropAccepts,
+    /// The list's visible box in the window's client pixels, as the shell
+    /// measures it.
+    pub viewport: Signal<ListBox>,
+    /// The list's scroll store, which turns the pointer's window point into a
+    /// content y.
+    pub scroll: Signal<ListScroll>,
+    /// Every row's box in paint order, over every row the level paints, not only
+    /// the mounted ones.
+    pub boxes: Signal<RowBoxes>,
+    /// The level's own no-op rule, `None` on a `Between` target, which uses the
+    /// session's own rule (design D6).
+    pub noop: Option<Callback<(Vec<GuiRowKey>, GuiRowAnchor), bool>>,
+}
+
+/// The window's list drag session (design D1): the machine, the registered
+/// targets, and the window's one drag gesture it arms. The root creates it once
+/// and provides it as context; a source level arms it, a target list registers
+/// with it, and the root's own handlers drive it.
+#[derive(Debug, Clone, Copy)]
+pub struct ListDragSession {
+    /// The window's one drag gesture, `None` in a tree that provides none (a
+    /// headless list paints no drag).
+    gesture: Option<DragGesture>,
+    /// The armed drag, its pointer, and the position a release would land at.
+    state: Signal<Drag>,
+    /// The mounted targets, in registration order: a list appears once, and a
+    /// list that unmounts leaves none.
+    targets: Signal<Vec<DropTargetSpec>>,
+}
+
+impl ListDragSession {
+    /// The session of one window: the window's drag gesture and no registered
+    /// target.
+    #[must_use]
+    pub fn new(gesture: Option<DragGesture>) -> Self {
+        Self {
+            gesture,
+            state: Signal::new(Drag::new()),
+            targets: Signal::new(Vec::new()),
+        }
+    }
+
+    /// Arm the drag a source level's press carries (design D1, D3). The gesture
+    /// arms first, so it ends the drag already armed and reports that cancel to
+    /// this session, and the new payload then takes the drag.
+    pub fn arm(&mut self, at: DragPoint, source: DragSource) {
+        if let Some(mut gesture) = self.gesture {
+            gesture.arm(at, self.handlers());
+        }
+        self.state.write().arm(at, source);
+    }
+
+    /// A motion: the position it names over the mounted targets (design D5). A
+    /// point outside every accepting target's box leaves no position.
+    pub fn pointer_move(&mut self, at: DragPoint) {
+        let facts = self.facts();
+        self.state.write().pointer_move(at, &facts);
+    }
+
+    /// The release that ends the drag (design D4): a release while a position
+    /// shows sends the source level one drop, and a release with no position
+    /// sends nothing.
+    pub fn pointer_up(&mut self, at: DragPoint) {
+        self.state.write().pointer_up(at);
+    }
+
+    /// Cancel the drag with no effect (design D1). The gesture reports it for a
+    /// new press, a cancelled pointer, a lost capture, and Esc.
+    pub fn cancel(&mut self) {
+        self.state.write().cancel();
+    }
+
+    /// Register a list's drop target (design D4), replacing the entry a previous
+    /// registration of the same list left.
+    pub fn register(&mut self, spec: DropTargetSpec) {
+        let mut mounted = self.targets.write();
+        match mounted.iter_mut().find(|target| target.list == spec.list) {
+            Some(slot) => *slot = spec,
+            None => mounted.push(spec),
+        }
+    }
+
+    /// Retire a list's drop target (design D4): a list that unmounts is no
+    /// target, and the registry holds only the targets that are mounted.
+    pub fn unregister(&mut self, list: &GuiListId) {
+        self.targets.write().retain(|target| &target.list != list);
+    }
+
+    /// The card the running drag shows, `None` while no drag runs (design D8).
+    #[must_use]
+    pub fn preview(&self) -> Option<DragPreview> {
+        self.state.read().preview().cloned()
+    }
+
+    /// The position a release would land at, `None` while it would send nothing.
+    #[must_use]
+    pub fn hover(&self) -> Option<DragHover> {
+        self.state.read().hover().cloned()
+    }
+
+    /// The handlers the armed drag reports to: this session's own steps, so the
+    /// gesture keeps the threshold, the release, and the cancel causes.
+    fn handlers(&self) -> DragHandlers {
+        let mut moved = *self;
+        let mut dropped = *self;
+        let mut cancelled = *self;
+        DragHandlers::new(
+            Callback::new(move |at: DragPoint| moved.pointer_move(at)),
+            Callback::new(move |at: DragPoint| dropped.pointer_up(at)),
+            Callback::new(move |()| cancelled.cancel()),
+        )
+    }
+
+    /// The mounted targets as the machine sees them (design D4): each spec's
+    /// signals read now, in registration order.
+    fn facts(&self) -> Vec<TargetFacts> {
+        self.targets.peek().iter().map(facts_of).collect()
+    }
+}
+
+/// One registered target's facts (design D4): the spec's signals read at this
+/// motion.
+fn facts_of(spec: &DropTargetSpec) -> TargetFacts {
+    TargetFacts {
+        list: spec.list.clone(),
+        kind: spec.kind,
+        accepts: spec.accepts,
+        viewport: spec.viewport.cloned(),
+        scroll_top: spec.scroll.cloned().scroll_top,
+        boxes: spec.boxes.cloned(),
+        noop: spec.noop.map(noop_rule),
+    }
+}
+
+/// The level's no-op callback as the machine's rule (design D4, D6).
+fn noop_rule(callback: Callback<(Vec<GuiRowKey>, GuiRowAnchor), bool>) -> NoopRule {
+    NoopRule::new(move |rows: &[GuiRowKey], anchor: &GuiRowAnchor| {
+        callback.call((rows.to_vec(), anchor.clone()))
+    })
+}
+
+/// Register the calling list's drop target with the window's session (design
+/// D4), and retire it when the list unmounts. A tree without a session (a
+/// headless list) registers nowhere.
+pub fn use_drop_target(spec: DropTargetSpec) {
+    let session = try_consume_context::<ListDragSession>();
+    let list = spec.list.clone();
+    use_hook(move || {
+        if let Some(mut session) = session {
+            session.register(spec);
+        }
+    });
+    use_drop(move || {
+        if let Some(mut session) = session {
+            session.unregister(&list);
+        }
+    });
+}

@@ -20,7 +20,7 @@ use crate::window::components::list::viewport::heights::RowHeights;
 /// The distance, in logical pixels, by which a candidate position must be
 /// nearer the pointer than the shown one before the position moves (design D5).
 /// A pointer that rests on or near a boundary keeps one steady position.
-pub const DROP_HYSTERESIS_PX: f32 = 6.0;
+const DROP_HYSTERESIS_PX: f32 = 6.0;
 
 /// The drop a target takes (design D4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,7 @@ impl RowBox {
 
     /// The row's bottom edge, in the list content's y.
     #[must_use]
-    pub fn bottom(&self) -> f32 {
+    fn bottom(&self) -> f32 {
         self.top + self.height
     }
 
@@ -171,7 +171,11 @@ impl Default for ListBox {
 /// empty list has one position, `GuiRowAnchor::End`. A point below the last row
 /// resolves to `bn`, which is the last row's `After`.
 #[must_use]
-pub fn between(boxes: &[RowBox], current: Option<&GuiRowAnchor>, content_y: f32) -> GuiRowAnchor {
+pub(super) fn between(
+    boxes: &[RowBox],
+    current: Option<&GuiRowAnchor>,
+    content_y: f32,
+) -> GuiRowAnchor {
     let candidate = nearest_edge(boxes, content_y);
     let held = current
         .and_then(|anchor| edge_of(boxes, anchor))
@@ -183,7 +187,7 @@ pub fn between(boxes: &[RowBox], current: Option<&GuiRowAnchor>, content_y: f32)
 /// drop key, and nothing for a point past the rows or on a row that takes no
 /// drop. Rows are discrete, so no hysteresis applies.
 #[must_use]
-pub fn onto(boxes: &[RowBox], content_y: f32) -> Option<GuiRowKey> {
+pub(super) fn onto(boxes: &[RowBox], content_y: f32) -> Option<GuiRowKey> {
     boxes
         .iter()
         .find(|row| row.holds(content_y))
@@ -196,7 +200,7 @@ pub fn onto(boxes: &[RowBox], content_y: f32) -> Option<GuiRowKey> {
 /// gathers them back where they were, so it changes nothing — or they do not,
 /// and then no position is a no-op, because every drop gathers them.
 #[must_use]
-pub fn is_no_op(boxes: &[RowBox], carried: &[GuiRowKey], anchor: &GuiRowAnchor) -> bool {
+pub(super) fn is_no_op(boxes: &[RowBox], carried: &[GuiRowKey], anchor: &GuiRowAnchor) -> bool {
     let Some(edge) = edge_of(boxes, anchor) else {
         return false;
     };
