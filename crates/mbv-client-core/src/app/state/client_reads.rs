@@ -76,15 +76,6 @@ impl App {
         self.player.supports_queue_shuffle()
     }
 
-    /// Whether the Player owner the queue plays accepts a slot-run move
-    /// (`gui-native-drag-and-drop` design D15): false for an Owner that
-    /// negotiated no `queue-move-slots`, so a multi-row drag falls back to the
-    /// one-row `MoveSlot` path or refuses.
-    #[must_use]
-    pub fn supports_queue_move_slots(&self) -> bool {
-        self.player.supports_queue_move_slots()
-    }
-
     /// Whether the Player owner the queue plays accepts Audiobookshelf items.
     #[must_use]
     pub fn can_admit_audiobookshelf(&self) -> bool {

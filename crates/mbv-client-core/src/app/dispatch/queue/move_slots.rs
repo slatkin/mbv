@@ -69,7 +69,14 @@ impl App {
         if new_order == order {
             return;
         }
-        if self.supports_queue_move_slots() {
+        // The capability is the owner's that receives the edit, not the
+        // active connection's: while a peer holds the active link, a `Local`
+        // edit reaches the suspended home link, and the peer's answer says
+        // nothing about it.
+        if self
+            .queue_owner_player(target.link)
+            .supports_queue_move_slots()
+        {
             let sent = self.send_slot_runs(target, std::slice::from_ref(&run));
             if sent != QueueOpEdit::NotApplied {
                 self.record_undoable_queue_edit(UndoEntry::MoveRuns {

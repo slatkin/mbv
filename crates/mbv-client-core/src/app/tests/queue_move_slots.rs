@@ -64,6 +64,36 @@ fn drop_rows(app: &mut App, slot_ids: &[u64], at: QueueInsertAt) {
     });
 }
 
+/// A GUI Client attached to a peer that moves slot runs while the Queue shows
+/// the local queue of a home Owner that does not: the split the capability
+/// gate reads when it names the wrong link (review finding on row 4.3).
+fn app_showing_a_plain_home_behind_a_capable_peer() -> (
+    App,
+    std::sync::mpsc::Receiver<CtrlCmd>,
+    std::sync::mpsc::Receiver<CtrlCmd>,
+) {
+    let (mut app, home_cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(Vec::new());
+    app.set_client_capabilities(transport_client_capabilities());
+    app.adopt_named_queue_list(named_queue_list(), current());
+
+    let mut compat = mbv_ctrl::CtrlCompatibility::current();
+    compat.supports_queue_move_slots = true;
+    let (mut peer, peer_events, peer_cmd_rx) =
+        mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
+    peer.set_ctrl_compatibility_for_test(compat);
+    app.attach_direct_remote_for_test(
+        "peer-host",
+        peer,
+        peer_events,
+        &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
+    );
+    app.show_local_current_entry();
+    app.seed_local_queue_snapshot_for_test(&emby_unified_state(&make_items(3), 0));
+    while home_cmd_rx.try_recv().is_ok() {}
+    while peer_cmd_rx.try_recv().is_ok() {}
+    (app, home_cmd_rx, peer_cmd_rx)
+}
+
 /// The contract (spec `gui-drag-and-drop`, "A Queue row drag moves its rows to
 /// the position": the carried rows move as one edit of the shown queue's Player
 /// owner; design D13): a capable Owner takes them as one slot-run move, and one
@@ -163,4 +193,31 @@ fn a_run_that_leaves_the_order_unchanged_sends_nothing() {
         "an order that does not change reaches no owner"
     );
     assert!(app.toast_cards().is_empty(), "the drop says nothing either");
+}
+
+/// The gate names the owner the edit reaches, not the active connection
+/// (review finding on row 4.3, commit ab2d68609): with the local queue shown
+/// behind a capable peer, an incapable home Owner still refuses several rows,
+/// so nothing reaches either owner and the Client says why.
+#[test]
+fn a_group_move_gates_on_the_owner_the_edit_reaches_not_the_active_peer() {
+    let (mut app, home_cmd_rx, peer_cmd_rx) = app_showing_a_plain_home_behind_a_capable_peer();
+    app.clear_toasts_for_test();
+
+    drop_rows(&mut app, &[SLOT_A, SLOT_B], QueueInsertAt::Tail);
+
+    assert!(
+        home_cmd_rx.try_recv().is_err(),
+        "the incapable home Owner never takes a slot-run move"
+    );
+    assert!(
+        peer_cmd_rx.try_recv().is_err(),
+        "the peer's queue is not the one the drop edits"
+    );
+    let cards = app.toast_cards();
+    assert_eq!(cards.len(), 1, "the refusal is the only toast");
+    assert_eq!(
+        cards[0].toast.text,
+        "This player cannot move several rows at once"
+    );
 }
