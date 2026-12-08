@@ -562,6 +562,7 @@ fn replace_start_position_is_sent_only_to_an_owner_that_advertises_the_capabilit
                 start_idx: Some(2),
                 source: QueueSource::Unknown,
                 start_position_secs: Some(95.5),
+                credentials: Vec::new(),
             },
             None,
         )
@@ -605,4 +606,70 @@ fn a_named_queue_operation_names_its_queue_on_the_wire() {
             ..
         }) if sent == queue
     ));
+}
+
+/// The Subsonic credential an edit of a played queue carries: one token and
+/// its salt, made from a password elsewhere (design D7 of
+/// `mbvd-queue-credentials`).
+fn subsonic_credentials() -> Vec<mbv_ctrl::QueueCredential> {
+    vec![mbv_ctrl::QueueCredential::Subsonic {
+        server_url: "https://music.example.test".into(),
+        username: "ada".into(),
+        token: "0123456789abcdef0123456789abcdef".into(),
+        salt: "0123456789abcdef".into(),
+    }]
+}
+
+/// The number of Queue credentials on each wire command the owner received, in
+/// send order. Every command must be a Replace or an Append.
+fn carried_credential_counts(commands: &std::sync::mpsc::Receiver<CtrlCmd>) -> Vec<usize> {
+    std::iter::from_fn(|| commands.try_recv().ok())
+        .map(|command| match command {
+            CtrlCmd::UnifiedQueueReplace { credentials, .. }
+            | CtrlCmd::UnifiedQueueAppend { credentials, .. } => credentials.len(),
+            other => panic!("expected a queue add command, got {other:?}"),
+        })
+        .collect()
+}
+
+// mbvd-queue-credentials task 7.2: the Queue credentials are capability-gated.
+// An owner that advertises `queue-credentials` receives them on Replace and on
+// Append, and an owner that does not receives none (design D7).
+#[rstest::rstest]
+#[case::capable_owner(true, 1)]
+#[case::incapable_owner(false, 0)]
+fn queue_credentials_reach_only_an_owner_that_advertises_the_capability(
+    #[case] advertises: bool,
+    #[case] expected_credentials: usize,
+) {
+    let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+    remote.ctrl_compatibility.supports_queue_credentials = advertises;
+
+    remote
+        .send_queue_op(
+            QueueOp::Replace {
+                items: Vec::new(),
+                start_idx: Some(0),
+                source: QueueSource::Unknown,
+                start_position_secs: None,
+                credentials: subsonic_credentials(),
+            },
+            None,
+        )
+        .unwrap();
+    remote
+        .send_queue_op(
+            QueueOp::Append {
+                items: Vec::new(),
+                before: None,
+                credentials: subsonic_credentials(),
+            },
+            None,
+        )
+        .unwrap();
+
+    assert_eq!(
+        carried_credential_counts(&commands),
+        vec![expected_credentials, expected_credentials]
+    );
 }

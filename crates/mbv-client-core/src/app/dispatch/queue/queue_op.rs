@@ -37,6 +37,8 @@ impl App {
     /// `target` names the Named queue the replacement reaches (design D7 of
     /// `gui-named-queues`): the GUI Client's shown queue, so a replacement of
     /// a resting queue makes it current and plays it, or the current queue.
+    /// The replacement carries one Queue credential for each Service kind
+    /// among `items` (design D7 of `mbvd-queue-credentials`).
     pub(in crate::app) fn replace_queue_on_owner(
         &mut self,
         target: QueueTarget,
@@ -44,6 +46,7 @@ impl App {
         start_idx: usize,
         source: mbv_queue::QueueSource,
     ) -> QueueOpEdit {
+        let credentials = self.queue_credentials_for(&items);
         let slots: Vec<mbv_ctrl::UnifiedQueueSlot> = items
             .into_iter()
             .enumerate()
@@ -59,6 +62,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source,
                 start_position_secs: None,
+                credentials,
             },
         )
     }

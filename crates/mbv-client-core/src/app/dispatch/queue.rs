@@ -334,11 +334,17 @@ impl App {
                     .view_for(target)
                     .and_then(|view| view.slot_id_at(index))
                     .map(mbv_ctrl::slot_id_to_u64);
+                // The returned item brings its own kind's Queue credential:
+                // the queue may have dropped that kind when its last slot
+                // left (design D7 of `mbvd-queue-credentials`).
+                let items = vec![*item];
+                let credentials = self.queue_credentials_for(&items);
                 let sent = self.queue_op(
                     target,
                     mbv_remote_player::QueueOp::Append {
-                        items: vec![*item],
+                        items,
                         before,
+                        credentials,
                     },
                 );
                 if sent == QueueOpEdit::Applied {

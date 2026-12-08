@@ -193,7 +193,12 @@ impl App {
         );
         // The hand-off replaces the peer's queue with the copy of the run, so
         // the replacement names no Named queue (design D7: the transfer is a
-        // hand-off of the run, not an edit of the shown queue).
+        // hand-off of the run, not an edit of the shown queue). It carries one
+        // Queue credential for each Service kind among the copied items, and
+        // the peer takes them only when it advertised the capability (design
+        // D7 of `mbvd-queue-credentials`).
+        let items: Vec<mbv_queue::QueueItem> = slots.iter().map(|slot| slot.item.clone()).collect();
+        let credentials = self.queue_credentials_for(&items);
         let sent = self.queue_op(
             QueueTarget::current(QueueLink::Peer),
             mbv_remote_player::QueueOp::Replace {
@@ -201,6 +206,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source,
                 start_position_secs: Some(position_secs),
+                credentials,
             },
         );
         if sent == QueueOpEdit::NotApplied {

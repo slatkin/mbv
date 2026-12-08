@@ -214,7 +214,10 @@ impl App {
         );
         // Take installs the taken copy as the local current queue, so the
         // replacement names no Named queue (design D7: the transfer is a
-        // hand-off of the run, not an edit of the shown queue).
+        // hand-off of the run, not an edit of the shown queue). It carries no
+        // Queue credential: the local Owner reads its own Service setup and
+        // never advertises the capability (design D7 of
+        // `mbvd-queue-credentials`).
         let sent = self.queue_op(
             QueueTarget::current(QueueLink::Local),
             mbv_remote_player::QueueOp::Replace {
@@ -222,6 +225,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source: read.source,
                 start_position_secs: Some(position_secs),
+                credentials: Vec::new(),
             },
         );
         if sent == QueueOpEdit::NotApplied {
