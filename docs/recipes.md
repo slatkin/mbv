@@ -58,7 +58,8 @@ or for a new field on an existing message.
    *Proof:* `cargo check -p mbv-client-core -p mbv-gui`.
 7. **Packaged `mbvd` parity.** `mbvd` runs the `mbv-daemon` library, so step 5
    covers its Owner path. Also check the `CtrlEvent` decode in
-   `crates/mbvd/src/main.rs` (Service-setup reconcile and Hello). It must
+   `crates/mbvd/src/reconcile.rs` (`reconcile_event_outcome`,
+   `wait_for_reconcile_outcome`, and the `CtrlEvent::Hello` decode). It must
    still match the new shape.
    *Proof:* `cargo nextest run -p mbvd`.
 8. **Fixtures.** Add or update the fixture for the new shape in

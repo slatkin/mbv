@@ -720,7 +720,7 @@ The *Library list* level that adds expand and collapse, the `Field` row for a re
 _Avoid_: nested list, hierarchy list, tree widget
 
 ### Queue list
-The *List base* level for the Queue panel and the folded queue. It keys rows by `QueueSlotId`, and it adds the ordinal, the progress ring, the now-playing and marked fills, `reorder`, and `active_row`.
+The *List base* level for the Queue panel and the folded queue. It keys rows by `QueueSlotId`, and it adds the ordinal, the progress ring, the now-playing and marked fills, and `active_row`. A Queue row moves by a *List drag*.
 _Avoid_: queue panel, queue rows component, queue widget
 
 ### Workspace list
@@ -758,6 +758,18 @@ _Avoid_: Panel (reserved for the root-composed regions), pane, panel widget
 ### List intent
 The window's neutral request over a list: a `GuiListIntent` pairs the list's opaque `GuiListId` with a `GuiListAct` keyed by the row's stable `GuiRowKey`, and the *Client core* resolves it to the destination's own behaviour. A `GuiHeroIntent` carries the Hero's list and a `GuiHeroAct` the same way. A `GuiPointerAct` carries the semantic `RegionTarget` and the gesture. The window names no destination in any of them.
 _Avoid_: list command, row command, pointer point
+
+### List drag
+The window's one drag of list rows. A press on a row, then motion past the threshold, starts it. The drag carries the source list, the carried rows, the pointer, and the grab point. The window root captures the pointer. A preview card follows the pointer above every panel. A release over a *Drop target* drops. A release anywhere else, Esc, or a new press cancels. The sources are the Library rows and the Workspace rows that offer Enqueue, the Queue rows, and the Snapcast Snapclient rows.
+_Avoid_: ghost, drag ghost, DnD
+
+### Drop target
+A list that takes a *List drag*'s drop. The *Queue list* takes a drop between its rows, at the *Insertion position*. The Snapcast list takes a drop onto a group. A target shows nothing at a position where a release would change nothing.
+_Avoid_: drop zone
+
+### Insertion position
+The place between two Queue rows, or at either end, where a release puts the dragged rows or items. The position changes only when the pointer moves clearly past a boundary. The *Queue list* shows the position as one line.
+_Avoid_: insertion line (the line is only how the position paints)
 
 ## Audiobookshelf
 
