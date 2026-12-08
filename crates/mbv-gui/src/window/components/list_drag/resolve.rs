@@ -164,6 +164,18 @@ impl ListBox {
         at.y - self.top + scroll_top
     }
 
+    /// The point a press at `at` grabs the row whose top edge is `row_top` in
+    /// the list's content (design D3, D8): the press relative to that row's
+    /// top-left corner, so the preview keeps the offset the user grabbed the row
+    /// at. The box and the offset name the row's place; no DOM read is needed.
+    #[must_use]
+    pub fn grab_of(&self, at: DragPoint, row_top: f32, scroll_top: f32) -> DragPoint {
+        DragPoint {
+            x: at.x - self.left,
+            y: at.y - (self.top + row_top - scroll_top),
+        }
+    }
+
     /// The box's top edge, in the window's client pixels: where the list's
     /// visible rows start (design D9).
     #[must_use]

@@ -2,7 +2,7 @@
 //! 38): the window's one list. Every list the window paints — a Library
 //! destination's flat or tree list, the Queue, and a Hero's Workspace table —
 //! paints through this level, so one viewport, one row host, one hover and menu
-//! path, one notice band, and one drag reorder serve them all.
+//! path, one notice band, and one drag serve them all.
 //!
 //! A level extends the base through the sealed [`ListSource`] and [`RowExtra`]
 //! traits (design D2): the level names its own row key and its own cells, and
@@ -11,10 +11,11 @@
 //! (`list/workspace/`) — so the seal ([`private::Sealed`]) makes a list outside
 //! this level a compile error. A level supplies [`ListCaps`], which switches on
 //! the mechanics it paints (active row, letters, header), and a [`ListSink`],
-//! which carries every act the level's rows and controls raise. The drag
-//! reorder (design D9) is declared where its row boxes are built — the level's
-//! row build passes its sink to [`viewport::use_list_rows`] — so a reordering
-//! list cannot exist without its drag boxes.
+//! which carries every act the level's rows and controls raise. A level is a
+//! drag source where its row boxes are built — its row build passes its sink to
+//! [`viewport::use_list_rows`], and the shell reads the level's `drag_source`
+//! back (`gui-native-drag-and-drop` design D3) — so a list that drags cannot
+//! exist without its row boxes.
 //!
 //! The base takes data, never markup: a source carries its rows, its
 //! capabilities, and its sink, and a level's look is a value at the level root

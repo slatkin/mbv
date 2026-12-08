@@ -2,17 +2,17 @@
 //! list level the Queue panel and the folded queue paint. It extends LIST BASE
 //! with the facts only the Queue has — the stable `QueueSlotId` rows, the padded
 //! queue ordinal, the progress ring in the right column, the now-playing and
-//! marked fills, and the drag reorder that the row build arms — it passes its
-//! sink to [`viewport::use_list_rows`] — and the Queue's own resolution turns
-//! into the move request it sends today.
+//! marked fills, and the `Reorder` drag its rows arm
+//! (`gui-native-drag-and-drop` design D3) — and the Queue's own resolution turns
+//! the drop into the move request it sends.
 //!
 //! The level reads the queue frame's rows — one `Root` row per slot, the
 //! structural rows a queue never mints — and paints them through the base's
 //! viewport, so the Queue shares every list mechanic: the virtual window, the
 //! native scroll, the hover controls, the pointer markers, the play marks, and
-//! the drag's ghost and insertion line. Its own look is the level's: the row
-//! painter ([`row`]) paints the ordinal, the title, and the trailing cluster
-//! inside this level, named through
+//! the row press that arms the window's one drag. Its own look is the level's:
+//! the row painter ([`row`]) paints the ordinal, the title, and the trailing
+//! cluster inside this level, named through
 //! [`RowPainter`](crate::window::components::list::private::RowPainter), and the
 //! level's look tokens (`assets/app.css`'s `[data-queue-list]` rules and this
 //! module's root values) carry the now-playing, marked, and hovered fills
@@ -32,6 +32,8 @@ mod heights;
 mod row;
 mod rows;
 mod source;
+#[cfg(test)]
+mod tests;
 mod view;
 
 pub use view::QueueView;

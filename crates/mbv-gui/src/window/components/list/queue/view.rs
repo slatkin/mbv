@@ -22,18 +22,21 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::GuiListId;
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::queue::GuiQueue;
 use crate::bridge::frame::theme::GuiRole;
-use crate::bridge::intent::GuiListIntent;
+use crate::bridge::intent::{GuiListDrop, GuiListIntent};
 use crate::window::components::list::queue::heights::queue_heights;
 use crate::window::components::list::queue::row::{
     HOVERED_TRAILING_PAD_PX, RIGHT_COL_PX, ROW_INSET_PX,
 };
 use crate::window::components::list::queue::rows::painted_rows;
-use crate::window::components::list::queue::source::{QueueCells, QueueSource, queue_row_key};
+use crate::window::components::list::queue::source::{
+    QueueCells, QueueSource, carried_rows, queue_row_key, send_drop,
+};
 use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
 use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list_drag::{DragKind, DragSourceSpec};
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 use crate::window::theme::role_var;
@@ -68,9 +71,11 @@ const EMPTY_QUEUE_TEXT: &str = "¯\\_(ツ)_/¯";
 /// travels as its section's one handle (`share-gui-sections-by-rc` design D1),
 /// so a render clones the handle, never the rows.
 ///
-/// A row press arms the window's one drag (design D4); the window root captures
-/// the pointer and drives the drag (`gui-native-drag-and-drop` design D2), so
-/// this root paints no pointer handler of its own.
+/// A row press arms the window's one drag (design D3): the level is a `Reorder`
+/// source, so the press carries every marked row in queue order and the drop
+/// moves them. The window root captures the pointer and drives the drag
+/// (`gui-native-drag-and-drop` design D2), so this root paints no pointer
+/// handler of its own.
 #[component]
 pub fn QueueView(
     queue: SectionRef<GuiQueue>,
@@ -95,7 +100,22 @@ pub fn QueueView(
         painted_rows(&queue)
     });
     let rows: Arc<[ListRow<QueueSlotId, QueueCells>]> = Arc::clone(&cached.rows);
-    let source = QueueSource::new(id.clone(), Arc::clone(&rows), sink, &queue);
+
+    // The level's drag source (design D3): the rows a press carries — every
+    // marked row in queue order — and the drop that moves them. Each rule is the
+    // scope's one callback, rebuilt with this render's rows and marks.
+    let carried_from = Arc::clone(&rows);
+    let carried_marks = queue.marks.clone();
+    let carries = use_callback(move |pressed: GuiRowKey| {
+        carried_rows(&carried_from, &carried_marks, &pressed)
+    });
+    let drop_sink = sink.clone();
+    let on_drop = use_callback(move |(carried, drop): (Vec<GuiRowKey>, GuiListDrop)| {
+        send_drop(&drop_sink, carried, drop);
+    });
+    let drag = DragSourceSpec::new(DragKind::Reorder, carries, on_drop);
+
+    let source = QueueSource::new(id.clone(), Arc::clone(&rows), sink, &queue, drag);
     let cursor = queue.cursor.map(QueueSlotId::from_raw);
 
     // The two DOM reports (design D11): the measured viewport — which scrolls

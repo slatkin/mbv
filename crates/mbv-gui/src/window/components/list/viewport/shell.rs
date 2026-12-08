@@ -20,12 +20,13 @@
 //! row's `li` box, its height, and its pointer marker are the viewport's own, so
 //! the marker and the window always agree, and the host paints no second height.
 //!
-//! The drag reorder (design D9) and the `ActiveRow` capability (design D3)
-//! paint here: a row press arms the window's one drag over the list's row
-//! boxes — the boxes the level's row build built because it passed its sink —
-//! and the anchored row paints the drag's insertion line and ghost card
-//! (`reorder`), while a list that turns `ActiveRow` on paints the row the
-//! playhead is on with the active fill.
+//! The row press arms the window's one drag (design D3, `press`): a plain
+//! primary press on a row of a source list hands the window's session the rows
+//! the level's rule carries, the card the row paints, and the offset the user
+//! grabbed it at. The window root captures the pointer and drives the drag
+//! (`gui-native-drag-and-drop` design D2), so the shell paints no drag of its
+//! own; a list that turns `ActiveRow` on paints the row the playhead is on with
+//! the active fill.
 
 use dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::*;
@@ -37,9 +38,7 @@ use crate::window::components::list::notice::list_notice;
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::heights::RowHeights;
-use crate::window::components::list::viewport::reorder::{
-    ReorderCapability, ReorderMarker, RowDrag,
-};
+use crate::window::components::list::viewport::press::{PressFacts, RowPress};
 use crate::window::components::list::viewport::scroll::{
     ListScroll, reveal_span, scroll_span_to_top,
 };
@@ -48,6 +47,7 @@ use crate::window::components::list::viewport::window::{ListWindow, RowLayout, r
 use crate::window::components::list::{
     ListRow, ListSink, ListSource, TileBox, painted_state, role_takes_press,
 };
+use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::input::f32_from_f64;
 use crate::window::layout::length_moved;
@@ -84,9 +84,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
 
 /// The list's scroll shell over its rows (design D3): the list's notice line,
 /// the window, the spacers, the measured height, the native offset, and the
-/// rows-in-view report. Every row paints through the base's [`RowHost`], and a
-/// list whose row build passed its sink arms the window's drag from each row's
-/// press and paints the drop's parts (design D9).
+/// rows-in-view report. Every row paints through the base's [`RowHost`], and the
+/// rows of a list that is a drag source arm the window's drag on a plain primary
+/// press (design D3, `press`).
 pub fn list_viewport<S>(wiring: &ViewportWiring<'_, S>) -> Element
 where
     S: ListSource,
@@ -100,17 +100,25 @@ where
     let padding = wiring.padding;
     let sink = wiring.source.sink();
 
-    // The drag reorder's facts (design D9): every row's box, which a press
-    // resolves its drop against, and the drag the list paints. The
-    // marker belongs to this list's scope, so a motion repaints the rows it
-    // anchors on; the scroller's box comes from the measurement below.
-    let marker: Signal<Option<ReorderMarker<S::Extra>>> = use_signal(|| None);
+    // The list's measured box, which the rows in view, a flat list's Fact
+    // columns, and a row press read, and the row a pointer last pressed in this
+    // list: a press moves the core's pick to the row under the pointer, and that
+    // pick change is no navigation, so the pick reveal leaves the row where the
+    // user sees it.
     let viewport: Signal<ListBox> = use_signal(ListBox::default);
-    // The row a pointer last pressed in this list: a press moves the core's
-    // pick to the row under the pointer, and that pick change is no
-    // navigation, so the pick reveal leaves the row where the user sees it.
     let pressed: Signal<Option<S::Key>> = use_signal(|| None);
-    let reorder = ReorderCapability::new(marker, viewport, wiring.store);
+    // The row press's facts (design D3): the level's source, the window's
+    // session, the list's box, and the row table a press names its row's place
+    // in. The table is the level's row build's — it built one because it passed
+    // its sink.
+    let press = PressFacts {
+        session: try_consume_context::<ListDragSession>(),
+        source: wiring.source.drag_source(),
+        list: sink.list().clone(),
+        viewport,
+        boxes: wiring.cached.boxes().cloned(),
+        scroll_top: view.scroll_top,
+    };
 
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
@@ -181,7 +189,7 @@ where
                             "aria-hidden": "true",
                         }
                         for run in display_runs(painted) {
-                            {painted_row(wiring, &run, scrolled.start, &reorder, pressed)}
+                            {painted_row(wiring, &run, scrolled.start, &press, pressed)}
                         }
                         li {
                             style: "height: {below}px;",
@@ -229,16 +237,15 @@ fn display_runs<Key, Extra>(painted: &[ListRow<Key, Extra>]) -> Vec<DisplayRun<'
 }
 
 /// Paint one display row of the window: its box, its pointer marker and height,
-/// the press that arms the reorder drag when the level's row build passed its
-/// sink, which records the row a pointer pressed (so the pick reveal can tell a
-/// press's pick from a navigation's), the row's host, and the drag's art while
-/// the row anchors one. A Thumbnails tile row paints through [`painted_tiles`]
-/// instead (design D9).
+/// the press that arms the window's drag on a row of a source list, which also
+/// records the row a pointer pressed (so the pick reveal can tell a press's pick
+/// from a navigation's), and the row's host. A Thumbnails tile row paints
+/// through [`painted_tiles`] instead (design D9).
 fn painted_row<S>(
     wiring: &ViewportWiring<'_, S>,
     run: &DisplayRun<'_, S::Key, S::Extra>,
     window_start: usize,
-    reorder: &ReorderCapability<S::Extra>,
+    facts: &PressFacts,
     mut pressed: Signal<Option<S::Key>>,
 ) -> Element
 where
@@ -264,14 +271,10 @@ where
         Vec::new()
     };
     let id = key.to_string();
+    let press = RowPress::of(facts, row, key.clone());
     let host_row = row.clone().into_key(key);
     let pressed_key = row.key.clone();
     let sender = sink.sender();
-    // The drag arms only where the level's row build carried its sink: those
-    // are the one fact that says this list reorders.
-    let boxes = wiring.cached.boxes();
-    let RowDrag { press, art } =
-        reorder.row(boxes, reorder.drag().as_ref(), &sender, &host_row, height);
     rsx! {
         li {
             key: "{id}",
@@ -290,9 +293,6 @@ where
                 height,
                 sender,
             }
-            if let Some(art) = art {
-                {art}
-            }
         }
     }
 }
@@ -304,8 +304,8 @@ where
 /// the tile row's box carries neither, because the pointer over the gap between
 /// two tiles resolves to no tile rather than to whichever tile opened the row.
 ///
-/// A tile starts no drag: the level's row build passed no sink, so the row
-/// holds no boxes to resolve a drop against, and the tile paints no arm.
+/// A tile starts no drag: a Thumbnails grid is the Library's layout, not its
+/// drag source, so the tile records its press and paints no arm.
 fn painted_tiles<S>(
     wiring: &ViewportWiring<'_, S>,
     run: &DisplayRun<'_, S::Key, S::Extra>,

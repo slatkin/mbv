@@ -31,7 +31,7 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
-use crate::bridge::intent::GuiRowAnchor;
+use crate::bridge::intent::{GuiListDrop, GuiRowAnchor};
 use crate::window::clock::{Clock, FiredTimers, TimerId};
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::components::list::viewport::{ListScroll, set_scroll_top};
@@ -70,6 +70,74 @@ pub struct DropTargetSpec {
     /// The level's own no-op rule, `None` on a `Between` target, which uses the
     /// session's own rule (design D6).
     pub noop: Option<Callback<(Vec<GuiRowKey>, GuiRowAnchor), bool>>,
+}
+
+/// One list's drag source (design D3): what a press on one of its rows arms the
+/// window's drag with, and where the drop goes. A source level builds one per
+/// render — its callbacks come from `use_callback`, so a re-render keeps one id
+/// per rule — and reads it back to the shell through
+/// [`ListSource::drag_source`](crate::window::components::list::ListSource). The
+/// Library and the Workspace pass `Enqueue` and their own senders; the Queue
+/// passes `Reorder` and fills its rows from its marks.
+#[derive(Clone)]
+pub struct DragSourceSpec {
+    /// What the drop means.
+    kind: DragKind,
+    /// The rows a drag starting on the row the key names carries, in list order.
+    /// An empty list is a row that arms no drag — a Library row that offers no
+    /// Enqueue.
+    rows: Callback<GuiRowKey, Vec<GuiRowKey>>,
+    /// The level's own sender, over the rows the drag carries and the drop it
+    /// releases: the level wraps the two into its own intent.
+    on_drop: Callback<(Vec<GuiRowKey>, GuiListDrop)>,
+}
+
+impl DragSourceSpec {
+    /// One level's drag source: what the drop means, the rows-to-carry rule,
+    /// and the level's sender.
+    #[must_use]
+    pub fn new(
+        kind: DragKind,
+        rows: Callback<GuiRowKey, Vec<GuiRowKey>>,
+        on_drop: Callback<(Vec<GuiRowKey>, GuiListDrop)>,
+    ) -> Self {
+        Self {
+            kind,
+            rows,
+            on_drop,
+        }
+    }
+
+    /// What the drop means (design D3).
+    #[must_use]
+    pub fn kind(&self) -> DragKind {
+        self.kind
+    }
+
+    /// The rows a drag starting on `pressed` carries, in list order (design D3);
+    /// empty when the row arms no drag.
+    #[must_use]
+    pub fn rows(&self, pressed: GuiRowKey) -> Vec<GuiRowKey> {
+        self.rows.call(pressed)
+    }
+
+    /// The level's sender over one drag's carried rows (design D3): the session
+    /// hands the drop to it, and the level wraps the rows and the drop into its
+    /// own intent.
+    #[must_use]
+    pub fn sender(&self, rows: Vec<GuiRowKey>) -> Callback<GuiListDrop> {
+        let on_drop = self.on_drop;
+        Callback::new(move |drop: GuiListDrop| on_drop.call((rows.clone(), drop)))
+    }
+}
+
+impl fmt::Debug for DragSourceSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The rules are the level's own closures, which no log can name.
+        f.debug_struct("DragSourceSpec")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The window's list drag session (design D1): the machine, the registered
@@ -236,6 +304,14 @@ impl ListDragSession {
     #[must_use]
     pub fn kind(&self) -> Option<DragKind> {
         self.state.read().kind()
+    }
+
+    /// The rows the armed drag carries, in list order, `None` while no drag is
+    /// armed (design D3): the rows a release would move, which the rows paint as
+    /// carried while the drag runs.
+    #[must_use]
+    pub fn carried(&self) -> Option<Vec<GuiRowKey>> {
+        self.state.read().carried().map(<[GuiRowKey]>::to_vec)
     }
 
     /// The handlers the armed drag reports to: this session's own steps, so the

@@ -15,11 +15,11 @@
 //! rules its keys, its native scroll, and its measurement share, and the shell
 //! reads that value and reports the DOM's two facts back into it.
 //!
-//! The drag reorder is the viewport's drag (design D9): a row press arms the
-//! window's one gesture over the level's row boxes — the boxes [`use_list_rows`]
-//! built because the level's row build passed its sink — and the shell paints
-//! the insertion line and the ghost card inside the anchored row's box
-//! (`reorder`). The window root captures the pointer for the drag and drives it
+//! The drag is the viewport's press (design D3): a plain primary press on a row
+//! of a source list arms the window's one drag over the level's row boxes — the
+//! boxes [`use_list_rows`] built, because the level's row build passed its sink
+//! — with the rows the level's rule carries and the card the row paints
+//! (`press`). The window root captures the pointer for the drag and drives it
 //! (`gui-native-drag-and-drop` design D2), so a source list that unmounts
 //! mid-drag keeps its drag.
 //!
@@ -30,7 +30,7 @@
 
 mod cached;
 pub(in crate::window::components) mod heights;
-mod reorder;
+mod press;
 mod scroll;
 mod scrollbar;
 mod shell;

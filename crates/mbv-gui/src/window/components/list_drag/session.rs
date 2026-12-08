@@ -50,6 +50,25 @@ pub struct DragPreview {
     pub more: usize,
 }
 
+impl DragPreview {
+    /// The card a press on a row paints (design D3, D8): the row's own art,
+    /// title, and subtitle, and how many further rows the drag carries.
+    #[must_use]
+    pub fn of(
+        art: Option<GuiRowThumbFrame>,
+        title: String,
+        subtitle: Option<String>,
+        carried: usize,
+    ) -> Self {
+        Self {
+            art,
+            title,
+            subtitle,
+            more: carried.saturating_sub(1),
+        }
+    }
+}
+
 /// The payload a source level arms a drag with (design D3): the source list and
 /// the rows it carries, what the drag means, the card it shows, the grab
 /// offset, and the level's own sender.
@@ -390,6 +409,14 @@ impl Drag {
     #[must_use]
     pub fn kind(&self) -> Option<DragKind> {
         self.source.as_ref().map(|source| source.kind)
+    }
+
+    /// The rows the armed drag carries, in list order, `None` while no drag is
+    /// armed (design D3): the rows a release would move, and the rows that paint
+    /// as carried while the drag runs.
+    #[must_use]
+    pub fn carried(&self) -> Option<&[GuiRowKey]> {
+        self.source.as_ref().map(|source| source.rows.as_slice())
     }
 
     /// The card the running drag shows, `None` while no drag runs (design D8).
