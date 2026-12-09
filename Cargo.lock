@@ -3767,10 +3767,12 @@ dependencies = [
  "mbv-ctrl",
  "mbv-daemon",
  "mbv-emby",
+ "mbv-net",
  "mbv-queue",
  "mimalloc",
  "nix",
  "openssl",
+ "rstest",
  "serde_json",
  "tracing",
 ]

@@ -90,6 +90,11 @@ nix = { workspace = true, features = ["term"] }
 serde_json.workspace = true
 openssl.workspace = true
 
+[dev-dependencies]
+mbv-config = { path = "../mbv-config", features = ["test"] }
+mbv-net = { path = "../mbv-net", features = ["test"] }
+rstest.workspace = true
+
 [package.metadata.deb]
 maintainer = "slatkin <slatkin@gmail.com>"
 copyright = "2024, slatkin"
