@@ -144,6 +144,33 @@ fn connect_emby_rejects_non_interactive_terminal_without_touching_state() {
     );
 }
 
+/// Contract (spec *mbvd connect runs as the daemon's user*, scenario
+/// *Administrator runs connect as root*): an effective uid of 0 is a usage
+/// error (exit 2) whose message names the command to rerun under the daemon's
+/// user; any other uid passes the check. The uid is injected, so no test
+/// depends on the uid that runs the suite.
+#[rstest]
+#[case::root_refused(0, false)]
+#[case::daemon_user_accepted(1000, true)]
+fn refuse_root_only_refuses_an_effective_uid_of_zero(
+    #[case] effective_uid: u32,
+    #[case] accepted: bool,
+) {
+    let outcome = refuse_root(effective_uid);
+    assert_eq!(outcome.is_ok(), accepted);
+    let Err(error) = outcome else {
+        return;
+    };
+    assert!(error.is_usage_error());
+    assert_eq!(exit_code_for_error(&error), 2);
+    assert!(
+        error
+            .to_string()
+            .contains("sudo -u mbvd mbvd --connect emby")
+    );
+    assert!(error.to_string().contains("readable by the mbvd daemon"));
+}
+
 /// Contract (spec *Candidate setup validates before commit*, scenario
 /// *Candidate validates*): a validated candidate commits the setup at its first
 /// revision with the identity the server returned, and its token as the Emby

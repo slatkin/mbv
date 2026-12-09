@@ -86,7 +86,7 @@ mbv-config = { path = "../mbv-config" }
 libc.workspace = true
 tracing.workspace = true
 mimalloc.workspace = true
-nix = { workspace = true, features = ["term"] }
+nix = { workspace = true, features = ["term", "user"] }
 serde_json.workspace = true
 openssl.workspace = true
 

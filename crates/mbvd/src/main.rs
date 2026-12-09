@@ -33,6 +33,7 @@ fn print_usage() {
     eprintln!(
         "  --log-level accepts a level (error, warn, info, debug, trace; default info) optionally followed by target overrides, e.g. info,player=debug"
     );
+    eprintln!("  --connect emby must run as the mbvd user: sudo -u mbvd mbvd --connect emby");
 }
 
 fn daemon_running() -> bool {
@@ -237,12 +238,27 @@ fn commit_emby_setup(
     Ok(setup)
 }
 
+/// `--connect emby` refuses an effective uid of 0 (design D7a). As root it
+/// writes root-owned `0600` setup and secret files that the `mbvd` daemon,
+/// running as user `mbvd`, cannot read — it would then silently start with no
+/// Emby runtime. The refusal is a usage error raised before any prompt, lock,
+/// or write, so it changes no persisted or active state.
+fn refuse_root(effective_uid: u32) -> Result<(), DaemonError> {
+    if effective_uid == 0 {
+        return Err(DaemonError::usage(
+            "mbvd: refusing to run as root; run sudo -u mbvd mbvd --connect emby so the written files are readable by the mbvd daemon",
+        ));
+    }
+    Ok(())
+}
+
 fn connect_emby() -> Result<(), DaemonError> {
     if !interactive_terminal() {
         return Err(DaemonError::usage(
             "mbvd: --connect emby requires an interactive terminal",
         ));
     }
+    refuse_root(nix::unistd::geteuid().as_raw())?;
     let _lock = administration_lock("emby")?;
     let server_url = prompt("Emby server URL")?;
     let username = prompt("Username")?;
