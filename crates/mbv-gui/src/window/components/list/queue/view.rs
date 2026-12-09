@@ -57,14 +57,15 @@ use mbv_queue::QueueSlotId;
 #[must_use]
 fn tokens() -> String {
     format!(
-        "--list-frame-divider: 0; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --list-row-hover-inset: {ROW_INSET_PX}px; --queue-row-pad-end: {ROW_INSET_PX}px; --queue-row-hover-pad-end: {HOVERED_TRAILING_PAD_PX}px; --queue-right-col: {RIGHT_COL_PX}px; --row-fill: var(--list-row-fill);"
+        "--list-frame-divider: 0; --list-scrollbar-inset: 8px; --list-row-fill: transparent; --list-heading-padding: 0 calc(var(--mbv-cell-col) * 2); --list-heading-family: inherit; --list-heading-size: inherit; --list-heading-weight: inherit; --list-heading-spacing: normal; --list-heading-transform: uppercase; --list-heading-tone: var(--mbv-groupHeadingFg); --list-row-hover-inset: {ROW_INSET_PX}px; --queue-row-pad-end: {ROW_INSET_PX}px; --queue-row-hover-pad-end: {HOVERED_TRAILING_PAD_PX}px; --queue-right-col: {RIGHT_COL_PX}px; --row-fill: var(--list-row-fill);"
     )
 }
 
-/// The scroller's padding: the queue column's inline inset. The gap the list
+/// The scroller's padding: the queue column's inline inset. The trailing 24px
+/// holds the scrollbar's 8px gap on each side of its 8px thumb. The gap the list
 /// keeps under its header is the panel's own top margin, outside the box the
 /// core's capacity measures.
-const PADDING: &str = "0 8px";
+const PADDING: &str = "0 24px 0 8px";
 
 /// The empty-queue text, as the TUI's local queue shows it. The frame carries
 /// no queue link, so the remote-queue text cannot be selected; the first slice
