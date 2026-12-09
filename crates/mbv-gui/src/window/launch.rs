@@ -738,6 +738,10 @@ pub fn launch(
         pin,
         link,
     );
+    startup_mark!(
+        "gui.startup.run_app",
+        "the window application is built and the event loop runs"
+    );
     event_loop
         .run_app(application)
         .expect("the window event loop runs");

@@ -104,18 +104,20 @@ runs — so the GUI holds no recovery path of its own.
 
 ## Startup marks
 
-Every launch logs six `gui.startup.*` lines under the `gui_startup` target,
+Every launch logs seven `gui.startup.*` lines under the `gui_startup` target,
 each stamped with `elapsed_ms` since `main`'s first statement
 (`src/startup_marks.rs`): `begin` (the app log is installed), `event_loop` (the
-launch state, the panel host, and the event loop are ready), `window` (the
-first window opens), `renderer` (the window surface, the GPU device, and the
+launch state, the panel host, and the event loop are ready), `run_app` (the
+window application is built and winit's loop starts), `window` (the first
+window opens), `renderer` (the window surface, the GPU device, and the
 renderer's pipelines are up), `initial_build` (the first build is styled and
 laid out), and `first_frame` (the first frame reached the compositor). They
-split a slow launch by phase: a cold driver cache stretches `window` to
-`renderer`, a cold page cache or a huge restored view stretches
-`renderer` to `initial_build`, and a busy compositor stretches
-`initial_build` to `first_frame`. Each mark is one-shot per process, so a
-re-dock and every later frame log nothing.
+split a slow launch by phase: `event_loop` to `run_app` is the document and
+its contexts, `run_app` to `window` is winit's Wayland startup and the
+compositor's first configure, `window` to `renderer` is the surface and the
+GPU, `renderer` to `initial_build` is the first style and layout, and
+`initial_build` to `first_frame` is the paint and the present. Each mark is
+one-shot per process, so a re-dock and every later frame log nothing.
 
 ## The live re-dock
 
