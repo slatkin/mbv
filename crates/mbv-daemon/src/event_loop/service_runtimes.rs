@@ -30,7 +30,9 @@ impl DaemonLoop {
         );
         for kind in self.owner.service_runtimes.take() {
             match kind {
-                ServiceKind::Emby => self.apply_emby_runtime(),
+                // The Emby runtime follows its stored setup, never a Queue
+                // credential (design D5).
+                ServiceKind::Emby => {}
                 ServiceKind::Audiobookshelf => self.apply_audiobookshelf_runtime(),
                 ServiceKind::Subsonic => self.apply_subsonic_runtime(),
             }
@@ -63,12 +65,10 @@ impl DaemonLoop {
     /// what a queue mutation wants and a rejection does not.
     pub(super) fn clear_service_runtime(&mut self, kind: ServiceKind) {
         match kind {
-            ServiceKind::Emby => crate::drop_emby_runtime(
-                &mut self.emby_runtime,
-                &mut self.ws_send_tx,
-                &self.player,
-                &self.client,
-            ),
+            // An Emby authentication failure is a reported failure that keeps
+            // the runtime: the store never holds an Emby credential, so the
+            // rejection path never reaches it (design D5).
+            ServiceKind::Emby => {}
             ServiceKind::Audiobookshelf => {
                 self.audiobookshelf_runtime = None;
                 crate::install_daemon_audiobookshelf_context(&self.player, None, &self.merged_tx);
@@ -78,56 +78,6 @@ impl DaemonLoop {
                 crate::install_daemon_subsonic_context(&self.player, None, &self.merged_tx);
             }
         }
-    }
-
-    /// Install the Emby runtime from the held credential, or drop it when the
-    /// queue holds none. A Queue credential carries no setup revision, so the
-    /// runtime's revision stays `0` (design D5).
-    fn apply_emby_runtime(&mut self) {
-        let credential = self.owner.queue_credentials.get(ServiceKind::Emby).cloned();
-        let Some(QueueCredential::Emby {
-            server_url,
-            user_id,
-            token,
-        }) = credential
-        else {
-            crate::drop_emby_runtime(
-                &mut self.emby_runtime,
-                &mut self.ws_send_tx,
-                &self.player,
-                &self.client,
-            );
-            return;
-        };
-        let values = crate::EmbyRuntimeValues {
-            server_url,
-            user_id,
-            token: token.as_str().to_string(),
-            revision: 0,
-        };
-        let generation = self.owner.service_runtimes.next_generation(
-            ServiceKind::Emby,
-            self.emby_runtime.as_ref().map(|runtime| runtime.generation),
-        );
-        crate::install_emby_runtime(
-            &values,
-            generation,
-            &mut self.emby_runtime,
-            &mut self.ws_send_tx,
-            &self.merged_tx,
-            &self.direct_commands,
-            self.audio_only,
-            &mut DaemonOwnerContext {
-                player: &self.player,
-                client: &self.client,
-                owner: &mut self.owner,
-                shared_queue: &self.shared_queue,
-                ctrl_clients: &self.ctrl_clients,
-                merged_tx: &self.merged_tx,
-                audiobookshelf: self.audiobookshelf_runtime.as_ref(),
-                subsonic: self.subsonic_runtime.as_ref(),
-            },
-        );
     }
 
     /// Install the Audiobookshelf runtime from the held credential, or drop it.

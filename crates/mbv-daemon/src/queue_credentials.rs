@@ -157,21 +157,6 @@ pub(crate) fn prune_credentials_to_queue(
 fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
     match (held, candidate) {
         (
-            QueueCredential::Emby {
-                server_url: held_server,
-                user_id: held_user,
-                ..
-            },
-            QueueCredential::Emby {
-                server_url,
-                user_id,
-                ..
-            },
-        ) => {
-            mbv_config::same_server_url(held_server, server_url)
-                && held_user.trim() == user_id.trim()
-        }
-        (
             QueueCredential::Subsonic {
                 server_url: held_server,
                 username: held_user,
@@ -207,7 +192,6 @@ fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
 /// a secret (design D2).
 fn account_name(credential: &QueueCredential) -> Option<&str> {
     match credential {
-        QueueCredential::Emby { user_id, .. } => Some(user_id.as_str()),
         QueueCredential::Subsonic { username, .. } => Some(username.as_str()),
         QueueCredential::Audiobookshelf { .. } => None,
     }
@@ -215,8 +199,7 @@ fn account_name(credential: &QueueCredential) -> Option<&str> {
 
 fn server_url(credential: &QueueCredential) -> &str {
     match credential {
-        QueueCredential::Emby { server_url, .. }
-        | QueueCredential::Audiobookshelf { server_url, .. }
+        QueueCredential::Audiobookshelf { server_url, .. }
         | QueueCredential::Subsonic { server_url, .. } => server_url,
     }
 }
@@ -302,27 +285,6 @@ pub(crate) fn missing_credential_reason<'a>(
 /// (design D5a, D9).
 pub(crate) fn rejected_credential_report(kind: ServiceKind) -> String {
     format!("the {} credential is no longer valid", kind.display_name())
-}
-
-/// Whether a daemon error is Emby's explicit rejection of the credential it
-/// presented (design D5a). A transient failure is not a rejection, so it keeps
-/// the credential.
-pub(crate) fn is_emby_rejection(error: &crate::DaemonLibError) -> bool {
-    std::error::Error::source(error)
-        .and_then(|source| source.downcast_ref::<mbv_emby::EmbyError>())
-        .is_some_and(mbv_emby::EmbyError::is_auth)
-}
-
-/// Tell the event loop when `error` is Emby's explicit rejection of its
-/// credential (design D5a). A transient failure reports nothing and keeps the
-/// credential.
-pub(crate) fn report_emby_rejection(
-    tx: &std::sync::mpsc::Sender<crate::DaemonEvent>,
-    error: &crate::DaemonLibError,
-) {
-    if is_emby_rejection(error) {
-        send_credential_rejection(tx, ServiceKind::Emby);
-    }
 }
 
 /// Tell the event loop that `kind`'s Service rejected its credential, so the

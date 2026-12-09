@@ -313,24 +313,6 @@ fn retarget_emby_client(client: &Arc<Mutex<mbv_emby::EmbyClient>>, values: &Emby
     values.apply_to(&mut client.lock().unwrap());
 }
 
-/// Drop the Emby runtime (design D5): stop the WebSocket, clear the Player's
-/// Emby pair and the owner's Emby client, and set the runtime to `None`. The
-/// client carries no token afterwards, so nothing reads it as a usable Emby
-/// credential.
-pub(super) fn drop_emby_runtime(
-    current: &mut Option<EmbyOwnerContext>,
-    ws_send_tx: &mut Option<mbv_ws::WsSender>,
-    player: &Player,
-    client: &Arc<Mutex<mbv_emby::EmbyClient>>,
-) {
-    if let Some(ws_sender) = ws_send_tx.take() {
-        ws_sender.shutdown();
-    }
-    player.update_emby_credentials(String::new(), String::new());
-    client.lock().unwrap().token.clear();
-    *current = None;
-}
-
 /// Install the Audiobookshelf runtime from `values` at `generation` (design
 /// D5): the owner context with the setup, the API key, and the owner's stable
 /// device identity.

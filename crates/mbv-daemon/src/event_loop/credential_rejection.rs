@@ -6,6 +6,10 @@
 //! queue and its slots, drops that kind's runtime, and forgets the credential,
 //! so the next edit that adds an item of that kind must carry a valid one. A
 //! transient failure reports nothing and keeps the credential.
+//!
+//! The store never holds an Emby credential, so an Emby authentication failure
+//! is a reported failure that keeps its runtime (design D5). Only
+//! Audiobookshelf and Subsonic reach this hook.
 
 use super::EventOutcome;
 use super::{DaemonLoop, DaemonRole};
