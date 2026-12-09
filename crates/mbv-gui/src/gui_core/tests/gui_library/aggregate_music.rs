@@ -132,12 +132,13 @@ fn app_with_aggregate_albums(first: Vec<MusicAlbum>, second: Vec<MusicAlbum>) ->
     app
 }
 
-/// The union's album ids, sorted so the assertion reads the set of albums
-/// without depending on artist or release order.
+/// The destination's album ids, sorted so the assertion reads the set of
+/// albums without depending on collection, artist, or release order.
 fn union_album_ids(projection: &GuiMusicProjection) -> Vec<String> {
     let mut ids: Vec<String> = projection
-        .artists
+        .collection_artists
         .iter()
+        .flat_map(|collection| &collection.artists)
         .flat_map(|artist| &artist.albums)
         .map(|album| album.album_id.clone())
         .collect();
@@ -169,10 +170,12 @@ fn an_aggregate_all_unions_the_members_loaded_albums() {
     );
 }
 
-/// A checked set narrows the union to the checked member's albums (change
-/// `aggregate-libraries` "A checked set narrows the list").
+/// A checked member stays the Hero's pick scope while every member's list paints
+/// (change `tree-accordion-library-roots` design D6): the checked set no longer
+/// narrows the list, so both members' albums stay, and the Hero picks the checked
+/// member's first album rather than another collection's.
 #[test]
-fn a_checked_member_narrows_the_union_to_its_albums() {
+fn a_checked_member_scopes_the_hero_not_the_list() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_aggregate_albums(
         vec![stored_album(
@@ -195,16 +198,25 @@ fn a_checked_member_narrows_the_union_to_its_albums() {
 
     assert_eq!(
         union_album_ids(&projection),
-        ["alb-b"],
-        "the checked member's albums are the whole union"
+        ["alb-b", "alb-ill"],
+        "every member's collection paints, checked or not"
+    );
+    assert_eq!(
+        projection.hero.as_ref().map(|hero| match &hero.subject {
+            GuiMusicHeroSubject::Album(album) => album.album_id.clone(),
+            GuiMusicHeroSubject::Artist(_) => panic!("the fixture picks no artist page"),
+        }),
+        Some("alb-b".to_string()),
+        "the Hero picks inside the checked member"
     );
 }
 
-/// Albums of one artist across both members group into one artist row, and the
-/// Hero picks the union's first album, as in a single library (change
-/// `aggregate-libraries` "The library replaces the group level").
+/// An artist both members hold paints one row under each member, and each row
+/// carries only its own member's album (change `tree-accordion-library-roots`
+/// design D5, D6): the collection rows are what keep the two apart, so the
+/// projection never folds one member's albums into the other's row.
 #[test]
-fn an_aggregate_union_groups_one_artist_across_members() {
+fn an_aggregate_paints_one_artist_list_per_member() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_aggregate_albums(
         vec![stored_album(
@@ -223,20 +235,36 @@ fn an_aggregate_union_groups_one_artist_across_members() {
 
     let projection = gui_music_projection(&mut app, 0);
 
-    assert_eq!(projection.artists.len(), 1, "one artist row for the union");
+    let members: Vec<(&str, Vec<Vec<&str>>)> = projection
+        .collection_artists
+        .iter()
+        .map(|collection| {
+            let albums = collection
+                .artists
+                .iter()
+                .map(|artist| {
+                    artist
+                        .albums
+                        .iter()
+                        .map(|album| album.album_id.as_str())
+                        .collect()
+                })
+                .collect();
+            (collection.key.as_str(), albums)
+        })
+        .collect();
     assert_eq!(
-        projection.artists[0]
-            .albums
-            .iter()
-            .map(|album| album.album_id.as_str())
-            .collect::<Vec<_>>(),
-        ["alb-ill", "alb-paul"],
-        "the artist row holds both members' albums in release order"
+        members,
+        [
+            (LIB_ID, vec![vec!["alb-ill"]]),
+            ("lib-music-b", vec![vec!["alb-paul"]]),
+        ],
+        "each member's own artist list holds only that member's album"
     );
     assert_eq!(
         projection.hero.as_ref().map(|hero| hero.album_count),
-        Some(2),
-        "the Hero counts the artist's union albums"
+        Some(1),
+        "the Hero counts the picked artist's albums inside its own member"
     );
 }
 
@@ -279,6 +307,10 @@ fn checking_a_member_opens_its_root_and_starts_its_album_fetch_once() {
     let http = MockHttp::new();
     http.respond_when("ParentId=lib-music-b&", 200, ALBUMS_B);
     let mut app = app_with_unopened_member(&http);
+    // The other member's album list is already loaded, so the checked member's
+    // fetch is the one this test drives: every collection loads (change
+    // `tree-accordion-library-roots` design D6), one fetch per pass.
+    app.seed_gui_music_albums_for_test(0, LIB_ID, &[("alb-ill", "Licensed to Ill")]);
     assert!(
         app.emby_library_level(1).is_none(),
         "the member starts unopened"

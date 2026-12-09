@@ -88,7 +88,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
         "alb-ill",
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
     );
-    let artist_key = gui_music_projection(&mut app, 0).artists[0]
+    let artist_key = first_artist(&gui_music_projection(&mut app, 0))
         .artist_key
         .clone();
 
@@ -295,7 +295,7 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
     );
     if with_page {
-        let artist_key = gui_music_projection(&mut app, 0).artists[0]
+        let artist_key = first_artist(&gui_music_projection(&mut app, 0))
             .artist_key
             .clone();
         crate::gui_core::test_support::stub_gui_state(|gui| {

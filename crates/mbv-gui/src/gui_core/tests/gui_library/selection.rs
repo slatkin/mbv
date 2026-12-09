@@ -40,11 +40,14 @@ fn checking_one_group_then_pressing_all_unions_every_group() {
     );
 }
 
-/// One selected group is the whole list: the other group's albums stay out, and
-/// the selected pill is the only one painted (add-gui-library-panel design D5,
-/// D6).
+/// Every collection paints its own artist list (change
+/// `tree-accordion-library-roots` design D6, row 5.3): the projection reads every
+/// collection's loaded albums whatever the selection, so one artist both
+/// collections hold paints an artist row under each, and each row holds only its
+/// own collection's album. The checked set stays the dropdown's and the Hero's
+/// pick scope; it no longer narrows the list.
 #[test]
-fn the_selected_group_alone_fills_the_list() {
+fn every_collection_paints_its_own_artist_list() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![stored_album(
@@ -53,10 +56,12 @@ fn the_selected_group_alone_fills_the_list() {
             "Beastie Boys",
             1986,
         )],
-        vec![
-            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 1989),
-            stored_album("alb-3ft", "3 Feet High and Rising", "De La Soul", 1989),
-        ],
+        vec![stored_album(
+            "alb-paul",
+            "Paul's Boutique",
+            "Beastie Boys",
+            1989,
+        )],
     );
 
     let projection = gui_music_projection(&mut app, 0);
@@ -67,31 +72,42 @@ fn the_selected_group_alone_fills_the_list() {
         [("Hip-Hop", true), ("Soul", false)],
         "the dropdown paints the core's selection"
     );
-    let artists: Vec<&str> = projection
-        .artists
+    let lists: Vec<(&str, Vec<&str>)> = projection
+        .collection_artists
         .iter()
-        .map(|artist| artist.name.as_str())
+        .map(|collection| {
+            let artists: Vec<&str> = collection
+                .artists
+                .iter()
+                .map(|artist| artist.name.as_str())
+                .collect();
+            (collection.name.as_str(), artists)
+        })
         .collect();
     assert_eq!(
-        artists,
-        ["Beastie Boys"],
-        "one row per artist of the selected group, in artist sort-name order"
+        lists,
+        [
+            ("Hip-Hop", vec!["Beastie Boys"]),
+            ("Soul", vec!["Beastie Boys"]),
+        ],
+        "the shared artist paints one row under each collection"
     );
-    let letters: Vec<char> = projection
-        .artists
+    let albums: Vec<Vec<&str>> = projection
+        .collection_artists
         .iter()
-        .map(|artist| artist.sort_letter)
-        .collect();
-    assert_eq!(letters, ['B'], "each artist row carries its letter");
-    let shared: Vec<&str> = projection.artists[0]
-        .albums
-        .iter()
-        .map(|album| album.name.as_str())
+        .map(|collection| {
+            collection
+                .artists
+                .iter()
+                .flat_map(|artist| &artist.albums)
+                .map(|album| album.album_id.as_str())
+                .collect()
+        })
         .collect();
     assert_eq!(
-        shared,
-        ["Licensed to Ill"],
-        "the selected group's albums sit under the artist row, and no other group's"
+        albums,
+        [vec!["alb-ill"], vec!["alb-paul"]],
+        "each artist row holds only its own collection's album"
     );
 }
 
@@ -150,14 +166,15 @@ fn a_collection_toggle_checks_two_groups() {
     );
     let projection = gui_music_projection(&mut app, 0);
     let artists: Vec<&str> = projection
-        .artists
+        .collection_artists
         .iter()
+        .flat_map(|collection| &collection.artists)
         .map(|artist| artist.name.as_str())
         .collect();
     assert_eq!(
         artists,
         ["Beastie Boys", "De La Soul"],
-        "the union lists both checked groups' artists"
+        "both collections' artists paint, in catalog order"
     );
 }
 
@@ -270,14 +287,12 @@ fn a_failed_selected_group_shows_a_failure_line() {
         "the failure line names the group whose album list failed"
     );
     let artists: Vec<&str> = projection
-        .artists
+        .collection_artists
         .iter()
+        .flat_map(|collection| &collection.artists)
         .map(|artist| artist.name.as_str())
         .collect();
-    assert!(
-        artists.is_empty(),
-        "the failed selected group holds no albums"
-    );
+    assert!(artists.is_empty(), "the failed collection holds no albums");
 }
 
 /// All with no Emby client at startup fetches once the client connects

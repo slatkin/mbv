@@ -67,7 +67,7 @@ fn a_group_with_no_pick_heroes_its_first_album() {
         ],
         Vec::new(),
     );
-    let first = gui_music_projection(&mut app, 0).artists[0].albums[0]
+    let first = first_artist(&gui_music_projection(&mut app, 0)).albums[0]
         .album_id
         .clone();
 
@@ -421,8 +421,9 @@ fn a_pick_under_the_effectively_single_group_is_kept() {
 
 /// A widening carry seeds no album the Hero never showed (design D11,
 /// review P2): with All selected and no union pick, checking more groups
-/// carries nothing, so resolution falls through to the union's first album
-/// in artist order — never to a list-order first album of one group.
+/// carries nothing, so resolution falls through to the first collection's
+/// first album in catalog order (change `tree-accordion-library-roots` design
+/// D6) — never to an album the carry picked out of one collection.
 #[test]
 fn a_widening_carry_seeds_no_album_the_hero_never_showed() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -451,8 +452,8 @@ fn a_widening_carry_seeds_no_album_the_hero_never_showed() {
     );
     assert_eq!(
         hero_album_id(&mut app),
-        Some("alb-aar".to_string()),
-        "the union's first album in artist order is the Hero"
+        Some("alb-zeb".to_string()),
+        "the first collection's first album is the Hero"
     );
 }
 
@@ -506,11 +507,11 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
     let projection = gui_music_projection(&mut app, 0);
 
     assert_eq!(
-        projection.artists[0].art,
+        first_artist(&projection).art,
         GuiRowArt::NoSource,
-        "a union row the Service names no artist id for has no source"
+        "an artist row the Service names no artist id for has no source"
     );
-    assert_eq!(projection.artists[0].media, GuiRowMediaKind::Audio);
+    assert_eq!(first_artist(&projection).media, GuiRowMediaKind::Audio);
     assert_eq!(
         music_artist_row_art(&app, None, &ArtistKey::Service("artist-1".into())),
         GuiRowArt::Image {
@@ -554,7 +555,9 @@ enum Subject {
 fn seed_page_pick(app: &mut App, page_pick: PagePick) {
     let key = match page_pick {
         PagePick::None => return,
-        PagePick::UnionArtist => gui_music_projection(app, 0).artists[0].artist_key.clone(),
+        PagePick::UnionArtist => first_artist(&gui_music_projection(app, 0))
+            .artist_key
+            .clone(),
         PagePick::OutsideUnion => ArtistKey::Fallback("No Such Artist".into()),
     };
     crate::gui_core::test_support::stub_gui_state(|gui| {

@@ -234,7 +234,7 @@ fn refresh_music(
     dest: MusicDestination,
     album_ids: &[String],
 ) {
-    for (store, key) in projection::music_source_keys(app, gui, dest) {
+    for (store, key) in projection::music_source_keys(app, dest) {
         store::refetch_group_albums(app, gui, store, &key);
     }
     let Some(library) = dest.library_ref(app) else {

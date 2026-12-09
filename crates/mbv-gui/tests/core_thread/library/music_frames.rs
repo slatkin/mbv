@@ -134,19 +134,28 @@ fn workspace_body(hero: &GuiHeroFrame) -> &GuiListFrame {
     }
 }
 
-/// Every tree row that stands for an item is keyed by that item's id, never by
-/// its position: the seeded artists, albums, and tracks each appear once under
-/// their own encoding, in tree order.
+/// The collection prefix every row of the checked group carries (change
+/// `tree-accordion-library-roots` design D5).
+const HIPHOP_PREFIX: &str = "collection:grp-hiphop/";
+
+/// Every tree row that stands for an item is keyed by that item's id inside its
+/// collection, never by its position: the seeded artists, albums, and tracks
+/// each appear once under their own encoding, in tree order, and the group's
+/// collection row heads them.
 #[test]
 fn the_music_tree_keys_every_row_by_its_item() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
     let item_keys: Vec<&str> = keys(&section.list)
         .into_iter()
-        .filter(|key| {
-            key.starts_with("artist:") || key.starts_with("album:") || key.starts_with("track:")
-        })
+        .filter_map(|key| key.strip_prefix(HIPHOP_PREFIX))
+        .filter(|key| !key.starts_with("letter:"))
         .collect();
 
+    assert_eq!(
+        keys(&section.list).first().copied(),
+        Some("collection:grp-hiphop"),
+        "the group's collection row heads its tree"
+    );
     assert_eq!(
         item_keys,
         [

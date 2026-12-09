@@ -84,7 +84,7 @@ fn run_destination_open(app: &mut App, gui: &mut GuiClientState, kind: GuiDestin
 /// members under each member's own index (change `aggregate-libraries`
 /// design D3).
 fn clear_failed_music_groups(app: &App, gui: &mut GuiClientState, dest: MusicDestination) {
-    for (store, key) in super::projection::music_source_keys(app, gui, dest) {
+    for (store, key) in super::projection::music_source_keys(app, dest) {
         let Some(groups) = gui.music_albums.get_mut(&store) else {
             continue;
         };
@@ -115,7 +115,7 @@ fn hero_album_under(
             if let Some(pick) = gui.library_picks.get(&(dest, keys[0].clone())) {
                 return Some(pick.clone());
             }
-            let (store, key) = super::projection::music_source_keys(app, gui, dest)
+            let (store, key) = super::projection::music_source_keys(app, dest)
                 .into_iter()
                 .find(|(_, key)| key == &keys[0])?;
             match gui

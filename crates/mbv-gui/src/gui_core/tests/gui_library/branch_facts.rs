@@ -11,9 +11,11 @@ use mbv_queue::TvContentMode;
 /// The Shows library's id in the fixture.
 const SHOWS_LIB: &str = "lib-tv";
 
-/// The Music list's row for `album_id` over the stub `App`.
-fn album_row_of(app: &mut App, album_id: &str) -> GuiListRowFrame {
-    let key = format!("album:{album_id}");
+/// The Music list's row for `album_id` of the collection `collection_key` over
+/// the stub `App`: the row key carries the collection's prefix
+/// (`tree-accordion-library-roots` design D5).
+fn album_row_of(app: &mut App, collection_key: &str, album_id: &str) -> GuiListRowFrame {
+    let key = format!("collection:{collection_key}/album:{album_id}");
     let section =
         with_stub_gui(app, GuiCore::gui_library_section).expect("the Music section paints");
     section
@@ -90,7 +92,7 @@ fn an_album_row_subtitles_its_year_and_facts_wait_for_its_total() {
         )],
         Vec::new(),
     );
-    let before = album_row_of(&mut app, "alb-ill");
+    let before = album_row_of(&mut app, HIPHOP, "alb-ill");
     assert_eq!(before.cells.subtitle.as_deref(), Some("1986"));
     assert_eq!(before.cells.facts, Vec::new(), "no facts before the total");
     assert_eq!(before.cells.trailing, None, "the year left the trail");
@@ -102,7 +104,7 @@ fn an_album_row_subtitles_its_year_and_facts_wait_for_its_total() {
             cached_track("trk-2", "The New Style", 2, 275),
         ],
     );
-    let after = album_row_of(&mut app, "alb-ill");
+    let after = album_row_of(&mut app, HIPHOP, "alb-ill");
     assert_eq!(after.cells.subtitle.as_deref(), Some("1986"));
     assert_eq!(
         after.cells.facts,

@@ -22,7 +22,7 @@ pub enum MusicRowTarget {
     /// One track of an album, by the album's and the track's bare Service
     /// ids. A play starts at the track, and an enqueue appends it.
     Track { album_id: String, track_id: String },
-    /// The albums an artist row groups, in the union's order: the row is a
+    /// The albums an artist row groups, in the row's order: the row is a
     /// grouping over albums and no Service item, so Play, Shuffle, and Enqueue
     /// fan out over the whole list exactly as the artist page's own controls
     /// do (gui-music-artist-page design D2).
@@ -76,4 +76,25 @@ pub(crate) fn album_row_id(album_id: &str) -> String {
 #[must_use]
 pub(crate) fn track_row_id(track_id: &str) -> String {
     format!("track:{track_id}")
+}
+
+/// One collection row's id (change `tree-accordion-library-roots` design D5):
+/// the collection's stable Service id, prefixed so a collection row and an
+/// artist or album of the same id cannot collide.
+#[must_use]
+pub(crate) fn collection_row_id(collection_key: &str) -> String {
+    format!("collection:{collection_key}")
+}
+
+/// The row id `id` takes inside the collection `collection_key` (design D5):
+/// the collection's own key, then the row's encoding, so one artist that shows
+/// under two collections mints two distinct artist rows. A destination with no
+/// collection rows carries an empty key, and its rows keep the plain encoding.
+#[must_use]
+pub(crate) fn in_collection(collection_key: &str, id: &str) -> String {
+    if collection_key.is_empty() {
+        id.to_owned()
+    } else {
+        format!("{}/{id}", collection_row_id(collection_key))
+    }
 }

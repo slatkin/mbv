@@ -93,8 +93,9 @@ fn seed_group_albums(
 /// destination paints, whatever Service's lists they came from.
 fn projected_album_ids(projection: &crate::gui_core::GuiMusicProjection) -> Vec<String> {
     projection
-        .artists
+        .collection_artists
         .iter()
+        .flat_map(|collection| collection.artists.iter())
         .flat_map(|artist| artist.albums.iter())
         .map(|album| album.album_id.clone())
         .collect()
@@ -373,7 +374,7 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
             vec![album("al-a", "A"), album("al-b", "B")],
         );
     });
-    let artist_key = gui_music_projection_at(&mut app, dest).artists[0]
+    let artist_key = first_artist(&gui_music_projection_at(&mut app, dest))
         .artist_key
         .clone();
     apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, artist_key });
@@ -393,6 +394,34 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
         matches!(&hero.subject, GuiMusicHeroSubject::Album(album) if album.album_id == "al-b"),
         "the Hero shows the picked album and not the artist page: {:?}",
         hero.subject
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D5): the album-only
+/// shape's one group is the folder itself, so the folder's destination names no
+/// collection — its artist tree paints at the list's top level, with no
+/// collection row and no key prefix.
+#[test]
+fn an_album_only_folder_names_no_collection() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(gui, dest, FOLDER_A, vec![album("al-a", "A")]);
+    });
+
+    let projection = gui_music_projection_at(&mut app, dest);
+
+    let collections: Vec<(&str, &str)> = projection
+        .collection_artists
+        .iter()
+        .map(|collection| (collection.key.as_str(), collection.name.as_str()))
+        .collect();
+    assert_eq!(
+        collections,
+        [("", "")],
+        "the album-only shape carries one unnamed artist list"
     );
 }
 

@@ -309,15 +309,16 @@ impl GuiDestinationLoads for MusicLoads {
     /// own library-open intents (change `aggregate-libraries` design D3): each
     /// selected member takes the album-only shape intent, and while its nav
     /// stack holds no level the activation the tab-open path itself runs, whose
-    /// one-time initial load fetches the member's root. All means every member;
-    /// a checked set means its members; a single library opens nothing here.
-    /// The step is its own load-once guard: the intent is a set insert and an
-    /// opened library's activation is a no-op, so a repaint re-opens nothing. A
-    /// pass that opened a member ends here, so the members' album fetches
-    /// start on later passes, one at a time.
-    fn ensure_root(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
+    /// one-time initial load fetches the member's root. Every member opens,
+    /// because the destination lists every collection (change
+    /// `tree-accordion-library-roots` design D6); a single library opens
+    /// nothing here. The step is its own load-once guard: the intent is a set
+    /// insert and an opened library's activation is a no-op, so a repaint
+    /// re-opens nothing. A pass that opened a member ends here, so the
+    /// members' album fetches start on later passes, one at a time.
+    fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
         match self.dest.service {
-            ServiceKind::Emby => emby_music_root(app, gui, self.dest),
+            ServiceKind::Emby => emby_music_root(app, self.dest),
             ServiceKind::Subsonic => subsonic_music_root(app, self.dest),
             // The Audiobookshelf Service holds books and podcasts and never a
             // Music library, so its root has no Music work.
@@ -339,7 +340,7 @@ impl GuiDestinationLoads for MusicLoads {
     /// [`GuiCore::install_gui_library_collection`] drops the selection's failed
     /// marks, so the next pass starts their fetches again.
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        let sources = super::projection::music_source_keys(app, gui, self.dest);
+        let sources = super::projection::music_source_keys(app, self.dest);
         let stored = |store: MusicDestination, key: &str| {
             gui.music_albums
                 .get(&store)
@@ -380,18 +381,14 @@ impl GuiDestinationLoads for MusicLoads {
 /// D3): each selected member of an aggregate takes the album-only shape and
 /// the core's own open intent, one member per pass. A single library has no
 /// root work, because the shared startup fetch owns its groups catalog.
-fn emby_music_root(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    dest: MusicDestination,
-) -> GuiStepOutcome {
+fn emby_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     let Some(lib_idx) = dest.emby_library_index() else {
         return GuiStepOutcome::Continue;
     };
     if super::aggregate::aggregate_members(app, lib_idx).is_none() {
         return GuiStepOutcome::Continue;
     }
-    let sources = super::projection::music_source_keys(app, gui, dest);
+    let sources = super::projection::music_source_keys(app, dest);
     let mut opened = false;
     for (member, member_id) in sources {
         let Some(member_idx) = member.emby_library_index() else {

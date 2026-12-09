@@ -151,6 +151,17 @@ fn cached_track(id: &str, name: &str, number: i64, seconds: i64) -> mbv_emby_mod
     item
 }
 
+/// The first artist row of the Music projection's tree, in paint order: the
+/// first collection's first artist, which is the artist a single-collection
+/// fixture's pick names.
+fn first_artist(projection: &GuiMusicProjection) -> &GuiMusicArtist {
+    projection
+        .collection_artists
+        .first()
+        .and_then(|collection| collection.artists.first())
+        .expect("the projection lists an artist")
+}
+
 /// A stub `App` with Hip-Hop and Soul selected and both groups' album lists
 /// already in the store, so a projection test reads the projection alone.
 fn app_with_stored_groups(hiphop: Vec<MusicAlbum>, soul: Vec<MusicAlbum>) -> App {
