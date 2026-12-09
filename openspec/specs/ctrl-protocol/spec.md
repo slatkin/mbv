@@ -230,11 +230,6 @@ The Local daemon SHALL authenticate ctrl clients with its stable same-user Contr
 - **THEN** packaged `mbvd` SHALL accept protocol-compatible ctrl without requesting application credentials
 - **THEN** trusted-LAN reachability SHALL remain the access boundary
 
-#### Scenario: TCP listener is at its connection limit
-- **WHEN** a peer connects to a Player owner's TCP ctrl listener while 32 TCP ctrl connections are open
-- **THEN** the Player owner SHALL close the new connection without a hello
-- **THEN** the next connection after one of the 32 closes SHALL be served
-
 #### Scenario: Client has a legacy Service credential configured
 - **WHEN** a v9 client connects to a v9 packaged daemon while it has a legacy Emby credential locally
 - **THEN** the client SHALL NOT transmit that credential during ctrl admission

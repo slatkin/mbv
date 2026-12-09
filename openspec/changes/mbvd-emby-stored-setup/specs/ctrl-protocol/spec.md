@@ -41,3 +41,39 @@ The v9 ctrl protocol SHALL carry `CtrlCmd::ApplyServiceSetup { kind, revision }`
 #### Scenario: Cross-owner client sends owner administration
 - **WHEN** a client attached to one owner sends `ApplyServiceSetup` to a different owner process it is not the local client of
 - **THEN** the receiving owner SHALL reject the request without rereading Service storage or changing runtime state
+
+### Requirement: Control authentication is role-specific
+The Local daemon SHALL authenticate ctrl clients with its stable same-user Control credential. Packaged `mbvd` SHALL perform no application-level ctrl authentication: Unix-socket filesystem permissions and reachability of its configured TCP listener on the trusted LAN SHALL be the access boundaries. Neither role SHALL use, validate, or receive a Remote Service credential as ctrl authentication. This replaces the former capability-gated legacy Emby-token fallback; v9 has no `auth_token` field or legacy authentication path.
+
+#### Scenario: Client presents the Local daemon Control credential
+- **WHEN** a client presents the valid Control credential to a Local daemon during the ctrl handshake
+- **THEN** the Local daemon SHALL authenticate it independently of all Remote Service states
+
+#### Scenario: Client attaches to packaged mbvd over Unix
+- **WHEN** a client reaches packaged `mbvd` through its configured Unix ctrl socket
+- **THEN** packaged `mbvd` SHALL accept protocol-compatible ctrl without requesting application credentials
+- **THEN** operating-system socket permissions SHALL remain the access boundary
+
+#### Scenario: Client attaches to packaged mbvd over TCP
+- **WHEN** a client reaches packaged `mbvd` through its configured TCP listener
+- **THEN** packaged `mbvd` SHALL accept protocol-compatible ctrl without requesting application credentials
+- **THEN** trusted-LAN reachability SHALL remain the access boundary
+
+#### Scenario: TCP listener is at its connection limit
+- **WHEN** a peer connects to a Player owner's TCP ctrl listener while 32 TCP ctrl connections are open
+- **THEN** the Player owner SHALL close the new connection without a hello
+- **THEN** the next connection after one of the 32 closes SHALL be served
+
+#### Scenario: One peer address holds its per-peer share of TCP ctrl connections
+- **WHEN** one peer address already holds its per-peer limit of TCP ctrl connections on a Player owner's TCP ctrl listener
+- **THEN** the Player owner SHALL close that address's new connection as it closes one at the whole connection limit
+- **THEN** a connection from another peer address SHALL still be served
+
+#### Scenario: A TCP ctrl peer delivers its hello too slowly
+- **WHEN** a peer's hello line does not arrive within the Player owner's one total hello deadline, however many bytes of it arrive before each read timeout
+- **THEN** the Player owner SHALL close the connection and free its connection slot for the next peer
+
+#### Scenario: Client has a legacy Service credential configured
+- **WHEN** a v9 client connects to a v9 packaged daemon while it has a legacy Emby credential locally
+- **THEN** the client SHALL NOT transmit that credential during ctrl admission
+- **THEN** the daemon hello and client hello SHALL contain no Service-credential field
