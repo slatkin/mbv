@@ -120,3 +120,15 @@ On acknowledged live adoption, the packaged daemon SHALL remove all old-server E
 - **WHEN** a different-server Emby replacement commits while a Feed item is active
 - **THEN** live adoption SHALL preserve the active Feed run
 - **THEN** it SHALL purge only old-server Emby queue items before installing the replacement runtime
+
+### Requirement: mbvd connect runs as the daemon's user
+`mbvd --connect emby` SHALL refuse to run with an effective uid of 0. The refusal SHALL exit `2` with a usage message that names `sudo -u mbvd mbvd --connect emby`. The refusal SHALL change no persisted or active Service state.
+
+#### Scenario: Administrator runs connect as root
+- **WHEN** the administrator runs `mbvd --connect emby` with an effective uid of 0
+- **THEN** the command SHALL exit `2` with a usage message that names `sudo -u mbvd mbvd --connect emby`
+- **THEN** it SHALL change no persisted or active Service state
+
+#### Scenario: Administrator runs connect as the daemon user
+- **WHEN** the administrator runs `mbvd --connect emby` as the daemon's user
+- **THEN** the command SHALL write the setup and secret files so the daemon reads them on its next start

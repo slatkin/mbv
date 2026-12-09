@@ -32,6 +32,7 @@ leaves the workspace building and `make checks` green. Follow `docs/recipes.md`
 
 - [ ] 5.1 In `crates/mbvd/src/main.rs`, restore from `git show 5ef18ac38^:crates/mbvd/src/main.rs` the Emby administration only. This is `Action::ConnectEmby`, `parse_connect_action` accepting only `emby`, `select_action`'s connect handling, `interactive_terminal`, `prompt`, `prompt_secret`, `administration_lock`, `classified_auth_error`, `exchange_emby_credentials`, `commit_emby_setup`, and `connect_emby`, plus its dispatch in `run()` and its usage line. Do not restore `--disconnect` or any Audiobookshelf or Subsonic function. Restore `crates/mbvd/src/reconcile.rs` and the `DaemonError` variants in `error.rs` that the restored code uses. Add back to `crates/mbvd/Cargo.toml` only the entries that the restored code needs, from design D7's list. Verify: `make checks PKG=mbvd`.
 - [ ] 5.2 Restore from `5ef18ac38^:crates/mbvd/src/tests.rs` the Emby connect, parse, and reconcile tests. Change the parse test from `mbvd-queue-credentials` task 6.1 (`--connect emby` is unknown) to assert that `--connect abs` and `--connect subsonic` are unsupported, as one `#[case]` table. Verify: `make test PKG=mbvd`.
+- [ ] 5.3 In `crates/mbvd/src/main.rs`, make `connect_emby` return a usage error (exit 2) when the effective uid is 0, before any prompt or write; the message names `sudo -u mbvd mbvd --connect emby`. Use the `nix` crate already listed in design D7 (enable only the feature it needs; no new dependency). Verify: one test of the refusal through an injected uid (no real uid dependency in the test); `make checks PKG=mbvd`, `make test PKG=mbvd`.
 
 ## 6. Docs (design D9)
 
@@ -44,5 +45,5 @@ leaves the workspace building and `make checks` green. Follow `docs/recipes.md`
 
 ## Workflow follow-up
 
-- Manual live test by the user: restart `mbvd` on `music.local` with no GUI attached and confirm that Emby lists it as a device; play Emby, Subsonic, and Audiobookshelf items from the GUI to it.
+- Manual live test by the user on `music.local`: (1) run `sudo -u mbvd mbvd --connect emby` once if no Emby setup exists, (2) restart `mbvd` with NO GUI attached and confirm Emby lists it as a device, (3) play Emby, Subsonic, and Audiobookshelf items from the GUI to it.
 - At merge approval: archive `mbvd-queue-credentials` first, then this change. This change's deltas are written against the specs after that archive (`packaged-queue-credentials` exists then, and the Emby requirements of `mbvd-service-administration` and *Durable setup revisions and runtime generations have separate roles* are removed then). `mbvd-service-administration` keeps the Emby requirements, so do not delete that spec. Update `## Related` in each changed spec.

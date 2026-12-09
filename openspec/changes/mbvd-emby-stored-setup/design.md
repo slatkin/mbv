@@ -124,6 +124,21 @@ version changes and there is no new dependency.
 *Alternative:* `git revert` of `5ef18ac38`. Rejected: it also reverts
 Audiobookshelf, Subsonic, and the shared runtime split.
 
+### D7a. connect runs as the daemon's user
+
+`mbvd --connect emby` refuses to run as root. It exits `2` with a usage
+message that names `sudo -u mbvd mbvd --connect emby`. It changes no
+persisted or active state.
+
+Reason: as root, the command writes root-owned `0600` setup and secret
+files. The `mbvd` daemon runs as user `mbvd` (`contrib/mbvd.service`,
+state in `/var/lib/mbv`) and cannot read them. After a restart, it
+silently has no Emby runtime. Run as the `mbvd` user, the command writes
+files the daemon reads, and it reaches the daemon's local socket.
+
+*Alternative:* chown the files after writing. Rejected: it needs root
+rights, and it hides the wrong-user run.
+
 ### D8. The GUI stops building an Emby credential
 
 `queue_credentials_for` drops the Emby kind. The helper that collects
@@ -154,6 +169,15 @@ amendment banner to ADR 0048. Update the following:
   files, because 0.32.0 left them in place.
 - [GUI and `mbvd` on different Emby servers] → Same as 0.31.2: `mbvd` admits
   Emby items against its own server only. No new handling.
+- [A host that ran 0.32.0 or an earlier root-run `mbvd` may hold root-owned
+  setup files in `/var/lib/mbv`] → systemd `StateDirectory` ownership
+  handling is unverified here. The live test checks that the restarted
+  daemon holds an Emby runtime. If not, the fix is
+  `chown -R mbvd:mbvd /var/lib/mbv` or
+  `sudo -u mbvd mbvd --connect emby`.
+- [The headless-restart scenario is proven in unit tests only up to the
+  startup context and code review of `start_daemon`] → The live test on
+  `music.local` (restart, no GUI) is the end-to-end proof.
 
 ## Migration Plan
 
