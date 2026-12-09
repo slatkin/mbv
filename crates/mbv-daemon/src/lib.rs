@@ -19,6 +19,7 @@ pub(crate) use ctrl::{
 #[cfg(test)]
 pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
 
+mod connection_limit;
 mod context;
 mod error;
 mod owner_settings;
@@ -64,7 +65,7 @@ pub use owner_lock::{
 mod core_ctrl_spawn;
 #[doc(inline)]
 pub use core_ctrl_spawn::decode_ctrl_cmd;
-pub(crate) use core_ctrl_spawn::{DaemonHelloCaps, spawn_ctrl_client};
+pub(crate) use core_ctrl_spawn::{AcceptedCtrl, DaemonHelloCaps, spawn_ctrl_client};
 mod step;
 pub(crate) use step::next_up_slot;
 mod run_shutdown;

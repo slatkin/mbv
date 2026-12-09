@@ -13,8 +13,11 @@ fn start_ctrl_auth_test_peer(
     let player = cold_player();
 
     spawn_ctrl_client(
-        SocketStream::Unix(peer),
-        CtrlTransport::Local,
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
         merged_tx,
         clients,
         control_credential.map(str::to_owned),
@@ -91,8 +94,11 @@ fn admission_session(
     clients.lock().unwrap().shutting_down = matches!(shutdown, AdmissionShutdown::ShuttingDown);
     let player = cold_player();
     spawn_ctrl_client(
-        SocketStream::Unix(peer),
-        CtrlTransport::Local,
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
         merged_tx,
         std::sync::Arc::clone(&clients),
         None,

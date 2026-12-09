@@ -10,8 +10,9 @@ use super::{
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
+use crate::connection_limit::{ConnectionLimit, MAX_TCP_CTRL_CONNECTIONS};
 use crate::owner_lock::{OwnerLockError, PidFileLock, lock_pid_file};
-use crate::{ClientRegistry, CtrlClients};
+use crate::{AcceptedCtrl, ClientRegistry, CtrlClients};
 use mbv_ctrl::{AttachedClientsCell, CtrlEvent};
 use mbv_emby::{EmbyClient, mbv_direct_tcp_port_command};
 use mbv_emby_model::EmbyItem;
@@ -428,8 +429,11 @@ fn start_local_control_server(
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
                 spawn_ctrl_client(
-                    SocketStream::Unix(stream),
-                    CtrlTransport::Local,
+                    AcceptedCtrl {
+                        stream: SocketStream::Unix(stream),
+                        transport: CtrlTransport::Local,
+                        slot: None,
+                    },
                     merged_tx2.clone(),
                     Arc::clone(&ctrl_clients),
                     control_credential.clone(),
@@ -499,13 +503,22 @@ fn serve_tcp_control(
         let player_status = Arc::clone(&player.status);
         let shared_queue = shared_queue.clone();
         let control_credential = control_credential.cloned();
+        let limit = ConnectionLimit::new(MAX_TCP_CTRL_CONNECTIONS);
         std::thread::spawn(move || {
             let settings_reader = owner_settings;
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
+                let Some(slot) = limit.try_acquire() else {
+                    // Dropping the stream closes it.
+                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_at_limit", target: "daemon", peer = %stream.peer_addr().map_or_else(|_| "unknown".to_string(), |addr| addr.to_string()), max = MAX_TCP_CTRL_CONNECTIONS, "ctrl TCP client refused: connection limit reached");
+                    continue;
+                };
                 spawn_ctrl_client(
-                    SocketStream::Tcp(stream),
-                    CtrlTransport::Tcp,
+                    AcceptedCtrl {
+                        stream: SocketStream::Tcp(stream),
+                        transport: CtrlTransport::Tcp,
+                        slot: Some(slot),
+                    },
                     merged_tx2.clone(),
                     Arc::clone(&ctrl_clients),
                     control_credential.clone(),

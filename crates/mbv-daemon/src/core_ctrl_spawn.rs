@@ -1,5 +1,6 @@
 use super::control_queue::unified_queue_state_for_peer;
 use super::core::{DaemonEvent, SharedQueueState};
+use crate::connection_limit::ConnectionSlot;
 use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTransport};
 use crate::{DaemonRole, OwnerSettingsReader};
 use mbv_ctrl::{
@@ -389,8 +390,17 @@ fn ctrl_peer_identity(stream: &SocketStream) -> String {
     }
 }
 
+/// One accepted ctrl stream. `slot` is the connection slot it holds while its
+/// session runs, or `None` when its listener has no connection limit.
+pub(crate) struct AcceptedCtrl {
+    pub(crate) stream: SocketStream,
+    pub(crate) transport: CtrlTransport,
+    pub(crate) slot: Option<ConnectionSlot>,
+}
+
 struct CtrlClientSession {
     stream: SocketStream,
+    slot: Option<ConnectionSlot>,
     transport: CtrlTransport,
     merged_tx: mpsc::Sender<DaemonEvent>,
     ctrl_clients: ClientRegistry,
@@ -413,8 +423,10 @@ fn log_ctrl_client_connected(client_id: u64, peer: &str) {
 
 impl CtrlClientSession {
     fn run(self, peer: &str, ev_tx: mpsc::Sender<CtrlOutbound>) {
+        // `_slot` holds the connection slot until the session ends.
         let Self {
             stream,
+            slot: _slot,
             transport,
             merged_tx,
             ctrl_clients,
@@ -595,8 +607,7 @@ fn daemon_hello(
 }
 
 pub(crate) fn spawn_ctrl_client(
-    stream: SocketStream,
-    transport: CtrlTransport,
+    accepted: AcceptedCtrl,
     merged_tx: mpsc::Sender<DaemonEvent>,
     ctrl_clients: ClientRegistry,
     control_credential: Option<String>,
@@ -606,6 +617,11 @@ pub(crate) fn spawn_ctrl_client(
     role: DaemonRole,
     owner_settings: OwnerSettingsReader,
 ) {
+    let AcceptedCtrl {
+        stream,
+        transport,
+        slot,
+    } = accepted;
     let peer = ctrl_peer_identity(&stream);
     let _ = stream.set_read_timeout(Some(CTRL_HELLO_DEADLINE));
     let _ = stream.set_write_timeout(Some(CTRL_WRITE_TIMEOUT));
@@ -638,6 +654,7 @@ pub(crate) fn spawn_ctrl_client(
     });
     let session = CtrlClientSession {
         stream,
+        slot,
         transport,
         merged_tx,
         ctrl_clients,
