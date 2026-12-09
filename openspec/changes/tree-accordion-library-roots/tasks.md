@@ -2,9 +2,9 @@
 
 ## 1. Remove the Library Status bar and the PREFIX label
 
-- [ ] 1.1 Delete `window/components/library_status_bar.rs` and its mount in `window/components/library.rs`, so the list reaches the bottom of the Library column (design D8). Verify: `make checks PKG=mbv-gui` passes and `rg LibraryStatusBar crates/mbv-gui` finds nothing.
-- [ ] 1.2 Remove the location segments that only the bar read: `GuiLibrarySection.location` and each destination's `location()` builder in `gui_core/gui_library/*`, with their tests. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 1.3 Remove the PREFIX label from `queue_footer.rs` and `settings_status_bar.rs`, and `GuiStatusBar.prefix_armed` when no reader stays. Prefix mode in the core does not change. Update the footer and Settings status line tests that assert the label. Verify: `make test PKG=mbv-gui` passes and `rg -i prefix crates/mbv-gui/src/window/components/{queue_footer,settings_status_bar}.rs` finds no label.
+- [x] 1.1 Delete `window/components/library_status_bar.rs` and its mount in `window/components/library.rs`, so the list reaches the bottom of the Library column (design D8). Verify: `make checks PKG=mbv-gui` passes and `rg LibraryStatusBar crates/mbv-gui` finds nothing.
+- [x] 1.2 Remove the location segments that only the bar read: `GuiLibrarySection.location` and each destination's `location()` builder in `gui_core/gui_library/*`, with their tests. Verify: `make test PKG=mbv-gui` passes.
+- [x] 1.3 Remove the PREFIX label from `queue_footer.rs` and `settings_status_bar.rs`, and `GuiStatusBar.prefix_armed` when no reader stays. Prefix mode in the core does not change. Update the footer and Settings status line tests that assert the label. Verify: `make test PKG=mbv-gui` passes and `rg -i prefix crates/mbv-gui/src/window/components/{queue_footer,settings_status_bar}.rs` finds no label.
 
 ## 2. Remove Expand all and Collapse all
 
