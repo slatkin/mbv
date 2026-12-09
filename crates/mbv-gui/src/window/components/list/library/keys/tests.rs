@@ -288,6 +288,7 @@ fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAc
                 PaintedLayout {
                     layout: layout.clone(),
                     open: None,
+                    parents: None,
                 },
             );
             states.measure(&id, &rows, &layout, None, ROW_WIDTH, VIEWPORT_HEIGHT);

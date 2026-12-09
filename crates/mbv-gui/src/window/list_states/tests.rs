@@ -104,7 +104,14 @@ fn a_step_uses_the_published_layouts_covering_row() {
         let states = use_hook(ListStates::new);
         let id = list_id();
         let layout = RowLayout::new(&rows(), HEIGHTS);
-        states.publish_painted(&id, PaintedLayout { layout, open: None });
+        states.publish_painted(
+            &id,
+            PaintedLayout {
+                layout,
+                open: None,
+                parents: None,
+            },
+        );
         states.set_scroll(&id, ROOT_HEIGHT + 2.0 * LEAF_HEIGHT, ROOT_HEIGHT);
         states.step_painted(&id, ListMove::Down);
         assert_eq!(

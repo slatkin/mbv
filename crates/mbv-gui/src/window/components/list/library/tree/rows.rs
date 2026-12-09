@@ -1,6 +1,7 @@
-//! TREE's cached rows (design D4, D11): the painted rows with their layout, the
-//! tree's painted open facts, and the intent sink every row and header control
-//! sends through — built once per revision of the facts the paint reads.
+//! TREE's cached rows (design D1, D4, D11): the painted rows with their layout,
+//! the tree's painted open facts, the expandable rows' parents, and the intent
+//! sink every row and header control sends through — built once per revision of
+//! the facts the paint reads.
 //!
 //! The view reads the window's list state, so every native scroll tick
 //! re-renders it, and building the rows there would clone every visible frame
@@ -15,7 +16,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::{ListRows, RowHeights};
@@ -24,8 +25,15 @@ use crate::window::sections::SectionRef;
 
 use super::{TreeExtra, intent_sink, painted, rename_cells};
 
+/// The parent index of one frame (design D1): every expandable row key, and the
+/// key of the nearest earlier frame row with a smaller depth — `None` for a
+/// depth-0 row. The accordion write reads it to name an opened key's siblings,
+/// and it is the gate every toggle passes, because a key it does not hold opens
+/// and closes nothing.
+pub(super) type Parents = Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>;
+
 /// One tree revision's painted artifact (design D4): the rows and their layout,
-/// the painted open facts, and the sink.
+/// the painted open facts, the parents of the expandable rows, and the sink.
 #[derive(Clone)]
 pub(super) struct TreeRows {
     /// The rows the tree paints, with the layout over them.
@@ -33,6 +41,9 @@ pub(super) struct TreeRows {
     /// The painted open fact of each row that opens, shared with the source so
     /// a render clones no map.
     pub open: Arc<HashMap<GuiRowKey, bool>>,
+    /// The expandable rows' parents, shared with the sink and the window's
+    /// painted facts so a render clones no map.
+    pub parents: Parents,
     /// The sink every row and header control sends through.
     pub sink: ListSink<GuiRowKey>,
 }
@@ -89,9 +100,36 @@ pub(super) fn use_tree_rows(
         .expect("the tree rows hook builds on its first call")
 }
 
-/// One revision's artifact (design D4): the paint walk, the two key vecs the
-/// sink's acts gate on, the sink, and the rename draft's cells. The build runs
-/// the walk once, so the scroll ticks that follow read what it left.
+/// The parent index one frame builds (design D1): each expandable row's nearest
+/// earlier row at a smaller depth, from the frame's rows rather than the painted
+/// ones, so the accordion closes a sibling the filter currently hides. The
+/// stack holds the open row's ancestors, and a row pops every ancestor at its
+/// own depth or deeper first, so one pass over the frame settles it.
+pub(super) fn parent_index(frame: &GuiListFrame) -> Parents {
+    let mut ancestors: Vec<&GuiListRowFrame> = Vec::new();
+    let mut parents: HashMap<GuiRowKey, Option<GuiRowKey>> = HashMap::new();
+    for row in frame.rows.iter() {
+        while ancestors
+            .last()
+            .is_some_and(|above| above.depth >= row.depth)
+        {
+            ancestors.pop();
+        }
+        if row.expandable {
+            parents.insert(
+                row.key.clone(),
+                ancestors.last().map(|above| above.key.clone()),
+            );
+        }
+        ancestors.push(row);
+    }
+    Arc::new(parents)
+}
+
+/// One revision's artifact (design D4): the paint walk, the parent index and the
+/// two key vecs the sink's acts gate on, the sink, and the rename draft's cells.
+/// The build runs the walk once, so the scroll ticks that follow read what it
+/// left.
 fn build(
     deps: &Deps,
     state: &ListState,
@@ -103,23 +141,24 @@ fn build(
     let id = frame.id.clone();
     let paint = painted(frame, state);
     let open = Arc::new(paint.open);
+    let parents = parent_index(frame);
     let mut rows = paint.rows;
-    // The sink's gate (design D4, D7): the expandable keys are a toggle's.
-    let expandable: Vec<GuiRowKey> = rows
-        .iter()
-        .filter(|row| row.expandable)
-        .map(|row| row.key.clone())
-        .collect();
+    // The sink's gate (design D1, D4, D7): the expandable keys are a toggle's.
     let intent_send = intent_sink(
         CoreLink::clone(link),
         id.clone(),
         states.clone(),
-        expandable,
+        Arc::clone(&parents),
     );
     let sink = ListSink::new(id.clone(), intent_send, Callback::new(|key: GuiRowKey| key));
     if let Some(draft) = state.rename.clone() {
         rename_cells(&mut rows, &draft, states, &id, &sink);
     }
     let cached = ListRows::new(rows, heights, Some(&sink));
-    TreeRows { cached, open, sink }
+    TreeRows {
+        cached,
+        open,
+        parents,
+        sink,
+    }
 }

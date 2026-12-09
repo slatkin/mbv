@@ -130,7 +130,7 @@ pub fn route_library_list_key(
         // answer.
         "Enter" => row.map(|row| {
             if frame.shape == GuiListShape::Tree {
-                tree::key_activate(frame, states, id, &row);
+                tree::key_activate(states, id, &row);
             }
             GuiListAct::Activate(row)
         }),
@@ -141,7 +141,7 @@ pub fn route_library_list_key(
         "ArrowRight" | "ArrowLeft" => row.map(|row| {
             let open = key.key == "ArrowRight";
             if frame.shape == GuiListShape::Tree {
-                tree::key_toggle(frame, states, id, &row, open);
+                tree::key_toggle(states, id, &row, open);
             }
             GuiListAct::Toggle(row, open)
         }),

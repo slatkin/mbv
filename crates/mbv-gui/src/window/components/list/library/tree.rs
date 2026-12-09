@@ -16,7 +16,9 @@
 //! The state machine's values are the window's list map (design D11), keyed by
 //! the list's [`GuiListId`] and each node's key, and a destination change mints
 //! a new id, so a tree starts closed. The machine's one rule is the level's:
-//! [`write_toggle`] below.
+//! [`write_toggle`] below — an open closes the key's siblings, so every level is
+//! an accordion (design D1), and the open path names them through the parent
+//! index the row build makes from the frame's rows.
 //! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
 
@@ -58,7 +60,7 @@ mod paint;
 mod rows;
 
 use paint::painted;
-use rows::use_tree_rows;
+use rows::{Parents, use_tree_rows};
 
 #[cfg(test)]
 mod tests;
@@ -260,83 +262,102 @@ fn narrowing(filter: &str) -> bool {
     !filter.trim().is_empty()
 }
 
-/// One toggle's write (the machine): under a narrowing filter the write names
-/// the filter's closed set, whose nodes stay shut while the filter opens their
-/// matches; outside a filter it names the open set.
-fn write_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, open: bool) {
+/// The siblings one open closes (design D1): every other expandable key the
+/// index gives the same parent.
+fn siblings_of(parents: &Parents, key: &GuiRowKey) -> Vec<GuiRowKey> {
+    let parent = parents.get(key).and_then(|above| above.as_ref());
+    parents
+        .iter()
+        .filter(|(sibling, above)| *sibling != key && above.as_ref() == parent)
+        .map(|(sibling, _)| sibling.clone())
+        .collect()
+}
+
+/// One toggle's write (the machine, design D1): under a narrowing filter the
+/// write names the filter's closed set, whose nodes stay shut while the filter
+/// opens their matches; outside a filter it names the open set.
+///
+/// An open also closes the key's siblings — under a filter by adding them to the
+/// closed set, so a match of theirs no longer opens them, and outside one by
+/// dropping them from the open set. It leaves the siblings' descendants alone, so
+/// a sibling reopens with its children as they were. A close closes nothing else.
+fn write_toggle(
+    states: &ListStates,
+    id: &GuiListId,
+    parents: &Parents,
+    key: &GuiRowKey,
+    open: bool,
+) {
     let filter_narrowing = narrowing(&states.state(id).filter);
+    let siblings = if open {
+        siblings_of(parents, key)
+    } else {
+        Vec::new()
+    };
     states.update(id, |state| {
         if filter_narrowing {
-            state.filter_closed.retain(|held| held != key);
-            if !open {
-                state.filter_closed.push(key.clone());
-            }
-        } else {
-            state.open.retain(|held| held != key);
+            let closed = &mut state.filter_closed;
+            closed.retain(|held| held != key);
             if open {
-                state.open.push(key.clone());
+                closed.retain(|held| !siblings.contains(held));
+                closed.extend(siblings.iter().cloned());
+            }
+            closed.push(key.clone());
+        } else {
+            let opened = &mut state.open;
+            opened.retain(|held| held != key);
+            if open {
+                opened.retain(|held| !siblings.contains(held));
+                opened.push(key.clone());
             }
         }
     });
 }
 
-/// The toggle the shared key map records (design D4, D7): the map's Right and
-/// Left keys name the open state a row's key takes, and the level records the
-/// write for a tree's frame. Only an expandable row the frame still holds
-/// opens or closes.
-pub(super) fn key_toggle(
-    frame: &GuiListFrame,
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-    open: bool,
-) {
-    if !frame
-        .rows
-        .iter()
-        .any(|row| &row.key == key && row.expandable)
-    {
+/// The toggle the shared key map records (design D1, D4, D7): the map's Right
+/// and Left keys name the open state a row's key takes, and the level records the
+/// write for a tree's frame. Only an expandable row the tree last painted opens
+/// or closes, and the parent index it published names them.
+pub(super) fn key_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, open: bool) {
+    let Some(parents) = states.painted_parents(id) else {
+        return;
+    };
+    if !parents.contains_key(key) {
         return;
     }
-    write_toggle(states, id, key, open);
+    write_toggle(states, id, &parents, key, open);
 }
 
-/// The toggle Enter records (design D4, D7): Enter over an expandable painted
+/// The toggle Enter records (design D1, D4, D7): Enter over an expandable painted
 /// row flips it, the way the row's double-click does — the flip is the row's
-/// painted open fact inverted, the same fact the chevron's press inverts. Only
-/// an expandable row the frame still holds flips, and the `Activate` act the
-/// map sends still goes to the core, whose resolve owns the destination's
-/// behaviour (a parent's resolve runs none, so the flip is the whole answer;
-/// a Playlists playlist's resolve opens or collapses the core's one open
-/// node, whose frame lands and the screen's mirror follows).
-pub(super) fn key_activate(
-    frame: &GuiListFrame,
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-) {
-    if !frame
-        .rows
-        .iter()
-        .any(|row| &row.key == key && row.expandable)
-    {
+/// painted open fact inverted, the same fact the chevron's press inverts. Only an
+/// expandable row the tree last painted flips, and the `Activate` act the map
+/// sends still goes to the core, whose resolve owns the destination's behaviour
+/// (a parent's resolve runs none, so the flip is the whole answer; a Playlists
+/// playlist's resolve opens or collapses the core's one open node, whose frame
+/// lands and the screen's mirror follows).
+pub(super) fn key_activate(states: &ListStates, id: &GuiListId, key: &GuiRowKey) {
+    let Some(parents) = states.painted_parents(id) else {
+        return;
+    };
+    if !parents.contains_key(key) {
         return;
     }
     let open = states.painted_open(id, key).is_some_and(|open| open);
-    write_toggle(states, id, key, !open);
+    write_toggle(states, id, &parents, key, !open);
 }
 
-/// The tree's own half of its acts (design D7): the write each act does to the
-/// window's list state before the core sees it. A press picks the row; a
+/// The tree's own half of its acts (design D1, D7): the write each act does to
+/// the window's list state before the core sees it. A press picks the row; a
 /// toggle records the open state of an expandable painted row; a sort returns
 /// the list to its first row. Every act still goes to the core, whose resolve
 /// owns the destination's behaviour.
-fn write_act(act: &GuiListAct, states: &ListStates, id: &GuiListId, expandable: &[GuiRowKey]) {
+fn write_act(act: &GuiListAct, states: &ListStates, id: &GuiListId, parents: &Parents) {
     match act {
         GuiListAct::Press(key) => states.select(id, Some(key.clone())),
         GuiListAct::Toggle(key, open) => {
-            if expandable.contains(key) {
-                write_toggle(states, id, key, *open);
+            if parents.contains_key(key) {
+                write_toggle(states, id, parents, key, *open);
             }
         }
         GuiListAct::Header(GuiListHeaderAct::Sort(_)) => reset_scroll_top(states.store(id)),
@@ -391,17 +412,18 @@ pub(super) fn rename_cells(
     }
 }
 
-/// The tree's acts (design D7): every act writes the tree's own half into the
-/// window's list state, then goes to the core, whose resolve owns the
-/// destination's behaviour.
+/// The tree's acts (design D1, D7): every act writes the tree's own half into
+/// the window's list state, then goes to the core, whose resolve owns the
+/// destination's behaviour. The parent index gates the toggles and names the
+/// siblings each open closes.
 pub(super) fn intent_sink(
     link: CoreLink,
     id: GuiListId,
     states: ListStates,
-    expandable: Vec<GuiRowKey>,
+    parents: Parents,
 ) -> Callback<GuiListIntent> {
     Callback::new(move |intent: GuiListIntent| {
-        write_act(&intent.act, &states, &id, &expandable);
+        write_act(&intent.act, &states, &id, &parents);
         link.list(intent);
     })
 }
@@ -439,6 +461,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         PaintedLayout {
             layout: cached.layout.clone(),
             open: Some(Arc::clone(&open)),
+            parents: Some(Arc::clone(&tree.parents)),
         },
     );
     let send = Callback::new({

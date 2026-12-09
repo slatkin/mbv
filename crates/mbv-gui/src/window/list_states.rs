@@ -94,15 +94,19 @@ pub struct ListState {
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
-/// it paints, and a tree's painted open facts. The key router measures against
-/// these without building a row, so a movement key costs one store read and
-/// O(log n) geometry.
+/// it paints, a tree's painted open facts, and a tree's parent index. The key
+/// router measures against these without building a row, so a movement key costs
+/// one store read and O(log n) geometry, and a toggle reads the index the tree
+/// last built rather than walking the frame.
 #[derive(Debug, Clone)]
 pub struct PaintedLayout {
     /// The painted rows' layout, as the view built it.
     pub layout: RowLayout,
     /// The tree's painted open facts, `None` on a flat list.
     pub open: Option<Arc<HashMap<GuiRowKey, bool>>>,
+    /// The tree's parent index (design D1): each expandable row key and its
+    /// parent key, `None` on a flat list.
+    pub parents: Option<Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>>,
 }
 
 /// One list's entry in the map: its live scroll store, its painted facts, and
@@ -361,6 +365,19 @@ impl ListStates {
         let painted = self.signals(id).1;
         let held = painted.peek();
         held.as_ref()?.open.as_ref()?.get(key).copied()
+    }
+
+    /// The parent index the tree last published (design D1), `None` while the
+    /// list published none: the expandable rows a toggle may write, and each
+    /// one's parent.
+    #[must_use]
+    pub fn painted_parents(
+        &self,
+        id: &GuiListId,
+    ) -> Option<Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>> {
+        let painted = self.signals(id).1;
+        let held = painted.peek();
+        held.as_ref()?.parents.clone()
     }
 
     /// Scroll a list by one movement key against the rows it last painted

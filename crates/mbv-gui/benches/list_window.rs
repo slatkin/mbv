@@ -219,6 +219,7 @@ fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
                 PaintedLayout {
                     layout: props.layout,
                     open: None,
+                    parents: None,
                 },
             );
             *props.captured.borrow_mut() = Some((states, link));

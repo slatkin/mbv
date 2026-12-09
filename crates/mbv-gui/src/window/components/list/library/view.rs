@@ -194,6 +194,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         PaintedLayout {
             layout: cached.layout.clone(),
             open: None,
+            parents: None,
         },
     );
     // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
