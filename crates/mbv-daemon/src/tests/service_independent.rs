@@ -21,8 +21,8 @@ fn store_every_service_setup() {
 }
 
 /// Contract: spec *Packaged daemon starts without a Remote Service*, scenarios
-/// *Stored Emby setup is present at startup* and *Earlier Audiobookshelf or
-/// Subsonic setup is on disk* — a packaged startup reads its stored Emby setup
+/// *Stored Emby setup is present at startup* and *Earlier Service setup is on
+/// disk* — a packaged startup reads its stored Emby setup
 /// into an Emby runtime, and holds no Audiobookshelf or Subsonic runtime, also
 /// when every Service setup and Service secret file is on disk.
 #[test]
