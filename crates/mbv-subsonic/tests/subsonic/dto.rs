@@ -147,7 +147,6 @@ fn get_music_folders_reads_the_folder_list() {
 #[test]
 fn get_indexes_reads_the_index_entries() {
     let section = indexes().index.into_iter().next().expect("one section");
-    assert_eq!(section.name.as_deref(), Some("A"));
     let entry = section.artist.into_iter().next().expect("one folder");
     assert_eq!(entry.id, "ar-1");
     assert_eq!(entry.name.as_deref(), Some("ABBA"));
@@ -156,7 +155,7 @@ fn get_indexes_reads_the_index_entries() {
 }
 
 /// `getMusicDirectory` splits its children on `isDir`: a folder to list, then a
-/// track with its disc, position, length, file extension, and year.
+/// track with its disc, position, length, and file extension.
 #[test]
 fn get_music_directory_reads_the_folder_and_the_track() {
     let children = directory_children();
@@ -167,12 +166,10 @@ fn get_music_directory_reads_the_folder_and_the_track() {
     assert!(!track.is_dir);
     assert_eq!(track.title.as_deref(), Some("Dancing Queen"));
     assert_eq!(track.artist.as_deref(), Some("ABBA"));
-    assert_eq!(track.album_id.as_deref(), Some("al-1"));
     assert_eq!(track.track, Some(1));
     assert_eq!(track.disc_number, Some(1));
     assert_eq!(track.duration, Some(231));
     assert_eq!(track.suffix.as_deref(), Some("flac"));
-    assert_eq!(track.year, Some(1976));
 }
 
 /// A folder child carries no cover id, so its row asks for no image.

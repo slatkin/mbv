@@ -8,18 +8,14 @@ use rstest::rstest;
 fn folder(id: &str, title: &str) -> DirectoryChild {
     DirectoryChild {
         id: id.to_owned(),
-        parent: None,
         is_dir: true,
         title: Some(title.to_owned()),
         artist: None,
-        album: None,
-        album_id: None,
         track: None,
         disc_number: None,
         duration: None,
         cover_art: Some(id.to_owned()),
         suffix: None,
-        year: None,
     }
 }
 

@@ -95,11 +95,9 @@ pub struct Indexes {
     pub index: Vec<IndexSection>,
 }
 
-/// One index section: its label and the artist folders filed under it.
+/// One index section: the artist folders filed under it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct IndexSection {
-    /// The section's label, a letter or a range such as `A-B`.
-    pub name: Option<String>,
     /// The folders filed under the section.
     #[serde(default)]
     pub artist: Vec<IndexChild>,
@@ -121,12 +119,9 @@ pub struct IndexChild {
     pub album_count: Option<u32>,
 }
 
-/// The `getMusicDirectory` payload: one folder and its children.
+/// The `getMusicDirectory` payload: the folder's children.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Directory {
-    /// The folder's id.
-    #[serde(deserialize_with = "id")]
-    pub id: String,
     /// The children, under the protocol's `child` tag.
     #[serde(default)]
     pub child: Vec<DirectoryChild>,
@@ -139,8 +134,6 @@ pub struct DirectoryChild {
     /// The child's id: the folder's, or the track's.
     #[serde(deserialize_with = "id")]
     pub id: String,
-    /// The parent folder's id.
-    pub parent: Option<String>,
     /// Whether the child is a folder. A server that leaves the tag out sends a
     /// track, so the default is false.
     #[serde(default)]
@@ -149,10 +142,6 @@ pub struct DirectoryChild {
     pub title: Option<String>,
     /// The track's artist, as the file's tag reports it.
     pub artist: Option<String>,
-    /// The track's album, as the file's tag reports it.
-    pub album: Option<String>,
-    /// The id of the album folder the track belongs to.
-    pub album_id: Option<String>,
     /// The track's position on its disc.
     pub track: Option<u32>,
     /// The track's disc number.
@@ -163,8 +152,6 @@ pub struct DirectoryChild {
     pub cover_art: Option<String>,
     /// The stored file's extension, with no dot.
     pub suffix: Option<String>,
-    /// The track's release year.
-    pub year: Option<u32>,
 }
 
 /// Parses one response body and classifies its outcome.
