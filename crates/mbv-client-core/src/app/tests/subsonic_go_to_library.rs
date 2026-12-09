@@ -7,15 +7,19 @@
 
 use super::*;
 use mbv_net::mock_http::MockHttp;
-use mbv_subsonic::{MusicFolder, SubsonicClient};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
 
 /// A `SubsonicClient` over `http`, as the committed setup carries one.
 fn subsonic_client(http: &MockHttp) -> SubsonicClient {
-    SubsonicClient::new("http://127.0.0.1:1", "reader", "secret")
-        .expect("the client builds")
-        .with_test_agent(http.agent())
+    SubsonicClient::new(
+        "http://127.0.0.1:1",
+        "reader",
+        &SubsonicAuth::Password("secret".into()),
+    )
+    .expect("the client builds")
+    .with_test_agent(http.agent())
 }
 
 /// A stub `App` whose Subsonic Service is Ready and lists one Music folder.

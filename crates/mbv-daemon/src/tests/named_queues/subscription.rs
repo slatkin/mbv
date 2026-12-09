@@ -90,6 +90,7 @@ fn only_the_subscribed_connection_receives_the_resting_snapshot() {
             items: vec![emby_qi("k2", "Video", "Movie")],
             before: None,
             op: Some(mbv_ctrl::QueueOpId(80)),
+            credentials: Vec::new(),
         },
         editor_id,
         &editor_tx,

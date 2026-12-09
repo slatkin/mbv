@@ -4,10 +4,10 @@ use super::{
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST,
-    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
-    CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -342,6 +342,16 @@ impl CtrlHello {
             .any(|cap| cap == CTRL_CAP_SNAPCLIENT_HOST)
     }
 
+    /// The peer takes Queue credentials on `CtrlCmd::UnifiedQueueReplace` and
+    /// `CtrlCmd::UnifiedQueueAppend` (design D1 of `mbvd-queue-credentials`).
+    /// Only packaged `mbvd` advertises it.
+    #[must_use]
+    pub fn supports_queue_credentials(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == CTRL_CAP_QUEUE_CREDENTIALS)
+    }
+
     pub fn validate_control_credential(&self, expected: &str) -> Result<(), CtrlError> {
         let Some(presented) = self.control_token.as_deref() else {
             return Err(CtrlError::invalid_credential());
@@ -423,6 +433,11 @@ pub struct CtrlCompatibility {
     /// snapshots, and broadcasts (twitch-url-playback design D6); set from
     /// the peer Hello's `twitch-queue` capability by the Client's handshake.
     pub supports_twitch_queue: bool,
+    /// The peer takes Queue credentials on a whole-queue replacement or an
+    /// append (design D1 of `mbvd-queue-credentials`); set from the peer
+    /// Hello's `queue-credentials` capability by the Client's handshake. Only
+    /// packaged `mbvd` advertises it.
+    pub supports_queue_credentials: bool,
     /// The peer hosts a Snapclient output and serves
     /// `CtrlCmd::ApplySnapclientSetup` (add-snapcast-service design D12);
     /// set from the peer Hello's `snapclient-host` capability by the
@@ -462,6 +477,7 @@ impl CtrlCompatibility {
                 supports_emby_session_output: false,
                 supports_output_switch: false,
                 supports_twitch_queue: false,
+                supports_queue_credentials: false,
                 supports_snapclient_host: false,
                 supports_subsonic_queue: false,
             }),

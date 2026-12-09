@@ -67,13 +67,13 @@ fn subsonic_track(suffix: Option<&str>) -> QueueItem {
     }))
 }
 
-/// A resolve context that holds the owner's Subsonic setup and secret.
+/// A resolve context that holds the owner's Subsonic setup and auth.
 fn subsonic_context() -> CastResolveContext {
     CastResolveContext {
         subsonic: Some(SubsonicCastContext {
             server_url: "https://music.example.test".into(),
             username: "listener".into(),
-            credential: "sesame".into(),
+            auth: mbv_subsonic::SubsonicAuth::Password("sesame".into()),
         }),
         ..CastResolveContext::default()
     }

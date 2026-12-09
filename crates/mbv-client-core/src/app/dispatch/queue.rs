@@ -339,6 +339,7 @@ impl App {
                     mbv_remote_player::QueueOp::Append {
                         items: vec![*item],
                         before,
+                        credentials: Vec::new(),
                     },
                 );
                 if sent == QueueOpEdit::Applied {

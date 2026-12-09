@@ -269,8 +269,9 @@ fn start_daemon(
 
     // Install the owner's Subsonic context on the daemon player so an admitted
     // track slot can build its stream request from the owner's setup (design
-    // D11). A track carries no progress updates, so no sender is wired.
-    install_daemon_subsonic_context(&player, subsonic_runtime.as_ref());
+    // D11). A track carries no progress updates, so no sender is wired; the
+    // merged sender carries its credential rejection instead (design D5a).
+    install_daemon_subsonic_context(&player, subsonic_runtime.as_ref(), &merged_tx);
 
     Ok(DaemonStarted {
         config,

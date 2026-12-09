@@ -132,6 +132,7 @@ pub(crate) fn start_queue_enrichment(
             .iter()
             .map(|(_, item_id)| item_id.clone())
             .collect();
+        let rejection_tx = merged_tx.clone();
         super::playback::spawn_item_lookup(
             client,
             merged_tx,
@@ -155,6 +156,9 @@ pub(crate) fn start_queue_enrichment(
                 }
                 Err(error) => {
                     tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", error = %error, "adopted queue enrichment fetch failed");
+                    // An explicit rejection is the one Emby failure the
+                    // packaged owner reports and acts on (design D5a).
+                    crate::report_emby_rejection(&rejection_tx, &error);
                     None
                 }
             },
@@ -291,12 +295,21 @@ pub(super) fn install_replaced_queue(
     reset_slot_jumps(transitions, queued_transition_origin);
 }
 
+/// The admitted slots of a replacement, the cursor they start at, and the
+/// credential set the edit stages.
+type AdmittedReplacement = (
+    Vec<(QueueSlotId, QueueItem)>,
+    usize,
+    crate::QueueCredentials,
+);
+
 fn prepare_replacement_slots(
     ctx: &CtrlContext<'_>,
     items: Vec<QueueItem>,
     slots: Vec<mbv_ctrl::UnifiedQueueSlot>,
     start_idx: Option<usize>,
-) -> Result<(Vec<(QueueSlotId, QueueItem)>, usize), crate::DaemonLibError> {
+    credentials: &[mbv_ctrl::QueueCredential],
+) -> Result<AdmittedReplacement, crate::DaemonLibError> {
     let submitted_slots: Vec<(QueueSlotId, QueueItem)> = if slots.is_empty() {
         items
             .into_iter()
@@ -323,7 +336,20 @@ fn prepare_replacement_slots(
     {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
-    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, ctx.admission());
+    // A replacement installs the credentials it carries and drops every held
+    // one (design D3 steps 2 and 3).
+    let candidate = crate::candidate_credentials(
+        ctx.role,
+        &ctx.owner.queue_credentials,
+        credentials,
+        crate::CredentialEdit::Replace,
+    )
+    .map_err(crate::DaemonLibError::queue_setup)?;
+    if let Some(reason) = crate::missing_credential_reason(ctx.role, &candidate, &submitted_items) {
+        return Err(crate::DaemonLibError::queue_setup(reason));
+    }
+    let (slots, next_cursor) =
+        admit_queue_slots(submitted_slots, start_idx, ctx.admission_for(&candidate));
     if slots.is_empty() {
         return Err(crate::DaemonLibError::queue_setup(
             "Playback owner rejected the queue replacement",
@@ -333,7 +359,20 @@ fn prepare_replacement_slots(
     if let Some(reason) = audio_only_rejection(ctx.audio_only, &admitted_items) {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
-    Ok((slots, next_cursor))
+    Ok((slots, next_cursor, candidate))
+}
+
+/// Install the credential set a queue edit staged, and record the Service
+/// runtimes the event loop must then install or drop (design D3 step 5). A kind
+/// whose last slot the edit did not bring loses its credential at once.
+fn install_candidate_credentials(ctx: &mut CtrlContext<'_>, candidate: crate::QueueCredentials) {
+    if ctx.role != crate::DaemonRole::Packaged {
+        return;
+    }
+    let owner = &mut *ctx.owner;
+    for kind in owner.queue_credentials.adopt(candidate) {
+        owner.service_runtimes.mark(kind);
+    }
 }
 
 /// `CtrlCmd::UnifiedQueueReplace`: replace the entire queue with item-generic
@@ -351,6 +390,7 @@ pub(super) fn handle_queue_replace(
     start_position_secs: Option<f64>,
     new_source: mbv_queue::QueueSource,
     named: Option<NamedQueueId>,
+    credentials: &[mbv_ctrl::QueueCredential],
 ) {
     // A replace that names a resting queue swaps that queue in and installs the
     // command's slots in place of its own (gui-named-queues design D2), so the
@@ -358,13 +398,14 @@ pub(super) fn handle_queue_replace(
     let ControlFlow::Continue(resting) = named_queue::edit_target(ctx, named) else {
         return;
     };
-    let (slots, next_cursor) = match prepare_replacement_slots(ctx, items, slots, start_idx) {
-        Ok(admitted) => admitted,
-        Err(reason) => {
-            reject_command(&ctx.rejection_context(lineage), &reason.to_string());
-            return;
-        }
-    };
+    let (slots, next_cursor, candidate) =
+        match prepare_replacement_slots(ctx, items, slots, start_idx, credentials) {
+            Ok(admitted) => admitted,
+            Err(reason) => {
+                reject_command(&ctx.rejection_context(lineage), &reason.to_string());
+                return;
+            }
+        };
     let except_op_client = ctx.except_op_client();
     // Nothing changes before every admission above passed, so a rejected replace
     // leaves the current queue on its playhead.
@@ -372,6 +413,7 @@ pub(super) fn handle_queue_replace(
         named_queue::replace_with_resting(ctx, index);
     }
     install_replaced_queue(ctx, slots, next_cursor, new_source);
+    install_candidate_credentials(ctx, candidate);
     if resting.is_some() {
         named_queue::finish_swap(ctx);
     } else {
@@ -386,7 +428,15 @@ pub(super) fn handle_queue_replace(
             mbv_queue::StartSlotObservation::Installed { start_slot },
         );
     }
-    start_replaced_queue(ctx, except_op_client, next_cursor, start_position_secs);
+    // The start waits for the Service runtimes the edit staged (design D3
+    // step 5): the loop installs them, then starts the queue, so a first
+    // credential of a kind plays on its first run.
+    ctx.owner.pending_replace_start = Some(crate::core::PendingReplaceStart {
+        except_op_client,
+        next_cursor,
+        start_position_secs,
+        op: ctx.op.get(),
+    });
 }
 
 /// Starts the queue [`install_replaced_queue`] just installed on the output that
@@ -600,11 +650,14 @@ fn forward_queue_append(player: &Player, items: Vec<ExecSlot>, before: Option<u6
 /// the queue.
 /// Admit a queue-append's items against the transport, daemon, and audio-only
 /// gates. `None` means a gate rejected the append, and the rejection was sent.
+/// The accepted items come with the credential set the edit stages (design D3
+/// steps 3 and 4).
 fn admit_append_items(
     ctx: &CtrlContext<'_>,
     mut items: Vec<QueueItem>,
     lineage: mbv_queue::QueueLineage,
-) -> Option<Vec<QueueItem>> {
+    credentials: &[mbv_ctrl::QueueCredential],
+) -> Option<(Vec<QueueItem>, crate::QueueCredentials)> {
     let reject = |reason: &str| reject_command(&ctx.rejection_context(lineage), reason);
     let queue_transport = {
         let clients = ctx.ctrl_clients.lock().unwrap();
@@ -617,7 +670,26 @@ fn admit_append_items(
         reject(&reason);
         return None;
     }
-    items.retain(|item| daemon_admits(item, ctx.admission()));
+    // An append merges its credentials into the set the queue holds: the same
+    // account refreshes the secret, and another account rejects the whole edit
+    // (design D2, D3 step 3).
+    let candidate = match crate::candidate_credentials(
+        ctx.role,
+        &ctx.owner.queue_credentials,
+        credentials,
+        crate::CredentialEdit::Append,
+    ) {
+        Ok(candidate) => candidate,
+        Err(reason) => {
+            reject(&reason);
+            return None;
+        }
+    };
+    if let Some(reason) = crate::missing_credential_reason(ctx.role, &candidate, &items) {
+        reject(&reason);
+        return None;
+    }
+    items.retain(|item| daemon_admits(item, ctx.admission_for(&candidate)));
     if items.is_empty() {
         reject("Playback owner rejected the queue append");
         return None;
@@ -627,7 +699,7 @@ fn admit_append_items(
         reject(&reason);
         return None;
     }
-    Some(items)
+    Some((items, candidate))
 }
 
 pub(super) fn handle_queue_append(
@@ -636,6 +708,7 @@ pub(super) fn handle_queue_append(
     items: Vec<QueueItem>,
     before: Option<u64>,
     named: Option<NamedQueueId>,
+    credentials: &[mbv_ctrl::QueueCredential],
 ) {
     // An append to a resting queue is admitted on the same terms as one to the
     // current queue and lands in the store, with no output projection
@@ -644,7 +717,7 @@ pub(super) fn handle_queue_append(
         return;
     };
     if let Some(index) = resting {
-        if let Some(items) = admit_append_items(ctx, items, lineage) {
+        if let Some((items, _candidate)) = admit_append_items(ctx, items, lineage, credentials) {
             named_queue::append(ctx, index, items, before);
         }
         return;
@@ -656,7 +729,7 @@ pub(super) fn handle_queue_append(
     let Some(index) = append_index(ctx, lineage, before) else {
         return;
     };
-    let Some(items) = admit_append_items(ctx, items, lineage) else {
+    let Some((items, candidate)) = admit_append_items(ctx, items, lineage, credentials) else {
         return;
     };
     let DaemonPlayerOwner {
@@ -691,4 +764,5 @@ pub(super) fn handle_queue_append(
     // Append to the player's queue rather than replacing the whole queue.
     // A following move keeps the run's order aligned with canonical inserts.
     forward_queue_append(ctx.player, items_for_player, before, index);
+    install_candidate_credentials(ctx, candidate);
 }

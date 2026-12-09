@@ -59,6 +59,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source,
                 start_position_secs: None,
+                credentials: Vec::new(),
             },
         )
     }
@@ -94,11 +95,23 @@ impl App {
     /// shown queue, the undone entry's queue for an undo, or the current
     /// queue. Each caller states its own target, so an edit resolved against
     /// one queue's slots can never be sent as another queue's edit.
+    ///
+    /// A Replace or an Append to an owner that advertised `queue-credentials`
+    /// gets its Queue credentials here, the one place every such edit passes
+    /// (design D7 of `mbvd-queue-credentials`).
     pub(in crate::app) fn queue_op(
         &mut self,
         target: QueueTarget,
-        operation: mbv_remote_player::QueueOp,
+        mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
+        if self
+            .queue_link(target.link)
+            .0
+            .remote()
+            .supports_queue_credentials()
+        {
+            self.attach_queue_credentials(&mut operation);
+        }
         let remote = self.queue_link(target.link).0.remote();
         let answer = match remote.send_queue_op(operation, target.queue) {
             Ok(answer) => answer,

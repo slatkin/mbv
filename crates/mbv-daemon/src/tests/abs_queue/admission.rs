@@ -373,12 +373,12 @@ fn old_peer_submitting_a_twitch_item_is_transport_rejected() {
 }
 
 // Task 4.2: a capable peer's ABS item clears the transport gate but stays
-// ineligible for daemon admission (daemon_admits hardcodes
-// can_admit_audiobookshelf: false). Proves the resulting canonical queue
-// never contains the ABS item and never reaches player.set_initial_queue
-// with it — i.e. no source preparation is ever attempted for it.
+// ineligible for daemon admission: the packaged owner holds no Audiobookshelf
+// Queue credential. Proves the resulting canonical queue never contains the ABS
+// item and never reaches player.set_initial_queue with it — i.e. no source
+// preparation is ever attempted for it.
 #[test]
-fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_mutation() {
+fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_credential() {
     let player = cold_player();
     let mut emby_client = mbv_emby::EmbyClient::new(Config::default());
     emby_client.token = "test-token".to_string();
@@ -394,6 +394,10 @@ fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_mutation() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
+    // The Emby item's own credential; Audiobookshelf holds none.
+    owner
+        .queue_credentials
+        .install(emby_credential("https://emby.test", "u1", "test-token"));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![abs_qi("li_1", "ep_1"), emby_qi("movie1", "Video", "Movie")],
@@ -494,11 +498,12 @@ fn capable_peer_submitting_abs_items_passes_transport_gate() {
     }
 }
 
-// A capable peer with installed runtime admits ABS items into the canonical
-// queue. Mirrors the two-condition gate: runtime present (has_audiobookshelf)
-// AND the client negotiated abs-queue (transport gate already passed).
+// A capable peer admits ABS items into the canonical queue while the packaged
+// owner holds an Audiobookshelf Queue credential. Mirrors the two-condition
+// gate: a held credential AND the client negotiated abs-queue (transport gate
+// already passed).
 #[test]
-fn capable_peer_abs_item_is_admitted_with_installed_runtime() {
+fn capable_peer_abs_item_is_admitted_with_a_held_credential() {
     let player = cold_player();
     let mut emby_client = mbv_emby::EmbyClient::new(Config::default());
     emby_client.token = "test-token".to_string();
@@ -514,11 +519,20 @@ fn capable_peer_abs_item_is_admitted_with_installed_runtime() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // An installed runtime is the gate `has_audiobookshelf` used to stand in
-    // for; the default setup's empty server URL keeps the spawned refresh
-    // hermetic (no client, no request).
+    // The held credentials are the gate the installed runtime used to stand in
+    // for (design D4 of `mbvd-queue-credentials`).
+    owner
+        .queue_credentials
+        .install(abs_credential("https://abs.test", "test-key"));
+    owner
+        .queue_credentials
+        .install(emby_credential("https://emby.test", "u1", "test-token"));
+    // The runtime stays installed so the adopted queue's Audiobookshelf
+    // enrichment path has its context; the default setup's empty server URL
+    // keeps the spawned refresh hermetic (no client, no request).
     let abs_runtime = AudiobookshelfOwnerContext {
         setup: mbv_config::AudiobookshelfSetup::default(),
+        api_key: "test-key".into(),
         device_id: "test-device".into(),
         generation: SetupGeneration::new(1),
     };

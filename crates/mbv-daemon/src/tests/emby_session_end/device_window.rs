@@ -40,6 +40,7 @@ fn append_item(t: &mut TestLoop, client_id: u64, item: QueueItem) {
             items: vec![item],
             before: None,
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         mpsc::channel().0,

@@ -12,10 +12,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod control_events;
+mod credential_rejection;
 mod open_launch;
 mod owner_action;
 mod player_events;
 mod service_events;
+mod service_runtimes;
 mod tray;
 pub(crate) use open_launch::{OpenLaunchState, PendingOpenToken};
 pub(crate) use tray::TrayState;
@@ -227,6 +229,9 @@ impl DaemonLoop {
                 fetched,
             ),
             DaemonEvent::CtrlDisconnected(client_id) => self.handle_ctrl_disconnected(client_id),
+            DaemonEvent::ServiceCredentialRejected(kind) => {
+                self.handle_service_credential_rejected(kind)
+            }
             DaemonEvent::OpenChildExited { token, success } => {
                 self.open_launch.on_child_exited(&token, success);
                 EventOutcome::CONTINUE

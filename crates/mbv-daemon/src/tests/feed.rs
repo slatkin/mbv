@@ -119,6 +119,7 @@ fn replace_queue_succeeds_unconditionally() {
             source: QueueSource::Album,
             start_position_secs: None,
             op: None,
+            credentials: Vec::new(),
         },
         CtrlContext {
             reply_tx: &reply_tx,

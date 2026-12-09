@@ -11,6 +11,7 @@ mod events;
 mod output;
 mod owner_action;
 mod protocol;
+mod queue_credential;
 mod snapclient_tray;
 mod wire_identity;
 
@@ -46,13 +47,15 @@ pub use protocol::{
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
     CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SNAPCLIENT_HOST,
-    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
-    CTRL_CAP_UNIFIED_QUEUE, CTRL_PROTOCOL_VERSION, PlaybackGeneration, PlaybackRequestId,
-    ProgressUpdate, QueueOpId, SWAP_TOKEN_ENV, TransitionSummary, UnifiedQueueSlot,
-    UnifiedQueueStateData, slot_id_to_u64,
+    CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_UNIFIED_QUEUE, CTRL_PROTOCOL_VERSION, PlaybackGeneration,
+    PlaybackRequestId, ProgressUpdate, QueueOpId, SWAP_TOKEN_ENV, TransitionSummary,
+    UnifiedQueueSlot, UnifiedQueueStateData, slot_id_to_u64,
 };
+#[doc(inline)]
+pub use queue_credential::{QueueCredential, ServiceSecret};
 #[doc(inline)]
 pub use snapclient_tray::{SnapclientTrayCell, SnapclientTrayState};
 

@@ -4,7 +4,8 @@ use crate::output::OutputSelection;
 use crate::owner_action::OwnerAction;
 use crate::player::PlayerCommand;
 use crate::{
-    CtrlHello, PlaybackGeneration, PlaybackRequestId, ProgressUpdate, QueueOpId, UnifiedQueueSlot,
+    CtrlHello, PlaybackGeneration, PlaybackRequestId, ProgressUpdate, QueueCredential, QueueOpId,
+    UnifiedQueueSlot,
 };
 use mbv_queue::QueueItem;
 use mbv_queue::{NamedQueueId, QueueLineage, QueueSource, ServiceKind};
@@ -37,8 +38,11 @@ pub enum CtrlCmd {
     /// from local Unix ctrl connections.
     RequestShutdown,
 
-    /// Reread a committed owner-local Service setup. Only packaged Unix ctrl
-    /// accepts this command; setup values and credentials never cross ctrl.
+    /// Reread a committed owner-local Service setup. The Local daemon accepts
+    /// it for Audiobookshelf and Subsonic. Packaged `mbvd` refuses it for every
+    /// kind. Setup values never cross ctrl. Service credentials cross ctrl
+    /// only as Queue credentials, on `UnifiedQueueReplace` and
+    /// `UnifiedQueueAppend`.
     ApplyServiceSetup {
         kind: ServiceKind,
         revision: u64,
@@ -83,6 +87,12 @@ pub enum CtrlCmd {
         /// queue (design D3 of `gui-named-queues`).
         #[serde(default)]
         queue: Option<NamedQueueId>,
+        /// The Queue credentials of the Service kinds that the added items
+        /// need (design D1 of `mbvd-queue-credentials`). Additive — an old
+        /// peer ignores the field. Sent only to an owner that advertises
+        /// `CTRL_CAP_QUEUE_CREDENTIALS`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        credentials: Vec<QueueCredential>,
     },
     /// Update only the source of the owner queue if its lineage still matches.
     #[serde(rename = "UnifiedQueueSourceUpdate")]
@@ -107,6 +117,12 @@ pub enum CtrlCmd {
         /// queue (design D3 of `gui-named-queues`).
         #[serde(default)]
         queue: Option<NamedQueueId>,
+        /// The Queue credentials of the Service kinds that the added items
+        /// need (design D1 of `mbvd-queue-credentials`). Additive — an old
+        /// peer ignores the field. Sent only to an owner that advertises
+        /// `CTRL_CAP_QUEUE_CREDENTIALS`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        credentials: Vec<QueueCredential>,
     },
     /// Remove the slot identified by `slot_id`.
     UnifiedQueueRemoveSlot {
@@ -410,6 +426,7 @@ impl CtrlCmd {
             start_position_secs: None,
             op: None,
             queue: None,
+            credentials: Vec::new(),
         }
     }
 }

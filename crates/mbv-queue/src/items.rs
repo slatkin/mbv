@@ -650,6 +650,19 @@ impl QueueItem {
         }
     }
 
+    /// The Service kind whose credential plays this item, Emby included, or
+    /// `None` for an item that no Remote Service credential authenticates: a
+    /// Feed entry or a Twitch URL.
+    #[must_use]
+    pub fn service_kind(&self) -> Option<crate::ServiceKind> {
+        match self {
+            Self::Emby(_) => Some(crate::ServiceKind::Emby),
+            Self::Audiobookshelf(_) => Some(crate::ServiceKind::Audiobookshelf),
+            Self::Subsonic(_) => Some(crate::ServiceKind::Subsonic),
+            Self::Feed(_) | Self::Twitch(_) => None,
+        }
+    }
+
     pub fn admissible_for_owner(
         &self,
         audio_only: bool,

@@ -68,6 +68,19 @@ pub enum ServiceKind {
 }
 
 impl ServiceKind {
+    /// Every Service kind, in the fixed order Emby, Audiobookshelf, Subsonic.
+    pub const ALL: [Self; 3] = [Self::Emby, Self::Audiobookshelf, Self::Subsonic];
+
+    /// The name a user-facing reason gives this Service kind.
+    #[must_use]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            ServiceKind::Emby => "Emby",
+            ServiceKind::Audiobookshelf => "Audiobookshelf",
+            ServiceKind::Subsonic => "Subsonic",
+        }
+    }
+
     /// Filesystem-safe name for this Service kind, used for per-Service
     /// secret file names.
     #[must_use]

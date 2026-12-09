@@ -204,6 +204,7 @@ fn queue_replace_command_persists_once_through_injected_store() {
             source: QueueSource::Album,
             start_position_secs: None,
             op: None,
+            credentials: Vec::new(),
         },
         client_id,
         reply_tx,

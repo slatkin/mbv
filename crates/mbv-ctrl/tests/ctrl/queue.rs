@@ -107,6 +107,7 @@ fn unified_queue_replace_decodes_without_slot_identity() {
         start_position_secs: None,
         op: None,
         queue: None,
+        credentials: Vec::new(),
     };
     let mut legacy: serde_json::Value =
         serde_json::from_str(&serde_json::to_string(&cmd).unwrap()).unwrap();
@@ -158,6 +159,7 @@ fn unified_queue_replace_round_trips_a_twitch_item() {
         start_position_secs: None,
         op: None,
         queue: None,
+        credentials: Vec::new(),
     };
 
     let wire = serde_json::to_string(&cmd).unwrap();
@@ -218,6 +220,7 @@ fn unified_queue_replace_round_trips_a_subsonic_item() {
         start_position_secs: None,
         op: None,
         queue: None,
+        credentials: Vec::new(),
     };
 
     let wire = serde_json::to_string(&cmd).unwrap();
@@ -263,6 +266,7 @@ fn unified_queue_replace_round_trips_person_image_fields_and_a_stale_payload_dec
         start_position_secs: None,
         op: None,
         queue: None,
+        credentials: Vec::new(),
     };
 
     let wire = serde_json::to_string(&cmd).unwrap();
@@ -316,6 +320,7 @@ fn unified_queue_replace_start_position_round_trips_and_a_missing_field_decodes_
         start_position_secs: Some(95.5),
         op: None,
         queue: None,
+        credentials: Vec::new(),
     };
     let wire = serde_json::to_string(&cmd).unwrap();
     let CtrlCmd::UnifiedQueueReplace {
@@ -386,4 +391,39 @@ fn unified_queue_move_slots_round_trips_runs_op_and_queue() {
     assert_eq!(runs[0].before, Some(1));
     assert_eq!(runs[1].slot_ids, vec![9]);
     assert_eq!(runs[1].before, None);
+}
+
+// mbvd-queue-credentials task 2.2: `credentials` is additive on the two add
+// commands, so a carried credential set survives the wire unchanged. The
+// corpus pins the canonical bytes; this pins the round trip on the command
+// path.
+#[test]
+fn unified_queue_replace_round_trips_a_queue_credential() {
+    let credential = QueueCredential::Subsonic {
+        server_url: "https://subsonic.example".to_owned(),
+        username: "some-user".to_owned(),
+        token: ServiceSecret::from("subsonic-token"),
+        salt: ServiceSecret::from("subsonic-salt"),
+    };
+    let cmd = CtrlCmd::UnifiedQueueReplace {
+        items: Vec::new(),
+        slots: Vec::new(),
+        start_idx: None,
+        source: QueueSource::Unknown,
+        start_position_secs: None,
+        op: None,
+        queue: None,
+        credentials: vec![credential.clone()],
+    };
+
+    let wire = serde_json::to_string(&cmd).unwrap();
+    let decoded: CtrlCmd = serde_json::from_str(&wire).unwrap();
+
+    // The decode re-encodes to the same wire bytes, so no field was dropped.
+    assert_eq!(wire, serde_json::to_string(&decoded).unwrap());
+
+    let CtrlCmd::UnifiedQueueReplace { credentials, .. } = decoded else {
+        panic!("expected UnifiedQueueReplace")
+    };
+    assert_eq!(credentials, vec![credential]);
 }

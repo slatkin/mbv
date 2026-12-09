@@ -2,8 +2,9 @@
 //! completions, and all other player observations relayed to control clients.
 
 use super::super::{
-    DaemonLoop, DaemonOwnerContext, apply_stopped_observation, apply_track_completed_observation,
-    broadcast, next_up_slot, settle_and_redispatch, submit_queue_slots_for_replace,
+    DaemonLoop, DaemonOwnerContext, DaemonRole, apply_stopped_observation,
+    apply_track_completed_observation, broadcast, next_up_slot, settle_and_redispatch,
+    submit_queue_slots_for_replace,
 };
 use super::EventOutcome;
 use mbv_ctrl::player::{PlayerCommand, PlayerEvent};
@@ -241,6 +242,9 @@ impl DaemonLoop {
         }
         self.broadcast_owner_queue_state();
         broadcast(&self.ctrl_clients, &CtrlEvent::Player(pe));
+        // A consumed slot can be the last of its kind: the credential and its
+        // runtime go with it (design D3 of `mbvd-queue-credentials`).
+        self.apply_service_runtimes();
         EventOutcome::DIRTY
     }
 
@@ -278,7 +282,14 @@ impl DaemonLoop {
     /// Re-read the secret once; only when it changed are the shared client
     /// and the player's submit credentials healed, so a non-auth failure
     /// costs one file read and nothing else.
+    ///
+    /// Only the Local role runs this. A packaged owner has no Emby secret file
+    /// to heal from: its token arrives as a Queue credential and stays held, so
+    /// a failed run never swaps a leftover on-disk token in (design D5).
     fn refresh_emby_secret_if_rotated(&self) {
+        if self.role != DaemonRole::Local {
+            return;
+        }
         let Some(token) = mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby) else {
             return;
         };

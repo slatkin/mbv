@@ -201,6 +201,7 @@ impl App {
                 start_idx: Some(start_idx),
                 source,
                 start_position_secs: Some(position_secs),
+                credentials: Vec::new(),
             },
         );
         if sent == QueueOpEdit::NotApplied {

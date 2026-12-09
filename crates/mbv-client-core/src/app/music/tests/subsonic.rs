@@ -18,7 +18,7 @@ use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::{MusicAlbum, MusicKey, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
-use mbv_subsonic::{IndexChild, MusicFolder, SubsonicClient};
+use mbv_subsonic::{IndexChild, MusicFolder, SubsonicAuth, SubsonicClient};
 use mbv_ui_model::music_grouping::derive_album_artist;
 use std::collections::HashMap;
 use std::sync::Barrier;
@@ -144,9 +144,13 @@ fn subsonic_app(http: &MockHttp, levels: &[&str]) -> App {
     let mut app = make_app_stub();
     app.config.lock().unwrap().subsonic_music.levels =
         levels.iter().map(|level| (*level).to_owned()).collect();
-    let client = SubsonicClient::new(SERVER_URL, "reader", PASSWORD)
-        .expect("the client builds")
-        .with_test_agent(http.agent());
+    let client = SubsonicClient::new(
+        SERVER_URL,
+        "reader",
+        &SubsonicAuth::Password(PASSWORD.into()),
+    )
+    .expect("the client builds")
+    .with_test_agent(http.agent());
     let mut runtime = SubsonicRuntime::new(true);
     runtime.state = ServiceState::Ready;
     runtime.client = Some(client);

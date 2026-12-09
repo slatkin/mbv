@@ -1,6 +1,23 @@
 // Service setup types for `Config`. Included into `config`'s module scope
 // (see `config.rs`), so callers reach them as `crate::…`.
 
+/// The one form of a Service server URL that mbv compares and stores: the
+/// value without outer whitespace and without one trailing slash.
+///
+/// Every Service setup and every Queue credential passes through it, so two
+/// spellings of one server compare equal (design D2 of
+/// `mbvd-queue-credentials`).
+#[must_use]
+pub fn normalize_server_url(server_url: &str) -> String {
+    server_url.trim().trim_end_matches('/').to_string()
+}
+
+/// Whether two server URLs name the same server once each is normalized.
+#[must_use]
+pub fn same_server_url(a: &str, b: &str) -> bool {
+    normalize_server_url(a) == normalize_server_url(b)
+}
+
 /// Emby-specific setup (server URL + user ID) stored in config.toml `[server]`.
 ///
 /// The corresponding API token is stored separately in a per-Service mode-0600
@@ -28,7 +45,7 @@ const fn default_emby_setup_revision() -> u64 {
 impl EmbySetup {
     pub fn new(server_url: impl Into<String>, user_id: impl Into<String>) -> Self {
         Self {
-            server_url: server_url.into().trim().trim_end_matches('/').to_string(),
+            server_url: normalize_server_url(&server_url.into()),
             user_id: user_id.into().trim().to_string(),
             username: String::new(),
             revision: default_emby_setup_revision(),
@@ -69,7 +86,7 @@ impl Default for AudiobookshelfSetup {
 impl AudiobookshelfSetup {
     pub fn new(server_url: impl Into<String>) -> Self {
         Self {
-            server_url: server_url.into().trim().trim_end_matches('/').to_string(),
+            server_url: normalize_server_url(&server_url.into()),
             revision: default_audiobookshelf_setup_revision(),
         }
     }
@@ -105,7 +122,7 @@ impl Default for SubsonicSetup {
 impl SubsonicSetup {
     pub fn new(server_url: impl Into<String>, username: impl Into<String>) -> Self {
         Self {
-            server_url: server_url.into().trim().trim_end_matches('/').to_string(),
+            server_url: normalize_server_url(&server_url.into()),
             username: username.into().trim().to_string(),
             revision: default_subsonic_setup_revision(),
         }

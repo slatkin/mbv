@@ -41,8 +41,12 @@ The deletion of a Remote Service setup, credential, and local state. The Service
 _Avoid_: logout, disconnect, disable
 
 ### Service credential
-A secret from Emby, Audiobookshelf, or Subsonic that authorizes mbv to that Service. It belongs only to that Service. mbv stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`.
+A secret from Emby, Audiobookshelf, or Subsonic that authorizes mbv to that Service. It belongs only to that Service. The Local Owner stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`. Packaged mbvd takes it from its queue as a Queue credential, and holds it in memory only.
 _Avoid_: account credential, mbv token, control token
+
+### Queue credential
+The Service credential that a Client sends with a queue edit to packaged mbvd. It belongs to one Service kind: the Emby access token with its user id, the Audiobookshelf API key, or the Subsonic username with one token and salt pair. The Client builds it from the Service setup that it holds. Packaged mbvd holds at most one Queue credential for each Service kind, in memory, for its current queue only, and it writes it to no file. A queue replacement installs the set it carries. An add with the same account refreshes the secret, and an add with a different account is rejected with a reason that names the kind. A credential leaves with the last slot of its kind, and a restart drops every credential. [ADR 0048](docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md) holds the decision.
+_Avoid_: queue token, owner credential, connection credential, attached secret
 
 ### Control credential
 A secret owned by mbv. The Owner process uses it to admit Clients. It works apart from all Service credentials. It grants control access. It grants no identity and no login. Packaged mbvd does not use it. Unix-socket filesystem permissions and trusted-LAN reachability are its access boundaries ([`ctrl-protocol`](openspec/specs/ctrl-protocol/spec.md) spec).
@@ -61,7 +65,7 @@ The brand mark that names a Service destination in the GUI Library list header, 
 _Avoid_: Mark (that is Multi-selection membership), badge, logo
 
 ### Owner admission / Service eligibility
-The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Remote Service setup and credential are loaded in that owner process. It tests whether ctrl peers negotiated transport for that item kind. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
+The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Service credential is available to that owner process. The Local Owner tests whether the Remote Service setup and credential are loaded. Packaged mbvd tests whether the queue holds, or the edit carries, a Queue credential for that item's kind. It tests whether ctrl peers negotiated transport for that item kind. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
 _Avoid_: owner capability, queue capability, supported kinds
 
 ### Management Service
@@ -168,7 +172,7 @@ _Avoid_: embedded mpv, libmpv handle, external player, mpv instance
 _Avoid_: Stay-alive process
 
 ### mbvd
-The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv, through the playback-target chooser. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with zero or more Services, and `mbvd --connect` administers its Services. The [`packaged-daemon-service-runtime`](openspec/specs/packaged-daemon-service-runtime/spec.md) and [`ctrl-protocol`](openspec/specs/ctrl-protocol/spec.md) specs own its startup and ctrl authentication.
+The separately packaged headless server daemon. It runs as a system service, a systemd unit, often on a headless server with no desktop session. It has its own configuration, state, and socket. Users reach it from an already running mbv, through the playback-target chooser. That path matches control of an Emby Session device (Direct remote control). It is never the path that starts mbv. It has no Tray and no other desktop or Client function. Its limits never limit a Local process. It is a different product surface from the Packaged Player owner. The app never starts it. It starts with no Service setup and no Service credential. It takes the Service credentials it plays with from its queue: each queue edit that adds Service items carries a Queue credential for those kinds, and the daemon holds it in memory for that queue. It has no Service administration option. The [`packaged-daemon-service-runtime`](openspec/specs/packaged-daemon-service-runtime/spec.md) and [`ctrl-protocol`](openspec/specs/ctrl-protocol/spec.md) specs own its startup and ctrl authentication, and [ADR 0048](docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md) holds why its credentials come from the queue.
 _Avoid_: system daemon, the daemon
 
 ### Client

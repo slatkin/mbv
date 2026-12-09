@@ -402,3 +402,20 @@ fn supports_snapclient_host_follows_the_capability() {
     assert!(!absent.supports_snapclient_host());
     absent.validate_peer().unwrap();
 }
+
+// mbvd-queue-credentials task 2.3: the Queue credential capability is
+// additive, so a hello that lists it reads true and one that does not reads
+// false. Only packaged `mbvd` advertises it, so `current()` never does
+// (design D1).
+#[test]
+fn supports_queue_credentials_follows_the_capability() {
+    let mut advertised = CtrlHello::current();
+    advertised
+        .capabilities
+        .push(CTRL_CAP_QUEUE_CREDENTIALS.to_string());
+    assert!(advertised.supports_queue_credentials());
+
+    let absent = CtrlHello::current();
+    assert!(!absent.supports_queue_credentials());
+    absent.validate_peer().unwrap();
+}

@@ -187,18 +187,20 @@ pub(crate) fn build_progress_reporting(
 }
 
 /// Builds the track reporter the loaded Subsonic slot drives (design D11): the
-/// owner runtime's setup and the Service secret give the client that sends the
-/// scrobbles, and the loaded slot's item is the track whose start and
-/// completion are reported. The construction is local (no network). `None`
-/// when the runtime, the Service secret, or the slot's track shape is gone —
-/// the Service was disconnected under the load — so the track plays
-/// unreported rather than reporting through a stale setup.
+/// owner runtime's setup and its carried auth (design D5) give the client that
+/// sends the scrobbles, and the loaded slot's item is the track whose start and
+/// completion are reported. The construction is local (no network). `None` when
+/// the runtime, its auth, or the slot's track shape is gone — the Service was
+/// disconnected under the load — so the track plays unreported rather than
+/// reporting through a stale setup.
 fn build_subsonic_reporting(
     daemon: &DaemonLoop,
     slot: QueueSlotId,
 ) -> Option<Box<dyn CastProgressReporting>> {
     let runtime = daemon.subsonic_runtime.as_ref()?;
-    let credential = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)?;
+    if runtime.auth.is_blank() {
+        return None;
+    }
     let slot = daemon.owner.core.queue.slot(slot)?;
     let QueueItem::Subsonic(track) = &slot.item else {
         return None;
@@ -206,10 +208,13 @@ fn build_subsonic_reporting(
     let client = mbv_subsonic::SubsonicClient::new(
         &runtime.setup.server_url,
         &runtime.setup.username,
-        credential,
+        &runtime.auth,
     )
     .ok()?;
-    let reporter = mbv_player::ScrobbleReporter::new(client, track)?;
+    // A rejected credential reaches the loop, which reports it and drops the
+    // Subsonic runtime (design D5a of `mbvd-queue-credentials`).
+    let hook = crate::subsonic::rejection_hook(&daemon.merged_tx);
+    let reporter = mbv_player::ScrobbleReporter::new(client, track, Some(hook))?;
     Some(Box::new(SubsonicTrackReporter {
         reporter: Mutex::new(reporter),
     }))
@@ -219,7 +224,7 @@ fn build_subsonic_reporting(
 /// owner runtime's client and credential, the session the resolve opened,
 /// and the episode ids from the loaded slot. The construction is local (no
 /// network): the lifecycle's syncs run when the presenting statuses drive
-/// them. `None` when the runtime, the Service secret, or the loaded slot's
+/// them. `None` when the runtime, its carried API key, or the loaded slot's
 /// episode shape is gone — an episode whose resolve succeeded has all three,
 /// so this only degrades when the service was disconnected under the load.
 fn build_abs_episode_reporting(

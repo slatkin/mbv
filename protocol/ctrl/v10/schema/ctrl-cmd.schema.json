@@ -799,6 +799,98 @@
       ],
       "type": "object"
     },
+    "QueueCredential": {
+      "description": "The Service credential that one Service kind needs, with the account it\nbelongs to (design D1, D2 of `mbvd-queue-credentials`).\n\nA Client attaches at most one credential for each Service kind. Its\n`Debug` form is redacted, because each secret field is a [`ServiceSecret`].",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "An Emby access token, with the server and the account it belongs to.",
+          "properties": {
+            "Emby": {
+              "properties": {
+                "server_url": {
+                  "type": "string"
+                },
+                "token": {
+                  "$ref": "#/$defs/ServiceSecret"
+                },
+                "user_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server_url",
+                "user_id",
+                "token"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Emby"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An Audiobookshelf API key, with the server it belongs to. The key is\nalso the account identity, because the setup carries no user field.",
+          "properties": {
+            "Audiobookshelf": {
+              "properties": {
+                "api_key": {
+                  "$ref": "#/$defs/ServiceSecret"
+                },
+                "server_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server_url",
+                "api_key"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Audiobookshelf"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Subsonic fixed token and salt pair, with the server and the account\nit belongs to.",
+          "properties": {
+            "Subsonic": {
+              "properties": {
+                "salt": {
+                  "$ref": "#/$defs/ServiceSecret"
+                },
+                "server_url": {
+                  "type": "string"
+                },
+                "token": {
+                  "$ref": "#/$defs/ServiceSecret"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server_url",
+                "username",
+                "token",
+                "salt"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Subsonic"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "QueueItem": {
       "oneOf": [
         {
@@ -1147,6 +1239,10 @@
         }
       ]
     },
+    "ServiceSecret": {
+      "description": "One Service secret value on the ctrl wire: an access token, an API key, or\na Subsonic salt.\n\nThe `Debug` form is redacted, so no log line and no error text can hold the\nvalue. On the wire the value is the plain string that `transparent`\nencodes.",
+      "type": "string"
+    },
     "SubsonicQueueItem": {
       "description": "One queued Subsonic track.",
       "properties": {
@@ -1491,7 +1587,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Reread a committed owner-local Service setup. Only packaged Unix ctrl\naccepts this command; setup values and credentials never cross ctrl.",
+      "description": "Reread a committed owner-local Service setup. The Local daemon accepts\nit for Audiobookshelf and Subsonic. Packaged `mbvd` refuses it for every\nkind. Setup values never cross ctrl. Service credentials cross ctrl\nonly as Queue credentials, on `UnifiedQueueReplace` and\n`UnifiedQueueAppend`.",
       "properties": {
         "ApplyServiceSetup": {
           "properties": {
@@ -1558,6 +1654,13 @@
       "properties": {
         "UnifiedQueueReplace": {
           "properties": {
+            "credentials": {
+              "description": "The Queue credentials of the Service kinds that the added items\nneed (design D1 of `mbvd-queue-credentials`). Additive — an old\npeer ignores the field. Sent only to an owner that advertises\n`CTRL_CAP_QUEUE_CREDENTIALS`.",
+              "items": {
+                "$ref": "#/$defs/QueueCredential"
+              },
+              "type": "array"
+            },
             "items": {
               "description": "Legacy item-only representation retained so older peers can still\ndecode a replacement. New peers use `slots` for stable identities.",
               "items": {
@@ -1693,6 +1796,13 @@
                 "integer",
                 "null"
               ]
+            },
+            "credentials": {
+              "description": "The Queue credentials of the Service kinds that the added items\nneed (design D1 of `mbvd-queue-credentials`). Additive — an old\npeer ignores the field. Sent only to an owner that advertises\n`CTRL_CAP_QUEUE_CREDENTIALS`.",
+              "items": {
+                "$ref": "#/$defs/QueueCredential"
+              },
+              "type": "array"
             },
             "items": {
               "items": {

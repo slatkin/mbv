@@ -1,13 +1,9 @@
 mod error;
-mod reconcile;
 
 pub use error::DaemonError;
 use mbv_config as config;
 use mbv_core::applog;
 use mimalloc::MiMalloc;
-use reconcile::reconcile_running_owner;
-use std::io::{self, IsTerminal, Write};
-use std::time::Duration;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
@@ -28,7 +24,7 @@ fn cap_glibc_arenas() {
 
 fn print_usage() {
     eprintln!(
-        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--connect abs] [--connect subsonic] [--disconnect abs] [--disconnect subsonic] [--version]"
+        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--version]"
     );
     eprintln!(
         "  --log-level accepts a level (error, warn, info, debug, trace; default info) optionally followed by target overrides, e.g. info,player=debug"
@@ -51,11 +47,6 @@ enum Action {
         audio_only: bool,
         log_level: applog::LogSpec,
     },
-    ConnectEmby,
-    ConnectAbs,
-    ConnectSubsonic,
-    DisconnectAbs,
-    DisconnectSubsonic,
     Quit,
     Help,
     Version,
@@ -73,8 +64,6 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
             "--help" | "-h" => select_action(&mut action, Action::Help)?,
             "--version" | "-V" => select_action(&mut action, Action::Version)?,
             "--quit" | "-q" => select_action(&mut action, Action::Quit)?,
-            "--connect" => parse_connect_action(args, &mut i, &mut action)?,
-            "--disconnect" => parse_disconnect_action(args, &mut i, &mut action)?,
             arg => {
                 return Err(DaemonError::usage(format!(
                     "mbvd: unknown argument {arg:?}"
@@ -82,22 +71,6 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
             }
         }
         i += 1;
-    }
-    if audio_only
-        && matches!(
-            action,
-            Some(
-                Action::ConnectEmby
-                    | Action::ConnectAbs
-                    | Action::ConnectSubsonic
-                    | Action::DisconnectAbs
-                    | Action::DisconnectSubsonic
-            )
-        )
-    {
-        return Err(DaemonError::usage(
-            "mbvd: service administration cannot be combined with daemon selectors",
-        ));
     }
     Ok(action.unwrap_or(Action::Serve {
         audio_only,
@@ -115,53 +88,6 @@ fn parse_log_level(args: &[String], i: &mut usize) -> Result<applog::LogSpec, Da
     applog::LogSpec::parse(value).map_err(|error| DaemonError::usage(format!("mbvd: {error}")))
 }
 
-fn parse_connect_action(
-    args: &[String],
-    i: &mut usize,
-    action: &mut Option<Action>,
-) -> Result<(), DaemonError> {
-    *i += 1;
-    let Some(service) = args.get(*i) else {
-        return Err(DaemonError::usage(
-            "mbvd: --connect requires a Service (supported: emby, abs, subsonic)",
-        ));
-    };
-    let next = match service.as_str() {
-        "emby" => Action::ConnectEmby,
-        "abs" => Action::ConnectAbs,
-        "subsonic" => Action::ConnectSubsonic,
-        _ => {
-            return Err(DaemonError::usage(
-                "mbvd: unsupported Service; supported Services: emby, abs, subsonic",
-            ));
-        }
-    };
-    select_action(action, next)
-}
-
-fn parse_disconnect_action(
-    args: &[String],
-    i: &mut usize,
-    action: &mut Option<Action>,
-) -> Result<(), DaemonError> {
-    *i += 1;
-    let Some(service) = args.get(*i) else {
-        return Err(DaemonError::usage(
-            "mbvd: --disconnect requires a Service (supported: abs, subsonic)",
-        ));
-    };
-    let next = match service.as_str() {
-        "abs" => Action::DisconnectAbs,
-        "subsonic" => Action::DisconnectSubsonic,
-        _ => {
-            return Err(DaemonError::usage(
-                "mbvd: unsupported Service; supported Services: abs, subsonic",
-            ));
-        }
-    };
-    select_action(action, next)
-}
-
 fn select_action(action: &mut Option<Action>, next: Action) -> Result<(), DaemonError> {
     if action.is_some() {
         return Err(DaemonError::usage(
@@ -169,407 +95,6 @@ fn select_action(action: &mut Option<Action>, next: Action) -> Result<(), Daemon
         ));
     }
     *action = Some(next);
-    Ok(())
-}
-
-fn interactive_terminal() -> bool {
-    io::stdin().is_terminal() && io::stdout().is_terminal()
-}
-
-fn prompt(label: &str) -> Result<String, DaemonError> {
-    print!("{label}: ");
-    io::stdout()
-        .flush()
-        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
-    let mut value = String::new();
-    io::stdin()
-        .read_line(&mut value)
-        .map_err(|error| DaemonError::failure_context("mbvd: input failed", error))?;
-    Ok(value.trim().to_string())
-}
-
-fn prompt_secret(label: &str) -> Result<String, DaemonError> {
-    let stdin = io::stdin();
-    let mut termios = nix::sys::termios::tcgetattr(&stdin)
-        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
-    let original = termios.clone();
-    termios
-        .local_flags
-        .remove(nix::sys::termios::LocalFlags::ECHO);
-    nix::sys::termios::tcsetattr(&stdin, nix::sys::termios::SetArg::TCSADRAIN, &termios)
-        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
-    let result = prompt(label);
-    let _ = nix::sys::termios::tcsetattr(&stdin, nix::sys::termios::SetArg::TCSADRAIN, &original);
-    println!();
-    result
-}
-
-fn administration_lock(stem: &str) -> Result<nix::fcntl::Flock<std::fs::File>, DaemonError> {
-    let path = config::data_dir_system_or_local().join(format!("{stem}-connect.lock"));
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            DaemonError::failure_context("mbvd: cannot create administration lock", error)
-        })?;
-    }
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)
-        .map_err(|error| {
-            DaemonError::failure_context("mbvd: cannot open administration lock", error)
-        })?;
-    nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusiveNonblock).map_err(
-        |(_, error)| {
-            DaemonError::failure(format!(
-                "mbvd: another {stem} administration command is running: {error}"
-            ))
-        },
-    )
-}
-
-fn classified_auth_error(is_auth: bool) -> &'static str {
-    if is_auth {
-        "mbvd: Emby authentication rejected"
-    } else {
-        "mbvd: Emby server unavailable or returned an invalid authentication response"
-    }
-}
-
-fn exchange_emby_credentials(
-    client: &mbv_emby::EmbyClient,
-    server_url: &str,
-    username: &str,
-    password: &str,
-) -> Result<mbv_emby::EmbyCredentialExchange, DaemonError> {
-    Ok(client.exchange_credentials_bounded(
-        server_url,
-        username,
-        password,
-        Duration::from_secs(10),
-    )?)
-}
-
-fn commit_emby_setup(
-    existing: Option<&config::EmbySetup>,
-    exchange: mbv_emby::EmbyCredentialExchange,
-) -> Result<config::EmbySetup, DaemonError> {
-    let mut setup = config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id)
-        .with_username(exchange.username);
-    setup.revision = match existing.as_ref() {
-        None => 1,
-        Some(old) => old
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| DaemonError::failure("mbvd: Emby setup revision exhausted"))?,
-    };
-    let same_server = existing
-        .as_ref()
-        .is_some_and(|old| old.server_url == setup.server_url);
-    if existing.is_none() || same_server {
-        config::persist_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not persist Emby setup", error)
-        })?;
-    } else {
-        config::replace_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not replace Emby setup", error)
-        })?;
-    }
-    Ok(setup)
-}
-
-fn connect_emby() -> Result<(), DaemonError> {
-    if !interactive_terminal() {
-        return Err(DaemonError::usage(
-            "mbvd: --connect emby requires an interactive terminal",
-        ));
-    }
-    let _lock = administration_lock("emby")?;
-    let server_url = prompt("Emby server URL")?;
-    let username = prompt("Username")?;
-    let password = prompt_secret("Password")?;
-    let config = config::load_config().map_err(|error| {
-        DaemonError::failure_context("mbvd: could not load owner configuration", error)
-    })?;
-    let existing = config.emby_setup.clone();
-    let client = mbv_emby::EmbyClient::new(config);
-    let exchange = exchange_emby_credentials(&client, &server_url, &username, &password)?;
-    let setup = commit_emby_setup(existing.as_ref(), exchange)?;
-    if daemon_running() {
-        reconcile_running_owner(mbv_queue::ServiceKind::Emby, setup.revision)?;
-        println!(
-            "mbvd: Emby setup committed and active for {}",
-            setup.server_url
-        );
-    } else {
-        println!(
-            "mbvd: Emby setup committed for {}; loaded on next startup",
-            setup.server_url
-        );
-    }
-    Ok(())
-}
-
-fn classified_abs_error(error: &mbv_audiobookshelf::AudiobookshelfError) -> String {
-    if error.is_authentication_rejected() {
-        "mbvd: Audiobookshelf authentication rejected".into()
-    } else {
-        "mbvd: Audiobookshelf server unavailable or returned an invalid response".into()
-    }
-}
-
-fn clear_audiobookshelf_owned_state() -> Result<(), DaemonError> {
-    match config::load_queue_state() {
-        Some(state) if !state.items.is_empty() => {
-            Ok(config::save_queue_state(&state.without_audiobookshelf())?)
-        }
-        _ => Ok(config::clear_queue_state()?),
-    }
-}
-
-fn connect_abs() -> Result<(), DaemonError> {
-    if !interactive_terminal() {
-        return Err(DaemonError::usage(
-            "mbvd: --connect abs requires an interactive terminal",
-        ));
-    }
-    let _lock = administration_lock("abs")?;
-    let server_url = prompt("Audiobookshelf server URL")?;
-    let api_key = prompt_secret("Audiobookshelf API key")?;
-    let config = config::load_config().map_err(|error| {
-        DaemonError::failure_context("mbvd: could not load owner configuration", error)
-    })?;
-    let existing = config.audiobookshelf_setup.clone();
-    let old_queue = config::load_queue_state();
-    let validated = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
-        &server_url,
-        &api_key,
-        Duration::from_secs(10),
-    )?;
-    let (setup, _user, api_key) = validated.into_parts();
-    let same_server = existing
-        .as_ref()
-        .is_some_and(|old| old.server_url == setup.server_url);
-    let revision = if existing.is_none() || same_server {
-        config::persist_audiobookshelf_setup_and_secret(&setup, &api_key).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not persist Audiobookshelf setup", error)
-        })?
-    } else {
-        config::replace_audiobookshelf_setup_and_secret(
-            &setup,
-            &api_key,
-            clear_audiobookshelf_owned_state,
-            move || {
-                if let Some(old) = old_queue.as_ref() {
-                    let _ = config::save_queue_state(old);
-                }
-            },
-        )
-        .map_err(|error| {
-            DaemonError::failure_context("mbvd: could not replace Audiobookshelf setup", error)
-        })?
-    };
-    if daemon_running() {
-        reconcile_running_owner(mbv_queue::ServiceKind::Audiobookshelf, revision)?;
-        println!(
-            "mbvd: Audiobookshelf setup committed and active for {}",
-            setup.server_url
-        );
-    } else {
-        println!(
-            "mbvd: Audiobookshelf setup committed for {}; loaded on next startup",
-            setup.server_url
-        );
-    }
-    Ok(())
-}
-
-/// A removal keeps its durable effect when the running owner cannot reread its
-/// storage: the files are gone, but the live process may still hold the deleted
-/// credential in memory, so the command reports that a restart is required.
-fn removal_reconcile_error(error: &DaemonError) -> DaemonError {
-    DaemonError::restart_required(format!(
-        "{error}; the running process may retain the deleted key in memory"
-    ))
-}
-
-fn disconnect_abs() -> Result<(), DaemonError> {
-    if !interactive_terminal() {
-        return Err(DaemonError::usage(
-            "mbvd: --disconnect abs requires an interactive terminal",
-        ));
-    }
-    let _lock = administration_lock("abs")?;
-    let config = config::load_config().map_err(|error| {
-        DaemonError::failure_context("mbvd: could not load owner configuration", error)
-    })?;
-    let was_installed = config.audiobookshelf_setup.is_some();
-    config::remove_audiobookshelf_setup_and_secret_with_owned_state(
-        clear_audiobookshelf_owned_state,
-        || {},
-    )
-    .map_err(|error| {
-        DaemonError::failure_context("mbvd: could not remove Audiobookshelf setup", error)
-    })?;
-    if was_installed {
-        println!("mbvd: Audiobookshelf credential removed");
-    } else {
-        println!("mbvd: no Audiobookshelf setup was installed");
-    }
-    if daemon_running() {
-        // A revision of 0 signals removal: the running owner rereads its own
-        // storage, sees no setup, and drops its context.
-        if let Err(error) = reconcile_running_owner(mbv_queue::ServiceKind::Audiobookshelf, 0) {
-            return Err(removal_reconcile_error(&error));
-        }
-        println!("mbvd: Audiobookshelf setup removed and active");
-    } else {
-        println!("mbvd: Audiobookshelf setup removed; cleared on next startup");
-    }
-    Ok(())
-}
-
-fn classified_subsonic_error(error: &mbv_subsonic::SubsonicError) -> String {
-    match error {
-        mbv_subsonic::SubsonicError::CredentialRejected => {
-            "mbvd: Subsonic authentication rejected".into()
-        }
-        // A malformed candidate or response names what was wrong with it. Its
-        // detail carries no candidate value.
-        mbv_subsonic::SubsonicError::Malformed { .. } => format!("mbvd: {error}"),
-        _ => "mbvd: Subsonic server unavailable or returned an invalid response".into(),
-    }
-}
-
-fn clear_subsonic_owned_state() -> Result<(), DaemonError> {
-    match config::load_queue_state() {
-        Some(state) if !state.items.is_empty() => {
-            Ok(config::save_queue_state(&state.without_subsonic())?)
-        }
-        _ => Ok(config::clear_queue_state()?),
-    }
-}
-
-/// The validate-and-commit half of `--connect subsonic`: `ping` the candidate
-/// the client holds, then persist its setup and password transactionally. A
-/// candidate that names a different server clears the queue state the previous
-/// setup owned before it commits. Returns the committed revision for a running
-/// owner's reconcile.
-///
-/// `client` is the seam: production builds it from the prompted values, a test
-/// builds one over a mock transport.
-fn validate_and_commit_subsonic(
-    client: &mbv_subsonic::SubsonicClient,
-    password: &str,
-) -> Result<u64, DaemonError> {
-    let config = config::load_config().map_err(|error| {
-        DaemonError::failure_context("mbvd: could not load owner configuration", error)
-    })?;
-    let existing = config.subsonic_setup.clone();
-    let setup = client.validate_setup_bounded(Duration::from_secs(10))?;
-    let same_server = existing
-        .as_ref()
-        .is_some_and(|old| old.server_url == setup.server_url);
-    if existing.is_none() || same_server {
-        return config::persist_subsonic_setup_and_secret(&setup, password).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not persist Subsonic setup", error)
-        });
-    }
-    let old_queue = config::load_queue_state();
-    config::replace_subsonic_setup_and_secret(
-        &setup,
-        password,
-        clear_subsonic_owned_state,
-        move || {
-            let Some(old) = old_queue.as_ref() else {
-                return;
-            };
-            if let Err(error) = config::save_queue_state(old) {
-                // The setup replace failed after the previous queue state was
-                // cleared, and restoring it failed too: the operator has to
-                // know the queue they had is gone (the app log is not open yet
-                // on this pre-startup path, so stderr carries it as well).
-                tracing::warn!(
-                    name: "mbvd.subsonic.rollback.failed",
-                    target: "subsonic",
-                    error = %error,
-                    "could not restore the queue state the replaced Subsonic setup owned"
-                );
-                eprintln!(
-                    "mbvd: could not restore the queue state after the failed Subsonic replace: {error}"
-                );
-            }
-        },
-    )
-    .map_err(|error| DaemonError::failure_context("mbvd: could not replace Subsonic setup", error))
-}
-
-fn connect_subsonic() -> Result<(), DaemonError> {
-    if !interactive_terminal() {
-        return Err(DaemonError::usage(
-            "mbvd: --connect subsonic requires an interactive terminal",
-        ));
-    }
-    let _lock = administration_lock("subsonic")?;
-    let server_url = prompt("Subsonic server URL")?;
-    let username = prompt("Username")?;
-    let password = prompt_secret("Password")?;
-    let client = mbv_subsonic::SubsonicClient::new(&server_url, &username, &password)?;
-    let revision = validate_and_commit_subsonic(&client, &password)?;
-    if daemon_running() {
-        reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, revision)?;
-        println!(
-            "mbvd: Subsonic setup committed and active for {}",
-            client.server_url()
-        );
-    } else {
-        println!(
-            "mbvd: Subsonic setup committed for {}; loaded on next startup",
-            client.server_url()
-        );
-    }
-    Ok(())
-}
-
-/// The removal half of `--disconnect subsonic`: clear the setup, the password,
-/// and the queue state the setup owned, with no confirmation prompt. Answers
-/// whether a setup was installed, so an absent one reports the missing state
-/// without an error for the missing files.
-fn remove_subsonic_setup_and_owned_state() -> Result<bool, DaemonError> {
-    let config = config::load_config().map_err(|error| {
-        DaemonError::failure_context("mbvd: could not load owner configuration", error)
-    })?;
-    let was_installed = config.subsonic_setup.is_some();
-    config::remove_subsonic_setup_and_secret_with_owned_state(clear_subsonic_owned_state, || {})
-        .map_err(|error| {
-            DaemonError::failure_context("mbvd: could not remove Subsonic setup", error)
-        })?;
-    Ok(was_installed)
-}
-
-fn disconnect_subsonic() -> Result<(), DaemonError> {
-    if !interactive_terminal() {
-        return Err(DaemonError::usage(
-            "mbvd: --disconnect subsonic requires an interactive terminal",
-        ));
-    }
-    let _lock = administration_lock("subsonic")?;
-    let was_installed = remove_subsonic_setup_and_owned_state()?;
-    if was_installed {
-        println!("mbvd: Subsonic credential removed");
-    } else {
-        println!("mbvd: no Subsonic setup was installed");
-    }
-    if daemon_running() {
-        // A revision of 0 signals removal: the running owner rereads its own
-        // storage, sees no setup, and drops its context.
-        if let Err(error) = reconcile_running_owner(mbv_queue::ServiceKind::Subsonic, 0) {
-            return Err(removal_reconcile_error(&error));
-        }
-        println!("mbvd: Subsonic setup removed and active");
-    } else {
-        println!("mbvd: Subsonic setup removed; cleared on next startup");
-    }
     Ok(())
 }
 
@@ -623,7 +148,7 @@ fn run() -> Result<(), DaemonError> {
             return Err(error);
         }
     };
-    // Every admin action uses the packaged daemon's system-instance paths.
+    // Every non-serve action uses the packaged daemon's system-instance paths.
     if !matches!(action, Action::Serve { .. }) {
         // SAFETY: This CLI action runs synchronously before the daemon or worker threads start.
         unsafe { std::env::set_var("MBV_SYSTEM", "1") };
@@ -637,11 +162,6 @@ fn run() -> Result<(), DaemonError> {
             println!("mbvd {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
-        Action::ConnectEmby => return connect_emby(),
-        Action::ConnectAbs => return connect_abs(),
-        Action::ConnectSubsonic => return connect_subsonic(),
-        Action::DisconnectAbs => return disconnect_abs(),
-        Action::DisconnectSubsonic => return disconnect_subsonic(),
         Action::Quit => {
             println!("{}", stop_daemon()?);
             return Ok(());
@@ -706,13 +226,7 @@ fn main() {
 }
 
 fn exit_code_for_error(error: &DaemonError) -> i32 {
-    if error.is_restart_required() {
-        3
-    } else if error.is_usage_error() {
-        2
-    } else {
-        1
-    }
+    if error.is_usage_error() { 2 } else { 1 }
 }
 
 #[cfg(test)]

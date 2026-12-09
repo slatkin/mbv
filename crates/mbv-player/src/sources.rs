@@ -11,6 +11,7 @@ use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, MpvUrlSource};
 use mbv_queue::{AudiobookshelfItem, QueueItem, SubsonicQueueItem};
+use mbv_subsonic::SubsonicAuth;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudiobookshelfProgressUpdate {
@@ -104,13 +105,21 @@ impl AudiobookshelfPlayerContext {
 
 /// In-process Subsonic access owned by a Player (change `add-subsonic-service`,
 /// design D11). The stream request is built from this context when a track
-/// becomes the active slot, so the password is redacted from Debug and absent
-/// from every serializable boundary.
+/// becomes the active slot, so the credential is redacted from Debug and absent
+/// from every serializable boundary. A Local Owner holds the Service password;
+/// a packaged owner holds the fixed token pair of its Queue credential
+/// (`mbvd-queue-credentials`, design D6).
 #[derive(Clone)]
 pub struct SubsonicPlayerContext {
     generation: SetupGeneration,
     setup: SubsonicSetup,
-    credential: String,
+    auth: SubsonicAuth,
+    /// What hears a Service rejection of `auth`, when the owner installed the
+    /// context on a route that reports one (design D5a of
+    /// `mbvd-queue-credentials`). A context with no hook plays a rejected
+    /// track unreported, as every context did before the local route carried
+    /// one. Debug omits it: the hook is a closure and names no credential.
+    rejection_hook: Option<crate::ScrobbleRejectionHook>,
 }
 
 impl std::fmt::Debug for SubsonicPlayerContext {
@@ -118,26 +127,29 @@ impl std::fmt::Debug for SubsonicPlayerContext {
         f.debug_struct("SubsonicPlayerContext")
             .field("generation", &self.generation)
             .field("setup", &self.setup)
-            .field("credential", &"<redacted>")
+            .field("auth", &self.auth)
             .finish_non_exhaustive()
     }
 }
 
 impl SubsonicPlayerContext {
+    /// The context of `setup` and `auth`, with `rejection_hook` hearing a
+    /// Service rejection of that credential. `None` for a blank setup or
+    /// credential.
     #[must_use]
     pub fn new(
         generation: SetupGeneration,
         setup: SubsonicSetup,
-        credential: String,
+        auth: SubsonicAuth,
+        rejection_hook: Option<crate::ScrobbleRejectionHook>,
     ) -> Option<Self> {
-        (!setup.server_url.is_empty()
-            && !setup.username.trim().is_empty()
-            && !credential.trim().is_empty())
-        .then_some(Self {
-            generation,
-            setup,
-            credential,
-        })
+        (!setup.server_url.is_empty() && !setup.username.trim().is_empty() && !auth.is_blank())
+            .then_some(Self {
+                generation,
+                setup,
+                auth,
+                rejection_hook,
+            })
     }
 
     #[must_use]
@@ -145,17 +157,19 @@ impl SubsonicPlayerContext {
         self.generation
     }
 
+    /// The hook a rejected credential reaches, when the owner installed one.
+    #[must_use]
+    pub(crate) fn rejection_hook(&self) -> Option<&crate::ScrobbleRejectionHook> {
+        self.rejection_hook.as_ref()
+    }
+
     /// The client a track's stream and scrobble requests go through, built from
     /// this context. `None` only for a blank setup or credential, which
     /// [`Self::new`] already refuses.
     #[must_use]
     pub(crate) fn client(&self) -> Option<mbv_subsonic::SubsonicClient> {
-        mbv_subsonic::SubsonicClient::new(
-            &self.setup.server_url,
-            &self.setup.username,
-            &self.credential,
-        )
-        .ok()
+        mbv_subsonic::SubsonicClient::new(&self.setup.server_url, &self.setup.username, &self.auth)
+            .ok()
     }
 }
 
@@ -298,9 +312,10 @@ pub(super) fn prepare_source(
 }
 
 /// A Subsonic track's source: the raw stream URL of the track, built from the
-/// owner's setup and credential with a new salt. It starts at 0 because a track
-/// keeps no resume position: the one per-kind decision (`resume_source`) puts
-/// it at the beginning (design D11), so `resume_start_pos` yields 0 here.
+/// owner's setup and credential. A password credential makes a new salt for the
+/// request; a token credential sends its fixed pair. It starts at 0 because a
+/// track keeps no resume position: the one per-kind decision (`resume_source`)
+/// puts it at the beginning (design D11), so `resume_start_pos` yields 0 here.
 fn prepare_subsonic_source(
     item: &QueueItem,
     track: &SubsonicQueueItem,
@@ -319,7 +334,7 @@ fn prepare_subsonic_source(
         url: mbv_subsonic::stream_url(
             &context.setup.server_url,
             &context.setup.username,
-            &context.credential,
+            &context.auth,
             &track.track_id,
         ),
         mpv_options: Vec::new(),
@@ -493,7 +508,8 @@ mod tests {
         let Some(context) = SubsonicPlayerContext::new(
             SetupGeneration::default(),
             SubsonicSetup::new("https://music.example.test", "alice"),
-            "subsonic-secret-credential".to_string(),
+            SubsonicAuth::Password("subsonic-secret-credential".to_string()),
+            None,
         ) else {
             panic!("valid context");
         };

@@ -21,10 +21,12 @@ use mbv_queue::{ExecSlot, PlaybackQueue, QueueItem, QueueSlotId, StartSlotObserv
 use mbv_ws::WsEvent;
 
 mod named_queues;
+mod replace_start;
 pub use named_queues::{NamedQueueStore, NamedQueueTarget, RestingNamedQueue};
 pub(crate) use named_queues::{NamedQueuesSaved, named_queues_state};
 mod transition_dispatch;
 
+pub(super) use replace_start::PendingReplaceStart;
 pub(super) use transition_dispatch::{
     dispatch_slot_jump, expire_and_redispatch, reset_slot_jumps, send_jump_or_cold_start,
     settle_and_redispatch, settle_remote_transition, take_promoted_origin,
@@ -98,6 +100,10 @@ pub(super) enum DaemonEvent {
     /// command, so a rejection (see #90) can be replied to that one client
     /// instead of broadcast to every connected TUI.
     Ctrl(CtrlCmd, CtrlClientId, CtrlSender),
+    /// A Service explicitly rejected the Queue credential a lookup, playback,
+    /// or report used (design D5a of `mbvd-queue-credentials`). Only the
+    /// packaged owner acts on it: it reports the kind and drops that runtime.
+    ServiceCredentialRejected(mbv_queue::ServiceKind),
     PlaybackResolved {
         start_idx: usize,
         start_ticks: i64,
@@ -441,6 +447,21 @@ pub(super) struct DaemonPlayerOwner {
     /// (gui-named-queues design D1). The current queue's slots, source,
     /// lineage, and run stay in `core`; this store holds the other queues.
     pub(super) named_queues: NamedQueueStore,
+    /// The Service credentials the packaged owner takes from its queue
+    /// (design D3 of `mbvd-queue-credentials`): at most one for each Service
+    /// kind, in memory only. Always empty on `DaemonRole::Local`, which reads
+    /// Service credentials from its own storage.
+    pub(super) queue_credentials: crate::QueueCredentials,
+    /// The Service runtime installs and drops a queue edit leaves for the event
+    /// loop (design D3 step 5). The loop owns the runtimes, so the edit records
+    /// the kinds it changed instead of touching them.
+    pub(super) service_runtimes: crate::ServiceRuntimes,
+    /// The start of the queue a replacement just installed, waiting for the
+    /// Service runtimes its credentials staged (design D3 step 5 of
+    /// `mbvd-queue-credentials`). The ctrl handler records it, and the event
+    /// loop runs it once those runtimes are installed, so the first play after
+    /// a credential arrives uses that credential.
+    pub(super) pending_replace_start: Option<PendingReplaceStart>,
 }
 
 impl Default for DaemonPlayerOwner {
@@ -455,6 +476,9 @@ impl Default for DaemonPlayerOwner {
             pending_cast_resolve: None,
             rng: rand::rngs::SmallRng::from_rng(&mut rand::rng()),
             named_queues: NamedQueueStore::first_start(),
+            queue_credentials: crate::QueueCredentials::default(),
+            service_runtimes: crate::ServiceRuntimes::default(),
+            pending_replace_start: None,
         }
     }
 }
@@ -481,7 +505,7 @@ pub(super) struct DaemonOwnerContext<'a> {
     /// an episode needs its setup to open the playback session (design D6).
     pub(super) audiobookshelf: Option<&'a AudiobookshelfOwnerContext>,
     /// The Subsonic owner runtime, when connected: a Cast resolve for a track
-    /// needs its setup and the Service secret to build the stream URL
+    /// needs its setup and its carried auth to build the stream URL
     /// (add-subsonic-service design D11).
     pub(super) subsonic: Option<&'a SubsonicOwnerContext>,
 }

@@ -7,15 +7,15 @@
 //! reads is capped at [`SubsonicClient::MAX_BODY_BYTES`], so a huge or endless
 //! response fails instead of growing the heap.
 //!
-//! The username and the password stay in the client and reach the wire only as
-//! the token and its salt ([`crate::auth`]); the [`fmt::Debug`] rendering
-//! redacts the password.
+//! The credential reaches the wire only as the token and its salt
+//! ([`crate::auth`]); the [`fmt::Debug`] rendering redacts it.
 
 use std::fmt;
 use std::time::Duration;
 
 use mbv_config::SubsonicSetup;
 
+use crate::auth::SubsonicAuth;
 use crate::dto::{DirectoryChild, IndexChild, MusicFolder, Response, parse_response};
 use crate::error::SubsonicError;
 use crate::url::{call_url, cover_art_url};
@@ -32,9 +32,9 @@ pub struct SubsonicClient {
     server_url: String,
     /// The account every request names as `u`.
     username: String,
-    /// The Service credential. It is never placed in a URL, a log line, or a
-    /// record: each request sends [`crate::auth::token`] beside a fresh salt.
-    password: String,
+    /// The Service credential. It is never placed in a log line or a record:
+    /// each request sends its token and salt ([`SubsonicAuth`]).
+    auth: SubsonicAuth,
     agent: ureq::Agent,
 }
 
@@ -43,7 +43,7 @@ impl fmt::Debug for SubsonicClient {
         f.debug_struct("SubsonicClient")
             .field("server_url", &self.server_url)
             .field("username", &self.username)
-            .field("password", &"<redacted>")
+            .field("auth", &self.auth)
             .finish_non_exhaustive()
     }
 }
@@ -62,28 +62,27 @@ impl SubsonicClient {
     /// heap.
     pub const MAX_BODY_BYTES: u64 = 32 * 1024 * 1024;
 
-    /// The client of `server_url`, authenticating as `username` with
-    /// `password`.
+    /// The client of `server_url`, authenticating as `username` with `auth`.
     ///
-    /// An empty server URL, username, or password is a caller failure, not a
+    /// An empty server URL, username, or credential is a caller failure, not a
     /// server one, so it is reported as [`SubsonicError::Malformed`]: no
     /// request is sent and no other variant would describe it.
     pub fn new(
         server_url: impl AsRef<str>,
         username: impl AsRef<str>,
-        password: impl AsRef<str>,
+        auth: &SubsonicAuth,
     ) -> Result<Self, SubsonicError> {
-        let server_url = server_url.as_ref().trim().trim_end_matches('/').to_string();
+        let server_url = mbv_config::normalize_server_url(server_url.as_ref());
         let username = username.as_ref().trim().to_string();
-        let password = password.as_ref().to_string();
+        let auth = auth.clone();
         if server_url.is_empty() {
             return Err(blank("the Subsonic server URL"));
         }
         if username.is_empty() {
             return Err(blank("the Subsonic username"));
         }
-        if password.is_empty() {
-            return Err(blank("the Subsonic password"));
+        if auth.is_blank() {
+            return Err(blank("the Subsonic credential"));
         }
         let agent = mbv_net::native_tls_agent(
             mbv_net::HttpService::Subsonic,
@@ -93,7 +92,7 @@ impl SubsonicClient {
         Ok(Self {
             server_url,
             username,
-            password,
+            auth,
             agent,
         })
     }
@@ -219,7 +218,7 @@ impl SubsonicClient {
     }
 
     fn cover_art_raw(&self, id: &str, size: u32) -> Result<Vec<u8>, SubsonicError> {
-        let url = cover_art_url(&self.server_url, &self.username, &self.password, id, size);
+        let url = cover_art_url(&self.server_url, &self.username, &self.auth, id, size);
         self.get_bytes(&url)
     }
 
@@ -238,13 +237,7 @@ impl SubsonicClient {
         method: &str,
         extra: &[(&'static str, String)],
     ) -> Result<Response, SubsonicError> {
-        let url = call_url(
-            &self.server_url,
-            method,
-            &self.username,
-            &self.password,
-            extra,
-        );
+        let url = call_url(&self.server_url, method, &self.username, &self.auth, extra);
         parse_response(&self.get_bytes(&url)?)
     }
 

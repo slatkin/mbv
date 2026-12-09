@@ -12,7 +12,6 @@ pub struct DaemonError {
 enum DaemonErrorKind {
     Failure,
     Usage,
-    RestartRequired,
 }
 
 impl DaemonError {
@@ -30,22 +29,11 @@ impl DaemonError {
         Self::new(DaemonErrorKind::Usage, message)
     }
 
-    pub(crate) fn restart_required(message: impl Into<String>) -> Self {
-        Self::new(DaemonErrorKind::RestartRequired, message)
-    }
-
     pub(crate) fn failure_context<E>(context: impl Into<String>, source: E) -> Self
     where
         E: Error + Send + Sync + 'static,
     {
         Self::with_context(DaemonErrorKind::Failure, context, source)
-    }
-
-    pub(crate) fn restart_context<E>(context: impl Into<String>, source: E) -> Self
-    where
-        E: Error + Send + Sync + 'static,
-    {
-        Self::with_context(DaemonErrorKind::RestartRequired, context, source)
     }
 
     fn with_context<E>(kind: DaemonErrorKind, context: impl Into<String>, source: E) -> Self
@@ -74,13 +62,7 @@ impl DaemonError {
         match self.kind {
             DaemonErrorKind::Failure => "mbvd.failure",
             DaemonErrorKind::Usage => "mbvd.usage",
-            DaemonErrorKind::RestartRequired => "mbvd.restart_required",
         }
-    }
-
-    #[must_use]
-    pub fn is_restart_required(&self) -> bool {
-        matches!(self.kind, DaemonErrorKind::RestartRequired)
     }
 
     #[must_use]
@@ -103,42 +85,6 @@ impl Error for DaemonError {
     }
 }
 
-impl From<mbv_emby::EmbyError> for DaemonError {
-    fn from(source: mbv_emby::EmbyError) -> Self {
-        let message = crate::classified_auth_error(source.is_auth()).to_owned();
-        Self {
-            kind: DaemonErrorKind::Failure,
-            message,
-            source: Some(Box::new(source)),
-            backtrace: Backtrace::capture(),
-        }
-    }
-}
-
-impl From<mbv_audiobookshelf::AudiobookshelfError> for DaemonError {
-    fn from(source: mbv_audiobookshelf::AudiobookshelfError) -> Self {
-        let message = crate::classified_abs_error(&source);
-        Self {
-            kind: DaemonErrorKind::Failure,
-            message,
-            source: Some(Box::new(source)),
-            backtrace: Backtrace::capture(),
-        }
-    }
-}
-
-impl From<mbv_subsonic::SubsonicError> for DaemonError {
-    fn from(source: mbv_subsonic::SubsonicError) -> Self {
-        let message = crate::classified_subsonic_error(&source);
-        Self {
-            kind: DaemonErrorKind::Failure,
-            message,
-            source: Some(Box::new(source)),
-            backtrace: Backtrace::capture(),
-        }
-    }
-}
-
 impl From<mbv_config::ConfigError> for DaemonError {
     fn from(source: mbv_config::ConfigError) -> Self {
         Self {
@@ -152,17 +98,6 @@ impl From<mbv_config::ConfigError> for DaemonError {
 
 impl From<std::io::Error> for DaemonError {
     fn from(source: std::io::Error) -> Self {
-        Self {
-            kind: DaemonErrorKind::Failure,
-            message: source.to_string(),
-            source: Some(Box::new(source)),
-            backtrace: Backtrace::capture(),
-        }
-    }
-}
-
-impl From<serde_json::Error> for DaemonError {
-    fn from(source: serde_json::Error) -> Self {
         Self {
             kind: DaemonErrorKind::Failure,
             message: source.to_string(),

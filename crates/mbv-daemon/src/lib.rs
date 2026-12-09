@@ -90,8 +90,8 @@ pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
-    CtrlContext, handle_ctrl_for_role, owner_admin_transport_allowed, play_resolved_items,
-    start_queue_enrichment,
+    CtrlContext, finish_queue_command, handle_ctrl_for_role, owner_admin_transport_allowed,
+    play_resolved_items, start_queue_enrichment,
 };
 mod control_queue;
 #[cfg(test)]
@@ -102,6 +102,12 @@ pub(crate) use control_queue::{
     broadcast_queue_state, persist_stay_alive_owner_queue, project_queue_state,
     stay_alive_owner_queue_snapshot,
 };
+mod queue_credentials;
+pub(crate) use queue_credentials::{
+    CredentialEdit, QueueCredentials, ServiceRuntimes, candidate_credentials,
+    missing_credential_reason, prune_credentials_to_queue, rejected_credential_report,
+    report_emby_rejection, send_credential_rejection,
+};
 mod ws;
 pub(crate) use ws::handle_ws;
 mod reconciliation;
@@ -110,6 +116,9 @@ pub use reconciliation::{
     ABS_REPLACEMENT_FINALIZE_HARD_BOUND, EMBY_REPLACEMENT_FINALIZE_HARD_BOUND,
 };
 pub(crate) use reconciliation::{
+    AudiobookshelfRuntimeValues, EmbyRuntimeValues, SubsonicRuntimeValues,
+    drop_audiobookshelf_runtime, drop_emby_runtime, drop_subsonic_runtime,
+    install_audiobookshelf_runtime, install_emby_runtime, install_subsonic_runtime,
     reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
 };
 

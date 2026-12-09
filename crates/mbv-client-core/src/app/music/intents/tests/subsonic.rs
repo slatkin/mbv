@@ -17,7 +17,7 @@ use mbv_ctrl::CtrlCmd;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::{QueueItem, QueueSource, ServiceKind};
-use mbv_subsonic::{MusicFolder, SubsonicClient};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 /// The server URL and account the mock transport authenticates as.
 const SERVER_URL: &str = "http://127.0.0.1:1";
@@ -115,9 +115,13 @@ fn subsonic_app(
 ) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
     let (mut app, _construction_rx) = stub_app_with_queue_and_cmd_rx(0);
     let command_rx = app.set_subsonic_admission_for_test(true);
-    let client = SubsonicClient::new(SERVER_URL, "reader", PASSWORD)
-        .expect("the client builds")
-        .with_test_agent(http.agent());
+    let client = SubsonicClient::new(
+        SERVER_URL,
+        "reader",
+        &SubsonicAuth::Password(PASSWORD.into()),
+    )
+    .expect("the client builds")
+    .with_test_agent(http.agent());
     let mut runtime = SubsonicRuntime::new(true);
     runtime.state = ServiceState::Ready;
     runtime.client = Some(client);

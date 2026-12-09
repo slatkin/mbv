@@ -9,7 +9,7 @@ use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
-use mbv_subsonic::{MusicFolder, SubsonicClient, SubsonicError};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 
 /// The Music folder a startup lists.
 fn music_folder() -> MusicFolder {
@@ -26,8 +26,12 @@ fn committed_setup() -> mbv_config::SubsonicSetup {
 
 /// The client the startup worker would have built from that setup.
 fn client() -> SubsonicClient {
-    SubsonicClient::new("https://music.example.test", "ada", "secret")
-        .expect("the committed values build a client")
+    SubsonicClient::new(
+        "https://music.example.test",
+        "ada",
+        &SubsonicAuth::Password("secret".into()),
+    )
+    .expect("the committed values build a client")
 }
 
 /// One startup worker's answer, as it sends it.

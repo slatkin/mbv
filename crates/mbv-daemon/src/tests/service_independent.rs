@@ -1,11 +1,142 @@
 use super::*;
 
+/// Contract: spec *Packaged daemon starts without a Remote Service*, scenario
+/// *Earlier Service setup is on disk* — a packaged startup holds no Emby,
+/// Audiobookshelf, or Subsonic runtime, also when every Service setup and
+/// Service secret file is on disk.
+/// Stores an Emby, an Audiobookshelf, and a Subsonic setup with its Service
+/// secret, as an earlier `mbvd --connect` left them on the host.
+fn store_every_service_setup() {
+    mbv_config::persist_emby_setup_and_secret(
+        &mbv_config::EmbySetup::new("https://emby.example.test", "owner-user"),
+        "stored-emby-token",
+    )
+    .unwrap();
+    mbv_config::persist_audiobookshelf_setup_and_secret(
+        &mbv_config::AudiobookshelfSetup::new("https://books.example.test"),
+        "stored-abs-key",
+    )
+    .unwrap();
+    mbv_config::persist_subsonic_setup_and_secret(
+        &mbv_config::SubsonicSetup::new("https://music.example.test", "alice"),
+        "stored-subsonic-password",
+    )
+    .unwrap();
+}
+
 #[test]
 fn packaged_startup_context_is_service_independent() {
-    let startup = DaemonStartupContext::new(Config::default(), DaemonRole::Packaged);
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
+    let config = mbv_config::load_config().expect("the owner configuration loads");
+    assert!(
+        config.emby_setup.is_some()
+            && config.audiobookshelf_setup.is_some()
+            && config.subsonic_setup.is_some(),
+        "the fixture stores all three Service setups"
+    );
+
+    let startup = DaemonStartupContext::new(config, DaemonRole::Packaged);
+
     assert_eq!(startup.role, DaemonRole::Packaged);
-    assert!(startup.emby.is_none());
-    assert!(startup.audiobookshelf.is_none());
+    assert!(
+        startup.emby.is_none() && startup.audiobookshelf.is_none() && startup.subsonic.is_none(),
+        "a packaged startup holds no Service runtime"
+    );
+}
+
+/// Contract: spec *Packaged mbvd takes Service credentials only from its
+/// queue*, scenarios *Failed run on a host with an old secret file* and *Queue
+/// enrichment uses the held credential* — a packaged daemon whose host still
+/// holds Service setup and secret files reads none of them: a failed run keeps
+/// the held Emby token, and the Audiobookshelf readers take the runtime's
+/// carried key.
+#[test]
+fn a_packaged_owner_reads_no_leftover_service_secret() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
+    let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
+    t.event_loop.client.lock().unwrap().token = "held-emby-token".into();
+    t.event_loop.audiobookshelf_runtime = Some(AudiobookshelfOwnerContext {
+        setup: mbv_config::AudiobookshelfSetup::new("https://books.example.test"),
+        api_key: "held-abs-key".into(),
+        device_id: "held-device".into(),
+        generation: SetupGeneration::default(),
+    });
+    let run_identity = t
+        .event_loop
+        .player
+        .status
+        .lock()
+        .unwrap()
+        .sequence_generation;
+
+    t.event_loop
+        .handle_event(DaemonEvent::Player(PlayerEvent::Stopped {
+            slot_id: None,
+            run_identity,
+            position_ticks: 0,
+            played: false,
+            consume: false,
+            error: Some("the run failed".into()),
+        }));
+
+    assert_eq!(
+        t.event_loop.client.lock().unwrap().token,
+        "held-emby-token",
+        "a failed run must not swap the leftover Emby secret in"
+    );
+    let abs = crate::cast_resolve::abs_cast_context(
+        t.event_loop
+            .audiobookshelf_runtime
+            .as_ref()
+            .expect("the held Audiobookshelf runtime"),
+    )
+    .expect("the held key builds the Audiobookshelf context");
+    assert_eq!(
+        abs.credential, "held-abs-key",
+        "the Audiobookshelf readers use the held key, not the leftover secret"
+    );
+}
+
+/// Contract: spec `ctrl-protocol` — a packaged `mbvd` holds no Service setup,
+/// so it refuses `ApplyServiceSetup` for every Service kind with
+/// `UnsupportedService` and reads no Service setup: the setups on its host
+/// change no runtime. The refusal takes one branch that never reads the kind,
+/// so one kind stands for all three.
+#[test]
+fn a_packaged_owner_refuses_every_service_setup() {
+    let kind = mbv_queue::ServiceKind::Subsonic;
+    let _guard = mbv_config::TestStateDirGuard::new();
+    store_every_service_setup();
+    let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
+    let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
+    let (reply_tx, reply_rx) = mpsc::channel();
+
+    t.event_loop.handle_event(DaemonEvent::Ctrl(
+        CtrlCmd::ApplyServiceSetup { kind, revision: 1 },
+        client_id,
+        reply_tx,
+    ));
+
+    match recv_event(&reply_rx) {
+        CtrlEvent::ServiceSetupRejected {
+            kind: rejected,
+            revision,
+            reason,
+        } => {
+            assert_eq!(rejected, kind);
+            assert_eq!(revision, 1, "the answer echoes the requested revision");
+            assert_eq!(reason, ServiceSetupRejection::UnsupportedService);
+        }
+        other => panic!("expected the setup rejection, got {other:?}"),
+    }
+    assert!(
+        t.event_loop.emby_runtime.is_none()
+            && t.event_loop.audiobookshelf_runtime.is_none()
+            && t.event_loop.subsonic_runtime.is_none(),
+        "a refused setup installs no Service runtime"
+    );
 }
 
 /// Contract: the Local run entry point refuses a startup whose role is not
@@ -81,26 +212,6 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
             }
         ),
         "installed runtime enables Audiobookshelf admission"
-    );
-}
-
-#[test]
-fn packaged_context_loads_unreachable_emby_without_authenticating() {
-    let _guard = mbv_config::TestStateDirGuard::new();
-    let config = Config {
-        emby_setup: Some(mbv_config::EmbySetup::new(
-            "http://127.0.0.1:1",
-            "owner-user",
-        )),
-        ..Config::default()
-    };
-    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "unreachable-token").unwrap();
-    let owner =
-        EmbyOwnerContext::from_packaged_storage_result(&config).expect("owner context loads");
-    assert_eq!(owner.revision, 1);
-    assert_eq!(
-        owner.client.lock().unwrap().config.server_url,
-        "http://127.0.0.1:1"
     );
 }
 
@@ -438,10 +549,12 @@ fn daemon_install_audiobookshelf_context_enables_player_admission() {
         "owner-secret",
     )
     .unwrap();
-    let runtime = super::AudiobookshelfOwnerContext::from_packaged_storage_result(
-        &mbv_config::load_config().unwrap(),
-    )
-    .unwrap();
+    let runtime = super::AudiobookshelfOwnerContext::from_values(
+        crate::reconciliation::read_audiobookshelf_values(&mbv_config::load_config().unwrap())
+            .unwrap()
+            .expect("owner storage holds an Audiobookshelf setup"),
+        SetupGeneration::default(),
+    );
 
     let player = cold_player();
     let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
@@ -470,4 +583,65 @@ fn reconcile_abs(
     let mut queue = crate::tests::empty_queue();
     let mut source = QueueSource::Unknown;
     reconcile_abs_with_queue(revision, current, &mut queue, &mut source)
+}
+
+/// Reconcile the Emby owner with a fresh, empty player and queue, as the Local
+/// role's `ApplyServiceSetup` does.
+fn reconcile_emby(
+    revision: u64,
+    current: &mut Option<super::EmbyOwnerContext>,
+) -> Result<(), ServiceSetupRejection> {
+    let player = cold_player();
+    let shared = shared_queue_state();
+    let clients = Arc::new(Mutex::new(CtrlClients::default()));
+    let client = Arc::new(Mutex::new(mbv_emby::EmbyClient::new(Config::default())));
+    let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
+    let mut owner = DaemonPlayerOwner::default();
+    let mut ws_send_tx = None;
+    reconcile_packaged_emby(
+        revision,
+        current,
+        &mut ws_send_tx,
+        &merged_tx,
+        &[],
+        false,
+        &mut DaemonOwnerContext {
+            player: &player,
+            client: &client,
+            owner: &mut owner,
+            shared_queue: &shared,
+            ctrl_clients: &clients,
+            merged_tx: &merged_tx,
+            audiobookshelf: None,
+            subsonic: None,
+        },
+    )
+}
+
+/// Contract: spec `ctrl-protocol` — *Packaged owner-service reconciliation is
+/// local-only*: an Emby reconcile with no stored setup answers
+/// `StorageUnavailable` and installs nothing. Guard for PR 1123 review: the
+/// runtime split made it drop the runtime and answer Applied, so a Client read
+/// a setup as applied that the owner never applied.
+#[test]
+fn emby_reconciliation_reports_storage_unavailable_without_a_stored_setup() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    // Owner storage holds an Audiobookshelf setup and no Emby setup.
+    mbv_config::persist_audiobookshelf_setup_and_secret(
+        &mbv_config::AudiobookshelfSetup::new("https://books.example"),
+        "owner-secret",
+    )
+    .unwrap();
+    let mut current = None;
+
+    let result = reconcile_emby(1, &mut current);
+
+    assert!(
+        matches!(result, Err(ServiceSetupRejection::StorageUnavailable)),
+        "an absent Emby setup rejects, got {result:?}"
+    );
+    assert!(
+        current.is_none(),
+        "a rejected reconciliation installs no runtime"
+    );
 }

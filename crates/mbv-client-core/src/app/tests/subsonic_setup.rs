@@ -10,7 +10,7 @@ use crate::app::dispatch::session::service_startup::{
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::{QueueItem, ServiceKind};
-use mbv_subsonic::{MusicFolder, SubsonicClient, SubsonicError};
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 
 /// The Music folder a startup would have listed, so a replacement has held
 /// state to drop.
@@ -27,8 +27,12 @@ fn candidate(server_url: &str, username: &str) -> SubsonicValidatedCandidate {
     SubsonicValidatedCandidate {
         setup: mbv_config::SubsonicSetup::new(server_url, username),
         password: "secret".into(),
-        client: SubsonicClient::new(server_url, username, "secret")
-            .expect("the candidate's own values build a client"),
+        client: SubsonicClient::new(
+            server_url,
+            username,
+            &SubsonicAuth::Password("secret".into()),
+        )
+        .expect("the candidate's own values build a client"),
     }
 }
 
@@ -203,8 +207,12 @@ fn a_replacement_clears_owned_state_and_the_queue() {
     let generation = app.subsonic_runtime.begin_setup();
     app.subsonic_runtime.commit_ready(
         generation,
-        SubsonicClient::new("https://music.example.test", "ada", "old-secret")
-            .expect("the committed values build a client"),
+        SubsonicClient::new(
+            "https://music.example.test",
+            "ada",
+            &SubsonicAuth::Password("old-secret".into()),
+        )
+        .expect("the committed values build a client"),
     );
     app.subsonic_runtime.folders.push(music_folder());
     app.setup.pending_subsonic_replacement = Some(

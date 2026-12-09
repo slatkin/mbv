@@ -6,7 +6,7 @@
 
 use std::sync::atomic::Ordering;
 
-use mbv_ctrl::{CtrlCmd, QueueOpId};
+use mbv_ctrl::{CtrlCmd, QueueCredential, QueueOpId};
 use mbv_queue::{NamedQueueId, QueueItem, QueueLineage, QueueSource};
 
 use crate::RemotePlayer;
@@ -24,10 +24,18 @@ pub enum QueueOp {
         /// owner otherwise ignores the field and would start at the wrong
         /// position (queue-handoff-and-take design D4).
         start_position_secs: Option<f64>,
+        /// One credential for each Service kind among `items` that the Client
+        /// holds. Sent only to an owner that advertises `queue-credentials`
+        /// (design D7 of `mbvd-queue-credentials`).
+        credentials: Vec<QueueCredential>,
     },
     Append {
         items: Vec<QueueItem>,
         before: Option<u64>,
+        /// One credential for each Service kind among `items` that the Client
+        /// holds. Sent only to an owner that advertises `queue-credentials`
+        /// (design D7 of `mbvd-queue-credentials`).
+        credentials: Vec<QueueCredential>,
     },
     RemoveSlot {
         slot_id: u64,
@@ -98,6 +106,18 @@ impl RemotePlayer {
         QueueOpId(self.next_queue_op_id.fetch_add(1, Ordering::Relaxed))
     }
 
+    /// The Queue credentials a Replace or an Append carries: the ones the
+    /// edit supplied to an owner that advertises `queue-credentials`, and none
+    /// to any other owner (design D7 of `mbvd-queue-credentials`). An owner
+    /// without the capability would reject the command or ignore the field.
+    fn gated_queue_credentials(&self, credentials: Vec<QueueCredential>) -> Vec<QueueCredential> {
+        if self.supports_queue_credentials() {
+            credentials
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The ctrl command one [`QueueOp`] sends: the wire vocabulary this crate
     /// translates to, with the Named queue an edit reaches (design D3, D7 of
     /// `gui-named-queues`) and the correlation id an answered owner replies
@@ -114,28 +134,32 @@ impl RemotePlayer {
                 start_idx,
                 source,
                 start_position_secs,
-            } => {
+                credentials,
+            } => CtrlCmd::UnifiedQueueReplace {
+                queue,
+                items: items.iter().map(|slot| slot.item.clone()).collect(),
+                slots: items,
+                start_idx,
+                source,
                 // An owner without the capability ignores the field and would
                 // start the slot at its resume source instead — never send it
                 // there (queue-handoff-and-take spec, owner without the
                 // capability).
-                let start_position_secs =
-                    start_position_secs.filter(|_| self.supports_queue_replace_start_position());
-                CtrlCmd::UnifiedQueueReplace {
-                    queue,
-                    items: items.iter().map(|slot| slot.item.clone()).collect(),
-                    slots: items,
-                    start_idx,
-                    source,
-                    start_position_secs,
-                    op,
-                }
-            }
-            QueueOp::Append { items, before } => CtrlCmd::UnifiedQueueAppend {
+                start_position_secs: start_position_secs
+                    .filter(|_| self.supports_queue_replace_start_position()),
+                op,
+                credentials: self.gated_queue_credentials(credentials),
+            },
+            QueueOp::Append {
+                items,
+                before,
+                credentials,
+            } => CtrlCmd::UnifiedQueueAppend {
                 queue,
                 items,
                 before,
                 op,
+                credentials: self.gated_queue_credentials(credentials),
             },
             QueueOp::RemoveSlot { slot_id } => {
                 CtrlCmd::UnifiedQueueRemoveSlot { queue, slot_id, op }

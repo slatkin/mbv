@@ -68,6 +68,7 @@ fn audiobookshelf_acknowledged_progress_is_followed_by_queue_broadcast() {
     let generation = SetupGeneration::new(1);
     fixture.event_loop.audiobookshelf_runtime = Some(AudiobookshelfOwnerContext {
         setup: mbv_config::AudiobookshelfSetup::default(),
+        api_key: "test-key".into(),
         device_id: "test-device".into(),
         generation,
     });

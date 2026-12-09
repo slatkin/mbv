@@ -451,7 +451,14 @@ impl App {
         // append names the shown queue, so an enqueue from the Library panel
         // reaches the queue the panel shows (design D7 of `gui-named-queues`).
         let target = self.queue_edit_target();
-        let sent = self.queue_op(target, mbv_remote_player::QueueOp::Append { items, before });
+        let sent = self.queue_op(
+            target,
+            mbv_remote_player::QueueOp::Append {
+                items,
+                before,
+                credentials: Vec::new(),
+            },
+        );
         if sent == QueueOpEdit::NotApplied {
             return false;
         }

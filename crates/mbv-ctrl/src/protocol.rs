@@ -162,6 +162,11 @@ pub const CTRL_CAP_EMBY_PERSON_IMAGES: &str = "emby-person-images";
 /// `SnapclientSetupRejected` answers. Only the Stay-alive owner advertises
 /// it. Additive — no protocol-version bump.
 pub const CTRL_CAP_SNAPCLIENT_HOST: &str = "snapclient-host";
+/// Peer takes Queue credentials on `CtrlCmd::UnifiedQueueReplace` and
+/// `CtrlCmd::UnifiedQueueAppend`. Additive — no protocol-version bump; only
+/// packaged `mbvd` advertises it. The Client attaches credentials only to a
+/// peer that advertised it (design D1 of `mbvd-queue-credentials`).
+pub const CTRL_CAP_QUEUE_CREDENTIALS: &str = "queue-credentials";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

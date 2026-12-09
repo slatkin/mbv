@@ -104,6 +104,26 @@ fn only_the_local_owner_advertises_snapclient_host() {
     assert!(local.supports_snapclient_host());
 }
 
+/// Contract: spec `ctrl-protocol` *Queue credential transport is additively
+/// negotiated* — only packaged `mbvd` advertises `queue-credentials`, so the
+/// Local Owner never receives a Queue credential it would reject.
+#[test]
+fn only_the_packaged_owner_advertises_queue_credentials() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(packaged.supports_queue_credentials());
+    assert!(!local.supports_queue_credentials());
+}
+
 /// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
 /// transport capability of the build, so every role advertises it, with no
 /// stored Subsonic setup and no runtime hook. A Client never meets a current
@@ -312,4 +332,44 @@ fn shutting_down_refusal_wins_over_the_swap_token() {
     ev_rx.try_recv().unwrap();
     // The token stays pending: a refused Hello does not spend it.
     assert!(clients.pending_open().take_matching(Some("token-1")));
+}
+
+/// The secret value that the malformed payload below carries.
+const CREDENTIAL_SECRET: &str = "subsonic-token-6f1c2a";
+
+/// Contract: spec `packaged-queue-credentials` "Queue credentials never leave
+/// packaged mbvd", scenario "Malformed credential payload", and design D9 — a
+/// control command that does not decode is logged and rejected with no value
+/// from its payload. Serde's own text quotes the string value that it
+/// rejected, so the daemon reports the error class, the line, and the column
+/// only.
+#[test]
+fn a_malformed_credential_value_reaches_neither_the_log_nor_the_rejection_reason() {
+    // A replacement whose credential list holds the bare secret where one
+    // credential object belongs: a Client that encoded only the value.
+    let line = serde_json::json!({
+        "UnifiedQueueReplace": {
+            "items": [],
+            "start_idx": null,
+            "credentials": [CREDENTIAL_SECRET],
+        }
+    })
+    .to_string();
+    let error = decode_ctrl_cmd(&line).expect_err("the credential list does not decode");
+    assert!(
+        error.to_string().contains(CREDENTIAL_SECRET),
+        "the serde text quotes a rejected string value, or this test proves nothing"
+    );
+
+    let failure = CtrlParseFailure::of(&error);
+
+    // The parse-failure log line carries these fields, and the request echo
+    // carries the reason.
+    let logged = format!("{failure:?}");
+    assert!(!logged.contains(CREDENTIAL_SECRET), "logged {logged}");
+    let reason = failure.reason();
+    assert!(
+        !reason.contains(CREDENTIAL_SECRET),
+        "rejected with {reason}"
+    );
 }

@@ -5,7 +5,9 @@ use super::{
 use mbv_queue::AudiobookshelfItem;
 
 mod subsonic;
-pub use subsonic::{PlaybackEnd, ScrobbleReporter, subsonic_occurrence_completed};
+pub use subsonic::{
+    PlaybackEnd, ScrobbleRejectionHook, ScrobbleReporter, subsonic_occurrence_completed,
+};
 
 const AUDIOBOOKSHELF_REPORT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -302,15 +304,21 @@ impl ActiveItemLifecycle {
                 _ => Self::None,
             },
             // A track reports its start here and its completion at close
-            // (design D11); with no owner context it plays unreported.
+            // (design D11); with no owner context it plays unreported. A
+            // rejection reaches the owner's hook when the context carries one
+            // (design D5a of `mbvd-queue-credentials`), so a packaged owner
+            // hears the local route as it hears the Cast one.
             QueueItem::Subsonic(track) => {
-                let Some(reporter) = subsonic_context
-                    .and_then(SubsonicPlayerContext::client)
-                    .and_then(|client| ScrobbleReporter::new(client, track))
-                else {
+                let Some(context) = subsonic_context else {
                     return Self::None;
                 };
-                let mut reporter = reporter;
+                let Some(client) = context.client() else {
+                    return Self::None;
+                };
+                let hook = context.rejection_hook().cloned();
+                let Some(mut reporter) = ScrobbleReporter::new(client, track, hook) else {
+                    return Self::None;
+                };
                 reporter.start();
                 Self::Subsonic(Box::new(reporter))
             }

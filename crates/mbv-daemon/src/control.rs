@@ -101,16 +101,31 @@ impl CtrlContext<'_> {
         crate::control::has_emby(self.client)
     }
 
-    /// Every input `daemon_admits` reads for this command (add-subsonic-service
-    /// design D10): the audio-only rule and the Service runtimes the Owner
-    /// holds.
+    /// Every input `daemon_admits` reads for this command of the current queue
+    /// (add-subsonic-service design D10): the audio-only rule and the Service
+    /// capabilities the Owner holds.
     pub(super) fn admission(&self) -> DaemonAdmission {
+        self.admission_for(&self.owner.queue_credentials)
+    }
+
+    /// Every input `daemon_admits` reads, with the Service capabilities taken
+    /// from `credentials`. The Local role reads them from its runtimes, and the
+    /// packaged role from the Queue credentials the edit stages (design D4 of
+    /// `mbvd-queue-credentials`).
+    pub(super) fn admission_for(&self, credentials: &crate::QueueCredentials) -> DaemonAdmission {
         DaemonAdmission {
             audio_only: self.audio_only,
-            services: OwnerServices {
-                emby: self.has_emby(),
-                audiobookshelf: self.audiobookshelf.is_some(),
-                subsonic: self.subsonic.is_some(),
+            services: match self.role {
+                crate::DaemonRole::Local => OwnerServices {
+                    emby: self.has_emby(),
+                    audiobookshelf: self.audiobookshelf.is_some(),
+                    subsonic: self.subsonic.is_some(),
+                },
+                crate::DaemonRole::Packaged => OwnerServices {
+                    emby: credentials.holds(mbv_queue::ServiceKind::Emby),
+                    audiobookshelf: credentials.holds(mbv_queue::ServiceKind::Audiobookshelf),
+                    subsonic: credentials.holds(mbv_queue::ServiceKind::Subsonic),
+                },
             },
         }
     }
@@ -352,8 +367,37 @@ pub(super) fn handle_ctrl_for_role(cmd: CtrlCmd, mut ctx: CtrlContext<'_>) {
     }
 
     dispatch_ctrl_command(cmd, &mut ctx, queue_lineage);
-    if let Some(op) = ctx.op.take() {
-        answer_queue_op(&ctx, op);
+    // A packaged replacement starts only after the event loop installed the
+    // Service runtimes its credentials staged (design D3 step 5 of
+    // `mbvd-queue-credentials`), so the loop finishes that command instead.
+    if ctx.role == crate::DaemonRole::Packaged && ctx.owner.pending_replace_start.is_some() {
+        return;
+    }
+    finish_queue_command(&mut ctx);
+}
+
+/// Finishes a dispatched queue command: run the start the handler deferred, then
+/// answer the queue op the command carried. The answer comes second because it
+/// carries the state the start left. The event loop finishes a packaged command
+/// through this function once it installed the runtimes the edit staged.
+pub(super) fn finish_queue_command(ctx: &mut CtrlContext<'_>) {
+    let pending = ctx.owner.pending_replace_start.take();
+    if let Some(pending) = pending {
+        queue_setup::start_replaced_queue(
+            ctx,
+            pending.except_op_client,
+            pending.next_cursor,
+            pending.start_position_secs,
+        );
+    }
+    // The packaged path builds a fresh context for the start, so the op it
+    // answers comes from the pending start instead of this command's cell.
+    let op = ctx
+        .op
+        .take()
+        .or_else(|| pending.and_then(|pending| pending.op));
+    if let Some(op) = op {
+        answer_queue_op(ctx, op);
     }
 }
 
@@ -461,12 +505,8 @@ fn dispatch_ctrl_command(
         CtrlCmd::ApplySnapclientSetup { revision } => {
             crate::snapclient::handle_apply_snapclient_setup(ctx, revision);
         }
-        // The commands the event loop consumes before this dispatcher: the
-        // owner-action handler takes `RunOwnerAction` (task 3.5),
-        // and the Cast connector lives on the loop for the two output-prompt
-        // answers (cast-owner-output task 3.2). Direct callers that bypass the
-        // loop have no swap machine, owner-action path, or connector to
-        // consult.
+        // The event loop consumes these before this dispatcher (task 3.5,
+        // cast-owner-output task 3.2); each helper says why it is a no-op here.
         CtrlCmd::RunOwnerAction(_) => log_owner_action_outside_loop(),
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
@@ -488,7 +528,33 @@ fn dispatch_ctrl_command(
             cmd_lineage,
             queue,
         ),
-        // ── Unified queue commands ──────────────────────────────────────
+        cmd @ (CtrlCmd::UnifiedQueueReplace { .. }
+        | CtrlCmd::UnifiedQueueAppend { .. }
+        | CtrlCmd::UnifiedQueueRefresh { .. }
+        | CtrlCmd::UnifiedQueueRemoveSlot { .. }
+        | CtrlCmd::UnifiedQueueRemoveSlots { .. }
+        | CtrlCmd::UnifiedQueueMoveSlot { .. }
+        | CtrlCmd::UnifiedQueueMoveSlots { .. }
+        | CtrlCmd::UnifiedQueueShuffle { .. }
+        | CtrlCmd::UnifiedQueuePlaySlot { .. }
+        | CtrlCmd::UnifiedQueueClear
+        | CtrlCmd::UnifiedQueueClearOp { .. }
+        | CtrlCmd::UnifiedQueueApplyProgress { .. }) => {
+            dispatch_unified_queue_command(cmd, ctx, queue_lineage);
+        }
+    }
+}
+
+/// Dispatches one unified queue command. The caller hands this function those
+/// twelve variants only, so the fallthrough arm is unreachable: a new unified
+/// queue command first needs an arm here and in the dispatcher's own list,
+/// which is where the compiler stops it.
+fn dispatch_unified_queue_command(
+    cmd: CtrlCmd,
+    ctx: &mut CtrlContext<'_>,
+    queue_lineage: mbv_queue::QueueLineage,
+) {
+    match cmd {
         CtrlCmd::UnifiedQueueReplace {
             items,
             slots,
@@ -496,6 +562,7 @@ fn dispatch_ctrl_command(
             source: new_source,
             start_position_secs,
             queue,
+            credentials,
             ..
         } => queue_setup::handle_queue_replace(
             ctx,
@@ -506,14 +573,23 @@ fn dispatch_ctrl_command(
             start_position_secs,
             new_source,
             queue,
+            &credentials,
         ),
         CtrlCmd::UnifiedQueueAppend {
             items,
             before,
             queue,
+            credentials,
             ..
         } => {
-            queue_setup::handle_queue_append(ctx, queue_lineage, items, before, queue);
+            queue_setup::handle_queue_append(
+                ctx,
+                queue_lineage,
+                items,
+                before,
+                queue,
+                &credentials,
+            );
         }
         CtrlCmd::UnifiedQueueRefresh { .. } => queue_setup::handle_queue_refresh(ctx),
         CtrlCmd::UnifiedQueueRemoveSlot { slot_id, queue, .. } => {
@@ -546,6 +622,7 @@ fn dispatch_ctrl_command(
         CtrlCmd::UnifiedQueueApplyProgress { updates, .. } => {
             queue_edit::handle_queue_apply_progress(ctx, updates);
         }
+        _ => {}
     }
 }
 

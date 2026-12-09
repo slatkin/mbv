@@ -70,6 +70,13 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
+    // The packaged owner admits the Emby item only while its queue holds an Emby
+    // Queue credential (design D4 of `mbvd-queue-credentials`).
+    owner.queue_credentials.install(emby_credential(
+        "http://127.0.0.1:1",
+        "test-user",
+        "test-token",
+    ));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![emby_qi("adopted", "Video", "Movie")],
@@ -108,6 +115,63 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
     assert!(
         matches!(player_cmd_rx.try_recv(), Err(mpsc::TryRecvError::Empty)),
         "adoption must not start playback"
+    );
+}
+
+/// Contract: spec `packaged-queue-credentials` — *Packaged mbvd takes Service
+/// credentials only from its queue*: adoption admits a Service item only for a
+/// kind the queue holds a Queue credential for, and drops the item of any other
+/// kind without a rejection (design D1).
+#[test]
+fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
+    let player = cold_player();
+    let client = Arc::new(Mutex::new(mbv_emby::EmbyClient::new(Config::default())));
+    let registry = Arc::new(Mutex::new(CtrlClients::default()));
+    let (client_id, _client_rx) = connect_client(&mut registry.lock().unwrap());
+    let (reply_tx, _reply_rx) = mpsc::channel();
+    let (dummy_merged_tx, _dummy_rx) = mpsc::channel::<DaemonEvent>();
+    let mut owner = DaemonPlayerOwner {
+        core: PlayerOwnerState::new(crate::tests::empty_queue(), QueueSource::Unknown),
+        ..Default::default()
+    };
+    owner
+        .queue_credentials
+        .install(emby_credential("https://emby.test", "u1", "held-token"));
+
+    handle_ctrl_for_role(
+        CtrlCmd::UnifiedAdoptQueue {
+            items: vec![abs_qi("li_1", "ep_1"), emby_qi("movie", "Video", "Movie")],
+            cursor: 0,
+            source: QueueSource::Remote,
+        },
+        CtrlContext {
+            reply_tx: &reply_tx,
+            client_id,
+            client: &client,
+            player: &player,
+            audio_only: false,
+            owner: &mut owner,
+            shared_queue: &shared_queue_state(),
+            ctrl_clients: &registry,
+            audiobookshelf: None,
+            subsonic: None,
+            snapclient: None,
+            merged_tx: &dummy_merged_tx,
+            owner_settings: crate::owner_settings::fixed_reader(false),
+            role: crate::DaemonRole::Packaged,
+            op: std::cell::Cell::new(None),
+        },
+    );
+
+    assert_eq!(
+        owner.core.queue.len(),
+        1,
+        "only the kind with a credential is admitted"
+    );
+    assert_eq!(
+        owner.core.queue.slots()[0].item.id(),
+        "movie",
+        "the Emby item is the one the queue holds a credential for"
     );
 }
 
