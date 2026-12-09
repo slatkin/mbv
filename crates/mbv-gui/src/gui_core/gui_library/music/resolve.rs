@@ -5,8 +5,8 @@
 //! hover paths send today, so no destination behaviour moves into the window.
 //!
 //! The acts the window runs itself resolve to `None`: the open nodes of a
-//! `Toggle` or a parent row's `Activate`, the Expand all and Collapse all
-//! presses, and the row menu's position stay window list state (design D11).
+//! `Toggle` or a parent row's `Activate`, and the row menu's position stay
+//! window list state (design D11).
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play, Shuffle, and
 //! Enqueue follow the picked subject — the album branch acts on the album, and
@@ -45,9 +45,9 @@ enum MusicListRow<'a> {
 /// The command a Music list act runs today (design D7, task 3.1).
 ///
 /// `None` while the act runs no core command: the window owns that half of the
-/// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the
-/// Expand all and Collapse all presses, the row menu's position), the act names
-/// no row of the projected union (a letter heading, or a key a repaint no longer
+/// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the row
+/// menu's position), the act names no row of the projected union (a letter
+/// heading, or a key a repaint no longer
 /// holds), the row offers no such control, or Music does not accept the act
 /// at all (`Rename`).
 pub(in crate::gui_core::gui_library) fn resolve(
@@ -302,16 +302,13 @@ fn row_action(
 
 /// The header's presses (design D7): Refresh reloads the destination in place
 /// and the open album rows it names reload their tracks. Music carries no sort
-/// control, and Expand all and Collapse all change only the window's open
-/// nodes, so they run no core command.
+/// control, so it runs no core command.
 fn header(act: GuiListHeaderAct, open_albums_in_view: Vec<String>) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: open_albums_in_view,
         }),
-        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
-            None
-        }
+        GuiListHeaderAct::Sort(_) => None,
     }
 }
 

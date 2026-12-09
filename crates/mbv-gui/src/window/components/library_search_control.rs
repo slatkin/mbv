@@ -1,12 +1,11 @@
 //! The Library's Search control (user request 2026-11-19, expanded inline by
 //! user request 2026-11-30): the global search field at the top bar's right
-//! end, moved back out of the Library Status bar. The control paints a Search
-//! icon at rest, at every window width. A press on the icon, or the `Ctrl+K`
-//! chord, expands the field inline in the bar and focuses it. The expansion
-//! collapses back to the icon on Esc, on a result activation, or on a blur
-//! while the query is empty; a blur with a non-empty query keeps it open. The
-//! results open downward under the control — the bar sits at the window's top
-//! edge.
+//! end. The control paints a Search icon at rest, at every window width. A
+//! press on the icon, or the `Ctrl+K` chord, expands the field inline in the
+//! bar and focuses it. The expansion collapses back to the icon on Esc, on a
+//! result activation, or on a blur while the query is empty; a blur with a
+//! non-empty query keeps it open. The results open downward under the control —
+//! the bar sits at the window's top edge.
 //!
 //! The field's mount, focus, and highlight facts are the store's
 //! (`window/library/search.rs`), and the expansion is the store's

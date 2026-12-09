@@ -104,16 +104,10 @@ fn build(
     let paint = painted(frame, state);
     let open = Arc::new(paint.open);
     let mut rows = paint.rows;
-    // The sink's gates (design D4, D7): the expandable keys are the toggle's
-    // and Collapse all's, the top-level ones Expand all's.
+    // The sink's gate (design D4, D7): the expandable keys are a toggle's.
     let expandable: Vec<GuiRowKey> = rows
         .iter()
         .filter(|row| row.expandable)
-        .map(|row| row.key.clone())
-        .collect();
-    let tops: Vec<GuiRowKey> = rows
-        .iter()
-        .filter(|row| row.expandable && row.depth == 0)
         .map(|row| row.key.clone())
         .collect();
     let intent_send = intent_sink(
@@ -121,7 +115,6 @@ fn build(
         id.clone(),
         states.clone(),
         expandable,
-        tops,
     );
     let sink = ListSink::new(id.clone(), intent_send, Callback::new(|key: GuiRowKey| key));
     if let Some(draft) = state.rename.clone() {

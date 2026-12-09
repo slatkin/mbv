@@ -119,18 +119,13 @@ pub struct GuiListDrop {
     pub anchor: GuiRowAnchor,
 }
 
-/// One list header act (design D7): the flat list's sort, the refresh, and the
-/// tree list's Expand all and Collapse all.
+/// One list header act (design D7): the flat list's sort, and the refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiListHeaderAct {
     /// Set the list's sort to the carried choice.
     Sort(GuiListSort),
     /// Reload the destination's own content in place.
     Refresh,
-    /// Open every parent row at the tree's top level.
-    ExpandAll,
-    /// Close every open row at every level.
-    CollapseAll,
 }
 
 /// One Hero act (design D7): the Hero's list instance and the act itself.

@@ -41,8 +41,8 @@ use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE
 /// `None` while the act runs no core command: the act names no item row (a
 /// letter heading, or a key a repaint no longer holds), the row offers no such
 /// control (Shuffle outside a collection row), the header carries no control
-/// the act names (Sort outside the All view's sort control, Expand all and
-/// Collapse all on a flat list), or the act names a dropdown entry the
+/// the act names (Sort outside the All view's sort control), or the act names a
+/// dropdown entry the
 /// destination does not offer.
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
@@ -161,8 +161,7 @@ fn row_action(
 
 /// The header's presses (design D7): Sort sets the All view's sort through the
 /// target its control carries, and Refresh reloads the library in place — the
-/// flat list names no album id. Expand all and Collapse all change only the
-/// window's open nodes, which a flat list does not have.
+/// flat list names no album id.
 fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Sort(sort) => {
@@ -174,7 +173,6 @@ fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryC
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
     }
 }
 

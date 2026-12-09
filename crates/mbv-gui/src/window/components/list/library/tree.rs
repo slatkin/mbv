@@ -1,10 +1,9 @@
 //! TREE (`gui-component-architecture` design D1, D2, D4, D6, D7, D10, D11):
 //! the Library list level whose rows open and close. It extends LIBRARY LIST
 //! with what only a tree has: the expansion state machine over the window's
-//! list state, the Expand all and Collapse all header presses, the child load
-//! an open asks the core for (a `Toggle` intent, which each destination's
-//! resolve maps to its own load), and the rename draft's `Field` row over
-//! FIELD BASE.
+//! list state, the child load an open asks the core for (a `Toggle` intent,
+//! which each destination's resolve maps to its own load), and the rename
+//! draft's `Field` row over FIELD BASE.
 //!
 //! The frame carries every row the projection minted, in paint order, with
 //! each row's depth. The level paints the rows whose ancestors are open,
@@ -16,8 +15,8 @@
 //!
 //! The state machine's values are the window's list map (design D11), keyed by
 //! the list's [`GuiListId`] and each node's key, and a destination change mints
-//! a new id, so a tree starts closed. The machine's rules are the level's:
-//! [`write_toggle`], [`write_expand_all`], and [`write_collapse_all`] below.
+//! a new id, so a tree starts closed. The machine's one rule is the level's:
+//! [`write_toggle`] below.
 //! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
 
@@ -281,38 +280,6 @@ fn write_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, open: bool
     });
 }
 
-/// Expand all's write (the machine): every painted top-level parent row opens,
-/// and its key leaves the filter's closed set, so the row stays open after the
-/// filter clears. A nested parent's open state stays as it was, so the press
-/// opens no album and no season.
-fn write_expand_all(states: &ListStates, id: &GuiListId, tops: &[GuiRowKey]) {
-    states.update(id, |state| {
-        for key in tops {
-            state.open.retain(|held| held != key);
-            state.open.push(key.clone());
-            state.filter_closed.retain(|held| held != key);
-        }
-    });
-}
-
-/// Collapse all's write (the machine): every open row closes at every level.
-/// While the filter narrows the rows, the painted parent rows also enter the
-/// filter's closed set, so the rows the filter opened stay shut after it
-/// clears.
-fn write_collapse_all(states: &ListStates, id: &GuiListId, parents: &[GuiRowKey]) {
-    let filter_narrowing = narrowing(&states.state(id).filter);
-    states.update(id, |state| {
-        state.open.clear();
-        if filter_narrowing {
-            for key in parents {
-                if !state.filter_closed.contains(key) {
-                    state.filter_closed.push(key.clone());
-                }
-            }
-        }
-    });
-}
-
 /// The toggle the shared key map records (design D4, D7): the map's Right and
 /// Left keys name the open state a row's key takes, and the level records the
 /// write for a tree's frame. Only an expandable row the frame still holds
@@ -361,27 +328,16 @@ pub(super) fn key_activate(
 
 /// The tree's own half of its acts (design D7): the write each act does to the
 /// window's list state before the core sees it. A press picks the row; a
-/// toggle records the open state of an expandable painted row; Expand all and
-/// Collapse all write the machine; a sort returns the list to its first row.
-/// Every act still goes to the core, whose resolve owns the destination's
-/// behaviour.
-fn write_act(
-    act: &GuiListAct,
-    states: &ListStates,
-    id: &GuiListId,
-    expandable: &[GuiRowKey],
-    tops: &[GuiRowKey],
-) {
+/// toggle records the open state of an expandable painted row; a sort returns
+/// the list to its first row. Every act still goes to the core, whose resolve
+/// owns the destination's behaviour.
+fn write_act(act: &GuiListAct, states: &ListStates, id: &GuiListId, expandable: &[GuiRowKey]) {
     match act {
         GuiListAct::Press(key) => states.select(id, Some(key.clone())),
         GuiListAct::Toggle(key, open) => {
             if expandable.contains(key) {
                 write_toggle(states, id, key, *open);
             }
-        }
-        GuiListAct::Header(GuiListHeaderAct::ExpandAll) => write_expand_all(states, id, tops),
-        GuiListAct::Header(GuiListHeaderAct::CollapseAll) => {
-            write_collapse_all(states, id, expandable);
         }
         GuiListAct::Header(GuiListHeaderAct::Sort(_)) => reset_scroll_top(states.store(id)),
         _ => {}
@@ -443,17 +399,15 @@ pub(super) fn intent_sink(
     id: GuiListId,
     states: ListStates,
     expandable: Vec<GuiRowKey>,
-    tops: Vec<GuiRowKey>,
 ) -> Callback<GuiListIntent> {
     Callback::new(move |intent: GuiListIntent| {
-        write_act(&intent.act, &states, &id, &expandable, &tops);
+        write_act(&intent.act, &states, &id, &expandable);
         link.list(intent);
     })
 }
 
-/// One tree Library destination's list (design D1, D4): the header band with
-/// its Expand all and Collapse all presses, the rows over native scroll, and
-/// the letter rail where the frame carries one. The list reads its carried
+/// One tree Library destination's list (design D1, D4): the header band, the
+/// rows over native scroll, and the letter rail where the frame carries one. The list reads its carried
 /// frame through the section handle, so a panel repaint never deep-clones the
 /// frame's rows for it.
 ///

@@ -51,8 +51,8 @@ pub(in crate::gui_core::gui_library) struct GuiFavouritesListContext<'a> {
 ///
 /// `None` while the act runs no core command: the act names no item row (a key
 /// a repaint no longer holds), the row offers no such control (Shuffle outside
-/// a collection row), the list carries no control the act names (Sort, Expand
-/// all, Collapse all, and the collection selector), or the view dropdown's
+/// a collection row), the list carries no control the act names (Sort and the
+/// collection selector), or the view dropdown's
 /// entry is not one the site's destination offers.
 pub(in crate::gui_core::gui_library) fn resolve(
     context: &GuiFavouritesListContext<'_>,
@@ -152,15 +152,13 @@ fn row_action(
 }
 
 /// The header's presses (design D7): Refresh reloads the destination in place,
-/// and the view paints no sort control and no tree control.
+/// and the view paints no sort control.
 fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
-            None
-        }
+        GuiListHeaderAct::Sort(_) => None,
     }
 }
 

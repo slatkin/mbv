@@ -39,10 +39,9 @@ use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
 ///
 /// `None` while the act runs no core command: the act names no episode row (a
 /// letter heading, or a key a repaint no longer holds), the row offers no such
-/// control (Shuffle on an episode), the header carries no control the act names
-/// (Expand all and Collapse all on a flat list), or the act names a choice id
-/// the destination paints no dropdown for. Podcasts does not accept `Toggle`,
-/// `Rename` at all. The rows-in-view report is LIST BASE's (design D3) — the base
+/// control (Shuffle on an episode), or the act names a choice id the destination
+/// paints no dropdown for. Podcasts does not accept `Toggle`, `Rename` at all.
+/// The rows-in-view report is LIST BASE's (design D3) — the base
 /// reports the painted rows' neutral keys, and this module turns them into the
 /// Podcasts scope's report, in the encoding the core's row-art fetch matches.
 pub(in crate::gui_core::gui_library) fn resolve(
@@ -152,8 +151,7 @@ fn row_action(
 
 /// The header's presses (design D7): Sort sets the episode list's sort through
 /// the target its control carries, and Refresh reloads the library in place —
-/// the flat list names no album id. Expand all and Collapse all change only the
-/// window's open nodes, which a flat list does not have.
+/// the flat list names no album id.
 fn header(list: &GuiPodcastsProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Sort(sort) => {
@@ -165,7 +163,6 @@ fn header(list: &GuiPodcastsProjection, act: GuiListHeaderAct) -> Option<GuiLibr
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
     }
 }
 

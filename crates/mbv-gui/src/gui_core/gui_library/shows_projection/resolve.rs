@@ -5,8 +5,8 @@
 //! paths send today, so no destination behaviour moves into the window.
 //!
 //! The acts the window runs itself resolve to `None`: the open nodes of a
-//! `Toggle` or a node's `Activate`, the Expand all and Collapse all presses,
-//! and the row menu's position stay window list state (design D11). An
+//! `Toggle` or a node's `Activate`, and the row menu's position stay window
+//! list state (design D11). An
 //! Upcoming row is display-only (design D9), so every row act on it resolves to
 //! `None`, exactly as the window's own press, play, queue, and menu paths skip
 //! it. The rows-in-view report resolves here (design D3), because LIST BASE
@@ -56,8 +56,8 @@ enum ShowsListRow<'a> {
 /// The command a Shows list act runs today (design D7, task 3.2).
 ///
 /// `None` while the act runs no core command: the window owns that half of the
-/// act (the open nodes a `Toggle` or a node's `Activate` flips, the Expand all
-/// and Collapse all presses, the row menu's position), the act names no row of
+/// act (the open nodes a `Toggle` or a node's `Activate` flips, the row menu's
+/// position), the act names no row of
 /// the carried list (a letter heading, an Upcoming row, or a key a repaint no
 /// longer holds), the row offers no such control, or Shows does not accept the
 /// act at all (`Rename`).
@@ -288,8 +288,7 @@ fn row_action(
 /// The header's presses (design D7): Sort sets the New list's sort through the
 /// target its control carries, and Refresh reloads the destination in place —
 /// Shows reloads the children of the open rows its in-view report holds, so the
-/// command names no album id. The All tree's Expand all and Collapse all change
-/// only the window's open nodes, so they run no core command.
+/// command names no album id.
 fn header(list: &GuiShowsProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Sort(sort) => {
@@ -301,7 +300,6 @@ fn header(list: &GuiShowsProjection, act: GuiListHeaderAct) -> Option<GuiLibrary
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
     }
 }
 

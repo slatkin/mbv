@@ -1,7 +1,7 @@
 //! Headless tests of TREE's contract (`gui-component-architecture` design D7,
 //! D11): a toggle opens the row it names and sends the `Toggle` act keyed by
-//! that row's identity, Collapse all closes every open level, and the rename
-//! draft's `Field` row commits the `Rename` act keyed by its row. The open set
+//! that row's identity, and the rename draft's `Field` row commits the
+//! `Rename` act keyed by its row. The open set
 //! and the draft are the window's list state, so no test paints a list, opens
 //! a window, or waits.
 
@@ -16,7 +16,7 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::row::WellEdge;
@@ -24,7 +24,7 @@ use crate::window::components::list::{ListRow, ListSink};
 use crate::window::list_states::{ListState, ListStates, RenameDraft};
 
 use super::paint::{TreePaint, painted, subtree_kept};
-use super::{TreeExtra, intent_sink, rename_cells, write_act};
+use super::{TreeExtra, intent_sink, rename_cells};
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -264,7 +264,6 @@ fn a_toggle_opens_its_row_and_sends_its_act() {
                 id.clone(),
                 states.clone(),
                 vec![key(TOP), key(NESTED)],
-                vec![key(TOP)],
             );
             sink.call(GuiListIntent::new(
                 id.clone(),
@@ -286,32 +285,6 @@ fn a_toggle_opens_its_row_and_sends_its_act() {
         Some(GuiListAct::Toggle(key(NESTED), true)),
         "the toggle sent the wrong act"
     );
-}
-
-/// Contract (design D7): Collapse all closes every open level of the tree.
-#[test]
-fn collapse_all_closes_every_open_level() {
-    let open = Rc::new(RefCell::new(Vec::new()));
-    let captured = Rc::clone(&open);
-    let mut vdom = VirtualDom::new_with_props(
-        |captured: Rc<RefCell<Vec<GuiRowKey>>>| {
-            let states = use_hook(ListStates::new);
-            let id = list_id();
-            states.update(&id, |state| state.open = vec![key(TOP), key(NESTED)]);
-            write_act(
-                &GuiListAct::Header(GuiListHeaderAct::CollapseAll),
-                &states,
-                &id,
-                &[key(TOP), key(NESTED)],
-                &[key(TOP)],
-            );
-            *captured.borrow_mut() = states.state(&id).open;
-            rsx! {}
-        },
-        captured,
-    );
-    vdom.rebuild_in_place();
-    assert!(open.borrow().is_empty(), "collapse all left a level open");
 }
 
 /// Contract (design D6): the subtree scan keeps a parent whose descendant

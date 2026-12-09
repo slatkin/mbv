@@ -39,9 +39,8 @@ use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 ///
 /// `None` while the act runs no core command: the act names no book row (a
 /// letter heading, or a key a repaint no longer holds), the row offers no such
-/// control (Shuffle on a book), the header carries no control the act names
-/// (Expand all and Collapse all on a flat list), or Audiobooks does not accept
-/// the act at all (`Toggle`, `Rename`, `Choose`, and `RowsInView`).
+/// control (Shuffle on a book), or Audiobooks does not accept the act at all
+/// (`Toggle`, `Rename`, `Choose`, and `RowsInView`).
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
     lib_idx: usize,
@@ -147,8 +146,7 @@ fn row_action(
 
 /// The header's presses (design D7): Sort sets the book list's sort through the
 /// target its control carries, and Refresh reloads the catalog in place — the
-/// flat list names no album id. Expand all and Collapse all change only the
-/// window's open nodes, which a flat list does not have.
+/// flat list names no album id.
 fn header(list: &GuiAudiobooksProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Sort(sort) => {
@@ -160,7 +158,6 @@ fn header(list: &GuiAudiobooksProjection, act: GuiListHeaderAct) -> Option<GuiLi
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
     }
 }
 
