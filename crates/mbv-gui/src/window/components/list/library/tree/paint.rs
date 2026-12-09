@@ -81,11 +81,13 @@ fn close_run(rows: &mut [ListRow<GuiRowKey, TreeExtra>], run: &mut Vec<usize>) {
     run.clear();
 }
 
-/// The tree facts of one painted item row (design D3, D4): a `Root` restarts
-/// the painted branch count and ends the leaf run, a `Branch` takes the next
-/// sibling position and ends the run, and a `Leaf` at depth 1 or more joins the
-/// run — a leaf at another depth starts a new one. A flat list's leaf at depth
-/// 0 carries no facts.
+/// The tree facts of one painted item row (design D3, D4): a `Root` and a
+/// `Collection` restart the painted branch count and end the leaf run, so the
+/// artist roots an open collection holds stay the roots of their own group
+/// (`tree-accordion-library-roots` design D5); a `Branch` takes the next sibling
+/// position and ends the run, and a `Leaf` at depth 1 or more joins the run — a
+/// leaf at another depth starts a new one. A flat list's leaf at depth 0 carries
+/// no facts.
 fn item_extra(
     row: &GuiListRowFrame,
     rows: &mut [ListRow<GuiRowKey, TreeExtra>],
@@ -94,7 +96,7 @@ fn item_extra(
     sibling: &mut usize,
 ) -> TreeExtra {
     match row.role {
-        GuiRowRole::Root => {
+        GuiRowRole::Root | GuiRowRole::Collection => {
             close_run(rows, run);
             *sibling = 0;
             TreeExtra::None
@@ -181,11 +183,18 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                     rows.push(ListRow::from_frame(row.clone(), TreeExtra::None));
                 }
             }
-            GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf => {
+            GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf | GuiRowRole::Collection => {
                 if (!matches[index] && !subtree_kept[index])
                     || !ancestors_open(&chain_open, row.depth)
                 {
                     continue;
+                }
+                // A collection row drops a pending letter heading before it
+                // paints (`tree-accordion-library-roots` design D5): the last
+                // letter of a closed collection heads nothing the reader can
+                // see, so it does not paint above the next collection row.
+                if row.role == GuiRowRole::Collection {
+                    pending_heading = None;
                 }
                 let open = row_open(state, filter_narrowing, subtree_kept[index], &row.key);
                 if pending_spacer.is_some() || pending_heading.is_some() {

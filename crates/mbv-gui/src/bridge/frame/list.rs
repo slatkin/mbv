@@ -125,6 +125,11 @@ pub enum GuiRowRole {
     Branch,
     /// A tree row with no children, and a flat list's ordinary item row.
     Leaf,
+    /// A tree list's top-level row over one collection's own tree — a Music
+    /// collection — which opens and closes and offers nothing else
+    /// (`tree-accordion-library-roots` design D5): no art, no menu, no drag,
+    /// and no control but its toggle.
+    Collection,
     /// A grouped body's letter or section heading: it paints no press.
     Heading,
     /// The gap between two sections of a flat list, such as Home's: it paints

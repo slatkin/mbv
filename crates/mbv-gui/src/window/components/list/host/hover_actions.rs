@@ -13,20 +13,23 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiRowActionId, GuiRowActionsFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
+use crate::window::components::list::row::role_offers_actions;
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::row_hover_actions::RowHoverActions;
 
-/// The row's hover controls, `None` while the row offers none.
+/// The row's hover controls, `None` while the row offers none. A collection row
+/// offers its own toggle alone (design D5): no other control paints for it.
 pub(super) fn hover_actions(
     actions: &GuiRowActionsFrame,
+    role: GuiRowRole,
     key: &GuiRowKey,
     open: bool,
     row_name: &str,
     sender: &RowSender,
 ) -> Option<Element> {
-    let offers = |id: GuiRowActionId| actions.actions.contains(&id);
+    let offers = |id: GuiRowActionId| role_offers_actions(role) && actions.actions.contains(&id);
     let on_play = offers(GuiRowActionId::Play).then(|| action(sender, key, GuiRowActionId::Play));
     let on_queue =
         offers(GuiRowActionId::Enqueue).then(|| action(sender, key, GuiRowActionId::Enqueue));

@@ -54,7 +54,9 @@ use crate::gui_core::GuiListLayout;
 use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::private::RowPainter;
-use crate::window::components::list::row::{LevelRow, RowFill, RowState, role_name};
+use crate::window::components::list::row::{
+    LevelRow, RowFill, RowState, role_name, role_offers_actions,
+};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
@@ -129,6 +131,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
             let handlers = RowHandlers::new(&row, state, &sender);
             let actions = hover_actions::hover_actions(
                 &row.hover_actions,
+                row.role,
                 &row.key,
                 state.open.unwrap_or(false),
                 &row.cells.title,
@@ -337,7 +340,8 @@ fn flat<Extra: RowExtra>(
 /// tree parent's double-click toggles it; every other row's activates it. A
 /// right-press picks the row as a press does and opens its menu, which the core
 /// resolves — the window keeps the pointer point the popover paints at, because
-/// the core never sees a coordinate.
+/// the core never sees a coordinate. A collection row's right-press is no
+/// gesture at all: it opens no menu (design D5).
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
     /// The row's press: it picks the row, in the selection the click's
@@ -359,6 +363,7 @@ impl RowHandlers {
         let key = row.key.clone();
         let open = state.open.unwrap_or(false);
         let expandable = row.expandable;
+        let offers_menu = role_offers_actions(row.role);
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
@@ -374,6 +379,11 @@ impl RowHandlers {
                 double_sender.send(act);
             }),
             context: Callback::new(move |event: MouseEvent| {
+                // A collection row opens no menu (design D5): the right-press
+                // picks nothing and opens nothing.
+                if !offers_menu {
+                    return;
+                }
                 event.prevent_default();
                 // A right-press picks the row first, as the row part's
                 // context press does, so the Hero follows the pressed row.

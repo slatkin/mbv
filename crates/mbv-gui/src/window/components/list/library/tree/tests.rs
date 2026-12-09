@@ -31,6 +31,7 @@ use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::parent_index;
 use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
 
+mod collection;
 mod pinned;
 
 /// The list the fixture paints.

@@ -373,10 +373,22 @@ pub fn role_name(role: GuiRowRole) -> &'static str {
         GuiRowRole::Root => "root",
         GuiRowRole::Branch => "branch",
         GuiRowRole::Leaf => "leaf",
+        GuiRowRole::Collection => "collection",
         GuiRowRole::Heading => "heading",
         GuiRowRole::Spacer => "spacer",
         GuiRowRole::Field => "field",
     }
+}
+
+/// Whether a row of `role` offers the row's own hover actions, its right-press
+/// menu, and its drag (`tree-accordion-library-roots` design D5, spec "A
+/// collection row SHALL show no hover control other than Expand/collapse, SHALL
+/// open no right-click menu, and SHALL start no drag"): a collection row offers
+/// none of them, so the row's toggle is the one control it paints and the one
+/// gesture it takes. Every other role offers what its frame row carries.
+#[must_use]
+pub fn role_offers_actions(role: GuiRowRole) -> bool {
+    role != GuiRowRole::Collection
 }
 
 /// Whether a key acts on a row of `role` (design D3): a heading, a spacer, and

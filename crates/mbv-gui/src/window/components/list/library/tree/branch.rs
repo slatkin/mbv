@@ -60,10 +60,10 @@ const MARK_PX: u16 = 14;
 
 /// The open branch title's weight (design D7): the brief's brighter, heavier
 /// open title. A closed branch keeps the rest weight.
-const OPEN_TITLE_WEIGHT: f32 = 500.0;
+pub(super) const OPEN_TITLE_WEIGHT: f32 = 500.0;
 
 /// A closed branch title's weight (design D7).
-const REST_TITLE_WEIGHT: f32 = 400.0;
+pub(super) const REST_TITLE_WEIGHT: f32 = 400.0;
 
 /// The branch row: the group's fill and rail, the Branch swatch, the title over
 /// its facts line, and the state mark, in the hover host.
@@ -224,7 +224,7 @@ fn facts_text(segments: &[GuiMetaSegmentFrame]) -> String {
 /// the mark tone of that state. It carries `row-hover-trail` while the hover
 /// controls cover the trailing end, so it hides with the trail, and it is never
 /// a press target.
-fn state_mark(open: bool, paints_controls: bool) -> Element {
+pub(super) fn state_mark(open: bool, paints_controls: bool) -> Element {
     let (glyph, tone) = if open {
         (
             rsx! { ChevronDown { size: MARK_PX, color: canvas_var("tree-rail") } },
