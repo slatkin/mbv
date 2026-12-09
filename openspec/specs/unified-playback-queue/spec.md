@@ -11,10 +11,12 @@ Define one queue and playback-submission model shared by every QueueItem across 
 - [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
 - [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
 - [ADR 0048: Packaged mbvd Takes Service Credentials From Its Queue](../../../docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md)
+- [ADR 0049: Packaged mbvd Keeps Its Own Emby Setup](../../../docs/adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md)
 - [QueueItem](../../../CONTEXT.md#queueitem)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
 - [Content identity](../../../CONTEXT.md#content-identity)
 - [Queue source](../../../CONTEXT.md#queue-source)
+- [Service credential](../../../CONTEXT.md#service-credential)
 - [Queue credential](../../../CONTEXT.md#queue-credential)
 - [QueueLineage](../../../CONTEXT.md#queuelineage)
 - [Unplayable item](../../../CONTEXT.md#unplayable-item)
@@ -44,6 +46,7 @@ Define one queue and playback-submission model shared by every QueueItem across 
 - [non-audio-fall-through](../non-audio-fall-through/spec.md)
 - [ctrl-protocol](../ctrl-protocol/spec.md)
 - [packaged-queue-credentials](../packaged-queue-credentials/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
 - [local-daemon-thin-client](../local-daemon-thin-client/spec.md)
 - [01 Slot identity is stable; position is not](../../../docs/invariants/01-slot-identity-active-revision.md)
 - [06 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
@@ -215,7 +218,7 @@ Every Player owner SHALL receive item-generic queue submissions through the same
 
 ### Requirement: A Player owner binds only playable items
 
-Owner admission SHALL evaluate every `QueueItem` through canonical media-kind and required-Service classification. An owner SHALL never bind an item whose media kind or required Remote Service capability it cannot play. A Local daemon SHALL admit Audiobookshelf `QueueItem` variants only when its owner-scoped Audiobookshelf setup is installed and it has negotiated Audiobookshelf transport capability with the submitting client. Packaged `mbvd` SHALL hold a required Remote Service capability only while its queue holds, or the queue edit carries, a Queue credential for that Service kind, and SHALL reject a queue edit that adds an item of a Service kind it has no credential for. Existing Composed-to-Bound stripping and explicit-submission behavior SHALL apply at binding without constraining Composed queue editing.
+Owner admission SHALL evaluate every `QueueItem` through canonical media-kind and required-Service classification. An owner SHALL never bind an item whose media kind or required Remote Service capability it cannot play. A Local daemon SHALL admit Audiobookshelf `QueueItem` variants only when its owner-scoped Audiobookshelf setup is installed and it has negotiated Audiobookshelf transport capability with the submitting client. Packaged `mbvd` SHALL hold the Emby capability only while it has usable stored Emby setup. It SHALL hold the Audiobookshelf or Subsonic capability only while its queue holds, or the queue edit carries, a Queue credential for that Service kind. It SHALL reject a queue edit that adds an item of a Service kind it holds no capability for. Existing Composed-to-Bound stripping and explicit-submission behavior SHALL apply at binding without constraining Composed queue editing.
 
 #### Scenario: Audio Feed entry submitted to an audio-only owner
 
@@ -244,6 +247,11 @@ Owner admission SHALL evaluate every `QueueItem` through canonical media-kind an
 - **WHEN** a queue edit adds a Subsonic item to packaged `mbvd`, and neither its queue nor the edit holds a Subsonic Queue credential
 - **THEN** packaged `mbvd` SHALL reject the whole edit with a reason that names Subsonic
 - **AND** its queue SHALL stay unchanged
+
+#### Scenario: Packaged mbvd receives an Emby item with stored Emby setup
+
+- **WHEN** a queue edit with no Queue credential adds an Emby item to packaged `mbvd`, and packaged `mbvd` has usable stored Emby setup
+- **THEN** the Emby item SHALL be eligible for its Bound queue
 
 #### Scenario: Audiobookshelf episode submitted to daemon owner with installed setup and transport capability
 

@@ -14,6 +14,7 @@ Defines secure Audiobookshelf API-key setup, identity validation, runtime availa
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Service credential](../../../CONTEXT.md#service-credential)
 - [Queue credential](../../../CONTEXT.md#queue-credential)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
 - [Service state](../../../CONTEXT.md#service-state)
 - [Service replacement](../../../CONTEXT.md#service-replacement)
 - [Service removal](../../../CONTEXT.md#service-removal)

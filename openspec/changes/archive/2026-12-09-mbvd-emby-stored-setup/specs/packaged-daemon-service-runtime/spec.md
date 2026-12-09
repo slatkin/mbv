@@ -18,7 +18,7 @@ Packaged `mbvd` SHALL start with zero Remote Services when it has no stored Emby
 - **THEN** its core Player-owner, ctrl, and Feed behavior SHALL remain available
 - **THEN** the stored Emby setup and secret SHALL remain intact
 
-#### Scenario: Earlier Audiobookshelf or Subsonic setup is on disk
+#### Scenario: Earlier Service setup is on disk
 - **WHEN** packaged `mbvd` starts on a host where an earlier version stored Audiobookshelf or Subsonic setup and secrets
 - **THEN** it SHALL start with no Audiobookshelf or Subsonic runtime and SHALL NOT read that setup or those secrets
 

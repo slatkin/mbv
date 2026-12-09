@@ -13,7 +13,6 @@ TBD - created by archiving change daemon-multi-connection. Update Purpose after 
 - [Control credential](../../../CONTEXT.md#control-credential)
 - [Service credential](../../../CONTEXT.md#service-credential)
 - [Queue credential](../../../CONTEXT.md#queue-credential)
-- [Subsonic Service](../../../CONTEXT.md#subsonic-service)
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Setup generation](../../../CONTEXT.md#setup-generation)
 - [Wire identity](../../../CONTEXT.md#wire-identity)
@@ -34,6 +33,7 @@ TBD - created by archiving change daemon-multi-connection. Update Purpose after 
 - [subsonic-playback](../subsonic-playback/spec.md)
 - [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
 - [packaged-queue-credentials](../packaged-queue-credentials/spec.md)
+- [mbvd-service-administration](../mbvd-service-administration/spec.md)
 - [snapcast-snapclient](../snapcast-snapclient/spec.md)
 
 ## Requirements
@@ -233,16 +233,34 @@ The Local daemon SHALL authenticate ctrl clients with its stable same-user Contr
 - **THEN** packaged `mbvd` SHALL accept protocol-compatible ctrl without requesting application credentials
 - **THEN** trusted-LAN reachability SHALL remain the access boundary
 
+#### Scenario: TCP listener is at its connection limit
+- **WHEN** a peer connects to a Player owner's TCP ctrl listener while 32 TCP ctrl connections are open
+- **THEN** the Player owner SHALL close the new connection without a hello
+- **THEN** the next connection after one of the 32 closes SHALL be served
+
+#### Scenario: One peer address holds its per-peer share of TCP ctrl connections
+- **WHEN** one peer address already holds its per-peer limit of TCP ctrl connections on a Player owner's TCP ctrl listener
+- **THEN** the Player owner SHALL close that address's new connection as it closes one at the whole connection limit
+- **THEN** a connection from another peer address SHALL still be served
+
+#### Scenario: A TCP ctrl peer delivers its hello too slowly
+- **WHEN** a peer's hello line does not arrive within the Player owner's one total hello deadline, however many bytes of it arrive before each read timeout
+- **THEN** the Player owner SHALL close the connection and free its connection slot for the next peer
+
 #### Scenario: Client has a legacy Service credential configured
 - **WHEN** a v9 client connects to a v9 packaged daemon while it has a legacy Emby credential locally
 - **THEN** the client SHALL NOT transmit that credential during ctrl admission
 - **THEN** the daemon hello and client hello SHALL contain no Service-credential field
 
 ### Requirement: Packaged owner-service reconciliation is local-only
-The v9 ctrl protocol SHALL carry `CtrlCmd::ApplyServiceSetup { kind, revision }` and the matching `CtrlEvent::ServiceSetupApplied { kind, revision }` or `CtrlEvent::ServiceSetupRejected { kind, revision, reason }` for `ServiceKind::Emby`, `ServiceKind::Audiobookshelf`, and `ServiceKind::Subsonic`. It SHALL carry no setup values, identity hash, or Service credential. `reason` SHALL be one of `UnsupportedService`, `RevisionMismatch`, `StorageUnavailable`, or `TransitionRejected`. Packaged `mbvd` has no stored Service setup and SHALL reject `ApplyServiceSetup` for every kind on every transport.
+The v9 ctrl protocol SHALL carry `CtrlCmd::ApplyServiceSetup { kind, revision }` and the matching `CtrlEvent::ServiceSetupApplied { kind, revision }` or `CtrlEvent::ServiceSetupRejected { kind, revision, reason }` for `ServiceKind::Emby`, `ServiceKind::Audiobookshelf`, and `ServiceKind::Subsonic`. It SHALL carry no setup values, identity hash, or Service credential. `reason` SHALL be one of `UnsupportedService`, `RevisionMismatch`, `StorageUnavailable`, or `TransitionRejected`. Packaged `mbvd` SHALL accept `ApplyServiceSetup` only for Emby and only over its local Unix ctrl socket. It has no stored Audiobookshelf or Subsonic setup and SHALL reject `ApplyServiceSetup` for those kinds on every transport.
 
 #### Scenario: Packaged Unix ctrl applies a persisted setup
-- **WHEN** a packaged-daemon local Unix client sends `ApplyServiceSetup` for any Service kind
+- **WHEN** a packaged-daemon local Unix client sends `ApplyServiceSetup` for a committed Emby setup revision
+- **THEN** the daemon SHALL return an applied or explicitly rejected response for that request
+
+#### Scenario: Packaged Unix ctrl sends a non-Emby kind
+- **WHEN** a packaged-daemon local Unix client sends `ApplyServiceSetup` for Audiobookshelf or Subsonic
 - **THEN** the daemon SHALL return `ServiceSetupRejected` with `UnsupportedService` without changing Service runtime state
 
 #### Scenario: TCP client sends owner administration to a packaged daemon
@@ -591,11 +609,15 @@ A Client SHALL send `ApplyServiceSetup` for the Subsonic kind only to an owner t
 - **THEN** the Client sends `ApplyServiceSetup` for the Subsonic kind with the committed revision
 
 ### Requirement: Queue credential transport is additively negotiated
-The ctrl hello SHALL carry an additive Queue credential capability without a change to `CTRL_PROTOCOL_VERSION`. Only packaged `mbvd` SHALL advertise it; the Local daemon SHALL NOT. A Client SHALL attach Queue credentials to a whole-queue replacement or an append only when its Player owner advertised the capability, and SHALL attach one for each Service kind among the added items that it has a credential for.
+The ctrl hello SHALL carry an additive Queue credential capability without a change to `CTRL_PROTOCOL_VERSION`. Only packaged `mbvd` SHALL advertise it; the Local daemon SHALL NOT. A Client SHALL attach Queue credentials to a whole-queue replacement or an append only when its Player owner advertised the capability, and SHALL attach one for each of Audiobookshelf and Subsonic among the added items that it has a credential for. A Queue credential SHALL have no Emby form.
+
+#### Scenario: Client plays Subsonic items to packaged mbvd
+- **WHEN** the Client's Player owner advertised the capability and the user plays Subsonic items there
+- **THEN** the replacement SHALL carry the Client's Subsonic credential
 
 #### Scenario: Client plays Emby items to packaged mbvd
 - **WHEN** the Client's Player owner advertised the capability and the user plays Emby items there
-- **THEN** the replacement SHALL carry the Client's Emby credential
+- **THEN** the replacement SHALL carry no Queue credential
 
 #### Scenario: Client plays to its Local daemon
 - **WHEN** the Client's Player owner is the Local daemon, which did not advertise the capability
