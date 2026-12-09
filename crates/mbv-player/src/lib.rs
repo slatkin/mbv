@@ -240,7 +240,7 @@ pub use sources::{
     AudiobookshelfBookProgressUpdate, AudiobookshelfPlayerContext, AudiobookshelfProgressUpdate,
     SubsonicPlayerContext,
 };
-pub(crate) use sources::{PreparedSource, prepare_source};
+pub(crate) use sources::{PreparedSource, ServiceContexts, prepare_source};
 mod runtime;
 pub(crate) use runtime::{
     MpvRunConfig, ProgressGuard, handle_intro, init_mpv, init_volume, observe_properties,

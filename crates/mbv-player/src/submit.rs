@@ -1,7 +1,7 @@
 use super::{
-    AudiobookshelfPlayerContext, EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin,
-    PlaybackRun, Player, PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard,
-    QueueItem, QueueSlotId, RunInit, SessionReporter, SubsonicPlayerContext, SubtitlePrefs,
+    EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin, PlaybackRun, Player,
+    PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard, QueueItem,
+    QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs,
     active_file_load_location, init_mpv, init_volume, make_wakeup_pipe, observe_properties,
     prepare_source, queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
     spawn_progress_reporter, start_queue_playback,
@@ -178,11 +178,12 @@ impl Player {
         let subtitle_prefs = Arc::clone(&self.subtitle_prefs);
         let shutdown_report_timeout = Arc::clone(&self.shutdown_report_timeout);
         let (server_url, token) = self.credentials.lock().unwrap().clone().unwrap_or_default();
-        let audiobookshelf_context = self.audiobookshelf_context.lock().unwrap().clone();
-        // The Subsonic context is shared, not copied: a credential change or
-        // a server replacement must reach a slot this run prepares later
-        // (add-subsonic-service review).
-        let subsonic_context = Arc::clone(&self.subsonic_context);
+        // The Subsonic half stays shared so a later credential change reaches a
+        // slot this run prepares (add-subsonic-service review).
+        let contexts = ServiceContexts::new(
+            self.audiobookshelf_context.lock().unwrap().clone(),
+            Arc::clone(&self.subsonic_context),
+        );
         let origin = if items.len() == 1 {
             PlaybackOrigin::Standalone
         } else {
@@ -247,8 +248,7 @@ impl Player {
                 run_identity,
                 server_url,
                 token,
-                audiobookshelf_context,
-                subsonic_context,
+                contexts,
                 client,
                 ws_tx,
                 origin,
@@ -461,10 +461,7 @@ struct PlayerThreadStart {
     run_identity: mbv_ctrl::PlaybackGeneration,
     server_url: String,
     token: String,
-    audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
-    /// The Player's live Subsonic context, shared by `Arc` (see
-    /// `PlaybackRun::subsonic_context`).
-    subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    contexts: ServiceContexts,
     client: Option<Arc<EmbyClient>>,
     ws_tx: Option<mbv_ws::WsSender>,
     origin: PlaybackOrigin,
@@ -545,8 +542,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
         start_idx,
         server_url,
         token,
-        audiobookshelf_context,
-        subsonic_context,
+        contexts,
         client,
         ws_tx,
         origin,
@@ -574,8 +570,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
             shutdown_report_timeout,
             server_url,
             token,
-            audiobookshelf_context,
-            subsonic_context,
+            contexts,
             prepared_source: Some(active_prepared_source),
         },
     );
@@ -637,27 +632,22 @@ fn load_queue_sources(
     let mut active_prepared_source = None;
     for index in load_indices {
         let item = &items[index];
-        let mut prepared = match prepare_source(
-            item,
-            &start.server_url,
-            &start.token,
-            start.audiobookshelf_context.as_ref(),
-            start.subsonic_context.lock().unwrap().as_ref(),
-        ) {
-            Ok(source) => source,
-            Err(error) => {
-                start.status.lock().unwrap().active = false;
-                let _ = start.event_tx.send(PlayerEvent::Stopped {
-                    slot_id: None,
-                    run_identity: start.run_identity,
-                    position_ticks: 0,
-                    played: false,
-                    consume: false,
-                    error: Some(format!("failed to prepare media: {error}")),
-                });
-                return None;
-            }
-        };
+        let mut prepared =
+            match prepare_source(item, &start.server_url, &start.token, &start.contexts) {
+                Ok(source) => source,
+                Err(error) => {
+                    start.status.lock().unwrap().active = false;
+                    let _ = start.event_tx.send(PlayerEvent::Stopped {
+                        slot_id: None,
+                        run_identity: start.run_identity,
+                        position_ticks: 0,
+                        played: false,
+                        consume: false,
+                        error: Some(format!("failed to prepare media: {error}")),
+                    });
+                    return None;
+                }
+            };
         // A queue replacement that carries a start position starts its start
         // slot at the carried position (queue-handoff-and-take design D4),
         // replacing whatever the per-medium source baked in — no one-percent

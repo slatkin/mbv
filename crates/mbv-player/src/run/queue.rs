@@ -332,13 +332,7 @@ impl PlaybackRun {
         // Finalize the current lifecycle first so normal transitions cannot
         // overlap the outgoing and incoming sessions.
         self.close_prepared_source(PlaybackEnd::Interrupted);
-        prepare_source(
-            item,
-            &self.server_url,
-            &self.token,
-            self.audiobookshelf_context.as_ref(),
-            self.subsonic_context.lock().unwrap().as_ref(),
-        )
+        prepare_source(item, &self.server_url, &self.token, &self.contexts)
     }
 
     pub(crate) fn install_active_projection(
@@ -411,7 +405,7 @@ impl PlaybackRun {
         self.active_lifecycle = ActiveItemLifecycle::for_item(
             item,
             prepared_lifecycle,
-            self.subsonic_context.lock().unwrap().as_ref(),
+            self.contexts.subsonic.lock().unwrap().as_ref(),
         );
         self.accept_replacement();
         self.pending_initial_playlist_layout = false;
@@ -524,8 +518,7 @@ impl PlaybackRun {
             shutdown_report_timeout,
             server_url,
             token,
-            audiobookshelf_context,
-            subsonic_context,
+            contexts,
             prepared_source,
         } = init;
         let start_idx = start_idx.min(queue.slots().len().saturating_sub(1));
@@ -556,7 +549,7 @@ impl PlaybackRun {
             prepared_source
                 .as_mut()
                 .and_then(PreparedSource::take_lifecycle),
-            subsonic_context.lock().unwrap().as_ref(),
+            contexts.subsonic.lock().unwrap().as_ref(),
         );
         let mut run = PlaybackRun {
             origin,
@@ -570,8 +563,7 @@ impl PlaybackRun {
             server_url,
             token,
             queue,
-            audiobookshelf_context,
-            subsonic_context,
+            contexts,
             run_lifecycle,
             prepared_source,
             active_lifecycle,

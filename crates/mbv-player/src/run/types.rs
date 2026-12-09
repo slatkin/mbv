@@ -1,9 +1,9 @@
 use super::{
-    ActiveItemLifecycle, Arc, AudiobookshelfPlayerContext, Duration, ExecutionSequence, Instant,
-    IntroState, ItemId, ItemLifecycleState, MpvRunConfig, Mutex, NextUp, PlayerEvent, PlayerStatus,
-    PreparedSource, QueueSlotId, RunLifecycle, SessionReporter, StartupPause,
-    SubsonicPlayerContext, SubtitlePrefs, mpsc,
+    ActiveItemLifecycle, Arc, Duration, ExecutionSequence, Instant, IntroState, ItemId,
+    ItemLifecycleState, MpvRunConfig, Mutex, NextUp, PlayerEvent, PlayerStatus, PreparedSource,
+    QueueSlotId, RunLifecycle, SessionReporter, StartupPause, SubtitlePrefs, mpsc,
 };
+use crate::ServiceContexts;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PlaybackOrigin {
@@ -28,10 +28,7 @@ pub(crate) struct RunInit {
     pub(crate) shutdown_report_timeout: Arc<Mutex<Option<Duration>>>,
     pub(crate) server_url: String,
     pub(crate) token: String,
-    pub(crate) audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
-    /// The Player's live Subsonic context, shared with the run (see
-    /// `PlaybackRun::subsonic_context`).
-    pub(crate) subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    pub(crate) contexts: ServiceContexts,
     pub(crate) prepared_source: Option<PreparedSource>,
 }
 
@@ -77,13 +74,7 @@ pub(crate) struct PlaybackRun {
     pub(crate) server_url: String,
     pub(crate) token: String,
     pub(crate) queue: ExecutionSequence,
-    pub(crate) audiobookshelf_context: Option<AudiobookshelfPlayerContext>,
-    /// The Player's live Subsonic context, shared by `Arc` instead of copied
-    /// at cold-start time, so a credential change or a server replacement
-    /// reaches a slot the run prepares afterwards (add-subsonic-service
-    /// review). Read at slot-preparation time, never held across an await
-    /// point: the run is synchronous.
-    pub(crate) subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    pub(crate) contexts: ServiceContexts,
     pub(crate) active_lifecycle: ActiveItemLifecycle,
     /// Run-lifecycle facts: the "has playback begun" boundary,
     /// which projection feeds mpv, and the forced-jump arm. See the

@@ -256,7 +256,7 @@ impl PlaybackRun {
         self.active_lifecycle = ActiveItemLifecycle::for_item(
             next_item,
             None,
-            self.subsonic_context.lock().unwrap().as_ref(),
+            self.contexts.subsonic.lock().unwrap().as_ref(),
         );
     }
 

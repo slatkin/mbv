@@ -12,6 +12,7 @@ use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, MpvUrlSource};
 use mbv_queue::{AudiobookshelfItem, QueueItem, SubsonicQueueItem};
 use mbv_subsonic::SubsonicAuth;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudiobookshelfProgressUpdate {
@@ -173,6 +174,31 @@ impl SubsonicPlayerContext {
     }
 }
 
+/// The Service player contexts one playback run carries, in one value: a new
+/// Service adds a field here, not another parameter along the controller →
+/// submit → run → [`prepare_source`] chain.
+pub(crate) struct ServiceContexts {
+    /// Snapshotted at submission: admission and this slot's source both need it.
+    pub(crate) audiobookshelf: Option<AudiobookshelfPlayerContext>,
+    /// The Player's live Subsonic context, shared by `Arc` instead of copied at
+    /// cold-start time, so a credential change or a server replacement reaches
+    /// a slot the run prepares afterwards (add-subsonic-service review). The
+    /// run is synchronous: read it at slot-preparation time and drop the guard.
+    pub(crate) subsonic: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+}
+
+impl ServiceContexts {
+    pub(crate) const fn new(
+        audiobookshelf: Option<AudiobookshelfPlayerContext>,
+        subsonic: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    ) -> Self {
+        Self {
+            audiobookshelf,
+            subsonic,
+        }
+    }
+}
+
 pub(crate) struct PreparedSource {
     pub(crate) url: String,
     /// Options applied to every source `loadfile` (the per-file bearer header
@@ -275,15 +301,14 @@ pub(super) fn prepare_source(
     item: &QueueItem,
     server_url: &str,
     token: &str,
-    context: Option<&AudiobookshelfPlayerContext>,
-    subsonic_context: Option<&SubsonicPlayerContext>,
+    contexts: &ServiceContexts,
 ) -> Result<PreparedSource, AudiobookshelfError> {
     match item {
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(episode)) => {
-            prepare_episode_source(episode, context)
+            prepare_episode_source(episode, contexts.audiobookshelf.as_ref())
         }
         QueueItem::Audiobookshelf(AudiobookshelfItem::Book(book)) => {
-            prepare_book_source(book, context)
+            prepare_book_source(book, contexts.audiobookshelf.as_ref())
         }
         QueueItem::Emby(emby) => Ok(PreparedSource::plain(
             item,
@@ -307,7 +332,9 @@ pub(super) fn prepare_source(
         )),
         // A track's stream URL comes from the Player owner's Subsonic setup,
         // built with a new salt each time the slot is prepared (design D11).
-        QueueItem::Subsonic(track) => prepare_subsonic_source(item, track, subsonic_context),
+        QueueItem::Subsonic(track) => {
+            prepare_subsonic_source(item, track, contexts.subsonic.lock().unwrap().as_ref())
+        }
     }
 }
 
@@ -517,7 +544,8 @@ mod tests {
     }
 
     fn prepare_track() -> PreparedSource {
-        prepare_source(&track(), "", "", None, Some(&subsonic_context()))
+        let contexts = ServiceContexts::new(None, Arc::new(Mutex::new(Some(subsonic_context()))));
+        prepare_source(&track(), "", "", &contexts)
             .expect("a track prepares from the owner's setup")
     }
 
@@ -566,7 +594,8 @@ mod tests {
     /// text.
     #[test]
     fn subsonic_track_without_context_fails_naming_subsonic() {
-        let Err(error) = prepare_source(&track(), "", "", None, None) else {
+        let contexts = ServiceContexts::new(None, Arc::new(Mutex::new(None)));
+        let Err(error) = prepare_source(&track(), "", "", &contexts) else {
             panic!("a track without a Subsonic context fails");
         };
         assert_eq!(error.to_string(), "no Subsonic server is connected");

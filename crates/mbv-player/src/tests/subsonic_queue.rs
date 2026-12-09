@@ -45,7 +45,7 @@ fn subsonic_context() -> SubsonicPlayerContext {
 #[test]
 fn a_subsonic_submission_into_a_live_playlist_run_installs_the_active_file_projection() {
     let (mut session, status, events, http) = make_queue_session_for_pos_tests_with_mock(0);
-    session.subsonic_context = Arc::new(Mutex::new(Some(subsonic_context())));
+    session.contexts = ServiceContexts::new(None, Arc::new(Mutex::new(Some(subsonic_context()))));
     // The outgoing Emby item's stop report, then the progress worker's own.
     for _ in 0..4 {
         http.respond(200, "");
