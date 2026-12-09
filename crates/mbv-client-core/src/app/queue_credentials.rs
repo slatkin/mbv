@@ -1,16 +1,17 @@
 //! The Queue credentials a Client attaches to a queue edit (design D7 of
 //! `mbvd-queue-credentials`).
 //!
-//! Packaged `mbvd` holds no Service setup of its own. It plays a Service item
-//! with the credential that arrives with the queue edit, so the Client sends
-//! one credential for each Service kind among the added items. A credential
-//! holds the setup the user saved and the secret beside it. The Client sends
-//! only the secret that each Service accepts per request: an Emby access
-//! token, an Audiobookshelf API key, and for Subsonic one token and salt pair.
-//! A password never goes on the wire (spec `packaged-queue-credentials`,
-//! *The Client never sends a password*).
+//! Packaged `mbvd` holds its own Emby setup, so it plays an Emby item without
+//! a credential from the edit. For the other Service kinds it holds no setup:
+//! it plays them with the credential that arrives with the queue edit, so the
+//! Client sends one credential for each of those kinds among the added items.
+//! A credential holds the setup the user saved and the secret beside it. The
+//! Client sends only the secret that each Service accepts per request: an
+//! Audiobookshelf API key, and for Subsonic one token and salt pair. A
+//! password never goes on the wire, and no Emby credential is sent at all
+//! (spec `packaged-queue-credentials`, *The Client never sends a password*).
 
-use mbv_config::{AudiobookshelfSetup, EmbySetup, SubsonicSetup};
+use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_ctrl::{QueueCredential, ServiceSecret};
 use mbv_queue::{QueueItem, ServiceKind};
 use mbv_remote_player::QueueOp;
@@ -28,7 +29,6 @@ type SetupAndSecret<T> = (T, String);
 /// gives no credential: the Player owner's reason then names that kind.
 #[derive(Default)]
 struct ServiceCredentials {
-    emby: Option<SetupAndSecret<EmbySetup>>,
     audiobookshelf: Option<SetupAndSecret<AudiobookshelfSetup>>,
     subsonic: Option<SetupAndSecret<SubsonicSetup>>,
 }
@@ -82,16 +82,14 @@ impl App {
     /// Service secret through its `mbv-config` loader. The configuration lock
     /// is released before any file is read.
     fn service_credentials(&self, kinds: &[ServiceKind]) -> ServiceCredentials {
-        let (emby, audiobookshelf, subsonic) = {
+        let (audiobookshelf, subsonic) = {
             let config = self.config.lock().unwrap();
             (
-                config.emby_setup.clone(),
                 config.audiobookshelf_setup.clone(),
                 config.subsonic_setup.clone(),
             )
         };
         ServiceCredentials {
-            emby: with_secret(emby, ServiceKind::Emby, kinds),
             audiobookshelf: with_secret(audiobookshelf, ServiceKind::Audiobookshelf, kinds),
             subsonic: with_secret(subsonic, ServiceKind::Subsonic, kinds),
         }
@@ -113,11 +111,17 @@ fn with_secret<T>(
     Some((setup, secret))
 }
 
-/// The Service kinds among `items`, in the fixed order Emby, Audiobookshelf,
-/// Subsonic (design D7).
+/// The Service kinds among `items` that take a Queue credential, in the fixed
+/// order Audiobookshelf, Subsonic (design D7). Emby is skipped: the Client
+/// sends no Emby credential (design D8 of `mbvd-emby-stored-setup`), because
+/// packaged `mbvd` plays Emby with the setup it holds.
 fn service_kinds<'a>(items: impl IntoIterator<Item = &'a QueueItem>) -> Vec<ServiceKind> {
     let mut present = Vec::new();
-    for kind in items.into_iter().filter_map(QueueItem::service_kind) {
+    for kind in items
+        .into_iter()
+        .filter_map(QueueItem::service_kind)
+        .filter(|kind| *kind != ServiceKind::Emby)
+    {
         if !present.contains(&kind) {
             present.push(kind);
         }
@@ -139,14 +143,9 @@ fn credentials_for(kinds: &[ServiceKind], sources: &ServiceCredentials) -> Vec<Q
 /// A kind that holds no setup or no secret gives `None`.
 fn credential_for(kind: ServiceKind, sources: &ServiceCredentials) -> Option<QueueCredential> {
     match kind {
-        ServiceKind::Emby => {
-            let (setup, token) = sources.emby.as_ref()?;
-            Some(QueueCredential::Emby {
-                server_url: setup.server_url.clone(),
-                user_id: setup.user_id.clone(),
-                token: ServiceSecret::from(token.clone()),
-            })
-        }
+        // Emby takes no credential from the edit (design D8 of
+        // `mbvd-emby-stored-setup`).
+        ServiceKind::Emby => None,
         ServiceKind::Audiobookshelf => {
             let (setup, api_key) = sources.audiobookshelf.as_ref()?;
             Some(QueueCredential::Audiobookshelf {

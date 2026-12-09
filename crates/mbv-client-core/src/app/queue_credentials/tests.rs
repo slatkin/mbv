@@ -3,7 +3,7 @@
 //! the setup and secret values directly, so no test reads a configuration
 //! directory.
 
-use mbv_config::{AudiobookshelfSetup, EmbySetup, SubsonicSetup};
+use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_ctrl::QueueCredential;
 use mbv_queue::{
     AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem, ServiceKind, SubsonicQueueItem,
@@ -11,7 +11,6 @@ use mbv_queue::{
 
 use super::{ServiceCredentials, credentials_for, service_kinds};
 
-const EMBY_TOKEN: &str = "emby-token";
 const ABS_API_KEY: &str = "abs-api-key";
 const SUBSONIC_PASSWORD: &str = "subsonic-password";
 
@@ -59,14 +58,10 @@ fn audiobookshelf_setup() -> (AudiobookshelfSetup, String) {
     )
 }
 
-/// The setup and secret of each Service kind, as the Client's configuration
-/// and Service secret files hold them.
+/// The setup and secret of each Service kind that takes a Queue credential,
+/// as the Client's configuration and Service secret files hold them.
 fn sources() -> ServiceCredentials {
     ServiceCredentials {
-        emby: Some((
-            EmbySetup::new("http://emby.test:8096", "user-1"),
-            EMBY_TOKEN.into(),
-        )),
         audiobookshelf: Some(audiobookshelf_setup()),
         subsonic: Some((
             SubsonicSetup::new("http://music.test", "ada"),
@@ -82,13 +77,16 @@ fn kinds_of(credentials: &[QueueCredential]) -> Vec<ServiceKind> {
 /// Contract (spec `packaged-queue-credentials`, *The Client never sends a
 /// password* and *Queue credential transport is additively negotiated*): a
 /// mixed item list gives one credential for each Service kind that holds a
-/// setup and a secret, and no credential for a kind that holds no setup.
+/// setup and a secret, and no credential for a kind that holds no setup. An
+/// Emby item among them gives no credential at all, because packaged `mbvd`
+/// plays Emby with the setup it holds (scenario *Client plays Emby on packaged
+/// mbvd*).
 #[rstest::rstest]
-#[case::every_kind_holds_a_setup(
+#[case::both_kinds_hold_a_setup(
     true,
-    vec![ServiceKind::Emby, ServiceKind::Audiobookshelf, ServiceKind::Subsonic]
+    vec![ServiceKind::Audiobookshelf, ServiceKind::Subsonic]
 )]
-#[case::no_audiobookshelf_setup(false, vec![ServiceKind::Emby, ServiceKind::Subsonic])]
+#[case::no_audiobookshelf_setup(false, vec![ServiceKind::Subsonic])]
 fn a_mixed_item_list_gives_one_credential_for_each_kind_with_a_setup(
     #[case] audiobookshelf_configured: bool,
     #[case] expected: Vec<ServiceKind>,
