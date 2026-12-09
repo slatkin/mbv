@@ -24,12 +24,16 @@ use mbv_gui::window::launch::{create_event_loop, launch};
 use mbv_gui::window::pin::host::PinAvailability;
 use mbv_gui::window::pin::pinwin_host::PinwinHost;
 use mbv_gui::window::pin::start::PinStart;
+use mbv_gui::{startup_mark, startup_marks};
 use mimalloc::MiMalloc;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() {
+    // The launch's start instant, before anything else runs: every startup mark
+    // measures from here (`mbv_gui::startup_marks`).
+    startup_marks::begin();
     // An Owner-action flag runs before anything else (`gui-pin-window` design
     // D12): no applog, no config load, no window. It asks the running Owner to
     // run the action through the same path the Tray uses — `--toggle` shows or
@@ -60,6 +64,7 @@ fn main() {
         Some(mbv_config::state_dir().join("mbv-gui.log")),
         &mbv_core::applog::LogSpec::default(),
     );
+    startup_mark!("gui.startup.begin", "the app log is installed");
     // The window channel (D4): the core thread's sinks push into it, and the
     // root's drain task reads it. Once the window has closed, an event has no
     // reader, so a failed send is expected.
@@ -119,6 +124,10 @@ fn main() {
     // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
     // the roundtrip first.
     let event_loop = create_event_loop();
+    startup_mark!(
+        "gui.startup.event_loop",
+        "the process start, launch state, and event loop are ready"
+    );
     let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for

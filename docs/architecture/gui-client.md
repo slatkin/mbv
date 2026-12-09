@@ -102,6 +102,21 @@ the dialog's three choices answers it, and each answer runs the shared
 `App::apply_daemon_lost_intent` — the same action the TUI's modal handler
 runs — so the GUI holds no recovery path of its own.
 
+## Startup marks
+
+Every launch logs six `gui.startup.*` lines under the `gui_startup` target,
+each stamped with `elapsed_ms` since `main`'s first statement
+(`src/startup_marks.rs`): `begin` (the app log is installed), `event_loop` (the
+launch state, the panel host, and the event loop are ready), `window` (the
+first window opens), `renderer` (the window surface, the GPU device, and the
+renderer's pipelines are up), `initial_build` (the first build is styled and
+laid out), and `first_frame` (the first frame reached the compositor). They
+split a slow launch by phase: a cold driver cache stretches `window` to
+`renderer`, a cold page cache or a huge restored view stretches
+`renderer` to `initial_build`, and a busy compositor stretches
+`initial_build` to `first_frame`. Each mark is one-shot per process, so a
+re-dock and every later frame log nothing.
+
 ## The live re-dock
 
 A Pin or Unpin press re-creates the window in the same process, with the

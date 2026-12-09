@@ -12,6 +12,10 @@ pub mod gui_core;
 mod leaves;
 mod painted_choices;
 pub mod sections;
+/// The startup marks the launch logs (`gui.startup.*`), so a slow launch names
+/// its phase. The test binary `tests/startup.rs` owns the Service startup step;
+/// this module owns only the launch's timing lines.
+pub mod startup_marks;
 
 /// Test support for the GUI Client's own tests: the `App` a wrapper parks while
 /// it moves the live one into a `GuiCore` for a single call.

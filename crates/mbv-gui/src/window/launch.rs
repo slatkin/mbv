@@ -22,6 +22,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiPinCommand;
+use crate::startup_mark;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
 use crate::window::clock::Clock;
@@ -29,9 +30,10 @@ use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_s
 use crate::window::net::{MbvNetProvider, NetLoads};
 use crate::window::pin::host::{PanelOptions, PinAvailability};
 use crate::window::pin::request::apply_pin_request;
-use crate::window::pin::start::{PinStart, open_startup_pin};
+use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
+use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
     BlitzApplication, BlitzShellEvent, BlitzShellProxy, EventLoop, View, WindowConfig,
@@ -43,93 +45,14 @@ use dioxus_native::winit::application::ApplicationHandler;
 use dioxus_native::winit::dpi::LogicalSize;
 use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
-use dioxus_native::winit::platform::wayland::WindowAttributesWayland;
-use dioxus_native::winit::window::{WindowAttributes, WindowId};
+use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
     DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
 };
 use redock_guard::{RedockGuard, focus_lost};
 
+mod attributes;
 mod redock_guard;
-
-/// The Wayland app id of the window (D5). It is the GUI's current id, so the
-/// desktop entry still matches.
-const APP_ID: &str = "io.github.slatkin.mbv-gui";
-
-/// The minimum surface width, in logical pixels (D5). The window sets
-/// `minWidth` 400, so a floating window cannot shrink below the width where
-/// the compact strip lays out.
-const MIN_SURFACE_WIDTH: f64 = 400.0;
-
-/// The minimum surface height, in logical pixels (D5). The window sets
-/// `minHeight` 200.
-const MIN_SURFACE_HEIGHT: f64 = 200.0;
-
-/// The attributes every window the launch copy opens carries: the title and
-/// the Wayland app id.
-fn base_attributes() -> WindowAttributes {
-    WindowAttributes::default()
-        .with_title("mbv")
-        .with_platform_attributes(Box::new(
-            WindowAttributesWayland::default().with_name(APP_ID, "mbv"),
-        ))
-}
-
-/// The layout of the window the launch copy opens (D5): the title, the
-/// minimum surface size the earlier window carried, and the Wayland app id.
-/// Pure, so the attributes are checkable without a window.
-fn window_attributes() -> WindowAttributes {
-    with_minimum_size(base_attributes())
-}
-
-/// The attributes of a re-dock (`gui-pin-window` design D5, step 3). A pinned
-/// window has no minimum surface size, so the 72 px rail fits, and its size is
-/// the panel host's to set. An unpinned window has the minimum of
-/// [`window_attributes`] and the logical size it had before the pin,
-/// `restore_size`. With no remembered size (a window born pinned), it sets no
-/// surface size and the compositor picks one. Pure, so the attributes are
-/// checkable without a window.
-fn redock_attributes(pinned: bool, restore_size: Option<LogicalSize<f64>>) -> WindowAttributes {
-    if pinned {
-        base_attributes()
-    } else {
-        let attributes = with_minimum_size(base_attributes());
-        match restore_size {
-            Some(size) => attributes.with_surface_size(size),
-            None => attributes,
-        }
-    }
-}
-
-/// The minimum surface size of a normal window (D5) on `attributes`.
-fn with_minimum_size(attributes: WindowAttributes) -> WindowAttributes {
-    attributes.with_min_surface_size(LogicalSize::new(MIN_SURFACE_WIDTH, MIN_SURFACE_HEIGHT))
-}
-
-/// The attributes of the first window (`gui-pin-window` design D10), decided in
-/// `can_create_surfaces` before `View::init`. A saved pin that the panel host
-/// accepts opens the window with no minimum surface size, because the host owns
-/// its size. A refusal opens a normal window, and so does an unavailable host,
-/// which logs a warning when a pin was saved. The helper sends no core command.
-fn startup_attributes(start: &PinStart, pin: &PinAvailability) -> WindowAttributes {
-    let pinned = match pin {
-        PinAvailability::Available(host) => open_startup_pin(start, &**host),
-        PinAvailability::Unavailable => {
-            if start.saved_pinned() {
-                tracing::warn!(
-                    target: "gui_pin",
-                    "pinning is unavailable; the window opens unpinned"
-                );
-            }
-            false
-        }
-    };
-    if pinned {
-        base_attributes()
-    } else {
-        window_attributes()
-    }
-}
 
 /// The first window before its attributes are decided (`gui-pin-window` design
 /// D10): the document and renderer, and the startup pin context the attributes
@@ -235,8 +158,13 @@ struct MbvApplication {
     /// window) and at each accepted re-dock. A pin press while pinned is
     /// redundant, so a pinned window's own width never becomes `restore_size`.
     window_pinned: bool,
-    /// The panel's visibility after the accepted toggles (design D12).
+    /// `This crate:` the panel's visibility after the accepted toggles (design
+    /// D12).
     panel_visibility: PanelVisibility,
+    /// `This crate:` whether the launch's first presented frame is logged. One
+    /// `gui.startup.first_frame` mark per launch, so a re-dock and every later
+    /// frame log nothing (`crate::startup`).
+    first_frame_logged: bool,
 }
 
 impl MbvApplication {
@@ -270,6 +198,7 @@ impl MbvApplication {
             restore_size: None,
             window_pinned: false,
             panel_visibility: PanelVisibility::default(),
+            first_frame_logged: false,
         }
     }
 
@@ -475,7 +404,14 @@ impl ApplicationHandler for MbvApplication {
                 .pin(GuiPinCommand::Pinned(pending.start.accepted()));
             self.window_pinned = pending.start.accepted();
             let config = WindowConfig::with_attributes(pending.doc, pending.renderer, attributes);
+            startup_mark!("gui.startup.window", "the first window opens");
             let mut window = View::init(config, event_loop, &self.inner.proxy);
+            // The surface, the GPU device, and the renderer's pipelines are up:
+            // this mark is what a cold driver cache stretches.
+            startup_mark!(
+                "gui.startup.renderer",
+                "the window surface and renderer are ready"
+            );
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
@@ -495,6 +431,12 @@ impl ApplicationHandler for MbvApplication {
 
             // Queue rebuild
             doc.initial_build();
+            // The first build is styled and laid out: this mark is what a large
+            // restored view or an unoptimized profile stretches.
+            startup_mark!(
+                "gui.startup.initial_build",
+                "the first build is styled and laid out"
+            );
 
             // And then request redraw
             window.request_redraw();
@@ -530,9 +472,15 @@ impl ApplicationHandler for MbvApplication {
         // holds no handlers (see the struct's note).
         self.inner.window_event(event_loop, window_id, event);
         // The current window's first presented frame ends the re-dock guard
-        // (D5): the shell's handler above has painted it.
+        // (D5): the shell's handler above has painted it. The launch's first
+        // frame is also the last startup mark: the pixels are on the
+        // compositor, so a launch that took seconds is now fully accounted for.
         if redraw && self.current_window == Some(window_id) {
             self.redock_guard.clear();
+            if !self.first_frame_logged {
+                self.first_frame_logged = true;
+                startup_mark!("gui.startup.first_frame", "the first frame is presented");
+            }
         }
         if focused_out {
             let _ = self.events.unbounded_send(focus_lost(self.redock_guard));
