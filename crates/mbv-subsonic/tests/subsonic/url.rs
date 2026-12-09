@@ -30,18 +30,18 @@ fn stream_url_carries_a_token_and_never_the_password() {
 
 /// Contract: a `Token` credential sends the one pair it holds, and no salt is
 /// made for the request (design D6). A Client derives the pair from its own
-/// password, so this owner holds no password at all.
+/// password, so this owner holds no password at all. The fixed pair pins the
+/// whole URL byte for byte — its pair order and encoding included (issue #1120).
 #[test]
 fn stream_url_sends_the_fixed_token_pair_of_a_token_credential() {
     let auth = SubsonicAuth::Token {
         token: "f1xed70ken".into(),
         salt: "abcd1234abcd1234".into(),
     };
-    let url = stream_url("https://music.example", "listener", &auth, "tr-1");
-    assert!(url.contains("&t=f1xed70ken"));
-    assert!(url.contains("&s=abcd1234abcd1234"));
-    assert_eq!(url.matches("&t=").count(), 1);
-    assert_eq!(url.matches("&s=").count(), 1);
+    assert_eq!(
+        stream_url("https://music.example", "listener", &auth, "tr-1"),
+        "https://music.example/rest/stream.view?u=listener&t=f1xed70ken&s=abcd1234abcd1234&v=1.16.1&c=mbv&id=tr-1&format=raw"
+    );
 }
 
 /// A covered album asks the same way, with the image size and no password.

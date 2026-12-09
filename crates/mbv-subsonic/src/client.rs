@@ -120,7 +120,7 @@ impl SubsonicClient {
     /// against [`MINIMUM_API_VERSION`]. An older or unreadable version is
     /// [`SubsonicError::UnsupportedVersion`].
     pub fn ping(&self) -> Result<String, SubsonicError> {
-        self.bounded(Self::REQUEST_HARD_BOUND, Self::ping_raw)
+        self.bounded(Self::REQUEST_HARD_BOUND, (), Self::ping_raw)
     }
 
     /// A `ping` bounded by `hard_bound`, as the setup form's validation is: the
@@ -130,51 +130,49 @@ impl SubsonicClient {
         &self,
         hard_bound: Duration,
     ) -> Result<SubsonicSetup, SubsonicError> {
-        self.bounded(hard_bound, Self::ping_raw)?;
+        self.bounded(hard_bound, (), Self::ping_raw)?;
         Ok(SubsonicSetup::new(&self.server_url, &self.username))
     }
 
     /// `getMusicFolders`: the server's Music folders, one per library.
     pub fn music_folders(&self) -> Result<Vec<MusicFolder>, SubsonicError> {
-        self.bounded(Self::LISTING_HARD_BOUND, Self::music_folders_raw)
+        self.bounded(Self::LISTING_HARD_BOUND, (), Self::music_folders_raw)
     }
 
     /// `getIndexes` for one Music folder: the root folders, flattened over the
     /// index sections in the order the server sends them.
     pub fn root_children(&self, folder_id: &str) -> Result<Vec<IndexChild>, SubsonicError> {
         let folder_id = folder_id.to_string();
-        self.bounded(Self::LISTING_HARD_BOUND, move |client| {
-            client.root_children_raw(&folder_id)
-        })
+        self.bounded(Self::LISTING_HARD_BOUND, folder_id, Self::root_children_raw)
     }
 
     /// `getMusicDirectory` for one folder: its children, folders and tracks
     /// alike. The folder's own id is the one the caller asked for.
     pub fn directory(&self, id: &str) -> Result<Vec<DirectoryChild>, SubsonicError> {
         let id = id.to_string();
-        self.bounded(Self::LISTING_HARD_BOUND, move |client| {
-            client.directory_raw(&id)
-        })
+        self.bounded(Self::LISTING_HARD_BOUND, id, Self::directory_raw)
     }
 
     /// `getCoverArt` for one cover id, at `size` pixels: the image bytes.
     pub fn cover_art(&self, id: &str, size: u32) -> Result<Vec<u8>, SubsonicError> {
-        let id = id.to_string();
-        self.bounded(Self::REQUEST_HARD_BOUND, move |client| {
-            client.cover_art_raw(&id, size)
-        })
+        self.bounded(
+            Self::REQUEST_HARD_BOUND,
+            (id.to_string(), size),
+            Self::cover_art_raw,
+        )
     }
 
     /// `scrobble` one track. `submission` false reports that the track started
     /// (now-playing); true reports that the user played it.
     pub fn scrobble(&self, id: &str, submission: bool) -> Result<(), SubsonicError> {
-        let id = id.to_string();
-        self.bounded(Self::REQUEST_HARD_BOUND, move |client| {
-            client.scrobble_raw(&id, submission)
-        })
+        self.bounded(
+            Self::REQUEST_HARD_BOUND,
+            (id.to_string(), submission),
+            Self::scrobble_raw,
+        )
     }
 
-    fn ping_raw(&self) -> Result<String, SubsonicError> {
+    fn ping_raw(&self, (): ()) -> Result<String, SubsonicError> {
         let response = self.call("ping", &[])?;
         let version = response
             .version
@@ -186,7 +184,7 @@ impl SubsonicClient {
         }
     }
 
-    fn music_folders_raw(&self) -> Result<Vec<MusicFolder>, SubsonicError> {
+    fn music_folders_raw(&self, (): ()) -> Result<Vec<MusicFolder>, SubsonicError> {
         let response = self.call("getMusicFolders", &[])?;
         let folders = response
             .music_folders
@@ -194,8 +192,8 @@ impl SubsonicClient {
         Ok(folders.music_folder)
     }
 
-    fn root_children_raw(&self, folder_id: &str) -> Result<Vec<IndexChild>, SubsonicError> {
-        let extra = [("musicFolderId", folder_id.to_string())];
+    fn root_children_raw(&self, folder_id: String) -> Result<Vec<IndexChild>, SubsonicError> {
+        let extra = [("musicFolderId", folder_id)];
         let response = self.call("getIndexes", &extra)?;
         let indexes = response
             .indexes
@@ -208,8 +206,8 @@ impl SubsonicClient {
             .collect())
     }
 
-    fn directory_raw(&self, id: &str) -> Result<Vec<DirectoryChild>, SubsonicError> {
-        let extra = [("id", id.to_string())];
+    fn directory_raw(&self, id: String) -> Result<Vec<DirectoryChild>, SubsonicError> {
+        let extra = [("id", id)];
         let response = self.call("getMusicDirectory", &extra)?;
         let directory = response
             .directory
@@ -217,16 +215,13 @@ impl SubsonicClient {
         Ok(directory.child)
     }
 
-    fn cover_art_raw(&self, id: &str, size: u32) -> Result<Vec<u8>, SubsonicError> {
-        let url = cover_art_url(&self.server_url, &self.username, &self.auth, id, size);
+    fn cover_art_raw(&self, (id, size): (String, u32)) -> Result<Vec<u8>, SubsonicError> {
+        let url = cover_art_url(&self.server_url, &self.username, &self.auth, &id, size);
         self.get_bytes(&url)
     }
 
-    fn scrobble_raw(&self, id: &str, submission: bool) -> Result<(), SubsonicError> {
-        let extra = [
-            ("id", id.to_string()),
-            ("submission", submission.to_string()),
-        ];
+    fn scrobble_raw(&self, (id, submission): (String, bool)) -> Result<(), SubsonicError> {
+        let extra = [("id", id), ("submission", submission.to_string())];
         self.call("scrobble", &extra).map(|_response| ())
     }
 
@@ -289,17 +284,19 @@ impl SubsonicClient {
             })
     }
 
-    /// Runs `call` on a worker thread and stops waiting at `bound`. Over the
-    /// bound the request fails [`SubsonicError::Unreachable`]; the worker is
-    /// abandoned, because a thread cannot be stopped.
-    fn bounded<T, F>(&self, bound: Duration, call: F) -> Result<T, SubsonicError>
+    /// Runs `call` with the owned `argument` on a worker thread and stops
+    /// waiting at `bound`. Over the bound the request fails
+    /// [`SubsonicError::Unreachable`]; the worker is abandoned, because a
+    /// thread cannot be stopped.
+    fn bounded<T, A, F>(&self, bound: Duration, argument: A, call: F) -> Result<T, SubsonicError>
     where
         T: Send + 'static,
-        F: FnOnce(&Self) -> Result<T, SubsonicError> + Send + 'static,
+        A: Send + 'static,
+        F: FnOnce(&Self, A) -> Result<T, SubsonicError> + Send + 'static,
     {
         let client = self.clone();
         mbv_net::bounded::run_with_hard_bound_or_error(
-            move || call(&client),
+            move || call(&client, argument),
             || SubsonicError::Unreachable,
             bound,
         )

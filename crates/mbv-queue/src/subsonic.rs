@@ -6,7 +6,7 @@
 //! because the Player owner builds the stream request from its own setup when
 //! the slot becomes active (design D11).
 
-use super::items::{QueueItemContentId, duration_ticks_from_secs};
+use super::items::{QueueItemContentId, duration_ticks_from_secs, reported_ticks};
 
 /// One queued Subsonic track.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -44,9 +44,7 @@ impl SubsonicQueueItem {
 
     #[must_use]
     pub fn duration(&self) -> Option<u64> {
-        u64::try_from(self.duration_ticks())
-            .ok()
-            .filter(|ticks| *ticks > 0)
+        reported_ticks(self.duration_ticks())
     }
 
     /// Typed Service-qualified identity: the Subsonic library and the track.

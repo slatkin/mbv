@@ -500,7 +500,7 @@ fn a_failed_album_listing_leaves_the_album_on_its_folder_name() {
         voted_artists(),
         "the failed album stays unresolved and its level's other albums still vote"
     );
-    let unresolved = mbv_subsonic::music_album_from_entry(&IndexChild {
+    let unresolved = mbv_subsonic::music_album_from_entry(IndexChild {
         id: "al-2".into(),
         name: Some("Daft Punk (2001) Discovery".into()),
         cover_art: None,

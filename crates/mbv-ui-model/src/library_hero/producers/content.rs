@@ -245,13 +245,7 @@ pub fn seasons_label(seasons: usize) -> String {
 /// so neither is read here.
 #[must_use]
 pub fn hero_content_music_album(album: &MusicAlbum, service: ServiceKind) -> HeroContentData {
-    let mut meta_rows = Vec::new();
-    if !album.artist.is_empty() {
-        meta_rows.push(vec![MetaSegment::new(
-            album.artist.clone(),
-            MetaKind::Secondary,
-        )]);
-    }
+    let mut meta_rows = secondary_rows([album.artist.as_str()]);
     if album.year > 0 {
         meta_rows.push(vec![MetaSegment::new(
             album.year.to_string(),
@@ -271,6 +265,17 @@ pub fn hero_content_music_album(album: &MusicAlbum, service: ServiceKind) -> Her
         overview: None,
         credits: None,
     }
+}
+
+/// The `Secondary` meta rows of `texts`, in order: an empty text carries
+/// nothing, so it adds no row. A music row that names artist and album alike
+/// reads this one rule.
+fn secondary_rows<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Vec<MetaSegment>> {
+    texts
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .map(|text| vec![MetaSegment::new(text, MetaKind::Secondary)])
+        .collect()
 }
 
 /// The queue-item producer (design D5): dispatches to the item kind's
@@ -298,20 +303,8 @@ pub fn hero_content_queue(item: &QueueItem) -> HeroContentData {
 /// placeholder of its Square box until then.
 #[must_use]
 pub fn hero_content_subsonic(item: &SubsonicQueueItem) -> HeroContentData {
-    let mut meta_rows = Vec::new();
+    let mut meta_rows = secondary_rows([item.artist.as_str(), item.album.as_str()]);
     let mut duration_row = None;
-    if !item.artist.is_empty() {
-        meta_rows.push(vec![MetaSegment::new(
-            item.artist.clone(),
-            MetaKind::Secondary,
-        )]);
-    }
-    if !item.album.is_empty() {
-        meta_rows.push(vec![MetaSegment::new(
-            item.album.clone(),
-            MetaKind::Secondary,
-        )]);
-    }
     if item.duration_secs > 0 {
         duration_row = Some(meta_rows.len());
         meta_rows.push(vec![MetaSegment::new(
@@ -435,11 +428,8 @@ fn abs_book_meta_rows(
 /// destination that presents the episode (podcast tab, queue panel, Home
 /// rows), so the facts cannot drift.
 pub fn hero_content_abs_episode(episode: &AudiobookshelfQueueItem) -> HeroContentData {
-    let mut meta_rows = Vec::new();
+    let mut meta_rows = secondary_rows([episode.show_title.as_deref().unwrap_or_default()]);
     let mut duration_row = None;
-    if let Some(show) = episode.show_title.as_deref().filter(|s| !s.is_empty()) {
-        meta_rows.push(vec![MetaSegment::new(show, MetaKind::Secondary)]);
-    }
     if let Some(ticks) = episode.duration_ticks.filter(|t| *t > 0) {
         duration_row = Some(meta_rows.len());
         meta_rows.push(vec![MetaSegment::new(

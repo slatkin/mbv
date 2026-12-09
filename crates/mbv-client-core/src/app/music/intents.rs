@@ -373,7 +373,7 @@ impl App {
                 start_idx = items.len() + offset;
             }
             let (group, album) = self.subsonic_album_row(album_id);
-            for track in &tracks {
+            for track in tracks {
                 items.push(QueueItem::Subsonic(Box::new(mbv_subsonic::queue_item(
                     library, &group, &album, track,
                 ))));

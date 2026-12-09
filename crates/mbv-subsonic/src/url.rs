@@ -2,6 +2,8 @@
 //! the cover art. Every query value is percent-encoded, and no URL holds the
 //! password.
 
+use std::fmt::Write as _;
+
 use crate::auth::{SubsonicAuth, common_query_pairs, media_query_pairs};
 
 /// The stream's own format value: the file as the server stores it, never a
@@ -56,12 +58,16 @@ fn request_url(server_url: &str, method: &str, pairs: &[(&'static str, String)])
     format!("{server_url}/rest/{method}.view?{}", query(pairs))
 }
 
-/// The pairs as a query string, each value percent-encoded with the RFC 3986
-/// unreserved set that `mbv-net` already owns.
+/// The pairs as a query string in one buffer, each value percent-encoded with
+/// the RFC 3986 unreserved set that `mbv-net` already owns.
 fn query(pairs: &[(&'static str, String)]) -> String {
-    let encoded = pairs
-        .iter()
-        .map(|(name, value)| format!("{name}={}", mbv_net::encode_path_segment(value)))
-        .collect::<Vec<_>>();
-    encoded.join("&")
+    let mut query = String::new();
+    for (name, value) in pairs {
+        if !query.is_empty() {
+            query.push('&');
+        }
+        write!(&mut query, "{name}={}", mbv_net::encode_path_segment(value))
+            .expect("writing to a String cannot fail");
+    }
+    query
 }

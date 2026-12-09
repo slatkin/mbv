@@ -380,13 +380,13 @@ pub(super) fn subsonic_group_albums(
     if album_only {
         let entries = client.root_children(&library.library_id)?;
         return Ok(entries
-            .iter()
+            .into_iter()
             .map(mbv_subsonic::music_album_from_entry)
             .collect());
     }
     let children = client.directory(group_id)?;
     Ok(children
-        .iter()
+        .into_iter()
         .filter(|child| child.is_dir)
         .filter(|child| !mbv_subsonic::is_hidden_folder_name(child.title.as_deref()))
         .map(mbv_subsonic::music_album_from_folder)
@@ -407,5 +407,5 @@ pub(super) fn subsonic_album_listing(
     for child in folder.iter().filter(|child| child.is_dir) {
         discs.push(client.directory(&child.id)?);
     }
-    Ok(mbv_subsonic::album_tracks(album_id, &folder, &discs))
+    Ok(mbv_subsonic::album_tracks(album_id, folder, discs))
 }

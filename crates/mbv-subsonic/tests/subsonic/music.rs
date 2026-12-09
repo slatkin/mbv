@@ -70,7 +70,7 @@ fn a_group_level_entry_is_a_group_only_when_it_holds_a_folder(
 /// because folder view reports no count for a folder of tracks.
 #[test]
 fn an_album_folder_is_listed_with_its_cover_and_no_child_count() {
-    let album = music_album_from_folder(&folder("al-1", "Arrival"));
+    let album = music_album_from_folder(folder("al-1", "Arrival"));
     assert_eq!(album.id, "al-1");
     assert_eq!(album.name, "Arrival");
     assert_eq!(album.child_count, None);
@@ -81,7 +81,7 @@ fn an_album_folder_is_listed_with_its_cover_and_no_child_count() {
 /// index entry becomes an album row with the folder's cover.
 #[test]
 fn an_index_entry_in_the_album_only_shape_is_an_album() {
-    let album = music_album_from_entry(&index_entry("al-1", "Arrival", Some(4)));
+    let album = music_album_from_entry(index_entry("al-1", "Arrival", Some(4)));
     assert_eq!(album.id, "al-1");
     assert_eq!(album.name, "Arrival");
     assert_eq!(album.child_count, None);
@@ -91,11 +91,11 @@ fn an_index_entry_in_the_album_only_shape_is_an_album() {
 /// A flat album lists the audio children of its own folder in track order.
 #[test]
 fn a_flat_album_lists_its_tracks_in_track_order() {
-    let folder = [
+    let folder = vec![
         song("tr-2", "ABBA", None, Some(2)),
         song("tr-1", "ABBA", None, Some(1)),
     ];
-    let tracks = album_tracks("al-1", &folder, &[]);
+    let tracks = album_tracks("al-1", folder, Vec::new());
     assert_eq!(track_ids(&tracks), ["tr-1", "tr-2"]);
 }
 
@@ -104,8 +104,8 @@ fn a_flat_album_lists_its_tracks_in_track_order() {
 /// tag.
 #[test]
 fn a_two_disc_album_lists_the_disc_folders_in_order() {
-    let folder = [folder("disc-1", "Disc 1"), folder("disc-2", "Disc 2")];
-    let discs = [
+    let folder = vec![folder("disc-1", "Disc 1"), folder("disc-2", "Disc 2")];
+    let discs = vec![
         vec![
             song("d1-t2", "ABBA", None, Some(2)),
             song("d1-t1", "ABBA", None, Some(1)),
@@ -115,7 +115,7 @@ fn a_two_disc_album_lists_the_disc_folders_in_order() {
             song("d2-t2", "ABBA", None, Some(2)),
         ],
     ];
-    let tracks = album_tracks("al-1", &folder, &discs);
+    let tracks = album_tracks("al-1", folder, discs);
     assert_eq!(track_ids(&tracks), ["d1-t1", "d1-t2", "d2-t1", "d2-t2"]);
 }
 
@@ -126,7 +126,7 @@ fn a_vote_with_one_mistagged_track_goes_to_the_majority() {
     let artists = ["ABBA", "ABBA", "Benny", "ABBA", "ABBA"];
     let tracks: Vec<SubsonicTrack> = artists
         .into_iter()
-        .map(|artist| music_track(&song("tr-1", artist, None, None), "al-1"))
+        .map(|artist| music_track(song("tr-1", artist, None, None), "al-1"))
         .collect();
     assert_eq!(vote_artist(&tracks).as_deref(), Some("ABBA"));
 }
@@ -135,7 +135,7 @@ fn a_vote_with_one_mistagged_track_goes_to_the_majority() {
 /// back to the folder-name parse.
 #[test]
 fn an_album_with_no_tagged_artist_votes_for_nobody() {
-    let tracks = [music_track(&song("tr-1", "", None, None), "al-1")];
+    let tracks = [music_track(song("tr-1", "", None, None), "al-1")];
     assert_eq!(vote_artist(&tracks), None);
 }
 
@@ -147,9 +147,9 @@ fn a_built_queue_item_carries_its_tracks_suffix() {
         service: ServiceKind::Subsonic,
         library_id: "1".to_owned(),
     };
-    let album = music_album_from_folder(&folder("al-1", "Arrival"));
-    let track = music_track(&song("tr-1", "ABBA", Some(1), Some(2)), "al-1");
-    let item = queue_item(&library, "", &album, &track);
+    let album = music_album_from_folder(folder("al-1", "Arrival"));
+    let track = music_track(song("tr-1", "ABBA", Some(1), Some(2)), "al-1");
+    let item = queue_item(&library, "", &album, track);
     assert_eq!(item.library_id, "1");
     assert_eq!(item.group_id, "");
     assert_eq!(item.track_id, "tr-1");

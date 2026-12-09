@@ -114,6 +114,12 @@ pub(super) fn duration_ticks_from_secs(seconds: u64) -> i64 {
         .saturating_mul(mbv_emby_model::TICKS_PER_SECOND)
 }
 
+/// A reported length in ticks, and `None` when the item reports no length: a
+/// zero or negative count is no length.
+pub(super) fn reported_ticks(ticks: i64) -> Option<u64> {
+    u64::try_from(ticks).ok().filter(|ticks| *ticks > 0)
+}
+
 // ---------------------------------------------------------------------------
 // FeedEntry — identity, playback, and resume fields for RSS/podcast/YouTube
 // items. Identity (`feed_id`) and progress (`position_ticks`, `played`) are
@@ -340,9 +346,7 @@ impl QueueItem {
     #[must_use]
     pub fn duration(&self) -> Option<u64> {
         match self {
-            Self::Emby(item) => u64::try_from(item.runtime_ticks)
-                .ok()
-                .filter(|_| item.runtime_ticks > 0),
+            Self::Emby(item) => reported_ticks(item.runtime_ticks),
             Self::Feed(entry) => entry.duration_ticks,
             Self::Audiobookshelf(item) => item.duration(),
             // mpv reports a live stream's runtime; the item carries none.
