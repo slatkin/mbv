@@ -281,6 +281,7 @@ jobs:
           cp dist/config.toml "${DIST}/"
           cp dist/mbvd.toml "${DIST}/"
           cp contrib/mbvd.service "${DIST}/"
+          cp contrib/mbvd.sysusers "${DIST}/"
           cp contrib/mbv.desktop "${DIST}/"
           cp assets/icon.svg "${DIST}/icon.svg"
           mkdir -p "${DIST}/LICENSES"

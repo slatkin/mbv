@@ -104,6 +104,7 @@ jobs:
           git config --global --add safe.directory '*'
           git clone ssh://aur@aur.archlinux.org/mbv.git /tmp/aur-mbv
           cp PKGBUILD /tmp/aur-mbv/PKGBUILD
+          cp mbv.install /tmp/aur-mbv/mbv.install
           useradd -m aurbuild
           chown -R aurbuild /tmp/aur-mbv
           su -c 'cd /tmp/aur-mbv && makepkg --printsrcinfo' aurbuild \
@@ -111,6 +112,6 @@ jobs:
           cd /tmp/aur-mbv
           git config user.name "mbv release"
           git config user.email "github@poo.town"
-          git add PKGBUILD .SRCINFO
+          git add PKGBUILD mbv.install .SRCINFO
           git diff --staged --quiet || git commit -m "Release v${VERSION}"
           git push

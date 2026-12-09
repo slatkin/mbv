@@ -43,6 +43,7 @@ install: build
 	$(INSTALL) -Dm644 fonts/Material-Design-Iconic-Font.ttf $(DESTDIR)$(PREFIX)/share/mbv/fonts/Material-Design-Iconic-Font.ttf
 	$(INSTALL) -Dm644 dist/config.toml $(DESTDIR)$(PREFIX)/share/mbv/config.toml
 	$(INSTALL) -Dm644 contrib/mbvd.service $(DESTDIR)$(PREFIX)/lib/systemd/system/mbvd.service
+	$(INSTALL) -Dm644 contrib/mbvd.sysusers $(DESTDIR)$(PREFIX)/lib/sysusers.d/mbvd.conf
 	$(INSTALL) -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSE
 	$(INSTALL) -Dm644 LICENSES/MPL-2.0.txt $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSES/MPL-2.0.txt
 	$(INSTALL) -Dm644 LICENSES/GPL-3.0.txt $(DESTDIR)$(PREFIX)/share/licenses/mbv/LICENSES/GPL-3.0.txt
@@ -59,6 +60,7 @@ uninstall:
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/share/applications/mbv.desktop
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/mbv.svg
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/lib/systemd/system/mbvd.service
+	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/lib/sysusers.d/mbvd.conf
 	@echo "Left $(DESTDIR)/etc/mbv/config.toml in place."
 	# Legacy copies from the user-local installer removed in June 2026.
 	rm -f $(HOME)/.local/bin/$(BINARY)
