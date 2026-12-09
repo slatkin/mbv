@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use super::control_queue::{
     DaemonAdmission, OwnerServices, abs_queue_transport_rejection, admit_queue_items,
-    admit_queue_slots, broadcast_queue_state, daemon_admits, project_queue_state,
-    subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
+    admit_queue_slots, broadcast_queue_state, daemon_admits, missing_service_reason,
+    project_queue_state, subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
     unified_queue_state_for_peer,
 };
 
@@ -108,10 +108,12 @@ impl CtrlContext<'_> {
         self.admission_for(&self.owner.queue_credentials)
     }
 
-    /// Every input `daemon_admits` reads, with the Service capabilities taken
-    /// from `credentials`. The Local role reads them from its runtimes, and the
-    /// packaged role from the Queue credentials the edit stages (design D4 of
-    /// `mbvd-queue-credentials`).
+    /// Every input `daemon_admits` reads, with the Audiobookshelf and Subsonic
+    /// capabilities taken from `credentials`. Both roles read Emby from the
+    /// Emby runtime they hold: the Local role the one it installed, the
+    /// packaged role the one its stored setup loads (design D4 of
+    /// `mbvd-emby-stored-setup`). The queue credentials the edit stages feed
+    /// only the other two kinds (design D4 of `mbvd-queue-credentials`).
     pub(super) fn admission_for(&self, credentials: &crate::QueueCredentials) -> DaemonAdmission {
         DaemonAdmission {
             audio_only: self.audio_only,
@@ -122,7 +124,7 @@ impl CtrlContext<'_> {
                     subsonic: self.subsonic.is_some(),
                 },
                 crate::DaemonRole::Packaged => OwnerServices {
-                    emby: credentials.holds(mbv_queue::ServiceKind::Emby),
+                    emby: self.has_emby(),
                     audiobookshelf: credentials.holds(mbv_queue::ServiceKind::Audiobookshelf),
                     subsonic: credentials.holds(mbv_queue::ServiceKind::Subsonic),
                 },

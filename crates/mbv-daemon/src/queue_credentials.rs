@@ -9,7 +9,7 @@
 
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_ctrl::QueueCredential;
-use mbv_queue::{PlaybackQueue, QueueItem, ServiceKind};
+use mbv_queue::{PlaybackQueue, ServiceKind};
 
 /// The Queue credentials the owner holds, at most one for each Service kind.
 /// It is always empty on `DaemonRole::Local`, which reads Service credentials
@@ -68,16 +68,6 @@ impl QueueCredentials {
             .iter()
             .position(|credential| credential.kind() == kind)?;
         Some(self.held.remove(index))
-    }
-
-    /// The reason a queue edit is rejected because it adds an item of `kind`
-    /// and neither the queue nor the edit holds a credential for it.
-    fn missing_reason(kind: ServiceKind) -> String {
-        format!(
-            "no {} credential; an edit that adds a {} item must carry one",
-            kind.display_name(),
-            kind.display_name()
-        )
     }
 }
 
@@ -259,26 +249,6 @@ pub(crate) fn candidate_credentials(
         candidate.install(credential.clone());
     }
     Ok(candidate)
-}
-
-/// The reason a queue edit is rejected because it adds an item whose Service
-/// kind has no credential, neither held by the queue nor carried by the edit
-/// (design D3 step 4). A Service item is never dropped silently. The `Local`
-/// role keeps its own rule: it admits an item by the runtime it installed, so
-/// an item without a Queue credential is not its rejection.
-pub(crate) fn missing_credential_reason<'a>(
-    role: crate::DaemonRole,
-    candidate: &QueueCredentials,
-    items: impl IntoIterator<Item = &'a QueueItem>,
-) -> Option<String> {
-    if role != crate::DaemonRole::Packaged {
-        return None;
-    }
-    items
-        .into_iter()
-        .filter_map(QueueItem::service_kind)
-        .find(|kind| !candidate.holds(*kind))
-        .map(QueueCredentials::missing_reason)
 }
 
 /// The report a rejected credential gives: its Service kind, never its value

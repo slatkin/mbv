@@ -193,28 +193,61 @@ fn an_append_without_a_credential_uses_the_held_one() {
 /// Contract: spec `unified-playback-queue` — *A Player owner binds only
 /// playable items* (scenario *Packaged mbvd receives a Service item without a
 /// credential*), and `packaged-queue-credentials` scenario *Older Client sends
-/// Subsonic items without credentials*.
-#[test]
-fn a_service_item_without_a_credential_is_rejected_naming_its_kind() {
+/// Subsonic items without credentials*. Emby is admitted by its runtime and not
+/// by a credential, so its item is rejected by name when that runtime is absent
+/// too (design D4 of `mbvd-emby-stored-setup`).
+#[rstest]
+#[case::subsonic(subsonic_qi("track"), "Subsonic")]
+#[case::emby(emby_qi("movie", "Video", "Movie"), "Emby")]
+fn a_service_item_without_its_capability_is_rejected_naming_its_kind(
+    #[case] item: QueueItem,
+    #[case] kind: &str,
+) {
     let (mut t, client_id, _client_rx) = packaged_loop(Vec::new(), 0);
 
-    let reply = send_edit(
-        &mut t,
-        client_id,
-        replace_cmd(vec![subsonic_qi("track")], Vec::new()),
-    );
+    let reply = send_edit(&mut t, client_id, replace_cmd(vec![item], Vec::new()));
 
     let CtrlEvent::CommandRejected(reason) = recv_event(&reply) else {
-        panic!("a Subsonic item without a credential must be rejected");
+        panic!("a {kind} item the owner cannot serve must be rejected");
     };
     assert!(
-        reason.contains("Subsonic"),
-        "the reason names the missing kind: {reason}"
+        reason.contains(kind),
+        "the reason names the missing capability: {reason}"
     );
     assert_eq!(
         t.event_loop.owner.core.queue.len(),
         0,
         "a rejected replacement leaves the queue unchanged"
+    );
+}
+
+/// Contract: spec `unified-playback-queue` — *A Player owner binds only
+/// playable items* (scenario *Packaged mbvd receives an Emby item with stored
+/// Emby setup*): an edit that carries no Queue credential still lands its Emby
+/// item, because the Emby capability comes from the runtime and not from the
+/// credential set (design D4 of `mbvd-emby-stored-setup`).
+#[test]
+fn a_packaged_owner_with_an_emby_runtime_admits_an_emby_item_with_no_credential() {
+    let (mut t, client_id, _client_rx) = packaged_loop(Vec::new(), 0);
+    // The Emby runtime a stored Emby setup installs, as `mbvd` builds it at
+    // startup: the client carries the stored token, and the owner context runs
+    // it.
+    t.event_loop.client.lock().unwrap().token = "stored-token".to_string();
+    t.event_loop.emby_runtime = Some(crate::EmbyOwnerContext::from_client(
+        t.event_loop.client.lock().unwrap().clone(),
+        1,
+    ));
+
+    let _reply = send_edit(
+        &mut t,
+        client_id,
+        replace_cmd(vec![emby_qi("movie", "Video", "Movie")], Vec::new()),
+    );
+
+    assert_eq!(
+        t.event_loop.owner.core.queue.len(),
+        1,
+        "the Emby item of an edit with no credential lands on the queue"
     );
 }
 
