@@ -136,6 +136,10 @@ pub enum GuiMusicHeroSubject {
 /// order, with the span of their release years.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiMusicArtistPage {
+    /// The collection whose artist list holds the page (change
+    /// `tree-accordion-library-roots` design D5): the page covers that
+    /// collection's albums only, and its picked row key carries its prefix.
+    pub collection: String,
     /// The artist's stable identity, the row the page pick names.
     pub artist_key: ArtistKey,
     /// The artist's albums in their collection's order, with their
@@ -518,21 +522,23 @@ pub(crate) fn music_artist_row_art(
 }
 
 /// The album ids of the shown artist page, in the collection's order
-/// (gui-music-artist-page design D3): the albums whose track loads the
-/// `ShowArtist` command and the Music ensure pass start. Empty while no page
-/// shows, and empty for a page pick the projection no longer lists — that test
-/// is the one rule that drops the page, so its loads drop with it.
+/// (gui-music-artist-page design D3; change `tree-accordion-library-roots`
+/// design D5): the albums whose track loads the `ShowArtist` command and the
+/// Music ensure pass start, read from the collection the pick names alone.
+/// Empty while no page shows, and empty for a page pick the projection no
+/// longer lists — that test is the one rule that drops the page, so its loads
+/// drop with it.
 pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
     app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
 ) -> Vec<String> {
-    let Some(key) = gui.music_artist_pages.get(&dest) else {
+    let Some(pick) = gui.music_artist_pages.get(&dest) else {
         return Vec::new();
     };
     let lists = music_collection_artists(app, gui, dest);
-    find_artist(&lists.collections, key)
-        .map(|artist| {
+    find_artist(&lists.collections, pick)
+        .map(|(_, artist)| {
             artist
                 .albums
                 .iter()

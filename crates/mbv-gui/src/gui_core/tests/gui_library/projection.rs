@@ -553,16 +553,18 @@ enum Subject {
 
 /// Seed the case's page pick in the GUI state the projection reads.
 fn seed_page_pick(app: &mut App, page_pick: PagePick) {
-    let key = match page_pick {
+    let projection = gui_music_projection(app, 0);
+    let pick = match page_pick {
         PagePick::None => return,
-        PagePick::UnionArtist => first_artist(&gui_music_projection(app, 0))
-            .artist_key
-            .clone(),
-        PagePick::OutsideUnion => ArtistKey::Fallback("No Such Artist".into()),
+        PagePick::UnionArtist => first_artist_pick(&projection),
+        PagePick::OutsideUnion => GuiMusicArtistPagePick {
+            collection: first_artist_pick(&projection).collection,
+            artist_key: ArtistKey::Fallback("No Such Artist".into()),
+        },
     };
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_artist_pages
-            .insert(MusicDestination::emby(0), key);
+            .insert(MusicDestination::emby(0), pick);
     });
 }
 

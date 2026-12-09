@@ -125,8 +125,8 @@ impl GuiCore {
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
             }
-            GuiLibraryCommand::ShowArtist { dest, artist_key } => {
-                self.show_gui_artist_page(dest, artist_key);
+            GuiLibraryCommand::ShowArtist { dest, pick } => {
+                self.show_gui_artist_page(dest, pick);
             }
             GuiLibraryCommand::PlayArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, false);

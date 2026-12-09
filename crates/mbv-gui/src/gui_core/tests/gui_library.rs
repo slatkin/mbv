@@ -16,6 +16,7 @@ use std::io::ErrorKind;
 
 use super::*;
 use crate::gui_core::gui_library::GuiGroupAlbums;
+use crate::gui_core::gui_library::GuiMusicArtistPagePick;
 use crate::gui_core::gui_library::install_library_collection;
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_music_model::MusicAlbum;
@@ -162,6 +163,20 @@ fn first_artist(projection: &GuiMusicProjection) -> &GuiMusicArtist {
         .expect("the projection lists an artist")
 }
 
+/// The page pick a press on that first artist row stores (change
+/// `tree-accordion-library-roots` design D5): the collection that paints the
+/// row and the artist's stable identity inside it.
+fn first_artist_pick(projection: &GuiMusicProjection) -> GuiMusicArtistPagePick {
+    let collection = projection
+        .collection_artists
+        .first()
+        .expect("the projection lists a collection");
+    GuiMusicArtistPagePick {
+        collection: collection.key.clone(),
+        artist_key: first_artist(projection).artist_key.clone(),
+    }
+}
+
 /// A stub `App` with Hip-Hop and Soul selected and both groups' album lists
 /// already in the store, so a projection test reads the projection alone.
 fn app_with_stored_groups(hiphop: Vec<MusicAlbum>, soul: Vec<MusicAlbum>) -> App {
@@ -186,6 +201,22 @@ fn app_with_stored_groups(hiphop: Vec<MusicAlbum>, soul: Vec<MusicAlbum>) -> App
             .insert(SOUL.to_string(), GuiGroupAlbums::Loaded(soul));
     });
     app
+}
+
+/// A stub `App` whose two collections hold the same artist with one album each
+/// (change `tree-accordion-library-roots` design D5): Hip-Hop's row for Beastie
+/// Boys holds `alb-ill`, and Soul's row holds `alb-soul`, so a collection-scoped
+/// act names one album where the union names both.
+fn app_with_one_artist_per_collection() -> App {
+    app_with_stored_groups(
+        vec![stored_album(
+            "alb-ill",
+            "Licensed to Ill",
+            "Beastie Boys",
+            1986,
+        )],
+        vec![stored_album("alb-soul", "Soul Album", "Beastie Boys", 1989)],
+    )
 }
 
 /// Drain one started group's fetch completion, the GUI tick's Client-event

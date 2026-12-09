@@ -374,10 +374,8 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
             vec![album("al-a", "A"), album("al-b", "B")],
         );
     });
-    let artist_key = first_artist(&gui_music_projection_at(&mut app, dest))
-        .artist_key
-        .clone();
-    apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, artist_key });
+    let pick = first_artist_pick(&gui_music_projection_at(&mut app, dest));
+    apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, pick });
 
     apply_gui_library_command(
         &mut app,

@@ -143,6 +143,13 @@ fn drop_of(key: &str, target: GuiListId, anchor: GuiRowAnchor) -> GuiListAct {
     GuiListAct::Drop(GuiRowKey::new(key), GuiListDrop { target, anchor })
 }
 
+/// The picked album row's key, as the tree paints it (change
+/// `tree-accordion-library-roots` design D5): the checked group's collection
+/// prefix, then the album's own encoding.
+fn album_row_key() -> String {
+    format!("collection:{HIPHOP}/album:{ALBUM_ID}")
+}
+
 /// The Workspace body the shown Hero paints, which a Hero body act names.
 fn workspace_body(section: &GuiLibrarySection) -> &GuiListFrame {
     let hero = section
@@ -170,7 +177,7 @@ fn a_music_album_drop_on_the_queue_enqueues_the_album_at_the_drop_slot() {
     let intent = GuiListIntent::new(
         section.list.id.clone(),
         drop_of(
-            "album:alb-paul",
+            &album_row_key(),
             queue_list_id(),
             GuiRowAnchor::Before(queue_row_key(slot)),
         ),
@@ -210,7 +217,7 @@ fn a_drop_that_names_another_list_resolves_to_nothing() {
     let intent = GuiListIntent::new(
         section.list.id.clone(),
         drop_of(
-            "album:alb-paul",
+            &album_row_key(),
             GuiListId::new("library:home"),
             GuiRowAnchor::Before(queue_row_key(QueueSlotId::from_raw(7))),
         ),

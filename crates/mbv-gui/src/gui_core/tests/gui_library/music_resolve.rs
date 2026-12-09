@@ -1,12 +1,15 @@
 //! Tests of the Music destination's neutral list acts (gui-component-architecture
 //! design D7, task 13.11): the core resolves an act keyed by a row's stable
 //! identity to the command the destination's own press, hover, and menu paths
-//! send. The Emby boundary is the in-memory mock transport, so no request
-//! leaves the process.
+//! send. A row key carries its collection's prefix, so an artist row acts on its
+//! own collection's albums (change `tree-accordion-library-roots` design D5). The
+//! Emby boundary is the in-memory mock transport, so no request leaves the
+//! process.
 
 use super::*;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
+use mbv_ui_model::music_grouping::ArtistKey;
 use rstest::rstest;
 
 /// The command the active Music destination resolves `act` to, over a stub
@@ -29,15 +32,25 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
     with_stub_gui(&mut app, |core| core.resolve_library_list(act))
 }
 
+/// The command the active Music destination resolves `act` to, over a stub
+/// `App` whose two collections hold the same artist with one album each.
+fn resolved_across_collections(act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_one_artist_per_collection();
+    with_stub_gui(&mut app, |core| core.resolve_library_list(act))
+}
+
 /// Contract (design D7; change `add-subsonic-service` design D3): a
 /// double-click on a track row plays that track; an open press on an album
 /// whose tracklist the projection does not hold loads the album's tracks; and a
 /// right press on an album row opens the menu keyed by the album's stable id.
 /// An artist row groups albums, so its menu, Play, Enqueue, and Shuffle all
-/// name the artist's albums in the union's order.
+/// name the artist's albums in the union's order. The tree's in-view reports
+/// read the row inside the collection its key carries, so a prefixed artist row
+/// reports its art id and a prefixed album row its album id.
 #[rstest]
 #[case::activate_track(
-    GuiListAct::Activate(GuiRowKey::new("track:trk-2")),
+    GuiListAct::Activate(GuiRowKey::new("collection:grp-hiphop/track:trk-2")),
     Some(GuiLibraryCommand::PlayMusic {
         dest: MusicDestination::emby(0),
         target: MusicRowTarget::Track {
@@ -47,14 +60,14 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
     }),
 )]
 #[case::toggle_album(
-    GuiListAct::Toggle(GuiRowKey::new("album:alb-ill"), true),
+    GuiListAct::Toggle(GuiRowKey::new("collection:grp-hiphop/album:alb-ill"), true),
     Some(GuiLibraryCommand::OpenAlbum {
         dest: MusicDestination::emby(0),
         album_id: "alb-ill".to_string(),
     }),
 )]
 #[case::menu_album(
-    GuiListAct::Menu(GuiRowKey::new("album:alb-paul")),
+    GuiListAct::Menu(GuiRowKey::new("collection:grp-hiphop/album:alb-paul")),
     Some(GuiLibraryCommand::RowMenu {
         row: GuiLibraryMenuRow::Music {
             dest: MusicDestination::emby(0),
@@ -63,7 +76,9 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
     }),
 )]
 #[case::menu_artist(
-    GuiListAct::Menu(GuiRowKey::new("artist:fallback:Beastie Boys")),
+    GuiListAct::Menu(GuiRowKey::new(
+        "collection:grp-hiphop/artist:fallback:Beastie Boys",
+    )),
     Some(GuiLibraryCommand::RowMenu {
         row: GuiLibraryMenuRow::Music {
             dest: MusicDestination::emby(0),
@@ -76,7 +91,7 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 )]
 #[case::play_artist(
     GuiListAct::RowAction(
-        GuiRowKey::new("artist:fallback:Beastie Boys"),
+        GuiRowKey::new("collection:grp-hiphop/artist:fallback:Beastie Boys"),
         GuiRowActionId::Play,
     ),
     Some(GuiLibraryCommand::PlayMusic {
@@ -89,7 +104,7 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 )]
 #[case::shuffle_artist(
     GuiListAct::RowAction(
-        GuiRowKey::new("artist:fallback:Beastie Boys"),
+        GuiRowKey::new("collection:grp-hiphop/artist:fallback:Beastie Boys"),
         GuiRowActionId::Shuffle,
     ),
     Some(GuiLibraryCommand::Shuffle {
@@ -102,9 +117,111 @@ fn resolved(act: &GuiListAct) -> Option<GuiLibraryCommand> {
         },
     }),
 )]
+#[case::rows_in_view_artist(
+    GuiListAct::RowsInView(vec![GuiRowKey::new(
+        "collection:grp-hiphop/artist:fallback:Beastie Boys",
+    )]),
+    Some(GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScope::Music,
+        ids: vec!["artist-name:Beastie Boys".to_string()],
+    }),
+)]
+#[case::open_rows_in_view_album(
+    GuiListAct::OpenRowsInView(vec![GuiRowKey::new(
+        "collection:grp-hiphop/album:alb-paul",
+    )]),
+    Some(GuiLibraryCommand::MusicOpenInView {
+        album_ids: vec!["alb-paul".to_string()],
+    }),
+)]
 fn music_list_acts_resolve_to_the_commands_their_rows_run(
     #[case] act: GuiListAct,
     #[case] expected: Option<GuiLibraryCommand>,
 ) {
     assert_eq!(resolved(&act), expected);
+}
+
+/// Contract (change `tree-accordion-library-roots` design D5): one artist shows
+/// under both collections, so the same press names different albums depending on
+/// the collection the row's key carries. An artist row under Hip-Hop queues
+/// only Hip-Hop's album, and one under Soul only Soul's.
+#[rstest]
+#[case::play_under_hiphop("collection:grp-hiphop/artist:fallback:Beastie Boys", "alb-ill")]
+#[case::play_under_soul("collection:grp-soul/artist:fallback:Beastie Boys", "alb-soul")]
+fn an_artist_rows_play_queues_only_its_own_collections_albums(
+    #[case] row_key: &str,
+    #[case] album_id: &str,
+) {
+    assert_eq!(
+        resolved_across_collections(&GuiListAct::RowAction(
+            GuiRowKey::new(row_key),
+            GuiRowActionId::Play,
+        )),
+        Some(GuiLibraryCommand::PlayMusic {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Artist(vec![album_id.to_string()]),
+        })
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D5; the spec's "An
+/// artist row's page covers its own collection's albums"): a press on the artist
+/// under Soul picks the Soul page, and the Hero then holds Soul's albums alone
+/// and fills that Soul row.
+#[test]
+fn a_press_on_an_artist_under_soul_shows_only_its_soul_albums_and_marks_that_row() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_one_artist_per_collection();
+    let artist_key = ArtistKey::Fallback("Beastie Boys".to_string());
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&GuiListAct::Press(GuiRowKey::new(
+            "collection:grp-soul/artist:fallback:Beastie Boys",
+        )))
+    });
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::ShowArtist {
+            dest: MusicDestination::emby(0),
+            pick: GuiMusicArtistPagePick {
+                collection: "grp-soul".to_string(),
+                artist_key: artist_key.clone(),
+            },
+        }),
+        "the press names the collection that paints the row"
+    );
+
+    apply_gui_library_command(&mut app, command.expect("the press picks the artist page"));
+    let projection = gui_music_projection(&mut app, 0);
+
+    let page = projection
+        .hero
+        .and_then(|hero| match hero.subject {
+            GuiMusicHeroSubject::Artist(page) => Some(page),
+            GuiMusicHeroSubject::Album(_) => None,
+        })
+        .expect("the press shows the artist page");
+    assert_eq!(
+        page.albums
+            .iter()
+            .map(|album| album.album_id.as_str())
+            .collect::<Vec<_>>(),
+        ["alb-soul"],
+        "the page holds the Soul artist's albums alone"
+    );
+    assert_eq!(
+        projection.selected,
+        Some("collection:grp-soul/artist:fallback:Beastie Boys".to_string()),
+        "the list fills the Soul row the press picked"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D5, task 5.6): a
+/// collection row opens and closes its artist tree and picks nothing, so it
+/// never changes the Hero.
+#[test]
+fn a_press_on_a_collection_row_picks_no_row() {
+    assert_eq!(
+        resolved_across_collections(&GuiListAct::Press(GuiRowKey::new("collection:grp-soul"))),
+        None
+    );
 }

@@ -15,7 +15,6 @@ use mbv_emby_model::EmbyItem;
 use mbv_music_model::MusicAlbum;
 use mbv_queue::{FeedEntry, ServiceKind};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use mbv_ui_model::music_grouping::ArtistKey;
 use mbv_ui_model::ui_util::is_playable;
 
 #[cfg(test)]
@@ -26,7 +25,7 @@ pub(in crate::gui_core::gui_library) use self::music::{
 };
 use super::GuiGroupAlbums;
 use super::collection::GuiCollectionSet;
-use super::music::MusicRowTarget;
+use super::music::{GuiMusicArtistPagePick, MusicRowTarget};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
 use super::tabs::MusicDestination;
@@ -120,11 +119,17 @@ impl GuiCore {
     /// D2): the page pick replaces any earlier entry of the destination, the
     /// artist page's album track loads start through the Service's own load,
     /// and navigation is stamped as an album pick stamps it, so the pick move
-    /// warms no neighbour art. A key the union does not hold still stores: the
-    /// union test in the projection is the one rule that drops the page, and
-    /// its album list then loads nothing.
-    pub(super) fn show_gui_artist_page(&mut self, dest: MusicDestination, artist_key: ArtistKey) {
-        self.gui.music_artist_pages.insert(dest, artist_key);
+    /// warms no neighbour art. The pick names the collection whose artist list
+    /// paints the row (change `tree-accordion-library-roots` design D5), so the
+    /// page loads only that collection's albums. An artist the collection does
+    /// not hold still stores: the projection test is the one rule that drops the
+    /// page, and its album list then loads nothing.
+    pub(super) fn show_gui_artist_page(
+        &mut self,
+        dest: MusicDestination,
+        pick: GuiMusicArtistPagePick,
+    ) {
+        self.gui.music_artist_pages.insert(dest, pick);
         let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
         load_music_album_tracks(&mut self.app, dest, album_ids);
         self.app.stamp_navigation();

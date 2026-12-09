@@ -17,8 +17,8 @@ use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
     GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView,
-    GuiListLayout, GuiListSort, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
-    GuiShowsOpenInView, GuiTvShowsSelection, MusicDestination,
+    GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore,
+    GuiSectionRequest, GuiShowsOpenInView, GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -109,14 +109,16 @@ pub struct GuiClientState {
     /// the row paints at all. Session state: nothing saves it.
     pub(crate) music_track_picks: std::collections::HashMap<(MusicDestination, String), String>,
     /// The Music artist page pick, by Music destination (gui-music-artist-page
-    /// design D1): the artist whose page the Hero shows while the union still
-    /// holds it. The key names the Service, so an Emby library and a Subsonic
-    /// folder of equal indexes never share a page (change
-    /// `add-subsonic-service`, design D13). Session state — the launch file
-    /// never saves it, and a pick of an artist writes no album pick, so the
-    /// group keeps the album shown before the page.
+    /// design D1; change `tree-accordion-library-roots` design D5): the
+    /// collection whose artist list painted the pressed row, and the artist's
+    /// identity there, while that collection still holds the artist. The key
+    /// names the Service, so an Emby library and a Subsonic folder of equal
+    /// indexes never share a page (change `add-subsonic-service`, design D13).
+    /// Session state — the launch file never saves it, and a pick of an artist
+    /// writes no album pick, so the group keeps the album shown before the
+    /// page.
     pub(crate) music_artist_pages:
-        std::collections::HashMap<MusicDestination, mbv_ui_model::music_grouping::ArtistKey>,
+        std::collections::HashMap<MusicDestination, GuiMusicArtistPagePick>,
     /// The row a library row menu was opened on.
     pub(crate) library_row_menu_target: Option<GuiLibraryMenuRow>,
     /// The artwork rows the GUI last had in view, by row-art scope.

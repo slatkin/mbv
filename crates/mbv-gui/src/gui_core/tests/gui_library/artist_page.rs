@@ -88,15 +88,13 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
         "alb-ill",
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
     );
-    let artist_key = first_artist(&gui_music_projection(&mut app, 0))
-        .artist_key
-        .clone();
+    let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
 
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::ShowArtist {
             dest: MusicDestination::emby(0),
-            artist_key: artist_key.clone(),
+            pick: pick.clone(),
         },
     );
     // The repeat proves the loads start once: every album the first command
@@ -105,7 +103,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
         &mut app,
         GuiLibraryCommand::ShowArtist {
             dest: MusicDestination::emby(0),
-            artist_key: artist_key.clone(),
+            pick: pick.clone(),
         },
     );
 
@@ -114,7 +112,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
             .music_artist_pages
             .get(&MusicDestination::emby(0))
             .cloned()),
-        Some(artist_key),
+        Some(pick),
         "the library's page pick is the pressed artist"
     );
     assert!(
@@ -295,12 +293,10 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
         vec![cached_track("trk-1", "Rhymin & Stealin", 1, 248)],
     );
     if with_page {
-        let artist_key = first_artist(&gui_music_projection(&mut app, 0))
-            .artist_key
-            .clone();
+        let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
         crate::gui_core::test_support::stub_gui_state(|gui| {
             gui.music_artist_pages
-                .insert(MusicDestination::emby(0), artist_key);
+                .insert(MusicDestination::emby(0), pick);
         });
     }
 

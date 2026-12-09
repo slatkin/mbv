@@ -7,10 +7,10 @@
 
 use mbv_client_core::App;
 use mbv_ui_model::library_hero::producers::music_album_source;
-use mbv_ui_model::music_grouping::ArtistKey;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
 use super::super::collection::{GuiCollectionSet, GuiCollections};
+use super::super::music::GuiMusicArtistPagePick;
 use super::super::tabs::MusicDestination;
 use super::{GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicCollection};
 use super::{GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrackTotal};
@@ -60,13 +60,14 @@ pub(super) fn warm_music_hero_neighbours(
 }
 
 /// The Hero's facts for the picked subject (design D5, D13;
-/// gui-music-artist-page design D1): the artist page first — when the
-/// library's page pick names an `ArtistKey` the projection still lists, the
-/// subject is that artist's page, built from the first collection's row for it.
-/// Otherwise the subject is the picked album as before, and the header reads the
-/// album's own artist. The projection test is the one rule that drops the page:
-/// a collection change clears no entry, so a dropped artist's page simply stops
-/// resolving.
+/// gui-music-artist-page design D1; change `tree-accordion-library-roots`
+/// design D5): the artist page first — when the library's page pick names an
+/// artist the picked collection still lists, the subject is that artist's page,
+/// built from that collection's row for it, so one artist's page under Jazz
+/// holds Jazz's albums alone. Otherwise the subject is the picked album as
+/// before, and the header reads the album's own artist. The projection test is
+/// the one rule that drops the page: a collection change clears no entry, so a
+/// dropped artist's page simply stops resolving.
 pub(super) fn music_hero(
     app: &App,
     gui: &GuiClientState,
@@ -75,10 +76,10 @@ pub(super) fn music_hero(
     collections: &[GuiMusicCollection],
     selection: &GuiCollections,
 ) -> Option<GuiMusicHero> {
-    if let Some(artist) = gui
+    if let Some((collection, artist)) = gui
         .music_artist_pages
         .get(&dest)
-        .and_then(|key| find_artist(collections, key))
+        .and_then(|pick| find_artist(collections, pick))
     {
         return Some(GuiMusicHero {
             artist: artist.name.clone(),
@@ -86,6 +87,7 @@ pub(super) fn music_hero(
             album_count: artist.albums.len(),
             artist_tracks: artist_tracks(app, dest, artist),
             subject: GuiMusicHeroSubject::Artist(GuiMusicArtistPage {
+                collection: collection.key.clone(),
                 artist_key: artist.artist_key.clone(),
                 albums: artist.albums.clone(),
                 years: artist_years(artist),
@@ -178,9 +180,11 @@ fn library_group_pick<'a>(
         .map(|(_, pick)| pick)
 }
 
-/// The picked subject's row key in the artist tree (design D6): the row of the
-/// subject the Hero paints inside the collection that lists it, so the list
-/// fills exactly the row the Hero shows. `None` while no subject is picked.
+/// The picked subject's row key in the artist tree (design D6; change
+/// `tree-accordion-library-roots` design D5): the row of the subject the Hero
+/// paints inside the collection that holds it — the picked collection for an
+/// artist page, and the album's own collection for an album — so the list fills
+/// exactly the row the Hero shows. `None` while no subject is picked.
 pub(super) fn music_picked_row(
     collections: &[GuiMusicCollection],
     hero: Option<&GuiMusicHero>,
@@ -188,29 +192,29 @@ pub(super) fn music_picked_row(
     let hero = hero?;
     let (collection, id) = match &hero.subject {
         GuiMusicHeroSubject::Artist(page) => (
-            collections.iter().find(|collection| {
-                collection
-                    .artists
-                    .iter()
-                    .any(|artist| artist.artist_key == page.artist_key)
-            }),
+            page.collection.clone(),
             super::super::music::artist_row_id(&page.artist_key),
         ),
         GuiMusicHeroSubject::Album(album) => (
-            collections.iter().find(|collection| {
-                collection.artists.iter().any(|artist| {
-                    artist
-                        .albums
-                        .iter()
-                        .any(|row| row.album_id == album.album_id)
-                })
-            }),
+            collection_holding(collections, &album.album_id)
+                .map_or_else(String::new, |collection| collection.key.clone()),
             super::super::music::album_row_id(&album.album_id),
         ),
     };
-    Some(match collection {
-        Some(collection) => super::super::music::in_collection(&collection.key, &id),
-        None => id,
+    Some(super::super::music::in_collection(&collection, &id))
+}
+
+/// The collection that lists `album_id`: an album id is unique inside its
+/// Service, so the first collection that holds it is the album's own.
+fn collection_holding<'a>(
+    collections: &'a [GuiMusicCollection],
+    album_id: &str,
+) -> Option<&'a GuiMusicCollection> {
+    collections.iter().find(|collection| {
+        collection
+            .artists
+            .iter()
+            .any(|artist| artist.albums.iter().any(|album| album.album_id == album_id))
     })
 }
 
@@ -232,18 +236,22 @@ pub(super) fn music_picked_track(
         .map(|(_, track_id)| track_id.clone())
 }
 
-/// The artist row `key` names, across the collections in catalog order: the
-/// first collection that lists the artist. `None` while no collection does.
+/// The collection the pick names, and the artist row it holds (change
+/// `tree-accordion-library-roots` design D5): one artist can show under two
+/// collections, so the page reads the pick's own collection alone. `None` while
+/// no collection of the destination holds the pick's artist.
 pub(super) fn find_artist<'a>(
     collections: &'a [GuiMusicCollection],
-    key: &ArtistKey,
-) -> Option<&'a GuiMusicArtist> {
-    collections.iter().find_map(|collection| {
-        collection
-            .artists
-            .iter()
-            .find(|artist| &artist.artist_key == key)
-    })
+    pick: &GuiMusicArtistPagePick,
+) -> Option<(&'a GuiMusicCollection, &'a GuiMusicArtist)> {
+    let collection = collections
+        .iter()
+        .find(|collection| collection.key == pick.collection)?;
+    let artist = collection
+        .artists
+        .iter()
+        .find(|artist| artist.artist_key == pick.artist_key)?;
+    Some((collection, artist))
 }
 
 /// The album row `album_id` names, with its artist row, across the collections

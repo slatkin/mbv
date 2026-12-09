@@ -393,7 +393,10 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
             .insert(MusicDestination::emby(0), "alb-union".to_string());
         gui.music_artist_pages.insert(
             MusicDestination::emby(0),
-            ArtistKey::Fallback("An Artist".to_string()),
+            GuiMusicArtistPagePick {
+                collection: "lib-a".to_string(),
+                artist_key: ArtistKey::Fallback("An Artist".to_string()),
+            },
         );
         gui.emby_library_sets.insert(
             0,

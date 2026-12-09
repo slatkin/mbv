@@ -118,7 +118,7 @@ pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
-pub use self::music::MusicRowTarget;
+pub use self::music::{GuiMusicArtistPagePick, MusicRowTarget};
 
 use self::podcasts::GuiPodcastsCollectionSite;
 

@@ -20,18 +20,18 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiR
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero,
-    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, MusicDestination, MusicRowTarget,
-    artist_rows_in_view_id,
+    GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
+    GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
+    MusicDestination, MusicRowTarget, artist_rows_in_view_id,
 };
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
-use super::{album_row_id, artist_row_id};
+use super::{GuiMusicArtistPagePick, album_row_id, artist_row_id, row_in_collection};
 use mbv_ui_msg::QueueInsertAt;
 
 /// One row of the Music tree that a list act addresses.
 enum MusicListRow<'a> {
-    /// A top-level artist row, which picks the artist page.
+    /// An artist row of one collection, which picks that collection's page.
     Artist(&'a GuiMusicArtist),
     /// An album row, which picks the album.
     Album(&'a GuiMusicAlbum),
@@ -112,23 +112,25 @@ fn rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> GuiLibra
     }
 }
 
-/// The artist row the key names, or `None` for a nested row, a heading, or a
-/// key a repaint no longer holds.
+/// The artist row the key names, inside the collection the key carries (change
+/// `tree-accordion-library-roots` design D5), or `None` for a nested row, a
+/// heading, a collection row, or a key a repaint no longer holds.
 fn artist_row<'a>(
     projection: &'a GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<&'a GuiMusicArtist> {
-    let key = row_id(key.as_str());
-    projection
-        .collection_artists
+    let (collection, artist_id) = row_in_collection(key.as_str());
+    collection_of(projection, collection)?
+        .artists
         .iter()
-        .flat_map(|collection| &collection.artists)
-        .find(|artist| artist_row_id(&artist.artist_key) == key)
+        .find(|artist| artist_row_id(&artist.artist_key) == artist_id)
 }
 
 /// A press picks the row (gui-music-artist-page design D6): an artist row picks
-/// the artist page, and an album or track row picks its album — a track's pick
-/// is its album.
+/// the artist page inside its own collection (change
+/// `tree-accordion-library-roots` design D5), and an album or track row picks
+/// its album — a track's pick is its album. A collection row picks nothing: it
+/// opens its artist tree and leaves the Hero alone.
 fn press(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -137,7 +139,10 @@ fn press(
     match list_row(projection, key)? {
         MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
             dest,
-            artist_key: artist.artist_key.clone(),
+            pick: GuiMusicArtistPagePick {
+                collection: row_in_collection(key.as_str()).0.to_owned(),
+                artist_key: artist.artist_key.clone(),
+            },
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
             Some(show_album(dest, &album.album_id))
@@ -327,45 +332,50 @@ fn choose(
     (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| projection.collections.pressed(key.as_str()))
 }
 
-/// The row a key names in the tree (design D6): the key encodings the
-/// projection mints, matched through the same functions. A key the projection
-/// does not hold — a letter heading, a collection row, or a row a repaint no
-/// longer carries — names no row.
+/// The row a key names in the tree (design D6; change
+/// `tree-accordion-library-roots` design D5): the collection the key's prefix
+/// carries, and inside it the key encodings the projection mints, matched
+/// through the same functions. A key the projection does not hold — a letter
+/// heading, a collection row, or a row a repaint no longer carries — names no
+/// row.
 fn list_row<'a>(projection: &'a GuiMusicProjection, key: &GuiRowKey) -> Option<MusicListRow<'a>> {
-    let key = row_id(key.as_str());
-    for collection in &projection.collection_artists {
-        for artist in &collection.artists {
-            if artist_row_id(&artist.artist_key) == key {
-                return Some(MusicListRow::Artist(artist));
+    let (collection_key, row_id) = row_in_collection(key.as_str());
+    for artist in &collection_of(projection, collection_key)?.artists {
+        if artist_row_id(&artist.artist_key) == row_id {
+            return Some(MusicListRow::Artist(artist));
+        }
+        for album in &artist.albums {
+            if album_row_id(&album.album_id) == row_id {
+                return Some(MusicListRow::Album(album));
             }
-            for album in &artist.albums {
-                if album_row_id(&album.album_id) == key {
-                    return Some(MusicListRow::Album(album));
-                }
-                if let Some(track_id) = key.strip_prefix("track:")
-                    && let Some(track) = album
-                        .tracks
-                        .iter()
-                        .flatten()
-                        .find(|track| track.track_id == track_id)
-                {
-                    return Some(MusicListRow::Track { track, album });
-                }
+            if let Some(track_id) = row_id.strip_prefix("track:")
+                && let Some(track) = album
+                    .tracks
+                    .iter()
+                    .flatten()
+                    .find(|track| track.track_id == track_id)
+            {
+                return Some(MusicListRow::Track { track, album });
             }
         }
     }
     None
 }
 
-/// The row id a list key names (change `tree-accordion-library-roots` design
-/// D5): a collection's rows carry their collection's prefix, so
-/// `collection:{id}/artist:…` reads as `artist:…` and the encodings above match
-/// the row alone. A key with no collection prefix reads as it is.
-fn row_id(key: &str) -> &str {
-    match key.split_once('/') {
-        Some((prefix, rest)) if prefix.starts_with("collection:") => rest,
-        _ => key,
-    }
+/// The collection `collection_key` names (change `tree-accordion-library-roots`
+/// design D5): the destination's collection with that key, or `None` when it
+/// holds none — a key minted before the collection left the catalog, and a
+/// collection row's own key, which is no collection's row key. A destination
+/// with no collection rows keys its one list by the empty key, so its plain row
+/// keys read here too.
+fn collection_of<'a>(
+    projection: &'a GuiMusicProjection,
+    collection_key: &str,
+) -> Option<&'a GuiMusicCollection> {
+    projection
+        .collection_artists
+        .iter()
+        .find(|collection| collection.key == collection_key)
 }
 
 /// The command a Music Hero act runs today (design D7, task 3.6).

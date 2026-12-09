@@ -78,12 +78,15 @@ pub(crate) fn track_row_id(track_id: &str) -> String {
     format!("track:{track_id}")
 }
 
+/// The prefix that makes a collection's row keys.
+const COLLECTION_PREFIX: &str = "collection:";
+
 /// One collection row's id (change `tree-accordion-library-roots` design D5):
 /// the collection's stable Service id, prefixed so a collection row and an
 /// artist or album of the same id cannot collide.
 #[must_use]
 pub(crate) fn collection_row_id(collection_key: &str) -> String {
-    format!("collection:{collection_key}")
+    format!("{COLLECTION_PREFIX}{collection_key}")
 }
 
 /// The row id `id` takes inside the collection `collection_key` (design D5):
@@ -97,4 +100,30 @@ pub(crate) fn in_collection(collection_key: &str, id: &str) -> String {
     } else {
         format!("{}/{id}", collection_row_id(collection_key))
     }
+}
+
+/// A list key split into the collection that holds its row and the row's own
+/// id (design D5): `collection:{key}/artist:…` reads as `({key}, "artist:…")`.
+/// A key with no collection prefix — every row of a destination with no
+/// collections — and a collection row's own key are their own row id in the
+/// empty collection, which the album-only shape's one list is keyed by.
+#[must_use]
+pub(crate) fn row_in_collection(row_key: &str) -> (&str, &str) {
+    let Some(rest) = row_key.strip_prefix(COLLECTION_PREFIX) else {
+        return ("", row_key);
+    };
+    rest.split_once('/').unwrap_or(("", row_key))
+}
+
+/// The artist page a Music destination shows (design D5): the collection whose
+/// artist list holds the page, and the artist's stable identity. One artist can
+/// show under two collections, so the collection is part of the pick: the page,
+/// its album loads, and its picked row key all read that collection alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiMusicArtistPagePick {
+    /// The collection row key's own id, or empty for a destination with no
+    /// collections.
+    pub collection: String,
+    /// The artist row's stable identity inside that collection.
+    pub artist_key: ArtistKey,
 }
