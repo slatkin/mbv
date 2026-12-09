@@ -66,7 +66,7 @@ mod pinned;
 mod rows;
 
 use paint::painted;
-use pinned::{BandWiring, pinned_band};
+use pinned::{BandWiring, pinned_band, pinned_band_height};
 use rows::{Parents, use_tree_rows};
 
 #[cfg(test)]
@@ -584,8 +584,13 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         let jump_id = id.clone();
         let jump_rows = Arc::clone(&rows);
         let jump_layout = cached.layout.clone();
+        let jump_open = Arc::clone(&open);
         let jump = Callback::new(move |key: GuiRowKey| {
-            jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
+            // The band covers the viewport's first rows (design D3), so the jump
+            // asks for the offset above the height it covers there and its target
+            // lands below it.
+            let band = pinned_band_height(&jump_rows, &jump_open, &jump_layout, &key);
+            jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key, band);
         });
         (!entries.is_empty()).then(|| {
             rsx! {

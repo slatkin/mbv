@@ -270,7 +270,8 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let jump_rows = Arc::clone(&rows);
     let jump_layout = cached.layout.clone();
     let jump = use_callback(move |key: GuiRowKey| {
-        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
+        // A flat list pins no band above its rows.
+        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key, 0.0);
     });
     let rail = frame.letters.as_ref().map(|letters| {
         let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());

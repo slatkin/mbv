@@ -64,6 +64,32 @@ pub(super) fn pinned_chain(
     chain
 }
 
+/// The height the band covers above `key`'s row once a jump puts that row at the
+/// viewport's top (design D3): the rows [`pinned_chain`] names for that offset,
+/// each at the height its span paints, outermost first. The rail's jump subtracts
+/// it, so its target lands below the band rather than under it. A key no row
+/// carries covers nothing, as an offset with no ancestor in view does.
+pub(super) fn pinned_band_height(
+    rows: &[ListRow<GuiRowKey, TreeExtra>],
+    open: &HashMap<GuiRowKey, bool>,
+    layout: &RowLayout,
+    key: &GuiRowKey,
+) -> f32 {
+    let Some(top) = rows
+        .iter()
+        .position(|row| &row.key == key)
+        .and_then(|index| layout.span(index))
+        .map(|(top, _)| top)
+    else {
+        return 0.0;
+    };
+    pinned_chain(rows, open, layout, top)
+        .iter()
+        .filter_map(|index| layout.span(*index))
+        .map(|(_, height)| height)
+        .sum()
+}
+
 /// The painted open ancestors of the row at `index`, innermost first: one row at
 /// each depth below the row's own, from the nearest earlier painted row at that
 /// depth, and only while that row is expandable and open.

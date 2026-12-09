@@ -465,19 +465,25 @@ impl ListStates {
     /// rail press leaves, clamped inside the list's range, so a letter near the
     /// end of the list rests as high as the range allows. A key no row carries
     /// leaves the offset as it is.
+    ///
+    /// `band` is the height a tree pins at the viewport's top (design D3 of
+    /// `tree-accordion-library-roots`): the offset rises by it, so the target
+    /// lands below the band rather than under it. A flat list pins nothing and
+    /// passes zero.
     pub fn reveal<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
         layout: &RowLayout,
         key: &Key,
+        band: f32,
     ) {
         let held = self.scroll(id);
         let top = rows
             .iter()
             .position(|row| &row.key == key)
             .and_then(|index| layout.span(index))
-            .map_or(held.scroll_top, |(top, _)| top);
+            .map_or(held.scroll_top, |(top, _)| top - band);
         let settled = ListScroll {
             scroll_top: clamp_scroll_top_to(layout.total(), top, held.viewport_height),
             viewport_height: held.viewport_height,
