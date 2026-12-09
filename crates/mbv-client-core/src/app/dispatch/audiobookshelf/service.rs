@@ -4,12 +4,12 @@ use mbv_core::service_runtime::ServiceState;
 
 impl App {
     fn signal_running_local_daemon(&mut self, revision: u64) {
-        if let Err(error) = mbv_remote_player::signal_local_daemon_service_setup(
+        let signal = mbv_remote_player::signal_local_daemon_service_setup(
             mbv_queue::ServiceKind::Audiobookshelf,
             revision,
-        ) {
-            self.flash(error.to_string(), ToastSeverity::Warning);
-        }
+        )
+        .map_err(|error| error.to_string());
+        self.report_refused_owner_signal(signal);
     }
 
     pub(in crate::app) fn clear_audiobookshelf_authentication(
@@ -20,20 +20,9 @@ impl App {
         self.audiobookshelf_runtime
             .cancel_setup(current_generation, ServiceState::NeedsAuthentication);
         self.clear_audiobookshelf_catalog();
-        self.stop_active_audiobookshelf_playback();
+        self.stop_active_service_playback(mbv_queue::ServiceKind::Audiobookshelf);
         self.audiobookshelf_runtime.committed = None;
         mbv_config::clear_service_secret_result(mbv_queue::ServiceKind::Audiobookshelf)
-    }
-
-    fn stop_active_audiobookshelf_playback(&mut self) {
-        let active_index = self.player.status_snapshot().current_idx;
-        let active_is_audiobookshelf = self
-            .playback_queue()
-            .item_at(active_index)
-            .is_some_and(mbv_queue::QueueItem::is_audiobookshelf);
-        if active_is_audiobookshelf {
-            self.player.stop();
-        }
     }
 
     pub(in crate::app) fn apply_audiobookshelf_setup_completion(
@@ -127,26 +116,9 @@ impl App {
         self.audiobookshelf_runtime.state = previous;
     }
 
-    fn clear_audiobookshelf_queue_memory(&mut self) {
-        // If the currently active slot is Audiobookshelf, stop playback.
-        let active_index = self.player.status_snapshot().current_idx;
-        let active_is_abs = self
-            .playback_queue()
-            .item_at(active_index)
-            .is_some_and(mbv_queue::QueueItem::is_audiobookshelf);
-        if active_is_abs {
-            self.player.stop();
-        }
-        self.remove_queue_slots_where(mbv_queue::QueueItem::is_audiobookshelf);
-        // Clear transient queue mutation state that might reference ABS slots.
-        self.pending_delete_slot = None;
-        self.pending_delete_selection = None;
-        self.queue_dirty = false;
-    }
-
     pub(in crate::app) fn remove_audiobookshelf_confirmed(&mut self) {
         self.stop_audiobookshelf_socket();
-        self.stop_active_audiobookshelf_playback();
+        self.stop_active_service_playback(mbv_queue::ServiceKind::Audiobookshelf);
         if let Err(error) = mbv_config::remove_audiobookshelf_setup_and_secret() {
             // Rollback: restore setup/secret handled inside transaction rollback;
             // The transaction restores durable setup, secret, and queue state;
@@ -159,7 +131,7 @@ impl App {
         }
 
         self.clear_audiobookshelf_catalog();
-        self.clear_audiobookshelf_queue_memory();
+        self.clear_service_queue_memory(mbv_queue::ServiceKind::Audiobookshelf);
         self.config.lock().unwrap().audiobookshelf_setup = None;
         self.audiobookshelf_runtime.remove_setup();
         self.signal_running_local_daemon(0);
@@ -183,7 +155,7 @@ impl App {
             .map_or(self.audiobookshelf_runtime.state, |pending| {
                 pending.previous_state
             });
-        self.stop_active_audiobookshelf_playback();
+        self.stop_active_service_playback(mbv_queue::ServiceKind::Audiobookshelf);
         let Some(pending) = self.setup.pending_audiobookshelf_replacement.take() else {
             return;
         };
@@ -206,7 +178,7 @@ impl App {
                     .cancel_setup(generation, previous_state);
                 let replacement_generation = self.audiobookshelf_runtime.generation();
                 self.clear_audiobookshelf_catalog();
-                self.clear_audiobookshelf_queue_memory();
+                self.clear_service_queue_memory(mbv_queue::ServiceKind::Audiobookshelf);
                 let mut committed = setup.clone();
                 committed.revision = revision;
                 self.config.lock().unwrap().audiobookshelf_setup = Some(committed);

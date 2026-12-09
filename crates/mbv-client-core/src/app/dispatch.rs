@@ -17,6 +17,7 @@ pub(in crate::app) mod playback_request;
 pub(in crate::app) mod playlists;
 pub(in crate::app) mod queue;
 pub mod run_loop;
+pub(in crate::app) mod service_common;
 pub mod session;
 pub(in crate::app) mod settings;
 pub(in crate::app) mod subsonic;
