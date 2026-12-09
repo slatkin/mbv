@@ -10,10 +10,12 @@ Define one queue and playback-submission model shared by every QueueItem across 
 - [ADR 0029: The Stay-alive Process Owns and Persists Its Queue](../../../docs/adr/0029-stay-alive-process-owns-and-persists-its-queue.md)
 - [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
 - [ADR 0034: Each Player Owner Keeps Its Own Queue](../../../docs/adr/0034-each-player-owner-keeps-its-own-queue.md)
+- [ADR 0048: Packaged mbvd Takes Service Credentials From Its Queue](../../../docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md)
 - [QueueItem](../../../CONTEXT.md#queueitem)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
 - [Content identity](../../../CONTEXT.md#content-identity)
 - [Queue source](../../../CONTEXT.md#queue-source)
+- [Queue credential](../../../CONTEXT.md#queue-credential)
 - [QueueLineage](../../../CONTEXT.md#queuelineage)
 - [Unplayable item](../../../CONTEXT.md#unplayable-item)
 - [Owner admission / Service eligibility](../../../CONTEXT.md#owner-admission--service-eligibility)
@@ -41,6 +43,7 @@ Define one queue and playback-submission model shared by every QueueItem across 
 - [named-queues](../named-queues/spec.md)
 - [non-audio-fall-through](../non-audio-fall-through/spec.md)
 - [ctrl-protocol](../ctrl-protocol/spec.md)
+- [packaged-queue-credentials](../packaged-queue-credentials/spec.md)
 - [local-daemon-thin-client](../local-daemon-thin-client/spec.md)
 - [01 Slot identity is stable; position is not](../../../docs/invariants/01-slot-identity-active-revision.md)
 - [06 mpv's one-shot resume start](../../../docs/invariants/06-queue-progress-application-sites.md)
@@ -212,7 +215,7 @@ Every Player owner SHALL receive item-generic queue submissions through the same
 
 ### Requirement: A Player owner binds only playable items
 
-Owner admission SHALL evaluate every `QueueItem` through canonical media-kind and required-Service classification. An owner SHALL never bind an item whose media kind or required Remote Service capability it cannot play. A daemon Player owner (Local daemon or packaged `mbvd`) SHALL admit Audiobookshelf `QueueItem` variants only when its owner-scoped Audiobookshelf setup is installed and it has negotiated Audiobookshelf transport capability with the submitting client. Existing Composed-to-Bound stripping and explicit-submission behavior SHALL apply at binding without constraining Composed queue editing.
+Owner admission SHALL evaluate every `QueueItem` through canonical media-kind and required-Service classification. An owner SHALL never bind an item whose media kind or required Remote Service capability it cannot play. A Local daemon SHALL admit Audiobookshelf `QueueItem` variants only when its owner-scoped Audiobookshelf setup is installed and it has negotiated Audiobookshelf transport capability with the submitting client. Packaged `mbvd` SHALL hold a required Remote Service capability only while its queue holds, or the queue edit carries, a Queue credential for that Service kind, and SHALL reject a queue edit that adds an item of a Service kind it has no credential for. Existing Composed-to-Bound stripping and explicit-submission behavior SHALL apply at binding without constraining Composed queue editing.
 
 #### Scenario: Audio Feed entry submitted to an audio-only owner
 
@@ -232,18 +235,24 @@ Owner admission SHALL evaluate every `QueueItem` through canonical media-kind an
 
 #### Scenario: Owner lacks an item's Remote Service capability
 
-- **WHEN** a queue containing an item from a Remote Service binds to an owner without that Service capability
+- **WHEN** a queue containing an item from a Remote Service binds to a Local daemon without that Service capability
 - **THEN** that item SHALL be unplayable and SHALL NOT enter the owner's Bound queue
 - **AND** other playable items SHALL remain eligible
 
+#### Scenario: Packaged mbvd receives a Service item without a credential
+
+- **WHEN** a queue edit adds a Subsonic item to packaged `mbvd`, and neither its queue nor the edit holds a Subsonic Queue credential
+- **THEN** packaged `mbvd` SHALL reject the whole edit with a reason that names Subsonic
+- **AND** its queue SHALL stay unchanged
+
 #### Scenario: Audiobookshelf episode submitted to daemon owner with installed setup and transport capability
 
-- **WHEN** an Audiobookshelf podcast episode is submitted to a daemon owner that has installed Audiobookshelf setup and has negotiated Audiobookshelf transport capability
+- **WHEN** an Audiobookshelf podcast episode is submitted to a Local daemon that has installed Audiobookshelf setup, or to packaged `mbvd` with an Audiobookshelf Queue credential, and the owner has negotiated Audiobookshelf transport capability
 - **THEN** the episode SHALL be eligible for that owner's Bound queue under the same canonical queue semantics as every other admitted QueueItem
 
 #### Scenario: Audiobookshelf episode submitted to daemon owner without installed setup
 
-- **WHEN** an Audiobookshelf podcast episode is submitted to a daemon owner that has no installed Audiobookshelf setup
+- **WHEN** an Audiobookshelf podcast episode is submitted to a Local daemon that has no installed Audiobookshelf setup
 - **THEN** the submission SHALL fail visibly without Bound queue mutation
 
 ### Requirement: The Player branches only at source and reporting boundaries
