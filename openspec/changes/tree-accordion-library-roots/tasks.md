@@ -12,10 +12,10 @@
 
 ## 3. Accordion in the tree level
 
-- [ ] 3.1 Build the parent index (expandable row key → parent key) in `tree/rows.rs`'s build from the frame's rows, and carry it on `TreeRows` (design D1). Verify: a unit test in `tree/tests.rs` over a three-depth frame names each row's parent.
-- [ ] 3.2 Make an open write in `write_toggle` close the key's siblings: remove them from `open` outside a filter, add them to `filter_closed` under a filter (design D1). Route `intent_sink`, `key_toggle`, and `key_activate` through the index. Verify: unit tests own the contracts "an open closes open siblings at the same parent and leaves their descendants' state" and "an open under a narrowing filter shuts the filter-opened siblings".
-- [ ] 3.3 Add the one-shot scroll anchor for the opened row (design D2). Verify: a unit test on the anchor arithmetic: a sibling above with N rows closes, and the opened row's offset in view stays the same.
-- [ ] 3.4 Confirm the Playlists mirror and the window's accordion agree: a second playlist open leaves one open key in the window state. Verify: extend the existing Playlists tree test in `window/components/playlists.rs` tests or `tree/tests.rs` with that one case.
+- [x] 3.1 Build the parent index (expandable row key → parent key) in `tree/rows.rs`'s build from the frame's rows, and carry it on `TreeRows` (design D1). Verify: a unit test in `tree/tests.rs` over a three-depth frame names each row's parent.
+- [x] 3.2 Make an open write in `write_toggle` close the key's siblings: remove them from `open` outside a filter, add them to `filter_closed` under a filter (design D1). Route `intent_sink`, `key_toggle`, and `key_activate` through the index. Verify: unit tests own the contracts "an open closes open siblings at the same parent and leaves their descendants' state" and "an open under a narrowing filter shuts the filter-opened siblings".
+- [x] 3.3 Add the one-shot scroll anchor for the opened row (design D2). Verify: a unit test on the anchor arithmetic: a sibling above with N rows closes, and the opened row's offset in view stays the same.
+- [x] 3.4 Confirm the Playlists mirror and the window's accordion agree: a second playlist open leaves one open key in the window state. Verify: extend the existing Playlists tree test in `window/components/playlists.rs` tests or `tree/tests.rs` with that one case.
 
 ## 4. Pinned rows
 
