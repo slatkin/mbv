@@ -1,5 +1,6 @@
 use super::{App, LevelFillAction, LevelFillState, LibEvent, PAGE_SIZE};
 use crate::app::MusicEvent;
+use crate::app::music::fetch::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
 use crate::app::music::music_level_key;
 use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::MusicLibraryRef;
@@ -128,10 +129,17 @@ impl App {
         let generation = self.subsonic_runtime.generation();
         let tx = self.channels.lib_tx.clone();
         std::thread::spawn(move || {
-            for folder in folders {
+            let folder_ids: Vec<String> = folders.iter().map(|folder| folder.id.clone()).collect();
+            // At most `MAX_LEVEL_ALBUM_LISTINGS` folder listings are in flight,
+            // and the answers land in the runtime's own folder order, so the
+            // groups queue in it.
+            let listings = fetch_bounded(&folder_ids, MAX_LEVEL_ALBUM_LISTINGS, |folder_id| {
+                client.root_children(folder_id)
+            });
+            for (folder, listing) in folders.into_iter().zip(listings) {
                 // A failed listing names no groups: nothing queues, so the
                 // warm-up stays silent.
-                if let Ok(entries) = client.root_children(&folder.id) {
+                if let Ok(entries) = listing {
                     let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicGroupWarmupListed {
                         generation,
                         library: MusicLibraryRef {

@@ -8,8 +8,9 @@
 //! the client's own and no server is started.
 
 use crate::app::music::MusicFetchError;
-use crate::app::music::fetch::{GroupAlbumsLanding, music_group_albums_landing};
-use crate::app::music::fill::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
+use crate::app::music::fetch::{
+    GroupAlbumsLanding, MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded, music_group_albums_landing,
+};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::state::service_runtime::SubsonicRuntime;
 use crate::app::tests::make_app_stub;
@@ -572,6 +573,18 @@ fn a_level_fill_never_keeps_more_listings_in_flight_than_the_bound() {
         cap,
         "the fill keeps the bounded number of listings in flight and no more"
     );
+}
+
+/// Contract (design D7 of `add-subsonic-service`): a `fetch` that panics panics
+/// the caller of `fetch_bounded`, so a worker's panic never shifts an answer
+/// onto another item. Issue #1118 moved the fetch onto workers that take the
+/// next index from a counter; the panic still surfaces.
+#[test]
+#[should_panic(expected = "the fetch panicked")]
+fn a_panicking_fetch_panics_the_caller() {
+    let album_ids = ["al-1"];
+    let _answers: Vec<String> =
+        fetch_bounded(&album_ids, 1, |_album_id| panic!("the fetch panicked"));
 }
 
 /// A `getIndexes` answer whose one entry reports no child folder, so the folder

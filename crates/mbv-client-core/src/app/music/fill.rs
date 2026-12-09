@@ -12,13 +12,10 @@ use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_subsonic::SubsonicClient;
 
-use super::fetch::{subsonic_album_listing, subsonic_group_albums};
+use super::fetch::{
+    MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded, subsonic_album_listing, subsonic_group_albums,
+};
 use super::music_level_key;
-
-/// How many album folder listings one Subsonic level fill keeps in flight, the
-/// bound design D7 names: the level warm-up queue keeps the same number of
-/// fills in flight.
-pub(super) const MAX_LEVEL_ALBUM_LISTINGS: usize = 6;
 
 impl App {
     /// Fill the album-artist rows of `level` in `library` (design D2). The
@@ -130,33 +127,4 @@ fn subsonic_level_artists(
                 })
         });
     voted.into_iter().flatten().collect()
-}
-
-/// Runs `fetch` over each item of `items`, at most `cap` at a time, and answers
-/// the results in `items` order. A level fill lists its album folders through
-/// this, so the run never keeps more than `cap` listings in flight (design D7).
-pub(super) fn fetch_bounded<T, R, F>(items: &[T], cap: usize, fetch: F) -> Vec<R>
-where
-    T: Sync,
-    R: Send,
-    F: Fn(&T) -> R + Sync,
-{
-    let cap = cap.max(1);
-    let mut answers = Vec::with_capacity(items.len());
-    for wave in items.chunks(cap) {
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = wave
-                .iter()
-                .map(|item| scope.spawn(|| fetch(item)))
-                .collect();
-            // A worker that panicked resumes the panic here: its slot answers
-            // nothing, and no answer silently shifts onto another item.
-            answers.extend(handles.into_iter().map(|handle| {
-                handle
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            }));
-        });
-    }
-    answers
 }

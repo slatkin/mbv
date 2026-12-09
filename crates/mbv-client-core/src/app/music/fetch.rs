@@ -16,8 +16,63 @@ use mbv_emby_model::EmbyItem;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_queue::ServiceKind;
 use mbv_subsonic::{SubsonicClient, SubsonicError, SubsonicTrack};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::MusicFetchError;
+
+/// How many folder listings one Subsonic flow keeps in flight, the bound design
+/// D7 names: a level fill's album listings, one album's disc listings, and the
+/// warm-up's folder listings. The level warm-up queue keeps the same number of
+/// fills in flight.
+pub(in crate::app) const MAX_LEVEL_ALBUM_LISTINGS: usize = 6;
+
+/// Runs `fetch` over each item of `items`, at most `cap` at a time, and answers
+/// the results in `items` order. A level fill lists its album folders, and an
+/// album its disc folders, through this, so neither run ever keeps more than
+/// `cap` listings in flight (design D7). Each worker takes the next index from
+/// one counter, so a slow item never holds the rest of its wave open.
+pub(in crate::app) fn fetch_bounded<T, R, F>(items: &[T], cap: usize, fetch: F) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> R + Sync,
+{
+    let workers = cap.max(1).min(items.len());
+    let next = AtomicUsize::new(0);
+    let taken: Vec<Vec<(usize, R)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    let mut index = next.fetch_add(1, Ordering::Relaxed);
+                    while let Some(item) = items.get(index) {
+                        mine.push((index, fetch(item)));
+                        index = next.fetch_add(1, Ordering::Relaxed);
+                    }
+                    mine
+                })
+            })
+            .collect();
+        // A worker that panicked resumes the panic here: no answer silently
+        // shifts onto another item.
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    // Every answer lands back on its own item's index, whatever order the
+    // workers finished in.
+    let mut answers: Vec<Option<R>> = Vec::new();
+    answers.resize_with(items.len(), || None);
+    for (index, answer) in taken.into_iter().flatten() {
+        answers[index] = Some(answer);
+    }
+    answers.into_iter().flatten().collect()
+}
 
 /// Fetch every page of `parent_id`'s listing: the `get_items_sorted` call with
 /// the given parent and item-type filter and the name sort, paged until the
@@ -395,7 +450,9 @@ pub(super) fn subsonic_group_albums(
 
 /// The assembled track listing of one Subsonic album: its folder's own
 /// children and each child folder's children, in disc and track order (design
-/// D6). A child folder that fails to list fails the whole album, so the cache
+/// D6). The disc folders are listed at most `MAX_LEVEL_ALBUM_LISTINGS` at a
+/// time, and the answers land in the folder's own order. A child folder that
+/// fails to list fails the whole album with that folder's error, so the cache
 /// takes either the complete listing or none of it. The level fill votes over
 /// the same listing without caching it.
 pub(super) fn subsonic_album_listing(
@@ -403,9 +460,15 @@ pub(super) fn subsonic_album_listing(
     album_id: &str,
 ) -> Result<Vec<SubsonicTrack>, SubsonicError> {
     let folder = client.directory(album_id)?;
-    let mut discs = Vec::new();
-    for child in folder.iter().filter(|child| child.is_dir) {
-        discs.push(client.directory(&child.id)?);
-    }
+    let disc_ids: Vec<String> = folder
+        .iter()
+        .filter(|child| child.is_dir)
+        .map(|child| child.id.clone())
+        .collect();
+    let discs = fetch_bounded(&disc_ids, MAX_LEVEL_ALBUM_LISTINGS, |id| {
+        client.directory(id)
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, SubsonicError>>()?;
     Ok(mbv_subsonic::album_tracks(album_id, folder, discs))
 }

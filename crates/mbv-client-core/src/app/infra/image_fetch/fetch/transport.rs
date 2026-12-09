@@ -47,6 +47,7 @@ pub(in crate::app) fn fetch_image_bytes(
     req: ImageFetchReq,
     emby_url: &str,
     token: &str,
+    subsonic_client: Option<mbv_subsonic::SubsonicClient>,
 ) -> FetchedBytes {
     let ImageFetchReq {
         cache_key,
@@ -68,6 +69,7 @@ pub(in crate::app) fn fetch_image_bytes(
             password,
         } => fetch_subsonic_image(
             &cache_key,
+            subsonic_client,
             &server_url,
             &username,
             &password,
@@ -170,11 +172,15 @@ fn fetch_snapcast_image(cache_key: &str, art_url: &str) -> FetchedBytes {
 }
 
 /// A `Subsonic` cover is a `getCoverArt` call, whose `item_id` is the cover id
-/// the server names on the album's folder entry (design D13). The client makes
-/// a fresh salt for every request, so one cover is never fetched under a
-/// replayed token, and the credential stays in the client.
+/// the server names on the album's folder entry (design D13). A committed
+/// client in hand is used as it is, so the cover shares the connection pool and
+/// the TLS connector of the other Subsonic requests; without one the client is
+/// built from the credential the request carries. Either client makes a fresh
+/// salt for every request, so one cover is never fetched under a replayed
+/// token, and the credential stays in the client.
 fn fetch_subsonic_image(
     cache_key: &str,
+    client: Option<mbv_subsonic::SubsonicClient>,
     server_url: &str,
     username: &str,
     password: &str,
@@ -184,9 +190,14 @@ fn fetch_subsonic_image(
     if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
         return FetchedBytes::Bytes(cached);
     }
-    let auth = mbv_subsonic::SubsonicAuth::Password(password.to_owned());
-    let Ok(client) = mbv_subsonic::SubsonicClient::new(server_url, username, &auth) else {
-        return FetchedBytes::Missing;
+    let client = if let Some(client) = client {
+        client
+    } else {
+        let auth = mbv_subsonic::SubsonicAuth::Password(password.to_owned());
+        let Ok(client) = mbv_subsonic::SubsonicClient::new(server_url, username, &auth) else {
+            return FetchedBytes::Missing;
+        };
+        client
     };
     let size = mbv_images::subsonic_cover_size(rendition);
     match client.cover_art(cover_id, size) {

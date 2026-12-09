@@ -79,6 +79,17 @@ impl App {
         } else {
             (String::new(), String::new())
         };
+        // A `Subsonic` cover reuses the runtime's committed client, so the
+        // fetch shares the agent, its TLS connector, and its connection pool
+        // with every other Subsonic request instead of building its own. The
+        // clone is taken here, on the core thread, and lives only as long as
+        // this one fetch; without a committed client the fetch builds one from
+        // the credential its request carries.
+        let subsonic_client = if matches!(req.source, ImageSource::Subsonic { .. }) {
+            self.subsonic_runtime.gate.committed.clone()
+        } else {
+            None
+        };
         let tx = self.images.card_image_tx().clone();
         let decode = self.image_decode;
         std::thread::spawn(move || {
@@ -90,7 +101,7 @@ impl App {
             let tx_outer = tx.clone();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // Decode off the UI thread; the main loop only builds the protocol.
-                let outcome = match fetch_image_bytes(req, &server_url, &token) {
+                let outcome = match fetch_image_bytes(req, &server_url, &token, subsonic_client) {
                     FetchedBytes::Bytes(bytes) => decode_fetched(bytes, decode),
                     FetchedBytes::Missing => ImageFetchOutcome::Empty,
                     FetchedBytes::Interrupted => ImageFetchOutcome::Interrupted,
