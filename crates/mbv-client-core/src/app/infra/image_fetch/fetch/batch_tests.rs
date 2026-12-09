@@ -1,9 +1,7 @@
 use super::level_artists::{
     bucket_tracks_by_album, level_artist_items_from_items, level_artists_from_items,
-    vote_album_artist,
 };
 use mbv_emby_model::test_support::make_item;
-use rstest::rstest;
 fn track(
     parent: &str,
     path: &str,
@@ -24,17 +22,6 @@ fn album(id: &str, path: &str) -> mbv_emby_model::EmbyItem {
     a.path = path.into();
     a.is_folder = true;
     a
-}
-
-#[rstest]
-#[case::majority_win(&["A", "B", "A", "A", "B"], Some("A"))]
-#[case::first_seen_wins_tie(&["B", "A", "A", "B"], Some("B"))]
-fn vote_cases(#[case] album_artists: &[&str], #[case] expected: Option<&str>) {
-    let tracks: Vec<serde_json::Value> = album_artists
-        .iter()
-        .map(|artist| track("alb-1", "/m/a/1.flac", Some(artist), &["Fallback"]))
-        .collect();
-    assert_eq!(vote_album_artist(&tracks).as_deref(), expected);
 }
 
 #[test]

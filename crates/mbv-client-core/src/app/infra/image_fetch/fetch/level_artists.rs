@@ -1,53 +1,24 @@
-/// Track rows per album that feed the majority vote (design D2): the
-/// per-album request fetched `Limit=5`, so the batched level request samples
-/// the same first ≤5 rows per bucket.
-const ALBUM_ARTIST_VOTE_SAMPLE: usize = 5;
-
-/// One track's artist candidate: `AlbumArtist`, falling back to the track's
-/// first listed artist. `None` when neither field carries a usable name —
-/// an `AlbumArtist` present but empty does *not* fall through to `Artists`,
-/// matching the per-album vote this extracts.
-fn track_artist_candidate(track: &serde_json::Value) -> Option<String> {
-    let candidate = track["AlbumArtist"]
+/// One track row's artist candidate: `AlbumArtist`, falling back to the track's
+/// first listed artist. The empty string when neither field carries a usable
+/// name — an `AlbumArtist` present but empty does *not* fall through to
+/// `Artists`, matching the per-album vote this extracts.
+fn track_artist_candidate(track: &serde_json::Value) -> &str {
+    track["AlbumArtist"]
         .as_str()
-        .map(str::to_string)
-        .or_else(|| {
-            track["Artists"]
-                .get(0)
-                .and_then(|a| a.as_str())
-                .map(str::to_string)
-        })?;
-    (!candidate.is_empty()).then_some(candidate)
+        .or_else(|| track["Artists"].get(0).and_then(|a| a.as_str()))
+        .unwrap_or("")
 }
 
-/// Majority vote over an album's first `ALBUM_ARTIST_VOTE_SAMPLE` track rows
-/// (design D2), extracted verbatim from the per-album fetch so one
-/// outlier/mistagged track can't poison the whole album's displayed artist.
-/// `tracks` must already be in request order
-/// (`SortBy=ParentIndexNumber,IndexNumber`). Empty candidates are skipped and
-/// the first-seen artist wins ties. `None` when no sampled track yields a
-/// candidate.
+/// Majority vote over an album's first
+/// [`mbv_music_model::ARTIST_VOTE_SAMPLE`] track rows (design D2), extracted
+/// verbatim from the per-album fetch so one outlier/mistagged track can't
+/// poison the whole album's displayed artist. `tracks` must already be in
+/// request order (`SortBy=ParentIndexNumber,IndexNumber`).
 pub(super) fn vote_album_artist<'a>(
     tracks: impl IntoIterator<Item = &'a serde_json::Value>,
 ) -> Option<String> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
-    for track in tracks.into_iter().take(ALBUM_ARTIST_VOTE_SAMPLE) {
-        let Some(candidate) = track_artist_candidate(track) else {
-            continue;
-        };
-        match counts.iter_mut().find(|(c, _)| c == &candidate) {
-            Some(entry) => entry.1 += 1,
-            None => counts.push((candidate, 1)),
-        }
-    }
-    // `max_by_key` breaks ties by keeping the *last* max; we want the
-    // *first*-seen artist to win ties, since it corresponds to the
-    // earliest track in the sample (closest to "read the first track").
-    counts
-        .into_iter()
-        .enumerate()
-        .max_by_key(|(i, (_, n))| (*n, std::cmp::Reverse(*i)))
-        .map(|(_, (c, _))| c)
+    mbv_music_model::majority_artist(tracks.into_iter().map(track_artist_candidate))
+        .map(str::to_owned)
 }
 
 /// True when `path` is `root` itself or lies underneath it — a
@@ -228,7 +199,7 @@ pub(super) fn level_artist_items_from_items(
         }
         let id = bucket
             .iter()
-            .take(ALBUM_ARTIST_VOTE_SAMPLE)
+            .take(mbv_music_model::ARTIST_VOTE_SAMPLE)
             .find_map(|track| track_artist_item_id(track, &name));
         if let Some(id) = id {
             items.push((name, id));

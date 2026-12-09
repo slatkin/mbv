@@ -13,10 +13,6 @@ use mbv_queue::SubsonicQueueItem;
 
 use crate::dto::{DirectoryChild, IndexChild};
 
-/// How many of an album's first tracks the artist vote samples, the same sample
-/// the Emby fill votes over.
-pub const ARTIST_VOTE_SAMPLE: usize = 5;
-
 /// Whether a folder named `name` is hidden: a name that starts with a dot, as
 /// `.pi` or `.thumbnails`. Folder view has no hidden flag, so the dot is the
 /// whole rule. Every listing of root folders and album folders leaves such a
@@ -137,31 +133,16 @@ pub fn album_tracks(
 }
 
 /// The artist an album belongs to: the artist that most of its first
-/// [`ARTIST_VOTE_SAMPLE`] tracks name, the first one seen winning a tie, as the
-/// Emby fill votes.
+/// [`mbv_music_model::ARTIST_VOTE_SAMPLE`] tracks name, the first one seen
+/// winning a tie, as the Emby fill votes.
 ///
 /// A track that names no artist does not vote. `None` means that no sampled
 /// track names one, so the album falls back to the artist parsed from its folder
 /// name, and then to `Unknown Artist`.
 #[must_use]
 pub fn vote_artist(tracks: &[SubsonicTrack]) -> Option<String> {
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    let named = tracks
-        .iter()
-        .take(ARTIST_VOTE_SAMPLE)
-        .map(|track| track.track.artist.as_str())
-        .filter(|artist| !artist.is_empty());
-    for artist in named {
-        match counts.iter_mut().find(|(seen, _)| *seen == artist) {
-            Some(entry) => entry.1 += 1,
-            None => counts.push((artist, 1)),
-        }
-    }
-    counts
-        .into_iter()
-        .enumerate()
-        .max_by_key(|(index, (_, count))| (*count, std::cmp::Reverse(*index)))
-        .map(|(_, (artist, _))| artist.to_owned())
+    mbv_music_model::majority_artist(tracks.iter().map(|track| track.track.artist.as_str()))
+        .map(str::to_owned)
 }
 
 /// Builds the queue item of one track of `album` in `library`, carrying the

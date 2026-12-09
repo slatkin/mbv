@@ -62,3 +62,33 @@ pub struct MusicTrack {
     pub duration_secs: u64,
     pub artist: String,
 }
+
+/// How many track rows of an album the artist vote samples: the per-album Emby
+/// request fetched `Limit=5`, so both Services vote over the same first ≤5 rows.
+pub const ARTIST_VOTE_SAMPLE: usize = 5;
+
+/// The artist name that most of `names` agree on, sampled over the first
+/// [`ARTIST_VOTE_SAMPLE`] names only.
+///
+/// One name is one track row's artist, so an empty name does not vote but still
+/// takes a sample slot. The first-seen name wins a tie, because it belongs to
+/// the earliest track of the sample. `None` when no sampled row names an
+/// artist.
+#[must_use]
+pub fn majority_artist<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for name in names.into_iter().take(ARTIST_VOTE_SAMPLE) {
+        if name.is_empty() {
+            continue;
+        }
+        match counts.iter_mut().find(|(seen, _)| *seen == name) {
+            Some(entry) => entry.1 += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    counts
+        .into_iter()
+        .enumerate()
+        .max_by_key(|(index, (_, count))| (*count, std::cmp::Reverse(*index)))
+        .map(|(_, (name, _))| name)
+}

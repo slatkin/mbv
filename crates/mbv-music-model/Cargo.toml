@@ -16,3 +16,6 @@ workspace = true
 [dependencies]
 mbv-queue = { path = "../mbv-queue" }
 serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+rstest.workspace = true
