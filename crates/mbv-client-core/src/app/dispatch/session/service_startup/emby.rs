@@ -208,14 +208,6 @@ pub(in crate::app) fn start_account_name(
     AccountNameReceiver { generation, rx }
 }
 
-pub(in crate::app) fn initial_state(configured: bool, credential_present: bool) -> ServiceState {
-    match (configured, credential_present) {
-        (false, _) => ServiceState::NotConfigured,
-        (true, true) => ServiceState::Connecting,
-        (true, false) => ServiceState::NeedsAuthentication,
-    }
-}
-
 pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {
     match state {
         ServiceState::NotConfigured => {
@@ -303,15 +295,6 @@ mod tests {
         assert_eq!(
             classify_failure(&EmbyFailure::unavailable("timed out after 5s")),
             ServiceState::Unavailable
-        );
-    }
-
-    #[test]
-    fn configured_credentials_start_connecting() {
-        assert_eq!(initial_state(true, true), ServiceState::Connecting);
-        assert_eq!(
-            initial_state(true, false),
-            ServiceState::NeedsAuthentication
         );
     }
 }

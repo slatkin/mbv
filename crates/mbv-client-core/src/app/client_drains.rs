@@ -153,7 +153,11 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     drain.events = true;
-                    self.apply_emby_setup_test_completion(completion);
+                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
+                        &mut self.setup.emby_setup_form,
+                        "Emby setup checks out",
+                        completion.result.map_err(|error| error.to_string()),
+                    );
                 }
                 Err(TryRecvError::Empty) => self.setup.emby_test_rx = Some(rx),
                 Err(TryRecvError::Disconnected) => {
@@ -166,7 +170,11 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     drain.events = true;
-                    self.apply_snapcast_setup_test_completion(completion);
+                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
+                        &mut self.setup.snapcast_setup_form,
+                        "Snapcast setup checks out",
+                        completion.result.map_err(|error| error.to_string()),
+                    );
                 }
                 Err(TryRecvError::Empty) => self.setup.snapcast_test_rx = Some(rx),
                 Err(TryRecvError::Disconnected) => {
@@ -201,7 +209,11 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     produced = true;
-                    self.apply_subsonic_setup_test_completion(completion);
+                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
+                        &mut self.setup.subsonic_setup_form,
+                        "Subsonic setup checks out",
+                        completion.result.map_err(|error| error.to_string()),
+                    );
                 }
                 Err(TryRecvError::Empty) => self.setup.subsonic_test_rx = Some(rx),
                 Err(TryRecvError::Disconnected) => {

@@ -179,38 +179,15 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let state = if config.emby_setup.is_some()
-            && mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some()
-        {
-            mbv_core::service_runtime::ServiceState::Unavailable
-        } else if config.emby_setup.is_some() {
-            mbv_core::service_runtime::ServiceState::NeedsAuthentication
-        } else {
-            mbv_core::service_runtime::ServiceState::NotConfigured
-        };
+        let state = crate::app::state::service_runtime::startup_disconnect_state(
+            config.emby_setup.is_some(),
+            mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_some(),
+        );
         self.fail_emby_service(state);
         self.flash(
             crate::app::dispatch::session::service_startup::startup_status(self.emby_runtime.state)
                 .into(),
             crate::app::dispatch::notify::ToastSeverity::Warning,
-        );
-    }
-
-    /// Apply the setup Test's answer (the Service page's Test button): the
-    /// form reports the outcome through the shared helper
-    /// ([`apply_setup_test_report`]), and the committed record, the worker,
-    /// and the Owner signal are untouched.
-    pub(in crate::app) fn apply_emby_setup_test_completion(
-        &mut self,
-        completion: crate::app::dispatch::session::service_startup::EmbySetupTestCompletion,
-    ) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            return;
-        };
-        super::services_forms::apply_setup_test_report(
-            form,
-            "Emby setup checks out",
-            completion.result.map_err(|error| error.to_string()),
         );
     }
 

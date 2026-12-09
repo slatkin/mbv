@@ -22,16 +22,49 @@ pub(in crate::app) struct SetupGate<T> {
     pub(in crate::app) committed: Option<T>,
 }
 
+/// The state a Service's saved setup and credential leave it in: Not
+/// configured without a setup, Needs authentication when the setup's credential
+/// is gone, and Connecting when a request can be made. Every Remote Service
+/// seeds its runtime and starts its startup worker from this one formula.
+#[must_use]
+pub(in crate::app) fn initial_service_state(
+    configured: bool,
+    credential_present: bool,
+) -> ServiceState {
+    match (configured, credential_present) {
+        (false, _) => ServiceState::NotConfigured,
+        (true, true) => ServiceState::Connecting,
+        (true, false) => ServiceState::NeedsAuthentication,
+    }
+}
+
+/// The state a Service reports when its startup worker stopped without
+/// answering: Unavailable for a launch that had reached Connecting, and the
+/// state its saved setup and credential leave otherwise.
+#[must_use]
+pub(in crate::app) fn startup_disconnect_state(
+    configured: bool,
+    credential_present: bool,
+) -> ServiceState {
+    match initial_service_state(configured, credential_present) {
+        ServiceState::Connecting => ServiceState::Unavailable,
+        state => state,
+    }
+}
+
 impl<T> SetupGate<T> {
     /// A gate for a Service with a saved setup (`configured`) or without one.
     #[must_use]
     pub fn new(configured: bool) -> Self {
+        Self::with_credential(configured, true)
+    }
+
+    /// A gate for a Service whose saved setup is `configured` and whose setup's
+    /// credential is stored (`credential_present`).
+    #[must_use]
+    pub fn with_credential(configured: bool, credential_present: bool) -> Self {
         Self {
-            state: if configured {
-                ServiceState::Connecting
-            } else {
-                ServiceState::NotConfigured
-            },
+            state: initial_service_state(configured, credential_present),
             generation: SetupGeneration::default(),
             committed: None,
         }
@@ -53,6 +86,23 @@ impl<T> SetupGate<T> {
         self.generation = self.generation.next();
         self.state = ServiceState::Connecting;
         self.generation
+    }
+
+    /// Start a startup attempt from the Service's saved setup: a launch with no
+    /// setup, or with a setup whose credential is gone, starts no worker and
+    /// only reports its state. A servable setup starts one and hands back the
+    /// generation it was issued under.
+    pub(crate) fn begin_startup(
+        &mut self,
+        configured: bool,
+        credential_present: bool,
+    ) -> Option<SetupGeneration> {
+        let state = initial_service_state(configured, credential_present);
+        if state != ServiceState::Connecting {
+            self.state = state;
+            return None;
+        }
+        Some(self.begin_setup())
     }
 
     /// Report the state a finished attempt leaves, once its generation still
@@ -139,8 +189,15 @@ pub(in crate::app) struct SubsonicRuntime {
 impl SubsonicRuntime {
     #[must_use]
     pub fn new(configured: bool) -> Self {
+        Self::with_credential(configured, true)
+    }
+
+    /// A runtime for a Service whose saved setup is `configured` and whose
+    /// credential is stored (`credential_present`).
+    #[must_use]
+    pub fn with_credential(configured: bool, credential_present: bool) -> Self {
         Self {
-            gate: SetupGate::new(configured),
+            gate: SetupGate::with_credential(configured, credential_present),
             folders: Vec::new(),
         }
     }
@@ -381,7 +438,40 @@ impl std::fmt::Debug for SnapcastRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{EmbyRuntime, ServiceState, SetupGate, SnapcastRuntime};
+    use super::{
+        EmbyRuntime, ServiceState, SetupGate, SnapcastRuntime, initial_service_state,
+        startup_disconnect_state,
+    };
+
+    /// Owns the contract every Remote Service's runtime seeds its state from and
+    /// reports when its startup worker stops without answering: a saved setup
+    /// with its credential starts Connecting and reports Unavailable when the
+    /// worker says nothing, one without needs authentication, and no setup is
+    /// Not configured.
+    #[test]
+    fn a_saved_setup_and_its_credential_decide_the_state() {
+        assert_eq!(initial_service_state(true, true), ServiceState::Connecting);
+        assert_eq!(
+            startup_disconnect_state(true, true),
+            ServiceState::Unavailable
+        );
+        assert_eq!(
+            initial_service_state(true, false),
+            ServiceState::NeedsAuthentication
+        );
+        assert_eq!(
+            startup_disconnect_state(true, false),
+            ServiceState::NeedsAuthentication
+        );
+        assert_eq!(
+            initial_service_state(false, true),
+            ServiceState::NotConfigured
+        );
+        assert_eq!(
+            startup_disconnect_state(false, true),
+            ServiceState::NotConfigured
+        );
+    }
 
     #[test]
     fn absent_emby_has_no_client_and_is_not_ready() {

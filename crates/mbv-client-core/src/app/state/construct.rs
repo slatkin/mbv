@@ -1,6 +1,5 @@
 use crate::app::state::app_struct::SubsonicMusicCache;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
 use crate::app::{App, AppInit, spawn_waking_relay};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
@@ -36,36 +35,6 @@ fn load_position_state_without_pills() -> mbv_queue::LibraryPositionState {
         }
     }
     state
-}
-
-fn independent_emby_runtime(configured: bool, credential_present: bool) -> EmbyRuntime {
-    let mut runtime = EmbyRuntime::new(configured);
-    runtime.state = crate::app::dispatch::session::service_startup::initial_state(
-        configured,
-        credential_present,
-    );
-    runtime
-}
-
-fn independent_audiobookshelf_runtime(
-    configured: bool,
-    credential_present: bool,
-) -> AudiobookshelfRuntime {
-    let mut runtime = AudiobookshelfRuntime::new(configured);
-    runtime.state = crate::app::dispatch::session::service_startup::audiobookshelf_initial_state(
-        configured,
-        credential_present,
-    );
-    runtime
-}
-
-fn independent_subsonic_runtime(configured: bool, credential_present: bool) -> SubsonicRuntime {
-    let mut runtime = SubsonicRuntime::new(configured);
-    runtime.gate.state = crate::app::dispatch::session::service_startup::subsonic_initial_state(
-        configured,
-        credential_present,
-    );
-    runtime
 }
 
 fn detached_socket_rx() -> mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent> {

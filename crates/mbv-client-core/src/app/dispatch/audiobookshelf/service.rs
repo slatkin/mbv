@@ -104,15 +104,11 @@ impl App {
     }
 
     pub(in crate::app) fn handle_audiobookshelf_setup_worker_disconnect(&mut self) {
-        let previous = self
-            .setup
-            .audiobookshelf_setup_form
-            .as_ref()
-            .map_or(ServiceState::NotConfigured, |form| form.previous_state);
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.busy = false;
-            form.error = "Audiobookshelf setup stopped unexpectedly; retry".into();
-        }
+        let previous =
+            crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
+                &mut self.setup.audiobookshelf_setup_form,
+                "Audiobookshelf",
+            );
         self.audiobookshelf_runtime.state = previous;
     }
 

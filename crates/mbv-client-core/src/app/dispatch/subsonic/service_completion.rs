@@ -6,8 +6,8 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicSetupTestCompletion, SubsonicStartupCompletion,
-    SubsonicValidatedCandidate, classify_subsonic_failure, subsonic_initial_state,
+    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    classify_subsonic_failure,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 
@@ -146,24 +146,6 @@ impl App {
         }
     }
 
-    /// Apply the setup Test's answer (the Service page's Test button, task
-    /// 8.3): the form reports the outcome through the shared helper
-    /// ([`apply_setup_test_report`]), and the committed record, the worker,
-    /// and the Owner signal are untouched.
-    pub(in crate::app) fn apply_subsonic_setup_test_completion(
-        &mut self,
-        completion: SubsonicSetupTestCompletion,
-    ) {
-        let Some(form) = self.setup.subsonic_setup_form.as_mut() else {
-            return;
-        };
-        crate::app::dispatch::session::services_forms::apply_setup_test_report(
-            form,
-            "Subsonic setup checks out",
-            completion.result.map_err(|error| error.to_string()),
-        );
-    }
-
     /// Report a startup worker that stopped without answering: the Service
     /// reports the state its stored setup leaves, never a launch stuck in
     /// Connecting.
@@ -175,28 +157,21 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let state = match subsonic_initial_state(
+        let state = crate::app::state::service_runtime::startup_disconnect_state(
             config.subsonic_setup.is_some(),
             mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some(),
-        ) {
-            ServiceState::Connecting => ServiceState::Unavailable,
-            state => state,
-        };
+        );
         self.subsonic_runtime.complete(generation, state);
     }
 
     /// Report a validation worker that stopped without answering: the form
     /// says so and the Service returns to the state the attempt started from.
     pub(in crate::app) fn handle_subsonic_setup_worker_disconnect(&mut self) {
-        let previous = self
-            .setup
-            .subsonic_setup_form
-            .as_ref()
-            .map_or(ServiceState::NotConfigured, |form| form.previous_state);
-        if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-            form.busy = false;
-            form.error = "Subsonic setup stopped unexpectedly; retry".into();
-        }
+        let previous =
+            crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
+                &mut self.setup.subsonic_setup_form,
+                "Subsonic",
+            );
         self.subsonic_runtime.gate.state = previous;
     }
 }

@@ -1,7 +1,4 @@
-use super::{
-    App, detached_socket_rx, independent_audiobookshelf_runtime, independent_emby_runtime,
-    independent_subsonic_runtime,
-};
+use super::{App, detached_socket_rx};
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
@@ -133,15 +130,15 @@ fn remote_services(
     let subsonic_credential_present =
         mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some();
     let emby_runtime = client_arc.map_or_else(
-        || independent_emby_runtime(emby_configured, emby_credential_present),
+        || EmbyRuntime::with_credential(emby_configured, emby_credential_present),
         |client| EmbyRuntime::ready(std::sync::Arc::clone(client)),
     );
-    let audiobookshelf_runtime = independent_audiobookshelf_runtime(
+    let audiobookshelf_runtime = AudiobookshelfRuntime::with_credential(
         audiobookshelf_configured,
         audiobookshelf_credential_present,
     );
     let subsonic_runtime =
-        independent_subsonic_runtime(subsonic_configured, subsonic_credential_present);
+        SubsonicRuntime::with_credential(subsonic_configured, subsonic_credential_present);
     RemoteServices {
         emby_runtime,
         audiobookshelf_runtime,

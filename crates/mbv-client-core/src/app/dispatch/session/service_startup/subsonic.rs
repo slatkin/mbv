@@ -120,20 +120,6 @@ pub(in crate::app) fn start_subsonic_setup_test(
     rx
 }
 
-/// The state a launch starts a Subsonic runtime in: Not configured without a
-/// setup, Needs authentication when the setup's credential is gone, and
-/// Connecting otherwise.
-pub(in crate::app) fn subsonic_initial_state(
-    configured: bool,
-    credential_present: bool,
-) -> ServiceState {
-    match (configured, credential_present) {
-        (false, _) => ServiceState::NotConfigured,
-        (true, true) => ServiceState::Connecting,
-        (true, false) => ServiceState::NeedsAuthentication,
-    }
-}
-
 /// The state a Subsonic failure reports (spec `subsonic-service` *Every
 /// request is bounded and failures are classified*): a rejected credential is
 /// Needs authentication, and every other failure class is Unavailable.

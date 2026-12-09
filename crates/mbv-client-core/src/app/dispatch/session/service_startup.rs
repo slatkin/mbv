@@ -19,22 +19,21 @@ pub(in crate::app) use self::audiobookshelf::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCatalogReceiver, AudiobookshelfCompletionKind,
     AudiobookshelfMarkCompletion, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
     AudiobookshelfSetupCompletion, AudiobookshelfStartupReceiver, audiobookshelf_client,
-    audiobookshelf_initial_state, audiobookshelf_setup_and_key, classify_audiobookshelf_failure,
-    start_audiobookshelf, start_audiobookshelf_books, start_audiobookshelf_catalog,
-    start_audiobookshelf_mark, start_audiobookshelf_setup, start_audiobookshelf_setup_test,
-    start_audiobookshelf_shows,
+    audiobookshelf_setup_and_key, classify_audiobookshelf_failure, start_audiobookshelf,
+    start_audiobookshelf_books, start_audiobookshelf_catalog, start_audiobookshelf_mark,
+    start_audiobookshelf_setup, start_audiobookshelf_setup_test, start_audiobookshelf_shows,
 };
 pub(in crate::app) use self::emby::{
-    AccountNameReceiver, Startup, StartupReceiver, classify_failure, initial_state,
-    setup_identity_allows_commit, start, start_account_name, start_emby_saved_credential_test,
-    start_emby_setup_test, start_saved_credential_setup, start_setup, startup_status,
+    AccountNameReceiver, Startup, StartupReceiver, classify_failure, setup_identity_allows_commit,
+    start, start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
+    start_saved_credential_setup, start_setup, startup_status,
 };
 pub(in crate::app) use self::snapcast::{start_snapcast_setup_test, start_snapcast_validation};
 pub(in crate::app) use self::subsonic::{
     SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicSetupRequest,
     SubsonicSetupTestCompletion, SubsonicStartupCompletion, SubsonicStartupReceiver,
     SubsonicValidatedCandidate, classify_subsonic_failure, start_subsonic_setup,
-    start_subsonic_setup_test, start_subsonic_startup, subsonic_initial_state,
+    start_subsonic_setup_test, start_subsonic_startup,
 };
 
 use mbv_config::Service;

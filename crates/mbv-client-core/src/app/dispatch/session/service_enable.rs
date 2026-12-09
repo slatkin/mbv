@@ -6,10 +6,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfCompletionKind, audiobookshelf_initial_state, initial_state,
-    subsonic_initial_state,
-};
+use crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -85,36 +82,28 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         match service {
             Service::Emby => {
-                let state = initial_state(
+                if let Some(generation) = self.emby_runtime.begin_startup(
                     config.emby_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Emby).is_some(),
-                );
-                if state != ServiceState::Connecting {
-                    self.emby_runtime.state = state;
-                    return;
+                ) {
+                    self.setup.emby_startup_rx = Some(
+                        crate::app::dispatch::session::service_startup::start(config, generation),
+                    );
                 }
-                let generation = self.emby_runtime.begin_setup();
-                self.setup.emby_startup_rx = Some(
-                    crate::app::dispatch::session::service_startup::start(config, generation),
-                );
             }
             Service::Audiobookshelf => {
-                let state = audiobookshelf_initial_state(
+                if let Some(generation) = self.audiobookshelf_runtime.begin_startup(
                     config.audiobookshelf_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Audiobookshelf).is_some(),
-                );
-                if state != ServiceState::Connecting {
-                    self.audiobookshelf_runtime.state = state;
-                    return;
+                ) {
+                    self.setup.audiobookshelf_startup_rx = Some(
+                        crate::app::dispatch::session::service_startup::start_audiobookshelf(
+                            config,
+                            generation,
+                            AudiobookshelfCompletionKind::Startup,
+                        ),
+                    );
                 }
-                let generation = self.audiobookshelf_runtime.begin_setup();
-                self.setup.audiobookshelf_startup_rx = Some(
-                    crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                        config,
-                        generation,
-                        AudiobookshelfCompletionKind::Startup,
-                    ),
-                );
             }
             Service::Snapcast => {
                 if config.snapcast_setup.is_none() {
@@ -143,20 +132,16 @@ impl App {
                 self.init_idle_feed();
             }
             Service::Subsonic => {
-                let state = subsonic_initial_state(
+                if let Some(generation) = self.subsonic_runtime.gate.begin_startup(
                     config.subsonic_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Subsonic).is_some(),
-                );
-                if state != ServiceState::Connecting {
-                    self.subsonic_runtime.gate.state = state;
-                    return;
+                ) {
+                    self.setup.subsonic_startup_rx = Some(
+                        crate::app::dispatch::session::service_startup::start_subsonic_startup(
+                            config, generation,
+                        ),
+                    );
                 }
-                let generation = self.subsonic_runtime.begin_setup();
-                self.setup.subsonic_startup_rx = Some(
-                    crate::app::dispatch::session::service_startup::start_subsonic_startup(
-                        config, generation,
-                    ),
-                );
             }
         }
     }

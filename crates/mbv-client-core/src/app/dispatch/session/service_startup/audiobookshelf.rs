@@ -368,17 +368,6 @@ pub(in crate::app) fn start_audiobookshelf_setup(
     rx
 }
 
-pub(in crate::app) fn audiobookshelf_initial_state(
-    configured: bool,
-    credential_present: bool,
-) -> ServiceState {
-    match (configured, credential_present) {
-        (false, _) => ServiceState::NotConfigured,
-        (true, true) => ServiceState::Connecting,
-        (true, false) => ServiceState::NeedsAuthentication,
-    }
-}
-
 pub(in crate::app) fn classify_audiobookshelf_failure(
     error: &mbv_audiobookshelf::AudiobookshelfError,
 ) -> ServiceState {

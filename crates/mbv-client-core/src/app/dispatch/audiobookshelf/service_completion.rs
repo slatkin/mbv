@@ -114,15 +114,10 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let state = if config.audiobookshelf_setup.is_some()
-            && mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf).is_some()
-        {
-            mbv_core::service_runtime::ServiceState::Unavailable
-        } else if config.audiobookshelf_setup.is_some() {
-            mbv_core::service_runtime::ServiceState::NeedsAuthentication
-        } else {
-            mbv_core::service_runtime::ServiceState::NotConfigured
-        };
+        let state = crate::app::state::service_runtime::startup_disconnect_state(
+            config.audiobookshelf_setup.is_some(),
+            mbv_config::load_service_secret(mbv_queue::ServiceKind::Audiobookshelf).is_some(),
+        );
         self.fail_audiobookshelf_service(generation, state);
     }
 }

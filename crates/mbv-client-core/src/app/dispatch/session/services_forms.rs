@@ -162,3 +162,36 @@ pub(in crate::app) fn apply_setup_test_report<const N: usize>(
         }
     }
 }
+
+/// Apply a setup Test's answer to the form its Service's Test button reports
+/// into, one helper for every Service: no mounted form reports nothing, and
+/// [`apply_setup_test_report`] paints the outcome. The committed record, the
+/// worker, and the Owner signal are untouched either way.
+pub(in crate::app) fn apply_setup_test_completion<const N: usize>(
+    form: &mut Option<SetupForm<N>>,
+    success_line: &str,
+    result: Result<(), String>,
+) {
+    let Some(form) = form.as_mut() else {
+        return;
+    };
+    apply_setup_test_report(form, success_line, result);
+}
+
+/// Report a setup validation worker that stopped without answering, one helper
+/// for every Service: the form says so, and the caller rolls its runtime back
+/// to the state the attempt started from. A form that never opened reports
+/// Not configured, which is the state a Service with no attempt holds.
+pub(in crate::app) fn setup_worker_disconnect_report<const N: usize>(
+    form: &mut Option<SetupForm<N>>,
+    service: &str,
+) -> ServiceState {
+    let previous = form
+        .as_ref()
+        .map_or(ServiceState::NotConfigured, |form| form.previous_state);
+    if let Some(form) = form.as_mut() {
+        form.busy = false;
+        form.error = format!("{service} setup stopped unexpectedly; retry");
+    }
+    previous
+}

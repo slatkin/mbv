@@ -68,7 +68,11 @@ impl App {
         };
         match receiver.try_recv() {
             Ok(completion) => {
-                self.apply_audiobookshelf_setup_test_completion(completion);
+                crate::app::dispatch::session::services_forms::apply_setup_test_completion(
+                    &mut self.setup.audiobookshelf_setup_form,
+                    "Audiobookshelf setup checks out",
+                    completion.result.map_err(|error| error.to_string()),
+                );
                 true
             }
             Err(TryRecvError::Empty) => {
@@ -80,24 +84,6 @@ impl App {
                 true
             }
         }
-    }
-
-    /// Apply the setup Test's answer: the form reports the outcome through
-    /// the shared helper
-    /// ([`apply_setup_test_report`]), and the committed record, the worker,
-    /// and the Owner signal are untouched.
-    fn apply_audiobookshelf_setup_test_completion(
-        &mut self,
-        completion: crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
-    ) {
-        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
-            return;
-        };
-        crate::app::dispatch::session::services_forms::apply_setup_test_report(
-            form,
-            "Audiobookshelf setup checks out",
-            completion.result.map_err(|error| error.to_string()),
-        );
     }
 
     /// Drain the finished-state mark worker's completion (design D5). A
