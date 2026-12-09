@@ -191,7 +191,7 @@ fn service_setup_admin_handshake_advertises_an_admin_only_connection() {
     let Ok(CtrlCmd::Hello(hello)) = hello_rx.recv() else {
         panic!("expected client hello");
     };
-    assert!(hello.supports_service_setup_admin());
+    assert!(hello.supports(mbv_ctrl::CTRL_CAP_SERVICE_SETUP_ADMIN));
     assert_eq!(hello.control_token.as_deref(), Some("admin-control-token"));
     assert!(matches!(state, CtrlEvent::UnifiedQueueState(_)));
 }
@@ -398,8 +398,8 @@ fn handshake_records_audio_only_capability_and_ignores_unknown_capability() {
         hello.capabilities.push("future-capability".to_string());
     });
 
-    assert!(compatibility.supports_audio_only);
-    assert!(compatibility.supports_answered_queue_ops);
+    assert!(compatibility.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
+    assert!(compatibility.supports(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS));
 }
 
 #[test]
@@ -410,8 +410,8 @@ fn handshake_without_audio_only_capability_defaults_to_video_capable() {
             .retain(|cap| cap != mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS);
     });
 
-    assert!(!compatibility.supports_audio_only);
-    assert!(!compatibility.supports_answered_queue_ops);
+    assert!(!compatibility.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
+    assert!(!compatibility.supports(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS));
 }
 
 /// switch-output-without-hand-off design D6: the Client's compatibility
@@ -428,7 +428,10 @@ fn handshake_records_output_switch_capability(#[case] advertised: bool) {
             .extend(advertised.then(|| mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH.to_string()));
     });
 
-    assert_eq!(compatibility.supports_output_switch, advertised);
+    assert_eq!(
+        compatibility.supports(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH),
+        advertised
+    );
 }
 
 /// add-subsonic-service task 8.2 (design D10): the Client's compatibility
@@ -444,7 +447,10 @@ fn handshake_records_subsonic_queue_capability(#[case] advertised: bool) {
             .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE);
     });
 
-    assert_eq!(compatibility.supports_subsonic_queue, advertised);
+    assert_eq!(
+        compatibility.supports(mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE),
+        advertised
+    );
 }
 
 /// gui-native-drag-and-drop design D15: the Client's compatibility records
@@ -462,27 +468,28 @@ fn handshake_records_queue_move_slots_capability(#[case] advertised: bool) {
             .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS);
     });
 
-    assert_eq!(compatibility.supports_queue_move_slots, advertised);
+    assert_eq!(
+        compatibility.supports(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS),
+        advertised
+    );
 }
 
-/// add-subsonic-service task 8.2 (spec `subsonic-service` *Subsonic is a
-/// singleton Remote Service*, design D10): the Subsonic setup signal reaches
-/// only an Owner that advertised `subsonic-queue`. An Owner without it never
-/// decodes the command, so the signal reports a restart requirement instead
-/// of sending it; Emby and Audiobookshelf negotiate no such bit.
+/// add-subsonic-service task 8.2 (spec `ctrl-protocol` *Subsonic owner-service
+/// reconciliation is capability-gated*, design D10): the Subsonic setup signal
+/// reaches only an Owner that advertised `subsonic-queue`. An Owner without it
+/// never decodes the command, so the signal reports a restart requirement
+/// instead of sending it. Emby names no capability, and Audiobookshelf's two
+/// are ones every current peer advertises.
 #[test]
 fn the_subsonic_setup_signal_requires_the_subsonic_queue_capability() {
-    let mut without = CtrlCompatibility::current();
-    without.supports_subsonic_queue = false;
+    let without = CtrlCompatibility::current();
     assert_eq!(
         missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &without),
-        Some("the running mbv cannot hold Subsonic items; restart it")
+        Some("the running mbv cannot hold Subsonic items; restart it".to_owned())
     );
 
-    let with = CtrlCompatibility {
-        supports_subsonic_queue: true,
-        ..without
-    };
+    let mut with = without.clone();
+    with.set(mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE, true);
     assert_eq!(
         missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &with),
         None

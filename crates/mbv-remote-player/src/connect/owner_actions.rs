@@ -107,23 +107,22 @@ fn await_setup_answer(
 }
 
 /// The reason a local Owner cannot receive one kind's setup signal, if its
-/// Hello lacks the capability that signal depends on. `ApplyServiceSetup`
-/// itself carries no optional field, so only Subsonic gates on one
-/// (add-subsonic-service design D10): a peer that does not decode
-/// `subsonic-queue` cannot hold Subsonic items, so it receives no command it
-/// would only reject. Emby and Audiobookshelf negotiate no such bit.
+/// Hello lacks a capability that signal depends on. `ApplyServiceSetup` itself
+/// carries no optional field; the gate is the kind's own transport
+/// ([`CtrlCompatibility::admits_service`]), so a peer that cannot hold the
+/// kind's items receives no command about them (add-subsonic-service design
+/// D10) and the committed setup stays kept.
 pub(super) fn missing_setup_capability(
     kind: mbv_queue::ServiceKind,
     compatibility: &CtrlCompatibility,
-) -> Option<&'static str> {
-    match kind {
-        mbv_queue::ServiceKind::Subsonic if !compatibility.supports_subsonic_queue => {
-            Some("the running mbv cannot hold Subsonic items; restart it")
-        }
-        mbv_queue::ServiceKind::Emby
-        | mbv_queue::ServiceKind::Audiobookshelf
-        | mbv_queue::ServiceKind::Subsonic => None,
+) -> Option<String> {
+    if compatibility.admits_service(kind) {
+        return None;
     }
+    Some(format!(
+        "the running mbv cannot hold {} items; restart it",
+        kind.display_name()
+    ))
 }
 
 /// Best-effort signal to a running same-user Local daemon to reread its own
@@ -176,7 +175,7 @@ pub fn signal_local_snapclient_setup(revision: u64) -> Result<(), crate::RemoteP
     let Some((mut reader, compatibility)) = open_setup_control()? else {
         return Ok(());
     };
-    if !compatibility.supports_snapclient_host {
+    if !compatibility.supports(mbv_ctrl::CTRL_CAP_SNAPCLIENT_HOST) {
         return Err(crate::RemotePlayerError::restart_required(
             "the running mbv does not host a Snapclient; restart it",
         ));
@@ -243,7 +242,7 @@ where
     F: FnOnce() -> Result<String, crate::RemotePlayerError>,
 {
     let compatibility = read_server_hello(reader)?.compatibility;
-    if !compatibility.supports_owner_action {
+    if !compatibility.supports(mbv_ctrl::CTRL_CAP_OWNER_ACTION) {
         return Err(restart_required_too_old(action));
     }
     send_client_hello(

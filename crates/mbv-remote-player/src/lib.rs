@@ -465,53 +465,51 @@ impl RemotePlayer {
         self.owner_build = owner;
     }
 
+    /// Whether the Owner advertised `capability` at the handshake. Every
+    /// per-feature and per-Service answer is this one lookup in the negotiated
+    /// list (#1114).
     #[must_use]
-    pub fn supports_audiobookshelf_queue(&self) -> bool {
-        self.ctrl_compatibility.audiobookshelf.queue
+    pub fn supports(&self, capability: &str) -> bool {
+        self.ctrl_compatibility.supports(capability)
     }
 
+    /// Whether the Owner transports an item of `kind`: the negotiated ctrl
+    /// transport for that Service, which is part of Owner admission
+    /// (`CONTEXT.md`). A false answer means the Owner predates the capability:
+    /// the Client sends it no item of that kind.
     #[must_use]
-    pub fn supports_audiobookshelf_book_queue(&self) -> bool {
-        self.ctrl_compatibility.audiobookshelf.book_queue
-    }
-
-    /// The Owner decodes `QueueItem::Subsonic` in unified queue commands,
-    /// snapshots, and broadcasts (add-subsonic-service design D10). A static
-    /// transport capability, so a false answer means an Owner built before the
-    /// capability existed: the Client sends it no Subsonic item.
-    #[must_use]
-    pub fn supports_subsonic_queue(&self) -> bool {
-        self.ctrl_compatibility.supports_subsonic_queue
+    pub fn admits_service(&self, kind: mbv_queue::ServiceKind) -> bool {
+        self.ctrl_compatibility.admits_service(kind)
     }
 
     #[must_use]
     pub fn supports_queue_append(&self) -> bool {
-        self.ctrl_compatibility.supports_queue_append
+        self.ctrl_compatibility.supports_queue_append()
     }
 
     #[must_use]
     pub fn supports_lifecycle_shutdown(&self) -> bool {
-        self.ctrl_compatibility.supports_lifecycle_shutdown
+        self.supports(mbv_ctrl::CTRL_CAP_LIFECYCLE_SHUTDOWN)
     }
 
     #[must_use]
     pub fn supports_audio_only(&self) -> bool {
-        self.ctrl_compatibility.supports_audio_only
+        self.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY)
     }
 
     #[must_use]
     pub fn supports_owner_queue_source_update(&self) -> bool {
-        self.ctrl_compatibility.supports_owner_queue_source_update
+        self.supports(mbv_ctrl::CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE)
     }
 
     #[must_use]
     pub fn supports_answered_queue_ops(&self) -> bool {
-        self.ctrl_compatibility.supports_answered_queue_ops
+        self.supports(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS)
     }
 
     #[must_use]
     pub fn supports_queue_shuffle(&self) -> bool {
-        self.ctrl_compatibility.supports_queue_shuffle
+        self.supports(mbv_ctrl::CTRL_CAP_QUEUE_SHUFFLE)
     }
 
     /// The owner accepts `CtrlCmd::UnifiedQueueMoveSlots`, the one-command
@@ -520,25 +518,24 @@ impl RemotePlayer {
     /// group move instead.
     #[must_use]
     pub fn supports_queue_move_slots(&self) -> bool {
-        self.ctrl_compatibility.supports_queue_move_slots
+        self.supports(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS)
     }
 
     /// The owner honors the optional `start_position_secs` field on a
     /// whole-queue replacement (queue-handoff-and-take design D4).
     #[must_use]
     pub fn supports_queue_replace_start_position(&self) -> bool {
-        self.ctrl_compatibility
-            .supports_queue_replace_start_position
+        self.supports(mbv_ctrl::CTRL_CAP_QUEUE_REPLACE_START_POSITION)
     }
 
     #[must_use]
     pub fn supports_playback_output(&self) -> bool {
-        self.ctrl_compatibility.supports_playback_output
+        self.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT)
     }
 
     #[must_use]
     pub fn supports_emby_session_output(&self) -> bool {
-        self.ctrl_compatibility.supports_emby_session_output
+        self.supports(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT)
     }
 
     /// The owner accepts `CtrlCmd::SwitchPlaybackOutput`, which changes the
@@ -546,14 +543,7 @@ impl RemotePlayer {
     /// (switch-output-without-hand-off design D6).
     #[must_use]
     pub fn supports_output_switch(&self) -> bool {
-        self.ctrl_compatibility.supports_output_switch
-    }
-
-    /// The owner accepts Twitch items in unified queue commands
-    /// (twitch-url-playback design D6).
-    #[must_use]
-    pub fn supports_twitch_queue(&self) -> bool {
-        self.ctrl_compatibility.supports_twitch_queue
+        self.supports(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH)
     }
 
     /// The owner takes Queue credentials on a whole-queue replacement or an
@@ -561,7 +551,7 @@ impl RemotePlayer {
     /// advertises it, so the Client attaches credentials only here.
     #[must_use]
     pub fn supports_queue_credentials(&self) -> bool {
-        self.ctrl_compatibility.supports_queue_credentials
+        self.supports(mbv_ctrl::CTRL_CAP_QUEUE_CREDENTIALS)
     }
 
     /// Snapshot of the owner-reported playback state. Locks internally and

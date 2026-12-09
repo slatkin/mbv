@@ -344,7 +344,7 @@ fn run_bounded_handshake(
             // carries its own short timeout, and an absent or late seed
             // just returns None and degrades to the reader-thread path —
             // the connect never fails or hangs on the seed.
-            let seed = if ctrl_compatibility.supports_playback_output {
+            let seed = if ctrl_compatibility.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT) {
                 read_playback_output_seed(&mut reader, seed_read_timeout)
             } else {
                 SeedLineRead::default()

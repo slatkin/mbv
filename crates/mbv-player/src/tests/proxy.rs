@@ -23,8 +23,8 @@ fn proxy_audiobookshelf_item() -> QueueItem {
 
 fn capability_abs_disabled() -> CtrlCompatibility {
     let mut compat = CtrlCompatibility::current();
-    compat.audiobookshelf.queue = false;
-    compat.audiobookshelf.book_queue = false;
+    compat.set(mbv_ctrl::CTRL_CAP_ABS_QUEUE, false);
+    compat.set(mbv_ctrl::CTRL_CAP_ABS_BOOK_QUEUE, false);
     compat
 }
 
@@ -54,7 +54,7 @@ fn owner_audio_only_reflects_remote_capability() {
     let (mut remote, _event_rx, _cmd_rx) = RemotePlayer::stub_with_command_rx(vec![], 0);
     assert!(!PlayerProxy::from_remote(remote.clone(), false).owner_is_audio_only());
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-    compatibility.supports_audio_only = true;
+    compatibility.set(mbv_ctrl::CTRL_CAP_AUDIO_ONLY, true);
     remote.set_ctrl_compatibility_for_test(compatibility);
     assert!(PlayerProxy::from_remote(remote, false).owner_is_audio_only());
 }
@@ -89,7 +89,7 @@ fn shuffle_queue_sends_the_shuffle_command_only_to_a_capable_owner() {
     cmd_rx.try_recv().unwrap_err();
 
     let mut compatibility = CtrlCompatibility::current();
-    compatibility.supports_queue_shuffle = true;
+    compatibility.set(mbv_ctrl::CTRL_CAP_QUEUE_SHUFFLE, true);
     remote.set_ctrl_compatibility_for_test(compatibility);
     let proxy = PlayerProxy::from_remote(remote, false);
     assert!(proxy.supports_queue_shuffle());

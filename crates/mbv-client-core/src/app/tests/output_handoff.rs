@@ -32,8 +32,8 @@ fn cast_output_owner_app(
     let (mut remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-    compatibility.supports_playback_output = true;
-    compatibility.supports_output_switch = output_switch;
+    compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
+    compatibility.set(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH, output_switch);
     remote.set_ctrl_compatibility_for_test(compatibility);
     remote.update_status(|status| status.active = active);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
@@ -88,8 +88,8 @@ fn switch_capable_app(
             let (mut remote, player_rx, cmd_rx) =
                 mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
             let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-            compatibility.supports_emby_session_output = true;
-            compatibility.supports_output_switch = true;
+            compatibility.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
+            compatibility.set(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH, true);
             remote.set_ctrl_compatibility_for_test(compatibility);
             remote.update_status(|status| status.active = true);
             app.player = mbv_player::PlayerProxy::from_remote(remote, false);
@@ -427,8 +427,8 @@ fn thin_client_app_on_mbvd() -> (
     mpsc::Receiver<mbv_ctrl::CtrlCmd>,
 ) {
     let mut home_compat = mbv_ctrl::CtrlCompatibility::current();
-    home_compat.supports_playback_output = true;
-    home_compat.supports_emby_session_output = true;
+    home_compat.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
+    home_compat.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
     let (mut app, home_cmd_rx) =
         make_local_daemon_app_stub_with_cmd_rx_and_compat(make_audio_items(2), home_compat);
     let (mut peer, _peer_rx, peer_cmd_rx) =

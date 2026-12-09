@@ -268,7 +268,7 @@ fn app_with_cmd_rx() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     let (mut remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-    compatibility.supports_answered_queue_ops = false;
+    compatibility.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     remote.set_ctrl_compatibility_for_test(compatibility);
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
     let mut app = built::built_app(player, player_rx);
@@ -552,7 +552,7 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
     let (mut remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-    compatibility.supports_playback_output = true;
+    compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
     remote.set_ctrl_compatibility_for_test(compatibility);
     remote.update_status(|status| {
         status.active = true;

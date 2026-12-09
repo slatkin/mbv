@@ -3,12 +3,14 @@
 
 use super::*;
 use crate::ctrl::CtrlClients;
+use mbv_ctrl::{CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_SNAPCLIENT_HOST};
 
 /// A classified Hello that advertised (or did not advertise)
 /// `named-queues`.
 fn classified_hello(named_queues: bool) -> HelloClassification {
     HelloClassification {
-        audiobookshelf: CtrlAudiobookshelfCapabilities::default(),
+        abs_progress: false,
+        abs_book_progress: false,
         capabilities: crate::ctrl::PeerHelloCapabilities {
             named_queues: crate::ctrl::NamedQueues::of(named_queues),
             ..Default::default()
@@ -80,8 +82,8 @@ fn only_the_local_owner_advertises_named_queues() {
         Some("control-token"),
     );
 
-    assert!(!packaged.supports_named_queues());
-    assert!(local.supports_named_queues());
+    assert!(!packaged.supports(CTRL_CAP_NAMED_QUEUES));
+    assert!(local.supports(CTRL_CAP_NAMED_QUEUES));
 }
 
 /// Contract: add-snapcast-service design D12 — only the local Owner
@@ -100,8 +102,8 @@ fn only_the_local_owner_advertises_snapclient_host() {
         Some("control-token"),
     );
 
-    assert!(!packaged.supports_snapclient_host());
-    assert!(local.supports_snapclient_host());
+    assert!(!packaged.supports(CTRL_CAP_SNAPCLIENT_HOST));
+    assert!(local.supports(CTRL_CAP_SNAPCLIENT_HOST));
 }
 
 /// Contract: spec `ctrl-protocol` *Queue credential transport is additively
@@ -120,8 +122,8 @@ fn only_the_packaged_owner_advertises_queue_credentials() {
         Some("control-token"),
     );
 
-    assert!(packaged.supports_queue_credentials());
-    assert!(!local.supports_queue_credentials());
+    assert!(packaged.supports(CTRL_CAP_QUEUE_CREDENTIALS));
+    assert!(!local.supports(CTRL_CAP_QUEUE_CREDENTIALS));
 }
 
 /// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
@@ -140,21 +142,8 @@ fn every_daemon_role_advertises_subsonic_queue() {
         DaemonRole::Local,
         Some("control-token"),
     );
-    let cleared = daemon_hello(
-        DaemonHelloCaps {
-            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Unsupported,
-            ..Default::default()
-        },
-        DaemonRole::Local,
-        Some("control-token"),
-    );
-
-    assert!(packaged.supports_subsonic_queue());
-    assert!(local.supports_subsonic_queue());
-    assert!(
-        !cleared.supports_subsonic_queue(),
-        "a runtime that cannot decode a Subsonic item does not advertise it"
-    );
+    assert!(packaged.supports(CTRL_CAP_SUBSONIC_QUEUE));
+    assert!(local.supports(CTRL_CAP_SUBSONIC_QUEUE));
 }
 
 /// Contract: gui-native-drag-and-drop design D15 — `queue-move-slots` is a
@@ -174,8 +163,8 @@ fn every_daemon_role_advertises_queue_move_slots() {
         Some("control-token"),
     );
 
-    assert!(packaged.supports_queue_move_slots());
-    assert!(local.supports_queue_move_slots());
+    assert!(packaged.supports(CTRL_CAP_QUEUE_MOVE_SLOTS));
+    assert!(local.supports(CTRL_CAP_QUEUE_MOVE_SLOTS));
 }
 
 /// Contract: add-snapcast-service design D12 — a service-setup admin

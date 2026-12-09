@@ -1,10 +1,8 @@
 use super::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
-    CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_AUDIO_ONLY, CTRL_CAP_CONTROL_AUTH,
-    CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
-    CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
-    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_CONTROL_AUTH, CTRL_CAP_EMBY_PERSON_IMAGES,
+    CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE,
+    CTRL_CAP_PINNED_WINDOW, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
     CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
     CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE,
     CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
@@ -14,6 +12,25 @@ use serde::{Deserialize, Serialize};
 use crate::{BUILD_ID, BuildInfo, wire_id};
 
 use super::CtrlError;
+
+/// The ctrl capabilities a Service kind's queue items require before a peer may
+/// receive one. Emby items need none: every protocol version a peer can
+/// negotiate decodes them. Audiobookshelf needs both of its transport
+/// capabilities — episodes and books are separate capabilities, and a peer
+/// holding one and not the other cannot carry a whole Audiobookshelf queue.
+/// Subsonic items need the one additive transport capability
+/// (add-subsonic-service design D10).
+///
+/// The match is exhaustive over `ServiceKind`, so a new kind fails to compile
+/// until it names its capabilities.
+#[must_use]
+pub fn service_queue_capabilities(kind: mbv_queue::ServiceKind) -> &'static [&'static str] {
+    match kind {
+        mbv_queue::ServiceKind::Emby => &[],
+        mbv_queue::ServiceKind::Audiobookshelf => &[CTRL_CAP_ABS_QUEUE, CTRL_CAP_ABS_BOOK_QUEUE],
+        mbv_queue::ServiceKind::Subsonic => &[CTRL_CAP_SUBSONIC_QUEUE],
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CtrlHello {
@@ -127,13 +144,24 @@ impl CtrlHello {
         hello
     }
 
+    /// Whether this Hello advertises `capability`. A Hello carries the
+    /// capabilities the sending binary decodes (spec `ctrl-protocol`
+    /// *Capability is the primary routing signal, rejection the backstop*), so
+    /// an absent name means the peer does not know it.
+    #[must_use]
+    pub fn supports(&self, capability: &str) -> bool {
+        self.capabilities.iter().any(|held| held == capability)
+    }
+
     pub fn validate_peer(&self) -> Result<(), CtrlError> {
         self.compatibility()?;
         self.validate_required_capabilities()
     }
 
+    /// What this Hello negotiates: the protocol version both sides speak and
+    /// the capabilities the peer advertised.
     pub fn compatibility(&self) -> Result<CtrlCompatibility, CtrlError> {
-        CtrlCompatibility::for_peer(self.protocol_version)
+        CtrlCompatibility::negotiated(self)
     }
 
     fn validate_required_capabilities(&self) -> Result<(), CtrlError> {
@@ -142,135 +170,11 @@ impl CtrlHello {
             CTRL_CAP_START_INDEX,
             CTRL_CAP_STATUS_ONLY,
         ] {
-            if !self.capabilities.iter().any(|cap| cap == required) {
+            if !self.supports(required) {
                 return Err(CtrlError::missing_capability(required));
             }
         }
         Ok(())
-    }
-
-    #[must_use]
-    pub fn supports_lifecycle_shutdown(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_LIFECYCLE_SHUTDOWN)
-    }
-
-    #[must_use]
-    pub fn supports_audio_only(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_AUDIO_ONLY)
-    }
-
-    #[must_use]
-    pub fn supports_control_auth(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_CONTROL_AUTH)
-    }
-
-    #[must_use]
-    pub fn supports_abs_queue(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_ABS_QUEUE)
-    }
-
-    #[must_use]
-    pub fn supports_abs_progress(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_ABS_PROGRESS)
-    }
-
-    #[must_use]
-    pub fn supports_abs_book_queue(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_ABS_BOOK_QUEUE)
-    }
-
-    #[must_use]
-    pub fn supports_abs_book_progress(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_ABS_BOOK_PROGRESS)
-    }
-
-    #[must_use]
-    pub fn supports_owner_queue_source_update(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE)
-    }
-
-    #[must_use]
-    pub fn supports_answered_queue_ops(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_ANSWERED_QUEUE_OPS)
-    }
-
-    /// The peer can decode `QueueItem::Twitch` in unified queue commands,
-    /// snapshots, and broadcasts (twitch-url-playback design D6).
-    #[must_use]
-    pub fn supports_twitch_queue(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_TWITCH_QUEUE)
-    }
-
-    /// The peer can decode `QueueItem::Subsonic` in unified queue commands,
-    /// snapshots, and broadcasts. A static transport capability: it says the
-    /// peer decodes the wire shape, never that a Subsonic setup is stored
-    /// (add-subsonic-service design D10).
-    #[must_use]
-    pub fn supports_subsonic_queue(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_SUBSONIC_QUEUE)
-    }
-
-    /// The peer holds several Named queues and serves the `NamedQueue*`
-    /// commands and events (gui-named-queues design D3).
-    #[must_use]
-    pub fn supports_named_queues(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_NAMED_QUEUES)
-    }
-
-    #[must_use]
-    pub fn supports_service_setup_admin(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_SERVICE_SETUP_ADMIN)
-    }
-
-    #[must_use]
-    pub fn supports_owner_action(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_OWNER_ACTION)
-    }
-
-    /// The peer accepts `CtrlCmd::UnifiedQueueShuffle`, the one-time reorder
-    /// of the queue contents (queue-content-shuffle design D4).
-    #[must_use]
-    pub fn supports_queue_shuffle(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_QUEUE_SHUFFLE)
-    }
-
-    /// The peer accepts `CtrlCmd::UnifiedQueueMoveSlots`, which moves one or
-    /// more slot runs as one queue edit (gui-native-drag-and-drop design D15).
-    #[must_use]
-    pub fn supports_queue_move_slots(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_QUEUE_MOVE_SLOTS)
     }
 
     /// Add the `snapclient-host` capability to the Hello of a peer that hosts
@@ -280,76 +184,6 @@ impl CtrlHello {
     pub fn with_snapclient_host(mut self) -> Self {
         self.capabilities.push(CTRL_CAP_SNAPCLIENT_HOST.to_string());
         self
-    }
-
-    /// The peer honors the optional `start_position_secs` field on
-    /// `CtrlCmd::UnifiedQueueReplace` (queue-handoff-and-take design D4).
-    #[must_use]
-    pub fn supports_queue_replace_start_position(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_QUEUE_REPLACE_START_POSITION)
-    }
-
-    /// The peer can decode the optional Emby person `id` and
-    /// `primary_image_tag` in unified queue item payloads (gui-hero-design-polish D3).
-    #[must_use]
-    pub fn supports_emby_person_images(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_EMBY_PERSON_IMAGES)
-    }
-
-    #[must_use]
-    pub fn supports_playback_output(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_PLAYBACK_OUTPUT)
-    }
-
-    /// The peer accepts an Emby Session output selection and receives the
-    /// Emby Session output state (emby-session-owner-output design D3).
-    #[must_use]
-    pub fn supports_emby_session_output(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_EMBY_SESSION_OUTPUT)
-    }
-
-    /// The peer accepts `CtrlCmd::SwitchPlaybackOutput`, which changes the
-    /// playback output without handing playback off to it (design D4 of
-    /// `switch-output-without-hand-off`).
-    #[must_use]
-    pub fn supports_output_switch(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_OUTPUT_SWITCH)
-    }
-
-    #[must_use]
-    pub fn supports_pinned_window(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_PINNED_WINDOW)
-    }
-
-    /// The peer hosts a Snapclient output and serves
-    /// `CtrlCmd::ApplySnapclientSetup`.
-    #[must_use]
-    pub fn supports_snapclient_host(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_SNAPCLIENT_HOST)
-    }
-
-    /// The peer takes Queue credentials on `CtrlCmd::UnifiedQueueReplace` and
-    /// `CtrlCmd::UnifiedQueueAppend` (design D1 of `mbvd-queue-credentials`).
-    /// Only packaged `mbvd` advertises it.
-    #[must_use]
-    pub fn supports_queue_credentials(&self) -> bool {
-        self.capabilities
-            .iter()
-            .any(|cap| cap == CTRL_CAP_QUEUE_CREDENTIALS)
     }
 
     pub fn validate_control_credential(&self, expected: &str) -> Result<(), CtrlError> {
@@ -373,116 +207,51 @@ impl CtrlHello {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "queue/progress/book_queue/book_progress are four independently negotiated peer capabilities, not one state (design analysis, issue #804)"
-)]
-pub struct CtrlAudiobookshelfCapabilities {
-    pub queue: bool,
-    pub progress: bool,
-    pub book_queue: bool,
-    pub book_progress: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each supports_* bit is an independently negotiated optional protocol feature; no honest enum or bundle exists across queue/lifecycle/audio/auth/owner-source-update (design analysis, issue #804)"
-)]
+/// What one ctrl peer negotiated at Hello: the protocol version both sides
+/// speak, and the capabilities the peer advertised.
+///
+/// The advertised list is the whole answer. Every per-feature and per-Service
+/// question is a lookup in it ([`Self::supports`], [`Self::admits_service`]), so
+/// no capability is a field of its own and no per-Service shape can drift from
+/// another (#1114).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CtrlCompatibility {
     pub peer_protocol_version: u32,
     pub client_protocol_version: u32,
-    pub supports_queue_append: bool,
-    pub supports_lifecycle_shutdown: bool,
-    pub supports_audio_only: bool,
-    pub supports_control_auth: bool,
-    pub audiobookshelf: CtrlAudiobookshelfCapabilities,
-    pub supports_owner_queue_source_update: bool,
-    pub supports_answered_queue_ops: bool,
-    /// The peer runs Owner actions (`CtrlCmd::RunOwnerAction`); set from the
-    /// peer Hello's `owner-action` capability by the Client's handshake.
-    pub supports_owner_action: bool,
-    /// The peer accepts `CtrlCmd::UnifiedQueueShuffle`; set from the peer
-    /// Hello's `queue-shuffle` capability by the Client's handshake.
-    pub supports_queue_shuffle: bool,
-    /// The peer accepts `CtrlCmd::UnifiedQueueMoveSlots`, the one-command
-    /// move of several slot runs (gui-native-drag-and-drop design D15); set
-    /// from the peer Hello's `queue-move-slots` capability by the Client's
-    /// handshake.
-    pub supports_queue_move_slots: bool,
-    /// The peer honors the optional `start_position_secs` field on
-    /// `CtrlCmd::UnifiedQueueReplace`; set from the peer Hello's
-    /// `queue-replace-start-position` capability by the Client's handshake.
-    pub supports_queue_replace_start_position: bool,
-    /// The peer accepts `CtrlCmd::SelectPlaybackOutput` and reports
-    /// `CtrlEvent::PlaybackOutput` (cast-owner-output design D3); set from
-    /// the peer Hello's `playback-output` capability by the Client's
-    /// handshake.
-    pub supports_playback_output: bool,
-    /// The peer hosts and accepts an Emby Session output
-    /// (emby-session-owner-output design D3); set from the peer Hello's
-    /// `emby-session-output` capability by the Client's handshake.
-    pub supports_emby_session_output: bool,
-    /// The peer accepts `CtrlCmd::SwitchPlaybackOutput`, which changes the
-    /// playback output without handing playback off to it
-    /// (switch-output-without-hand-off design D6); set from the peer Hello's
-    /// `output-switch` capability by the Client's handshake.
-    pub supports_output_switch: bool,
-    /// The peer can decode `QueueItem::Twitch` in unified queue commands,
-    /// snapshots, and broadcasts (twitch-url-playback design D6); set from
-    /// the peer Hello's `twitch-queue` capability by the Client's handshake.
-    pub supports_twitch_queue: bool,
-    /// The peer takes Queue credentials on a whole-queue replacement or an
-    /// append (design D1 of `mbvd-queue-credentials`); set from the peer
-    /// Hello's `queue-credentials` capability by the Client's handshake. Only
-    /// packaged `mbvd` advertises it.
-    pub supports_queue_credentials: bool,
-    /// The peer hosts a Snapclient output and serves
-    /// `CtrlCmd::ApplySnapclientSetup` (add-snapcast-service design D12);
-    /// set from the peer Hello's `snapclient-host` capability by the
-    /// Client's handshake.
-    pub supports_snapclient_host: bool,
-    /// The peer decodes `QueueItem::Subsonic` in unified queue commands,
-    /// snapshots, and broadcasts, and serves `CtrlCmd::ApplyServiceSetup` for
-    /// the kind (add-subsonic-service design D10); set from the peer Hello's
-    /// `subsonic-queue` capability by the Client's handshake. A static
-    /// transport capability: it never says a Subsonic setup is stored.
-    pub supports_subsonic_queue: bool,
+    /// The capabilities the peer's Hello carried, verbatim. A capability this
+    /// client does not know stays in the list and is simply never asked for.
+    capabilities: Vec<String>,
 }
 
 impl CtrlCompatibility {
+    /// The compatibility a peer of `peer_protocol_version` guarantees before it
+    /// sends a Hello: the capabilities every binary of that version decodes.
     pub fn for_peer(peer_protocol_version: u32) -> Result<Self, CtrlError> {
         match peer_protocol_version {
             CTRL_PROTOCOL_VERSION => Ok(Self {
                 peer_protocol_version,
                 client_protocol_version: CTRL_PROTOCOL_VERSION,
-                supports_queue_append: true,
-                supports_lifecycle_shutdown: false,
-                supports_audio_only: false,
-                supports_control_auth: true,
-                audiobookshelf: CtrlAudiobookshelfCapabilities {
-                    queue: true,
-                    progress: true,
-                    book_queue: true,
-                    book_progress: true,
-                },
-                supports_owner_queue_source_update: false,
-                supports_answered_queue_ops: false,
-                supports_owner_action: false,
-                supports_queue_shuffle: false,
-                supports_queue_move_slots: false,
-                supports_queue_replace_start_position: false,
-                supports_playback_output: false,
-                supports_emby_session_output: false,
-                supports_output_switch: false,
-                supports_twitch_queue: false,
-                supports_queue_credentials: false,
-                supports_snapclient_host: false,
-                supports_subsonic_queue: false,
+                capabilities: [
+                    CTRL_CAP_CONTROL_AUTH,
+                    CTRL_CAP_ABS_QUEUE,
+                    CTRL_CAP_ABS_PROGRESS,
+                    CTRL_CAP_ABS_BOOK_QUEUE,
+                    CTRL_CAP_ABS_BOOK_PROGRESS,
+                ]
+                .map(str::to_string)
+                .to_vec(),
             }),
             _ => Err(CtrlError::incompatible_protocol(peer_protocol_version)),
         }
+    }
+
+    /// The negotiation a peer's Hello settles: its protocol version must be
+    /// supported, and the capabilities it advertised become the whole answer.
+    pub fn negotiated(hello: &CtrlHello) -> Result<Self, CtrlError> {
+        Self::for_peer(hello.protocol_version).map(|mut compatibility| {
+            compatibility.capabilities.clone_from(&hello.capabilities);
+            compatibility
+        })
     }
 
     /// # Panics
@@ -494,5 +263,39 @@ impl CtrlCompatibility {
     #[must_use]
     pub fn current() -> Self {
         Self::for_peer(CTRL_PROTOCOL_VERSION).expect("local ctrl protocol version is compatible")
+    }
+
+    /// Whether the peer advertised `capability`.
+    #[must_use]
+    pub fn supports(&self, capability: &str) -> bool {
+        self.capabilities.iter().any(|held| held == capability)
+    }
+
+    /// Record whether the peer advertised `capability`. A test states the peer
+    /// it needs through this, instead of assembling a struct field by field.
+    pub fn set(&mut self, capability: &str, supported: bool) {
+        self.capabilities.retain(|held| held != capability);
+        if supported {
+            self.capabilities.push(capability.to_string());
+        }
+    }
+
+    /// Whether the peer accepts an item of `kind` into its queue. `CONTEXT.md`
+    /// (*Owner admission / Service eligibility*) makes the negotiated transport
+    /// for that item kind part of admission; the per-kind table is
+    /// [`service_queue_capabilities`].
+    #[must_use]
+    pub fn admits_service(&self, kind: mbv_queue::ServiceKind) -> bool {
+        service_queue_capabilities(kind)
+            .iter()
+            .all(|capability| self.supports(capability))
+    }
+
+    /// The peer appends to a whole queue. Appending arrived with the protocol
+    /// version itself, so every version this crate negotiates has it and no
+    /// capability names it.
+    #[must_use]
+    pub fn supports_queue_append(&self) -> bool {
+        self.peer_protocol_version == CTRL_PROTOCOL_VERSION
     }
 }

@@ -125,7 +125,9 @@ impl RemotePlayer {
         current_idx: usize,
     ) -> (Self, mpsc::Receiver<PlayerEvent>, mpsc::Receiver<CtrlCmd>) {
         let (mut remote, event_rx, cmd_rx) = Self::stub_with_command_rx(items, current_idx);
-        remote.ctrl_compatibility.supports_owner_queue_source_update = true;
+        remote
+            .ctrl_compatibility
+            .set(mbv_ctrl::CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, true);
         (remote, event_rx, cmd_rx)
     }
 
@@ -138,7 +140,9 @@ impl RemotePlayer {
         current_idx: usize,
     ) -> (Self, mpsc::Receiver<PlayerEvent>, mpsc::Receiver<CtrlCmd>) {
         let (mut remote, event_rx, cmd_rx) = Self::stub_with_command_rx(items, current_idx);
-        remote.ctrl_compatibility.supports_audio_only = true;
+        remote
+            .ctrl_compatibility
+            .set(mbv_ctrl::CTRL_CAP_AUDIO_ONLY, true);
         (remote, event_rx, cmd_rx)
     }
 
@@ -153,8 +157,12 @@ impl RemotePlayer {
         current_idx: usize,
     ) -> (Self, mpsc::Receiver<PlayerEvent>, mpsc::Receiver<CtrlCmd>) {
         let (mut remote, event_rx, cmd_rx) = Self::stub_with_command_rx(items, current_idx);
-        remote.ctrl_compatibility.supports_answered_queue_ops = true;
-        remote.ctrl_compatibility.supports_owner_queue_source_update = true;
+        remote
+            .ctrl_compatibility
+            .set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, true);
+        remote
+            .ctrl_compatibility
+            .set(mbv_ctrl::CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, true);
         (remote, event_rx, cmd_rx)
     }
 }

@@ -3,7 +3,9 @@ use super::*;
 #[test]
 fn answered_queue_op_is_correlated_and_sent_on_the_wire() {
     let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-    remote.ctrl_compatibility.supports_answered_queue_ops = true;
+    remote
+        .ctrl_compatibility
+        .set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, true);
     let op = remote
         .send_queue_op(QueueOp::RemoveSlot { slot_id: 17 }, None)
         .unwrap();
@@ -57,7 +59,9 @@ fn answered_queue_op_is_correlated_and_sent_on_the_wire() {
 #[test]
 fn legacy_queue_op_sends_without_an_operation_id() {
     let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-    remote.ctrl_compatibility.supports_answered_queue_ops = false;
+    remote
+        .ctrl_compatibility
+        .set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     assert_eq!(
         remote
             .send_queue_op(QueueOp::RemoveSlot { slot_id: 17 }, None)
@@ -553,7 +557,7 @@ fn replace_start_position_is_sent_only_to_an_owner_that_advertises_the_capabilit
     let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     remote
         .ctrl_compatibility
-        .supports_queue_replace_start_position = advertises;
+        .set(mbv_ctrl::CTRL_CAP_QUEUE_REPLACE_START_POSITION, advertises);
 
     remote
         .send_queue_op(
@@ -580,7 +584,9 @@ fn replace_start_position_is_sent_only_to_an_owner_that_advertises_the_capabilit
 #[test]
 fn a_named_queue_operation_names_its_queue_on_the_wire() {
     let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-    remote.ctrl_compatibility.supports_answered_queue_ops = true;
+    remote
+        .ctrl_compatibility
+        .set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, true);
     let queue = mbv_queue::NamedQueueId::from_raw(7);
 
     remote
@@ -643,7 +649,9 @@ fn queue_credentials_reach_only_an_owner_that_advertises_the_capability(
     #[case] expected_credentials: usize,
 ) {
     let (mut remote, _events, commands) = RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-    remote.ctrl_compatibility.supports_queue_credentials = advertises;
+    remote
+        .ctrl_compatibility
+        .set(mbv_ctrl::CTRL_CAP_QUEUE_CREDENTIALS, advertises);
 
     remote
         .send_queue_op(

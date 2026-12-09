@@ -25,10 +25,9 @@ fn target_choices_mark_the_attached_output() {
     // the stub's baseline advertises none, so the test swaps in a remote
     // whose capability list carries it.
     let (mut remote, _event_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-    remote.set_ctrl_compatibility_for_test(mbv_ctrl::CtrlCompatibility {
-        supports_playback_output: true,
-        ..mbv_ctrl::CtrlCompatibility::current()
-    });
+    let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+    compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
+    remote.set_ctrl_compatibility_for_test(compatibility);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
     let mut local_session = make_session("woims", "Emby for mbv");
     local_session.id = "session-1".to_string();

@@ -24,7 +24,6 @@ fn start_ctrl_auth_test_peer(
             audio_only,
             playback_output: false,
             emby_session_output: false,
-            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
         },
         role,
         crate::owner_settings::fixed_reader(false),
@@ -244,7 +243,7 @@ fn local_ctrl_socket_accepts_valid_control_credential_without_emby() {
     let CtrlEvent::Hello(hello) = hello else {
         panic!("expected daemon hello");
     };
-    assert!(hello.supports_control_auth());
+    assert!(hello.supports(mbv_ctrl::CTRL_CAP_CONTROL_AUTH));
 
     let mut writer = reader.get_mut().try_clone().unwrap();
     let client_hello = CtrlCmd::Hello(CtrlHello::current_control_client(
@@ -296,7 +295,7 @@ fn audio_only_daemon_advertises_capability_in_ctrl_hello() {
     let CtrlEvent::Hello(hello) = serde_json::from_str(line.trim_end()).unwrap() else {
         panic!("expected daemon hello");
     };
-    assert!(hello.supports_audio_only());
+    assert!(hello.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
 }
 
 #[test]
@@ -310,8 +309,8 @@ fn packaged_ctrl_socket_accepts_compatible_client_without_credentials() {
     let CtrlEvent::Hello(hello) = hello else {
         panic!("expected daemon hello");
     };
-    assert!(!hello.supports_control_auth());
-    assert!(!hello.supports_audio_only());
+    assert!(!hello.supports(mbv_ctrl::CTRL_CAP_CONTROL_AUTH));
+    assert!(!hello.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
 
     let mut writer = reader.get_mut().try_clone().unwrap();
     writeln!(

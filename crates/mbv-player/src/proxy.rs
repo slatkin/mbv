@@ -30,16 +30,16 @@ impl PlayerProxy {
 
     #[must_use]
     pub fn can_admit_audiobookshelf(&self) -> bool {
-        self.remote.supports_audiobookshelf_queue()
-            && self.remote.supports_audiobookshelf_book_queue()
+        self.remote
+            .admits_service(mbv_queue::ServiceKind::Audiobookshelf)
     }
 
     /// Whether the attached Owner accepts Subsonic queue items
     /// (add-subsonic-service design D10): the Client sends it no Subsonic item
-    /// when it does not advertise the `subsonic-queue` capability.
+    /// when it did not negotiate that Service's transport.
     #[must_use]
     pub fn can_admit_subsonic(&self) -> bool {
-        self.remote.supports_subsonic_queue()
+        self.remote.admits_service(mbv_queue::ServiceKind::Subsonic)
     }
 
     #[must_use]
@@ -106,9 +106,9 @@ impl PlayerProxy {
         if slots.is_empty()
             || slots.iter().any(|slot| {
                 (slot.item.as_audiobookshelf().is_some()
-                    && !self.remote.supports_audiobookshelf_queue())
+                    && !self.remote.supports(mbv_ctrl::CTRL_CAP_ABS_QUEUE))
                     || (slot.item.as_audiobookshelf_book().is_some()
-                        && !self.remote.supports_audiobookshelf_book_queue())
+                        && !self.remote.supports(mbv_ctrl::CTRL_CAP_ABS_BOOK_QUEUE))
             })
         {
             return false;

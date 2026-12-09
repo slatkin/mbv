@@ -25,7 +25,7 @@ fn stub_feed_entry() -> mbv_queue::FeedEntry {
 // decode tolerance no fixture row owns.
 #[test]
 fn unified_ctrl_behavior_is_capability_gated_and_additive() {
-    assert!(CtrlHello::current().supports_answered_queue_ops());
+    assert!(CtrlHello::current().supports(CTRL_CAP_ANSWERED_QUEUE_OPS));
 
     for legacy_json in [
         r#"{"UnifiedQueueReplace":{"items":[],"slots":[],"start_idx":null,"source":{"type":"unknown"}}}"#,

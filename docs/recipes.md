@@ -35,8 +35,13 @@ or for a new field on an existing message.
    *Proof:* `cargo check -p mbv-ctrl`.
 3. **Capability.** Add a `CTRL_CAP_*` constant with a doc comment in
    `protocol.rs`. Re-export it from `lib.rs`. Advertise it in `CtrlHello`
-   (`hello.rs`: `current()` or a `with_*` builder) and add a `supports_*`
-   accessor. If the Owner advertises it, set it in `DaemonHelloCaps`
+   (`hello.rs`: `current()` or a `with_*` builder). Nothing else names it on the
+   Client side: the handshake negotiates the peer's advertised list once
+   (`CtrlHello::compatibility`), and every reader asks that list —
+   `CtrlCompatibility::supports(CTRL_CAP_*)`, `RemotePlayer::supports`, or, for
+   an item kind, `admits_service` off the one `service_queue_capabilities`
+   table in `hello.rs`. A capability that carries a `QueueItem` kind needs its
+   row there. If the Owner advertises it, set it in `DaemonHelloCaps`
    (`crates/mbv-daemon/src/core_ctrl_spawn.rs`).
    *Proof:* a case in `crates/mbv-ctrl/tests/ctrl/handshake.rs`.
 4. **Wire tags.** Extend the pinned-tag and round-trip tests in

@@ -30,7 +30,7 @@ fn gui_msg(core: &mut GuiCore, msg: Msg) {
 /// that records what a selection sends (add-tauri-gui-client row 6.4).
 fn cast_target_core() -> (GuiCore, Receiver<CtrlCmd>) {
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
-    compat.supports_playback_output = true;
+    compat.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
     let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compat);
     app.seed_cast_receivers_for_test(vec![mbv_cast::discovery::CastReceiver {
         id: "receiver-1".to_string(),

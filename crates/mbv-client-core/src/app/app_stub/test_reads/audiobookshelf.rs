@@ -270,8 +270,8 @@ impl App {
         let (mut remote, player_rx, _cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-        compatibility.audiobookshelf.queue = admitted;
-        compatibility.audiobookshelf.book_queue = admitted;
+        compatibility.set(mbv_ctrl::CTRL_CAP_ABS_QUEUE, admitted);
+        compatibility.set(mbv_ctrl::CTRL_CAP_ABS_BOOK_QUEUE, admitted);
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);

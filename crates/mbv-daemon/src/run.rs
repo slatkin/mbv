@@ -606,7 +606,6 @@ fn run_with_owner_outputs(
         audio_only,
         playback_output: cast_connector.is_some(),
         emby_session_output,
-        subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
     };
     // Owner restore runs the same progress refresh as cold adoption and a
     // manual queue refresh: the restored queue carries no Service positions

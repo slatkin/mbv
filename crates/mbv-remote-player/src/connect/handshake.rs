@@ -132,24 +132,7 @@ pub(super) fn read_server_hello(
     // is the whole wire contract.
     let owner_build = info.build_info();
     info.validate_peer()?;
-    let mut compatibility = info.compatibility()?;
-    compatibility.supports_lifecycle_shutdown = info.supports_lifecycle_shutdown();
-    compatibility.supports_audio_only = info.supports_audio_only();
-    compatibility.supports_control_auth = info.supports_control_auth();
-    compatibility.supports_owner_queue_source_update = info.supports_owner_queue_source_update();
-    compatibility.supports_answered_queue_ops = info.supports_answered_queue_ops();
-    compatibility.supports_owner_action = info.supports_owner_action();
-    compatibility.supports_queue_shuffle = info.supports_queue_shuffle();
-    compatibility.supports_queue_move_slots = info.supports_queue_move_slots();
-    compatibility.supports_queue_replace_start_position =
-        info.supports_queue_replace_start_position();
-    compatibility.supports_playback_output = info.supports_playback_output();
-    compatibility.supports_emby_session_output = info.supports_emby_session_output();
-    compatibility.supports_output_switch = info.supports_output_switch();
-    compatibility.supports_twitch_queue = info.supports_twitch_queue();
-    compatibility.supports_queue_credentials = info.supports_queue_credentials();
-    compatibility.supports_snapclient_host = info.supports_snapclient_host();
-    compatibility.supports_subsonic_queue = info.supports_subsonic_queue();
+    let compatibility = info.compatibility()?;
     tracing::info!(name: "remote.daemon_protocol_validation.succeeded", target: "remote", protocol_version = info.protocol_version, app_version = %info.app_version, capabilities = ?info.capabilities, "daemon protocol validated");
     Ok(ServerHello {
         compatibility,
@@ -168,7 +151,7 @@ where
     F: FnOnce() -> Result<String, crate::RemotePlayerError>,
 {
     let control_token = compatibility
-        .supports_control_auth
+        .supports(mbv_ctrl::CTRL_CAP_CONTROL_AUTH)
         .then(load_control_token)
         .transpose()?;
     // The window-launch token belongs to a Client connection only; the

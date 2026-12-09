@@ -64,7 +64,7 @@ mod hello;
 #[doc(inline)]
 pub use error::CtrlError;
 #[doc(inline)]
-pub use hello::{CtrlAudiobookshelfCapabilities, CtrlCompatibility, CtrlHello};
+pub use hello::{CtrlCompatibility, CtrlHello, service_queue_capabilities};
 
 /// Build identity of this binary, embedded by the build script: the git
 /// short SHA plus `-dirty` when the tree was dirty at build time, or

@@ -78,12 +78,12 @@ fn hello_rejects_missing_capability() {
 // so the current hello advertises it and a peer without it reads false.
 #[test]
 fn peer_without_queue_shuffle_capability_reads_false() {
-    assert!(CtrlHello::current().supports_queue_shuffle());
+    assert!(CtrlHello::current().supports(CTRL_CAP_QUEUE_SHUFFLE));
 
     let mut peer = CtrlHello::current();
     peer.capabilities
         .retain(|cap| cap != CTRL_CAP_QUEUE_SHUFFLE);
-    assert!(!peer.supports_queue_shuffle());
+    assert!(!peer.supports(CTRL_CAP_QUEUE_SHUFFLE));
     peer.validate_peer().unwrap();
 }
 
@@ -93,12 +93,12 @@ fn peer_without_queue_shuffle_capability_reads_false() {
 #[test]
 fn peer_without_queue_move_slots_capability_reads_false() {
     assert_eq!(CTRL_PROTOCOL_VERSION, 10);
-    assert!(CtrlHello::current().supports_queue_move_slots());
+    assert!(CtrlHello::current().supports(CTRL_CAP_QUEUE_MOVE_SLOTS));
 
     let mut peer = CtrlHello::current();
     peer.capabilities
         .retain(|cap| cap != CTRL_CAP_QUEUE_MOVE_SLOTS);
-    assert!(!peer.supports_queue_move_slots());
+    assert!(!peer.supports(CTRL_CAP_QUEUE_MOVE_SLOTS));
     peer.validate_peer().unwrap();
 }
 
@@ -107,12 +107,12 @@ fn peer_without_queue_move_slots_capability_reads_false() {
 // Client must not send `start_position_secs` to that peer (design D4).
 #[test]
 fn peer_without_queue_replace_start_position_capability_reads_false() {
-    assert!(CtrlHello::current().supports_queue_replace_start_position());
+    assert!(CtrlHello::current().supports(CTRL_CAP_QUEUE_REPLACE_START_POSITION));
 
     let mut peer = CtrlHello::current();
     peer.capabilities
         .retain(|cap| cap != CTRL_CAP_QUEUE_REPLACE_START_POSITION);
-    assert!(!peer.supports_queue_replace_start_position());
+    assert!(!peer.supports(CTRL_CAP_QUEUE_REPLACE_START_POSITION));
     peer.validate_peer().unwrap();
 }
 
@@ -121,12 +121,12 @@ fn peer_without_queue_replace_start_position_capability_reads_false() {
 // validates (design D3).
 #[test]
 fn peer_without_emby_person_images_capability_reads_false() {
-    assert!(CtrlHello::current().supports_emby_person_images());
+    assert!(CtrlHello::current().supports(CTRL_CAP_EMBY_PERSON_IMAGES));
 
     let mut peer = CtrlHello::current();
     peer.capabilities
         .retain(|cap| cap != CTRL_CAP_EMBY_PERSON_IMAGES);
-    assert!(!peer.supports_emby_person_images());
+    assert!(!peer.supports(CTRL_CAP_EMBY_PERSON_IMAGES));
     peer.validate_peer().unwrap();
 }
 
@@ -140,13 +140,13 @@ fn supports_output_switch_follows_the_capability() {
     advertised
         .capabilities
         .push(CTRL_CAP_OUTPUT_SWITCH.to_string());
-    assert!(advertised.supports_output_switch());
+    assert!(advertised.supports(CTRL_CAP_OUTPUT_SWITCH));
 
     let mut absent = CtrlHello::current();
     absent
         .capabilities
         .retain(|cap| cap != CTRL_CAP_OUTPUT_SWITCH);
-    assert!(!absent.supports_output_switch());
+    assert!(!absent.supports(CTRL_CAP_OUTPUT_SWITCH));
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn service_setup_reconciliation_responses_round_trip() {
 #[test]
 fn capable_client_hello_uses_control_credential_field() {
     let hello = CtrlHello::current_control_client("control-123".into());
-    assert!(hello.supports_control_auth());
+    assert!(hello.supports(CTRL_CAP_CONTROL_AUTH));
     assert_eq!(hello.control_token.as_deref(), Some("control-123"));
 }
 
@@ -221,26 +221,26 @@ fn hello_without_swap_token_parses_to_none() {
 #[test]
 fn pinned_window_builder_advertises_capability_only_when_asked() {
     let hello = CtrlHello::current_control_client("control-123".into()).with_pinned_window();
-    assert!(hello.supports_pinned_window());
-    assert!(!CtrlHello::current().supports_pinned_window());
+    assert!(hello.supports(CTRL_CAP_PINNED_WINDOW));
+    assert!(!CtrlHello::current().supports(CTRL_CAP_PINNED_WINDOW));
 }
 
 #[test]
 fn owner_action_hello_advertises_owner_action_capability() {
     let hello = CtrlHello::current_owner_action("control-123".into());
-    assert!(hello.supports_owner_action());
-    assert!(!hello.supports_service_setup_admin());
+    assert!(hello.supports(CTRL_CAP_OWNER_ACTION));
+    assert!(!hello.supports(CTRL_CAP_SERVICE_SETUP_ADMIN));
 }
 
 #[test]
 fn audio_only_capability_is_optional_and_unknown_capabilities_are_accepted() {
     let mut hello = CtrlHello::current();
-    assert!(!hello.supports_audio_only());
+    assert!(!hello.supports(CTRL_CAP_AUDIO_ONLY));
     hello.capabilities.push(CTRL_CAP_AUDIO_ONLY.to_string());
     hello.capabilities.push("future-capability".to_string());
     hello.validate_peer().unwrap();
-    assert!(hello.supports_audio_only());
-    assert!(!hello.compatibility().unwrap().supports_audio_only);
+    assert!(hello.supports(CTRL_CAP_AUDIO_ONLY));
+    assert!(hello.compatibility().unwrap().supports(CTRL_CAP_AUDIO_ONLY));
 }
 
 #[test]
@@ -257,12 +257,15 @@ fn invalid_control_credential_is_rejected_without_emby_validation() {
 #[test]
 fn hello_current_advertises_abs_capabilities() {
     let hello = CtrlHello::current();
-    assert!(hello.supports_abs_queue(), "hello must advertise abs-queue");
     assert!(
-        hello.supports_abs_progress(),
+        hello.supports(CTRL_CAP_ABS_QUEUE),
+        "hello must advertise abs-queue"
+    );
+    assert!(
+        hello.supports(CTRL_CAP_ABS_PROGRESS),
         "hello must advertise abs-progress"
     );
-    assert!(hello.supports_owner_queue_source_update());
+    assert!(hello.supports(CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE));
     assert!(hello.capabilities.iter().any(|c| c == CTRL_CAP_ABS_QUEUE));
     assert!(
         hello
@@ -279,7 +282,7 @@ fn hello_current_advertises_abs_capabilities() {
 fn hello_current_advertises_twitch_queue_capability() {
     let hello = CtrlHello::current();
     assert!(
-        hello.supports_twitch_queue(),
+        hello.supports(CTRL_CAP_TWITCH_QUEUE),
         "hello must advertise twitch-queue"
     );
     assert!(
@@ -298,7 +301,7 @@ fn hello_current_advertises_twitch_queue_capability() {
 fn hello_current_advertises_subsonic_queue_capability() {
     let hello = CtrlHello::current();
     assert!(
-        hello.supports_subsonic_queue(),
+        hello.supports(CTRL_CAP_SUBSONIC_QUEUE),
         "hello must advertise subsonic-queue"
     );
     assert!(
@@ -312,8 +315,42 @@ fn hello_current_advertises_subsonic_queue_capability() {
 #[test]
 fn ctrl_compatibility_current_supports_abs_capabilities() {
     let compat = CtrlCompatibility::current();
-    assert!(compat.audiobookshelf.queue);
-    assert!(compat.audiobookshelf.progress);
+    assert!(compat.admits_service(mbv_queue::ServiceKind::Audiobookshelf));
+    assert!(compat.supports(CTRL_CAP_ABS_PROGRESS));
+}
+
+/// A compatibility whose negotiated capability list is exactly `capabilities`.
+fn compatibility_with(capabilities: &[&str]) -> CtrlCompatibility {
+    let mut compatibility = CtrlCompatibility::default();
+    for capability in capabilities {
+        compatibility.set(capability, true);
+    }
+    compatibility
+}
+
+/// Contract: `CONTEXT.md` (*Owner admission / Service eligibility*) makes the
+/// negotiated ctrl transport for an item kind part of admission. #1114: one
+/// per-kind table answers for every Service, so the three Services cannot take
+/// one shape each. A kind whose items every version decodes names nothing.
+#[rstest::rstest]
+#[case::emby(mbv_queue::ServiceKind::Emby, &[][..], true)]
+#[case::audiobookshelf(
+    mbv_queue::ServiceKind::Audiobookshelf,
+    &[CTRL_CAP_ABS_QUEUE, CTRL_CAP_ABS_BOOK_QUEUE][..],
+    false
+)]
+#[case::subsonic(mbv_queue::ServiceKind::Subsonic, &[CTRL_CAP_SUBSONIC_QUEUE][..], false)]
+fn a_service_kind_names_the_capabilities_its_items_require(
+    #[case] kind: mbv_queue::ServiceKind,
+    #[case] required: &[&str],
+    #[case] admitted_without_capabilities: bool,
+) {
+    assert_eq!(service_queue_capabilities(kind), required);
+    assert_eq!(
+        compatibility_with(&[]).admits_service(kind),
+        admitted_without_capabilities
+    );
+    assert!(compatibility_with(required).admits_service(kind));
 }
 
 // Guards for task 3.3: prove that the Audiobookshelf ctrl wire types contain
@@ -396,10 +433,10 @@ fn audiobookshelf_queue_item_wire_fields_exact() {
 #[test]
 fn supports_snapclient_host_follows_the_capability() {
     let advertised = CtrlHello::current().with_snapclient_host();
-    assert!(advertised.supports_snapclient_host());
+    assert!(advertised.supports(CTRL_CAP_SNAPCLIENT_HOST));
 
     let absent = CtrlHello::current();
-    assert!(!absent.supports_snapclient_host());
+    assert!(!absent.supports(CTRL_CAP_SNAPCLIENT_HOST));
     absent.validate_peer().unwrap();
 }
 
@@ -413,9 +450,9 @@ fn supports_queue_credentials_follows_the_capability() {
     advertised
         .capabilities
         .push(CTRL_CAP_QUEUE_CREDENTIALS.to_string());
-    assert!(advertised.supports_queue_credentials());
+    assert!(advertised.supports(CTRL_CAP_QUEUE_CREDENTIALS));
 
     let absent = CtrlHello::current();
-    assert!(!absent.supports_queue_credentials());
+    assert!(!absent.supports(CTRL_CAP_QUEUE_CREDENTIALS));
     absent.validate_peer().unwrap();
 }

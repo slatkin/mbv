@@ -46,8 +46,8 @@ fn app_with_three_slots(
     std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
 ) {
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
-    compat.supports_answered_queue_ops = true;
-    compat.supports_queue_move_slots = move_slots_capable;
+    compat.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, true);
+    compat.set(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS, move_slots_capable);
     let (mut app, cmd_rx) = make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compat);
     app.seed_local_queue_snapshot_for_test(&emby_unified_state(&make_items(3), 0));
     let events = inject_local_events(&mut app);
@@ -77,7 +77,7 @@ fn app_showing_a_plain_home_behind_a_capable_peer() -> (
     app.adopt_named_queue_list(named_queue_list(), current());
 
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
-    compat.supports_queue_move_slots = true;
+    compat.set(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS, true);
     let (mut peer, peer_events, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
     peer.set_ctrl_compatibility_for_test(compat);

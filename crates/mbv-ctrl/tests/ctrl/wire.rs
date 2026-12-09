@@ -256,5 +256,5 @@ fn subsonic_queue_capability_wire_string_is_pinned() {
         "{wire} carries the pinned subsonic-queue capability"
     );
     let decoded: CtrlHello = serde_json::from_str(&wire).unwrap();
-    assert!(decoded.supports_subsonic_queue());
+    assert!(decoded.supports(CTRL_CAP_SUBSONIC_QUEUE));
 }

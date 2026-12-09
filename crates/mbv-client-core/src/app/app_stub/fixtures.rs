@@ -47,7 +47,7 @@ pub fn seed_queue_shuffle_owner_for_test(app: &mut App, shuffle_capable: bool) {
     let (mut remote, _events, _cmd) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
-    compat.supports_queue_shuffle = shuffle_capable;
+    compat.set(mbv_ctrl::CTRL_CAP_QUEUE_SHUFFLE, shuffle_capable);
     remote.set_ctrl_compatibility_for_test(compat);
     app.seed_active_player_for_test(mbv_player::PlayerProxy::from_remote(remote, false));
 }

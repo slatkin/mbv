@@ -153,8 +153,8 @@ fn session_output_owner_app(
     let (mut remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
-    compatibility.supports_playback_output = true;
-    compatibility.supports_emby_session_output = true;
+    compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
+    compatibility.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
     remote.set_ctrl_compatibility_for_test(compatibility);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
     app.player_rx = player_rx;

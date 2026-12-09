@@ -2,7 +2,13 @@ use super::control_queue::unified_queue_state_for_peer;
 use super::core::{DaemonEvent, SharedQueueState};
 use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTransport};
 use crate::{DaemonRole, OwnerSettingsReader};
-use mbv_ctrl::{CtrlAudiobookshelfCapabilities, CtrlCmd, CtrlEvent, CtrlHello};
+use mbv_ctrl::{
+    CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
+    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OWNER_ACTION,
+    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CtrlCmd,
+    CtrlEvent, CtrlHello,
+};
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, Write};
 use std::sync::mpsc;
@@ -69,7 +75,11 @@ fn class_name(class: serde_json::error::Category) -> &'static str {
 /// What one decoded Hello classifies into for admission and registration
 /// (tray-pin-swap design D7).
 struct HelloClassification {
-    audiobookshelf: CtrlAudiobookshelfCapabilities,
+    /// The Audiobookshelf progress negotiations, which gate progress events
+    /// rather than queue transport and so are not part of
+    /// [`crate::ctrl::PeerHelloCapabilities`].
+    abs_progress: bool,
+    abs_book_progress: bool,
     capabilities: crate::ctrl::PeerHelloCapabilities,
     role: CtrlConnectionRole,
     swap_token: Option<String>,
@@ -81,28 +91,16 @@ struct HelloClassification {
 /// emby-session-owner-output design D2: `emby-session-output` only when the
 /// runtime hook enables it).
 ///
-/// `subsonic-queue` is a static transport capability of the build
-/// (add-subsonic-service design D10): it says the binary decodes
-/// `QueueItem::Subsonic`, never that a Subsonic setup is stored, so the
-/// default is `Supported` and a fresh Owner still receives its first
+/// A static transport capability of the build takes no flag here:
+/// `subsonic-queue` (add-subsonic-service design D10) says the binary decodes
+/// `QueueItem::Subsonic`, which every role does, so `CtrlHello::current()`
+/// advertises it and a fresh Owner still receives its first
 /// `ApplyServiceSetup`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct DaemonHelloCaps {
     pub(crate) audio_only: bool,
     pub(crate) playback_output: bool,
     pub(crate) emby_session_output: bool,
-    pub(crate) subsonic_queue: crate::ctrl::SubsonicQueueTransport,
-}
-
-impl Default for DaemonHelloCaps {
-    fn default() -> Self {
-        Self {
-            audio_only: false,
-            playback_output: false,
-            emby_session_output: false,
-            subsonic_queue: crate::ctrl::SubsonicQueueTransport::Supported,
-        }
-    }
 }
 
 fn ctrl_client_capabilities(
@@ -115,26 +113,25 @@ fn ctrl_client_capabilities(
                 return None;
             }
             let role = connection_role_from_hello(&info)?;
-            let audiobookshelf = CtrlAudiobookshelfCapabilities {
-                queue: info.supports_abs_queue(),
-                progress: info.supports_abs_progress(),
-                book_queue: info.supports_abs_book_queue(),
-                book_progress: info.supports_abs_book_progress(),
-            };
             Some(HelloClassification {
-                audiobookshelf,
+                abs_progress: info.supports(CTRL_CAP_ABS_PROGRESS),
+                abs_book_progress: info.supports(CTRL_CAP_ABS_BOOK_PROGRESS),
                 capabilities: crate::ctrl::PeerHelloCapabilities {
-                    owner_queue_source_update: info.supports_owner_queue_source_update(),
-                    playback_output: info.supports_playback_output(),
-                    emby_session_output: info.supports_emby_session_output(),
-                    named_queues: crate::ctrl::NamedQueues::of(info.supports_named_queues()),
-                    pinned_window: crate::ctrl::PinnedWindow::of(info.supports_pinned_window()),
+                    owner_queue_source_update: info.supports(CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE),
+                    playback_output: info.supports(CTRL_CAP_PLAYBACK_OUTPUT),
+                    emby_session_output: info.supports(CTRL_CAP_EMBY_SESSION_OUTPUT),
+                    named_queues: crate::ctrl::NamedQueues::of(
+                        info.supports(CTRL_CAP_NAMED_QUEUES),
+                    ),
+                    pinned_window: crate::ctrl::PinnedWindow::of(
+                        info.supports(CTRL_CAP_PINNED_WINDOW),
+                    ),
                     queue_transport: crate::ctrl::QueueTransport {
-                        abs_episode: audiobookshelf.queue,
-                        abs_book: audiobookshelf.book_queue,
-                        twitch: info.supports_twitch_queue(),
+                        abs_episode: info.supports(CTRL_CAP_ABS_QUEUE),
+                        abs_book: info.supports(CTRL_CAP_ABS_BOOK_QUEUE),
+                        twitch: info.supports(CTRL_CAP_TWITCH_QUEUE),
                         subsonic: crate::ctrl::SubsonicQueueTransport::of(
-                            info.supports_subsonic_queue(),
+                            info.supports(CTRL_CAP_SUBSONIC_QUEUE),
                         ),
                     },
                 },
@@ -169,8 +166,8 @@ fn hello_credentials_valid(info: &CtrlHello, control_credential: Option<&str>) -
 /// The connection role a Hello advertises; a Hello claiming both admin
 /// capabilities is rejected (tray-pin-swap design D7).
 fn connection_role_from_hello(info: &CtrlHello) -> Option<CtrlConnectionRole> {
-    let service_setup_admin = info.supports_service_setup_admin();
-    let owner_action = info.supports_owner_action();
+    let service_setup_admin = info.supports(CTRL_CAP_SERVICE_SETUP_ADMIN);
+    let owner_action = info.supports(CTRL_CAP_OWNER_ACTION);
     if service_setup_admin && owner_action {
         tracing::warn!(name: "daemon.ctrl_client.hello_conflicting_admin_roles", target: "daemon", "ctrl client rejected: hello advertises both admin capabilities");
         return None;
@@ -473,8 +470,8 @@ impl CtrlClientSession {
         let client_id = clients.connect_with_role(
             ev_tx,
             transport,
-            hello.audiobookshelf.progress,
-            hello.audiobookshelf.book_progress,
+            hello.abs_progress,
+            hello.abs_book_progress,
             hello.capabilities,
             hello.role,
         );
@@ -550,14 +547,6 @@ fn daemon_hello(
         daemon_hello
             .capabilities
             .retain(|cap| cap != mbv_ctrl::CTRL_CAP_CONTROL_AUTH);
-    }
-    // A static transport capability of the build (add-subsonic-service design
-    // D10): `CtrlHello::current()` advertises it for every runtime that
-    // decodes `QueueItem::Subsonic`, so only such a runtime keeps it.
-    if !caps.subsonic_queue.is_supported() {
-        daemon_hello
-            .capabilities
-            .retain(|cap| cap != mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE);
     }
     if caps.audio_only {
         daemon_hello

@@ -234,7 +234,6 @@ fn daemon_caps(playback_output: bool, emby_session_output: bool) -> crate::Daemo
         audio_only: false,
         playback_output,
         emby_session_output,
-        subsonic_queue: SubsonicQueueTransport::Supported,
     }
 }
 
@@ -247,9 +246,9 @@ fn the_daemon_hello_advertises_playback_output_with_a_connector() {
     let CtrlEvent::Hello(hello) = read_event(&mut reader) else {
         panic!("expected daemon hello");
     };
-    assert!(hello.supports_playback_output());
+    assert!(hello.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT));
     assert!(
-        hello.supports_output_switch(),
+        hello.supports(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH),
         "a runtime that hosts a remote output offers the switch to it"
     );
 }
@@ -267,7 +266,7 @@ fn the_daemon_hello_hides_output_switch_for_a_packaged_owner() {
     let CtrlEvent::Hello(hello) = read_event(&mut reader) else {
         panic!("expected daemon hello");
     };
-    assert!(!hello.supports_output_switch());
+    assert!(!hello.supports(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH));
 }
 
 /// Contract: cast-owner-output row 3.1 — the daemon Hello hides
@@ -278,7 +277,7 @@ fn the_daemon_hello_hides_playback_output_without_a_connector() {
     let CtrlEvent::Hello(hello) = read_event(&mut reader) else {
         panic!("expected daemon hello");
     };
-    assert!(!hello.supports_playback_output());
+    assert!(!hello.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT));
 }
 
 /// Contract: emby-session-owner-output row 2.3 / design D2 — the daemon Hello
@@ -290,7 +289,7 @@ fn the_daemon_hello_advertises_emby_session_output_with_the_hook_on() {
     let CtrlEvent::Hello(hello) = read_event(&mut reader) else {
         panic!("expected daemon hello");
     };
-    assert!(hello.supports_emby_session_output());
+    assert!(hello.supports(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT));
 }
 
 /// Contract: emby-session-owner-output row 2.3 / design D2 — the daemon Hello
@@ -301,7 +300,7 @@ fn the_daemon_hello_hides_emby_session_output_with_the_hook_off() {
     let CtrlEvent::Hello(hello) = read_event(&mut reader) else {
         panic!("expected daemon hello");
     };
-    assert!(!hello.supports_emby_session_output());
+    assert!(!hello.supports(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT));
 }
 
 /// Contract: cast-owner-output row 3.2 — a Client that negotiated
