@@ -30,6 +30,19 @@ build:
 # The file set the AUR packages ship (PKGBUILD-git's package()).
 install: build
 	$(CARGO) build --release -p mbv-owner -p mbv-gui
+	# A running Local Owner keeps the old build in memory, and its handshake
+	# refuses a Client of another build, so stop it before the binaries move.
+	# SIGTERM is the Owner's graceful shutdown: it persists its queue, announces
+	# to every attached Client, and the windows close on that announcement. The
+	# wait covers the wind-down, so an immediate `make run` finds a fresh Owner.
+	# A staged install (DESTDIR set) stops nothing.
+	@if [ -z "$(DESTDIR)" ]; then \
+		pkill -TERM -x mbv-owner 2>/dev/null || true; \
+		for _ in $$(seq 50); do \
+			pgrep -x mbv-owner >/dev/null || break; \
+			sleep 0.1; \
+		done; \
+	fi
 	$(INSTALL) -Dm755 target/release/$(BINARY) $(DESTDIR)$(PREFIX)/bin/$(BINARY)
 	# The GUI Client was `mbv-gui` before it became `mbv`; a stale copy would
 	# start an older build that the Owner refuses.
