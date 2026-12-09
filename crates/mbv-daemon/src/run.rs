@@ -10,7 +10,9 @@ use super::{
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
-use crate::connection_limit::{ConnectionLimit, MAX_TCP_CTRL_CONNECTIONS};
+use crate::connection_limit::{
+    ConnectionLimit, MAX_TCP_CTRL_CONNECTIONS, MAX_TCP_CTRL_CONNECTIONS_PER_PEER,
+};
 use crate::owner_lock::{OwnerLockError, PidFileLock, lock_pid_file};
 use crate::{AcceptedCtrl, ClientRegistry, CtrlClients};
 use mbv_ctrl::{AttachedClientsCell, CtrlEvent};
@@ -503,14 +505,21 @@ fn serve_tcp_control(
         let player_status = Arc::clone(&player.status);
         let shared_queue = shared_queue.clone();
         let control_credential = control_credential.cloned();
-        let limit = ConnectionLimit::new(MAX_TCP_CTRL_CONNECTIONS);
+        let limit =
+            ConnectionLimit::new(MAX_TCP_CTRL_CONNECTIONS, MAX_TCP_CTRL_CONNECTIONS_PER_PEER);
         std::thread::spawn(move || {
             let settings_reader = owner_settings;
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
-                let Some(slot) = limit.try_acquire() else {
+                // A peer address is what the per-peer cap counts, so a stream
+                // that cannot name its peer takes no slot.
+                let Ok(peer) = stream.peer_addr() else {
+                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_no_peer", target: "daemon", "ctrl TCP client refused: no peer address");
+                    continue;
+                };
+                let Some(slot) = limit.try_acquire(peer.ip()) else {
                     // Dropping the stream closes it.
-                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_at_limit", target: "daemon", peer = %stream.peer_addr().map_or_else(|_| "unknown".to_string(), |addr| addr.to_string()), max = MAX_TCP_CTRL_CONNECTIONS, "ctrl TCP client refused: connection limit reached");
+                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_at_limit", target: "daemon", peer = %peer, max = MAX_TCP_CTRL_CONNECTIONS, per_peer = MAX_TCP_CTRL_CONNECTIONS_PER_PEER, "ctrl TCP client refused: connection limit reached");
                     continue;
                 };
                 spawn_ctrl_client(
