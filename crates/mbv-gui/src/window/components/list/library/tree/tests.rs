@@ -567,8 +567,12 @@ fn an_open_under_a_filter_shuts_the_filter_opened_siblings() {
     );
     assert_eq!(
         state.filter_closed,
-        vec![key("Season"), key("Season two")],
+        vec![key("Season")],
         "the open left a filter-opened sibling open"
+    );
+    assert!(
+        !state.filter_closed.contains(&key("Season two")),
+        "the open closed the row it opened"
     );
     assert!(
         state.open.is_empty(),

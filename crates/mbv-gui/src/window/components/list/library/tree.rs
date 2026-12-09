@@ -319,8 +319,9 @@ fn write_toggle(
             if open {
                 closed.retain(|held| !siblings.contains(held));
                 closed.extend(siblings.iter().cloned());
+            } else {
+                closed.push(key.clone());
             }
-            closed.push(key.clone());
         } else {
             let opened = &mut state.open;
             opened.retain(|held| held != key);
