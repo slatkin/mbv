@@ -5,10 +5,9 @@
 //! and [`GuiHeroFrame`] in `crate::gui_core::gui_library`, so no
 //! per-destination frame type lives here.
 //!
-//! The section carries the shown list and Hero, the top bar's destination
-//! tabs, and the Status bar's location segments. Each is a neutral value: a
-//! list frame names no destination, a Hero frame names no destination, a tab
-//! is a position and a label, and a location segment is text.
+//! The section carries the shown list and Hero, and the top bar's destination
+//! tabs. Each is a neutral value: a list frame names no destination, a Hero
+//! frame names no destination, and a tab is a position and a label.
 
 use crate::gui_core::{
     GuiArtShape, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt, GuiRowMediaKind,
@@ -25,10 +24,10 @@ use super::list::{
     GuiRowRole, GuiRowThumbFrame,
 };
 
-/// The Library's one section (design D6): the shown list, the shown Hero, the
-/// destination tabs the top bar paints, and the Status bar's location line.
-/// The core mints it from the active destination's projection and sends it as
-/// the `library` section; `null` while no presented destination is active.
+/// The Library's one section (design D6): the shown list, the shown Hero, and
+/// the destination tabs the top bar paints. The core mints it from the active
+/// destination's projection and sends it as the `library` section; `null`
+/// while no presented destination is active.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiLibrarySection {
     /// The shown list's frame.
@@ -45,11 +44,6 @@ pub struct GuiLibrarySection {
     /// the Mini view's toggle read it (Home is no tab, so `current_tab`
     /// cannot answer it).
     pub home_active: bool,
-    /// The Status bar's location segments in canvas order: the destination,
-    /// the collections, and the picked item, each absent where the
-    /// destination paints none. The window joins them with the canvas
-    /// separator.
-    pub location: Vec<String>,
 }
 
 /// One destination tab of the top bar (design D2).

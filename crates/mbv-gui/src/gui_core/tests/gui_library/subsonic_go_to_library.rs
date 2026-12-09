@@ -151,7 +151,7 @@ fn a_landing_presents_the_album_with_the_track_selected() {
         "the filled row is one the painted tracklist holds, got {rows:?}"
     );
     assert_eq!(
-        section.location.last().map(String::as_str),
+        section.hero.as_ref().map(|hero| hero.title.as_str()),
         Some("First Album"),
         "the destination shows the item's album"
     );
@@ -199,7 +199,7 @@ fn a_member_landing_checks_only_its_own_folder() {
         "the album is the checked member's pick"
     );
     assert_eq!(
-        section.location.last().map(String::as_str),
+        section.hero.as_ref().map(|hero| hero.title.as_str()),
         Some("First Album"),
         "the aggregate destination shows the member's album"
     );

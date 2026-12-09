@@ -292,15 +292,15 @@ impl GuiCollections {
         }
     }
 
-    /// The names the destination's location and the Music Hero header read
+    /// The names the Music Hero header and the list's filter placeholder read
     /// (design D6): All names itself, and a checked set names its checked
     /// collections' names in catalog order. The one derivation of the names
-    /// the Status bar's middle segment and the Music Hero header carry, so
-    /// every painter that names the selected collections reads the same fact.
-    /// The Emby feed-group location reads its own derivation over the checked
-    /// set's press order instead (`feed_collection_names`), whose stale-folder
-    /// fallback to the stable id the entries cannot carry: a folder the
-    /// listing no longer names holds no entry here.
+    /// those two readers carry, so every painter that names the selected
+    /// collections reads the same fact. The Emby feed-group list reads its own
+    /// derivation over the checked set's press order instead
+    /// (`feed_collection_names`), whose stale-folder fallback to the stable id
+    /// the entries cannot carry: a folder the listing no longer names holds no
+    /// entry here.
     #[must_use]
     pub fn selected_names(&self) -> Vec<String> {
         if self.all {

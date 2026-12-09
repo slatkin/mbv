@@ -1335,23 +1335,6 @@ button[data-control] {
 	margin-inline: calc(var(--mbv-cell-col) * -2);
 }
 
-/* The Library Status bar: the canvas's mono band under the Library column. */
-[data-bar="library-status"] {
-	--bar-height: 40px;
-	--bar-fill: var(--canvas-library-panel);
-	--bar-border-top: 1px solid var(--canvas-border);
-	--bar-font-family: var(--font-mono);
-	--bar-font-size: 13px;
-	--bar-ink: var(--canvas-muted);
-	--bar-lead-gap: 12px;
-	--bar-trail-gap: 12px;
-}
-
-[data-bar="library-status"] > [data-bar-lead],
-[data-bar="library-status"] > [data-bar-trail] {
-	overflow: hidden;
-}
-
 /* The Settings screen's status line: the canvas's smaller status band. */
 [data-bar="settings-status"] {
 	--bar-height: 36px;

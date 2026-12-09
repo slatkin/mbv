@@ -1,9 +1,9 @@
 //! BAR BASE (`gui-component-architecture` design D1, D2, D10; invariant 38):
 //! the window's one horizontal band. Every bar the window paints — the Library
-//! top bar, a Library list's heading line, the Queue header, the Library Status
-//! bar, the Settings screen's status line, and the Queue footer — paints
-//! through this level, so one height, one padding, one fill, one rule, one type,
-//! and one group arrangement serve them all.
+//! top bar, a Library list's heading line, the Queue header, the Settings
+//! screen's status line, and the Queue footer — paints through this level, so
+//! one height, one padding, one fill, one rule, one type, and one group
+//! arrangement serve them all.
 //!
 //! A bar takes its content as data: a leading slot list, an optional title slot,
 //! and a trailing slot list (design D1). A slot is a [`BarSlot`] value — a text
@@ -64,8 +64,6 @@ pub enum BarLook {
     ListHeader,
     /// The Queue header: the queue column's own 48 px bar.
     QueueHeader,
-    /// The Library Status bar: the mono band under the Library column.
-    LibraryStatus,
     /// The Settings screen's status line.
     SettingsStatus,
     /// The Queue footer: the queue column's floor.
@@ -82,7 +80,6 @@ impl BarLook {
             Self::TopBar => "top-bar",
             Self::ListHeader => "list-header",
             Self::QueueHeader => "queue-header",
-            Self::LibraryStatus => "library-status",
             Self::SettingsStatus => "settings-status",
             Self::QueueFooter => "queue-footer",
             Self::HeroFooter => "hero-footer",

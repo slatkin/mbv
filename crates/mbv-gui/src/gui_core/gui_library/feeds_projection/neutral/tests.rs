@@ -24,7 +24,7 @@ const FEED_B: &str = "https://example.test/b";
 
 /// The Feeds section's neutral frames over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
-    with_stub_gui(app, |core| section(core, Some("Feeds")))
+    with_stub_gui(app, section)
 }
 
 /// The row id one entry's frame carries: its encoded `(url, guid)` identity.

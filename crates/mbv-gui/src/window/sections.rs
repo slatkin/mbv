@@ -77,9 +77,9 @@ pub struct Sections {
     /// The live toasts the toast stack paints as floating cards, oldest
     /// first (design D6 of `gui-floating-toasts`).
     pub toasts: Signal<GuiToasts>,
-    /// The Library section: the shown list and Hero, the destination tabs, and
-    /// the Status bar's location, `None` while no destination presents one, as
-    /// the one handle every reader clones.
+    /// The Library section: the shown list and Hero, and the destination tabs,
+    /// `None` while no destination presents one, as the one handle every
+    /// reader clones.
     pub library: Signal<Option<SectionRef<GuiLibrarySection>>>,
     /// The right-click item menu the window last opened, `None` while none
     /// is open.

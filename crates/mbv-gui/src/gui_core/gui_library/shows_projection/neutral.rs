@@ -123,7 +123,7 @@ mod rows;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::NoticeTexts;
-use crate::gui_core::{GuiCore, GuiDestinationKind, GuiLibraryView, GuiShowsProjection};
+use crate::gui_core::{GuiCore, GuiDestinationKind, GuiLibraryView};
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
 /// act names it, and the core resolves it to the destination's own view.
@@ -175,8 +175,8 @@ const TEXTS: NoticeTexts = NoticeTexts {
 const EPISODES_LOADING_TEXT: &str = "Loading episodes…";
 
 /// The Shows destination's section frames (design D6, D5): the All series
-/// tree or the flat New and Upcoming list, the selected series' or episode's
-/// Hero, and the Status bar's location segments. The favourites views paint the
+/// tree or the flat New and Upcoming list, and the selected series' or
+/// episode's Hero. The favourites views paint the
 /// shared Favourites list, whose frames carry their own list identity, so this
 /// function forwards to that projection. The section's chrome is the Library's,
 /// not one destination's, so the caller fills it.
@@ -204,7 +204,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     })
 }
 
@@ -224,45 +223,6 @@ pub(super) fn shows_list(view: GuiLibraryView, lib_idx: usize) -> GuiLayoutList 
             GuiLayoutList::Favourites(GuiDestinationKind::Shows { lib_idx })
         }
     }
-}
-
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the active view's label while the view is a favourites one (the
-/// series list is the whole library and paints no collection selector), and the
-/// selected row's title, or the Favourites list's own pick.
-fn location(projection: &GuiShowsProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    match projection.view {
-        GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => {
-            segments.push(projection.view.label().to_owned());
-            if let Some(favourites) = projection.favourites.as_ref()
-                && let Some(title) = super::super::favourites::neutral::picked_title(favourites)
-            {
-                segments.push(title);
-            }
-        }
-        GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming => {
-            if let Some(title) = selected_title(projection) {
-                segments.push(title);
-            }
-        }
-    }
-    segments
-}
-
-/// The selected row's title (design D10): the title of the row the core
-/// selected, which is the row the Hero shows. A selection that names no carried
-/// row leaves the segment out.
-fn selected_title(projection: &GuiShowsProjection) -> Option<String> {
-    let selected = projection.selected.as_deref()?;
-    projection
-        .rows
-        .iter()
-        .find(|row| row.id == selected)
-        .map(|row| row.title.clone())
 }
 
 #[cfg(test)]

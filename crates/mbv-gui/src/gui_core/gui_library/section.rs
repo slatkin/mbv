@@ -1,8 +1,7 @@
 //! The Library's one section and its neutral act resolution (design D6 and D7
 //! of `gui-component-architecture`): the core mints the shown destination's
-//! list and Hero frames, the top bar's tabs, and the Status bar's location,
-//! and it resolves every list and Hero act back into the command the
-//! destination runs today.
+//! list and Hero frames and the top bar's tabs, and it resolves every list and
+//! Hero act back into the command the destination runs today.
 //!
 //! This module is the one place that names the presented destinations: the
 //! window paints what the section carries and never reads a destination, so
@@ -20,9 +19,9 @@ use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The Library section the window paints (design D6): the active
-    /// destination's list and Hero frames, the presented destination tabs, and
-    /// the Status bar's location segments. `None` while no presented
-    /// destination is active, which the batch carries as the section's `null`.
+    /// destination's list and Hero frames and the presented destination tabs.
+    /// `None` while no presented destination is active, which the batch carries
+    /// as the section's `null`.
     ///
     /// The destination's own load pass runs first, so the section the window
     /// receives is the content the destination started this tick.
@@ -46,7 +45,6 @@ impl GuiCore {
             home_active: destination == GuiDestinationKind::Home,
             list: frames.list,
             hero: frames.hero,
-            location: frames.location,
         })
     }
 
@@ -73,7 +71,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(podcasts_projection::neutral::section(self, lib_idx, label))
             }
-            GuiDestinationKind::Feeds => Some(feeds_projection::neutral::section(self, label)),
+            GuiDestinationKind::Feeds => Some(feeds_projection::neutral::section(self)),
         }
     }
 

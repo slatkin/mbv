@@ -1,9 +1,8 @@
 //! The Music destination's neutral frames (design D6 and D5 of
 //! `gui-component-architecture`): the artist tree as one [`GuiListFrame`] and
-//! the picked subject's Hero as one [`GuiHeroFrame`], beside the Status bar's
-//! location line. The window paints these frames and sends a `GuiListAct` or a
-//! `GuiHeroAct` back (design D7); this module resolves each act to the command
-//! the destination runs today.
+//! the picked subject's Hero as one [`GuiHeroFrame`]. The window paints these
+//! frames and sends a `GuiListAct` or a `GuiHeroAct` back (design D7); this
+//! module resolves each act to the command the destination runs today.
 //!
 //! The tree frame holds every row the union carries. The window's open nodes
 //! and its filter text pick the rows it paints (design D11), so the frame
@@ -49,7 +48,6 @@
 //! | the album's `year` | the album Hero's next meta entry, typed as a date |
 //! | the album's track count and total time | the album Hero's remaining meta entries |
 //! | `hero.album_count`, the artist page's year span, and `hero.artist_tracks` | the artist page's meta entries, in that order |
-//! | `hero.collections` | none: the Library's Status bar carries the selected collections |
 //! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
 //! | the picked item's artwork | the Hero's `art`, in the square shape |
 //! | the playing track's id | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
@@ -57,9 +55,6 @@
 //! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast, the overview, and the favourite heart | none on Music: empty, `None`, and `None` |
-//!
-//! The location line is the destination's tab label, the selected collections,
-//! and the picked subject's name (design D10).
 
 use std::sync::Arc;
 
@@ -120,9 +115,8 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The Music destination's section frames (design D6, D5): the artist tree,
-/// the picked subject's Hero, and the Status bar's location segments. The
-/// section's chrome (the tabs, the current tab, and the Home fact) is the
+/// The Music destination's section frames (design D6, D5): the artist tree and
+/// the picked subject's Hero. The section's chrome (the tabs, the current tab, and the Home fact) is the
 /// Library's, not one destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
@@ -156,7 +150,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     }
 }
 
@@ -209,24 +202,9 @@ fn hero_frame(
     })
 }
 
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the selected collection names in selector order, and the picked
-/// subject's name — the album's title, or the artist's name while the Hero
-/// shows the artist page (the `gui-client` spec's words).
-fn location(projection: &GuiMusicProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    segments.extend(projection.collections.selected_names());
-    if let Some(hero) = projection.hero.as_ref() {
-        segments.push(picked_name(hero));
-    }
-    segments
-}
-
 /// The picked row's name (gui-music-artist-page design D6): the album's name
 /// for an album subject, the artist's name for an artist page, so a reader
-/// never matches on the subject. The location line ends with it, and it is
-/// the Hero's title (design D3).
+/// never matches on the subject. It is the Hero's title (design D3).
 fn picked_name(hero: &GuiMusicHero) -> String {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album.name.clone(),

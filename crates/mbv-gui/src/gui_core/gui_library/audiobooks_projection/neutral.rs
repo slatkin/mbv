@@ -164,9 +164,8 @@ const TEXTS: NoticeTexts = NoticeTexts {
 /// The word the Hero's body paints while the book's detail has not landed.
 const CHAPTERS_LOADING_TEXT: &str = "Loading chapters…";
 
-/// The Audiobooks destination's section frames (design D6, D5): the book list,
-/// the selected book's Hero, and the Status bar's location segments. The
-/// section's chrome is the Library's, not one destination's, so the caller
+/// The Audiobooks destination's section frames (design D6, D5): the book list
+/// and the selected book's Hero. The section's chrome is the Library's, not one destination's, so the caller
 /// fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
@@ -181,7 +180,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     }
 }
 
@@ -235,21 +233,6 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
         favourite: None,
         body: hero_body(projection, hero),
     })
-}
-
-/// The Status bar's location segments (design D10): the destination's tab
-/// label and the selected book's title.
-fn location(projection: &GuiAudiobooksProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    let selected = projection.selected.as_deref();
-    if let Some(title) = selected
-        .and_then(|selected| projection.rows.iter().find(|row| row.id == selected))
-        .map(|row| row.title.clone())
-    {
-        segments.push(title);
-    }
-    segments
 }
 
 /// The list header's facts (design D6): the Audiobookshelf mark, the book

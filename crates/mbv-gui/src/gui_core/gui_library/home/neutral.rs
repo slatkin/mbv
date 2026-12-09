@@ -1,9 +1,9 @@
 //! The Home destination's neutral frames (design D6 and D5 of
 //! `gui-component-architecture`): the flat list's two sections as one
-//! [`GuiListFrame`], the selected row's Hero as one [`GuiHeroFrame`], and the
-//! Status bar's location line. The window paints these frames and sends a
-//! `GuiListAct` or a `GuiHeroAct` back (design D7); this module resolves each
-//! act to the command the destination runs today.
+//! [`GuiListFrame`] and the selected row's Hero as one [`GuiHeroFrame`]. The
+//! window paints these frames and sends a `GuiListAct` or a `GuiHeroAct` back
+//! (design D7); this module resolves each act to the command the destination
+//! runs today.
 //!
 //! ## The projection's facts, and the neutral field each one goes to
 //!
@@ -53,8 +53,6 @@
 //! | `library_target` | `place` on the larger unit's meta entry: a press sends `GuiHeroAct::Title`, which the core resolves to the item's library navigation. The title links there instead while the item has no larger unit |
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (Home paints none) | `body: None` |
-//!
-//! The location line is `Home`, then the Hero's title (design D10, D12).
 
 use std::sync::Arc;
 
@@ -87,10 +85,6 @@ pub(super) const HERO_ENQUEUE: &str = "enqueue";
 /// resolves and the label the control paints.
 const HERO_ACTIONS: [(&str, &str); 2] = [(HERO_PLAY, "Play"), (HERO_ENQUEUE, "Enqueue")];
 
-/// The word the list's header names (design D5): Home's text title, which the
-/// tab bar does not name in its own words.
-const LIST_HEADING: &str = "Home";
-
 /// The word the list paints while its rows have not landed.
 const LOADING_TEXT: &str = "Loading…";
 
@@ -102,8 +96,8 @@ const EMPTY_TEXT: &str = "Nothing to play";
 /// date on a `Recently added` one.
 const COLUMNS: [GuiFactColumn; 1] = [GuiFactColumn::Trailing];
 
-/// The Home destination's section frames (design D6, D5): the list, the
-/// selected row's Hero, and the Status bar's location segments.
+/// The Home destination's section frames (design D6, D5): the list and the
+/// selected row's Hero.
 pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrarySection {
     let projection = core.gui_home_projection();
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Home);
@@ -115,7 +109,6 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         tabs: Vec::new(),
         current_tab: None,
         home_active: true,
-        location: location(&projection),
     }
 }
 
@@ -159,16 +152,6 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
 fn hero_frame(projection: &GuiHomeProjection) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(hero_bands(hero))
-}
-
-/// The Status bar's location segments (design D10): Home's own word, then the
-/// selected row's Hero title. An unpicked Hero leaves the title out.
-fn location(projection: &GuiHomeProjection) -> Vec<String> {
-    let mut segments = vec![LIST_HEADING.to_owned()];
-    if let Some(title) = projection.hero.as_ref().map(|hero| hero.title.clone()) {
-        segments.push(title);
-    }
-    segments
 }
 
 /// The list's rows in paint order (design D6): the section headings, the gap

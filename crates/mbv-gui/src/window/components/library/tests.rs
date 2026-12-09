@@ -93,7 +93,6 @@ fn section(hero: bool) -> GuiLibrarySection {
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: Vec::new(),
     }
 }
 
