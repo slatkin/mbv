@@ -28,7 +28,7 @@
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the view dropdown and the tree controls (Podcasts paints none) | no view `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the view dropdown (Podcasts paints none) | no view `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -193,8 +193,6 @@ fn list_header(
             label: "Filter episodes".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

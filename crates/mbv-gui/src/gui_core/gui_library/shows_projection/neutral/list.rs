@@ -88,15 +88,14 @@ pub(super) fn list_frame(
 
 /// The list header's facts (design D6): the Emby mark, the view dropdown and —
 /// on an aggregate destination's All list — the member-library selector beside
-/// it, the New view's sort control, the refresh control, the All tree's Expand
-/// all and Collapse all controls, and the `/` filter field.
+/// it, the New view's sort control, the refresh control, and the `/` filter
+/// field.
 fn list_header(
     lib_idx: usize,
     projection: &GuiShowsProjection,
     layout: Option<GuiListLayout>,
     label: Option<&str>,
 ) -> GuiListHeaderFrame {
-    let tree = projection.view == GuiLibraryView::All;
     GuiListHeaderFrame {
         heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: projection.sort.clone(),
@@ -108,8 +107,6 @@ fn list_header(
             label: "Filter series".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: tree,
-        collapse_all: tree,
     }
 }
 

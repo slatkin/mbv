@@ -26,7 +26,7 @@
 //! | a landed list holding no row | the notice, `Empty` with `No audiobooks` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the collection selector, the view dropdown, the tree controls (Audiobooks paints none) | no `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the collection selector, the view dropdown (Audiobooks paints none) | no `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -255,8 +255,6 @@ fn list_header(
             label: "Filter books".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -369,8 +367,6 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from(rows),
         letters: None,

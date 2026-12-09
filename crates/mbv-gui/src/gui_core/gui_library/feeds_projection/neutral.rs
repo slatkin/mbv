@@ -28,7 +28,7 @@
 //! | a landed list holding no row | the notice, `Empty` with `No entries` |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the view dropdown and the tree controls (Feeds paints none) | no view `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the view dropdown (Feeds paints none) | no view `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -228,8 +228,6 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
             label: "Filter entries".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -295,8 +293,6 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from(rows),
         letters: None,

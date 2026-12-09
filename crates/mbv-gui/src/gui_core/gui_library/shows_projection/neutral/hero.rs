@@ -155,8 +155,6 @@ fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
         choices: vec![seasons_choice(workspace)],
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

@@ -241,8 +241,6 @@ fn list_header(
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

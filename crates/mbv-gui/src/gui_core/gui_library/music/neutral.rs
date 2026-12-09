@@ -213,10 +213,9 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 }
 
 /// The list header's facts (design D6): the owning Service's mark, the
-/// collection dropdown, the refresh control, a tree list's Expand all and
-/// Collapse all controls, and the `/` filter field, whose placeholder names the
-/// selection the filter narrows. Music sorts by name, so it carries no sort
-/// control.
+/// collection dropdown, the refresh control, and the `/` filter field, whose
+/// placeholder names the selection the filter narrows. Music sorts by name, so
+/// it carries no sort control.
 fn list_header(
     service: ServiceKind,
     collections: &GuiCollections,
@@ -233,8 +232,6 @@ fn list_header(
             label: "Filter artists".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: true,
-        collapse_all: true,
     }
 }
 
@@ -594,8 +591,6 @@ fn workspace_header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

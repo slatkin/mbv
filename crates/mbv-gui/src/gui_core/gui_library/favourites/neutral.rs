@@ -27,7 +27,7 @@
 //! | the header's view dropdown | the header's one view `GuiChoiceFrame` (id `view`, `Favourites` as its label, and the destination's choices with their checked flags) |
 //! | the header's Refresh control | the header's `refresh` |
 //! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre`, the order the plain library names too |
-//! | the collection selector, the sort control, the tree controls (the view paints none) | no `GuiChoiceFrame`, no `sort`, no Expand all and Collapse all |
+//! | the collection selector, the sort control (the view paints none) | no `GuiChoiceFrame`, no `sort` |
 //! | the List layout | the header's `layout`, present on every Favourites view |
 //! | the A to Z rail (the view paints none) | `letters: None` |
 
@@ -122,8 +122,6 @@ fn list_header(
             label: "Filter favourites".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

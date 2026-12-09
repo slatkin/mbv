@@ -137,8 +137,6 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
                 label: "Filter home".to_owned(),
             }),
             refresh: GuiListRefreshFrame::Idle,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from(home_rows(&projection.rows)),
         letters: None,

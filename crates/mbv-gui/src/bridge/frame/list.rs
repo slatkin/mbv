@@ -341,8 +341,8 @@ pub enum GuiFactColumn {
 }
 
 /// One list's header facts (design D6): the heading, the flat list's sort
-/// control, its List layout, its Fact columns, the dropdowns as choice data, the
-/// refresh control, and the tree list's Expand all and Collapse all controls.
+/// control, its List layout, its Fact columns, the dropdowns as choice data, and
+/// the refresh control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListHeaderFrame {
     /// What the heading line paints at its left end.
@@ -368,10 +368,6 @@ pub struct GuiListHeaderFrame {
     /// Whether the header paints its refresh control, and whether its glyph
     /// spins.
     pub refresh: GuiListRefreshFrame,
-    /// Whether the header paints its Expand all control: a tree list only.
-    pub expand_all: bool,
-    /// Whether the header paints its Collapse all control: a tree list only.
-    pub collapse_all: bool,
 }
 
 /// What a list header's refresh control paints (design D6;

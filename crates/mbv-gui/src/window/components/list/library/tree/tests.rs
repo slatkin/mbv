@@ -128,8 +128,6 @@ fn header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: true,
-        collapse_all: true,
     }
 }
 

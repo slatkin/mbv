@@ -22,7 +22,7 @@
 //! | old fact | neutral field |
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `shows:{lib_idx}:{view}`; the index itself is the core's |
-//! | `view` | the id's view segment, the list's `shape` (All is `Tree`, New and Upcoming are `Flat`), the header's one view `GuiChoiceFrame` (id `view`, the view's own label, the radio its entries paint, and every choice the destination offers with its checked flag), and the header's Expand all and Collapse all controls (All only) |
+//! | `view` | the id's view segment, the list's `shape` (All is `Tree`, New and Upcoming are `Flat`), and the header's one view `GuiChoiceFrame` (id `view`, the view's own label, the radio its entries paint, and every choice the destination offers with its checked flag) |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `upcoming_failed` | the notice, `Failed`, with `Upcoming fetch failed`; the core clears the fact today, so the line never paints |
 //! | `sort` | the header's `sort`, present on the New view alone |

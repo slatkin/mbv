@@ -110,8 +110,6 @@ fn section(with_row: bool) -> GuiLibrarySection {
                 choices: Vec::new(),
                 filter: None,
                 refresh: GuiListRefreshFrame::None,
-                expand_all: false,
-                collapse_all: false,
             }),
             rows: rows.into(),
             letters: None,

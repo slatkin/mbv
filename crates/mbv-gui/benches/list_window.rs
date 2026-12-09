@@ -132,8 +132,6 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: true,
-            collapse_all: true,
         }),
         rows: rows.into(),
         letters: None,
