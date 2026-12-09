@@ -7,21 +7,29 @@ use super::*;
 /// Contract: spec `packaged-queue-credentials` — *A queue replacement installs
 /// its own credentials* (scenario *Replacement from a different account*). A
 /// replacement drops the credential of the account the queue held and installs
-/// the one it carries, also for a kind it carries no credential for.
+/// the one it carries.
 #[test]
 fn a_packaged_replacement_installs_its_own_credentials() {
-    let (mut t, client_id, _client_rx) = packaged_loop(vec![emby_qi("old", "Video", "Movie")], 0);
+    let (mut t, client_id, _client_rx) = packaged_loop(vec![subsonic_qi("old")], 0);
     t.event_loop
         .owner
         .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "held-token"));
+        .install(subsonic_credential(
+            "https://music.test",
+            "alice",
+            "held-token",
+        ));
 
     let _reply = send_edit(
         &mut t,
         client_id,
         replace_cmd(
-            vec![emby_qi("new", "Video", "Movie")],
-            vec![emby_credential("https://other.test", "u2", "new-token")],
+            vec![subsonic_qi("new")],
+            vec![subsonic_credential(
+                "https://other.test",
+                "bob",
+                "new-token",
+            )],
         ),
     );
 
@@ -34,45 +42,43 @@ fn a_packaged_replacement_installs_its_own_credentials() {
         t.event_loop
             .owner
             .queue_credentials
-            .identity_conflict(&emby_credential("https://other.test", "u2", "other-token"))
+            .identity_conflict(&subsonic_credential(
+                "https://other.test",
+                "bob",
+                "other-token"
+            ))
             .is_none(),
-        "the queue holds only the replacement's Emby account"
-    );
-    assert_eq!(
-        t.event_loop.client.lock().unwrap().token,
-        "new-token",
-        "the Emby runtime plays with the credential the replacement carried"
-    );
-    assert_eq!(
-        t.event_loop
-            .emby_runtime
-            .as_ref()
-            .map(|runtime| runtime.revision),
-        Some(0),
-        "a Queue credential carries no setup revision"
+        "the queue holds only the replacement's Subsonic account"
     );
 }
 
 /// Contract: spec `packaged-queue-credentials` — *An add with the same account
-/// refreshes the credential* (scenario *Client sends a refreshed Emby token*).
+/// refreshes the credential* (scenario *Client sends a refreshed Subsonic
+/// token*): a credential for the same server and user but a different token and
+/// salt replaces the held secret, and later Subsonic requests use it.
 #[test]
-fn an_append_from_the_same_account_refreshes_the_emby_token() {
-    let (mut t, client_id, _client_rx) = packaged_loop(vec![emby_qi("held", "Video", "Movie")], 0);
+fn an_append_from_the_same_account_refreshes_the_subsonic_token() {
+    let (mut t, client_id, _client_rx) = packaged_loop(vec![subsonic_qi("held")], 0);
     t.event_loop
         .owner
         .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "held-token"));
+        .install(subsonic_credential(
+            "https://music.test",
+            "alice",
+            "held-token",
+        ));
 
     let _reply = send_edit(
         &mut t,
         client_id,
         append_cmd(
-            vec![emby_qi("added", "Video", "Movie")],
-            vec![emby_credential(
-                "https://emby.test",
-                "u1",
-                "refreshed-token",
-            )],
+            vec![subsonic_qi("added")],
+            vec![mbv_ctrl::QueueCredential::Subsonic {
+                server_url: "https://music.test".into(),
+                username: "alice".into(),
+                token: mbv_ctrl::ServiceSecret::from("refreshed-token"),
+                salt: mbv_ctrl::ServiceSecret::from("refreshed-salt"),
+            }],
         ),
     );
 
@@ -82,28 +88,43 @@ fn an_append_from_the_same_account_refreshes_the_emby_token() {
         "the append lands on the queue"
     );
     assert_eq!(
-        t.event_loop.client.lock().unwrap().token,
-        "refreshed-token",
-        "later Emby requests use the refreshed token"
+        t.event_loop
+            .subsonic_runtime
+            .as_ref()
+            .map(|runtime| runtime.auth.clone()),
+        Some(mbv_subsonic::SubsonicAuth::Token {
+            token: "refreshed-token".into(),
+            salt: "refreshed-salt".into(),
+        }),
+        "later Subsonic requests use the refreshed token and salt"
     );
 }
 
 /// Contract: spec `packaged-queue-credentials` — *An add with a different
-/// account is rejected* (scenario *Second Client uses another Emby server*).
+/// account is rejected* (scenario *Second Client uses another Subsonic
+/// server*).
 #[test]
-fn an_append_from_another_emby_server_is_rejected() {
-    let (mut t, client_id, _client_rx) = packaged_loop(vec![emby_qi("held", "Video", "Movie")], 0);
+fn an_append_from_another_subsonic_server_is_rejected() {
+    let (mut t, client_id, _client_rx) = packaged_loop(vec![subsonic_qi("held")], 0);
     t.event_loop
         .owner
         .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "held-token"));
+        .install(subsonic_credential(
+            "https://music.test",
+            "alice",
+            "held-token",
+        ));
 
     let reply = send_edit(
         &mut t,
         client_id,
         append_cmd(
-            vec![emby_qi("added", "Video", "Movie")],
-            vec![emby_credential("https://other.test", "u1", "other-token")],
+            vec![subsonic_qi("added")],
+            vec![subsonic_credential(
+                "https://other.test",
+                "alice",
+                "other-token",
+            )],
         ),
     );
 
@@ -111,17 +132,25 @@ fn an_append_from_another_emby_server_is_rejected() {
         panic!("the append from another server must be rejected");
     };
     assert!(
-        reason.contains("Emby"),
+        reason.contains("Subsonic"),
         "the reason names the kind: {reason}"
     );
     assert!(
-        reason.contains("https://emby.test"),
+        reason.contains("https://music.test"),
         "the reason names the server the queue holds: {reason}"
     );
     assert_eq!(
         t.event_loop.owner.core.queue.len(),
         1,
         "a rejected append leaves the queue unchanged"
+    );
+    assert!(
+        t.event_loop
+            .owner
+            .queue_credentials
+            .identity_conflict(&subsonic_credential("https://music.test", "alice", "other"))
+            .is_none(),
+        "a rejected append keeps the credential the queue held"
     );
 }
 
@@ -200,8 +229,8 @@ fn a_local_owner_rejects_queue_credentials() {
         &mut t,
         client_id,
         replace_cmd(
-            vec![emby_qi("movie", "Video", "Movie")],
-            vec![emby_credential("https://emby.test", "u1", "token")],
+            vec![subsonic_qi("track")],
+            vec![subsonic_credential("https://music.test", "alice", "token")],
         ),
     );
 

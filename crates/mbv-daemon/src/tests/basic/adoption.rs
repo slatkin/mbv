@@ -70,13 +70,6 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The packaged owner admits the Emby item only while its queue holds an Emby
-    // Queue credential (design D4 of `mbvd-queue-credentials`).
-    owner.queue_credentials.install(emby_credential(
-        "http://127.0.0.1:1",
-        "test-user",
-        "test-token",
-    ));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![emby_qi("adopted", "Video", "Movie")],
@@ -134,9 +127,6 @@ fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
         core: PlayerOwnerState::new(crate::tests::empty_queue(), QueueSource::Unknown),
         ..Default::default()
     };
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "held-token"));
 
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {

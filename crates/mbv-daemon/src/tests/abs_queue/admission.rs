@@ -394,10 +394,6 @@ fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_credential() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The Emby item's own credential; Audiobookshelf holds none.
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "test-token"));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![abs_qi("li_1", "ep_1"), emby_qi("movie1", "Video", "Movie")],
@@ -519,14 +515,11 @@ fn capable_peer_abs_item_is_admitted_with_a_held_credential() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The held credentials are the gate the installed runtime used to stand in
-    // for (design D4 of `mbvd-queue-credentials`).
+    // The held credential is the gate the installed runtime used to stand in for
+    // (design D4 of `mbvd-queue-credentials`).
     owner
         .queue_credentials
         .install(abs_credential("https://abs.test", "test-key"));
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "test-token"));
     // The runtime stays installed so the adopted queue's Audiobookshelf
     // enrichment path has its context; the default setup's empty server URL
     // keeps the spawned refresh hermetic (no client, no request).

@@ -13,13 +13,16 @@ fn queue_item_of(kind: mbv_queue::ServiceKind) -> QueueItem {
     }
 }
 
-/// A Queue credential of `kind`, for the fixture account.
+/// A Queue credential of `kind`, for the fixture account. A kind the packaged
+/// owner cannot hold a Queue credential for has none to build.
 fn credential_of(kind: mbv_queue::ServiceKind) -> mbv_ctrl::QueueCredential {
     match kind {
-        mbv_queue::ServiceKind::Emby => emby_credential("https://emby.test", "u1", "held-token"),
         mbv_queue::ServiceKind::Audiobookshelf => abs_credential("https://abs.test", "held-key"),
         mbv_queue::ServiceKind::Subsonic => {
             subsonic_credential("https://music.test", "alice", "held-token")
+        }
+        mbv_queue::ServiceKind::Emby => {
+            panic!("packaged mbvd holds no Emby Queue credential")
         }
     }
 }
@@ -39,14 +42,9 @@ fn runtime_present(t: &TestLoop, kind: mbv_queue::ServiceKind) -> bool {
 }
 
 /// Contract: spec `packaged-queue-credentials` — *A rejected Service credential
-/// is reported clearly* (scenario *GUI signs out of Emby during playback*, and
-/// its Audiobookshelf and Subsonic counterparts).
+/// is reported clearly* (scenario *GUI signs out of Subsonic during playback*,
+/// and its Audiobookshelf counterpart).
 #[rstest]
-#[case::emby(
-    mbv_queue::ServiceKind::Emby,
-    mbv_queue::ServiceKind::Subsonic,
-    "the Emby credential is no longer valid"
-)]
 #[case::audiobookshelf(
     mbv_queue::ServiceKind::Audiobookshelf,
     mbv_queue::ServiceKind::Subsonic,
@@ -54,7 +52,7 @@ fn runtime_present(t: &TestLoop, kind: mbv_queue::ServiceKind) -> bool {
 )]
 #[case::subsonic(
     mbv_queue::ServiceKind::Subsonic,
-    mbv_queue::ServiceKind::Emby,
+    mbv_queue::ServiceKind::Audiobookshelf,
     "the Subsonic credential is no longer valid"
 )]
 fn a_rejected_credential_is_reported_and_loses_only_its_own_runtime(
@@ -131,25 +129,5 @@ fn the_installed_local_subsonic_route_reports_a_rejected_credential() {
             ))
         ),
         "the local route reports the rejection to the loop"
-    );
-}
-
-/// Contract: only an explicit authentication rejection is a rejected
-/// credential; a transient Emby failure keeps it (design D5a).
-#[rstest]
-#[case::authentication_rejected(mbv_emby::EmbyFailureClass::AuthenticationRejected, true)]
-#[case::unavailable(mbv_emby::EmbyFailureClass::Unavailable, false)]
-fn only_an_authentication_failure_counts_as_a_rejection(
-    #[case] class: mbv_emby::EmbyFailureClass,
-    #[case] rejected: bool,
-) {
-    let error = mbv_emby::EmbyError::from(mbv_emby::EmbyFailure {
-        class,
-        message: "lookup failed".to_string(),
-    });
-
-    assert_eq!(
-        crate::queue_credentials::is_emby_rejection(&crate::DaemonLibError::from(error)),
-        rejected
     );
 }

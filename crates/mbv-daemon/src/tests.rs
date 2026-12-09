@@ -39,9 +39,9 @@ use crate::{
 mod basic;
 // Re-export helper functions from basic so all test modules can use them
 pub(super) use basic::{
-    abs_credential, cold_player, connect_client, emby_credential, emby_qi, empty_queue, item,
-    recv_event, revision_mint, shared_queue_state, subsonic_credential, subsonic_qi, test_clients,
-    twitch_qi, video_feed_qi,
+    abs_credential, cold_player, connect_client, emby_qi, empty_queue, item, recv_event,
+    revision_mint, shared_queue_state, subsonic_credential, subsonic_qi, test_clients, twitch_qi,
+    video_feed_qi,
 };
 
 mod abs_queue;
