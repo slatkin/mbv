@@ -142,10 +142,11 @@ impl DaemonLoop {
         }
     }
 
-    /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses every kind, and
-    /// the Local role applies the service-setup reconcile inline and answers
-    /// the requesting Client; an applied Audiobookshelf setup also reinstalls
-    /// the daemon's resolve context.
+    /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses the
+    /// Audiobookshelf and Subsonic kinds, and both roles apply the
+    /// service-setup reconcile of the kind they host inline and answer the
+    /// requesting Client; an applied Audiobookshelf setup also reinstalls the
+    /// daemon's resolve context.
     fn handle_apply_service_setup(
         &mut self,
         kind: mbv_queue::ServiceKind,
@@ -153,11 +154,18 @@ impl DaemonLoop {
         client_id: CtrlClientId,
         reply_tx: &CtrlSender,
     ) -> EventOutcome {
-        if self.role == DaemonRole::Packaged {
-            // A packaged owner holds no Service setup of its own: every
-            // Service credential it uses arrives as a Queue credential, so
-            // this command reads no storage and is refused for every kind
-            // (design D10).
+        if self.role == DaemonRole::Packaged
+            && matches!(
+                kind,
+                mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
+            )
+        {
+            // A packaged owner has no stored Audiobookshelf or Subsonic setup:
+            // those Service credentials arrive as Queue credentials, so this
+            // command reads no storage for them and is refused on every
+            // transport (design D3). Its Emby setup is its own, stored by
+            // `mbvd --connect emby`, so that kind reconciles below like the
+            // Local role's.
             send_to(
                 reply_tx,
                 &CtrlEvent::ServiceSetupRejected {

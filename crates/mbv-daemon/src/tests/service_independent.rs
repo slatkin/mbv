@@ -110,43 +110,88 @@ fn a_packaged_owner_reads_no_leftover_service_secret() {
     );
 }
 
-/// Contract: spec `ctrl-protocol` — a packaged `mbvd` holds no Service setup,
-/// so it refuses `ApplyServiceSetup` for every Service kind with
-/// `UnsupportedService` and reads no Service setup: the setups on its host
-/// change no runtime. The refusal takes one branch that never reads the kind,
-/// so one kind stands for all three.
-#[test]
-fn a_packaged_owner_refuses_every_service_setup() {
-    let kind = mbv_queue::ServiceKind::Subsonic;
+/// Contract: spec `ctrl-protocol` — *Packaged owner-service reconciliation is
+/// local-only*: a packaged `mbvd` applies `ApplyServiceSetup` for Emby on its
+/// local Unix ctrl socket, from the setup and Service secret its own storage
+/// holds, and refuses Audiobookshelf and Subsonic with `UnsupportedService` on
+/// every transport, because it stores none of theirs: the setups on its host
+/// change no other runtime.
+#[rstest]
+#[case::emby_applied(mbv_queue::ServiceKind::Emby, None)]
+#[case::subsonic_unsupported(
+    mbv_queue::ServiceKind::Subsonic,
+    Some(ServiceSetupRejection::UnsupportedService)
+)]
+fn a_packaged_owner_reconciles_only_the_emby_setup(
+    #[case] kind: mbv_queue::ServiceKind,
+    #[case] expected: Option<ServiceSetupRejection>,
+) {
     let _guard = mbv_config::TestStateDirGuard::new();
     store_every_service_setup();
+    let revision = mbv_config::load_config()
+        .expect("the owner configuration loads")
+        .emby_setup
+        .expect("the fixture stores the Emby setup")
+        .revision;
     let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
     let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
     let (reply_tx, reply_rx) = mpsc::channel();
 
     t.event_loop.handle_event(DaemonEvent::Ctrl(
-        CtrlCmd::ApplyServiceSetup { kind, revision: 1 },
+        CtrlCmd::ApplyServiceSetup { kind, revision },
         client_id,
         reply_tx,
     ));
 
-    match recv_event(&reply_rx) {
-        CtrlEvent::ServiceSetupRejected {
-            kind: rejected,
-            revision,
-            reason,
-        } => {
-            assert_eq!(rejected, kind);
-            assert_eq!(revision, 1, "the answer echoes the requested revision");
-            assert_eq!(reason, ServiceSetupRejection::UnsupportedService);
+    match (expected, recv_event(&reply_rx)) {
+        (
+            None,
+            CtrlEvent::ServiceSetupApplied {
+                kind: applied,
+                revision: applied_revision,
+            },
+        ) => {
+            assert_eq!(applied, kind);
+            assert_eq!(applied_revision, revision);
         }
-        other => panic!("expected the setup rejection, got {other:?}"),
+        (
+            Some(reason),
+            CtrlEvent::ServiceSetupRejected {
+                kind: rejected,
+                revision: rejected_revision,
+                reason: rejected_with,
+            },
+        ) => {
+            assert_eq!(rejected, kind);
+            assert_eq!(
+                rejected_revision, revision,
+                "the answer echoes the requested revision"
+            );
+            assert_eq!(rejected_with, reason);
+        }
+        (expected, other) => panic!("expected {expected:?} for {kind:?}, got {other:?}"),
+    }
+
+    if expected.is_none() {
+        let emby = t
+            .event_loop
+            .emby_runtime
+            .as_ref()
+            .expect("the applied Emby setup installs the Emby runtime");
+        assert_eq!(
+            emby.client.lock().unwrap().token,
+            "stored-emby-token",
+            "the runtime reads the Emby setup and Service secret from the owner's storage"
+        );
+    } else {
+        assert!(
+            t.event_loop.emby_runtime.is_none(),
+            "a refused setup installs no Emby runtime"
+        );
     }
     assert!(
-        t.event_loop.emby_runtime.is_none()
-            && t.event_loop.audiobookshelf_runtime.is_none()
-            && t.event_loop.subsonic_runtime.is_none(),
-        "a refused setup installs no Service runtime"
+        t.event_loop.audiobookshelf_runtime.is_none() && t.event_loop.subsonic_runtime.is_none(),
+        "a packaged owner installs no Audiobookshelf or Subsonic runtime, also when its host stores one"
     );
 }
 
