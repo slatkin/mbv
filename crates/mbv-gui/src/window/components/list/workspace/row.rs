@@ -42,6 +42,12 @@ use super::source::WorkspaceCells;
 /// rounded cards read apart, as the former table's `ol` gap did.
 const CARD_GAP_PX: f32 = 2.0;
 
+/// The title line's font size, in CSS pixels, painted and measured: one step
+/// below the Library tree's [`TREE_ROW_FONT_PX`] (user request 2026-12-09), so
+/// a Hero's table band reads lighter than the tree rows beside it. The mono
+/// number and duration cells keep their own 12 px.
+const WORKSPACE_ROW_FONT_PX: f32 = TREE_ROW_FONT_PX - 1.0;
+
 /// The playing mark the playing row paints in its number cell: twelve pixels,
 /// in the accent.
 fn playing_mark() -> Element {
@@ -147,8 +153,10 @@ fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
                 Truncate {
                     text: row.row.cells.title.clone(),
                     class: "min-w-0 flex-1".to_owned(),
-                    css: format!("font-size: {TREE_ROW_FONT_PX}px; color: {color}; font-weight: {weight};"),
-                    style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
+                    css: format!(
+                        "font-size: {WORKSPACE_ROW_FONT_PX}px; color: {color}; font-weight: {weight};"
+                    ),
+                    style: TextStyle::sans(WORKSPACE_ROW_FONT_PX, weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
             }
