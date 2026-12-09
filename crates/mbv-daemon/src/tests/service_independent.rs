@@ -56,14 +56,14 @@ fn packaged_startup_context_reads_only_the_stored_emby_setup() {
     );
 }
 
-/// Contract: spec *Packaged mbvd takes Service credentials only from its
-/// queue*, scenarios *Failed run on a host with an old secret file* and *Queue
-/// enrichment uses the held credential* — a packaged daemon whose host still
-/// holds Service setup and secret files reads none of them: a failed run keeps
-/// the held Emby token, and the Audiobookshelf readers take the runtime's
-/// carried key.
+/// Contract: spec *Packaged daemon rereads a rotated Emby token* — an Emby run
+/// on a packaged `mbvd` fails after a stored secret for the same server
+/// changed, and later Emby requests use the new token — and spec *Packaged
+/// mbvd takes Service credentials only from its queue*, scenario *Queue
+/// enrichment uses the held credential*: the Audiobookshelf readers still take
+/// the runtime's carried key.
 #[test]
-fn a_packaged_owner_reads_no_leftover_service_secret() {
+fn a_packaged_owner_rereads_a_rotated_emby_secret_and_holds_its_audiobookshelf_key() {
     let _guard = mbv_config::TestStateDirGuard::new();
     store_every_service_setup();
     let mut t = super::r#loop::test_loop_with_role(DaemonRole::Packaged);
@@ -94,8 +94,16 @@ fn a_packaged_owner_reads_no_leftover_service_secret() {
 
     assert_eq!(
         t.event_loop.client.lock().unwrap().token,
-        "held-emby-token",
-        "a failed run must not swap the leftover Emby secret in"
+        "stored-emby-token",
+        "a failed run rereads the changed stored Emby secret for later requests"
+    );
+    assert_eq!(
+        t.event_loop
+            .player
+            .emby_credentials()
+            .map(|(_server_url, token)| token),
+        Some("stored-emby-token".to_string()),
+        "the player's submit credentials carry the reread token too"
     );
     let abs = crate::cast_resolve::abs_cast_context(
         t.event_loop
