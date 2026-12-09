@@ -73,7 +73,7 @@ impl App {
         ) {
             return;
         }
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             // No client: mark `Failed` so the next request retries instead of
             // waiting on a fill that can never start.
             self.album_artist_levels

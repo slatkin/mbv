@@ -299,7 +299,7 @@ impl App {
     /// generation the runtime now accepts differs from the one it held.
     #[cfg(any(test, feature = "test"))]
     pub fn begin_audiobookshelf_validation_for_test(&mut self) {
-        self.audiobookshelf_runtime.begin_validation();
+        self.audiobookshelf_runtime.begin_setup();
     }
 
     /// Hold the catalog worker's answered `result` as the catalog load's

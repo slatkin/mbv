@@ -149,7 +149,7 @@ fn disabling_a_service_persists_the_flag_and_stops_the_worker() {
     app.set_service_enabled(Service::Emby, false);
 
     assert_eq!(app.emby_runtime.state, ServiceState::Disabled);
-    assert!(app.emby_runtime.client.is_none());
+    assert!(app.emby_runtime.committed.is_none());
     let committed = mbv_config::load_config().unwrap();
     assert!(!committed.service_enabled(Service::Emby));
     assert!(committed.emby_setup.is_some());
@@ -190,11 +190,11 @@ fn disabling_subsonic_drops_its_runtime_keeping_the_setup() {
     let mut app = tests::make_app_stub();
     *app.config.lock().unwrap() = subsonic_config();
     save_subsonic_credential();
-    app.subsonic_runtime.state = ServiceState::Ready;
+    app.subsonic_runtime.gate.state = ServiceState::Ready;
 
     app.set_service_enabled(Service::Subsonic, false);
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Disabled);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Disabled);
     let committed = mbv_config::load_config().unwrap();
     assert!(!committed.service_enabled(Service::Subsonic));
     assert!(committed.subsonic_setup.is_some());
@@ -217,11 +217,11 @@ fn enabling_subsonic_starts_it_from_the_saved_setup() {
         .lock()
         .unwrap()
         .set_service_enabled(Service::Subsonic, false);
-    app.subsonic_runtime.state = ServiceState::Disabled;
+    app.subsonic_runtime.gate.state = ServiceState::Disabled;
 
     app.set_service_enabled(Service::Subsonic, true);
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Connecting);
     assert!(app.setup.subsonic_startup_rx.is_some());
     assert!(
         mbv_config::load_config()
@@ -315,11 +315,11 @@ fn disabling_snapcast_stops_the_worker_and_signals_its_revision() {
         let _ = tx.send(revision);
         Ok(())
     });
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
 
     app.set_service_enabled(Service::Snapcast, false);
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Disabled);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Disabled);
     assert_eq!(rx.try_recv(), Ok(saved.revision));
     assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
@@ -347,11 +347,11 @@ fn enabling_a_running_snapcast_worker_keeps_its_generation_and_state() {
     let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
     app.snapcast_runtime.sender = Some(sender);
     let tag = app.snapcast_runtime.record_worker_start();
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
 
     app.set_service_enabled(Service::Snapcast, true);
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert!(
         app.snapcast_runtime.worker_events_current(tag),
         "the running worker's generation stands, so its events still apply"

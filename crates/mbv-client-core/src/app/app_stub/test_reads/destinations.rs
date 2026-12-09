@@ -13,14 +13,14 @@ impl App {
     /// leaves the runtime.
     #[cfg(any(test, feature = "test"))]
     pub fn restore_emby_client_for_test(&mut self, client: mbv_emby::EmbyClient) {
-        self.emby_runtime.client = Some(std::sync::Arc::new(std::sync::Mutex::new(client)));
+        self.emby_runtime.committed = Some(std::sync::Arc::new(std::sync::Mutex::new(client)));
     }
 
     /// Drop the connected Emby client, leaving the runtime as it stood: the
     /// state a Client holds while no Service client is connected.
     #[cfg(any(test, feature = "test"))]
     pub fn disconnect_emby_client_for_test(&mut self) {
-        self.emby_runtime.client = None;
+        self.emby_runtime.committed = None;
     }
 
     /// Take the connected Emby client aside, leaving the runtime with none, and
@@ -32,7 +32,7 @@ impl App {
     /// Panics when the Emby client lock was poisoned.
     #[cfg(any(test, feature = "test"))]
     pub fn withhold_emby_client_for_test(&mut self) -> Option<mbv_emby::EmbyClient> {
-        self.emby_runtime.client.take().map(|client| {
+        self.emby_runtime.committed.take().map(|client| {
             client
                 .lock()
                 .unwrap_or_else(|poisoned| {

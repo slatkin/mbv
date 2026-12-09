@@ -485,7 +485,7 @@ impl App {
         user: mbv_audiobookshelf::AudiobookshelfUser,
     ) {
         self.audiobookshelf_runtime.state = mbv_core::service_runtime::ServiceState::Connecting;
-        self.audiobookshelf_runtime.user = Some(user);
+        self.audiobookshelf_runtime.committed = Some(user);
     }
 
     /// Start the Audiobookshelf Service's setup attempt, as a Settings save

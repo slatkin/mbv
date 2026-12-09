@@ -6,7 +6,7 @@ use crate::app::state::playback::HomeContent;
 
 impl App {
     pub fn emby_client(&self) -> Option<Arc<Mutex<EmbyClient>>> {
-        self.emby_runtime.client.clone()
+        self.emby_runtime.committed.clone()
     }
 
     /// Whether a Ready Emby client is installed. A Client reads this before
@@ -15,7 +15,7 @@ impl App {
     /// start one (add-gui-library-panel design D11).
     #[must_use]
     pub fn has_emby_client(&self) -> bool {
-        self.emby_runtime.client.is_some()
+        self.emby_runtime.committed.is_some()
     }
 
     ///
@@ -70,7 +70,7 @@ impl App {
         let state = crate::app::dispatch::session::service_startup::classify_failure(error);
         self.fail_emby_service(state);
         if state == mbv_core::service_runtime::ServiceState::NeedsAuthentication {
-            self.emby_runtime.client = None;
+            self.emby_runtime.committed = None;
             self.ws_send_tx = None;
             let deletion = delete_secret(mbv_queue::ServiceKind::Emby);
             let message = match deletion {
@@ -137,7 +137,7 @@ impl App {
         let (ws_tx, ws_rx) = mpsc::channel();
         self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
         self.ws_rx = ws_rx;
-        self.emby_runtime.client = Some(client);
+        self.emby_runtime.committed = Some(client);
         let content = self.apply_emby_bootstrap(startup.bootstrap);
         self.emby_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
         // Warm the music group levels in the background (design D5 of
@@ -288,7 +288,7 @@ impl App {
                     self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
                     self.ws_rx = ws_rx;
                 }
-                self.emby_runtime.client = Some(client);
+                self.emby_runtime.committed = Some(client);
                 let content = self.apply_emby_bootstrap(startup.bootstrap);
                 self.emby_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
                 // Warm the music group levels in the background (design D5 of

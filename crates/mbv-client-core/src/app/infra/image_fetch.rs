@@ -89,7 +89,7 @@ impl App {
         cover_id: &str,
         rendition: &mbv_images::ImageRendition,
     ) -> Option<String> {
-        let client = self.subsonic_runtime.client.as_ref()?;
+        let client = self.subsonic_runtime.gate.committed.as_ref()?;
         let server_url = client.server_url().to_owned();
         let username = client.username().to_owned();
         let cache_key = mbv_images::subsonic_cover_cache_key(

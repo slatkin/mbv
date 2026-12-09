@@ -123,8 +123,8 @@ fn subsonic_app(
     .expect("the client builds")
     .with_test_agent(http.agent());
     let mut runtime = SubsonicRuntime::new(true);
-    runtime.state = ServiceState::Ready;
-    runtime.client = Some(client);
+    runtime.gate.state = ServiceState::Ready;
+    runtime.gate.committed = Some(client);
     runtime.folders = vec![MusicFolder {
         id: FOLDER_ID.into(),
         name: Some(FOLDER_NAME.into()),
@@ -135,7 +135,7 @@ fn subsonic_app(
     install_test_emby(&mut app, config);
     let emby_client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()

@@ -18,7 +18,7 @@ fn app_with_mock_emby(http: &MockHttp) -> App {
     install_test_emby(&mut app, config);
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()

@@ -61,7 +61,7 @@ fn independent_audiobookshelf_runtime(
 
 fn independent_subsonic_runtime(configured: bool, credential_present: bool) -> SubsonicRuntime {
     let mut runtime = SubsonicRuntime::new(configured);
-    runtime.state = crate::app::dispatch::session::service_startup::subsonic_initial_state(
+    runtime.gate.state = crate::app::dispatch::session::service_startup::subsonic_initial_state(
         configured,
         credential_present,
     );

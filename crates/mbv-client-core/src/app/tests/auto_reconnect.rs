@@ -62,7 +62,7 @@ fn saved_plain_session_record_stays_local_without_an_output_selection() {
     );
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()

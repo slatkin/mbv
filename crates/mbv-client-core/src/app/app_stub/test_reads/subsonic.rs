@@ -81,8 +81,8 @@ impl App {
         folders: Vec<mbv_subsonic::MusicFolder>,
         client: SubsonicClient,
     ) {
-        self.subsonic_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
-        self.subsonic_runtime.client = Some(client);
+        self.subsonic_runtime.gate.state = mbv_core::service_runtime::ServiceState::Ready;
+        self.subsonic_runtime.gate.committed = Some(client);
         self.subsonic_runtime.folders = folders;
     }
 

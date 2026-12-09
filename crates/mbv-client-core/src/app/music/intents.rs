@@ -393,7 +393,7 @@ impl App {
         if let Some(tracks) = self.subsonic_music.album_tracks(album_id) {
             return Some(tracks.to_vec());
         }
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             self.flash("Subsonic is unavailable".into(), ToastSeverity::Warning);
             return None;
         };

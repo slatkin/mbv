@@ -186,7 +186,7 @@ impl App {
         let setup = config.subsonic_setup.as_ref();
         ServiceSetupCommitted {
             server_url: setup.map_or_else(String::new, |setup| setup.server_url.clone()),
-            configured: self.subsonic_runtime.state
+            configured: self.subsonic_runtime.gate.state
                 != mbv_core::service_runtime::ServiceState::NotConfigured,
             username: setup.map_or_else(String::new, |setup| setup.username.clone()),
             credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Subsonic),
@@ -202,7 +202,7 @@ impl App {
     pub fn snapcast_service_read(&self) -> SnapcastServiceRead {
         let setup = self.config.lock().unwrap().snapcast_setup.clone();
         let mut read = SnapcastServiceRead {
-            state: self.snapcast_runtime.state,
+            state: self.snapcast_runtime.gate.state,
             host: setup.as_ref().map(|setup| setup.host.clone()),
             port: setup.as_ref().map(|setup| setup.port),
             play_here: setup.as_ref().is_some_and(|setup| setup.play_here),

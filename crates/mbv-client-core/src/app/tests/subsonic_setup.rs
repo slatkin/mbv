@@ -96,7 +96,7 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
 
     assert!(app.drain_startup_workers().events);
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(
         app.config.lock().unwrap().subsonic_setup,
         Some(committed_setup("https://music.example.test", "ada"))
@@ -118,7 +118,7 @@ fn a_rejected_credential_keeps_the_previous_setup() {
     app.config.lock().unwrap().subsonic_setup =
         Some(committed_setup("https://music.example.test", "ada"));
     mbv_config::save_service_secret(ServiceKind::Subsonic, "saved").expect("a saved credential");
-    app.subsonic_runtime.state = ServiceState::Ready;
+    app.subsonic_runtime.gate.state = ServiceState::Ready;
     let config = app.config.lock().unwrap().clone();
     app.ensure_subsonic_setup_form(&config);
     let generation = app.subsonic_runtime.begin_setup();
@@ -132,7 +132,7 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         Err(SubsonicError::CredentialRejected),
     ));
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(
         app.config.lock().unwrap().subsonic_setup,
         Some(committed_setup("https://music.example.test", "ada"))
@@ -160,7 +160,7 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
     let mut app = tests::make_app_stub();
     app.config.lock().unwrap().subsonic_setup =
         Some(committed_setup("https://music.example.test", "ada"));
-    app.subsonic_runtime.state = ServiceState::Ready;
+    app.subsonic_runtime.gate.state = ServiceState::Ready;
     let stale = app.subsonic_runtime.begin_setup();
     let latest = app.subsonic_runtime.begin_setup();
 
@@ -172,7 +172,7 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
 
     assert!(app.subsonic_runtime.accepts(latest));
     assert!(!app.subsonic_runtime.accepts(stale));
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Connecting);
     assert!(app.setup.pending_subsonic_replacement.is_none());
     assert_eq!(
         app.config.lock().unwrap().subsonic_setup,
@@ -247,7 +247,7 @@ fn a_replacement_clears_owned_state_and_the_queue() {
         mbv_config::load_service_secret(ServiceKind::Subsonic),
         Some("secret".into())
     );
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(app.subsonic_runtime.folders, Vec::new());
     assert!(app.setup.pending_subsonic_replacement.is_none());
     match cmd_rx.try_recv() {

@@ -64,7 +64,7 @@ fn music_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
     install_test_emby(&mut app, config);
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()

@@ -105,7 +105,7 @@ impl App {
     /// folder list yet (a setup committed before a startup listed the folders)
     /// warms nothing up.
     pub(in crate::app) fn spawn_subsonic_music_group_warmup(&mut self) {
-        if self.subsonic_runtime.state != ServiceState::Ready {
+        if self.subsonic_runtime.gate.state != ServiceState::Ready {
             return;
         }
         let folders = self.subsonic_runtime.folders.clone();
@@ -122,7 +122,7 @@ impl App {
             }
             return;
         }
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             return;
         };
         let generation = self.subsonic_runtime.generation();

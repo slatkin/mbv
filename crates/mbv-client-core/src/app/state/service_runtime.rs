@@ -6,76 +6,39 @@ use mbv_subsonic::{MusicFolder, SubsonicClient};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
-/// The concrete Emby runtime. No placeholder client is created when Emby is
-/// absent; `client` is populated only after a real setup is selected.
+/// The setup gate every per-Service runtime owns (issue 1109): the generation
+/// a completion must still carry, the `ServiceState` the Service reports, and
+/// the payload the committed setup carries. `T` is that payload: Emby's
+/// client, the Audiobookshelf user, Subsonic's client, and `()` for Snapcast,
+/// whose setup commits none.
 #[derive(Debug)]
-pub(in crate::app) struct EmbyRuntime {
-    pub(in crate::app) client: Option<Arc<Mutex<EmbyClient>>>,
+pub(in crate::app) struct SetupGate<T> {
+    /// The state the Service reports, as the Clients paint it. Callers read
+    /// and set it directly.
     pub(in crate::app) state: ServiceState,
     generation: SetupGeneration,
+    /// What the committed setup carries; removal drops it. Callers read and
+    /// set it directly.
+    pub(in crate::app) committed: Option<T>,
 }
 
-impl Default for EmbyRuntime {
-    fn default() -> Self {
-        Self::new(false)
-    }
-}
-
-impl EmbyRuntime {
-    pub fn ready(client: Arc<Mutex<EmbyClient>>) -> Self {
-        Self {
-            client: Some(client),
-            state: ServiceState::Ready,
-            generation: SetupGeneration::default(),
-        }
-    }
-
+impl<T> SetupGate<T> {
+    /// A gate for a Service with a saved setup (`configured`) or without one.
     #[must_use]
     pub fn new(configured: bool) -> Self {
         Self {
-            client: None,
             state: if configured {
                 ServiceState::Connecting
             } else {
                 ServiceState::NotConfigured
             },
             generation: SetupGeneration::default(),
+            committed: None,
         }
     }
 
     #[must_use]
     pub const fn generation(&self) -> SetupGeneration {
-        self.generation
-    }
-
-    fn begin_attempt(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.state = ServiceState::Connecting;
-        self.generation
-    }
-
-    /// Start a retry without discarding the last usable runtime.
-    pub(crate) fn begin_retry(&mut self) -> SetupGeneration {
-        self.begin_attempt()
-    }
-
-    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.begin_attempt()
-    }
-
-    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        if !self.accepts(generation) {
-            return false;
-        }
-        self.generation = self.generation.next();
-        self.state = state;
-        true
-    }
-
-    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.client = None;
-        self.state = ServiceState::NotConfigured;
         self.generation
     }
 
@@ -83,42 +46,17 @@ impl EmbyRuntime {
     pub fn accepts(&self, generation: SetupGeneration) -> bool {
         self.generation == generation
     }
-}
 
-/// Runtime-only Audiobookshelf identity and availability. The API key is
-/// intentionally absent; callers load it from the Service secret boundary.
-#[derive(Debug)]
-pub(in crate::app) struct AudiobookshelfRuntime {
-    pub(in crate::app) user: Option<AudiobookshelfUser>,
-    pub(in crate::app) state: ServiceState,
-    generation: SetupGeneration,
-}
-
-impl AudiobookshelfRuntime {
-    #[must_use]
-    pub fn new(configured: bool) -> Self {
-        Self {
-            user: None,
-            state: if configured {
-                ServiceState::Connecting
-            } else {
-                ServiceState::NotConfigured
-            },
-            generation: SetupGeneration::default(),
-        }
-    }
-
-    #[must_use]
-    pub const fn generation(&self) -> SetupGeneration {
-        self.generation
-    }
-
+    /// Start an attempt: move the generation on, so every completion of the
+    /// setup it replaces is refused, and report Connecting.
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
         self.generation = self.generation.next();
         self.state = ServiceState::Connecting;
         self.generation
     }
 
+    /// Report the state a finished attempt leaves, once its generation still
+    /// holds. The generation stays: the completion's own gate already ran.
     pub fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
         if !self.accepts(generation) {
             return false;
@@ -127,32 +65,19 @@ impl AudiobookshelfRuntime {
         true
     }
 
-    pub(crate) fn begin_validation(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.state = ServiceState::Connecting;
-        self.generation
-    }
-
-    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.user = None;
-        self.state = ServiceState::NotConfigured;
-        self.generation
-    }
-
-    pub(crate) fn commit_ready(
-        &mut self,
-        generation: SetupGeneration,
-        user: AudiobookshelfUser,
-    ) -> bool {
-        if self.generation != generation {
+    /// Commit what a finished setup carries, once its generation still holds,
+    /// and report Ready.
+    pub(crate) fn commit_ready(&mut self, generation: SetupGeneration, payload: T) -> bool {
+        if !self.accepts(generation) {
             return false;
         }
-        self.user = Some(user);
+        self.committed = Some(payload);
         self.state = ServiceState::Ready;
         true
     }
 
+    /// Abandon an attempt: refuse every later completion of it and report the
+    /// state the user's action leaves.
     pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
         if !self.accepts(generation) {
             return false;
@@ -162,11 +87,42 @@ impl AudiobookshelfRuntime {
         true
     }
 
-    #[must_use]
-    pub fn accepts(&self, generation: SetupGeneration) -> bool {
-        self.generation == generation
+    /// Remove the setup: invalidate every in-flight completion and drop what
+    /// the committed setup carried.
+    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
+        self.committed = None;
+        self.state = ServiceState::NotConfigured;
+        self.generation
     }
 }
+
+/// The concrete Emby runtime: a setup gate whose committed payload is the Emby
+/// client, and nothing else. No placeholder client is created when Emby is
+/// absent; the payload is populated only after a real setup is selected.
+pub(in crate::app) type EmbyRuntime = SetupGate<Arc<Mutex<EmbyClient>>>;
+
+impl SetupGate<Arc<Mutex<EmbyClient>>> {
+    /// A gate whose committed setup already carries a client.
+    pub fn ready(client: Arc<Mutex<EmbyClient>>) -> Self {
+        Self {
+            state: ServiceState::Ready,
+            generation: SetupGeneration::default(),
+            committed: Some(client),
+        }
+    }
+}
+
+impl Default for SetupGate<Arc<Mutex<EmbyClient>>> {
+    fn default() -> Self {
+        Self::new(false)
+    }
+}
+
+/// Runtime-only Audiobookshelf identity and availability: a setup gate whose
+/// committed payload is the Audiobookshelf user. The API key is intentionally
+/// absent; callers load it from the Service secret boundary.
+pub(in crate::app) type AudiobookshelfRuntime = SetupGate<AudiobookshelfUser>;
 
 /// Runtime-only Subsonic availability and the state of the committed setup
 /// (change `add-subsonic-service`, design D9). The password never lives here:
@@ -175,11 +131,7 @@ impl AudiobookshelfRuntime {
 /// asked the server for.
 #[derive(Debug)]
 pub(in crate::app) struct SubsonicRuntime {
-    pub(in crate::app) state: ServiceState,
-    generation: SetupGeneration,
-    /// The client of the committed setup, built from the values that setup
-    /// validated.
-    pub(in crate::app) client: Option<SubsonicClient>,
+    pub(in crate::app) gate: SetupGate<SubsonicClient>,
     /// The server's Music folders, as `getMusicFolders` listed them.
     pub(in crate::app) folders: Vec<MusicFolder>,
 }
@@ -188,36 +140,27 @@ impl SubsonicRuntime {
     #[must_use]
     pub fn new(configured: bool) -> Self {
         Self {
-            state: if configured {
-                ServiceState::Connecting
-            } else {
-                ServiceState::NotConfigured
-            },
-            generation: SetupGeneration::default(),
-            client: None,
+            gate: SetupGate::new(configured),
             folders: Vec::new(),
         }
     }
 
     #[must_use]
     pub const fn generation(&self) -> SetupGeneration {
-        self.generation
+        self.gate.generation()
     }
 
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.state = ServiceState::Connecting;
-        self.generation
+        self.gate.begin_setup()
     }
 
-    /// Report the state a finished attempt leaves, without moving the
-    /// generation: the completion's own generation gate already ran.
+    #[must_use]
+    pub fn accepts(&self, generation: SetupGeneration) -> bool {
+        self.gate.accepts(generation)
+    }
+
     pub fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        if !self.accepts(generation) {
-            return false;
-        }
-        self.state = state;
-        true
+        self.gate.complete(generation, state)
     }
 
     pub(crate) fn commit_ready(
@@ -225,54 +168,35 @@ impl SubsonicRuntime {
         generation: SetupGeneration,
         client: SubsonicClient,
     ) -> bool {
-        if self.generation != generation {
-            return false;
-        }
-        self.client = Some(client);
-        self.state = ServiceState::Ready;
-        true
+        self.gate.commit_ready(generation, client)
     }
 
     pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        if !self.accepts(generation) {
-            return false;
-        }
-        self.generation = self.generation.next();
-        self.state = state;
-        true
+        self.gate.cancel_setup(generation, state)
     }
 
-    /// Removal invalidates every in-flight completion and drops the client
-    /// and the folder list with the setup that named them.
+    /// Removal invalidates every in-flight completion and drops the folder
+    /// list with the setup that named it.
     pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.client = None;
         self.folders.clear();
-        self.state = ServiceState::NotConfigured;
-        self.generation
-    }
-
-    #[must_use]
-    pub fn accepts(&self, generation: SetupGeneration) -> bool {
-        self.generation == generation
+        self.gate.remove_setup()
     }
 }
 
 /// The concrete Snapcast runtime (change `add-snapcast-service`, design D3).
-/// Snapcast is unauthenticated, so `state` is never `NeedsAuthentication`.
-/// The worker starts only through setup or startup, so `sender` stays `None`
-/// until then; `event_tx` is cloned into the worker at its start and
-/// `event_rx` drains on the Client tick. `snap_state` is the last server
-/// snapshot the worker reported; `pending` maps one in-flight request id to
-/// what it asked, so a response can be applied and an error can name its
-/// action.
+/// Snapcast is unauthenticated, so its state is never `NeedsAuthentication`,
+/// and its setup commits no payload. The worker starts only through setup or
+/// startup, so `sender` stays `None` until then; `event_tx` is cloned into the
+/// worker at its start and `event_rx` drains on the Client tick. `snap_state`
+/// is the last server snapshot the worker reported; `pending` maps one
+/// in-flight request id to what it asked, so a response can be applied and an
+/// error can name its action.
 ///
 /// `Debug` is hand-written because the worker handle prints as noise; the
 /// service state, the setup generation, and whether the worker is started
 /// are the useful summary.
 pub(in crate::app) struct SnapcastRuntime {
-    pub(in crate::app) state: ServiceState,
-    generation: SetupGeneration,
+    pub(in crate::app) gate: SetupGate<()>,
     worker_generation: Option<SetupGeneration>,
     /// The token naming the worker start the runtime listens to: every event
     /// carries it, so a replaced worker's late events drop instead of
@@ -306,12 +230,7 @@ impl SnapcastRuntime {
     pub fn new(configured: bool) -> Self {
         let (event_tx, event_rx) = mpsc::channel();
         Self {
-            state: if configured {
-                ServiceState::Connecting
-            } else {
-                ServiceState::NotConfigured
-            },
-            generation: SetupGeneration::default(),
+            gate: SetupGate::new(configured),
             worker_generation: None,
             worker_tag: 0,
             sender: None,
@@ -330,7 +249,7 @@ impl SnapcastRuntime {
     /// sits on that generation and the token is still the current one.
     pub(crate) fn record_worker_start(&mut self) -> u64 {
         self.worker_tag += 1;
-        self.worker_generation = Some(self.generation);
+        self.worker_generation = Some(self.gate.generation());
         self.worker_tag
     }
 
@@ -339,7 +258,7 @@ impl SnapcastRuntime {
     /// on since that worker started.
     #[must_use]
     pub(in crate::app) fn worker_events_current(&self, tag: u64) -> bool {
-        tag == self.worker_tag && self.worker_generation == Some(self.generation)
+        tag == self.worker_tag && self.worker_generation == Some(self.gate.generation())
     }
 
     /// Re-adopt the still-running worker after a failed or cancelled
@@ -349,8 +268,8 @@ impl SnapcastRuntime {
     ///
     /// The attempt moved the generation, so every event that arrived while
     /// it ran — a `Ready`, a `Lost`, and possibly the answer to a request
-    /// still in flight — was dropped with it. The held state can therefore
-    /// be stale until the next `Server.OnUpdate` or reconnect; a fresh
+    /// still in flight — was dropped with it. The held state can therefore be
+    /// stale until the next `Server.OnUpdate` or reconnect; a fresh
     /// `Server.GetStatus` queues the catch-up, and its answer replaces the
     /// held state.
     ///
@@ -368,7 +287,7 @@ impl SnapcastRuntime {
         if self.sender.is_none() {
             return;
         }
-        self.worker_generation = Some(self.generation);
+        self.worker_generation = Some(self.gate.generation());
         self.forget_unanswered_requests();
         self.queue_server_get_status();
     }
@@ -389,27 +308,18 @@ impl SnapcastRuntime {
     }
 
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
-        self.state = ServiceState::Connecting;
-        self.generation
+        self.gate.begin_setup()
     }
 
     pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        if !self.accepts(generation) {
-            return false;
-        }
-        self.generation = self.generation.next();
-        self.state = state;
-        true
+        self.gate.cancel_setup(generation, state)
     }
 
     /// Removal invalidates every in-flight completion, stops the worker, and
     /// drops the held server state and the pending requests with it.
     pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
-        self.generation = self.generation.next();
         self.stop_worker();
-        self.state = ServiceState::NotConfigured;
-        self.generation
+        self.gate.remove_setup()
     }
 
     /// Stop the worker and drop what it reported. A replacement runs this
@@ -446,15 +356,15 @@ impl SnapcastRuntime {
 
     #[must_use]
     pub fn accepts(&self, generation: SetupGeneration) -> bool {
-        self.generation == generation
+        self.gate.accepts(generation)
     }
 }
 
 impl std::fmt::Debug for SnapcastRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SnapcastRuntime")
-            .field("state", &self.state)
-            .field("generation", &self.generation)
+            .field("state", &self.gate.state)
+            .field("generation", &self.gate.generation())
             .field("worker_started", &self.sender.is_some())
             .field("event_tx", &self.event_tx)
             .field("event_rx", &self.event_rx)
@@ -471,13 +381,13 @@ impl std::fmt::Debug for SnapcastRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{EmbyRuntime, ServiceState, SnapcastRuntime};
+    use super::{EmbyRuntime, ServiceState, SetupGate, SnapcastRuntime};
 
     #[test]
     fn absent_emby_has_no_client_and_is_not_ready() {
         let runtime = EmbyRuntime::new(false);
         assert_eq!(runtime.state, ServiceState::NotConfigured);
-        assert!(runtime.client.is_none());
+        assert!(runtime.committed.is_none());
     }
 
     #[test]
@@ -489,6 +399,19 @@ mod tests {
         assert_eq!(runtime.state, ServiceState::NotConfigured);
     }
 
+    /// Owns the gate contract of issue 1109: a completion applies only while
+    /// its generation is the current one, and starting an attempt moves the
+    /// generation on.
+    #[test]
+    fn a_completion_applies_only_while_its_generation_holds() {
+        let mut gate: SetupGate<()> = SetupGate::new(true);
+        let stale = gate.generation();
+        let current = gate.begin_setup();
+        assert!(!gate.complete(stale, ServiceState::Ready));
+        assert!(gate.complete(current, ServiceState::Unavailable));
+        assert_eq!(gate.state, ServiceState::Unavailable);
+    }
+
     /// Owns the construction contract of the Snapcast runtime (change
     /// `add-snapcast-service`, design D3): without a saved setup it is Not
     /// configured; with one it is Connecting but its worker is not started
@@ -496,13 +419,13 @@ mod tests {
     #[test]
     fn snapcast_runtime_construction() {
         let unconfigured = SnapcastRuntime::new(false);
-        assert_eq!(unconfigured.state, ServiceState::NotConfigured);
+        assert_eq!(unconfigured.gate.state, ServiceState::NotConfigured);
         assert!(unconfigured.sender.is_none());
         assert!(unconfigured.snap_state.is_none());
         assert!(unconfigured.pending.is_empty());
 
         let configured = SnapcastRuntime::new(true);
-        assert_eq!(configured.state, ServiceState::Connecting);
+        assert_eq!(configured.gate.state, ServiceState::Connecting);
         assert!(configured.sender.is_none());
         assert!(configured.snap_state.is_none());
     }

@@ -23,7 +23,7 @@ impl App {
         let (server_url, username) = subsonic_committed_fields(config);
         self.setup.subsonic_setup_form = Some(SubsonicSetupForm::fresh(
             [server_url, username, String::new()],
-            self.subsonic_runtime.state,
+            self.subsonic_runtime.gate.state,
         ));
     }
 
@@ -139,7 +139,7 @@ impl App {
         };
         // The rollback target is the Service state as of this submit: the
         // always-mounted form outlives the state it was seeded from.
-        form.previous_state = self.subsonic_runtime.state;
+        form.previous_state = self.subsonic_runtime.gate.state;
         let generation = self.subsonic_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;

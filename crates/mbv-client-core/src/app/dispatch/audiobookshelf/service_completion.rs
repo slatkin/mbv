@@ -12,7 +12,7 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let generation = self.audiobookshelf_runtime.begin_validation();
+        let generation = self.audiobookshelf_runtime.begin_setup();
         self.setup.audiobookshelf_test_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf(
                 config,

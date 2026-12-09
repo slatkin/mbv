@@ -223,7 +223,7 @@ impl App {
             );
             return;
         };
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             // The no-client condition is not a fetch failure: no event lands,
             // and a later frame's ensure starts the fetch once the client
             // exists.
@@ -304,7 +304,7 @@ impl App {
     /// mark is taken before the spawn, so a second request while it runs starts
     /// nothing, and the landing clears it.
     fn start_subsonic_group_listing(&mut self, library: &MusicLibraryRef) {
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             return;
         };
         self.subsonic_music.mark_loading_roots(&library.library_id);
@@ -349,7 +349,7 @@ impl App {
     /// taken before the spawn, so a second request while it runs starts
     /// nothing, and the landing clears it.
     fn start_subsonic_album_listing(&mut self, album: &str) {
-        let Some(client) = self.subsonic_runtime.client.clone() else {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             return;
         };
         self.subsonic_music.mark_loading(album);

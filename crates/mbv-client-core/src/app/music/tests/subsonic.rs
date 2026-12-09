@@ -152,8 +152,8 @@ fn subsonic_app(http: &MockHttp, levels: &[&str]) -> App {
     .expect("the client builds")
     .with_test_agent(http.agent());
     let mut runtime = SubsonicRuntime::new(true);
-    runtime.state = ServiceState::Ready;
-    runtime.client = Some(client);
+    runtime.gate.state = ServiceState::Ready;
+    runtime.gate.committed = Some(client);
     runtime.folders = vec![MusicFolder {
         id: FOLDER_ID.into(),
         name: Some("Music".into()),

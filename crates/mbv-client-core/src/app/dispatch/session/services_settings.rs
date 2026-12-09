@@ -60,8 +60,10 @@ impl App {
     }
 
     fn open_snapcast_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.snapcast_setup_form =
-            Some(Self::snapcast_form(config, self.snapcast_runtime.state));
+        self.setup.snapcast_setup_form = Some(Self::snapcast_form(
+            config,
+            self.snapcast_runtime.gate.state,
+        ));
     }
 
     /// The Snapcast setup form a fresh Services view starts from: its fields
@@ -214,7 +216,7 @@ impl App {
         self.setup.snapcast_setup_rx = None;
         let config = self.config.lock().unwrap().clone();
         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            *form = Self::snapcast_form(&config, self.snapcast_runtime.state);
+            *form = Self::snapcast_form(&config, self.snapcast_runtime.gate.state);
         } else {
             self.open_snapcast_setup_from(&config);
         }
@@ -264,7 +266,7 @@ impl App {
         // opened from, which would park a saved, connected setup behind a
         // Not-configured state no intent acts on (PR 1091 review,
         // 2026-12-03).
-        form.previous_state = self.snapcast_runtime.state;
+        form.previous_state = self.snapcast_runtime.gate.state;
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
@@ -624,7 +626,7 @@ impl App {
     /// Raise the Snapcast removal confirmation (spec `gui-settings-screen`:
     /// "Remove SHALL ask for confirmation").
     pub fn request_snapcast_removal(&mut self) {
-        if self.snapcast_runtime.state == ServiceState::NotConfigured {
+        if self.snapcast_runtime.gate.state == ServiceState::NotConfigured {
             return;
         }
         self.ask_confirm(ConfirmModal::two_button(
@@ -639,7 +641,7 @@ impl App {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),
             ServiceEntry::Audiobookshelf => service_state_label(self.audiobookshelf_runtime.state),
-            ServiceEntry::Subsonic => service_state_label(self.subsonic_runtime.state),
+            ServiceEntry::Subsonic => service_state_label(self.subsonic_runtime.gate.state),
             // Feeds holds no runtime state of its own, so the enabled flag is
             // the one fact that can disable it: a disabled Feeds Service
             // reports the same state a disabled worker would.
@@ -668,7 +670,7 @@ impl App {
             self.open_emby_setup();
             return;
         }
-        let generation = self.emby_runtime.begin_retry();
+        let generation = self.emby_runtime.begin_setup();
         self.setup.emby_startup_rx = Some(crate::app::dispatch::session::service_startup::start(
             config, generation,
         ));

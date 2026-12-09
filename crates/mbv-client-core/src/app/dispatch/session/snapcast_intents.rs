@@ -215,7 +215,7 @@ impl App {
     /// Whether Snapcast requests may go out: the Service is Ready, the
     /// worker's sender is up, and the held state is present.
     fn snapcast_ready(&self) -> bool {
-        self.snapcast_runtime.state == ServiceState::Ready
+        self.snapcast_runtime.gate.state == ServiceState::Ready
             && self.snapcast_runtime.sender.is_some()
             && self.snapcast_runtime.snap_state.is_some()
     }

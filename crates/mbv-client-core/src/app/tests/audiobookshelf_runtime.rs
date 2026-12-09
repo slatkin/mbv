@@ -16,7 +16,7 @@ fn completion(
 #[test]
 fn stale_completion_after_removal_cannot_mutate_runtime() {
     let mut app = tests::make_app_stub();
-    let generation = app.audiobookshelf_runtime.begin_validation();
+    let generation = app.audiobookshelf_runtime.begin_setup();
     app.audiobookshelf_runtime.remove_setup();
     app.apply_audiobookshelf_completion(completion(
         generation,
@@ -30,5 +30,5 @@ fn stale_completion_after_removal_cannot_mutate_runtime() {
         app.audiobookshelf_runtime.state,
         ServiceState::NotConfigured
     );
-    assert!(app.audiobookshelf_runtime.user.is_none());
+    assert!(app.audiobookshelf_runtime.committed.is_none());
 }

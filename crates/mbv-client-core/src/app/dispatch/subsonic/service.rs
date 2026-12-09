@@ -43,10 +43,10 @@ impl App {
     /// the swap.
     pub(in crate::app) fn clear_subsonic_catalog(&mut self) {
         let runtime = &mut self.subsonic_runtime;
-        let held_client = runtime.client.is_some();
+        let held_client = runtime.gate.committed.is_some();
         let folders = std::mem::take(&mut runtime.folders);
         let listed = folders.len();
-        runtime.client = None;
+        runtime.gate.committed = None;
         self.subsonic_music.clear();
         // The album-only shape a Client applied to one of these folders ends
         // with the folder list it named (aggregate destination design D3): a
@@ -128,7 +128,7 @@ impl App {
             .setup
             .pending_subsonic_replacement
             .as_ref()
-            .map_or(self.subsonic_runtime.state, |pending| {
+            .map_or(self.subsonic_runtime.gate.state, |pending| {
                 pending.previous_state
             });
         self.stop_active_subsonic_playback();
@@ -170,7 +170,7 @@ impl App {
                 );
             }
             Err(error) => {
-                self.subsonic_runtime.state = previous_state;
+                self.subsonic_runtime.gate.state = previous_state;
                 self.flash(
                     format!("Could not replace Subsonic safely: {error}"),
                     ToastSeverity::Error,
@@ -183,7 +183,7 @@ impl App {
     /// *Subsonic follows the singleton Service lifecycle*: a removal clears the
     /// state the setup owned, so it asks first).
     pub fn request_subsonic_removal(&mut self) {
-        if self.subsonic_runtime.state == ServiceState::NotConfigured {
+        if self.subsonic_runtime.gate.state == ServiceState::NotConfigured {
             return;
         }
         self.ask_confirm(ConfirmModal::two_button(

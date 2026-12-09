@@ -80,9 +80,9 @@ fn startup_lists_the_music_folders_and_reports_ready() {
         Ok((client(), vec![music_folder()])),
     ));
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Ready);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
-    assert!(app.subsonic_runtime.client.is_some());
+    assert!(app.subsonic_runtime.gate.committed.is_some());
 }
 
 /// Contract (spec `subsonic-service` *Subsonic is a singleton Remote Service*,
@@ -98,7 +98,7 @@ fn an_unreachable_server_leaves_the_other_services_untouched() {
 
     app.apply_subsonic_startup_completion(completion(generation, Err(SubsonicError::Unreachable)));
 
-    assert_eq!(app.subsonic_runtime.state, ServiceState::Unavailable);
+    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Unavailable);
     assert_eq!(app.emby_runtime.state, ServiceState::Ready);
     assert_eq!(app.audiobookshelf_runtime.state, ServiceState::Ready);
     assert_eq!(
@@ -121,7 +121,7 @@ fn a_rejected_credential_reports_needs_authentication() {
     ));
 
     assert_eq!(
-        app.subsonic_runtime.state,
+        app.subsonic_runtime.gate.state,
         ServiceState::NeedsAuthentication
     );
 }

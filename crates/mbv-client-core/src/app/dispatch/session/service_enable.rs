@@ -93,7 +93,7 @@ impl App {
                     self.emby_runtime.state = state;
                     return;
                 }
-                let generation = self.emby_runtime.begin_retry();
+                let generation = self.emby_runtime.begin_setup();
                 self.setup.emby_startup_rx = Some(
                     crate::app::dispatch::session::service_startup::start(config, generation),
                 );
@@ -118,7 +118,7 @@ impl App {
             }
             Service::Snapcast => {
                 if config.snapcast_setup.is_none() {
-                    self.snapcast_runtime.state = ServiceState::NotConfigured;
+                    self.snapcast_runtime.gate.state = ServiceState::NotConfigured;
                     return;
                 }
                 // A worker that already runs decides the state through its own
@@ -148,7 +148,7 @@ impl App {
                     mbv_config::load_service_secret(ServiceKind::Subsonic).is_some(),
                 );
                 if state != ServiceState::Connecting {
-                    self.subsonic_runtime.state = state;
+                    self.subsonic_runtime.gate.state = state;
                     return;
                 }
                 let generation = self.subsonic_runtime.begin_setup();
@@ -182,7 +182,7 @@ impl App {
             Service::Snapcast => {
                 self.snapcast_runtime.begin_setup();
                 self.snapcast_runtime.stop_worker();
-                self.snapcast_runtime.state = ServiceState::Disabled;
+                self.snapcast_runtime.gate.state = ServiceState::Disabled;
             }
             Service::Feeds => {
                 self.stop_feed_fetches();
@@ -192,7 +192,7 @@ impl App {
             }
             Service::Subsonic => {
                 self.subsonic_runtime.remove_setup();
-                self.subsonic_runtime.state = ServiceState::Disabled;
+                self.subsonic_runtime.gate.state = ServiceState::Disabled;
             }
         }
     }

@@ -73,7 +73,7 @@ impl App {
     /// clones the held server snapshot `snapcast_view` carries.
     #[must_use]
     pub fn snapcast_state(&self) -> ServiceState {
-        self.snapcast_runtime.state
+        self.snapcast_runtime.gate.state
     }
 
     /// This machine's Snapclient identity (`mbv-` and the host name): the id
@@ -93,7 +93,7 @@ impl App {
     #[must_use]
     pub fn snapcast_view(&self) -> SnapcastView {
         let mut view = SnapcastView {
-            state: self.snapcast_runtime.state,
+            state: self.snapcast_runtime.gate.state,
             groups: Vec::new(),
             streams: Vec::new(),
         };

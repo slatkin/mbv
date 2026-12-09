@@ -142,7 +142,7 @@ impl App {
     /// client snapshot's presence gate.
     #[must_use]
     pub fn subsonic_music_client_ready(&self) -> bool {
-        self.subsonic_runtime.client.is_some()
+        self.subsonic_runtime.gate.committed.is_some()
     }
 
     /// The TV Latest root the restored position landed on, as the Latest strip

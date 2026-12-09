@@ -409,7 +409,7 @@ impl App {
                 let persisted = match saved {
                     Ok(persisted) => persisted,
                     Err(error) => {
-                        self.snapcast_runtime.state = completion.previous_state;
+                        self.snapcast_runtime.gate.state = completion.previous_state;
                         // The worker was never stopped, so it is re-adopted
                         // under the generation the failed attempt left
                         // behind, as the validation failure does.
@@ -428,7 +428,7 @@ impl App {
                 // The worker reports Ready or Unavailable from its own
                 // connection; the validation succeeded, but the held state
                 // is empty until the worker's handshake lands.
-                self.snapcast_runtime.state = ServiceState::Connecting;
+                self.snapcast_runtime.gate.state = ServiceState::Connecting;
                 let revision = persisted.revision;
                 self.config.lock().unwrap().snapcast_setup = Some(persisted);
                 // The form keeps the values it submitted until the Service
@@ -460,7 +460,7 @@ impl App {
                 // the worker was never stopped and the saved record untouched.
                 // The still-running worker is re-adopted under the generation
                 // the failed attempt left behind, so its events apply again.
-                self.snapcast_runtime.state = completion.previous_state;
+                self.snapcast_runtime.gate.state = completion.previous_state;
                 self.snapcast_runtime.readopt_worker();
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                     form.busy = false;
@@ -513,7 +513,7 @@ impl App {
             self.snapcast_runtime
                 .cancel_setup(generation, form.previous_state);
         } else {
-            self.snapcast_runtime.state = form.previous_state;
+            self.snapcast_runtime.gate.state = form.previous_state;
         }
         self.snapcast_runtime.readopt_worker();
         form.busy = false;

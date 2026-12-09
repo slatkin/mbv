@@ -21,7 +21,7 @@ impl App {
             .cancel_setup(current_generation, ServiceState::NeedsAuthentication);
         self.clear_audiobookshelf_catalog();
         self.stop_active_audiobookshelf_playback();
-        self.audiobookshelf_runtime.user = None;
+        self.audiobookshelf_runtime.committed = None;
         mbv_config::clear_service_secret_result(mbv_queue::ServiceKind::Audiobookshelf)
     }
 

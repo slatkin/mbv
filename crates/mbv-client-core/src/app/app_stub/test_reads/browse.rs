@@ -55,7 +55,7 @@ impl App {
     #[must_use]
     pub fn emby_client_for_test(&self) -> Option<mbv_emby::EmbyClient> {
         self.emby_runtime
-            .client
+            .committed
             .as_ref()
             .map(|client| client.lock().expect("the Emby client lock holds").clone())
     }

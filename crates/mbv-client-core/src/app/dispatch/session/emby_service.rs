@@ -80,7 +80,7 @@ impl App {
         self.direct_remote_label = None;
         self.direct_remote_session_id = None;
         self.ws_send_tx = None;
-        self.emby_runtime.client = None;
+        self.emby_runtime.committed = None;
         let mut config = self.config.lock().unwrap();
         config.emby_setup = None;
         config.server_url.clear();
@@ -136,7 +136,7 @@ impl App {
         let (ws_tx, ws_rx) = std::sync::mpsc::channel();
         self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
         self.ws_rx = ws_rx;
-        self.emby_runtime.client = Some(client);
+        self.emby_runtime.committed = Some(client);
         // The App-internal confirm path cannot run the shell's
         // assignment; deliver the freshly bootstrapped content through
         // lib_tx (the `clear_emby_memory` above already queued

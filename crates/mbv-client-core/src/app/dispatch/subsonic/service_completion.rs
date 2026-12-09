@@ -197,6 +197,6 @@ impl App {
             form.busy = false;
             form.error = "Subsonic setup stopped unexpectedly; retry".into();
         }
-        self.subsonic_runtime.state = previous;
+        self.subsonic_runtime.gate.state = previous;
     }
 }

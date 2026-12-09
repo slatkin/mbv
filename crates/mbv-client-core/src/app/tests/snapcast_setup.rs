@@ -86,7 +86,7 @@ fn successful_setup_saves_and_keeps_the_submitted_values() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
 
     app.apply_snapcast_setup_completion_without_network(validated(
         generation,
@@ -94,7 +94,7 @@ fn successful_setup_saves_and_keeps_the_submitted_values() {
         "music.local",
     ));
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(
         draft.fields[..2],
@@ -135,7 +135,7 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
         .expect("the test holds the event receiver");
     assert!(app.drain_snapcast_events());
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert!(!app.snapcast_setup_form_present());
 }
 
@@ -166,7 +166,7 @@ fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
     );
     assert!(!draft.busy);
     assert_eq!(draft.error, "");
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
     assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
 
@@ -180,13 +180,13 @@ fn failed_setup_keeps_the_old_one() {
     let old = mbv_config::SnapcastSetup::new("old.example");
     let old = mbv_config::save_snapcast_setup(&old).unwrap();
     app.config.lock().unwrap().snapcast_setup = Some(old.clone());
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
 
     let generation = begin_form_setup(&mut app, "new.example");
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Connecting);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
     app.apply_snapcast_setup_completion_without_network(failed(generation, ServiceState::Ready));
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert_eq!(app.config.lock().unwrap().snapcast_setup, Some(old));
     let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(persisted.host, "old.example");
@@ -204,7 +204,7 @@ fn failed_setup_save_keeps_the_running_worker() {
     let mut app = app_with_saved_setup();
     let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
     app.snapcast_runtime.sender = Some(sender);
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
     let tag = app.snapcast_runtime.record_worker_start();
 
     let generation = begin_form_setup(&mut app, "new.example");
@@ -216,7 +216,7 @@ fn failed_setup_save_keeps_the_running_worker() {
         "  ",
     ));
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert!(app.snapcast_runtime.worker_events_current(tag));
     let saved = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(saved.host, "music.local");
@@ -274,7 +274,7 @@ fn stale_completion_is_ignored() {
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
     app.cancel_snapcast_setup();
-    assert_eq!(app.snapcast_runtime.state, ServiceState::NotConfigured);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
 
     app.apply_snapcast_setup_completion_without_network(validated(
         generation,
@@ -282,7 +282,7 @@ fn stale_completion_is_ignored() {
         "music.local",
     ));
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::NotConfigured);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
 }
@@ -298,7 +298,7 @@ fn confirmed_removal_clears_only_snapcast() {
     let setup =
         mbv_config::save_snapcast_setup(&mbv_config::SnapcastSetup::new("music.local")).unwrap();
     app.config.lock().unwrap().snapcast_setup = Some(setup);
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
 
     let signals = record_signals(&mut app, Ok(()));
     app.request_snapcast_removal();
@@ -313,7 +313,7 @@ fn confirmed_removal_clears_only_snapcast() {
         mbv_ui_msg::KeyEvent::new(Key::Enter, KeyModifiers::NONE),
     );
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::NotConfigured);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.snapcast_runtime.sender.is_none());
     assert!(app.snapcast_runtime.snap_state.is_none());
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
@@ -339,7 +339,7 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
         "music.local".into(),
         mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
     );
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
     let (states_tx, states_rx) = std::sync::mpsc::channel();
     app.snapcast_setup_validation = Box::new(move |_input, generation, previous_state| {
         states_tx
@@ -361,7 +361,7 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     // configured state.
     assert_eq!(states_rx.try_recv(), Ok(ServiceState::Ready));
     app.drain_startup_workers();
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
 }
 
 /// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
@@ -401,7 +401,7 @@ fn a_zero_port_is_rejected() {
 fn a_setup_test_writes_nothing_but_the_form() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
     let signals = record_signals(&mut app, Ok(()));
     let (typed_tx, typed_rx) = std::sync::mpsc::channel();
     app.snapcast_setup_test = Box::new(move |input| {
@@ -438,7 +438,7 @@ fn a_setup_test_writes_nothing_but_the_form() {
         Some("music.local"),
         "the record on disk is untouched"
     );
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert_eq!(
         signals.try_recv(),
         Err(std::sync::mpsc::TryRecvError::Empty),

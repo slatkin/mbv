@@ -275,7 +275,7 @@ fn a_removed_committed_record_drops_the_pending_preference() {
     let mut app = app_with_saved_setup();
     let (sender, _outbound) = mbv_snapcast::SnapcastSender::test_channel();
     app.snapcast_runtime.sender = Some(sender);
-    app.snapcast_runtime.state = ServiceState::Ready;
+    app.snapcast_runtime.gate.state = ServiceState::Ready;
     let signals = record_signals(&mut app, Ok(()));
 
     app.snapcast_set_snapclient_host("hall.local");
@@ -284,7 +284,7 @@ fn a_removed_committed_record_drops_the_pending_preference() {
 
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
-    assert_eq!(app.snapcast_runtime.state, ServiceState::NotConfigured);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.snapcast_runtime.sender.is_none());
     assert!(app.snapcast_runtime.snap_state.is_none());
     assert_eq!(

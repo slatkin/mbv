@@ -47,7 +47,7 @@ fn install_mock_emby(app: &mut App, http: &MockHttp) {
     install_test_emby(app, config);
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()
@@ -217,7 +217,7 @@ fn library_autoplay_on_a_populated_queue_does_not_raise_the_replace_modal() {
     app.config.lock().unwrap().autoload = true;
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()
@@ -335,7 +335,7 @@ fn tv_episode_app(
     app.config.lock().unwrap().autoload = autoload;
     let client = app
         .emby_runtime
-        .client
+        .committed
         .as_ref()
         .unwrap()
         .lock()

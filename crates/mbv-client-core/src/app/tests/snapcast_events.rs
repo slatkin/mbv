@@ -50,7 +50,7 @@ fn two_group_server(group_for_c1: &str) -> SnapState {
 fn lost_sets_unavailable_and_drops_state() {
     let (mut app, tag) = app_with_started_worker();
     send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
 
     send(
         &mut app,
@@ -58,7 +58,7 @@ fn lost_sets_unavailable_and_drops_state() {
         SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
     );
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Unavailable);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Unavailable);
     assert!(app.snapcast_runtime.snap_state.is_none());
 }
 
@@ -271,7 +271,7 @@ fn a_replaced_workers_late_events_are_dropped() {
     app.snapcast_runtime.begin_setup();
     let tag = app.snapcast_runtime.record_worker_start();
     send(&mut app, tag, SnapcastEvent::Ready(two_group_server("g1")));
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
 
     send(
         &mut app,
@@ -279,7 +279,7 @@ fn a_replaced_workers_late_events_are_dropped() {
         SnapcastEvent::Lost(mbv_snapcast::SnapcastError::ConnectionLost),
     );
 
-    assert_eq!(app.snapcast_runtime.state, ServiceState::Ready);
+    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
     assert!(app.snapcast_runtime.snap_state.is_some());
 }
 

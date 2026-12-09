@@ -70,7 +70,7 @@ impl App {
         }
         match event {
             SnapcastEvent::Ready(state) => {
-                self.snapcast_runtime.state = ServiceState::Ready;
+                self.snapcast_runtime.gate.state = ServiceState::Ready;
                 self.snapcast_runtime.snap_state = Some(state);
                 // The setup is complete: the form a saved setup kept open
                 // closes with it.
@@ -83,7 +83,7 @@ impl App {
             // request is ever answered, and a slider value that waited on
             // one must not go out against a state the next Ready replaces.
             SnapcastEvent::Lost(_) => {
-                self.snapcast_runtime.state = ServiceState::Unavailable;
+                self.snapcast_runtime.gate.state = ServiceState::Unavailable;
                 self.snapcast_runtime.drop_held_state();
             }
             SnapcastEvent::Inbound(inbound) => self.apply_snapcast_inbound(inbound),

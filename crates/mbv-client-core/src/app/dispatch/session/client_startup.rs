@@ -51,7 +51,7 @@ impl App {
             if let Some(request) = self.setup.emby_startup_request.take() {
                 self.setup.emby_startup_rx =
                     Some(service_startup::start(request.config, request.generation));
-            } else if self.emby_runtime.client.is_some()
+            } else if self.emby_runtime.committed.is_some()
                 && config
                     .emby_setup
                     .as_ref()

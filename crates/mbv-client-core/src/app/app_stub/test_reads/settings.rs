@@ -68,7 +68,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn emby_client_present_for_test(&self) -> bool {
-        self.emby_runtime.client.is_some()
+        self.emby_runtime.committed.is_some()
     }
 
     /// Whether the deferred settings save is armed (row 5.1): an accepted

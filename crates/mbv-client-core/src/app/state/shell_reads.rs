@@ -353,7 +353,7 @@ impl App {
     pub fn audiobookshelf_service_user_for_test(
         &self,
     ) -> Option<&mbv_audiobookshelf::AudiobookshelfUser> {
-        self.audiobookshelf_runtime.user.as_ref()
+        self.audiobookshelf_runtime.committed.as_ref()
     }
 
     /// The Audiobookshelf service state the status row and the Sessions panel
@@ -372,7 +372,7 @@ impl App {
     /// The Subsonic service state the status row and the Sessions panel paint.
     #[must_use]
     pub fn subsonic_service_state(&self) -> mbv_core::service_runtime::ServiceState {
-        self.subsonic_runtime.state
+        self.subsonic_runtime.gate.state
     }
 
     /// The queue card's visual-slot projection.
@@ -429,7 +429,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn cached_emby_client_for_test(&self) -> Option<mbv_emby::EmbyClient> {
-        let client = self.emby_runtime.client.as_ref()?;
+        let client = self.emby_runtime.committed.as_ref()?;
         Some(
             client
                 .lock()
