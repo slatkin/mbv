@@ -22,12 +22,14 @@ use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::list_states::{ListState, ListStates, RenameDraft};
+use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
 
+use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::parent_index;
-use super::{TreeExtra, intent_sink, rename_cells};
+use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -591,5 +593,103 @@ fn a_second_playlist_open_leaves_one_open_key() {
         state.open,
         vec![key("playlist-b")],
         "the second playlist open left two open keys"
+    );
+}
+
+/// The painted rows and layout the tree builds for `frame` at `state`.
+fn painted_list(frame: &GuiListFrame, state: &ListState) -> ListRows<GuiRowKey, TreeExtra> {
+    ListRows::new(painted(frame, state).rows, library_heights(frame), None)
+}
+
+/// Publish `list` as the tree's painted facts (design D2, D3): the layout and
+/// the keys that name its spans.
+fn publish_facts(states: &ListStates, list: &ListRows<GuiRowKey, TreeExtra>) {
+    let keys: Arc<[GuiRowKey]> = list.rows.iter().map(|row| row.key.clone()).collect();
+    states.publish_painted(
+        &list_id(),
+        PaintedLayout {
+            layout: list.layout.clone(),
+            keys: Some(keys),
+            open: None,
+            parents: None,
+        },
+    );
+}
+
+/// The offset in `list`'s view of the row `key`, at `scroll_top`.
+fn offset_in_view(list: &ListRows<GuiRowKey, TreeExtra>, key: &GuiRowKey, scroll_top: f32) -> f32 {
+    let index = list
+        .rows
+        .iter()
+        .position(|row| &row.key == key)
+        .expect("the tree paints the row");
+    let (top, _) = list.layout.span(index).expect("the tree laid the row out");
+    top - scroll_top
+}
+
+/// The scroll offset the anchor test starts from: midway down the fixture, so
+/// the opened row sits below the sibling its open closes.
+const SCROLL: f32 = 100.0;
+
+/// What the anchor test reads back: the row's offset in the view before the
+/// open, the offset it holds after the settle, and the scroll offset written.
+type AnchorAnswer = Rc<RefCell<Option<(f32, f32, f32)>>>;
+
+/// Contract (design D2, spec "the opened node's row stays at the same place in
+/// the list's view"): an open that closes a sibling above the row scrolls the
+/// list by the closed rows' height, so the row keeps its offset in the view.
+#[test]
+fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
+    let frame = accordion_frame();
+    let answer: AnchorAnswer = Rc::new(RefCell::new(None));
+    let captured = Rc::clone(&answer);
+    let mut vdom = VirtualDom::new_with_props(
+        |(frame, captured): (GuiListFrame, AnchorAnswer)| {
+            let (tx, _rx) = mpsc::channel::<CoreInput>();
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            let sink = intent_sink(
+                CoreLink::clone(&link),
+                id.clone(),
+                states.clone(),
+                parent_index(&frame),
+            );
+            states.update(&id, |state| {
+                state.open = vec![key("Show"), key("Season"), key("Disc")];
+            });
+            let before = painted_list(&frame, &states.state(&id));
+            publish_facts(&states, &before);
+            states.set_scroll(&id, before.layout.total(), SCROLL);
+            let viewed = offset_in_view(&before, &key("Season two"), SCROLL);
+            sink.call(GuiListIntent::new(
+                id.clone(),
+                GuiListAct::Toggle(key("Season two"), true),
+            ));
+            let after = painted_list(&frame, &states.state(&id));
+            settle_anchor(&states, &id, &after.rows, &after.layout);
+            let settled = states.scroll(&id).scroll_top;
+            assert!(
+                states.state(&id).pending_anchor.is_none(),
+                "the settle left the anchor pending"
+            );
+            *captured.borrow_mut() = Some((
+                viewed,
+                offset_in_view(&after, &key("Season two"), settled),
+                settled,
+            ));
+            rsx! {}
+        },
+        (frame, captured),
+    );
+    vdom.rebuild_in_place();
+    let (viewed, kept, settled) = answer.borrow().expect("the anchor test ran");
+    assert!(
+        (kept - viewed).abs() < 0.01,
+        "the opened row moved in the view: {viewed} became {kept}"
+    );
+    assert!(
+        settled < SCROLL,
+        "the sibling the open closed did not move the list"
     );
 }

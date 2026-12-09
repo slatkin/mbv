@@ -108,6 +108,7 @@ fn a_step_uses_the_published_layouts_covering_row() {
             &id,
             PaintedLayout {
                 layout,
+                keys: None,
                 open: None,
                 parents: None,
             },

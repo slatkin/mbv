@@ -18,7 +18,10 @@
 //! a new id, so a tree starts closed. The machine's one rule is the level's:
 //! [`write_toggle`] below — an open closes the key's siblings, so every level is
 //! an accordion (design D1), and the open path names them through the parent
-//! index the row build makes from the frame's rows.
+//! index the row build makes from the frame's rows. The open also measures the
+//! row's offset in the view before the write, and the render that follows
+//! restores it ([`settle_anchor`]), so a sibling closing above the row leaves
+//! the row where the user saw it (design D2).
 //! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
 
@@ -36,7 +39,9 @@ use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
+use crate::window::components::list::viewport::{
+    RowLayout, ViewportWiring, list_viewport, reset_scroll_top,
+};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
@@ -281,6 +286,11 @@ fn siblings_of(parents: &Parents, key: &GuiRowKey) -> Vec<GuiRowKey> {
 /// closed set, so a match of theirs no longer opens them, and outside one by
 /// dropping them from the open set. It leaves the siblings' descendants alone, so
 /// a sibling reopens with its children as they were. A close closes nothing else.
+///
+/// An open also arms the one-shot scroll anchor (design D2): a closed sibling
+/// above the row drops its painted rows, so the row rises by their height. The
+/// offset in view it holds now is what the next render restores
+/// ([`settle_anchor`]).
 fn write_toggle(
     states: &ListStates,
     id: &GuiListId,
@@ -294,7 +304,15 @@ fn write_toggle(
     } else {
         Vec::new()
     };
+    let anchor = if open {
+        states.anchor_offset_in_view(id, key)
+    } else {
+        None
+    };
     states.update(id, |state| {
+        if let Some(offset_in_view) = anchor {
+            state.pending_anchor = Some((key.clone(), offset_in_view));
+        }
         if filter_narrowing {
             let closed = &mut state.filter_closed;
             closed.retain(|held| held != key);
@@ -312,6 +330,30 @@ fn write_toggle(
             }
         }
     });
+}
+
+/// The one-shot scroll anchor's other half (design D2): after the write rebuilt
+/// the rows, the opened row sits at its new top, so the list scrolls to keep the
+/// offset in view the write measured, held inside the new rows' range. The write
+/// clears the anchor, so a later render settles nothing; `reset_scroll_top` and
+/// `reveal` stay the only other scroll an act moves.
+pub(super) fn settle_anchor(
+    states: &ListStates,
+    id: &GuiListId,
+    rows: &[ListRow<GuiRowKey, TreeExtra>],
+    layout: &RowLayout,
+) {
+    let Some((key, offset_in_view)) = states.state(id).pending_anchor else {
+        return;
+    };
+    if let Some((top, _)) = rows
+        .iter()
+        .position(|row| row.key == key)
+        .and_then(|index| layout.span(index))
+    {
+        states.set_scroll(id, layout.total(), top - offset_in_view);
+    }
+    states.set_pending_anchor(id, None);
 }
 
 /// The toggle the shared key map records (design D1, D4, D7): the map's Right
@@ -460,10 +502,15 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         &id,
         PaintedLayout {
             layout: cached.layout.clone(),
+            keys: Some(Arc::clone(&tree.keys)),
             open: Some(Arc::clone(&open)),
             parents: Some(Arc::clone(&tree.parents)),
         },
     );
+    // The accordion's one shot (design D2): an open that closed a sibling above
+    // moved this row up the painted rows, so it keeps the offset in view the
+    // write measured.
+    settle_anchor(&states, &id, &rows, &cached.layout);
     let send = Callback::new({
         let sink = tree.sink.clone();
         move |act: GuiListAct| sink.send(act)

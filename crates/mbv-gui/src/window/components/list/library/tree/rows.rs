@@ -1,7 +1,7 @@
 //! TREE's cached rows (design D1, D4, D11): the painted rows with their layout,
-//! the tree's painted open facts, the expandable rows' parents, and the intent
-//! sink every row and header control sends through — built once per revision of
-//! the facts the paint reads.
+//! the painted row keys, the tree's painted open facts, the expandable rows'
+//! parents, and the intent sink every row and header control sends through —
+//! built once per revision of the facts the paint reads.
 //!
 //! The view reads the window's list state, so every native scroll tick
 //! re-renders it, and building the rows there would clone every visible frame
@@ -38,6 +38,10 @@ pub(super) type Parents = Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>;
 pub(super) struct TreeRows {
     /// The rows the tree paints, with the layout over them.
     pub cached: ListRows<GuiRowKey, TreeExtra>,
+    /// The painted rows' keys, in paint order, shared with the window's painted
+    /// facts so the accordion's anchor reads a row's top without a walk and a
+    /// render clones no vec (design D2).
+    pub keys: Arc<[GuiRowKey]>,
     /// The painted open fact of each row that opens, shared with the source so
     /// a render clones no map.
     pub open: Arc<HashMap<GuiRowKey, bool>>,
@@ -141,6 +145,7 @@ fn build(
     let id = frame.id.clone();
     let paint = painted(frame, state);
     let open = Arc::new(paint.open);
+    let keys: Arc<[GuiRowKey]> = paint.rows.iter().map(|row| row.key.clone()).collect();
     let parents = parent_index(frame);
     let mut rows = paint.rows;
     // The sink's gate (design D1, D4, D7): the expandable keys are a toggle's.
@@ -157,6 +162,7 @@ fn build(
     let cached = ListRows::new(rows, heights, Some(&sink));
     TreeRows {
         cached,
+        keys,
         open,
         parents,
         sink,

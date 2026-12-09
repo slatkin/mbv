@@ -193,6 +193,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         &id,
         PaintedLayout {
             layout: cached.layout.clone(),
+            keys: None,
             open: None,
             parents: None,
         },

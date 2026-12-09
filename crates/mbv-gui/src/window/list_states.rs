@@ -87,6 +87,12 @@ pub struct ListState {
     pub choice_filter: String,
     /// The rename draft, `None` while no row is being renamed.
     pub rename: Option<RenameDraft>,
+    /// The row whose offset in the view the next render restores, and that
+    /// offset (design D2 of `tree-accordion-library-roots`): an open that closes
+    /// a sibling above the row moves it up the painted rows, so the tree reads
+    /// its offset in view before the write and the render scrolls it back. The
+    /// render clears it, so one write scrolls once.
+    pub pending_anchor: Option<(GuiRowKey, f32)>,
     /// Whether the list's Hero's More-actions menu paints (design D11): the
     /// open fact is the window's, keyed by the list the Hero paints for, as
     /// the old Library store keyed the item menu.
@@ -94,7 +100,8 @@ pub struct ListState {
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
-/// it paints, a tree's painted open facts, and a tree's parent index. The key
+/// it paints, a tree's painted row keys, a tree's painted open facts, and a
+/// tree's parent index. The key
 /// router measures against these without building a row, so a movement key costs
 /// one store read and O(log n) geometry, and a toggle reads the index the tree
 /// last built rather than walking the frame.
@@ -102,6 +109,11 @@ pub struct ListState {
 pub struct PaintedLayout {
     /// The painted rows' layout, as the view built it.
     pub layout: RowLayout,
+    /// The tree's painted row keys, in paint order, `None` on a flat list: the
+    /// keys name the layout's spans, so a row's painted top is one span read
+    /// and the accordion's anchor measures the opened row without a walk
+    /// (design D2 of `tree-accordion-library-roots`).
+    pub keys: Option<Arc<[GuiRowKey]>>,
     /// The tree's painted open facts, `None` on a flat list.
     pub open: Option<Arc<HashMap<GuiRowKey, bool>>>,
     /// The tree's parent index (design D1): each expandable row key and its
@@ -378,6 +390,32 @@ impl ListStates {
         let painted = self.signals(id).1;
         let held = painted.peek();
         held.as_ref()?.parents.clone()
+    }
+
+    /// The offset in the list's view of the row `key` last painted at (design
+    /// D2 of `tree-accordion-library-roots`): the row's top less the scroll
+    /// offset the store holds now. `None` while the list published no rows, or
+    /// while its painted rows hold no such key.
+    #[must_use]
+    pub fn anchor_offset_in_view(&self, id: &GuiListId, key: &GuiRowKey) -> Option<f32> {
+        let painted = self.signals(id).1;
+        let held = painted.peek();
+        let span = held.as_ref().and_then(|painted| {
+            let keys = painted.keys.as_ref()?;
+            keys.iter()
+                .position(|candidate| candidate == key)
+                .and_then(|index| painted.layout.span(index))
+        });
+        drop(held);
+        Some(span?.0 - self.scroll(id).scroll_top)
+    }
+
+    /// Record the row whose offset in the view the next render restores, and
+    /// that offset, or clear it with `None` (design D2 of
+    /// `tree-accordion-library-roots`). The tree's render clears the anchor it
+    /// settles, so one open scrolls once.
+    pub fn set_pending_anchor(&self, id: &GuiListId, anchor: Option<(GuiRowKey, f32)>) {
+        self.write(id, |state| state.pending_anchor = anchor);
     }
 
     /// Scroll a list by one movement key against the rows it last painted

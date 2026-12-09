@@ -218,6 +218,7 @@ fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
                 &props.id,
                 PaintedLayout {
                     layout: props.layout,
+                    keys: None,
                     open: None,
                     parents: None,
                 },

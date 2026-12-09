@@ -287,6 +287,7 @@ fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAc
                 &id,
                 PaintedLayout {
                     layout: layout.clone(),
+                    keys: None,
                     open: None,
                     parents: None,
                 },
