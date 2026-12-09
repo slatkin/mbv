@@ -35,7 +35,7 @@ The Music view hides its libraries behind a checkbox dropdown in the list header
 - `crates/mbv-gui/src/window/components/list/library/tree.rs` and `tree/`: the accordion write, the collection row, the pinned rows band, the rail scope.
 - `crates/mbv-gui/src/window/components/list/library/rail.rs`, `rows.rs`, `header.rs`: rail entries per collection; the header loses Expand all and Collapse all.
 - `crates/mbv-gui/src/gui_core/gui_library/music/neutral.rs`, `music/resolve.rs`, `store.rs`, `collection.rs`, `launch.rs`: the Music frame gains collection rows and collection-scoped row keys; the Music collection dropdown and its commands go; the launch entry saves the open collection.
-- `crates/mbv-gui/src/bridge/frame/list.rs`: a new row role for a collection row.
+- `crates/mbv-gui/src/bridge/frame/list.rs`, `bridge/intent.rs`: a new row role for a collection row, the open-collection restore value on the list frame, and a list act that reports the open collection.
 - `crates/mbv-gui/src/window/components/library_status_bar.rs` and its mount in `library.rs`: deleted.
 - `crates/mbv-gui/src/window/components/queue_footer.rs`, `settings_status_bar.rs`: the PREFIX label goes.
 - `crates/mbv-config/src/gui_launch_state.rs`: no format change; the Music entry's saved keys hold at most one key.

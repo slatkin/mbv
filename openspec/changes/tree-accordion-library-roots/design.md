@@ -49,6 +49,8 @@ The band's rows: let `top` be the scroll offset. Walk the cached painted rows to
 
 Each pinned row paints through the same row painter as its list row (the base `LevelRow` with the tree's `TreeExtra`), so it looks exactly like the row in the list: the colour-chip branch rows, the open look, the artwork. The band wraps each row in a press target only: a press closes the node (D4). The band arms no hover controls, no drag source, and no context menu, and it takes no region mark, so a right-click over it resolves to no target.
 
+The band is not inside the scroll container, and Blitz sends a wheel event only up the DOM ancestors, so the band handles the wheel itself: it moves the scroll store by the same distance as the scrollbar track does (`list/viewport/scrollbar.rs`).
+
 *Alternative:* a header outside the scroll container that pushes the list down. Rejected: the list's height would change each time a node pins or unpins, so the virtual window and the scrollbar would jump.
 
 ### D4. A press on a pinned row
@@ -59,15 +61,17 @@ The press sends `GuiListAct::Toggle(key, false)` through the tree's sink (the co
 
 `GuiRowRole` gains `Collection`. The Music frame emits, per collection in catalog order: one `Collection` row (key `collection:{stable id}`, title the collection name, `expandable: true`, no art, no actions other than the toggle, no menu), then the collection's own artist tree as today but one depth deeper: `Heading` rows and artist `Root` rows at depth 1, album `Branch` rows at depth 2, track `Leaf` rows at depth 3. A destination with no collections emits the artist tree at depth 0 as today.
 
-The tree painter keys the look by role, not by depth, so artist, album, and track rows keep their current look. The rail, the branch swatch, and the leaf well start from the nearest `Root`, so `item_extra` resets its counts on `Root` as today and also on `Collection`. `paint::painted` treats `Collection` as an item row for the filter and the open chain. The level paints a collection row through a new `tree/collection.rs` painter: the base row with the open look and no swatch, no art, and no tray of its own. The artist roots inside an open collection keep their own join and tray.
+The tree painter keys the look by role, not by depth, so artist, album, and track rows keep their current look. The rail, the branch swatch, and the leaf well start from the nearest `Root`, so `item_extra` resets its counts on `Root` as today and also on `Collection`. `paint::painted` treats `Collection` as an item row for the filter and the open chain. A `Collection` row drops a pending letter `Heading` before it paints, so the last letter of a closed collection does not paint above the next collection row. The level paints a collection row through a new `tree/collection.rs` painter: the base row with the open look and no swatch, no art, and no tray of its own. The artist roots inside an open collection keep their own join and tray.
 
 Row keys inside a collection gain the collection prefix (`{collection key}/artist:…`, `…/album:…`, `…/track:…`), because one artist can show under two collections. The Music resolve (`music/resolve.rs`) strips the prefix and resolves the act against that collection's albums, so an artist row under Jazz names only Jazz's albums (`MusicRowTarget::Artist` already carries an album list). Album and track ids stay Service ids, so the album row's act does not change.
+
+`ShowArtist` also carries the collection id, and the stored artist-page pick holds the collection id and the artist key. The Hero page and its track loads read that collection's artist list only. The picked row key has the collection prefix: an artist uses its picked collection, and an album uses the collection that holds it.
 
 *Alternative:* paint collections as `Root` rows and artists as `Branch` rows. Rejected: artists would lose their artwork (branch rows load none) and gain a swatch, which changes the tree's look.
 
 ### D6. Music data: every collection, all loaded
 
-The Music projection stops reading the checked set. It builds one artist list per collection from the loaded group albums (the grouping already settles per group, `stable-music-library-grouping`), so the projection holds `Vec<(collection, artists)>`. The load timing does not change: a Music destination asks for every collection's albums when it opens, as All does today. This keeps the filter able to match every collection. A collection whose load failed asks again when its row opens (spec scenario "A failed collection is fetched again on a press"); the existing failed-mark clear (`clear_failed_group_albums`) runs on that toggle.
+The Music projection stops reading the checked set. It builds one artist list per collection from the loaded group albums (the grouping already settles per group, `stable-music-library-grouping`), so the projection holds `Vec<(collection, artists)>`. The load timing does not change: a Music destination asks for every collection's albums when it opens, as All does today. This keeps the filter able to match every collection. A collection whose load failed asks again when its row opens (spec scenario "A failed collection is fetched again on a press"); the existing failed-mark clear (`clear_failed_group_albums`) runs when `OpenCollection` names that collection (D10), so an open by Enter asks again too.
 
 ### D7. The rail follows the first row in view
 
@@ -82,7 +86,17 @@ The tree computes the rail per render: if the frame has `Collection` rows, the r
 
 ### D9. Launch file: the open collection and one kept album
 
-No format change in `GuiLaunchState`. For a Music destination, `GuiDestinationCollections.group_ids` holds the open collection's key, or nothing. `picks` holds one `GuiGroupPick` for the album the Hero last showed, under the collection that holds it. At restore: one saved key opens that collection when the destination still holds it; zero or several keys open nothing (this also reads the old checked sets as the spec states). The Hero's kept album is the first saved pick whose album the destination holds, else the first album of the first collection. The Hero pick moves from the per-group map to one value per Music destination in `GuiClientState`.
+No format change in `GuiLaunchState`. For a Music destination, `GuiDestinationCollections.group_ids` holds the open collection's stable id (not its row key, so an older entry still matches), or nothing. `picks` holds one `GuiGroupPick` for the album the Hero last showed, under the collection that holds it. At restore: one saved key opens that collection when the destination still holds it; zero or several keys open nothing (this also reads the old checked sets as the spec states). The Hero's kept album is the first saved pick whose album the destination holds, else the first album of the first collection. The Hero pick moves from the per-group map to one value per Music destination in `GuiClientState`.
+
+### D10. The open collection goes to the core and comes back once
+
+The open state is the window's, so the core needs a report to save it and the window needs a value to restore it.
+
+**Report.** A new list act, `GuiListAct::OpenCollection(Option<GuiRowKey>)`. The tree sends it when a write changes which collection is in `state.open`. This covers the double-click, the hover Expand/collapse control, the keys (Enter included), the accordion write, and a pinned-row press. A toggle under the filter does not change `state.open`, so a temporary filter open is not saved. The Music core keeps one open collection for each destination. Other destinations ignore the act.
+
+**Restore.** The Music list frame carries that collection as `open_seed`. The window adds it to `state.open` only if the user has made no open or close in that list. It applies the seed one time, so an older frame cannot reopen a collection that the user closed.
+
+*Alternative:* the core records the `Toggle` acts, and Enter on a collection row sends `Toggle`. Rejected: it also records a temporary open made under the filter.
 
 ## Risks / Trade-offs
 
