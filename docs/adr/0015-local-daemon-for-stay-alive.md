@@ -6,6 +6,8 @@
 
 > **Amended (2026-08-14, Control credential):** Local daemon ctrl authentication uses the mbv-owned Control credential (`control-auth` capability) rather than an Emby Service token. `load_or_create_control_credential` (`crates/mbv-config`) loads or creates it, and `local_daemon::spawn_detached` waits within a bounded poll for the socket to accept a connection. Packaged `mbvd` ctrl authentication is owned by the [`ctrl-protocol`](../../openspec/specs/ctrl-protocol/spec.md) spec.
 
+> **Amended (2026-12-09, mbvd system user):** Packaged `mbvd` runs under systemd as the `mbvd` system user in the `audio` group, not as root. Its tray stub still has no user session.
+
 ## Decision
 
 Stay-alive is **ensure the local daemon exists, then attach**, not a relay.

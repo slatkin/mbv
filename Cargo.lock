@@ -3764,9 +3764,16 @@ dependencies = [
  "libc",
  "mbv-config",
  "mbv-core",
+ "mbv-ctrl",
  "mbv-daemon",
+ "mbv-emby",
+ "mbv-net",
+ "mbv-queue",
  "mimalloc",
+ "nix",
  "openssl",
+ "rstest",
+ "serde_json",
  "tracing",
 ]
 

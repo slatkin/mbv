@@ -8,7 +8,6 @@ use mbv_ctrl::QueueCredential;
 mod edits;
 mod prune;
 mod rejection;
-mod start_after_install;
 
 /// A packaged loop holding `items`, with a connected ctrl client.
 fn packaged_loop(
@@ -59,22 +58,6 @@ fn append_cmd(items: Vec<QueueItem>, credentials: Vec<QueueCredential>) -> CtrlC
 /// credential of a kind the queue holds nothing for matches, because there is
 /// no account to differ from.
 #[rstest]
-// Emby identifies its account by the server and the user id.
-#[case::emby_same_identity(
-    emby_credential("https://emby.test", "u1", "held"),
-    emby_credential("https://emby.test/", "u1", "new"),
-    true
-)]
-#[case::emby_other_server(
-    emby_credential("https://emby.test", "u1", "held"),
-    emby_credential("https://other.test", "u1", "new"),
-    false
-)]
-#[case::emby_other_user(
-    emby_credential("https://emby.test", "u1", "held"),
-    emby_credential("https://emby.test", "u2", "new"),
-    false
-)]
 // Audiobookshelf has no user field: its API key is the identity.
 #[case::audiobookshelf_same_identity(
     abs_credential("https://abs.test", "key-1"),
@@ -124,7 +107,7 @@ fn an_empty_store_matches_every_candidate() {
     let credentials = QueueCredentials::default();
     assert!(
         credentials
-            .identity_conflict(&emby_credential("https://emby.test", "u1", "token"))
+            .identity_conflict(&subsonic_credential("https://music.test", "alice", "token"))
             .is_none()
     );
 }
@@ -133,11 +116,6 @@ fn an_empty_store_matches_every_candidate() {
 /// server the queue holds, and the account the queue holds, and no secret
 /// (design D2, D9).
 #[rstest]
-#[case::emby(
-    emby_credential("https://emby.test", "u1", "held-secret"),
-    emby_credential("https://other.test", "u1", "new-secret"),
-    "the queue holds Emby on https://emby.test for u1; a different account needs a queue replacement"
-)]
 #[case::subsonic(
     subsonic_credential("https://music.test", "alice", "held-secret"),
     subsonic_credential("https://music.test", "bob", "new-secret"),

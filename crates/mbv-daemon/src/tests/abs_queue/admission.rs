@@ -376,7 +376,9 @@ fn old_peer_submitting_a_twitch_item_is_transport_rejected() {
 // ineligible for daemon admission: the packaged owner holds no Audiobookshelf
 // Queue credential. Proves the resulting canonical queue never contains the ABS
 // item and never reaches player.set_initial_queue with it — i.e. no source
-// preparation is ever attempted for it.
+// preparation is ever attempted for it. The Emby item that travels with it is
+// admitted from the Emby runtime, which no Queue credential gates (design D4 of
+// `mbvd-emby-stored-setup`).
 #[test]
 fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_credential() {
     let player = cold_player();
@@ -394,10 +396,6 @@ fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_credential() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The Emby item's own credential; Audiobookshelf holds none.
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "test-token"));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![abs_qi("li_1", "ep_1"), emby_qi("movie1", "Video", "Movie")],
@@ -501,7 +499,9 @@ fn capable_peer_submitting_abs_items_passes_transport_gate() {
 // A capable peer admits ABS items into the canonical queue while the packaged
 // owner holds an Audiobookshelf Queue credential. Mirrors the two-condition
 // gate: a held credential AND the client negotiated abs-queue (transport gate
-// already passed).
+// already passed). The Emby item beside it comes from the Emby runtime the
+// client carries, not from any credential (design D4 of
+// `mbvd-emby-stored-setup`).
 #[test]
 fn capable_peer_abs_item_is_admitted_with_a_held_credential() {
     let player = cold_player();
@@ -519,14 +519,11 @@ fn capable_peer_abs_item_is_admitted_with_a_held_credential() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The held credentials are the gate the installed runtime used to stand in
-    // for (design D4 of `mbvd-queue-credentials`).
+    // The held credential is the gate the installed runtime used to stand in for
+    // (design D4 of `mbvd-queue-credentials`).
     owner
         .queue_credentials
         .install(abs_credential("https://abs.test", "test-key"));
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "test-token"));
     // The runtime stays installed so the adopted queue's Audiobookshelf
     // enrichment path has its context; the default setup's empty server URL
     // keeps the spawned refresh hermetic (no client, no request).

@@ -13,8 +13,11 @@ fn start_ctrl_auth_test_peer(
     let player = cold_player();
 
     spawn_ctrl_client(
-        SocketStream::Unix(peer),
-        CtrlTransport::Local,
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
         merged_tx,
         clients,
         control_credential.map(str::to_owned),
@@ -91,8 +94,11 @@ fn admission_session(
     clients.lock().unwrap().shutting_down = matches!(shutdown, AdmissionShutdown::ShuttingDown);
     let player = cold_player();
     spawn_ctrl_client(
-        SocketStream::Unix(peer),
-        CtrlTransport::Local,
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
         merged_tx,
         std::sync::Arc::clone(&clients),
         None,
@@ -323,4 +329,77 @@ fn packaged_ctrl_socket_accepts_compatible_client_without_credentials() {
         read_ctrl_event(&mut reader),
         CtrlEvent::UnifiedQueueState(_)
     ));
+}
+
+/// A packaged ctrl session over a Unix pair that holds `slot`, plus the client
+/// end the test drives.
+fn spawn_slot_session(slot: crate::connection_limit::ConnectionSlot) -> UnixStream {
+    let (client, peer) = UnixStream::pair().unwrap();
+    let (merged_tx, _merged_rx) = std::sync::mpsc::channel();
+    spawn_ctrl_client(
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: Some(slot),
+        },
+        merged_tx,
+        std::sync::Arc::new(std::sync::Mutex::new(CtrlClients::default())),
+        None,
+        cold_player().status,
+        shared_queue_state(),
+        crate::core_ctrl_spawn::DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        crate::owner_settings::fixed_reader(false),
+    );
+    client
+}
+
+/// Reads the client end until the session's writer closes it.
+fn read_to_close(reader: &mut BufReader<UnixStream>) {
+    let mut line = String::new();
+    while reader.read_line(&mut line).unwrap() > 0 {
+        line.clear();
+    }
+}
+
+/// Contract: spec `ctrl-protocol` "TCP listener is at its connection limit" —
+/// a ctrl connection holds its connection slot for its whole session and frees
+/// it when the session ends (commit 9aa66707d). Guards a refactor that unbinds
+/// the slot in `CtrlClientSession::run`.
+#[test]
+fn a_ctrl_session_holds_its_slot_until_the_connection_ends() {
+    let limit = crate::connection_limit::ConnectionLimit::new(1, 1);
+    let peer = std::net::IpAddr::from([127, 0, 0, 1]);
+    let slot = limit.try_acquire(peer).expect("a free slot");
+    let client = spawn_slot_session(slot);
+    client
+        .set_read_timeout(Some(std::time::Duration::from_secs(1)))
+        .unwrap();
+    let mut writer = client.try_clone().unwrap();
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+
+    // Only an admitted session sends the queue state, so the seed below puts
+    // the assertion after the session read its hello.
+    assert!(matches!(read_ctrl_event(&mut reader), CtrlEvent::Hello(_)));
+    writeln!(
+        writer,
+        "{}",
+        serde_json::to_string(&CtrlCmd::Hello(CtrlHello::current())).unwrap()
+    )
+    .unwrap();
+    assert!(matches!(
+        read_ctrl_event(&mut reader),
+        CtrlEvent::UnifiedQueueState(_)
+    ));
+    assert!(
+        limit.try_acquire(peer).is_none(),
+        "the running session holds its slot"
+    );
+
+    client.shutdown(std::net::Shutdown::Write).unwrap();
+    read_to_close(&mut reader);
+    assert!(
+        limit.try_acquire(peer).is_some(),
+        "the ended session freed its slot"
+    );
 }

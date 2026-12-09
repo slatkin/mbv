@@ -57,6 +57,9 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
         ..Config::default()
     })
     .with_test_agent(http.agent());
+    // The Emby runtime a packaged owner with a stored Emby setup runs: the
+    // token is what admits the adopted Emby item, which carries no Queue
+    // credential (design D4 of `mbvd-emby-stored-setup`).
     client.token = "test-token".to_string();
     client.user_id = "test-user".to_string();
     let client = Arc::new(Mutex::new(client));
@@ -70,13 +73,6 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
         core: PlayerOwnerState::new(queue, source),
         ..Default::default()
     };
-    // The packaged owner admits the Emby item only while its queue holds an Emby
-    // Queue credential (design D4 of `mbvd-queue-credentials`).
-    owner.queue_credentials.install(emby_credential(
-        "http://127.0.0.1:1",
-        "test-user",
-        "test-token",
-    ));
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
             items: vec![emby_qi("adopted", "Video", "Movie")],
@@ -119,13 +115,19 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
 }
 
 /// Contract: spec `packaged-queue-credentials` — *Packaged mbvd takes Service
-/// credentials only from its queue*: adoption admits a Service item only for a
-/// kind the queue holds a Queue credential for, and drops the item of any other
-/// kind without a rejection (design D1).
+/// credentials only from its queue*, and spec `unified-playback-queue` — *A
+/// Player owner binds only playable items*: adoption admits an Emby item from
+/// the Emby runtime the owner runs, admits an Audiobookshelf or Subsonic item
+/// only for a kind the queue holds a Queue credential for, and drops the item
+/// of any other kind without a rejection (design D1, D4).
 #[test]
 fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
     let player = cold_player();
-    let client = Arc::new(Mutex::new(mbv_emby::EmbyClient::new(Config::default())));
+    // The Emby runtime a stored Emby setup installs, which is what admits the
+    // Emby item with no Queue credential (design D4).
+    let mut emby = mbv_emby::EmbyClient::new(Config::default());
+    emby.token = "stored-token".to_string();
+    let client = Arc::new(Mutex::new(emby));
     let registry = Arc::new(Mutex::new(CtrlClients::default()));
     let (client_id, _client_rx) = connect_client(&mut registry.lock().unwrap());
     let (reply_tx, _reply_rx) = mpsc::channel();
@@ -134,9 +136,6 @@ fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
         core: PlayerOwnerState::new(crate::tests::empty_queue(), QueueSource::Unknown),
         ..Default::default()
     };
-    owner
-        .queue_credentials
-        .install(emby_credential("https://emby.test", "u1", "held-token"));
 
     handle_ctrl_for_role(
         CtrlCmd::UnifiedAdoptQueue {
@@ -166,12 +165,12 @@ fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
     assert_eq!(
         owner.core.queue.len(),
         1,
-        "only the kind with a credential is admitted"
+        "only the kinds the owner can serve are admitted"
     );
     assert_eq!(
         owner.core.queue.slots()[0].item.id(),
         "movie",
-        "the Emby item is the one the queue holds a credential for"
+        "the Emby item is admitted from the Emby runtime"
     );
 }
 

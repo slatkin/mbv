@@ -8,10 +8,13 @@ Defines secure Audiobookshelf API-key setup, identity validation, runtime availa
 - [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
 - [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
 - [ADR 0030: The Owner Process Is the Only Local Player Owner](../../../docs/adr/0030-owner-process-is-the-only-local-player-owner.md)
+- [ADR 0048: Packaged mbvd Takes Service Credentials From Its Queue](../../../docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md)
 - [Service](../../../CONTEXT.md#service)
 - [Remote Service](../../../CONTEXT.md#remote-service)
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Service credential](../../../CONTEXT.md#service-credential)
+- [Queue credential](../../../CONTEXT.md#queue-credential)
+- [Audiobookshelf playback session](../../../CONTEXT.md#audiobookshelf-playback-session)
 - [Service state](../../../CONTEXT.md#service-state)
 - [Service replacement](../../../CONTEXT.md#service-replacement)
 - [Service removal](../../../CONTEXT.md#service-removal)
@@ -26,6 +29,7 @@ Defines secure Audiobookshelf API-key setup, identity validation, runtime availa
 - [service-management](../service-management/spec.md)
 - [service-independent-startup](../service-independent-startup/spec.md)
 - [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [packaged-queue-credentials](../packaged-queue-credentials/spec.md)
 - [unified-playback-queue](../unified-playback-queue/spec.md)
 
 ## Requirements
@@ -145,12 +149,16 @@ Every committed owner-local Audiobookshelf setup SHALL contain a persisted unsig
 - **THEN** state owned by the previous setup SHALL be cleared before the replacement is usable
 
 ### Requirement: Daemon owners load Audiobookshelf owner context from their own storage
-A Local daemon and packaged `mbvd` SHALL load their owner-scoped Audiobookshelf setup, API key, setup generation, and stable device identity from their own storage without transporting credentials through ctrl. Constructing the owner context SHALL NOT authenticate; a daemon SHALL start and remain Service-independent even when the configured server is unavailable or the setup is absent.
+A Local daemon SHALL load its owner-scoped Audiobookshelf setup, API key, setup generation, and stable device identity from its own storage without transporting credentials through ctrl. Packaged `mbvd` SHALL NOT load Audiobookshelf setup or API key from storage; it builds its Audiobookshelf owner context from an Audiobookshelf Queue credential. Constructing the owner context SHALL NOT authenticate; a daemon SHALL start and remain Service-independent even when the configured server is unavailable or the setup is absent.
 
 #### Scenario: Owner has a configured Audiobookshelf setup
-- **WHEN** a Local daemon or packaged `mbvd` starts with a persisted Audiobookshelf setup and credential
+- **WHEN** a Local daemon starts with a persisted Audiobookshelf setup and credential
 - **THEN** it SHALL construct an Audiobookshelf owner context holding setup, API key, generation, and stable device identity
-- **THEN** it SHALL NOT authenticate or enable Audiobookshelf playback
+- **THEN** it SHALL NOT authenticate at construction
+
+#### Scenario: Packaged mbvd starts with stored Audiobookshelf setup on disk
+- **WHEN** packaged `mbvd` starts on a host that holds an Audiobookshelf setup and secret from an earlier version
+- **THEN** it SHALL hold no Audiobookshelf owner context until a queue edit brings an Audiobookshelf Queue credential
 
 #### Scenario: Owner has no Audiobookshelf setup
 - **WHEN** a daemon owner starts without an Audiobookshelf setup
@@ -158,8 +166,8 @@ A Local daemon and packaged `mbvd` SHALL load their owner-scoped Audiobookshelf 
 - **THEN** every unrelated Service and core daemon behavior SHALL remain available
 
 #### Scenario: Credentials stay out of ctrl
-- **WHEN** a daemon owner loads or reconciles Audiobookshelf owner context
-- **THEN** the API key and any Authorization value SHALL NOT appear in ctrl messages, queue state, or logs
+- **WHEN** a daemon owner loads, reconciles, or receives Audiobookshelf owner context
+- **THEN** the API key and any Authorization value SHALL NOT appear in ctrl messages the owner sends, queue state, or logs
 
 #### Scenario: Device identity is stable
 - **WHEN** an owner constructs Audiobookshelf owner context

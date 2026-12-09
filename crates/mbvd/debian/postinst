@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    # mbvd.service runs as the mbvd system user, which must read the config.
+    systemd-sysusers /usr/lib/sysusers.d/mbvd.conf
+    chgrp mbvd /etc/mbv/config.toml
+    chmod 0640 /etc/mbv/config.toml
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+    fi
+fi

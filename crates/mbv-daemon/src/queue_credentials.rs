@@ -9,7 +9,7 @@
 
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_ctrl::QueueCredential;
-use mbv_queue::{PlaybackQueue, QueueItem, ServiceKind};
+use mbv_queue::{PlaybackQueue, ServiceKind};
 
 /// The Queue credentials the owner holds, at most one for each Service kind.
 /// It is always empty on `DaemonRole::Local`, which reads Service credentials
@@ -68,16 +68,6 @@ impl QueueCredentials {
             .iter()
             .position(|credential| credential.kind() == kind)?;
         Some(self.held.remove(index))
-    }
-
-    /// The reason a queue edit is rejected because it adds an item of `kind`
-    /// and neither the queue nor the edit holds a credential for it.
-    fn missing_reason(kind: ServiceKind) -> String {
-        format!(
-            "no {} credential; an edit that adds a {} item must carry one",
-            kind.display_name(),
-            kind.display_name()
-        )
     }
 }
 
@@ -157,21 +147,6 @@ pub(crate) fn prune_credentials_to_queue(
 fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
     match (held, candidate) {
         (
-            QueueCredential::Emby {
-                server_url: held_server,
-                user_id: held_user,
-                ..
-            },
-            QueueCredential::Emby {
-                server_url,
-                user_id,
-                ..
-            },
-        ) => {
-            mbv_config::same_server_url(held_server, server_url)
-                && held_user.trim() == user_id.trim()
-        }
-        (
             QueueCredential::Subsonic {
                 server_url: held_server,
                 username: held_user,
@@ -207,7 +182,6 @@ fn same_identity(held: &QueueCredential, candidate: &QueueCredential) -> bool {
 /// a secret (design D2).
 fn account_name(credential: &QueueCredential) -> Option<&str> {
     match credential {
-        QueueCredential::Emby { user_id, .. } => Some(user_id.as_str()),
         QueueCredential::Subsonic { username, .. } => Some(username.as_str()),
         QueueCredential::Audiobookshelf { .. } => None,
     }
@@ -215,8 +189,7 @@ fn account_name(credential: &QueueCredential) -> Option<&str> {
 
 fn server_url(credential: &QueueCredential) -> &str {
     match credential {
-        QueueCredential::Emby { server_url, .. }
-        | QueueCredential::Audiobookshelf { server_url, .. }
+        QueueCredential::Audiobookshelf { server_url, .. }
         | QueueCredential::Subsonic { server_url, .. } => server_url,
     }
 }
@@ -278,51 +251,10 @@ pub(crate) fn candidate_credentials(
     Ok(candidate)
 }
 
-/// The reason a queue edit is rejected because it adds an item whose Service
-/// kind has no credential, neither held by the queue nor carried by the edit
-/// (design D3 step 4). A Service item is never dropped silently. The `Local`
-/// role keeps its own rule: it admits an item by the runtime it installed, so
-/// an item without a Queue credential is not its rejection.
-pub(crate) fn missing_credential_reason<'a>(
-    role: crate::DaemonRole,
-    candidate: &QueueCredentials,
-    items: impl IntoIterator<Item = &'a QueueItem>,
-) -> Option<String> {
-    if role != crate::DaemonRole::Packaged {
-        return None;
-    }
-    items
-        .into_iter()
-        .filter_map(QueueItem::service_kind)
-        .find(|kind| !candidate.holds(*kind))
-        .map(QueueCredentials::missing_reason)
-}
-
 /// The report a rejected credential gives: its Service kind, never its value
 /// (design D5a, D9).
 pub(crate) fn rejected_credential_report(kind: ServiceKind) -> String {
     format!("the {} credential is no longer valid", kind.display_name())
-}
-
-/// Whether a daemon error is Emby's explicit rejection of the credential it
-/// presented (design D5a). A transient failure is not a rejection, so it keeps
-/// the credential.
-pub(crate) fn is_emby_rejection(error: &crate::DaemonLibError) -> bool {
-    std::error::Error::source(error)
-        .and_then(|source| source.downcast_ref::<mbv_emby::EmbyError>())
-        .is_some_and(mbv_emby::EmbyError::is_auth)
-}
-
-/// Tell the event loop when `error` is Emby's explicit rejection of its
-/// credential (design D5a). A transient failure reports nothing and keeps the
-/// credential.
-pub(crate) fn report_emby_rejection(
-    tx: &std::sync::mpsc::Sender<crate::DaemonEvent>,
-    error: &crate::DaemonLibError,
-) {
-    if is_emby_rejection(error) {
-        send_credential_rejection(tx, ServiceKind::Emby);
-    }
 }
 
 /// Tell the event loop that `kind`'s Service rejected its credential, so the

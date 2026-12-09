@@ -296,6 +296,54 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> boo
     )
 }
 
+/// Returns a rejection reason when `items` contains an item of a Service kind
+/// the Owner holds no capability for (design D3 step 4 of
+/// `mbvd-queue-credentials`, design D4 of `mbvd-emby-stored-setup`): Emby by
+/// the runtime it runs, Audiobookshelf and Subsonic by a Queue credential. A
+/// Service item is never dropped silently. The `Local` role keeps its own
+/// rule: it admits an item by the runtimes it installed, so an item without a
+/// Queue credential is not its rejection.
+pub(crate) fn missing_service_reason<'a>(
+    role: crate::DaemonRole,
+    services: OwnerServices,
+    items: impl IntoIterator<Item = &'a QueueItem>,
+) -> Option<String> {
+    if role != crate::DaemonRole::Packaged {
+        return None;
+    }
+    items
+        .into_iter()
+        .filter_map(QueueItem::service_kind)
+        .find(|kind| !service_held(services, *kind))
+        .map(missing_service_item_reason)
+}
+
+/// Whether the Owner holds the capability of the Service `kind` names.
+fn service_held(services: OwnerServices, kind: mbv_queue::ServiceKind) -> bool {
+    match kind {
+        mbv_queue::ServiceKind::Emby => services.emby,
+        mbv_queue::ServiceKind::Audiobookshelf => services.audiobookshelf,
+        mbv_queue::ServiceKind::Subsonic => services.subsonic,
+    }
+}
+
+/// The reason a queue edit is rejected because it adds an item of `kind` the
+/// Owner cannot serve: Audiobookshelf and Subsonic need the Queue credential
+/// the edit must carry, Emby the runtime its stored setup installs. The reason
+/// names the kind and no secret (design D9 of `mbvd-queue-credentials`).
+fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
+    match kind {
+        mbv_queue::ServiceKind::Emby => {
+            "no Emby runtime; an edit that adds an Emby item needs a stored Emby setup".to_string()
+        }
+        mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic => format!(
+            "no {} credential; an edit that adds a {} item must carry one",
+            kind.display_name(),
+            kind.display_name()
+        ),
+    }
+}
+
 /// Returns a rejection reason when `items` contains an Audiobookshelf item
 /// submitted by a peer that did not negotiate the matching queue transport
 /// (`abs-queue` for episodes, `abs-book-queue` for books). Checked ahead of

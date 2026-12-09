@@ -5,6 +5,59 @@ use super::*;
 use crate::ctrl::CtrlClients;
 use mbv_ctrl::{CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_SNAPCLIENT_HOST};
 
+/// A peer that delivers one byte of its Hello line per read and never a
+/// newline, with the read bounds it was given.
+#[derive(Default)]
+struct TricklingPeer {
+    bounds: Vec<Duration>,
+}
+
+impl HelloRead for TricklingPeer {
+    fn bound_read(&mut self, remaining: Duration) {
+        self.bounds.push(remaining);
+    }
+
+    fn read_part(&mut self, line: &mut String) -> std::io::Result<usize> {
+        line.push('7');
+        Ok(1)
+    }
+}
+
+/// A clock that steps `step` on every reading, so a stalled Hello takes no test
+/// time to outlast the deadline.
+struct SteppingClock {
+    now: std::cell::Cell<Instant>,
+    step: Duration,
+}
+
+impl HelloClock for SteppingClock {
+    fn now(&self) -> Instant {
+        let now = self.now.get();
+        self.now.set(now + self.step);
+        now
+    }
+}
+
+/// Contract: spec `ctrl-protocol` "TCP listener is at its connection limit" —
+/// one total deadline bounds the whole Hello line, measured across reads
+/// (commit 9aa66707d capped slots, but a per-read timeout let a peer that
+/// trickles bytes hold one).
+#[test]
+fn a_hello_that_trickles_past_the_total_deadline_is_dropped() {
+    let mut peer = TricklingPeer::default();
+    let clock = SteppingClock {
+        now: std::cell::Cell::new(Instant::now()),
+        step: CTRL_HELLO_DEADLINE / 3,
+    };
+
+    assert!(read_hello_line(&mut peer, &clock).is_none());
+    assert!(
+        peer.bounds.windows(2).all(|pair| pair[1] < pair[0]),
+        "each read gets less of the deadline: {:?}",
+        peer.bounds
+    );
+}
+
 /// A classified Hello that advertised (or did not advertise)
 /// `named-queues`.
 fn classified_hello(named_queues: bool) -> HelloClassification {

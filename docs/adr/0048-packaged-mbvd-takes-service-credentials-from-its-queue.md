@@ -4,6 +4,8 @@ status: accepted
 
 # Packaged mbvd Takes Service Credentials From Its Queue
 
+> **Amended (2026-12-09, Emby):** Packaged `mbvd` loads its Emby setup and its secret from its own storage again, and `mbvd --connect emby` writes them as the `mbvd` user. A queue edit carries no Emby credential, and the Emby runtime follows the stored setup, not the queue. Audiobookshelf and Subsonic keep Queue credentials. See [ADR 0049](0049-packaged-mbvd-keeps-its-own-emby-setup.md).
+
 Packaged `mbvd` plays a Service item with the credential that the attached
 Client sends with its queue. The Client holds the Service setup. `mbvd` holds
 one credential for each Service kind in memory, for its own queue only, and

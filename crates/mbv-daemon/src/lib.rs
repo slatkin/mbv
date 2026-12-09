@@ -19,6 +19,7 @@ pub(crate) use ctrl::{
 #[cfg(test)]
 pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
 
+mod connection_limit;
 mod context;
 mod error;
 mod owner_settings;
@@ -64,7 +65,7 @@ pub use owner_lock::{
 mod core_ctrl_spawn;
 #[doc(inline)]
 pub use core_ctrl_spawn::decode_ctrl_cmd;
-pub(crate) use core_ctrl_spawn::{DaemonHelloCaps, spawn_ctrl_client};
+pub(crate) use core_ctrl_spawn::{AcceptedCtrl, DaemonHelloCaps, spawn_ctrl_client};
 mod step;
 pub(crate) use step::next_up_slot;
 mod run_shutdown;
@@ -105,8 +106,7 @@ pub(crate) use control_queue::{
 mod queue_credentials;
 pub(crate) use queue_credentials::{
     CredentialEdit, QueueCredentials, ServiceRuntimes, candidate_credentials,
-    missing_credential_reason, prune_credentials_to_queue, rejected_credential_report,
-    report_emby_rejection, send_credential_rejection,
+    prune_credentials_to_queue, rejected_credential_report, send_credential_rejection,
 };
 mod ws;
 pub(crate) use ws::handle_ws;
@@ -116,9 +116,8 @@ pub use reconciliation::{
     ABS_REPLACEMENT_FINALIZE_HARD_BOUND, EMBY_REPLACEMENT_FINALIZE_HARD_BOUND,
 };
 pub(crate) use reconciliation::{
-    AudiobookshelfRuntimeValues, EmbyRuntimeValues, SubsonicRuntimeValues,
-    drop_audiobookshelf_runtime, drop_emby_runtime, drop_subsonic_runtime,
-    install_audiobookshelf_runtime, install_emby_runtime, install_subsonic_runtime,
+    AudiobookshelfRuntimeValues, SubsonicRuntimeValues, drop_audiobookshelf_runtime,
+    drop_subsonic_runtime, install_audiobookshelf_runtime, install_subsonic_runtime,
     reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
 };
 

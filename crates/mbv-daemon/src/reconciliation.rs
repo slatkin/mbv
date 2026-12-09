@@ -313,24 +313,6 @@ fn retarget_emby_client(client: &Arc<Mutex<mbv_emby::EmbyClient>>, values: &Emby
     values.apply_to(&mut client.lock().unwrap());
 }
 
-/// Drop the Emby runtime (design D5): stop the WebSocket, clear the Player's
-/// Emby pair and the owner's Emby client, and set the runtime to `None`. The
-/// client carries no token afterwards, so nothing reads it as a usable Emby
-/// credential.
-pub(super) fn drop_emby_runtime(
-    current: &mut Option<EmbyOwnerContext>,
-    ws_send_tx: &mut Option<mbv_ws::WsSender>,
-    player: &Player,
-    client: &Arc<Mutex<mbv_emby::EmbyClient>>,
-) {
-    if let Some(ws_sender) = ws_send_tx.take() {
-        ws_sender.shutdown();
-    }
-    player.update_emby_credentials(String::new(), String::new());
-    client.lock().unwrap().token.clear();
-    *current = None;
-}
-
 /// Install the Audiobookshelf runtime from `values` at `generation` (design
 /// D5): the owner context with the setup, the API key, and the owner's stable
 /// device identity.
@@ -351,6 +333,16 @@ pub(super) fn install_subsonic_runtime(
     *current = Some(SubsonicOwnerContext::from_values(values, generation));
 }
 
+/// The Emby runtime a starting owner reads from its own storage. A missing or
+/// unreadable setup leaves it out, so the daemon still starts (design D2).
+pub(super) fn stored_emby_runtime(config: &mbv_config::Config) -> Option<EmbyOwnerContext> {
+    let generation = mbv_core::service_runtime::SetupGeneration::default();
+    read_emby_values(config)
+        .ok()
+        .flatten()
+        .map(|values| EmbyOwnerContext::from_values(&values, config, generation))
+}
+
 /// The Service runtimes a starting owner reads from its own storage: one for
 /// each Service that holds a complete setup and secret. A failed read leaves
 /// that Service out, so the daemon still starts.
@@ -362,10 +354,7 @@ pub(super) fn stored_runtimes(
     Option<SubsonicOwnerContext>,
 ) {
     let generation = mbv_core::service_runtime::SetupGeneration::default();
-    let emby = read_emby_values(config)
-        .ok()
-        .flatten()
-        .map(|values| EmbyOwnerContext::from_values(&values, config, generation));
+    let emby = stored_emby_runtime(config);
     let audiobookshelf = read_audiobookshelf_values(config)
         .ok()
         .flatten()

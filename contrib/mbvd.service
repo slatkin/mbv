@@ -5,15 +5,31 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
-Group=root
+# A system user (contrib/mbvd.sysusers). mpv plays to an ALSA device, so the
+# daemon needs the audio group and no root.
+User=mbvd
+Group=mbvd
+SupplementaryGroups=audio
 
 Environment=MBV_SYSTEM=1
 
-# config.toml lives in /etc/mbv/
-# state (queue, token, prefs) in /var/lib/mbv/
+# config.toml lives in /etc/mbv/ (root:mbvd 0640, set by the package)
+# state (queue, prefs) in /var/lib/mbv/
 # cache (images) in /var/cache/mbv/
 # sockets in /run/mbv/
+# systemd makes the last three, and gives them to User= and Group=.
+
+# The daemon never writes /etc/mbv, so the read-only / (ProtectSystem=strict)
+# needs no ReadWritePaths= and there is no ConfigurationDirectory=:
+#   - the daemon's own saves are queue state, stay-alive state, and named
+#     queues, and every one of them goes to StateDirectory= (/var/lib/mbv);
+#   - config.toml is written by the Tray's Snapclient toggle
+#     (mbv_config::try_update_snapcast_setup) and by the GUI's settings saves,
+#     and this unit runs DaemonRole::Packaged, which starts no Snapclient
+#     supervisor and hosts no Client (mbvd never has a tray);
+#   - the ctrl control credential is created for the Local role only.
+# `mbvd --connect emby` does write /etc/mbv/config.toml, but it is a separate
+# admin command run by hand as the mbvd user, not this unit.
 
 RuntimeDirectory=mbv
 RuntimeDirectoryMode=0750
@@ -21,8 +37,16 @@ StateDirectory=mbv
 StateDirectoryMode=0750
 CacheDirectory=mbv
 CacheDirectoryMode=0750
-ConfigurationDirectory=mbv
-ConfigurationDirectoryMode=0750
+
+# The daemon writes only to the three directories above. mpv opens the ALSA
+# device in /dev/snd, so PrivateDevices stays off.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
 
 ExecStart=/usr/bin/mbvd --audio-only
 Restart=on-failure

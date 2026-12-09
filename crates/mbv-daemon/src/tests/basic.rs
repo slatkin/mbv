@@ -87,16 +87,6 @@ pub fn subsonic_qi(track_id: &str) -> QueueItem {
         suffix: Some("flac".into()),
     }))
 }
-/// An Emby Queue credential, as a Client attaches it to a queue edit. The
-/// secret is a fixture value, never a real token.
-pub fn emby_credential(server_url: &str, user_id: &str, token: &str) -> mbv_ctrl::QueueCredential {
-    mbv_ctrl::QueueCredential::Emby {
-        server_url: server_url.into(),
-        user_id: user_id.into(),
-        token: mbv_ctrl::ServiceSecret::from(token),
-    }
-}
-
 /// An Audiobookshelf Queue credential (design D1 of `mbvd-queue-credentials`).
 pub fn abs_credential(server_url: &str, api_key: &str) -> mbv_ctrl::QueueCredential {
     mbv_ctrl::QueueCredential::Audiobookshelf {

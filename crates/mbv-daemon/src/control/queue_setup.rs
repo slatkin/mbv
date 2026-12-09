@@ -2,9 +2,9 @@ use super::{
     CtrlContext, DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner, EmbyItem, ExecSlot,
     PlaybackQueue, PlayerCommand, PlayerOwnerState, QueueItem, QueueSlotId, RejectContext,
     abs_queue_transport_rejection, admit_queue_items, admit_queue_slots, audio_only_rejection,
-    broadcast_queue_state, daemon_admits, mint_queue_lineage, named_queue, reject_command,
-    reset_slot_jumps, submit_queue_slots_for_replace, subsonic_queue_transport_rejection,
-    twitch_queue_transport_rejection,
+    broadcast_queue_state, daemon_admits, mint_queue_lineage, missing_service_reason, named_queue,
+    reject_command, reset_slot_jumps, submit_queue_slots_for_replace,
+    subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
 };
 use crate::AudiobookshelfOwnerContext;
 use crate::ctrl::CtrlClientId;
@@ -132,7 +132,6 @@ pub(crate) fn start_queue_enrichment(
             .iter()
             .map(|(_, item_id)| item_id.clone())
             .collect();
-        let rejection_tx = merged_tx.clone();
         super::playback::spawn_item_lookup(
             client,
             merged_tx,
@@ -156,9 +155,6 @@ pub(crate) fn start_queue_enrichment(
                 }
                 Err(error) => {
                     tracing::warn!(name: "daemon.queue_enrichment.failed", target: "queue", error = %error, "adopted queue enrichment fetch failed");
-                    // An explicit rejection is the one Emby failure the
-                    // packaged owner reports and acts on (design D5a).
-                    crate::report_emby_rejection(&rejection_tx, &error);
                     None
                 }
             },
@@ -345,11 +341,11 @@ fn prepare_replacement_slots(
         crate::CredentialEdit::Replace,
     )
     .map_err(crate::DaemonLibError::queue_setup)?;
-    if let Some(reason) = crate::missing_credential_reason(ctx.role, &candidate, &submitted_items) {
+    let admission = ctx.admission_for(&candidate);
+    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &submitted_items) {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
-    let (slots, next_cursor) =
-        admit_queue_slots(submitted_slots, start_idx, ctx.admission_for(&candidate));
+    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, admission);
     if slots.is_empty() {
         return Err(crate::DaemonLibError::queue_setup(
             "Playback owner rejected the queue replacement",
@@ -685,11 +681,12 @@ fn admit_append_items(
             return None;
         }
     };
-    if let Some(reason) = crate::missing_credential_reason(ctx.role, &candidate, &items) {
+    let admission = ctx.admission_for(&candidate);
+    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &items) {
         reject(&reason);
         return None;
     }
-    items.retain(|item| daemon_admits(item, ctx.admission_for(&candidate)));
+    items.retain(|item| daemon_admits(item, admission));
     if items.is_empty() {
         reject("Playback owner rejected the queue append");
         return None;

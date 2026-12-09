@@ -186,8 +186,11 @@ fn spawn_output_peer_for_role(
     let queue_state = shared_queue_state();
     *queue_state.playback_output.lock().unwrap() = owner_output;
     crate::spawn_ctrl_client(
-        SocketStream::Unix(peer),
-        CtrlTransport::Local,
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
         merged_tx,
         clients,
         None,

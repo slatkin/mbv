@@ -12,6 +12,7 @@ provides=('mbv')
 conflicts=('mbv')
 source=("${pkgname}::git+https://github.com/slatkin/mbv.git")
 sha256sums=('SKIP')
+install=mbv.install
 
 pkgver() {
     cd "${pkgname}"
@@ -46,6 +47,7 @@ package() {
         "${pkgdir}/usr/share/mbv/fonts/Material-Design-Iconic-Font.ttf"
     install -Dm644 "dist/config.toml" "${pkgdir}/usr/share/mbv/config.toml"
     install -Dm644 "contrib/mbvd.service" "${pkgdir}/usr/lib/systemd/system/mbvd.service"
+    install -Dm644 "contrib/mbvd.sysusers" "${pkgdir}/usr/lib/sysusers.d/mbvd.conf"
     install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/mbv/LICENSE"
     install -Dm644 "LICENSES/MPL-2.0.txt" "${pkgdir}/usr/share/licenses/mbv/LICENSES/MPL-2.0.txt"
     install -Dm644 "LICENSES/GPL-3.0.txt" "${pkgdir}/usr/share/licenses/mbv/LICENSES/GPL-3.0.txt"

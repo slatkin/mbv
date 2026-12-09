@@ -1,5 +1,6 @@
 use super::control_queue::unified_queue_state_for_peer;
 use super::core::{DaemonEvent, SharedQueueState};
+use crate::connection_limit::ConnectionSlot;
 use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTransport};
 use crate::{DaemonRole, OwnerSettingsReader};
 use mbv_ctrl::{
@@ -10,12 +11,13 @@ use mbv_ctrl::{
     CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// Deadline for an accepted Client to deliver its protocol Hello.
+/// Deadline for an accepted Client's whole protocol Hello line. It bounds the
+/// line, not one read of it: see [`read_hello_line`].
 const CTRL_HELLO_DEADLINE: Duration = Duration::from_secs(10);
 
 /// Interval the accepted stream allows between individual command writes.
@@ -389,8 +391,78 @@ fn ctrl_peer_identity(stream: &SocketStream) -> String {
     }
 }
 
+/// The clock the Hello read measures its one total deadline against. A test
+/// injects a clock that steps past the deadline, so no test waits.
+trait HelloClock {
+    fn now(&self) -> Instant;
+}
+
+/// The process clock, which is the Hello read's clock outside tests.
+struct SystemClock;
+
+impl HelloClock for SystemClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+}
+
+/// What the Hello read needs from an accepted ctrl stream: a bound on the next
+/// read, and the next part of the line.
+trait HelloRead {
+    fn bound_read(&mut self, remaining: Duration);
+    fn read_part(&mut self, line: &mut String) -> std::io::Result<usize>;
+}
+
+impl HelloRead for BufReader<SocketStream> {
+    fn bound_read(&mut self, remaining: Duration) {
+        let _ = self.get_ref().set_read_timeout(Some(remaining));
+    }
+
+    fn read_part(&mut self, line: &mut String) -> std::io::Result<usize> {
+        self.read_line(line)
+    }
+}
+
+/// Reads one accepted Client's Hello line under one total deadline.
+///
+/// A socket's read timeout bounds a single read, so a peer that sends a byte
+/// before each timeout would hold its connection slot, and the capacity it
+/// takes, with no total bound. The clock bounds the whole line instead: every
+/// read is given what the deadline has left, and the connection is dropped
+/// once it is spent.
+fn read_hello_line(reader: &mut impl HelloRead, clock: &impl HelloClock) -> Option<String> {
+    let started = clock.now();
+    let mut line = String::new();
+    loop {
+        let remaining = CTRL_HELLO_DEADLINE
+            .checked_sub(clock.now().saturating_duration_since(started))
+            .filter(|remaining| !remaining.is_zero());
+        let Some(remaining) = remaining else {
+            tracing::warn!(name: "daemon.ctrl_client.hello_deadline_passed", target: "daemon", deadline = ?CTRL_HELLO_DEADLINE, "ctrl client rejected: no protocol hello within the deadline");
+            return None;
+        };
+        reader.bound_read(remaining);
+        match reader.read_part(&mut line) {
+            Ok(0) => return None,
+            Ok(_) if line.ends_with('\n') => return Some(line),
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+/// One accepted ctrl stream. `slot` is the connection slot it holds while its
+/// session runs, or `None` when its listener has no connection limit.
+pub(crate) struct AcceptedCtrl {
+    pub(crate) stream: SocketStream,
+    pub(crate) transport: CtrlTransport,
+    pub(crate) slot: Option<ConnectionSlot>,
+}
+
 struct CtrlClientSession {
     stream: SocketStream,
+    slot: Option<ConnectionSlot>,
     transport: CtrlTransport,
     merged_tx: mpsc::Sender<DaemonEvent>,
     ctrl_clients: ClientRegistry,
@@ -413,8 +485,10 @@ fn log_ctrl_client_connected(client_id: u64, peer: &str) {
 
 impl CtrlClientSession {
     fn run(self, peer: &str, ev_tx: mpsc::Sender<CtrlOutbound>) {
+        // `_slot` holds the connection slot until the session ends.
         let Self {
             stream,
+            slot: _slot,
             transport,
             merged_tx,
             ctrl_clients,
@@ -425,13 +499,9 @@ impl CtrlClientSession {
             owner_settings,
         } = self;
         let mut reader = BufReader::new(stream);
-        let mut hello_line = String::new();
-        let Ok(read) = reader.read_line(&mut hello_line) else {
+        let Some(hello_line) = read_hello_line(&mut reader, &SystemClock) else {
             return;
         };
-        if read == 0 {
-            return;
-        }
         // Admitted Clients may be idle indefinitely.
         let _ = reader.get_ref().set_read_timeout(None);
         let Some(hello) =
@@ -595,8 +665,7 @@ fn daemon_hello(
 }
 
 pub(crate) fn spawn_ctrl_client(
-    stream: SocketStream,
-    transport: CtrlTransport,
+    accepted: AcceptedCtrl,
     merged_tx: mpsc::Sender<DaemonEvent>,
     ctrl_clients: ClientRegistry,
     control_credential: Option<String>,
@@ -606,8 +675,12 @@ pub(crate) fn spawn_ctrl_client(
     role: DaemonRole,
     owner_settings: OwnerSettingsReader,
 ) {
+    let AcceptedCtrl {
+        stream,
+        transport,
+        slot,
+    } = accepted;
     let peer = ctrl_peer_identity(&stream);
-    let _ = stream.set_read_timeout(Some(CTRL_HELLO_DEADLINE));
     let _ = stream.set_write_timeout(Some(CTRL_WRITE_TIMEOUT));
     let Ok(writer_stream) = stream.try_clone() else {
         return;
@@ -638,6 +711,7 @@ pub(crate) fn spawn_ctrl_client(
     });
     let session = CtrlClientSession {
         stream,
+        slot,
         transport,
         merged_tx,
         ctrl_clients,

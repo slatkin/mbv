@@ -6,6 +6,10 @@ The current-truth specs are
 [ADR 0019](../adr/0019-player-owners-resolve-service-playback.md) holds why each
 Player owner resolves its own Service playback.
 
+Emby is out of scope: on packaged `mbvd`, the Emby secret is a stored file that
+the daemon reads again, not a Queue credential
+([ADR 0049](../adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md)).
+
 **Scope:** every value of a Queue credential on its way through packaged `mbvd`:
 the ctrl decode of `CtrlCmd::UnifiedQueueReplace` and
 `CtrlCmd::UnifiedQueueAppend` (`crates/mbv-daemon/src/core_ctrl_spawn.rs`), the
@@ -14,14 +18,14 @@ credential store and its reasons
 (`crates/mbv-daemon/src/event_loop/service_runtimes.rs`,
 `crates/mbv-daemon/src/reconciliation.rs`), the rejection hook
 (`crates/mbv-daemon/src/event_loop/credential_rejection.rs`), and every Service
-reader that used to load a secret from a file (`audiobookshelf.rs`,
-`subsonic.rs`, `cast_resolve.rs`, `cast/progress.rs`,
-`event_loop/player_events.rs`).
+reader of those kinds that used to load a secret from a file
+(`audiobookshelf.rs`, `subsonic.rs`, `cast_resolve.rs`, `cast/progress.rs`).
 
 ## The invariant
 
 1. A Queue credential lives in the memory of packaged `mbvd` only, for its
-   single queue, at most one credential for each Service kind. It is never
+   single queue, at most one credential for each Service kind that uses a
+   Queue credential (Audiobookshelf and Subsonic). It is never
    written to a file, and it never appears in queue state, a queue broadcast,
    the hello, a persisted state value, a log line, a rejection reason, or error
    text.
@@ -35,9 +39,12 @@ reader that used to load a secret from a file (`audiobookshelf.rs`,
 4. A ctrl command that fails to parse is logged and rejected with the serde
    error class, line, and column only. The serde `Display` text can quote the
    value it rejected, so no path echoes it.
-5. The packaged owner reads no Service setup and no Service secret from its
-   storage. Every Service reader takes the credential that its runtime install
-   carried.
+5. The packaged owner reads no Audiobookshelf or Subsonic setup and no secret
+   of those kinds from its storage. Every reader of those kinds takes the
+   credential that its runtime install carried. The packaged Emby secret file
+   is a stored file: the daemon reads it again at startup and on a
+   rotated-token reread
+   ([ADR 0049](../adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md)).
 
 ## Why it matters
 
@@ -55,7 +62,9 @@ Three cheap mistakes leak it:
 The credential also has a second life: packaged `mbvd` used to read Service
 secrets from its own files at the point of use. Each of those readers was a
 second, silent source of a credential, and one of them healed a live token from
-a stale file.
+a stale file. The Emby secret is again such a stored file
+([ADR 0049](../adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md)). It is not
+a Queue credential, so it is out of this invariant's scope.
 
 ## How the code upholds it today
 
@@ -80,13 +89,18 @@ a stale file.
   `install_daemon_audiobookshelf_context` and
   `spawn_audiobookshelf_progress_refresh` (`audiobookshelf.rs`),
   `install_daemon_subsonic_context` (`subsonic.rs`), the Cast contexts
-  `abs_cast_context` and `subsonic_cast_context` (`cast_resolve.rs`), the
-  reporting builders in `cast/progress.rs`, and `refresh_emby_secret_if_rotated`
-  (`event_loop/player_events.rs`), which now runs on the Local role only.
-- A packaged startup builds no Service runtime (`DaemonStartupContext::new`,
-  `context.rs`), so a leftover secret file on the host changes no runtime. The
-  packaged owner also refuses `ApplyServiceSetup` for every kind
-  (`event_loop/control_events.rs`).
+  `abs_cast_context` and `subsonic_cast_context` (`cast_resolve.rs`), and
+  the reporting builders in `cast/progress.rs`.
+- `refresh_emby_secret_if_rotated` (`event_loop/player_events.rs`) reads the
+  stored Emby secret file again on both roles, at startup and on a
+  rotated-token reread. That file read is the stored-setup path of
+  [ADR 0049](../adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md), not a
+  Queue credential path.
+- A packaged startup builds no Audiobookshelf or Subsonic runtime
+  (`DaemonStartupContext::new`, `context.rs`), so a leftover secret file of
+  those kinds on the host changes no runtime. It builds the Emby runtime from
+  the stored Emby setup. The packaged owner refuses `ApplyServiceSetup` for
+  Audiobookshelf and Subsonic (`event_loop/control_events.rs`).
 - A rejection reports the kind alone: `rejected_credential_report` prints
   "the <kind> credential is no longer valid" and nothing else.
 - A rejected Subsonic credential reaches the owner on both routes that report
@@ -113,7 +127,9 @@ a stale file.
   own `serde_json::Error` display text leaks.
 - A new Service reader that calls `mbv_config::load_service_secret` on a path
   the packaged role reaches re-opens the file source. The rule is that a
-  packaged Service reader takes its credential from its runtime.
+  packaged Audiobookshelf or Subsonic reader takes its credential from its
+  runtime; the Emby reader reads the stored secret file
+  ([ADR 0049](../adr/0049-packaged-mbvd-keeps-its-own-emby-setup.md)).
 - A `SubsonicPlayerContext` built with no rejection hook plays a rejected track
   unreported: only the Cast builder and `install_daemon_subsonic_context` pass
   one. A new construction site that passes `None` re-opens the silent route.

@@ -1,0 +1,4 @@
+# The system user that runs mbvd.service. The audio group lets mpv open the
+# ALSA device.
+u mbvd - "mbv media daemon" /var/lib/mbv
+m mbvd audio
