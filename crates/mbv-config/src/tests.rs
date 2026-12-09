@@ -3,6 +3,8 @@ mod library;
 mod paths;
 mod paths_env;
 #[cfg(test)]
+mod service_lifecycle;
+#[cfg(test)]
 mod services_enabled;
 mod settings;
 #[cfg(test)]

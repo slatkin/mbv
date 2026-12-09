@@ -2,8 +2,10 @@ use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
+mod setup;
 mod subsonic;
 
+pub(crate) use setup::write_setup_url_and_revision;
 use subsonic::write_subsonic_section;
 
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
@@ -117,14 +119,10 @@ fn write_audiobookshelf_section(table: &mut toml::map::Map<String, toml::Value>,
         .as_ref()
         .filter(|setup| !setup.server_url.is_empty());
     if let Some(setup) = audiobookshelf {
-        let section = section(table, "audiobookshelf");
-        section.insert(
-            "url".to_string(),
-            toml::Value::String(setup.server_url.clone()),
-        );
-        section.insert(
-            "revision".to_string(),
-            toml::Value::Integer(i64::try_from(setup.revision).unwrap_or(i64::MAX)),
+        write_setup_url_and_revision(
+            section(table, "audiobookshelf"),
+            &setup.server_url,
+            setup.revision,
         );
     } else {
         table.remove("audiobookshelf");

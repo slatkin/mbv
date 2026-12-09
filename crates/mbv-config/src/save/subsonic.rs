@@ -1,6 +1,6 @@
 //! The `[subsonic]` table and its `[subsonic.music]` settings (change
 //! `add-subsonic-service`, design D6 and D8).
-use super::section;
+use super::{section, write_setup_url_and_revision};
 use crate::{Config, SubsonicMusicSettings};
 
 /// The `[subsonic]` table: the setup's URL, username, and revision, then its
@@ -20,17 +20,10 @@ pub(super) fn write_subsonic_section(
         return;
     };
     let subsonic = section(table, "subsonic");
-    subsonic.insert(
-        "url".to_string(),
-        toml::Value::String(setup.server_url.clone()),
-    );
+    write_setup_url_and_revision(subsonic, &setup.server_url, setup.revision);
     subsonic.insert(
         "username".to_string(),
         toml::Value::String(setup.username.clone()),
-    );
-    subsonic.insert(
-        "revision".to_string(),
-        toml::Value::Integer(i64::try_from(setup.revision).unwrap_or(i64::MAX)),
     );
     write_subsonic_music_section(subsonic, &cfg.subsonic_music);
 }

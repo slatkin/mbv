@@ -140,8 +140,7 @@ pub(crate) use save::{save_config_section_at, save_config_settings_at, save_disp
 mod audiobookshelf_lifecycle;
 #[cfg(test)]
 pub(crate) use audiobookshelf_lifecycle::{
-    audiobookshelf_transaction, audiobookshelf_transaction_at,
-    save_audiobookshelf_setup_unlocked_at,
+    audiobookshelf_transaction, save_audiobookshelf_setup_unlocked_at,
 };
 #[doc(inline)]
 pub use audiobookshelf_lifecycle::{
@@ -157,6 +156,9 @@ pub use subsonic_lifecycle::{
 };
 #[cfg(test)]
 pub(crate) use subsonic_lifecycle::{save_subsonic_setup_unlocked_at, subsonic_transaction};
+mod service_lifecycle;
+#[cfg(test)]
+pub(crate) use service_lifecycle::transaction_at;
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{

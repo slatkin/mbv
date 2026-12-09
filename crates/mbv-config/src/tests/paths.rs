@@ -358,7 +358,7 @@ fn an_audiobookshelf_transaction_rolls_back_only_its_own_keys_while_a_snapcast_s
     )
     .unwrap();
 
-    let result = crate::audiobookshelf_transaction_at(
+    let result = crate::transaction_at(
         &path,
         &scratch.join("secrets/audiobookshelf.json"),
         |config, _secret| {
