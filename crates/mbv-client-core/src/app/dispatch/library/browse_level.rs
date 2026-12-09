@@ -1,4 +1,5 @@
 use crate::app::{App, BrowseLevel};
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::ui_util::sort_episodes;
 
@@ -55,7 +56,7 @@ impl App {
         // When a season list arrives for a TV library,
         // automatically push a loading placeholder and fetch the first season's
         // episodes so the user lands directly in the combined series view.
-        let should_auto_push = self.tab.emby_library_index() == Some(lib_idx)
+        let should_auto_push = self.tab.library_index(ServiceKind::Emby) == Some(lib_idx)
             && self.libs.get(lib_idx).is_some_and(|lib| {
                 lib.library.collection_type == "tvshows"
                     && lib

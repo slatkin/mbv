@@ -36,7 +36,7 @@ fn app_with_movie_members(http: &MockHttp) -> App {
         library.is_folder = true;
         app.push_library_for_test(LibraryTab::new(library));
     }
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

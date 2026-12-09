@@ -14,6 +14,7 @@ use super::*;
 use mbv_audiobookshelf::{
     AudiobookshelfAudioFile, AudiobookshelfBook, AudiobookshelfBookPage, AudiobookshelfChapter,
 };
+use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState;
 mod projection;
 
@@ -69,7 +70,7 @@ fn abs_app() -> App {
     });
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "test-token")
         .expect("the secret is written under the test state dir");
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 0));
     app
 }
 
@@ -439,7 +440,7 @@ fn the_presented_tabs_include_a_book_library_and_a_podcast_library() {
         "the active book destination's kind is the Audiobooks one"
     );
 
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     assert_eq!(
         gui_active_destination(&app),
         Some(crate::gui_core::gui_library::GuiDestinationKind::Podcasts { lib_idx: 1 }),

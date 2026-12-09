@@ -11,6 +11,7 @@
 //! the rows the plain and feed-group modes project in `projection`.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
@@ -98,7 +99,7 @@ fn emby_app(http: &MockHttp, collection_type: &str, library_id: &str, name: &str
     library.collection_type = collection_type.to_string();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
@@ -415,7 +416,7 @@ fn the_select_action_stores_the_picked_row_and_ignores_a_stale_id() {
     library.id = MOVIES_ID.into();
     library.collection_type = "movies".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let mut first = make_item("A Movie", "Movie");
     first.id = "m-1".into();
     stub_gui_state(|gui| {
@@ -465,7 +466,7 @@ fn the_presented_tabs_include_the_plain_emby_libraries() {
     youtube.collection_type = "homevideos".into();
     youtube.is_folder = true;
     app.push_library_for_test(LibraryTab::new(youtube));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 1));
 
     let tabs = gui_library_tabs(&app);
     let labels: Vec<&str> = tabs.tabs.iter().map(|tab| tab.label.as_str()).collect();

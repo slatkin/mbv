@@ -154,7 +154,7 @@ Emby, Audiobookshelf, Subsonic, and Feed catalog identities and browse state SHA
 
 ### Requirement: Audiobookshelf destinations fork once by media type
 
-An Audiobookshelf destination SHALL resolve its `media_type` (podcast or book) exactly once, at the point its `TabSelection::AudiobookshelfLibrary(usize)` is resolved. Downstream browse state, renderers, input handlers, help, and context-menu behavior for that destination SHALL branch on the resolved kind and SHALL NOT re-read `media_type` on a subsequent action.
+An Audiobookshelf destination SHALL resolve its `media_type` (podcast or book) exactly once, at the point its Audiobookshelf library tab is resolved. Downstream browse state, renderers, input handlers, help, and context-menu behavior for that destination SHALL branch on the resolved kind and SHALL NOT re-read `media_type` on a subsequent action.
 
 #### Scenario: User selects a book library tab
 

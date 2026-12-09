@@ -5,6 +5,7 @@
 //! stub module's gate, so the crate's own tests and a dependent Client's
 //! `test` build both compile them.
 
+use mbv_queue::ServiceKind;
 use std::sync::{Arc, Mutex};
 
 use super::{GUI_MUSIC_LIBRARY_ID, music_group_level};
@@ -32,7 +33,7 @@ impl App {
         let mut tab = mbv_ui_model::library_tab::LibraryTab::new(library);
         tab.nav_stack.push(music_group_level(groups));
         self.libs = vec![tab];
-        self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
+        self.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Emby, 0);
     }
 
     /// Make the Shows library the active destination with `series` as its

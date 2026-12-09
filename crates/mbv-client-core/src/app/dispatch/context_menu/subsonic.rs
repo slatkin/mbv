@@ -12,7 +12,7 @@
 
 use crate::app::state::events::MusicLanding;
 use crate::app::{App, ContextAction, ContextMenuEntry, LibEvent, TabSelection};
-use mbv_queue::SubsonicQueueItem;
+use mbv_queue::{ServiceKind, SubsonicQueueItem};
 
 impl App {
     /// Push the one entry a Subsonic queue row's menu offers besides the
@@ -58,11 +58,8 @@ impl App {
             ));
             return;
         };
-        let position = TabSelection::SubsonicLibrary(folder_index).to_position_with_counts(
-            self.libs.len(),
-            self.audiobookshelf_libraries.len(),
-            self.feeds_tab_pos(),
-        );
+        let position = TabSelection::library(ServiceKind::Subsonic, folder_index)
+            .to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos());
         self.set_library_tab(position);
         self.music_landing = Some(MusicLanding {
             folder_index,

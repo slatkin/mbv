@@ -32,7 +32,7 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
             let mut app = make_app_stub();
             app.seed_gui_abs_libraries_for_test();
             app.seed_gui_podcast_shows_for_test(1, &[("show-a", "Show A"), ("show-b", "Show B")]);
-            app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
             app
         }
         GuiCollectionTarget::Feeds => {
@@ -62,7 +62,7 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
                 ],
             ));
             app.push_library_for_test(tab);
-            app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
             app
         }
         GuiCollectionTarget::EmbyLibraries(_) => {
@@ -74,7 +74,7 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
                 library.is_folder = true;
                 app.push_library_for_test(LibraryTab::new(library));
             }
-            app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
             app
         }
     }
@@ -264,7 +264,7 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
     library.id = LIB_ID.into();
     library.collection_type = "music".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let destination = saved_music_identity();
     let state = mbv_config::GuiLaunchState {
         version: mbv_config::GUI_LAUNCH_STATE_VERSION,
@@ -341,7 +341,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
     );
 
     // The user opens Podcasts, and the Audiobookshelf catalog settles.
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     app.seed_audiobookshelf_runtime_starting_for_test(false);
 
     assert!(
@@ -466,7 +466,7 @@ fn a_saved_aggregate_member_set_restores_under_the_lead_identity() {
 fn an_aggregate_destination_saves_under_its_lead_identity() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = launch_roundtrip_app(&GuiCollectionTarget::EmbyLibraries(0));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 1));
 
     let saved =
         crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
@@ -564,7 +564,7 @@ fn a_music_favourites_choice_saves_no_view() {
     library.id = "lib-music".into();
     library.collection_type = "music".into();
     app.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|state| {
         state.library_views.insert(0, GuiLibraryView::Favourites)
     });
@@ -584,7 +584,7 @@ fn the_shows_view_survives_a_restart() {
     library.id = "lib-tv".into();
     library.collection_type = "tvshows".into();
     app.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|state| {
         state.library_views.insert(0, GuiLibraryView::Upcoming)
     });

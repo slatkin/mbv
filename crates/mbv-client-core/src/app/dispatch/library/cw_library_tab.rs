@@ -1,5 +1,6 @@
 use crate::app::{App, PanelFocus, TabSelection};
 use mbv_emby_model::EmbyItem;
+use mbv_queue::ServiceKind;
 
 impl App {
     /// The only writer of a failed Emby state: records `state`.
@@ -22,11 +23,10 @@ impl App {
 
     /// Normalizes a selected Service library index that no longer exists.
     ///
-    /// A `TabSelection::EmbyLibrary(index)` with `index >= self.libs.len()`,
-    /// a `TabSelection::AudiobookshelfLibrary(index)` with `index >=
-    /// self.audiobookshelf_libraries.len()`, or a
-    /// `TabSelection::SubsonicLibrary(index)` with `index >=
-    /// self.subsonic_runtime.folders.len()`, selects Home and returns
+    /// A `TabSelection::Library` of Emby with `index >= self.libs.len()`, of
+    /// Audiobookshelf with `index >= self.audiobookshelf_libraries.len()`, or
+    /// of Subsonic with `index >= self.subsonic_runtime.folders.len()`,
+    /// selects Home and returns
     /// `true`: the caller must stop the triggering destination-specific
     /// operation (no further destination mutation). Any other tab is left
     /// unchanged and returns `false`. This owns asynchronous Service
@@ -37,19 +37,19 @@ impl App {
     /// drop one: the folder it no longer lists restores Home
     /// (change `add-subsonic-service`, spec `subsonic-music-library`).
     pub fn normalize_stale_browse_destination(&mut self) -> bool {
-        if let Some(index) = self.tab.emby_library_index()
+        if let Some(index) = self.tab.library_index(ServiceKind::Emby)
             && index >= self.libs.len()
         {
             self.tab = TabSelection::Home;
             return true;
         }
-        if let Some(index) = self.tab.audiobookshelf_index()
+        if let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf)
             && index >= self.audiobookshelf_libraries.len()
         {
             self.tab = TabSelection::Home;
             return true;
         }
-        if let Some(index) = self.tab.subsonic_index()
+        if let Some(index) = self.tab.library_index(ServiceKind::Subsonic)
             && index >= self.subsonic_runtime.folders.len()
         {
             self.tab = TabSelection::Home;
@@ -76,9 +76,7 @@ impl App {
         self.pending_series_handoff = None;
         self.select_tab(TabSelection::from_position_with_counts(
             pos,
-            self.libs.len(),
-            self.audiobookshelf_libraries.len(),
-            self.subsonic_runtime.folders.len(),
+            &self.tab_sections(),
             self.has_feeds_subscriptions(),
         ));
     }
@@ -97,24 +95,25 @@ impl App {
         self.images.record_card_size(0, 0); // reset stale image size for new view
         match self.tab {
             TabSelection::Home => {}
-            TabSelection::EmbyLibrary(lib_idx) => {
-                self.set_panel_focus(PanelFocus::Library);
-                self.activate_library_position(lib_idx);
-                // The TV tab's Upcoming shelf loads eagerly, once per session
-                // (user rule, 2026-10-11); re-activation is deduped.
-                self.maybe_spawn_tv_upcoming_snapshot(lib_idx);
-            }
-            TabSelection::AudiobookshelfLibrary(index) => {
-                self.set_panel_focus(PanelFocus::Library);
-                self.activate_audiobookshelf_position(index);
-                self.activate_audiobookshelf_book_position(index);
-            }
-            // A Subsonic Music folder owns its own browse state, which lands
-            // with its destination (design D13), so it settles focus alone as
-            // Feeds does.
-            TabSelection::Feeds | TabSelection::SubsonicLibrary(_) => {
-                self.set_panel_focus(PanelFocus::Library);
-            }
+            TabSelection::Feeds => self.set_panel_focus(PanelFocus::Library),
+            TabSelection::Library { service, index } => match service {
+                ServiceKind::Emby => {
+                    self.set_panel_focus(PanelFocus::Library);
+                    self.activate_library_position(index);
+                    // The TV tab's Upcoming shelf loads eagerly, once per
+                    // session (user rule, 2026-10-11); re-activation is deduped.
+                    self.maybe_spawn_tv_upcoming_snapshot(index);
+                }
+                ServiceKind::Audiobookshelf => {
+                    self.set_panel_focus(PanelFocus::Library);
+                    self.activate_audiobookshelf_position(index);
+                    self.activate_audiobookshelf_book_position(index);
+                }
+                // A Subsonic Music folder owns its own browse state, which
+                // lands with its destination (design D13), so it settles focus
+                // alone as Feeds does.
+                ServiceKind::Subsonic => self.set_panel_focus(PanelFocus::Library),
+            },
         }
         // Tab-strip scroll is TUI presentation (design D6b): the core only
         // requests the reveal, and the TUI's next update step runs the rule
@@ -135,11 +134,9 @@ impl App {
     /// Advance the left-panel tab (wrapping); load the library if needed.
     pub(in crate::app) fn library_tab_next(&mut self) {
         let n = self.tab_count();
-        let pos = self.tab.to_position_with_counts(
-            self.libs.len(),
-            self.audiobookshelf_libraries.len(),
-            self.feeds_tab_pos(),
-        );
+        let pos = self
+            .tab
+            .to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos());
         let new_pos = (pos + 1) % n;
         self.apply_tab_position(new_pos);
     }
@@ -147,11 +144,9 @@ impl App {
     /// Retreat the left-panel tab (wrapping); load the library if needed.
     pub(in crate::app) fn library_tab_prev(&mut self) {
         let n = self.tab_count();
-        let pos = self.tab.to_position_with_counts(
-            self.libs.len(),
-            self.audiobookshelf_libraries.len(),
-            self.feeds_tab_pos(),
-        );
+        let pos = self
+            .tab
+            .to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos());
         let new_pos = (pos + n - 1) % n;
         self.apply_tab_position(new_pos);
     }

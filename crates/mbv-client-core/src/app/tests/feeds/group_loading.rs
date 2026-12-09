@@ -1,5 +1,6 @@
 use super::youtube_root_level;
 use crate::app::tests::*;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 use rstest::{fixture, rstest};
 
@@ -8,7 +9,7 @@ mod listing_completion;
 #[fixture]
 fn make_home_video_app() -> App {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");

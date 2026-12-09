@@ -20,7 +20,7 @@ fn app_with_movie_members() -> App {
         library.is_folder = true;
         app.push_library_for_test(LibraryTab::new(library));
     }
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
@@ -111,7 +111,7 @@ fn app_with_feed_group() -> App {
     library.collection_type = "homevideos".to_string();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     let mut folder = make_item("Channel 1", "Folder");
     folder.id = "folder-1".to_string();

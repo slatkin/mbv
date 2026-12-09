@@ -11,6 +11,7 @@
 //! tests live in the `projection` child module, and the presented destinations'
 //! tests in the `destinations` child module.
 
+use mbv_queue::ServiceKind;
 use std::io::ErrorKind;
 
 use super::*;
@@ -106,7 +107,7 @@ fn app_with_music_groups(http: &MockHttp) -> App {
     ));
     tab.nav_stack.push(level(HIPHOP, "Hip-Hop", Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

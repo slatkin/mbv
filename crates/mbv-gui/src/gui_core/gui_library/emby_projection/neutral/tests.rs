@@ -9,6 +9,7 @@ use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
 use mbv_ui_model::feed::{FeedHomeVideoSelection, FeedHomeVideoState};
 use mbv_ui_model::library_tab::LibraryTab;
@@ -37,7 +38,7 @@ fn library_app(items: Vec<EmbyItem>) -> App {
     library.collection_type = "mixed".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.emby_roots.insert(
             0,
@@ -66,7 +67,7 @@ fn home_video_app(folders: &[(&str, &str)], clips: Vec<EmbyItem>) -> App {
     library.collection_type = "homevideos".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     let items = folders.iter().map(|(id, name)| folder(id, name)).collect();
     app.edit_library_for_test(0, |library| {

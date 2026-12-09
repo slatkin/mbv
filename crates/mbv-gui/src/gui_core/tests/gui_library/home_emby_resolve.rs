@@ -66,7 +66,7 @@ fn home_video_app() -> App {
     tab.nav_stack
         .push(level(YOUTUBE, "YouTube", vec![folder(CHANNEL)]));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app
 }
@@ -89,7 +89,7 @@ fn emby_app() -> App {
     let mut tab = LibraryTab::new(library);
     tab.nav_stack.push(level(MOVIES, "Movies", Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_emby_roots_for_test(0, vec![movie(MOVIE)]);
     app
 }

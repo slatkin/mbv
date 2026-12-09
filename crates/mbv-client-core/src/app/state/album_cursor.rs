@@ -1,4 +1,5 @@
 use crate::app::App;
+use mbv_queue::ServiceKind;
 
 impl App {
     pub fn move_music_group_display_cursor(&mut self, lib_idx: usize, target: usize) -> bool {
@@ -38,7 +39,7 @@ impl App {
     }
 
     pub fn page_grouped_album_cursor(&mut self, lib_idx: usize, target: usize) -> bool {
-        if self.tab.emby_library_index() != Some(lib_idx)
+        if self.tab.library_index(ServiceKind::Emby) != Some(lib_idx)
             || !matches!(
                 self.effective_panel_focus(),
                 mbv_ui_model::settings::PanelFocus::Library

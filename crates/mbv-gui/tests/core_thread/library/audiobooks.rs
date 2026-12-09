@@ -5,6 +5,7 @@
 //! the same presented-position gate every destination shares.
 
 use mbv_client_core::ClientTickHost;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::send_library;
@@ -59,7 +60,7 @@ fn the_open_destination_command_opens_the_audiobooks_tab() {
     let app = test.core.app_mut();
     assert_eq!(
         app.tab_for_test(),
-        TabSelection::AudiobookshelfLibrary(0),
+        TabSelection::library(ServiceKind::Audiobookshelf, 0),
         "the Audiobooks destination is active"
     );
     assert_eq!(

@@ -10,6 +10,7 @@
 //! process.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_net::mock_http::MockHttp;
@@ -135,7 +136,7 @@ fn music_app(http: &MockHttp) -> App {
     tab.nav_stack.push(level(MUSIC_ID, vec![group]));
     tab.nav_stack.push(level(HIPHOP, Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_library_groups_for_test(0, HIPHOP);
     app.seed_gui_music_albums_for_test(0, HIPHOP, &[("alb-one", "Album One")]);
     app
@@ -152,7 +153,7 @@ fn plain_emby_app(http: &MockHttp) -> App {
     let mut tab = LibraryTab::new(library);
     tab.nav_stack.push(level(MOVIES_ID, Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_emby_roots_for_test(0, vec![item("movie-one", "Movie One", "Movie")]);
     app
 }
@@ -180,7 +181,7 @@ fn aggregate_movies_app(http: &MockHttp) -> App {
         tab.nav_stack.push(level(id, Vec::new()));
         app.push_library_for_test(tab);
     }
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
@@ -199,7 +200,7 @@ fn aggregate_shows_app(http: &MockHttp) -> App {
         tab.nav_stack.push(level(id, Vec::new()));
         app.push_library_for_test(tab);
     }
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
@@ -225,7 +226,7 @@ fn shows_app(http: &MockHttp) -> App {
     let mut tab = LibraryTab::new(library);
     tab.nav_stack.push(level(TV_ID, Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

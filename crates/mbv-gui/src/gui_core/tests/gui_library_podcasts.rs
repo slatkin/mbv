@@ -12,6 +12,7 @@
 //! `data_path` child module, so this file stays within its line ceiling.
 
 use super::*;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_msg::QueueInsertAt;
@@ -64,7 +65,7 @@ fn podcast_app() -> App {
     });
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "test-token")
         .expect("the secret is written under the test state dir");
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     app
 }
 

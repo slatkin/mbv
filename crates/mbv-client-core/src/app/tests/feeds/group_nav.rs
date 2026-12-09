@@ -1,5 +1,6 @@
 use super::youtube_root_level;
 use crate::app::tests::*;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 use std::collections::HashMap;
 
@@ -108,7 +109,7 @@ fn select_feed_folder_group_resolves_the_folder_id_from_the_listing() {
     // Design D3: pill selection resolves its folder id from the root
     // listing's counted folders, never from a state-held group list.
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");
@@ -190,7 +191,7 @@ fn feed_home_video_counted_folders_derive_pills_from_positive_counts() {
     // gets no pill, a folder with videos (watched or not) keeps its pill,
     // and listing order decides pill order.
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");
@@ -235,7 +236,7 @@ fn feed_home_video_selected_group_index_clamps_a_pillless_selection_to_the_last_
     // not crash the row or point past it — the highlight clamps to the last
     // painted pill.
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");
@@ -279,7 +280,7 @@ fn feed_home_video_selected_group_index_clamps_a_pillless_selection_to_the_last_
 #[test]
 fn listing_completion_resolves_the_pending_pill_index_into_the_selection() {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");

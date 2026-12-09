@@ -21,6 +21,7 @@ use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_emby_model::test_support::make_item;
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::QueueSlotId;
+use mbv_queue::ServiceKind;
 use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
 use mbv_ui_model::library_tab::LibraryTab;
@@ -120,7 +121,7 @@ fn music_app() -> App {
         .push(level(LIB_ID, "Music", vec![group_item(HIPHOP, "Hip-Hop")]));
     tab.nav_stack.push(level(HIPHOP, "Hip-Hop", Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_library_groups_for_test(0, HIPHOP);
     app.seed_gui_music_albums_for_test(0, HIPHOP, &[(ALBUM_ID, "Paul's Boutique")]);
     app.pick_gui_album_for_test(0, HIPHOP, ALBUM_ID);

@@ -10,6 +10,7 @@
 //!      `PREFETCH_AHEAD` of the loaded edge (`library_search_actions.rs:240`).
 
 use super::*;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 fn movie_level(items: Vec<EmbyItem>, total_count: usize, cursor: usize) -> BrowseLevel {
@@ -43,7 +44,7 @@ fn movie_lib(nav_stack: Vec<BrowseLevel>) -> LibraryTab {
 #[test]
 fn go_back_reanchors_parent_cursor_onto_the_popped_child_folder() {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     let root = movie_level(make_items(3), 3, 0);
     let child = movie_level(Vec::new(), 0, 0);
     let child = BrowseLevel {
@@ -67,7 +68,7 @@ fn go_back_reanchors_parent_cursor_onto_the_popped_child_folder() {
 fn prefetch_holds_until_cursor_is_within_prefetch_ahead_of_loaded_edge() {
     // PREFETCH_AHEAD is 25; 30 of 100 items loaded (not fully loaded).
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.libs
         .push(movie_lib(vec![movie_level(make_items(30), 100, 4)]));
 

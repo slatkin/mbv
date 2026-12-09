@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::state::events::NavigateLanding;
+use mbv_queue::ServiceKind;
 
 #[test]
 fn series_landing_applies_the_searched_series_activation_on_the_root_level() {
@@ -26,7 +27,7 @@ fn series_landing_applies_the_searched_series_activation_on_the_root_level() {
         None,
     );
 
-    assert_eq!(app.tab, TabSelection::EmbyLibrary(0));
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Emby, 0));
     assert_eq!(
         app.libs[0].nav_stack.len(),
         1,
@@ -131,7 +132,11 @@ fn series_landing_waits_for_the_whole_library_prefetch_on_a_paginated_root() {
         None,
     );
 
-    assert_eq!(app.tab, TabSelection::EmbyLibrary(0), "landed on the drain");
+    assert_eq!(
+        app.tab,
+        TabSelection::library(ServiceKind::Emby, 0),
+        "landed on the drain"
+    );
     assert!(app.pending_series_landing.is_none());
     let level = &app.libs[0].nav_stack[0];
     assert_eq!(
@@ -267,7 +272,7 @@ fn series_landing_keeps_the_first_loads_all_list() {
 
     assert_eq!(
         app.tab,
-        TabSelection::EmbyLibrary(0),
+        TabSelection::library(ServiceKind::Emby, 0),
         "the landing completed"
     );
     assert_eq!(

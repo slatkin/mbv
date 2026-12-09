@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::MusicEvent;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 
 fn album(id: &str, name: &str) -> EmbyItem {
@@ -133,7 +134,7 @@ fn failed_album_index_becomes_unavailable() {
 fn recursive_activation_keeps_panel_focus_and_installs_path() {
     let _guard = crate::app::config::TestStateDirGuard::new();
     let mut app = recursive_music_app();
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.set_panel_focus_for_test(PanelFocus::Library);
     app.edit_library_for_test(0, |tab| {
         tab.nav_stack.push(BrowseLevel {

@@ -5,7 +5,7 @@ fn restoring_library_position_does_not_eagerly_prefetch_all_items() {
     // #260: restoring a library position must not eagerly prefetch all items.
     let mut app = make_app_stub();
     app.panel_focus = PanelFocus::Queue;
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = "lib-movies".into();
     library.collection_type = "movies".into();
@@ -71,7 +71,7 @@ fn restoring_pre_pill_feature_position_captures_library_total_and_shows_pills() 
     };
     app.replace_saved_library_position(0, pre_feature_position.clone());
     app.panel_focus = PanelFocus::Queue;
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
 
     app.handle_lib_event(
         LibEvent::Browse(BrowseEvent::RestoreLibraryPosition {
@@ -206,7 +206,7 @@ fn restoring_a_tv_position_without_a_saved_mode_resolves_the_count_dependent_def
     };
     app.replace_saved_library_position(0, position.clone());
     app.panel_focus = PanelFocus::Queue;
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
 
     app.handle_lib_event(
         LibEvent::Browse(BrowseEvent::RestoreLibraryPosition {

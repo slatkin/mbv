@@ -18,7 +18,6 @@ use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfShow, AudiobookshelfShowPage,
 };
 use mbv_config::{GUI_LAUNCH_STATE_VERSION, GuiLaunchState, TabIdentity};
-use mbv_queue::ServiceKind;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
 /// The generation the event arms accept while the test's runtime holds none.
@@ -420,7 +419,7 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         "the active podcast destination's kind is the Podcasts one"
     );
 
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     let saved = GuiLaunchState {
         version: GUI_LAUNCH_STATE_VERSION,
         destination: TabIdentity::ServiceLibrary {

@@ -7,6 +7,7 @@
 
 use super::*;
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
@@ -59,7 +60,7 @@ fn a_listed_folder_settles_the_tab_and_holds_the_landing() {
 
     assert_eq!(
         app.active_tab(),
-        TabSelection::SubsonicLibrary(0),
+        TabSelection::library(ServiceKind::Subsonic, 0),
         "the tab settles on the item's own folder"
     );
     assert_eq!(

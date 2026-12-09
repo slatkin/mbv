@@ -63,7 +63,7 @@ fn plain_movies_app(items: Vec<EmbyItem>) -> App {
     library.collection_type = "movies".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     stub_gui_state(|gui| {
         gui.emby_roots.insert(
             0,
@@ -83,7 +83,7 @@ fn feed_state_app(items: Vec<EmbyItem>) -> App {
     library.collection_type = "homevideos".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app.edit_library_for_test(0, |library| {
         library.nav_stack.push(level(
@@ -354,7 +354,7 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
     library.collection_type = "homevideos".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app.edit_library_for_test(0, |library| {
         library.nav_stack.push(level(
@@ -511,7 +511,7 @@ fn layout_app(items: Vec<EmbyItem>) -> App {
     library.id = HERO_LIBRARY.into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.clear_emby_runtime_for_test();
     app.enable_image_protocol_for_test();
     stub_gui_state(|gui| {

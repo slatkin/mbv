@@ -8,7 +8,6 @@
 
 use super::*;
 use mbv_config::AudiobookshelfSetup;
-use mbv_queue::ServiceKind;
 
 /// A podcast tab whose listed shows have no cached episodes yet, with a
 /// configured Audiobookshelf Service whose URL fails client construction
@@ -37,7 +36,7 @@ fn unfetched_podcast_app(shows: usize) -> App {
     state.append_page(0, 20, shows.len(), shows);
     app.audiobookshelf_libraries.push(library);
     app.audiobookshelf_browse.push(state);
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     app.panel_focus = PanelFocus::Library;
     app
 }

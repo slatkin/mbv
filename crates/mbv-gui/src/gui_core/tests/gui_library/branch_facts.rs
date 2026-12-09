@@ -39,7 +39,7 @@ fn shows_tree_app() -> App {
     series.sort_name = "Alfred".into();
     tab.nav_stack.push(level(SHOWS_LIB, "Shows", vec![series]));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let mut first = make_item("Pilot", "Episode");
     first.id = "ep-1".into();
     first.index_number = 1;

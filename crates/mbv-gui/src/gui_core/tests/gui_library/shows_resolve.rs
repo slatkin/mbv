@@ -37,7 +37,7 @@ fn shows_app(items: Vec<EmbyItem>) -> App {
     tab.tv_content_mode = Some(TvContentMode::All);
     tab.nav_stack.push(level(TV_LIB, "Shows", items));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

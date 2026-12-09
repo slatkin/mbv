@@ -1,4 +1,5 @@
 use crate::app::App;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::BrowseLevel;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::feed::FeedHomeVideoState;
@@ -36,7 +37,7 @@ impl App {
     /// panel -- used to decide whether a manual refresh/rescan should clear
     /// its saved position (see `refresh_lib`/`trigger_lib_rescan`).
     pub(in crate::app) fn active_library_position_scope_for(&self, lib_idx: usize) -> Option<()> {
-        (self.tab.emby_library_index() == Some(lib_idx)).then_some(())
+        (self.tab.library_index(ServiceKind::Emby) == Some(lib_idx)).then_some(())
     }
 
     pub(in crate::app) fn saved_library_position(
@@ -324,7 +325,7 @@ impl App {
         // migration). Tab activation is a refresh trigger (design D5): the
         // active pill's required shows are re-requested and their episodes
         // replaced.
-        if self.tab.audiobookshelf_index() != Some(index) {
+        if self.tab.library_index(ServiceKind::Audiobookshelf) != Some(index) {
             return;
         }
         self.refresh_audiobookshelf_podcast_pill_shows(index);
@@ -389,7 +390,7 @@ impl App {
             }
             return;
         };
-        if self.tab.audiobookshelf_index() == Some(index)
+        if self.tab.library_index(ServiceKind::Audiobookshelf) == Some(index)
             && !state.books.is_empty()
             && !state.detail_cache.contains_key(&id)
         {

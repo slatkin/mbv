@@ -214,24 +214,20 @@ impl GuiCore {
 #[must_use]
 pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<MusicDestination> {
     match app.active_tab() {
-        mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx) => {
-            (lib_idx < app.emby_library_count() && app.is_grouped_music_library(lib_idx))
-                .then(|| MusicDestination::emby(lib_idx))
-        }
-        // A Subsonic Music tab resolves to the destination that holds its
-        // folder, which is the aggregate's lead for a member of one.
-        mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(index)
-            if index < app.subsonic_music_folder_count() =>
-        {
-            Some(super::aggregate::music_destination_of(
-                app,
-                MusicDestination::subsonic(index),
-            ))
-        }
         mbv_ui_model::tab_selection::TabSelection::Home
-        | mbv_ui_model::tab_selection::TabSelection::Feeds
-        | mbv_ui_model::tab_selection::TabSelection::AudiobookshelfLibrary(_)
-        | mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(_) => None,
+        | mbv_ui_model::tab_selection::TabSelection::Feeds => None,
+        mbv_ui_model::tab_selection::TabSelection::Library { service, index } => match service {
+            ServiceKind::Emby => (index < app.emby_library_count()
+                && app.is_grouped_music_library(index))
+            .then(|| MusicDestination::emby(index)),
+            // A Subsonic Music tab resolves to the destination that holds its
+            // folder, which is the aggregate's lead for a member of one.
+            ServiceKind::Subsonic => (index < app.subsonic_music_folder_count()).then(|| {
+                super::aggregate::music_destination_of(app, MusicDestination::subsonic(index))
+            }),
+            // The Audiobookshelf Service holds books and podcasts, never Music.
+            ServiceKind::Audiobookshelf => None,
+        },
     }
 }
 

@@ -37,9 +37,8 @@ impl MusicDestination {
     }
 
     /// The Subsonic Music folder at `lib_idx` of the server's folder list: the
-    /// same index space the folder's listing fetches and
-    /// `TabSelection::SubsonicLibrary` address (change `add-subsonic-service`,
-    /// design D13).
+    /// same index space the folder's listing fetches and the Subsonic library
+    /// tab addresses (change `add-subsonic-service`, design D13).
     #[must_use]
     pub fn subsonic(lib_idx: usize) -> Self {
         Self {
@@ -247,11 +246,8 @@ impl GuiCore {
         {
             return;
         }
-        let position = TabSelection::EmbyLibrary(lib_idx).to_position_with_counts(
-            self.app.emby_library_count(),
-            self.app.audiobookshelf_libraries().len(),
-            self.app.feeds_tab_pos(),
-        );
+        let position = TabSelection::library(ServiceKind::Emby, lib_idx)
+            .to_position_with_counts(&self.app.tab_sections(), self.app.feeds_tab_pos());
         let presented = presented_tab_positions(&self.app);
         let landing = presented
             .iter()
@@ -273,43 +269,41 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
         // The feed tab presents while subscriptions are configured, so a
         // subscription set the session emptied presents no destination.
         TabSelection::Feeds if app.has_feeds_subscriptions() => Some(GuiDestinationKind::Feeds),
-        TabSelection::EmbyLibrary(lib_idx) if lib_idx < app.emby_library_count() => {
-            // A member library resolves to its destination's lead (design D1),
-            // so an aggregate's non-lead member is the aggregate destination
-            // and never a destination of its own.
-            let lead = super::aggregate::destination_of(app, lib_idx)?;
-            Some(super::launch::destinations::emby_destination_kind(
-                app, lead,
-            ))
-        }
-        TabSelection::AudiobookshelfLibrary(index)
-            if index < app.audiobookshelf_libraries().len() =>
-        {
-            match app.audiobookshelf_kind_at(index) {
-                Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book) => {
-                    Some(GuiDestinationKind::Audiobooks { lib_idx: index })
-                }
-                Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Podcast) => {
-                    Some(GuiDestinationKind::Podcasts { lib_idx: index })
-                }
-                None => None,
+        TabSelection::Library { service, index } => match service {
+            ServiceKind::Emby if index < app.emby_library_count() => {
+                // A member library resolves to its destination's lead (design
+                // D1), so an aggregate's non-lead member is the aggregate
+                // destination and never a destination of its own.
+                let lead = super::aggregate::destination_of(app, index)?;
+                Some(super::launch::destinations::emby_destination_kind(
+                    app, lead,
+                ))
             }
-        }
-        // A guarded destination whose guard fails names no destination: a
-        // Feeds tab without subscriptions, and an Emby or Audiobookshelf index
-        // the counted libraries no longer hold.
-        TabSelection::SubsonicLibrary(index) if index < app.subsonic_music_folder_count() => {
+            ServiceKind::Audiobookshelf if index < app.audiobookshelf_libraries().len() => {
+                match app.audiobookshelf_kind_at(index) {
+                    Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book) => {
+                        Some(GuiDestinationKind::Audiobooks { lib_idx: index })
+                    }
+                    Some(
+                        mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Podcast,
+                    ) => Some(GuiDestinationKind::Podcasts { lib_idx: index }),
+                    None => None,
+                }
+            }
             // A member folder of a Subsonic aggregate resolves to its
             // destination's lead, so a member presents the aggregate
             // destination and never one of its own (design D13).
-            let lead =
-                super::aggregate::music_destination_of(app, MusicDestination::subsonic(index));
-            Some(GuiDestinationKind::Music { dest: lead })
-        }
-        TabSelection::Feeds
-        | TabSelection::EmbyLibrary(_)
-        | TabSelection::AudiobookshelfLibrary(_)
-        | TabSelection::SubsonicLibrary(_) => None,
+            ServiceKind::Subsonic if index < app.subsonic_music_folder_count() => {
+                let lead =
+                    super::aggregate::music_destination_of(app, MusicDestination::subsonic(index));
+                Some(GuiDestinationKind::Music { dest: lead })
+            }
+            // A guarded destination whose guard fails names no destination: an
+            // index the counted libraries no longer hold.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
+        },
+        // The Feeds tab's guard failed above: no subscription makes it.
+        TabSelection::Feeds => None,
     }
 }
 
@@ -320,12 +314,9 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
 /// than a tab that silently takes another kind's position.
 #[must_use]
 pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Option<usize> {
-    let emby_position = |lib_idx: usize| {
-        TabSelection::EmbyLibrary(lib_idx).to_position_with_counts(
-            app.emby_library_count(),
-            app.audiobookshelf_libraries().len(),
-            app.feeds_tab_pos(),
-        )
+    let position = |service: ServiceKind, index: usize| {
+        TabSelection::library(service, index)
+            .to_position_with_counts(&app.tab_sections(), app.feeds_tab_pos())
     };
     match kind {
         GuiDestinationKind::Home => None,
@@ -334,27 +325,17 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
         // names, so an Emby destination reads the Emby count and a Subsonic
         // one the folder count (add-subsonic-service design D3, D13).
         GuiDestinationKind::Music { dest } => match dest.service {
-            ServiceKind::Emby => dest.emby_library_index().map(emby_position),
-            ServiceKind::Subsonic => Some(
-                TabSelection::SubsonicLibrary(dest.lib_idx).to_position_with_counts(
-                    app.emby_library_count(),
-                    app.audiobookshelf_libraries().len(),
-                    app.feeds_tab_pos(),
-                ),
-            ),
+            ServiceKind::Emby => dest
+                .emby_library_index()
+                .map(|lib_idx| position(ServiceKind::Emby, lib_idx)),
+            ServiceKind::Subsonic => Some(position(ServiceKind::Subsonic, dest.lib_idx)),
             ServiceKind::Audiobookshelf => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
-            Some(emby_position(lib_idx))
+            Some(position(ServiceKind::Emby, lib_idx))
         }
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
-            Some(
-                TabSelection::AudiobookshelfLibrary(lib_idx).to_position_with_counts(
-                    app.emby_library_count(),
-                    app.audiobookshelf_libraries().len(),
-                    app.feeds_tab_pos(),
-                ),
-            )
+            Some(position(ServiceKind::Audiobookshelf, lib_idx))
         }
     }
 }

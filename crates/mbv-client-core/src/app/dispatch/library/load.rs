@@ -4,6 +4,7 @@ use crate::app::{
 };
 use crate::app::{ModelContentEvent, PlaylistEvent};
 use mbv_emby_model::EmbyItem;
+use mbv_queue::ServiceKind;
 use std::collections::HashMap;
 
 /// Binds one podcast library's `Newest Episodes` shelf catalogs to queue
@@ -120,23 +121,28 @@ impl App {
         }
         match self.tab {
             TabSelection::Home => self.refresh_home_content(),
-            TabSelection::EmbyLibrary(lib_idx) => self.refresh_lib(lib_idx),
-            TabSelection::AudiobookshelfLibrary(index) => {
-                match self.audiobookshelf_kind_at(index) {
-                    Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book) => {
-                        self.audiobookshelf_book_refresh();
-                    }
-                    Some(
-                        mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Podcast,
-                    )
-                    | None => self.audiobookshelf_refresh(podcast_latest_selected),
+            TabSelection::Library {
+                service: ServiceKind::Emby,
+                index,
+            } => self.refresh_lib(index),
+            TabSelection::Library {
+                service: ServiceKind::Audiobookshelf,
+                index,
+            } => match self.audiobookshelf_kind_at(index) {
+                Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book) => {
+                    self.audiobookshelf_book_refresh();
                 }
-            }
+                Some(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Podcast)
+                | None => self.audiobookshelf_refresh(podcast_latest_selected),
+            },
             TabSelection::Feeds => self.refresh_feeds(),
             // A Subsonic Music destination reloads its own folders, which
             // land with the destination (change `add-subsonic-service`,
             // design D13).
-            TabSelection::SubsonicLibrary(_) => {}
+            TabSelection::Library {
+                service: ServiceKind::Subsonic,
+                ..
+            } => {}
         }
     }
 

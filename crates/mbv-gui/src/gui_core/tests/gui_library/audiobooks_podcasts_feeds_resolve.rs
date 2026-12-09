@@ -23,7 +23,7 @@ fn audiobooks_app() -> App {
         0,
         &[("book-a", "A Book", Some("An Author"), "Author", 60.0, None)],
     );
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 0));
     app
 }
 
@@ -39,7 +39,7 @@ fn podcasts_app() -> App {
         None,
         &[("a-old", "A Old", None, Some(1_700_000_000), Some(600.0))],
     );
-    app.seed_active_tab_for_test(TabSelection::AudiobookshelfLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     app
 }
 

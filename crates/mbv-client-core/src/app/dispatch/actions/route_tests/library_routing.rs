@@ -3,6 +3,7 @@ use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT
 use crate::app::tests::install_test_emby;
 use crate::app::{BrowseLevel, LibraryTab};
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 use mbv_ui_model::tab_selection::TabSelection;
 use rstest::rstest;
@@ -36,7 +37,7 @@ fn app_with_two_music_libraries() -> App {
         library.collection_type = "music".into();
         app.libs.push(LibraryTab::new(library));
     }
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app
 }
 
@@ -416,7 +417,7 @@ fn local_daemon_music_app() -> App {
     library.id = "lib-music".into();
     library.collection_type = "music".into();
     app.libs.push(LibraryTab::new(library));
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app
 }
 

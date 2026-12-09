@@ -7,6 +7,7 @@ use crate::app::{
 };
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 /// The unfiltered root level of the `YouTube` home-video library.
@@ -30,7 +31,7 @@ fn youtube_root_level(rows: ServerRows, items: Vec<EmbyItem>, loading: bool) -> 
 
 fn make_home_video_app() -> App {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.config.lock().unwrap().feed_view_libraries = vec!["youtube".into()];
 
     let mut library = make_item("YouTube", "CollectionFolder");

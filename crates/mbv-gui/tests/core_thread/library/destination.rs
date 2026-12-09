@@ -5,6 +5,7 @@ use mbv_client_core::ClientTickHost;
 use mbv_emby_model::EmbyItem;
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::{music_core, send_library};
@@ -28,7 +29,7 @@ fn the_open_destination_command_opens_the_music_tab() {
     );
     assert_eq!(
         test.core.app_mut().tab_for_test(),
-        TabSelection::EmbyLibrary(0)
+        TabSelection::library(ServiceKind::Emby, 0)
     );
 }
 
@@ -63,7 +64,7 @@ fn an_open_destination_command_for_an_unpresented_destination_is_a_no_op() {
     );
     assert_eq!(
         test.core.app_mut().tab_for_test(),
-        TabSelection::EmbyLibrary(1),
+        TabSelection::library(ServiceKind::Emby, 1),
         "the Movies destination presents and opens"
     );
 
@@ -73,7 +74,7 @@ fn an_open_destination_command_for_an_unpresented_destination_is_a_no_op() {
     );
     assert_eq!(
         test.core.app_mut().tab_for_test(),
-        TabSelection::EmbyLibrary(1),
+        TabSelection::library(ServiceKind::Emby, 1),
         "a position past the presented tabs opens nothing"
     );
 }

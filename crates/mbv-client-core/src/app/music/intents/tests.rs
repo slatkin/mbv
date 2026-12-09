@@ -58,7 +58,7 @@ fn music_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
         library.collection_type = "music".into();
         app.libs.push(LibraryTab::new(library));
     }
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     let mut config = app.config.lock().unwrap().clone();
     config.server_url = "http://127.0.0.1:1".into();
     install_test_emby(&mut app, config);

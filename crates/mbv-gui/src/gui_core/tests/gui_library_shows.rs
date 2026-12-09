@@ -7,6 +7,7 @@
 //! Service, worker, or mock transport runs.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
 use crate::bridge::frame::list::{GuiFactColumn, GuiListFrame, GuiMetaKindFrame};
@@ -90,7 +91,7 @@ fn empty_shows_app() -> App {
     library.id = "lib-tv".into();
     library.collection_type = "tvshows".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

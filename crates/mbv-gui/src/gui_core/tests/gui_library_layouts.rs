@@ -10,6 +10,7 @@ use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiListLayout;
 use crate::gui_core::gui_library::{GuiLayoutList, list_layout};
 use mbv_config::TabIdentity;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use rstest::rstest;
 
@@ -126,7 +127,7 @@ fn feed_group_app() -> App {
         ..FeedHomeVideoState::default()
     });
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app
 }

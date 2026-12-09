@@ -6,6 +6,7 @@
 //! in-memory mock transport, so no request leaves the process.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 use crate::gui_core::gui_library::{FavouritesFetch, GuiSectionRequest, favourites_fetch};
 use mbv_client_core::config::TestStateDirGuard;
@@ -36,7 +37,7 @@ fn favourites_app(items: Vec<EmbyItem>) -> App {
     library.id = LIB_ID.into();
     library.collection_type = "tvshows".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites
             .insert(LIB_ID.to_string(), GuiSectionRequest::landed(items));
@@ -156,7 +157,7 @@ fn a_favourite_id_resolves_only_while_the_view_is_favourites() {
     library.id = "lib-music".into();
     library.collection_type = "music".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let artist = typed_item("artist-1", "Metallica", "MusicArtist");
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites.insert(
@@ -215,7 +216,7 @@ fn emby_app_with_client(
     library.id = library_id.into();
     library.collection_type = collection_type.into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.set_panel_focus(PanelFocus::Library);
     (app, cmd_rx)
 }

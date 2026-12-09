@@ -7,6 +7,7 @@
 //! passes through the cache's own test hook instead of a sleep.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 const LIB_ID: &str = "lib-movies";
 
@@ -42,7 +43,7 @@ fn app_with_rows(items: Vec<EmbyItem>) -> App {
     library.collection_type = "movies".to_owned();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.emby_roots.insert(
             0,
@@ -66,7 +67,7 @@ fn app_with_grouped_music() -> App {
     library.collection_type = "music".to_owned();
     app.seed_music_levels_for_test(&["group", "album"]);
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

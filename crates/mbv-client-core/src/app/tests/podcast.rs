@@ -1,4 +1,5 @@
 use super::*;
+use mbv_queue::ServiceKind;
 
 pub(crate) fn audiobookshelf_app() -> App {
     let mut app = make_app_stub();
@@ -35,7 +36,7 @@ pub(crate) fn audiobookshelf_app() -> App {
     );
     app.audiobookshelf_libraries.push(library);
     app.audiobookshelf_browse.push(state);
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     app.panel_focus = PanelFocus::Library;
     app
 }
@@ -57,7 +58,7 @@ fn audiobookshelf_tab_never_opens_an_emby_context_menu() {
 
     // Control: selecting the Emby library with the same state does produce a
     // menu, so the absence above is the destination guard, not an empty setup.
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.open_context_menu(false, None);
     assert!(matches!(
         app.pending_overlay,
@@ -71,7 +72,7 @@ fn audiobookshelf_tab_never_opens_an_emby_context_menu() {
 fn emby_queue_item_still_opens_queue_panel_menu() {
     let mut app = make_app_stub();
     app.panel_focus = PanelFocus::Queue;
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     app.local_view
         .adopt_items(vec![make_item("Queue Movie", "Movie")], 0);
 
@@ -120,7 +121,11 @@ fn audiobookshelf_episode_activation_seams_do_not_mutate_queue() {
         before_active,
         "activation seams must not change playback state"
     );
-    assert!(matches!(app.tab, TabSelection::AudiobookshelfLibrary(0)));
+    assert_eq!(
+        app.tab.library_index(ServiceKind::Audiobookshelf),
+        Some(0),
+        "the seam settles the Audiobookshelf library tab"
+    );
     assert_ne!(
         app.audiobookshelf_browse[0].shows,
         [] as [mbv_audiobookshelf::AudiobookshelfShow; 0]
@@ -180,7 +185,7 @@ fn audiobookshelf_f5_stages_a_replacement_without_clearing_the_catalog() {
     let mut app = audiobookshelf_app();
     crate::push_movies_library_for_test(&mut app);
     app.panel_focus = PanelFocus::Library;
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
 
     app.refresh_current_view(false);
 
@@ -221,7 +226,7 @@ fn audiobookshelf_f5_stages_a_replacement_without_clearing_the_catalog() {
 fn audiobookshelf_f5_commits_the_staged_replacement_on_completion() {
     let mut app = audiobookshelf_app();
     app.panel_focus = PanelFocus::Library;
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
 
     app.refresh_current_view(false);
     let request = app.audiobookshelf_browse[0].catalog_request;

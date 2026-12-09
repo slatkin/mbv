@@ -292,38 +292,40 @@ impl GuiCore {
             // Home names no Service library.
             TabSelection::Home => TabIdentity::Home,
             TabSelection::Feeds => TabIdentity::Feeds,
-            // An aggregate destination is named by its lead member's library
-            // id (design D5), so a core navigation that landed on a non-lead
-            // member still saves the destination's own identity.
-            TabSelection::EmbyLibrary(lib_idx) => {
-                let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
-                self.app
-                    .emby_library(lead)
-                    .map_or(TabIdentity::Home, |tab| {
-                        library_identity(ServiceKind::Emby, &tab.library.id)
-                    })
-            }
-            // A Subsonic Music tab is named by its folder id, and a member of
-            // an aggregate destination by the aggregate lead's folder id, so
-            // the saved identity is the destination's own (change
-            // `add-subsonic-service`, design D13).
-            TabSelection::SubsonicLibrary(index) => {
-                let lead = super::aggregate::music_destination_of(
-                    &self.app,
-                    MusicDestination::subsonic(index),
-                );
-                self.app
-                    .subsonic_music_folder_id(lead.lib_idx)
-                    .map_or(TabIdentity::Home, |folder_id| {
-                        library_identity(ServiceKind::Subsonic, folder_id)
-                    })
-            }
-            TabSelection::AudiobookshelfLibrary(index) => self
-                .app
-                .audiobookshelf_library(index)
-                .map_or(TabIdentity::Home, |library| {
-                    library_identity(ServiceKind::Audiobookshelf, &library.id)
-                }),
+            TabSelection::Library { service, index } => match service {
+                // An aggregate destination is named by its lead member's
+                // library id (design D5), so a core navigation that landed on a
+                // non-lead member still saves the destination's own identity.
+                ServiceKind::Emby => {
+                    let lead = super::aggregate::destination_of(&self.app, index).unwrap_or(index);
+                    self.app
+                        .emby_library(lead)
+                        .map_or(TabIdentity::Home, |tab| {
+                            library_identity(ServiceKind::Emby, &tab.library.id)
+                        })
+                }
+                // A Subsonic Music tab is named by its folder id, and a member
+                // of an aggregate destination by the aggregate lead's folder
+                // id, so the saved identity is the destination's own (change
+                // `add-subsonic-service`, design D13).
+                ServiceKind::Subsonic => {
+                    let lead = super::aggregate::music_destination_of(
+                        &self.app,
+                        MusicDestination::subsonic(index),
+                    );
+                    self.app
+                        .subsonic_music_folder_id(lead.lib_idx)
+                        .map_or(TabIdentity::Home, |folder_id| {
+                            library_identity(ServiceKind::Subsonic, folder_id)
+                        })
+                }
+                ServiceKind::Audiobookshelf => self
+                    .app
+                    .audiobookshelf_library(index)
+                    .map_or(TabIdentity::Home, |library| {
+                        library_identity(ServiceKind::Audiobookshelf, &library.id)
+                    }),
+            },
         }
     }
 
@@ -513,18 +515,20 @@ impl GuiCore {
         if let Some((ServiceKind::Subsonic, library_id)) = saved {
             let listed = self.app.subsonic_music_folder_ids();
             let folder = TabSelection::from_subsonic_folder_id(library_id, &listed);
-            let matched = folder.subsonic_index().and_then(|index| {
-                let lead = super::aggregate::music_destination_of(
-                    &self.app,
-                    MusicDestination::subsonic(index),
-                );
-                presented.iter().copied().find(|kind| {
-                    matches!(
-                        kind,
-                        GuiDestinationKind::Music { dest } if *dest == lead
-                    )
-                })
-            });
+            let matched = folder
+                .library_index(ServiceKind::Subsonic)
+                .and_then(|index| {
+                    let lead = super::aggregate::music_destination_of(
+                        &self.app,
+                        MusicDestination::subsonic(index),
+                    );
+                    presented.iter().copied().find(|kind| {
+                        matches!(
+                            kind,
+                            GuiDestinationKind::Music { dest } if *dest == lead
+                        )
+                    })
+                });
             return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
         }
         let matched = saved.and_then(|(saved_kind, library_id)| {

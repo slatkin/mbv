@@ -11,8 +11,9 @@ pub mod resolver;
 pub mod router;
 mod search_sidebar_keys;
 
-use super::{App, PanelFocus, TabSelection};
+use super::{App, PanelFocus};
 use mbv_emby_model::EmbyItem;
+use mbv_queue::ServiceKind;
 
 impl crate::app::input::RouterNow for App {
     /// The core's armed bit, read through the router's neutral access
@@ -35,10 +36,7 @@ impl App {
 
     pub fn context_menu_lib_idx(&self) -> Option<usize> {
         if matches!(self.effective_panel_focus(), PanelFocus::Library) {
-            match self.tab {
-                TabSelection::EmbyLibrary(lib_idx) => Some(lib_idx),
-                _ => None,
-            }
+            self.tab.library_index(ServiceKind::Emby)
         } else {
             None
         }

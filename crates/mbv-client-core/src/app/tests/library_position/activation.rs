@@ -156,7 +156,7 @@ fn library_tab_next_activates_saved_placeholder() {
 
     app.library_tab_next();
 
-    assert_eq!(app.tab, TabSelection::EmbyLibrary(0));
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Emby, 0));
     assert_eq!(app.libs[0].nav_stack.len(), 1);
     assert_eq!(app.libs[0].nav_stack[0].title, "Saved");
     assert!(app.libs[0].nav_stack[0].loading);

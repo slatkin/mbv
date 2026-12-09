@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums};
+use mbv_queue::ServiceKind;
 use rstest::rstest;
 
 const MUSIC_LIB: &str = "lib-music";
@@ -156,11 +157,11 @@ fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection
 /// so a section minted for another destination fails the case.
 #[rstest]
 #[case::home(TabSelection::Home, "library:home")]
-#[case::music(TabSelection::EmbyLibrary(0), "music:emby:0")]
-#[case::shows(TabSelection::EmbyLibrary(1), "shows:1")]
-#[case::emby(TabSelection::EmbyLibrary(2), "emby:2")]
-#[case::audiobooks(TabSelection::AudiobookshelfLibrary(0), "audiobooks:0")]
-#[case::podcasts(TabSelection::AudiobookshelfLibrary(1), "podcasts:1")]
+#[case::music(TabSelection::library(ServiceKind::Emby, 0), "music:emby:0")]
+#[case::shows(TabSelection::library(ServiceKind::Emby, 1), "shows:1")]
+#[case::emby(TabSelection::library(ServiceKind::Emby, 2), "emby:2")]
+#[case::audiobooks(TabSelection::library(ServiceKind::Audiobookshelf, 0), "audiobooks:0")]
+#[case::podcasts(TabSelection::library(ServiceKind::Audiobookshelf, 1), "podcasts:1")]
 #[case::feeds(TabSelection::Feeds, "library:feeds")]
 fn switching_to_a_destination_sends_its_list_and_hero_frames(
     #[case] tab: TabSelection,

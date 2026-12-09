@@ -9,13 +9,14 @@ use crate::app::tests::{QueueViewTestExt, make_app_stub};
 use crate::app::{App, BrowseLevel, LibraryTab, PanelFocus, TabSelection};
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::BrowseResting;
 use mbv_ui_model::browse::ServerRows;
 
 #[must_use]
 pub fn make_movie_app() -> App {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
 
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = "lib-movies".into();
@@ -77,7 +78,7 @@ pub fn make_queue_app(item_count: usize) -> App {
 #[must_use]
 pub fn make_music_group_app() -> App {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.music_levels = vec!["group".into(), "album".into()];
 
     let mut library = make_item("Music", "CollectionFolder");

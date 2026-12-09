@@ -1,4 +1,5 @@
 use super::*;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 use rstest::rstest;
 
@@ -245,7 +246,7 @@ fn restore_library_position_stops_at_deepest_valid_parent() {
 #[test]
 fn save_default_library_position_persists_focused_item() {
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = "lib-movies".into();
     app.libs.push(LibraryTab {
@@ -303,7 +304,7 @@ fn trigger_lib_rescan_clears_only_active_scope() {
         }],
         ..LibraryTab::new(library)
     });
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.replace_saved_library_position(
         0,
         mbv_queue::LibraryPosition {

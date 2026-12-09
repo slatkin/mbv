@@ -248,7 +248,7 @@ fn app_with_two_music_libraries() -> App {
         library.is_folder = true;
         app.push_library_for_test(LibraryTab::new(library));
     }
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
@@ -322,7 +322,7 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
 #[test]
 fn the_current_tab_names_the_active_presented_destination() {
     let mut app = app_with_two_music_libraries();
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(2));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 2));
 
     assert_eq!(
         gui_library_tabs(&app).current,
@@ -364,7 +364,7 @@ fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
 #[test]
 fn the_current_tab_names_the_movies_destination() {
     let mut app = app_with_two_music_libraries();
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(1));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 1));
 
     assert_eq!(gui_library_tabs(&app).current, Some(2));
 }
@@ -458,7 +458,7 @@ fn hiding_the_active_library_lands_on_a_presented_destination() {
 
     assert_eq!(
         app.active_tab(),
-        TabSelection::EmbyLibrary(1),
+        TabSelection::library(ServiceKind::Emby, 1),
         "the tab lands on the next presented destination"
     );
 }

@@ -1,23 +1,28 @@
+use mbv_queue::ServiceKind;
+
 /// Which left-panel tab is selected.
 ///
-/// `Home` is the Continue Watching / home view. `EmbyLibrary(usize)` holds
-/// the 0-based index into `App::libs`; `AudiobookshelfLibrary(usize)` holds
-/// the 0-based index into `App::audiobookshelf_libraries`;
-/// `SubsonicLibrary(usize)` holds the 0-based position of one Subsonic Music
-/// folder in the server's folder list. `Feeds` is the synthetic tab appended
-/// after libraries when feed subscriptions exist (#471). The strip order is
-/// Home, Emby libraries, Audiobookshelf libraries, Subsonic Music folders,
-/// then Feeds (change `add-subsonic-service`).
+/// `Home` is the Continue Watching / home view. `Library { service, index }`
+/// holds one library destination: the Service that owns it and that Service's
+/// own 0-based index — `App::libs` for Emby, `App::audiobookshelf_libraries`
+/// for Audiobookshelf, and the server's folder list for Subsonic. `Feeds` is
+/// the synthetic tab appended after libraries when feed subscriptions exist
+/// (#471). A Service joins the strip through the section list its callers pass,
+/// never through a variant here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabSelection {
     Home,
-    EmbyLibrary(usize),
-    AudiobookshelfLibrary(usize),
-    SubsonicLibrary(usize),
+    Library { service: ServiceKind, index: usize },
     Feeds,
 }
 
 impl TabSelection {
+    /// The library destination of `service` at `index`.
+    #[must_use]
+    pub fn library(service: ServiceKind, index: usize) -> Self {
+        Self::Library { service, index }
+    }
+
     /// `true` when the Home / Continue Watching tab is selected.
     #[must_use]
     pub fn is_home(self) -> bool {
@@ -30,35 +35,16 @@ impl TabSelection {
         matches!(self, Self::Feeds)
     }
 
-    /// The 0-based Emby library index, or `None` on Home,
-    /// Audiobookshelf, Subsonic, and Feeds.
+    /// The selected library's 0-based index in `service`'s own catalog, or
+    /// `None` on Home, on Feeds, and on every other Service's library.
     #[must_use]
-    pub fn emby_library_index(self) -> Option<usize> {
+    pub fn library_index(self, service: ServiceKind) -> Option<usize> {
         match self {
-            Self::Home
-            | Self::Feeds
-            | Self::AudiobookshelfLibrary(_)
-            | Self::SubsonicLibrary(_) => None,
-            Self::EmbyLibrary(i) => Some(i),
-        }
-    }
-
-    #[must_use]
-    pub fn audiobookshelf_index(self) -> Option<usize> {
-        match self {
-            Self::AudiobookshelfLibrary(i) => Some(i),
-            Self::Home | Self::EmbyLibrary(_) | Self::SubsonicLibrary(_) | Self::Feeds => None,
-        }
-    }
-
-    /// The 0-based Subsonic Music folder index, or `None` on every other tab.
-    #[must_use]
-    pub fn subsonic_index(self) -> Option<usize> {
-        match self {
-            Self::SubsonicLibrary(i) => Some(i),
-            Self::Home | Self::EmbyLibrary(_) | Self::AudiobookshelfLibrary(_) | Self::Feeds => {
-                None
-            }
+            Self::Home | Self::Feeds => None,
+            Self::Library {
+                service: owner,
+                index,
+            } => (owner == service).then_some(index),
         }
     }
 
@@ -71,44 +57,55 @@ impl TabSelection {
         folder_ids
             .iter()
             .position(|listed| listed == folder_id)
-            .map_or(Self::Home, Self::SubsonicLibrary)
+            .map_or(Self::Home, |index| {
+                Self::library(ServiceKind::Subsonic, index)
+            })
     }
 
+    /// The tab at strip position `pos` (spec `service-browse-dispatch`).
+    ///
+    /// Home is 0, then `sections` in the order given — each Service with how
+    /// many libraries it lists — and Feeds last when `feeds` holds.
     #[must_use]
     pub fn from_position_with_counts(
         pos: usize,
-        emby: usize,
-        audio: usize,
-        subsonic: usize,
+        sections: &[(ServiceKind, usize)],
         feeds: bool,
     ) -> Self {
         if pos == 0 {
-            Self::Home
-        } else if pos <= emby {
-            Self::EmbyLibrary(pos - 1)
-        } else if pos <= emby + audio {
-            Self::AudiobookshelfLibrary(pos - emby - 1)
-        } else if pos <= emby + audio + subsonic {
-            Self::SubsonicLibrary(pos - emby - audio - 1)
-        } else if feeds {
-            Self::Feeds
-        } else {
-            Self::Home
+            return Self::Home;
         }
+        let mut offset = 0;
+        for (service, count) in sections {
+            if pos <= offset + count {
+                return Self::library(*service, pos - offset - 1);
+            }
+            offset += count;
+        }
+        if feeds { Self::Feeds } else { Self::Home }
     }
 
+    /// The strip position of this tab, the inverse of
+    /// [`Self::from_position_with_counts`].
+    ///
+    /// `sections` is the same ordered list, and `feeds_pos` the Feeds tab's
+    /// position when it holds one.
     #[must_use]
     pub fn to_position_with_counts(
         self,
-        emby: usize,
-        audio: usize,
+        sections: &[(ServiceKind, usize)],
         feeds_pos: Option<usize>,
     ) -> usize {
         match self {
             Self::Home => 0,
-            Self::EmbyLibrary(i) => i + 1,
-            Self::AudiobookshelfLibrary(i) => emby + i + 1,
-            Self::SubsonicLibrary(i) => emby + audio + i + 1,
+            Self::Library { service, index } => {
+                let offset: usize = sections
+                    .iter()
+                    .take_while(|(listed, _)| *listed != service)
+                    .map(|(_, count)| count)
+                    .sum();
+                offset + index + 1
+            }
             Self::Feeds => feeds_pos.unwrap_or(0),
         }
     }
@@ -119,19 +116,29 @@ mod tests {
     use super::*;
     use rstest::rstest;
 
+    /// The strip order every caller lists, Home first and Feeds last.
+    fn sections(emby: usize, audio: usize, subsonic: usize) -> [(ServiceKind, usize); 3] {
+        [
+            (ServiceKind::Emby, emby),
+            (ServiceKind::Audiobookshelf, audio),
+            (ServiceKind::Subsonic, subsonic),
+        ]
+    }
+
     fn assert_positions_round_trip(emby: usize, audio: usize, subsonic: usize, feeds: bool) {
+        let sections = sections(emby, audio, subsonic);
         let total = 1 + emby + audio + subsonic + usize::from(feeds);
         let feeds_pos = feeds.then_some(total - 1);
         let mut seen: Vec<TabSelection> = Vec::new();
         for pos in 0..total {
-            let sel = TabSelection::from_position_with_counts(pos, emby, audio, subsonic, feeds);
+            let sel = TabSelection::from_position_with_counts(pos, &sections, feeds);
             assert!(
                 !seen.contains(&sel),
                 "position {pos} collides for {sel:?} with emby={emby} audio={audio} subsonic={subsonic} feeds={feeds}"
             );
             seen.push(sel);
             assert_eq!(
-                sel.to_position_with_counts(emby, audio, feeds_pos),
+                sel.to_position_with_counts(&sections, feeds_pos),
                 pos,
                 "round trip failed for {sel:?} at {pos} (emby={emby} audio={audio} subsonic={subsonic} feeds={feeds})"
             );
@@ -157,53 +164,67 @@ mod tests {
     /// no shared positions.
     #[test]
     fn count_aware_strip_orders_emby_then_audiobookshelf_then_subsonic_then_feeds() {
-        let emby = 2;
-        let audio = 2;
-        let subsonic = 1;
+        let sections = sections(2, 2, 1);
         let feeds_pos = Some(6);
         assert_eq!(
-            TabSelection::Home.to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::Home.to_position_with_counts(&sections, feeds_pos),
             0
         );
         assert_eq!(
-            TabSelection::EmbyLibrary(0).to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::library(ServiceKind::Emby, 0)
+                .to_position_with_counts(&sections, feeds_pos),
             1
         );
         assert_eq!(
-            TabSelection::EmbyLibrary(1).to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::library(ServiceKind::Emby, 1)
+                .to_position_with_counts(&sections, feeds_pos),
             2
         );
         assert_eq!(
-            TabSelection::AudiobookshelfLibrary(0).to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::library(ServiceKind::Audiobookshelf, 0)
+                .to_position_with_counts(&sections, feeds_pos),
             3
         );
         assert_eq!(
-            TabSelection::AudiobookshelfLibrary(1).to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::library(ServiceKind::Audiobookshelf, 1)
+                .to_position_with_counts(&sections, feeds_pos),
             4
         );
         assert_eq!(
-            TabSelection::SubsonicLibrary(0).to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::library(ServiceKind::Subsonic, 0)
+                .to_position_with_counts(&sections, feeds_pos),
             5
         );
         assert_eq!(
-            TabSelection::Feeds.to_position_with_counts(emby, audio, feeds_pos),
+            TabSelection::Feeds.to_position_with_counts(&sections, feeds_pos),
             6
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(3, emby, audio, subsonic, true),
-            TabSelection::AudiobookshelfLibrary(0)
+            TabSelection::from_position_with_counts(3, &sections, true),
+            TabSelection::library(ServiceKind::Audiobookshelf, 0)
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(5, emby, audio, subsonic, true),
-            TabSelection::SubsonicLibrary(0)
+            TabSelection::from_position_with_counts(5, &sections, true),
+            TabSelection::library(ServiceKind::Subsonic, 0)
         );
+    }
+
+    /// A library tab answers only the index of the Service that owns it, so no
+    /// caller can read another Service's library through it.
+    #[test]
+    fn library_index_answers_only_its_own_service() {
+        let emby = TabSelection::library(ServiceKind::Emby, 2);
+        assert_eq!(emby.library_index(ServiceKind::Emby), Some(2));
+        assert_eq!(emby.library_index(ServiceKind::Audiobookshelf), None);
+        assert_eq!(TabSelection::Home.library_index(ServiceKind::Emby), None);
+        assert_eq!(TabSelection::Feeds.library_index(ServiceKind::Emby), None);
     }
 
     /// A folder id the server still lists selects that folder's tab; an id it
     /// no longer lists restores Home (spec `subsonic-music-library`, "A
     /// stored folder is gone").
     #[rstest]
-    #[case::listed("2", TabSelection::SubsonicLibrary(1))]
+    #[case::listed("2", TabSelection::library(ServiceKind::Subsonic, 1))]
     #[case::unknown("9", TabSelection::Home)]
     fn subsonic_folder_id_restores_its_tab_or_home(
         #[case] folder_id: &str,

@@ -9,6 +9,7 @@ use crate::app::state::service_runtime::EmbyRuntime;
 use crate::app::tests::*;
 use mbv_emby::EmbyClient;
 use mbv_net::mock_http::MockHttp;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::ServerRows;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -47,7 +48,7 @@ fn context_menu_mark_played_keeps_the_feed_view_selection_rows_in_place() {
     http.respond(200, "[]"); // the refresh's latest snapshot
     http.respond(200, r#"{"Items":[],"TotalRecordCount":0}"#); // the refresh's page fetch
     let mut app = app_with_feed_view_library(&http);
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.panel_focus = PanelFocus::Library;
 
     app.execute_context_action(Some(ContextAction::MarkPlayed("video-a1".into())), None);

@@ -3,7 +3,7 @@
 use super::menu_anchor;
 use crate::app::{App, ContextAction, ContextMenuAnchor, ContextMenuEntry, PanelFocus};
 use mbv_emby_model::EmbyItem;
-use mbv_queue::QueueItem;
+use mbv_queue::{QueueItem, ServiceKind};
 use mbv_ui_model::context_menu::ContextMenu;
 use mbv_ui_model::overlay::OverlayRequest;
 
@@ -190,7 +190,10 @@ impl App {
             ) => cw_item,
             (
                 mbv_ui_model::settings::PanelFocus::Library,
-                mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(lib_idx),
+                mbv_ui_model::tab_selection::TabSelection::Library {
+                    service: ServiceKind::Emby,
+                    index: lib_idx,
+                },
             ) => tracked_item.or_else(|| {
                 let cursor = self
                     .libs
@@ -201,8 +204,10 @@ impl App {
             }),
             (
                 mbv_ui_model::settings::PanelFocus::Library,
-                mbv_ui_model::tab_selection::TabSelection::AudiobookshelfLibrary(_)
-                | mbv_ui_model::tab_selection::TabSelection::SubsonicLibrary(_)
+                mbv_ui_model::tab_selection::TabSelection::Library {
+                    service: ServiceKind::Audiobookshelf | ServiceKind::Subsonic,
+                    ..
+                }
                 | mbv_ui_model::tab_selection::TabSelection::Feeds,
             ) => return None,
             (mbv_ui_model::settings::PanelFocus::Queue, _) => {

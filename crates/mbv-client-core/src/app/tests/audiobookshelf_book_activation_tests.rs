@@ -8,6 +8,7 @@
 use super::*;
 use mbv_audiobookshelf::{AudiobookshelfBook, AudiobookshelfChapter, AudiobookshelfLibrary};
 use mbv_ctrl::{CtrlCmd, WireCommand};
+use mbv_queue::ServiceKind;
 use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfItem, QueueItem};
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState;
 
@@ -88,7 +89,7 @@ fn book_browse_app() -> App {
     );
     app.audiobookshelf_book_browse.push(state);
     app.audiobookshelf_libraries.push(library);
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     app
 }
 

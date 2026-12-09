@@ -3,8 +3,9 @@
 //! build, as `make_app_stub` does, and so do the helpers they use in
 //! `app_stub`.
 
-#[cfg(any(test, feature = "test"))]
 use super::App;
+#[cfg(any(test, feature = "test"))]
+use mbv_queue::ServiceKind;
 
 #[cfg(any(test, feature = "test"))]
 use std::sync::{Arc, Mutex};
@@ -156,7 +157,7 @@ impl App {
             album_item("alb-paul", "Paul's Boutique"),
         ]));
         self.libs = vec![tab];
-        self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
+        self.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Emby, 0);
         for album_id in ["alb-ill", "alb-paul"] {
             self.album_artist_cache.insert(
                 crate::app::music::music_key(mbv_queue::ServiceKind::Emby, album_id),
@@ -195,7 +196,7 @@ impl App {
             tv_content_mode: None,
         });
         self.libs = vec![tab];
-        self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
+        self.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Emby, 0);
     }
 
     /// Pin `lib_idx`'s captured library total (add-gui-library-panel design
@@ -311,7 +312,7 @@ impl App {
             ..mbv_ui_model::feed::FeedHomeVideoState::default()
         });
         self.libs = vec![tab];
-        self.tab = mbv_ui_model::tab_selection::TabSelection::EmbyLibrary(0);
+        self.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Emby, 0);
     }
 
     /// Whether the album's track fetch is in flight (design D5): the open-

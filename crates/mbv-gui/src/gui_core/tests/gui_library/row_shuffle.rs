@@ -72,7 +72,7 @@ fn shuffle_app(
     let mut tab = LibraryTab::new(library);
     tab.nav_stack.push(level(LIB_ID, "Movies", vec![row]));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.set_panel_focus(PanelFocus::Library);
     (app, cmd_rx)
 }
@@ -165,7 +165,7 @@ fn music_shuffle_app(
     library.id = LIB_ID.to_string();
     library.collection_type = "music".to_string();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let album = stored_album(album_id, "Licensed to Ill", "Beastie Boys", 1986);
     crate::gui_core::test_support::stub_gui_state(|state| {
         state

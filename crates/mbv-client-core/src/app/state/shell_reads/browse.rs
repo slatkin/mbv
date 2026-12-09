@@ -3,6 +3,7 @@
 
 use crate::app::App;
 use mbv_audiobookshelf::AudiobookshelfChapter;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
     AudiobookshelfBookBrowseState, AudiobookshelfBrowseState,
 };
@@ -49,14 +50,30 @@ impl App {
     /// Emby library.
     #[must_use]
     pub fn active_emby_library_index(&self) -> Option<usize> {
-        self.tab.emby_library_index()
+        self.tab.library_index(ServiceKind::Emby)
     }
 
     /// The Audiobookshelf library index the active tab shows, if the active
     /// tab is an Audiobookshelf library.
     #[must_use]
     pub fn active_audiobookshelf_library_index(&self) -> Option<usize> {
-        self.tab.audiobookshelf_index()
+        self.tab.library_index(ServiceKind::Audiobookshelf)
+    }
+
+    /// The left panel's library sections in strip order: each Service with how
+    /// many libraries it lists. Home takes position 0 and Feeds the position
+    /// after the last section, so every tab position resolves from this one
+    /// list.
+    #[must_use]
+    pub fn tab_sections(&self) -> [(ServiceKind, usize); 3] {
+        [
+            (ServiceKind::Emby, self.libs.len()),
+            (
+                ServiceKind::Audiobookshelf,
+                self.audiobookshelf_libraries.len(),
+            ),
+            (ServiceKind::Subsonic, self.subsonic_runtime.folders.len()),
+        ]
     }
 
     /// The Emby library tabs, in tab order.
@@ -86,7 +103,7 @@ impl App {
     }
 
     /// The position of the Subsonic Music folder whose id is `folder_id` in the
-    /// server's folder list: the `SubsonicLibrary` index a tab, a destination,
+    /// server's folder list: the Subsonic library index a tab, a destination,
     /// and a fetch event all address the folder by (change
     /// `add-subsonic-service`, design D3).
     #[must_use]

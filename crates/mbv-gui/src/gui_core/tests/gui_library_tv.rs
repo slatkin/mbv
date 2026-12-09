@@ -7,6 +7,7 @@
 //! assertion.
 
 use super::*;
+use mbv_queue::ServiceKind;
 
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_net::mock_http::MockHttp;
@@ -61,7 +62,7 @@ fn tv_app(http: &MockHttp) -> App {
     tab.library_total = Some(0);
     tab.nav_stack.push(level(TV_ID, "Shows", Vec::new()));
     app.push_library_for_test(tab);
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 

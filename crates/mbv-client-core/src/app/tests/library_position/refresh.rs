@@ -76,7 +76,7 @@ fn mixed_services_app() -> App {
 #[test]
 fn refresh_current_view_targets_the_selected_emby_library_only() {
     let mut app = mixed_services_app();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.panel_focus = PanelFocus::Library;
     app.list_pane_width = Some(64);
     app.replace_saved_library_position(0, mbv_queue::LibraryPosition::default());
@@ -119,7 +119,7 @@ fn refresh_current_view_targets_the_selected_emby_library_only() {
 #[test]
 fn refresh_current_view_with_queue_focus_refreshes_the_selected_destination() {
     let mut app = mixed_services_app();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.panel_focus = PanelFocus::Queue;
 
     app.refresh_current_view(false);
@@ -140,7 +140,7 @@ fn refresh_current_view_with_queue_focus_refreshes_the_selected_destination() {
 #[test]
 fn switching_wide_library_tabs_keeps_the_session_split_width() {
     let mut app = mixed_services_app();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     app.panel_focus = PanelFocus::Library;
     app.list_pane_width = Some(64);
 
@@ -157,19 +157,22 @@ fn switching_wide_library_tabs_keeps_the_session_split_width() {
 fn normalize_stale_browse_destination_resolves_stale_service_indexes_to_home() {
     // Stale Emby index with no Emby libraries.
     let mut app = make_app_stub();
-    app.tab = TabSelection::EmbyLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Emby, 0);
     assert!(app.normalize_stale_browse_destination());
     assert!(app.tab.is_home());
 
     // Stale Audiobookshelf index with no Audiobookshelf libraries.
     let mut app = make_app_stub();
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     assert!(app.normalize_stale_browse_destination());
     assert!(app.tab.is_home());
 
     // A valid Audiobookshelf index is not stale even when Emby has none.
     let mut app = mixed_services_app();
-    app.tab = TabSelection::AudiobookshelfLibrary(0);
+    app.tab = TabSelection::library(ServiceKind::Audiobookshelf, 0);
     assert!(!app.normalize_stale_browse_destination());
-    assert_eq!(app.tab, TabSelection::AudiobookshelfLibrary(0));
+    assert_eq!(
+        app.tab,
+        TabSelection::library(ServiceKind::Audiobookshelf, 0)
+    );
 }

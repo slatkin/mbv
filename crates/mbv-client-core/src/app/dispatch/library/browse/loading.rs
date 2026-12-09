@@ -1,5 +1,6 @@
 use crate::app::{App, BrowseEvent, BrowseLevel, LibEvent, ModelContentEvent, PAGE_SIZE};
 use mbv_emby_model::{EmbyItem, UpcomingPremiere};
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 
 fn restored_tv_content_mode(
@@ -201,7 +202,9 @@ impl App {
         if idx >= self.libs.len() {
             return;
         }
-        if self.tab.emby_library_index() == Some(idx) && self.is_feed_home_video_library(idx) {
+        if self.tab.library_index(ServiceKind::Emby) == Some(idx)
+            && self.is_feed_home_video_library(idx)
+        {
             self.ensure_feed_home_video_root_loaded(idx);
             return;
         }

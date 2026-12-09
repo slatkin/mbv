@@ -1,4 +1,5 @@
 use super::{App, AudiobookshelfItem, QueueItem, ToastSeverity};
+use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState;
 use mbv_ui_model::audiobookshelf_browse::books::{
     audiobookshelf_book_item, audiobookshelf_book_queue_item,
@@ -56,7 +57,7 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn audiobookshelf_book_refresh(&mut self) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         // Coalesce a duplicate F5 while a replacement batch is already
@@ -100,7 +101,7 @@ impl App {
     }
 
     pub(in crate::app) fn select_audiobookshelf_book(&mut self, cursor: usize) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let selected_id = {
@@ -120,7 +121,7 @@ impl App {
     }
 
     pub fn select_audiobookshelf_book_target(&mut self, target: &str) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let Some(cursor) = self
@@ -153,7 +154,7 @@ impl App {
     /// `select_music_group`), narrowing the right-pane list to it and
     /// re-anchoring the cursor into the new bucket when it falls outside.
     pub fn select_audiobookshelf_book_bucket(&mut self, bucket_pos: usize) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let Some(bucket) = self
@@ -193,7 +194,7 @@ impl App {
         target: Option<mbv_ui_msg::BookChapterTarget>,
     ) {
         let Some(target) = target else { return };
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         self.activate_audiobookshelf_book_chapter(

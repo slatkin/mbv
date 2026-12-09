@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::state::events::NavigateLanding;
+use mbv_queue::ServiceKind;
 
 #[test]
 fn album_landing_flat_library_replaces_the_stack_on_the_activated_drain() {
@@ -53,7 +54,7 @@ fn album_landing_flat_library_replaces_the_stack_on_the_activated_drain() {
     );
     app.handle_lib_event(ev, None);
 
-    assert_eq!(app.tab, TabSelection::EmbyLibrary(0));
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Emby, 0));
     assert_eq!(app.libs[0].nav_stack.len(), 1, "flat: single root level");
     let level = &app.libs[0].nav_stack[0];
     assert_eq!(level.parent_id, "lib-music");
@@ -117,7 +118,7 @@ fn album_landing_grouped_library_walks_the_folder_chain() {
         .expect("album activated");
     app.handle_lib_event(ev, None);
 
-    assert_eq!(app.tab, TabSelection::EmbyLibrary(0));
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Emby, 0));
     assert_eq!(
         app.libs[0].nav_stack.len(),
         2,

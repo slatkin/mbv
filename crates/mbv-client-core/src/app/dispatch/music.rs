@@ -2,6 +2,7 @@ use crate::app::dispatch::library::browse::align_level_to_tv_mode;
 use crate::app::state::app_struct::TvUpcomingFetchState;
 use crate::app::{App, BrowseLevel};
 use mbv_emby_model::EmbyItem;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::sort_filter::LIBRARY_PILL_THRESHOLD;
 
@@ -723,7 +724,7 @@ impl App {
         // When the group list loads for a music library with
         // levels = ["group", …], automatically push the first group's album
         // level so the user lands directly in the combined group view.
-        let should_auto_push_music = self.tab.emby_library_index() == Some(lib_idx)
+        let should_auto_push_music = self.tab.library_index(ServiceKind::Emby) == Some(lib_idx)
             && self.libs.get(lib_idx).is_some_and(|lib| {
                 lib.library.collection_type == "music"
                     && self.is_grouped_music_library(lib_idx)

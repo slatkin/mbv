@@ -4,6 +4,7 @@ use crate::app::dispatch::notify::ToastSeverity;
 use mbv_emby_model::{TICKS_PER_SECOND_F64, saturating_i64_from_f64};
 use mbv_queue::{
     AudiobookshelfEpisodeCatalog, AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem,
+    ServiceKind,
 };
 #[cfg(test)]
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfEpisodeFilter;
@@ -79,7 +80,7 @@ impl App {
     /// published until the fresh result replaces them, and the new serial
     /// supersedes the previous in-flight mark.
     fn start_audiobookshelf_detail_inner(&mut self, library_item_id: String, force: bool) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let config_snapshot = self.config.lock().unwrap().clone();
@@ -137,7 +138,7 @@ impl App {
     /// book: the old detail stays published until the fresh result replaces
     /// it, and the new serial supersedes the previous in-flight mark.
     fn start_audiobookshelf_book_detail_inner(&mut self, library_item_id: String, force: bool) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let Some(state) = self.audiobookshelf_book_browse.get_mut(index) else {
@@ -198,7 +199,7 @@ impl App {
     /// the batch. Only the active tab's library fans out: an inactive tab
     /// has no viewed pill to load for.
     pub fn start_audiobookshelf_podcast_fan_out(&mut self, index: usize) {
-        if self.tab.audiobookshelf_index() != Some(index) {
+        if self.tab.library_index(ServiceKind::Audiobookshelf) != Some(index) {
             return;
         }
         let required: Vec<String> = {
@@ -235,7 +236,7 @@ impl App {
     /// D5): the required shows are every listed show; arm the bounded
     /// fan-out.
     pub fn commit_audiobookshelf_podcast_state_scope(&mut self) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         if let Some(state) = self.audiobookshelf_browse.get_mut(index) {
@@ -249,7 +250,7 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn audiobookshelf_refresh(&mut self, podcast_latest_selected: bool) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         // Coalesce a duplicate F5 while a replacement batch is already
@@ -313,7 +314,7 @@ impl App {
     }
 
     pub(crate) fn select_audiobookshelf_show(&mut self, cursor: usize) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let selected_id = {
@@ -332,7 +333,7 @@ impl App {
     }
 
     pub fn select_audiobookshelf_show_target(&mut self, target: &str) {
-        let Some(index) = self.tab.audiobookshelf_index() else {
+        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
             return;
         };
         let Some(cursor) = self.audiobookshelf_browse.get(index).and_then(|state| {
@@ -460,7 +461,7 @@ impl App {
         &self,
         target: &AudiobookshelfMenuTarget,
     ) -> Option<QueueItem> {
-        let active = self.tab.audiobookshelf_index();
+        let active = self.tab.library_index(ServiceKind::Audiobookshelf);
         active
             .into_iter()
             .chain((0..self.audiobookshelf_libraries.len()).filter(|index| Some(*index) != active))

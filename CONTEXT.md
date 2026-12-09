@@ -410,7 +410,7 @@ A library-scoped search capability inside the selected searchable Emby destinati
 _Avoid_: global search, Search sidebar, search overlay
 
 ### Tab selection
-The one selected destination in the left panel. It is Home, EmbyLibrary(index), AudiobookshelfLibrary(index), SubsonicLibrary(index), or Feeds. Tab positions are count-aware. Home is 0, Emby N libraries take 1 through N, Audiobookshelf M libraries follow, the Subsonic library destinations follow them, and Feeds is always last. This prevents Emby and Audiobookshelf from sharing the same numeric position. The Queue chooser is not a Tab and does not change Tab selection.
+The one selected destination in the left panel. It is Home, a Service library destination, or Feeds. A Service library destination names its Service and that Service's own library index. Tab positions are count-aware. Home is 0, the Emby libraries take 1 through N, the Audiobookshelf libraries follow, the Subsonic library destinations follow them, and Feeds is always last. One ordered list of (Service, count) pairs holds that order, so a new Service adds a pair and never a variant. This prevents Emby and Audiobookshelf from sharing the same numeric position. The Queue chooser is not a Tab and does not change Tab selection.
 _Avoid_: library tab, browse tab, panel tab
 
 ### Service browse dispatch / Browse target

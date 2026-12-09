@@ -12,6 +12,7 @@ use crate::app::PlayOrigin;
 use crate::app::{App, Duration, Instant, PanelFocus};
 #[cfg(test)]
 use mbv_emby_model::test_support::make_item;
+use mbv_queue::ServiceKind;
 #[cfg(test)]
 use mbv_ui_model::tab_selection::TabSelection;
 
@@ -251,7 +252,7 @@ impl App {
         item: &mbv_emby_model::EmbyItem,
         origin_lib: PlayOrigin,
     ) -> Option<(String, mbv_remote_player::DaemonEndpoint)> {
-        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(self.libs.len(), self.audiobookshelf_libraries.len(), self.feeds_tab_pos()), "route resolution");
+        tracing::info!(name: "library_route.route_resolution.started", target: "library_route", item = %item.id, item_name = %item.name, origin_library = ?origin_lib, library_tab = self.tab.to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos()), "route resolution");
         if let PlayOrigin::Library(lib_idx) = origin_lib {
             return self.resolve_library_play_route(item, lib_idx);
         }
@@ -261,7 +262,7 @@ impl App {
         if self.tab.is_home() {
             return self.resolve_ancestor_play_route(item);
         }
-        let lib_idx = self.tab.emby_library_index()?;
+        let lib_idx = self.tab.library_index(ServiceKind::Emby)?;
         self.resolve_library_play_route(item, lib_idx)
     }
 
@@ -393,7 +394,7 @@ mod tests {
         // an empty displayed queue would resolve the library side instead.
         app.local_view
             .adopt_items(vec![make_item("Queue Item", "Movie")], 0);
-        app.tab = TabSelection::EmbyLibrary(0);
+        app.tab = TabSelection::library(ServiceKind::Emby, 0);
         let mut item = make_item("Song", "Audio");
         item.id = "song-1".to_string();
 

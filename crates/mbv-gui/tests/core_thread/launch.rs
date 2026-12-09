@@ -119,7 +119,7 @@ fn a_restored_location_drops_a_group_the_library_no_longer_has() {
 
     assert_eq!(
         test.core.app_mut().tab_for_test(),
-        TabSelection::EmbyLibrary(0)
+        TabSelection::library(ServiceKind::Emby, 0)
     );
     assert_eq!(
         test.core.app_mut().gui_library_groups_for_test(0),

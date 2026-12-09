@@ -212,7 +212,7 @@ impl App {
     /// "album"]` shape a group's albums are the folder children of its
     /// `getMusicDirectory` listing. A folder child that is a track is not an
     /// album. The event names the folder's own position in the server's folder
-    /// list, which is the `SubsonicLibrary` index the Client addresses.
+    /// list, which is the Subsonic library index its tab carries.
     fn subsonic_fetch_group_albums(&self, library: &MusicLibraryRef, group: &str) {
         let Some(lib_idx) = self.subsonic_folder_index_of(&library.library_id) else {
             tracing::info!(

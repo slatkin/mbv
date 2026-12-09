@@ -44,7 +44,7 @@ fn music_app_with_owner(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<mbv_
     library.id = LIB_ID.into();
     library.collection_type = "music".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     (app, cmd_rx)
 }
 

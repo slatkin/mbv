@@ -13,6 +13,7 @@ use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, SeriesDetail, ServerRows};
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
@@ -57,7 +58,7 @@ fn empty_shows_app() -> App {
     library.id = "lib-tv".into();
     library.collection_type = "tvshows".into();
     app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::EmbyLibrary(0));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app
 }
 
