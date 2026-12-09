@@ -36,8 +36,8 @@ leaves the workspace building and `make checks` green. Follow `docs/recipes.md`
 
 ## 6. Docs (design D9)
 
-- [ ] 6.1 Write a new ADR in `docs/adr/` (next free number), *Packaged mbvd keeps its own Emby setup*, that amends ADR 0048 for Emby only. Follow `docs/adr/README.md`. Add an amendment banner to ADR 0048 that links to it. Verify: `make docs-links`.
-- [ ] 6.2 Update `CONTEXT.md` (*mbvd*: `mbvd --connect emby` and stored Emby setup; *Queue credential*: Audiobookshelf and Subsonic only; *Owner admission / Service eligibility*: packaged Emby from stored setup), `docs/invariants/39-queue-credentials-stay-in-packaged-memory.md` (Emby is out of scope; the packaged Emby secret file is read again), and `docs/recipes.md` step 7 (the Emby reconcile decode in `crates/mbvd` is back). Verify: `make docs-links`.
+- [x] 6.1 Write a new ADR in `docs/adr/` (next free number), *Packaged mbvd keeps its own Emby setup*, that amends ADR 0048 for Emby only. Follow `docs/adr/README.md`. Add an amendment banner to ADR 0048 that links to it. Verify: `make docs-links`.
+- [x] 6.2 Update `CONTEXT.md` (*mbvd*: `mbvd --connect emby` and stored Emby setup; *Queue credential*: Audiobookshelf and Subsonic only; *Owner admission / Service eligibility*: packaged Emby from stored setup), `docs/invariants/39-queue-credentials-stay-in-packaged-memory.md` (Emby is out of scope; the packaged Emby secret file is read again), and `docs/recipes.md` step 7 (the Emby reconcile decode in `crates/mbvd` is back). Verify: `make docs-links`.
 
 ## 7. Integration check
 
