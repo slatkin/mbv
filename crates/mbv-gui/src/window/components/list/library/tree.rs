@@ -62,6 +62,7 @@ mod branch;
 pub(super) mod geometry;
 mod leaf;
 mod paint;
+mod pinned;
 mod rows;
 
 use paint::painted;
