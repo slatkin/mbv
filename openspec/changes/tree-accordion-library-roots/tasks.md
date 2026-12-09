@@ -19,10 +19,10 @@
 
 ## 4. Pinned rows
 
-- [ ] 4.1 Add `tree/pinned.rs` with the pure `pinned_chain(rows, layout, top) -> Vec<usize>` (design D3). Verify: `#[case]` table tests for: no open node in view (empty), one open root scrolled past (one row), nested root and branch scrolled past (two rows, outermost first), the node's own row in view (empty), scrolled past a node's last row (that row drops).
-- [ ] 4.2 Paint the band in `LibraryTreeView`'s shell: `position: relative` shell, absolute band at the viewport's top with an opaque fill, each row through the row painter as in the list, with a press target only and no region mark. The band handles the wheel (design D3). Verify: a component test in `tree/tests.rs` scrolls a tree past an open root and finds one `data-tree-pinned` row whose title matches the root; a component test sends a wheel event to the band and checks the new scroll offset.
-- [ ] 4.3 A press on a pinned row sends `Toggle(key, false)` and scrolls the row under its ancestors' pinned rows; it sends no `Press` (design D4). Verify: a component test asserts the sent acts and the new scroll offset.
-- [ ] 4.4 Make `reveal` and the rail jump add the band's height to the target offset, so a target lands below the band. Verify: extend the existing `reveal` test with a pinned band of one row.
+- [x] 4.1 Add `tree/pinned.rs` with the pure `pinned_chain(rows, layout, top) -> Vec<usize>` (design D3). Verify: `#[case]` table tests for: no open node in view (empty), one open root scrolled past (one row), nested root and branch scrolled past (two rows, outermost first), the node's own row in view (empty), scrolled past a node's last row (that row drops).
+- [x] 4.2 Paint the band in `LibraryTreeView`'s shell: `position: relative` shell, absolute band at the viewport's top with an opaque fill, each row through the row painter as in the list, with a press target only and no region mark. The band handles the wheel (design D3). Verify: a component test in `tree/tests.rs` scrolls a tree past an open root and finds one `data-tree-pinned` row whose title matches the root; a component test sends a wheel event to the band and checks the new scroll offset.
+- [x] 4.3 A press on a pinned row sends `Toggle(key, false)` and scrolls the row under its ancestors' pinned rows; it sends no `Press` (design D4). Verify: a component test asserts the sent acts and the new scroll offset.
+- [x] 4.4 Make `reveal` and the rail jump add the band's height to the target offset, so a target lands below the band. Verify: extend the existing `reveal` test with a pinned band of one row.
 
 ## 5. Music collection rows
 
