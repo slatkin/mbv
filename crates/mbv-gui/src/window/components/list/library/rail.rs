@@ -17,6 +17,11 @@ use crate::bridge::frame::list::GuiRowKey;
 
 use super::rows::RailEntry;
 
+/// The rail's width, in logical pixels: one 28 px column beside the list. The
+/// pinned band stops at it (`tree-accordion-library-roots` design D3), so a
+/// letter stays pressable.
+pub(super) const RAIL_WIDTH_PX: f32 = 28.0;
+
 /// The rail's props (design D6): its letters, and what a press does.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub(super) struct LibraryLetterRailProps {
@@ -47,7 +52,7 @@ pub(super) fn LibraryLetterRail(props: LibraryLetterRailProps) -> Element {
         nav {
             class: "flex flex-none flex-col items-center",
             "aria-label": "Jump to letter",
-            style: "width: 28px; padding-top: 4px;",
+            style: "width: {RAIL_WIDTH_PX}px; padding-top: 4px;",
             "data-library-region": "rail",
             for entry in props.letters.iter() {
                 {

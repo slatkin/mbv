@@ -134,26 +134,44 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 &row.cells.title,
                 &sender,
             );
-            let paint = LevelRow {
-                row: &row,
-                state,
-                height,
-                handlers: &handlers,
-                actions: actions.clone(),
-                subtree,
-                reveal,
-            };
-            match Extra::paint_row(&paint) {
-                Some(painted) => painted,
-                // A Thumbnails tile paints the base's tile look (design D9):
-                // the art box in the item's shape, the title band beneath it,
-                // and the row's mark, so a level names no tile painter.
-                None => match row.tile {
-                    Some(tile_box) => tile::tile(&paint, tile_box),
-                    None => flat(&row, state, subtree, reveal, &handlers, actions),
-                },
-            }
+            row_body(&row, state, subtree, height, reveal, &handlers, actions)
         }
+    }
+}
+
+/// One row's look, painted for the acts `handlers` carries and the hover controls
+/// `actions` (design D3): the level's own painter when it names one, else the
+/// base's tile or its flat body. The row host builds the acts and the controls
+/// from the level's facts and calls this; a caller that arms no other gesture
+/// brings its own (`tree-accordion-library-roots` design D3: a pinned band's row,
+/// which takes a press alone and paints no hover control).
+pub(super) fn row_body<Extra: RowExtra + RowPainter>(
+    row: &ListRow<GuiRowKey, Extra>,
+    state: RowState,
+    subtree: SubtreeFacts,
+    height: f32,
+    reveal: Signal<Option<Event<MountedData>>>,
+    handlers: &RowHandlers,
+    actions: Option<Element>,
+) -> Element {
+    let paint = LevelRow {
+        row,
+        state,
+        height,
+        handlers,
+        actions: actions.clone(),
+        subtree,
+        reveal,
+    };
+    match Extra::paint_row(&paint) {
+        Some(painted) => painted,
+        // A Thumbnails tile paints the base's tile look (design D9): the art
+        // box in the item's shape, the title band beneath it, and the row's
+        // mark, so a level names no tile painter.
+        None => match row.tile {
+            Some(tile_box) => tile::tile(&paint, tile_box),
+            None => flat(row, state, subtree, reveal, handlers, actions),
+        },
     }
 }
 

@@ -13,10 +13,16 @@
 //! partition point, and an end or a clamp is its painted height. The only
 //! remaining scan is the key-position match a reveal makes over the rows.
 
+use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::{ReadableExt, Signal, WritableExt};
 
 use super::window::RowLayout;
 use crate::window::components::list::ListRow;
+use crate::window::input::f32_from_f64;
+
+/// The content pixels one wheel line scrolls, matching Blitz's own wheel rule, so
+/// a box that moves a list itself moves it as far as a wheel over a row does.
+const WHEEL_LINE_PX: f64 = 20.0;
 
 /// A list movement the window's movement keys name (design D3, D7): row by row
 /// for Up and Down, one viewport for Page Up and Page Down, and the list's ends
@@ -111,6 +117,30 @@ pub fn reset_scroll_top(store: Signal<ListScroll>) {
 #[must_use]
 pub fn clamp_scroll_top_to(total: f32, scroll_top: f32, viewport_height: f32) -> f32 {
     clamp_offset(total, scroll_top, viewport_height)
+}
+
+/// The scroll offset one wheel event leaves (design D3 of
+/// `tree-accordion-library-roots`): the list's own offset moved by the event's
+/// distance — pixels as they are, lines by [`WHEEL_LINE_PX`], pages by the
+/// measured viewport — held inside the list's range.
+///
+/// The list's own scrollbar and its pinned band are no scroll containers and the
+/// scroller is not their ancestor, so Blitz's wheel rule finds no scroll box
+/// under the pointer and each moves the store with this rule instead. The sign
+/// is Blitz's: a wheel delta names the content's movement, so a positive one
+/// scrolls the list back towards its first row.
+#[must_use]
+pub fn wheel_scroll_top(total: f32, view: ListScroll, delta: WheelDelta) -> f32 {
+    let distance = match delta {
+        WheelDelta::Pixels(delta) => delta.y,
+        WheelDelta::Lines(delta) => delta.y * WHEEL_LINE_PX,
+        WheelDelta::Pages(delta) => delta.y * f64::from(view.viewport_height),
+    };
+    clamp_offset(
+        total,
+        view.scroll_top - f32_from_f64(distance),
+        view.viewport_height,
+    )
 }
 
 /// A scroll offset held inside a list's scrollable range, from its painted

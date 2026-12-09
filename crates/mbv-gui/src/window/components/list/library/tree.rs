@@ -52,7 +52,7 @@ use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
 use super::heights::library_heights;
-use super::rail::LibraryLetterRail;
+use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
 use super::rows::rail_entries;
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
@@ -66,6 +66,7 @@ mod pinned;
 mod rows;
 
 use paint::painted;
+use pinned::{BandWiring, pinned_band};
 use rows::{Parents, use_tree_rows};
 
 #[cfg(test)]
@@ -522,13 +523,14 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // panel's flag decides whether this tree is a source at all, so the
     // Playlists screen paints the same level and arms none.
     let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
+    let pick = painted_pick(frame, &state);
     let source = TreeSource::new(
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
-        painted_pick(frame, &state),
+        pick.clone(),
         lettered,
-        open,
+        Arc::clone(&open),
         tree.sink.clone(),
         drag_source,
     );
@@ -596,13 +598,31 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     });
     let rail = rail.flatten();
 
-    // The base or the rail, inside the row that holds both.
+    // The pinned band (design D3): the open path the viewport has scrolled past,
+    // painted at the viewport's top. It is no part of the scroller, so it takes
+    // no layout space and the list's scroll range stays the rows' own.
+    let band = pinned_band(&BandWiring {
+        rows: &rows,
+        layout: &cached.layout,
+        open: open.as_ref(),
+        heights,
+        scroll: states.scroll(&id),
+        total,
+        store: states.store(&id),
+        sender: tree.sink.sender(),
+        pick,
+        rail: if lettered { RAIL_WIDTH_PX } else { 0.0 },
+    });
+
+    // The base or the rail, inside the row that holds both, with the band over
+    // the viewport's column.
     let shell = rsx! {
         div {
             class: "flex min-h-0 flex-1",
-            style: "overflow: hidden;",
+            style: "position: relative; overflow: hidden;",
             {list_viewport(&wiring)}
             {rail}
+            {band}
         }
     };
 

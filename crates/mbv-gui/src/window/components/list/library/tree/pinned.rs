@@ -8,9 +8,16 @@
 
 use std::collections::HashMap;
 
-use crate::bridge::frame::list::GuiRowKey;
-use crate::window::components::list::ListRow;
-use crate::window::components::list::viewport::RowLayout;
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey};
+use crate::bridge::intent::GuiListAct;
+use crate::window::components::list::host::{RowHandlers, SubtreeFacts, row_body, subtree_facts};
+use crate::window::components::list::sink::RowSender;
+use crate::window::components::list::viewport::{
+    ListScroll, RowHeights, RowLayout, clamp_scroll_top_to, set_scroll_top, wheel_scroll_top,
+};
+use crate::window::components::list::{ListRow, RowFill, RowState};
 
 use super::TreeExtra;
 
@@ -108,4 +115,196 @@ fn first_row_below(layout: &RowLayout, bound: f32) -> Option<usize> {
         }
     }
     (low < layout.len()).then_some(low)
+}
+
+/// The band's inputs (design D3): the rows the tree paints with the layout over
+/// them, the painted open facts, the heights they paint at, the scroll store and
+/// the offset they are read at, the list's painted height, the sink the band's
+/// press sends through, the window's pick, and the width of the rail beside the
+/// viewport, which the band does not cover.
+pub(super) struct BandWiring<'a> {
+    /// The rows the tree paints, in paint order.
+    pub rows: &'a [ListRow<GuiRowKey, TreeExtra>],
+    /// The layout over those rows.
+    pub layout: &'a RowLayout,
+    /// The painted open fact of each row that opens.
+    pub open: &'a HashMap<GuiRowKey, bool>,
+    /// The heights the rows paint at.
+    pub heights: RowHeights,
+    /// The list's scroll position: the offset the chain is read at, and the
+    /// measured viewport that a wheel and a press hold their offset inside.
+    pub scroll: ListScroll,
+    /// The list's painted height.
+    pub total: f32,
+    /// The list's scroll store, which the band's wheel and press write.
+    pub store: Signal<ListScroll>,
+    /// The list's sink: a pinned row's press sends its `Toggle` through it.
+    pub sender: RowSender,
+    /// The window's pick, which fills the row it names.
+    pub pick: Option<GuiRowKey>,
+    /// The rail's width, in logical pixels: the band spans the viewport's column
+    /// alone, so a letter stays pressable beside it.
+    pub rail: f32,
+}
+
+/// The band over the list's first rows (`tree-accordion-library-roots` design
+/// D3): the rows of the open path the viewport has scrolled past, painted at the
+/// viewport's top with an opaque fill. It takes no layout space, so the list's
+/// scroll range does not change.
+///
+/// The band is not inside the scroller, and Blitz sends a wheel event only up the
+/// DOM ancestors, so the band moves the scroll store itself, by the distance the
+/// scrollbar's track moves it. Each row paints through the row painter as its
+/// list row does, wrapped in a press target alone: the band carries no region
+/// mark and arms no hover control, so a right-click over it resolves to no
+/// target.
+pub(super) fn pinned_band(wiring: &BandWiring<'_>) -> Element {
+    let reveal: Signal<Option<Event<MountedData>>> = use_signal(|| None);
+    let chain = pinned_chain(
+        wiring.rows,
+        wiring.open,
+        wiring.layout,
+        wiring.scroll.scroll_top,
+    );
+    if chain.is_empty() {
+        return rsx! {};
+    }
+    let store = wiring.store;
+    let total = wiring.total;
+    let view = wiring.scroll;
+    let on_wheel = move |event: WheelEvent| {
+        set_scroll_top(store, wheel_scroll_top(total, view, event.data().delta()));
+    };
+    // The rows above a pinned row are its own open ancestors, so the press
+    // scrolls the row under the height they paint at (design D4).
+    let mut above = 0.0;
+    let mut band = Vec::with_capacity(chain.len());
+    for index in chain {
+        let row = &wiring.rows[index];
+        let open = wiring.open.get(&row.key).copied();
+        let height = wiring.heights.of(row);
+        let top = wiring.layout.span(index).map_or(0.0, |(top, _)| top);
+        band.push(rsx! {
+            PinnedRow {
+                row: row.clone(),
+                state: RowState {
+                    fill: if wiring.pick.as_ref() == Some(&row.key) {
+                        RowFill::Selected
+                    } else {
+                        RowFill::Rest
+                    },
+                    cursor: false,
+                    open,
+                    carried: false,
+                    drop_target: false,
+                },
+                subtree: subtree_facts(wiring.rows, index, open),
+                height,
+                top,
+                above,
+                store: wiring.store,
+                total: wiring.total,
+                view: wiring.scroll,
+                sender: wiring.sender.clone(),
+                reveal,
+            }
+        });
+        above += height;
+    }
+    let rail = wiring.rail;
+    rsx! {
+        div {
+            "data-tree-pinned-band": "",
+            // The band is absolute over the viewport's column, below the list's
+            // own scrollbar and above the rows.
+            style: "position: absolute; top: 0; left: 0; right: {rail}px; z-index: 1; background: var(--list-row-fill);",
+            onwheel: on_wheel,
+            for row in band {
+                {row}
+            }
+        }
+    }
+}
+
+/// One pinned row's props (design D3, D4): the row as its list row paints it,
+/// where it sits in the painted rows and in the band, and the list facts its
+/// press reads.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub(super) struct PinnedRowProps {
+    /// The row to paint.
+    pub row: ListRow<GuiRowKey, TreeExtra>,
+    /// The window's facts about it.
+    pub state: RowState,
+    /// What the rows' depths say about it.
+    pub subtree: SubtreeFacts,
+    /// The height it paints at, in logical pixels.
+    pub height: f32,
+    /// Its top edge in the painted rows, in logical pixels.
+    pub top: f32,
+    /// The height the band's rows above it paint at, in logical pixels.
+    pub above: f32,
+    /// The list's scroll store, which the press writes.
+    pub store: Signal<ListScroll>,
+    /// The list's painted height, which holds the press's offset in its range.
+    pub total: f32,
+    /// The list's scroll position, whose measured viewport the press holds its
+    /// offset inside.
+    pub view: ListScroll,
+    /// The list's sink: the press sends its `Toggle` through it.
+    pub sender: RowSender,
+    /// The band's one cursor reveal: no pinned row is a cursor.
+    pub reveal: Signal<Option<Event<MountedData>>>,
+}
+
+/// One pinned row (`tree-accordion-library-roots` design D3, D4): the row as the
+/// list paints it, wrapped in the band's press target alone.
+///
+/// A press closes the node and puts its row under the pinned rows of its own open
+/// ancestors; it sends no `Press`, so nothing is picked and the Hero stays. It
+/// takes no double-click and no menu, and the band arms no drag.
+#[component]
+pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
+    let PinnedRowProps {
+        row,
+        state,
+        subtree,
+        height,
+        top,
+        above,
+        store,
+        total,
+        view,
+        sender,
+        reveal,
+    } = props;
+    let pressed = row.key.clone();
+    let press = Callback::new(move |_event: MouseEvent| {
+        // The act first, so the rows the close drops are already gone when the
+        // list settles the row under its ancestors.
+        sender.send(GuiListAct::Toggle(pressed.clone(), false));
+        set_scroll_top(
+            store,
+            clamp_scroll_top_to(total, top - above, view.viewport_height),
+        );
+    });
+    let handlers = RowHandlers {
+        press,
+        double: Callback::new(|()| {}),
+        context: Callback::new(|_event: MouseEvent| {}),
+    };
+    // The band arms no hover control, so its row paints no hover swap either.
+    let mut body_row = row;
+    body_row.hover_actions = GuiRowActionsFrame {
+        actions: Vec::new(),
+        toggle: false,
+    };
+    let title = body_row.cells.title.clone();
+    let body = row_body(&body_row, state, subtree, height, reveal, &handlers, None);
+    rsx! {
+        div {
+            "data-tree-pinned": "{title}",
+            style: "height: {height}px;",
+            {body}
+        }
+    }
 }
