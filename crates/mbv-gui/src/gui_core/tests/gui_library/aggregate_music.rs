@@ -3,6 +3,8 @@
 //! library's groups, and a checked member narrows the effective set.
 
 use super::*;
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::GuiListAct;
 
 /// A stub `App` whose two Grouped Music libraries aggregate at index 0, with
 /// distinct library ids so the member catalog is readable.
@@ -621,4 +623,84 @@ fn a_non_lead_members_album_routes_in_its_own_member_library() {
         MusicDestination::emby(1),
         "the album's own member library routes its play, not the destination lead"
     );
+}
+
+/// A stub `App` over `http` whose aggregate Music destination holds member A's
+/// loaded albums and member B's failed ones, each in its own member's store
+/// slot (change `aggregate-libraries` design D3).
+fn app_with_a_failed_member(http: &MockHttp) -> App {
+    let app = app_with_aggregate_music(http);
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(
+                LIB_ID.to_string(),
+                GuiGroupAlbums::Loaded(vec![stored_album(
+                    "alb-ill",
+                    "Licensed to Ill",
+                    "Beastie Boys",
+                    1986,
+                )]),
+            );
+        state
+            .music_albums
+            .entry(MusicDestination::emby(1))
+            .or_default()
+            .insert("lib-music-b".to_string(), GuiGroupAlbums::Failed);
+    });
+    app
+}
+
+/// Contract (change `tree-accordion-library-roots` design D6, D10, the
+/// aggregate arm): each member keeps its album list under the member's own
+/// destination, so the open-collection report resolves the collection it names
+/// in the destination's sources and asks that store — the failed member asks for
+/// its albums again, once, and not the aggregate's empty own slot.
+#[test]
+fn opening_a_failed_member_collection_asks_again_once() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=lib-music-b&", 200, ALBUMS_B);
+    let mut app = app_with_a_failed_member(&http);
+    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new("collection:lib-music-b")));
+
+    with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&open);
+        core.resolve_library_list(&open);
+    });
+
+    assert!(
+        http.wait_for_requests(1, Duration::from_secs(2)),
+        "opening the failed member asked for its albums again"
+    );
+    assert_eq!(
+        http.request_count(),
+        1,
+        "the second open of the same member asked again"
+    );
+    assert!(
+        http.requests()
+            .iter()
+            .any(|request| request.contains("ParentId=lib-music-b")),
+        "the retry asked the member's own store, not the aggregate's"
+    );
+    stub_gui_state(|gui| {
+        assert!(
+            matches!(
+                gui.music_albums
+                    .get(&MusicDestination::emby(1))
+                    .and_then(|groups| groups.get("lib-music-b")),
+                Some(GuiGroupAlbums::Loading)
+            ),
+            "the member's slot took the retry"
+        );
+        assert!(
+            !gui.music_albums
+                .get(&MusicDestination::emby(0))
+                .is_some_and(|groups| groups.contains_key("lib-music-b")),
+            "the retry wrote the aggregate's own store"
+        );
+    });
 }

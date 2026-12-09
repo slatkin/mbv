@@ -339,6 +339,11 @@ fn clear_failed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, g
 /// Enter asks again the way a press does, and a repaint alone requests nothing.
 /// Only a report that changes the kept collection asks: the clear leaves the
 /// collection fetching, so a second report of the same row asks nothing more.
+///
+/// The collection's albums are stored under the store its source names, so the
+/// lookup and the retry both run against that store: an aggregate destination's
+/// member keeps its list under the member's own destination, where the
+/// aggregate's holds none (change `aggregate-libraries` design D3).
 pub(crate) fn open_music_collection(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -355,13 +360,19 @@ pub(crate) fn open_music_collection(
     if previous.as_deref() == Some(collection) {
         return;
     }
+    let Some((store, key)) = super::projection::music_source_keys(app, dest)
+        .into_iter()
+        .find(|(_, key)| key == collection)
+    else {
+        return;
+    };
     if matches!(
         gui.music_albums
-            .get(&dest)
-            .and_then(|groups| groups.get(collection)),
+            .get(&store)
+            .and_then(|groups| groups.get(&key)),
         Some(GuiGroupAlbums::Failed)
     ) {
-        refetch_group_albums(app, gui, dest, collection);
+        refetch_group_albums(app, gui, store, &key);
     }
 }
 
