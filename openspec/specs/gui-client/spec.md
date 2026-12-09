@@ -19,6 +19,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Client](../../../CONTEXT.md#client)
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Client core](../../../CONTEXT.md#client-core)
+- [Player owner](../../../CONTEXT.md#player-owner)
 - [Attach](../../../CONTEXT.md#attach)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
 - [Playhead](../../../CONTEXT.md#playhead)
@@ -26,6 +27,9 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Wheel step](../../../CONTEXT.md#wheel-step)
 - [Multi-selection](../../../CONTEXT.md#multi-selection)
 - [Mark](../../../CONTEXT.md#mark)
+- [List drag](../../../CONTEXT.md#list-drag)
+- [Drop target](../../../CONTEXT.md#drop-target)
+- [Insertion position](../../../CONTEXT.md#insertion-position)
 - [Region mark](../../../CONTEXT.md#region-mark)
 - [Upcoming premiere](../../../CONTEXT.md#upcoming-premiere)
 - [Favourite](../../../CONTEXT.md#favourite)
@@ -62,6 +66,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Feed platform](../../../CONTEXT.md#feed-platform)
 - [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
 - [global-search-sidebar](../global-search-sidebar/spec.md)
+- [gui-drag-and-drop](../gui-drag-and-drop/spec.md)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [gui-queue-chooser](../gui-queue-chooser/spec.md)
@@ -703,8 +708,8 @@ The queue header SHALL hold only what the requirement "The queue header holds th
 
 #### Scenario: A row is dragged
 
-- **WHEN** the user drags a row to a new position and releases
-- **THEN** the queue shows an insertion line and a drag ghost during the drag
+- **WHEN** the user drags a row to a new position and releases it over the Queue's list
+- **THEN** the drag follows the rules of the `gui-drag-and-drop` capability
 - **AND** the Player owner of the shown queue moves the slot to the new position
 
 #### Scenario: A row is moved by key
@@ -2002,8 +2007,14 @@ The interaction state of the player panel and the Status bar (the Queue's active
 #### Scenario: A queue drag drops
 
 - **WHEN** the user drops a dragged queue row
-- **THEN** the window content sends the Client core one move act that names the dragged slot and the insertion point
+- **THEN** the window content sends the Client core one move act that names every row the drag carries and the insertion position
 - **AND** the Client core sends the move request and keeps the queue's order authority
+
+#### Scenario: A Library drag drops
+
+- **WHEN** the user drops a dragged Library row on the Queue
+- **THEN** the window content sends the Client core one drop act that names the dragged row, the Queue's list, and the insertion position
+- **AND** the Client core resolves the row's items and sends the insertion request
 
 ### Requirement: Layout and the predicted playhead are not interaction state
 
@@ -2389,7 +2400,7 @@ While the pointer rests on a queue row, the row SHALL show a Play control in its
 
 ### Requirement: The GUI Client offers no Play next
 
-The GUI Client SHALL offer no action that admits an item directly after the active slot, and no action that moves a queued slot to play next. A drag or a move key moves a queued slot.
+The GUI Client SHALL offer no button, menu entry, hover control, or key that admits an item directly after the active slot, and none that moves a queued slot to play next. A drag or a move key moves a queued slot. A drop of a Library or Workspace row SHALL insert at the insertion position the user chose, also when that position is directly after the active slot.
 
 #### Scenario: No Play next in the Hero or the row menus
 
@@ -2401,6 +2412,12 @@ The GUI Client SHALL offer no action that admits an item directly after the acti
 - **GIVEN** the pointer rests on a Library row
 - **WHEN** the user presses `n`
 - **THEN** the queue does not change, and the key goes to the Client core's keyboard router
+
+#### Scenario: A drop directly after the active row
+
+- **GIVEN** the second slot of the shown queue plays
+- **WHEN** the user drops a Library track row at the position directly below the second row
+- **THEN** the track is inserted as the third item
 
 ### Requirement: A GUI tree list header shows Expand all and Collapse all
 
@@ -2680,18 +2697,18 @@ Every Library destination SHALL show its list and its Hero through the same list
 
 ### Requirement: One drag gesture serves every drag
 
-The Queue row drag, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window, and end on the release, also outside the window. The Queue row drag and the scrubber SHALL share one gesture that starts on pointer motion after a press. The Queue row drag SHALL move the slot only on the release.
+The list row drags, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window. The scrubber and divider drags SHALL end on the release, also outside the window. The list row drags and the scrubber SHALL share one gesture that starts on pointer motion after a press. A list row drag SHALL take effect only on a release over its drop target (`gui-drag-and-drop`) and SHALL cancel on any other release.
 
 #### Scenario: A Queue row drag moves the slot
 
 - **GIVEN** the Queue holds slots
-- **WHEN** the user presses anywhere on a queue row, moves the pointer, and releases over another position
-- **THEN** the drag ghost and the insertion line follow the pointer, and the release moves the slot to the insertion point
+- **WHEN** the user presses anywhere on a queue row, moves the pointer, and releases over another position in the Queue's list
+- **THEN** the drag preview and the insertion position follow the pointer, and the release moves the slot to the insertion position
 
 #### Scenario: A drag leaves the list
 
 - **WHEN** the user drags a queue row and moves the pointer outside the list, but inside the window
-- **THEN** the drag continues to follow the pointer
+- **THEN** the drag continues to follow the pointer, and the Queue shows no insertion position
 
 #### Scenario: A scrubber drag leaves the bar
 
@@ -2700,14 +2717,14 @@ The Queue row drag, the scrubber seek drag, and the two divider drags SHALL foll
 
 #### Scenario: A Queue row drag ends outside the window
 
-- **GIVEN** the user drags a queue row, and the insertion line shows at a position
+- **GIVEN** the user drags a queue row, and the insertion position shows
 - **WHEN** the user moves the pointer outside the window and releases there
-- **THEN** the slot moves to the last insertion point the drag showed
+- **THEN** the drag ends with no move
 
 #### Scenario: A drag returns to the window
 
-- **WHEN** the user drags a queue row outside the window and back inside without a release
-- **THEN** the drag continues, and the ghost and the insertion line follow the pointer again
+- **WHEN** the user drags a queue row outside the window and back over the Queue's list without a release
+- **THEN** the drag continues, and the preview and the insertion position follow the pointer again
 
 #### Scenario: A divider drag leaves the window
 
@@ -2738,6 +2755,11 @@ The Queue row drag, the scrubber seek drag, and the two divider drags SHALL foll
 
 - **WHEN** the user presses Esc while a Queue row drag is armed
 - **THEN** the drag ends with no move, and the key does nothing else
+
+#### Scenario: A Library row drag ends over the Queue
+
+- **WHEN** the user drags a Library row that offers Enqueue and releases it over the Queue's list
+- **THEN** the row's items are inserted at the insertion position
 
 ### Requirement: The Hero paints one stacked column
 
