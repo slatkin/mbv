@@ -19,6 +19,18 @@ Environment=MBV_SYSTEM=1
 # sockets in /run/mbv/
 # systemd makes the last three, and gives them to User= and Group=.
 
+# The daemon never writes /etc/mbv, so the read-only / (ProtectSystem=strict)
+# needs no ReadWritePaths= and there is no ConfigurationDirectory=:
+#   - the daemon's own saves are queue state, stay-alive state, and named
+#     queues, and every one of them goes to StateDirectory= (/var/lib/mbv);
+#   - config.toml is written by the Tray's Snapclient toggle
+#     (mbv_config::try_update_snapcast_setup) and by the GUI's settings saves,
+#     and this unit runs DaemonRole::Packaged, which starts no Snapclient
+#     supervisor and hosts no Client (mbvd never has a tray);
+#   - the ctrl control credential is created for the Local role only.
+# `mbvd --connect emby` does write /etc/mbv/config.toml, but it is a separate
+# admin command run by hand as the mbvd user, not this unit.
+
 RuntimeDirectory=mbv
 RuntimeDirectoryMode=0750
 StateDirectory=mbv
