@@ -804,35 +804,6 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "An Emby access token, with the server and the account it belongs to.",
-          "properties": {
-            "Emby": {
-              "properties": {
-                "server_url": {
-                  "type": "string"
-                },
-                "token": {
-                  "$ref": "#/$defs/ServiceSecret"
-                },
-                "user_id": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "server_url",
-                "user_id",
-                "token"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "Emby"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
           "description": "An Audiobookshelf API key, with the server it belongs to. The key is\nalso the account identity, because the setup carries no user field.",
           "properties": {
             "Audiobookshelf": {

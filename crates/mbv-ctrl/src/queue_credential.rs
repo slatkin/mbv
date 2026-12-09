@@ -55,13 +55,6 @@ impl fmt::Debug for ServiceSecret {
 /// `Debug` form is redacted, because each secret field is a [`ServiceSecret`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum QueueCredential {
-    /// An Emby access token, with the server and the account it belongs to.
-    #[serde(rename = "Emby")]
-    Emby {
-        server_url: String,
-        user_id: String,
-        token: ServiceSecret,
-    },
     /// An Audiobookshelf API key, with the server it belongs to. The key is
     /// also the account identity, because the setup carries no user field.
     #[serde(rename = "Audiobookshelf")]
@@ -85,7 +78,6 @@ impl QueueCredential {
     #[must_use]
     pub fn kind(&self) -> ServiceKind {
         match self {
-            Self::Emby { .. } => ServiceKind::Emby,
             Self::Audiobookshelf { .. } => ServiceKind::Audiobookshelf,
             Self::Subsonic { .. } => ServiceKind::Subsonic,
         }

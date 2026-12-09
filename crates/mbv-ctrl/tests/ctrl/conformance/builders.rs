@@ -173,9 +173,6 @@ pub(crate) fn unified_queue_replace_slots() -> Vec<UnifiedQueueSlot> {
 
 // ── Queue credential literals ────────────────────────────────────────────
 
-pub(crate) const EMBY_SERVER_URL: &str = "https://emby.example";
-pub(crate) const EMBY_USER_ID: &str = "emby-user-1";
-pub(crate) const EMBY_TOKEN: &str = "conformance-emby-token";
 pub(crate) const ABS_SERVER_URL: &str = "https://audiobookshelf.example";
 pub(crate) const ABS_API_KEY: &str = "conformance-abs-api-key";
 pub(crate) const SUBSONIC_SERVER_URL: &str = "https://subsonic.example";
@@ -183,16 +180,11 @@ pub(crate) const SUBSONIC_USERNAME: &str = "conformance-user";
 pub(crate) const SUBSONIC_TOKEN: &str = "conformance-subsonic-token";
 pub(crate) const SUBSONIC_SALT: &str = "conformance-subsonic-salt";
 
-/// The three Queue credentials, one for each Service kind (design D1 of
+/// The two Queue credentials, one for each Service kind (design D1 of
 /// `mbvd-queue-credentials`): the credential-bearing replacement carries
-/// every variant, so one fixture pins all three shapes.
+/// every variant, so one fixture pins both shapes.
 pub(crate) fn queue_credentials() -> Vec<QueueCredential> {
     vec![
-        QueueCredential::Emby {
-            server_url: EMBY_SERVER_URL.to_owned(),
-            user_id: EMBY_USER_ID.to_owned(),
-            token: ServiceSecret::from(EMBY_TOKEN),
-        },
         QueueCredential::Audiobookshelf {
             server_url: ABS_SERVER_URL.to_owned(),
             api_key: ServiceSecret::from(ABS_API_KEY),
