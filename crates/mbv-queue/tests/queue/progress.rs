@@ -123,3 +123,56 @@ fn refresh_cannot_prune_active_slot() {
     assert!(queue.slot(active).is_some());
     assert!(queue.slot(inactive).is_none());
 }
+
+// ---------------------------------------------------------------------------
+// The one predicate for the kinds that keep no playback state.
+// ---------------------------------------------------------------------------
+
+fn emby_with_progress() -> QueueItem {
+    let mut emby = item("emby-progress");
+    emby.playback_position_ticks = 7 * TICKS_PER_SECOND;
+    emby.played = true;
+    QueueItem::Emby(Box::new(emby))
+}
+
+fn feed_with_progress() -> QueueItem {
+    let mut entry = feed("feed-progress");
+    entry.position_ticks = 5 * TICKS_PER_SECOND;
+    entry.played = true;
+    QueueItem::Feed(entry)
+}
+
+fn audiobookshelf_episode_with_progress() -> QueueItem {
+    QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(AudiobookshelfQueueItem {
+        played: true,
+        ..audiobookshelf_episode("lib1", "ep1")
+    }))
+}
+
+fn audiobookshelf_book_with_progress() -> QueueItem {
+    QueueItem::Audiobookshelf(AudiobookshelfItem::Book(AudiobookshelfBookQueueItem {
+        played: true,
+        ..audiobookshelf_book("lib1")
+    }))
+}
+
+/// Contract: `QueueItem::stored_progress` answers `Some` with the item's own
+/// position and played flag for Emby, Feed, and both Audiobookshelf shapes, and
+/// `None` for the kinds that keep no playback state: a Twitch stream (design
+/// D4) and a Subsonic track (design D10).
+#[rstest::rstest]
+#[case::emby(emby_with_progress(), Some((7, true)))]
+#[case::feed(feed_with_progress(), Some((5, true)))]
+#[case::audiobookshelf_episode(audiobookshelf_episode_with_progress(), Some((30, true)))]
+#[case::audiobookshelf_book(audiobookshelf_book_with_progress(), Some((900, true)))]
+#[case::twitch(super::twitch::twitch_item("https://www.twitch.tv/somechannel"), None)]
+#[case::subsonic(super::subsonic::subsonic_item(), None)]
+fn stored_progress_answers_every_item_kind(
+    #[case] item: QueueItem,
+    #[case] expected: Option<(i64, bool)>,
+) {
+    let progress = item
+        .stored_progress()
+        .map(|progress| (progress.position_ticks / TICKS_PER_SECOND, progress.played));
+    assert_eq!(progress, expected);
+}

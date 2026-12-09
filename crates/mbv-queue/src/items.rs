@@ -1,3 +1,4 @@
+use super::SlotProgress;
 use mbv_emby_model::EmbyItem;
 
 #[doc(inline)]
@@ -531,26 +532,37 @@ impl QueueItem {
         }
     }
 
+    /// The progress this item stores — the position it resumes from and whether
+    /// it is played — or `None` for the kinds that keep no playback state: a
+    /// Twitch stream (design D4) and a Subsonic track (design D10). This is the
+    /// one exhaustive match over the kinds, so a new kind fails to compile until
+    /// it says whether it keeps playback state.
     #[must_use]
-    pub fn playback_position_ticks(&self) -> i64 {
+    pub fn stored_progress(&self) -> Option<SlotProgress> {
         match self {
-            Self::Emby(item) => item.playback_position_ticks,
-            Self::Feed(entry) => entry.position_ticks,
-            Self::Audiobookshelf(item) => item.playback_position_ticks(),
-            // A Twitch stream and a Subsonic track keep no position.
-            Self::Twitch(_) | Self::Subsonic(_) => 0,
+            Self::Emby(item) => Some(SlotProgress::from_item(item)),
+            Self::Feed(entry) => Some(SlotProgress {
+                position_ticks: entry.position_ticks,
+                played: entry.played,
+            }),
+            Self::Audiobookshelf(item) => Some(SlotProgress {
+                position_ticks: item.playback_position_ticks(),
+                played: item.played(),
+            }),
+            Self::Twitch(_) | Self::Subsonic(_) => None,
         }
     }
 
     #[must_use]
+    pub fn playback_position_ticks(&self) -> i64 {
+        self.stored_progress()
+            .map_or(0, |progress| progress.position_ticks)
+    }
+
+    #[must_use]
     pub fn played(&self) -> bool {
-        match self {
-            Self::Emby(item) => item.played,
-            Self::Feed(entry) => entry.played,
-            Self::Audiobookshelf(item) => item.played(),
-            // A Twitch stream and a Subsonic track record no played state.
-            Self::Twitch(_) | Self::Subsonic(_) => false,
-        }
+        self.stored_progress()
+            .is_some_and(|progress| progress.played)
     }
 
     /// Returns the inner `EmbyItem` if this is an Emby variant.

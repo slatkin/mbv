@@ -79,26 +79,10 @@ impl SlotProgress {
         }
     }
 
-    /// Progress from any item kind. Feed and Audiobookshelf slots carry
-    /// their local position and played state without entering Emby sync.
+    /// Progress from any item kind: the progress the item stores, or the
+    /// defaults for a kind that keeps none.
     pub(crate) fn from_queue_item(item: &QueueItem) -> Self {
-        match item {
-            QueueItem::Emby(emby) => Self::from_item(emby),
-            QueueItem::Feed(entry) => Self {
-                position_ticks: entry.position_ticks,
-                played: entry.played,
-            },
-            QueueItem::Audiobookshelf(item) => Self {
-                position_ticks: item.playback_position_ticks(),
-                played: item.played(),
-            },
-            // A Twitch item keeps no playback state (design D4), and a
-            // Subsonic track keeps no resume position (design D10).
-            QueueItem::Twitch(_) | QueueItem::Subsonic(_) => Self {
-                position_ticks: 0,
-                played: false,
-            },
-        }
+        item.stored_progress().unwrap_or_default()
     }
 }
 
