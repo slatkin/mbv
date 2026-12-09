@@ -8,7 +8,7 @@
 
 ## 2. Remove Expand all and Collapse all
 
-- [ ] 2.1 Remove `expand_all` and `collapse_all` from `GuiListHeaderFrame`, their header controls in `list/library/header.rs`, `GuiListHeaderAct::ExpandAll`/`CollapseAll` and every dispatch arm for them, and `write_expand_all`/`write_collapse_all` in `tree.rs` with their tests (design D8). Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass.
+- [x] 2.1 Remove `expand_all` and `collapse_all` from `GuiListHeaderFrame`, their header controls in `list/library/header.rs`, `GuiListHeaderAct::ExpandAll`/`CollapseAll` and every dispatch arm for them, and `write_expand_all`/`write_collapse_all` in `tree.rs` with their tests (design D8). Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass.
 
 ## 3. Accordion in the tree level
 
