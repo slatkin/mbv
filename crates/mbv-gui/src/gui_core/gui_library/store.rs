@@ -331,6 +331,40 @@ fn clear_failed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, g
     }
 }
 
+/// Report the collection a Music tree's write left open (change
+/// `tree-accordion-library-roots` design D10): the core keeps the collection the
+/// destination opened, so the launch entry can save it (task 7.3), and a
+/// collection whose album load failed asks for its albums again (design D6) —
+/// the failed-mark clear runs through [`refetch_group_albums`], so an open by
+/// Enter asks again the way a press does, and a repaint alone requests nothing.
+/// Only a report that changes the kept collection asks: the clear leaves the
+/// collection fetching, so a second report of the same row asks nothing more.
+pub(crate) fn open_music_collection(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    collection: Option<&str>,
+) {
+    let previous = match collection {
+        Some(key) => gui.music_open_collections.insert(dest, key.to_owned()),
+        None => gui.music_open_collections.remove(&dest),
+    };
+    let Some(collection) = collection else {
+        return;
+    };
+    if previous.as_deref() == Some(collection) {
+        return;
+    }
+    if matches!(
+        gui.music_albums
+            .get(&dest)
+            .and_then(|groups| groups.get(collection)),
+        Some(GuiGroupAlbums::Failed)
+    ) {
+        refetch_group_albums(app, gui, dest, collection);
+    }
+}
+
 /// The Music destination's collection-command site
 /// (gui-collection-dropdown design D5): the destination-level and stale-key
 /// rejects, the group or member catalog, and the one selection install the

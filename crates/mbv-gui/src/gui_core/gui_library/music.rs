@@ -89,6 +89,15 @@ pub(crate) fn collection_row_id(collection_key: &str) -> String {
     format!("{COLLECTION_PREFIX}{collection_key}")
 }
 
+/// The collection a collection row's key names (change
+/// `tree-accordion-library-roots` design D10): the collection's stable Service
+/// id, which is what the open-collection report keeps and the launch entry
+/// saves. `None` for a key that names no collection row.
+#[must_use]
+pub(crate) fn collection_of_row_key(row_key: &str) -> Option<&str> {
+    row_key.strip_prefix(COLLECTION_PREFIX)
+}
+
 /// The row id `id` takes inside the collection `collection_key` (design D5):
 /// the collection's own key, then the row's encoding, so one artist that shows
 /// under two collections mints two distinct artist rows. A destination with no

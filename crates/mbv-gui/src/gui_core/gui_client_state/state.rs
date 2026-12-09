@@ -119,6 +119,11 @@ pub struct GuiClientState {
     /// page.
     pub(crate) music_artist_pages:
         std::collections::HashMap<MusicDestination, GuiMusicArtistPagePick>,
+    /// The Music collection each destination has open, by destination (change
+    /// `tree-accordion-library-roots` design D10): the collection row the tree
+    /// last reported open, by its stable Service id, so the launch entry saves
+    /// the open collection in place of the checked set (task 7.3).
+    pub(crate) music_open_collections: std::collections::HashMap<MusicDestination, String>,
     /// The row a library row menu was opened on.
     pub(crate) library_row_menu_target: Option<GuiLibraryMenuRow>,
     /// The artwork rows the GUI last had in view, by row-art scope.
@@ -276,6 +281,7 @@ impl GuiClientState {
         self.music_union_picks.retain(|key, _| *key != dest);
         self.music_track_picks.retain(|(key, _), _| *key != dest);
         self.music_artist_pages.retain(|key, _| *key != dest);
+        self.music_open_collections.retain(|key, _| *key != dest);
     }
 
     /// Clear every destination's selection state, as a UI reset does.
@@ -286,6 +292,7 @@ impl GuiClientState {
         self.music_union_picks.clear();
         self.music_track_picks.clear();
         self.music_artist_pages.clear();
+        self.music_open_collections.clear();
     }
 
     /// The state a fresh `App` starts with, with the auto-hide preference it
@@ -302,6 +309,7 @@ impl GuiClientState {
             music_union_picks: std::collections::HashMap::new(),
             music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
+            music_open_collections: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
             home_selection: None,

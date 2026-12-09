@@ -63,6 +63,12 @@ pub enum GuiListAct {
     /// A press on the row's open control or a double-click on a tree parent,
     /// with the state the window wants.
     Toggle(GuiRowKey, bool),
+    /// The collection a tree's write left open, or `None` while it left none
+    /// (change `tree-accordion-library-roots` design D10): the tree sends it
+    /// when a write changes which collection row is in its open set, so the
+    /// open state the window owns reaches the core that saves it. A
+    /// destination with no collection rows ignores it.
+    OpenCollection(Option<GuiRowKey>),
     /// A right press on the row: it opens the row's context menu.
     Menu(GuiRowKey),
     /// A press on one of the row's hover actions.

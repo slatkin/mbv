@@ -225,3 +225,80 @@ fn a_press_on_a_collection_row_picks_no_row() {
         None
     );
 }
+
+/// A stub `App` over `http` whose Hip-Hop collection is loaded and whose Soul
+/// collection's album load failed: the open-collection report's one retry case.
+fn app_with_a_failed_collection(http: &MockHttp) -> App {
+    let app = app_with_music_groups(http);
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state.library_groups.insert(
+            MusicDestination::emby(0),
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
+            },
+        );
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(
+                HIPHOP.to_string(),
+                GuiGroupAlbums::Loaded(vec![stored_album(
+                    "alb-ill",
+                    "Licensed to Ill",
+                    "Beastie Boys",
+                    1986,
+                )]),
+            );
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(SOUL.to_string(), GuiGroupAlbums::Failed);
+    });
+    app
+}
+
+/// Contract (change `tree-accordion-library-roots` design D6, D10, task 5.7): a
+/// collection whose album load failed asks for them again when its row opens,
+/// once. The core keeps the opened collection for the launch entry, and the
+/// report clears the failed mark and starts the fetch — so an open by Enter asks
+/// again the way a press does, and a second report of the same row asks nothing
+/// more.
+#[test]
+fn opening_a_failed_collection_asks_again_once() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond(200, SOUL_ALBUMS);
+    let mut app = app_with_a_failed_collection(&http);
+    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new("collection:grp-soul")));
+
+    with_stub_gui(&mut app, |core| {
+        assert_eq!(
+            core.resolve_library_list(&open),
+            None,
+            "the report runs no command of the projection's"
+        );
+        core.resolve_library_list(&open);
+    });
+
+    assert!(
+        http.wait_for_requests(1, std::time::Duration::from_secs(2)),
+        "opening the failed collection asked for its albums again"
+    );
+    assert_eq!(
+        http.request_count(),
+        1,
+        "the second open of the same collection asked again"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .music_open_collections
+                .get(&MusicDestination::emby(0))
+                .cloned()
+        }),
+        Some(SOUL.to_string()),
+        "the core kept no open collection for the destination"
+    );
+}

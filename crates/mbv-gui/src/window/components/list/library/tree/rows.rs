@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::{ListRows, RowHeights};
@@ -31,6 +31,12 @@ use super::{TreeExtra, intent_sink, painted, rename_cells};
 /// and it is the gate every toggle passes, because a key it does not hold opens
 /// and closes nothing.
 pub(super) type Parents = Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>;
+
+/// The collection rows one frame carries, in the frame's order (change
+/// `tree-accordion-library-roots` design D10): the only rows whose open state
+/// the tree reports, so the open-collection report names the first of them the
+/// window's open set holds. A frame with no collection rows carries none.
+pub(in crate::window::components::list::library) type Collections = Arc<[GuiRowKey]>;
 
 /// One tree revision's painted artifact (design D4): the rows and their layout,
 /// the painted open facts, the parents of the expandable rows, and the sink.
@@ -130,6 +136,21 @@ pub(super) fn parent_index(frame: &GuiListFrame) -> Parents {
     Arc::new(parents)
 }
 
+/// The collection rows `frame` carries, in its own order (change
+/// `tree-accordion-library-roots` design D10). The tree never walks the frame
+/// for a key press: the build makes the list once per revision, and the key
+/// map hands the same list to the tree's own writes.
+pub(in crate::window::components::list::library) fn collections(
+    frame: &GuiListFrame,
+) -> Collections {
+    frame
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Collection)
+        .map(|row| row.key.clone())
+        .collect()
+}
+
 /// One revision's artifact (design D4): the paint walk, the parent index and the
 /// two key vecs the sink's acts gate on, the sink, and the rename draft's cells.
 /// The build runs the walk once, so the scroll ticks that follow read what it
@@ -154,6 +175,7 @@ fn build(
         id.clone(),
         states.clone(),
         Arc::clone(&parents),
+        collections(frame),
     );
     let sink = ListSink::new(id.clone(), intent_send, Callback::new(|key: GuiRowKey| key));
     if let Some(draft) = state.rename.clone() {

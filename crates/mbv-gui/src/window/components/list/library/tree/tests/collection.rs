@@ -4,12 +4,25 @@
 //! closed collection paints no letter heading. The frames are the walk's own
 //! input, so no test paints a list, opens a window, or waits.
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
-use crate::window::components::list::row::WellEdge;
-use crate::window::list_states::ListState;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc;
 
-use super::super::TreeExtra;
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
+use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::viewport::ListRows;
+use crate::window::list_states::{ListState, ListStates, PaintedLayout};
+
+use super::super::super::heights::library_heights;
 use super::super::paint::{TreePaint, painted};
+use super::super::rows::parent_index;
+use super::super::{TreeExtra, collections, intent_sink, key_activate};
 use super::{key, painted_siblings, painted_wells, role_row, tree_frame};
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
@@ -110,5 +123,113 @@ fn closed_collections_paint_no_letter_heading() {
         painted_titles(&paint),
         vec!["Jazz".to_owned(), "Soul".to_owned()],
         "a closed collection's letter heading painted above the next collection row"
+    );
+}
+
+/// The acts the core link received, in the order the tree sent them.
+fn sent_acts(rx: &mpsc::Receiver<CoreInput>) -> Vec<GuiListAct> {
+    let mut acts = Vec::new();
+    while let Ok(input) = rx.try_recv() {
+        if let CoreInput::List(intent) = input {
+            acts.push(intent.act);
+        }
+    }
+    acts
+}
+
+/// Publish the painted facts a tree's key writes read (design D1, D4): the row
+/// layout, the painted keys, the painted open facts, and the parent index of
+/// `frame` at `state`.
+fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state: &ListState) {
+    let paint = painted(frame, state);
+    let cached = ListRows::new(paint.rows, library_heights(frame), None);
+    states.publish_painted(
+        &frame.id,
+        PaintedLayout {
+            layout: cached.layout.clone(),
+            keys: Some(cached.rows.iter().map(|row| row.key.clone()).collect()),
+            open: Some(Arc::new(paint.open)),
+            parents: Some(parent_index(frame)),
+        },
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10, task 5.7): an
+/// Enter open of a collection row reports the collection it leaves open, so the
+/// core keeps the open collection and asks a failed one again. Enter is the key
+/// path, so the report leaves the level's own write rather than the sink.
+#[test]
+fn an_enter_open_reports_the_collection() {
+    let frame = collection_frame();
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&opened);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            publish_key_facts(&states, &frame, &ListState::default());
+            key_activate(&states, &id, &key("Jazz"), &frame, &link);
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *opened.borrow(),
+        vec![key("Jazz")],
+        "Enter opened no collection row"
+    );
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::OpenCollection(Some(key("Jazz")))],
+        "the Enter open reported no collection"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10): a toggle under a
+/// narrowing filter opens the node in the filter's closed set and leaves the
+/// window's open set alone, so no collection is reported — a temporary filter
+/// open is never saved.
+#[test]
+fn a_toggle_under_the_filter_reports_nothing() {
+    let frame = collection_frame();
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame): (mpsc::Sender<CoreInput>, GuiListFrame)| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            let sink = intent_sink(
+                CoreLink::clone(&link),
+                id.clone(),
+                states.clone(),
+                parent_index(&frame),
+                collections(&frame),
+            );
+            states.update(&id, |state| state.filter = "Blue 2".to_owned());
+            sink.call(GuiListIntent::new(
+                id.clone(),
+                GuiListAct::Toggle(key("Jazz"), true),
+            ));
+            assert!(
+                states.state(&id).open.is_empty(),
+                "a filtered toggle wrote the open set"
+            );
+            rsx! {}
+        },
+        (tx, frame),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::Toggle(key("Jazz"), true)],
+        "the filtered toggle reported a collection"
     );
 }

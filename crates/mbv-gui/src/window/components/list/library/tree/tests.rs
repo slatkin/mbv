@@ -29,7 +29,7 @@ use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDra
 use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::parent_index;
-use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
+use super::{Collections, TreeExtra, collections, intent_sink, rename_cells, settle_anchor};
 
 mod collection;
 mod pinned;
@@ -306,6 +306,7 @@ fn toggled(frame: &GuiListFrame, initial: ListState, acts: &[GuiListAct]) -> Lis
                 id.clone(),
                 states.clone(),
                 parent_index(&case.frame),
+                collections(&case.frame),
             );
             states.update(&id, |state| *state = case.initial);
             for act in case.acts {
@@ -340,6 +341,7 @@ fn a_toggle_opens_its_row_and_sends_its_act() {
                     (key(TOP), None),
                     (key(NESTED), Some(key(TOP))),
                 ])),
+                Collections::default(),
             );
             sink.call(GuiListIntent::new(
                 id.clone(),
@@ -661,6 +663,7 @@ fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
                 id.clone(),
                 states.clone(),
                 parent_index(&frame),
+                collections(&frame),
             );
             states.update(&id, |state| {
                 state.open = vec![key("Show"), key("Season"), key("Disc")];

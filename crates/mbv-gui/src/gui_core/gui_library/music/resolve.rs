@@ -26,7 +26,9 @@ use crate::gui_core::{
 };
 
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
-use super::{GuiMusicArtistPagePick, album_row_id, artist_row_id, row_in_collection};
+use super::{
+    GuiMusicArtistPagePick, album_row_id, artist_row_id, collection_of_row_key, row_in_collection,
+};
 use mbv_ui_msg::QueueInsertAt;
 
 /// One row of the Music tree that a list act addresses.
@@ -57,6 +59,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
 ) -> Option<GuiLibraryCommand> {
     let projection = core.gui_music_projection(dest);
     match act {
+        GuiListAct::OpenCollection(key) => open_collection(core, dest, key.as_ref()),
         GuiListAct::Press(key) => press(dest, &projection, key),
         GuiListAct::Activate(key) => activate(dest, &projection, key),
         GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
@@ -124,6 +127,21 @@ fn artist_row<'a>(
         .artists
         .iter()
         .find(|artist| artist_row_id(&artist.artist_key) == artist_id)
+}
+
+/// The open-collection report (change `tree-accordion-library-roots` design
+/// D10): the tree sends it when a write changes which collection row is open, so
+/// the core keeps the collection and asks a failed one again (design D6). The
+/// report runs no projection command — the open state is the window's, and the
+/// act names no row to pick — so nothing the list shows changes with it.
+fn open_collection(
+    core: &mut GuiCore,
+    dest: MusicDestination,
+    key: Option<&GuiRowKey>,
+) -> Option<GuiLibraryCommand> {
+    let collection = key.and_then(|key| collection_of_row_key(key.as_str()));
+    super::super::store::open_music_collection(&mut core.app, &mut core.gui, dest, collection);
+    None
 }
 
 /// A press picks the row (gui-music-artist-page design D6): an artist row picks
@@ -534,6 +552,7 @@ fn body_act(
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::OpenCollection(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }

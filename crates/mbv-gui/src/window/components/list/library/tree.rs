@@ -24,6 +24,11 @@
 //! the row where the user saw it (design D2).
 //! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
+//! A write that changes which collection row is open reports that collection to
+//! the core (`GuiListAct::OpenCollection`, change `tree-accordion-library-roots`
+//! design D10), so the core keeps the open collection and asks a failed one
+//! again; no other write reports one, and a toggle under the filter reports
+//! nothing because it leaves the open set alone.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -68,7 +73,8 @@ mod rows;
 
 use paint::painted;
 use pinned::{BandWiring, pinned_band, pinned_band_height};
-use rows::{Parents, use_tree_rows};
+pub(super) use rows::Collections;
+use rows::{Parents, collections, use_tree_rows};
 
 #[cfg(test)]
 mod tests;
@@ -282,6 +288,17 @@ fn siblings_of(parents: &Parents, key: &GuiRowKey) -> Vec<GuiRowKey> {
         .collect()
 }
 
+/// The collection a tree's open set leaves open (change
+/// `tree-accordion-library-roots` design D10): the first of the frame's
+/// collection rows that is open, in catalog order. At most one is open, because
+/// an open closes its siblings, so the first one is the answer.
+fn open_collection(collections: &[GuiRowKey], open: &[GuiRowKey]) -> Option<GuiRowKey> {
+    collections
+        .iter()
+        .find(|collection| open.contains(collection))
+        .cloned()
+}
+
 /// One toggle's write (the machine, design D1): under a narrowing filter the
 /// write names the filter's closed set, whose nodes stay shut while the filter
 /// opens their matches; outside a filter it names the open set.
@@ -295,14 +312,22 @@ fn siblings_of(parents: &Parents, key: &GuiRowKey) -> Vec<GuiRowKey> {
 /// above the row drops its painted rows, so the row rises by their height. The
 /// offset in view it holds now is what the next render restores
 /// ([`settle_anchor`]).
+///
+/// The write reports the collection the open set holds afterwards when it
+/// changed (change `tree-accordion-library-roots` design D10). A toggle under a
+/// narrowing filter never touches the open set, so a temporary open of a
+/// collection is reported to no one.
 fn write_toggle(
     states: &ListStates,
     id: &GuiListId,
     parents: &Parents,
+    collections: &[GuiRowKey],
     key: &GuiRowKey,
     open: bool,
-) {
-    let filter_narrowing = narrowing(&states.state(id).filter);
+) -> Option<GuiListAct> {
+    let held = states.state(id);
+    let filter_narrowing = narrowing(&held.filter);
+    let before = open_collection(collections, &held.open);
     let siblings = if open {
         siblings_of(parents, key)
     } else {
@@ -313,6 +338,7 @@ fn write_toggle(
     } else {
         None
     };
+    let mut after = before.clone();
     states.update(id, |state| {
         if let Some(offset_in_view) = anchor {
             state.pending_anchor = Some((key.clone(), offset_in_view));
@@ -334,7 +360,9 @@ fn write_toggle(
                 opened.push(key.clone());
             }
         }
+        after = open_collection(collections, &state.open);
     });
+    (before != after).then_some(GuiListAct::OpenCollection(after))
 }
 
 /// The one-shot scroll anchor's other half (design D2): after the write rebuilt
@@ -364,15 +392,27 @@ pub(super) fn settle_anchor(
 /// The toggle the shared key map records (design D1, D4, D7): the map's Right
 /// and Left keys name the open state a row's key takes, and the level records the
 /// write for a tree's frame. Only an expandable row the tree last painted opens
-/// or closes, and the parent index it published names them.
-pub(super) fn key_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, open: bool) {
+/// or closes, and the parent index it published names them. The write's
+/// open-collection report goes to the core ahead of the act the map sends
+/// (change `tree-accordion-library-roots` design D10).
+pub(super) fn key_toggle(
+    states: &ListStates,
+    id: &GuiListId,
+    key: &GuiRowKey,
+    open: bool,
+    frame: &GuiListFrame,
+    link: &CoreLink,
+) {
     let Some(parents) = states.painted_parents(id) else {
         return;
     };
     if !parents.contains_key(key) {
         return;
     }
-    write_toggle(states, id, &parents, key, open);
+    let report = write_toggle(states, id, &parents, &collections(frame), key, open);
+    if let Some(report) = report {
+        link.list(GuiListIntent::new(id.clone(), report));
+    }
 }
 
 /// The toggle Enter records (design D1, D4, D7): Enter over an expandable painted
@@ -382,8 +422,15 @@ pub(super) fn key_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, o
 /// sends still goes to the core, whose resolve owns the destination's behaviour
 /// (a parent's resolve runs none, so the flip is the whole answer; a Playlists
 /// playlist's resolve opens or collapses the core's one open node, whose frame
-/// lands and the screen's mirror follows).
-pub(super) fn key_activate(states: &ListStates, id: &GuiListId, key: &GuiRowKey) {
+/// lands and the screen's mirror follows). The write's open-collection report
+/// goes to the core, so an Enter open of a collection reaches it too.
+pub(super) fn key_activate(
+    states: &ListStates,
+    id: &GuiListId,
+    key: &GuiRowKey,
+    frame: &GuiListFrame,
+    link: &CoreLink,
+) {
     let Some(parents) = states.painted_parents(id) else {
         return;
     };
@@ -391,24 +438,41 @@ pub(super) fn key_activate(states: &ListStates, id: &GuiListId, key: &GuiRowKey)
         return;
     }
     let open = states.painted_open(id, key).is_some_and(|open| open);
-    write_toggle(states, id, &parents, key, !open);
+    let report = write_toggle(states, id, &parents, &collections(frame), key, !open);
+    if let Some(report) = report {
+        link.list(GuiListIntent::new(id.clone(), report));
+    }
 }
 
 /// The tree's own half of its acts (design D1, D7): the write each act does to
 /// the window's list state before the core sees it. A press picks the row; a
 /// toggle records the open state of an expandable painted row; a sort returns
 /// the list to its first row. Every act still goes to the core, whose resolve
-/// owns the destination's behaviour.
-fn write_act(act: &GuiListAct, states: &ListStates, id: &GuiListId, parents: &Parents) {
+/// owns the destination's behaviour. A toggle's write answers the
+/// open-collection report it owes the core, if any (design D10).
+fn write_act(
+    act: &GuiListAct,
+    states: &ListStates,
+    id: &GuiListId,
+    parents: &Parents,
+    collections: &[GuiRowKey],
+) -> Option<GuiListAct> {
     match act {
-        GuiListAct::Press(key) => states.select(id, Some(key.clone())),
-        GuiListAct::Toggle(key, open) => {
-            if parents.contains_key(key) {
-                write_toggle(states, id, parents, key, *open);
-            }
+        GuiListAct::Press(key) => {
+            states.select(id, Some(key.clone()));
+            None
         }
-        GuiListAct::Header(GuiListHeaderAct::Sort(_)) => reset_scroll_top(states.store(id)),
-        _ => {}
+        GuiListAct::Toggle(key, open) => {
+            if !parents.contains_key(key) {
+                return None;
+            }
+            write_toggle(states, id, parents, collections, key, *open)
+        }
+        GuiListAct::Header(GuiListHeaderAct::Sort(_)) => {
+            reset_scroll_top(states.store(id));
+            None
+        }
+        _ => None,
     }
 }
 
@@ -462,15 +526,19 @@ pub(super) fn rename_cells(
 /// The tree's acts (design D1, D7): every act writes the tree's own half into
 /// the window's list state, then goes to the core, whose resolve owns the
 /// destination's behaviour. The parent index gates the toggles and names the
-/// siblings each open closes.
+/// siblings each open closes, and the collection rows name the collection a
+/// write reports to the core (design D10).
 pub(super) fn intent_sink(
     link: CoreLink,
     id: GuiListId,
     states: ListStates,
     parents: Parents,
+    collections: Collections,
 ) -> Callback<GuiListIntent> {
     Callback::new(move |intent: GuiListIntent| {
-        write_act(&intent.act, &states, &id, &parents);
+        if let Some(report) = write_act(&intent.act, &states, &id, &parents, &collections) {
+            link.list(GuiListIntent::new(id.clone(), report));
+        }
         link.list(intent);
     })
 }
