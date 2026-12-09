@@ -41,7 +41,7 @@ leaves the workspace building and `make checks` green. Follow `docs/recipes.md`
 
 ## 7. Integration check
 
-- [ ] 7.1 Run `make format`, `make checks`, `make test`, `make docs-links`, and `openspec validate mbvd-emby-stored-setup`. Fix every failure.
+- [x] 7.1 Run `make format`, `make checks`, `make test`, `make docs-links`, and `openspec validate mbvd-emby-stored-setup`. Fix every failure.
 
 ## Workflow follow-up
 
