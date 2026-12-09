@@ -1,9 +1,13 @@
 mod error;
+mod reconcile;
 
 pub use error::DaemonError;
 use mbv_config as config;
 use mbv_core::applog;
 use mimalloc::MiMalloc;
+use reconcile::reconcile_running_owner;
+use std::io::{self, IsTerminal, Write};
+use std::time::Duration;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
@@ -24,7 +28,7 @@ fn cap_glibc_arenas() {
 
 fn print_usage() {
     eprintln!(
-        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--version]"
+        "Usage: mbvd [--audio-only] [--log-level <level[,target=level...]>] [-q|--quit] [--connect emby] [--version]"
     );
     eprintln!(
         "  --log-level accepts a level (error, warn, info, debug, trace; default info) optionally followed by target overrides, e.g. info,player=debug"
@@ -47,6 +51,7 @@ enum Action {
         audio_only: bool,
         log_level: applog::LogSpec,
     },
+    ConnectEmby,
     Quit,
     Help,
     Version,
@@ -64,6 +69,7 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
             "--help" | "-h" => select_action(&mut action, Action::Help)?,
             "--version" | "-V" => select_action(&mut action, Action::Version)?,
             "--quit" | "-q" => select_action(&mut action, Action::Quit)?,
+            "--connect" => parse_connect_action(args, &mut i, &mut action)?,
             arg => {
                 return Err(DaemonError::usage(format!(
                     "mbvd: unknown argument {arg:?}"
@@ -71,6 +77,11 @@ fn parse_action(args: &[String]) -> Result<Action, DaemonError> {
             }
         }
         i += 1;
+    }
+    if audio_only && matches!(action, Some(Action::ConnectEmby)) {
+        return Err(DaemonError::usage(
+            "mbvd: service administration cannot be combined with daemon selectors",
+        ));
     }
     Ok(action.unwrap_or(Action::Serve {
         audio_only,
@@ -88,6 +99,28 @@ fn parse_log_level(args: &[String], i: &mut usize) -> Result<applog::LogSpec, Da
     applog::LogSpec::parse(value).map_err(|error| DaemonError::usage(format!("mbvd: {error}")))
 }
 
+fn parse_connect_action(
+    args: &[String],
+    i: &mut usize,
+    action: &mut Option<Action>,
+) -> Result<(), DaemonError> {
+    *i += 1;
+    let Some(service) = args.get(*i) else {
+        return Err(DaemonError::usage(
+            "mbvd: --connect requires a Service (supported: emby)",
+        ));
+    };
+    let next = match service.as_str() {
+        "emby" => Action::ConnectEmby,
+        _ => {
+            return Err(DaemonError::usage(
+                "mbvd: unsupported Service; supported Services: emby",
+            ));
+        }
+    };
+    select_action(action, next)
+}
+
 fn select_action(action: &mut Option<Action>, next: Action) -> Result<(), DaemonError> {
     if action.is_some() {
         return Err(DaemonError::usage(
@@ -95,6 +128,144 @@ fn select_action(action: &mut Option<Action>, next: Action) -> Result<(), Daemon
         ));
     }
     *action = Some(next);
+    Ok(())
+}
+
+fn interactive_terminal() -> bool {
+    io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
+fn prompt(label: &str) -> Result<String, DaemonError> {
+    print!("{label}: ");
+    io::stdout()
+        .flush()
+        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
+    let mut value = String::new();
+    io::stdin()
+        .read_line(&mut value)
+        .map_err(|error| DaemonError::failure_context("mbvd: input failed", error))?;
+    Ok(value.trim().to_string())
+}
+
+fn prompt_secret(label: &str) -> Result<String, DaemonError> {
+    let stdin = io::stdin();
+    let mut termios = nix::sys::termios::tcgetattr(&stdin)
+        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
+    let original = termios.clone();
+    termios
+        .local_flags
+        .remove(nix::sys::termios::LocalFlags::ECHO);
+    nix::sys::termios::tcsetattr(&stdin, nix::sys::termios::SetArg::TCSADRAIN, &termios)
+        .map_err(|error| DaemonError::failure_context("mbvd: prompt failed", error))?;
+    let result = prompt(label);
+    let _ = nix::sys::termios::tcsetattr(&stdin, nix::sys::termios::SetArg::TCSADRAIN, &original);
+    println!();
+    result
+}
+
+fn administration_lock(stem: &str) -> Result<nix::fcntl::Flock<std::fs::File>, DaemonError> {
+    let path = config::data_dir_system_or_local().join(format!("{stem}-connect.lock"));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            DaemonError::failure_context("mbvd: cannot create administration lock", error)
+        })?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(|error| {
+            DaemonError::failure_context("mbvd: cannot open administration lock", error)
+        })?;
+    nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusiveNonblock).map_err(
+        |(_, error)| {
+            DaemonError::failure(format!(
+                "mbvd: another {stem} administration command is running: {error}"
+            ))
+        },
+    )
+}
+
+fn classified_auth_error(is_auth: bool) -> &'static str {
+    if is_auth {
+        "mbvd: Emby authentication rejected"
+    } else {
+        "mbvd: Emby server unavailable or returned an invalid authentication response"
+    }
+}
+
+fn exchange_emby_credentials(
+    client: &mbv_emby::EmbyClient,
+    server_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<mbv_emby::EmbyCredentialExchange, DaemonError> {
+    Ok(client.exchange_credentials_bounded(
+        server_url,
+        username,
+        password,
+        Duration::from_secs(10),
+    )?)
+}
+
+fn commit_emby_setup(
+    existing: Option<&config::EmbySetup>,
+    exchange: mbv_emby::EmbyCredentialExchange,
+) -> Result<config::EmbySetup, DaemonError> {
+    let mut setup = config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id)
+        .with_username(exchange.username);
+    setup.revision = match existing.as_ref() {
+        None => 1,
+        Some(old) => old
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| DaemonError::failure("mbvd: Emby setup revision exhausted"))?,
+    };
+    let same_server = existing
+        .as_ref()
+        .is_some_and(|old| old.server_url == setup.server_url);
+    if existing.is_none() || same_server {
+        config::persist_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
+            DaemonError::failure_context("mbvd: could not persist Emby setup", error)
+        })?;
+    } else {
+        config::replace_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
+            DaemonError::failure_context("mbvd: could not replace Emby setup", error)
+        })?;
+    }
+    Ok(setup)
+}
+
+fn connect_emby() -> Result<(), DaemonError> {
+    if !interactive_terminal() {
+        return Err(DaemonError::usage(
+            "mbvd: --connect emby requires an interactive terminal",
+        ));
+    }
+    let _lock = administration_lock("emby")?;
+    let server_url = prompt("Emby server URL")?;
+    let username = prompt("Username")?;
+    let password = prompt_secret("Password")?;
+    let config = config::load_config().map_err(|error| {
+        DaemonError::failure_context("mbvd: could not load owner configuration", error)
+    })?;
+    let existing = config.emby_setup.clone();
+    let client = mbv_emby::EmbyClient::new(config);
+    let exchange = exchange_emby_credentials(&client, &server_url, &username, &password)?;
+    let setup = commit_emby_setup(existing.as_ref(), exchange)?;
+    if daemon_running() {
+        reconcile_running_owner(mbv_queue::ServiceKind::Emby, setup.revision)?;
+        println!(
+            "mbvd: Emby setup committed and active for {}",
+            setup.server_url
+        );
+    } else {
+        println!(
+            "mbvd: Emby setup committed for {}; loaded on next startup",
+            setup.server_url
+        );
+    }
     Ok(())
 }
 
@@ -162,6 +333,7 @@ fn run() -> Result<(), DaemonError> {
             println!("mbvd {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Action::ConnectEmby => return connect_emby(),
         Action::Quit => {
             println!("{}", stop_daemon()?);
             return Ok(());
@@ -226,7 +398,13 @@ fn main() {
 }
 
 fn exit_code_for_error(error: &DaemonError) -> i32 {
-    if error.is_usage_error() { 2 } else { 1 }
+    if error.is_restart_required() {
+        3
+    } else if error.is_usage_error() {
+        2
+    } else {
+        1
+    }
 }
 
 #[cfg(test)]

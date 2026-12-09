@@ -23,16 +23,6 @@ fn log_level_flag_accepts_supported_values_and_rejects_invalid_values() {
     parse_action(&["--log-level".into()]).unwrap_err();
 }
 
-/// Contract (design D11): `mbvd` has no Service administration action, so an
-/// old selector arrives as an unknown argument.
-#[test]
-fn connect_selector_is_an_unknown_argument() {
-    let error = parse_action(&["--connect".into(), "emby".into()]).unwrap_err();
-
-    assert!(error.is_usage_error());
-    assert_eq!(error.to_string(), "mbvd: unknown argument \"--connect\"");
-}
-
 fn assert_exit_code(error: &DaemonError, message: &str, code: i32) {
     assert_eq!(error.to_string(), message);
     assert_eq!(

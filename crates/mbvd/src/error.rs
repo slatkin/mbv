@@ -12,6 +12,7 @@ pub struct DaemonError {
 enum DaemonErrorKind {
     Failure,
     Usage,
+    RestartRequired,
 }
 
 impl DaemonError {
@@ -29,11 +30,22 @@ impl DaemonError {
         Self::new(DaemonErrorKind::Usage, message)
     }
 
+    pub(crate) fn restart_required(message: impl Into<String>) -> Self {
+        Self::new(DaemonErrorKind::RestartRequired, message)
+    }
+
     pub(crate) fn failure_context<E>(context: impl Into<String>, source: E) -> Self
     where
         E: Error + Send + Sync + 'static,
     {
         Self::with_context(DaemonErrorKind::Failure, context, source)
+    }
+
+    pub(crate) fn restart_context<E>(context: impl Into<String>, source: E) -> Self
+    where
+        E: Error + Send + Sync + 'static,
+    {
+        Self::with_context(DaemonErrorKind::RestartRequired, context, source)
     }
 
     fn with_context<E>(kind: DaemonErrorKind, context: impl Into<String>, source: E) -> Self
@@ -62,7 +74,13 @@ impl DaemonError {
         match self.kind {
             DaemonErrorKind::Failure => "mbvd.failure",
             DaemonErrorKind::Usage => "mbvd.usage",
+            DaemonErrorKind::RestartRequired => "mbvd.restart_required",
         }
+    }
+
+    #[must_use]
+    pub fn is_restart_required(&self) -> bool {
+        matches!(self.kind, DaemonErrorKind::RestartRequired)
     }
 
     #[must_use]
@@ -82,6 +100,18 @@ impl Error for DaemonError {
         self.source
             .as_deref()
             .map(|source| source as &(dyn Error + 'static))
+    }
+}
+
+impl From<mbv_emby::EmbyError> for DaemonError {
+    fn from(source: mbv_emby::EmbyError) -> Self {
+        let message = crate::classified_auth_error(source.is_auth()).to_owned();
+        Self {
+            kind: DaemonErrorKind::Failure,
+            message,
+            source: Some(Box::new(source)),
+            backtrace: Backtrace::capture(),
+        }
     }
 }
 
