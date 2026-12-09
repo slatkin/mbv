@@ -20,6 +20,7 @@ Defines how a Subsonic music folder appears and behaves as a Music library desti
 - [music-library-hero](../music-library-hero/spec.md)
 - [service-library-config](../service-library-config/spec.md)
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
+- [40 Every art surface names each Service's own cover source](../../../docs/invariants/40-every-art-surface-names-each-services-cover-source.md)
 
 ## Requirements
 

@@ -15,6 +15,7 @@ artwork or the header row carries the title.
 - [dimmed-backdrop-images](../dimmed-backdrop-images/spec.md)
 - [16 The title site is decided before the panel first displays](../../../docs/invariants/16-title-site-follows-painted-overlay-key.md)
 - [20 A resize drag never re-encodes images on the sync thread](../../../docs/invariants/20-resize-drag-never-reencodes-images-inline.md)
+- [40 Every art surface names each Service's own cover source](../../../docs/invariants/40-every-art-surface-names-each-services-cover-source.md)
 
 ## Requirements
 
@@ -213,7 +214,10 @@ resolvable logo reference, and items that are not Emby movies or episodes SHALL 
 The Queue card's artwork key and fetch chain SHALL depend on the item type. A Movie SHALL use the
 landscape key `{id}:QB` and fetch `Backdrop` then `Primary`, without `Logo`. An Episode SHALL
 keep the portrait key `{id}:P` and fetch `Primary`, `Thumb`, `Backdrop`, `Logo`, so its card shows
-the episode's own still and never the series' art. A watched Session's now-playing item held
+the episode's own still and never the series' art. A Subsonic track SHALL use the album cover the
+track names, read under the Subsonic cover key `subsonic:{library_id}:{cover_id}:{size}` at the
+Hero size, so the card and the album's Hero art share one cache entry; a track whose album names
+no cover SHALL paint the placeholder. A watched Session's now-playing item held
 without an item record SHALL choose key and chain by its item type with the same split. MPRIS art
 SHALL fall back to the landscape key when the portrait key is not cached.
 
@@ -227,6 +231,12 @@ SHALL fall back to the landscape key when the portrait key is not cached.
 
 - **WHEN** an Episode is the card's item
 - **THEN** its artwork is cached under `{id}:P` and fetched `Primary` first
+
+#### Scenario: Subsonic track card shares its album's Hero cover
+
+- **WHEN** a Subsonic track whose album names cover art is the card's item
+- **THEN** its artwork is read under `subsonic:{library_id}:{cover_id}:600`
+- **AND** that entry is the one the album's Hero art fetched
 
 #### Scenario: MPRIS finds a Movie's art
 

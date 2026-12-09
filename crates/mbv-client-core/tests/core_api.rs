@@ -10,6 +10,7 @@
 //! `tests/core_api/` (one binary per crate; no `mod.rs`).
 
 mod core_api {
+    mod card_artwork;
     mod card_title;
     mod client_capabilities;
     mod feeds_manage;

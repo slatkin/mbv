@@ -69,8 +69,9 @@ fn project_slotless_session(app: &mut App, projection: &mut QueueCardProjection)
     true
 }
 
-/// The active/selected slot holds a non-Emby item (or the queue is empty).
-fn project_audiobookshelf_cover(
+/// The active/selected slot holds a non-Emby item (or the queue is empty):
+/// each Service's own cover source fills the card from the item's ids.
+fn project_service_cover(
     app: &mut App,
     playback: mbv_ui_model::playback::PlaybackState,
     projection: &mut QueueCardProjection,
@@ -88,18 +89,48 @@ fn project_audiobookshelf_cover(
         let queue = app.displayed_queue();
         queue.item_at(queue.cursor()).cloned()
     });
-    let cover_id = match raw_item {
+    match raw_item {
+        Some(QueueItem::Subsonic(item)) => project_subsonic_cover(app, &item, projection),
         Some(QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Episode(ep))) => {
-            Some((ep.library_item_id, false))
+            project_audiobookshelf_cover(app, &ep.library_item_id, false, projection);
         }
         Some(QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Book(book))) => {
-            Some((book.library_item_id, true))
+            project_audiobookshelf_cover(app, &book.library_item_id, true, projection);
         }
-        _ => None,
+        _ => {}
+    }
+    true
+}
+
+/// The Subsonic track's album cover for the card (change
+/// `add-subsonic-service`, design D13): the cover the track's album names,
+/// fetched under the track's own Music folder at the Hero size, so the card
+/// and the album's Hero art share one cache entry. A track whose album names
+/// no cover, and one whose Service holds no committed client, keep the
+/// placeholder.
+fn project_subsonic_cover(
+    app: &mut App,
+    item: &mbv_queue::SubsonicQueueItem,
+    projection: &mut QueueCardProjection,
+) {
+    let Some(cover_id) = item.cover_id.as_deref().filter(|cover| !cover.is_empty()) else {
+        return;
     };
-    let Some((item_id, is_book)) = cover_id else {
-        return true;
-    };
+    projection.cache_key = app.subsonic_music_cover_key(
+        &item.library_id,
+        cover_id,
+        &mbv_images::ImageRendition::Hero,
+    );
+}
+
+/// The Audiobookshelf cover for the card: the episode's library item's cover,
+/// or the book's book-shaped one.
+fn project_audiobookshelf_cover(
+    app: &mut App,
+    item_id: &str,
+    is_book: bool,
+    projection: &mut QueueCardProjection,
+) {
     let Some(server_url) = app
         .config
         .lock()
@@ -108,20 +139,19 @@ fn project_audiobookshelf_cover(
         .as_ref()
         .map(|setup| setup.server_url.clone())
     else {
-        return true;
+        return;
     };
     if is_book {
-        app.fetch_audiobookshelf_book_cover(server_url.clone(), item_id.clone());
+        app.fetch_audiobookshelf_book_cover(server_url.clone(), item_id.to_owned());
     } else {
-        app.fetch_audiobookshelf_cover(server_url.clone(), item_id.clone());
+        app.fetch_audiobookshelf_cover(server_url.clone(), item_id.to_owned());
     }
     let cache_key = if is_book {
-        audiobookshelf_book_cover_cache_key(&server_url, &item_id, app.image_protocol_suffix())
+        audiobookshelf_book_cover_cache_key(&server_url, item_id, app.image_protocol_suffix())
     } else {
-        audiobookshelf_cover_cache_key(&server_url, &item_id, app.image_protocol_suffix())
+        audiobookshelf_cover_cache_key(&server_url, item_id, app.image_protocol_suffix())
     };
     projection.cache_key = Some(cache_key);
-    true
 }
 
 fn prefetch_card_images(app: &mut App, cursor: usize) {
@@ -386,7 +416,7 @@ pub fn refresh_queue_card_image(app: &mut App, column_resizing: bool) -> Option<
         if slotless_active {
             project_slotless_session(app, &mut projection);
         } else {
-            project_audiobookshelf_cover(app, playback, &mut projection);
+            project_service_cover(app, playback, &mut projection);
         }
         let record = queue_title_site(app, &mut projection, playback, column_resizing);
         app.queue_card_projection = projection;
