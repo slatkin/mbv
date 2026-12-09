@@ -72,7 +72,7 @@ mod pinned;
 mod rows;
 
 use paint::painted;
-use pinned::{BandWiring, pinned_band, pinned_band_height};
+use pinned::{BandWiring, pinned_band, pinned_band_height, rail_region};
 pub(super) use rows::Collections;
 use rows::{Parents, collections, use_tree_rows};
 
@@ -544,7 +544,9 @@ pub(super) fn intent_sink(
 }
 
 /// One tree Library destination's list (design D1, D4): the header band, the
-/// rows over native scroll, and the letter rail where the frame carries one. The list reads its carried
+/// rows over native scroll, and the letter rail where the frame carries one and
+/// the open collection the viewport's first row belongs to scopes it
+/// (`tree-accordion-library-roots` design D7). The list reads its carried
 /// frame through the section handle, so a panel repaint never deep-clones the
 /// frame's rows for it.
 ///
@@ -629,6 +631,21 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
+    // The rail's scope (`tree-accordion-library-roots` design D7): a tree that
+    // paints collection rows shows the rail only while the first row in view
+    // belongs to an open collection, and its letters cover that collection's rows
+    // alone. A tree with no collection row keeps the rail it paints today.
+    let entries = rail_region(&rows, &open, &cached.layout, states.scroll(&id).scroll_top)
+        .and_then(|scoped| {
+            frame.letters.as_ref().map(|letters| {
+                rail_entries(scoped, letters, frame.header.layout.unwrap_or_default())
+            })
+        });
+    // Whether the rail paints: the scroller's padding and the band's span follow
+    // this fact rather than the frame's letters, so the rows keep a rail's edge
+    // only while the rail is beside them. The tree's rows are laid out by role, so
+    // the padding moves no row and no scroll offset with it.
+    let railed = entries.as_ref().is_some_and(|entries| !entries.is_empty());
     let wiring = ViewportWiring {
         source: &source,
         cached: &cached,
@@ -636,11 +653,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: if lettered {
-            RAIL_PADDING
-        } else {
-            SHELL_PADDING
-        },
+        padding: if railed { RAIL_PADDING } else { SHELL_PADDING },
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
@@ -648,8 +661,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
 
     // The rail (design D6): a name-sorted tree's letters, each anchored on its
     // first painted row; a press scrolls that row into view.
-    let rail = frame.letters.as_ref().map(|letters| {
-        let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());
+    let rail = entries.map(|entries| {
         let jump_states = states.clone();
         let jump_id = id.clone();
         let jump_rows = Arc::clone(&rows);
@@ -662,16 +674,13 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             let band = pinned_band_height(&jump_rows, &jump_open, &jump_layout, &key);
             jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key, band);
         });
-        (!entries.is_empty()).then(|| {
-            rsx! {
-                LibraryLetterRail {
-                    letters: entries,
-                    jump,
-                }
+        rsx! {
+            LibraryLetterRail {
+                letters: entries,
+                jump,
             }
-        })
+        }
     });
-    let rail = rail.flatten();
 
     // The pinned band (design D3): the open path the viewport has scrolled past,
     // painted at the viewport's top. It is no part of the scroller, so it takes
@@ -686,7 +695,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         store: states.store(&id),
         sender: tree.sink.sender(),
         pick,
-        rail: if lettered { RAIL_WIDTH_PX } else { 0.0 },
+        rail: if railed { RAIL_WIDTH_PX } else { 0.0 },
     });
 
     // The base or the rail, inside the row that holds both, with the band over

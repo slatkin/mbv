@@ -33,6 +33,7 @@ use super::{Collections, TreeExtra, collections, intent_sink, rename_cells, sett
 
 mod collection;
 mod pinned;
+mod rail;
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";

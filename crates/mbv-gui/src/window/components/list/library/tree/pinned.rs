@@ -1,16 +1,19 @@
 //! TREE's pinned rows (`tree-accordion-library-roots` design D3): the rows of
-//! the open nodes a scrolled tree keeps at the top of its viewport.
+//! the open nodes a scrolled tree keeps at the top of its viewport. The rail's
+//! scope (design D7) starts from the same first-row-in-view walk, so it lives
+//! here too.
 //!
 //! The chain is data the tree already holds — the cached painted rows, their
 //! layout, and the painted open facts — so the walk runs on each scroll tick
-//! with no DOM measurement and no rebuild. [`pinned_chain`] is pure; the band
-//! that paints what it names reads it.
+//! with no DOM measurement and no rebuild. [`pinned_chain`] and
+//! [`rail_region`] are pure; the band that paints what it names, and the rail,
+//! read them.
 
 use std::collections::HashMap;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHandlers, SubtreeFacts, row_body, subtree_facts};
 use crate::window::components::list::sink::RowSender;
@@ -88,6 +91,46 @@ pub(super) fn pinned_band_height(
         .filter_map(|index| layout.span(*index))
         .map(|(_, height)| height)
         .sum()
+}
+
+/// The painted rows the letter rail covers (`tree-accordion-library-roots`
+/// design D7): the region of the open collection the first row in view belongs
+/// to, and every painted row for a tree that paints no collection row.
+///
+/// `None` means the list paints no rail: the frame has collection rows, and the
+/// first row in view belongs to no open one. The first row in view is the row
+/// [`pinned_chain`] starts from, and its collection is the nearest earlier-or-same
+/// row at depth 0, where a Music frame puts them (design D5) — so an open
+/// collection's own row being first in view is inside it, while a closed
+/// collection's row is inside no collection at all. A collection's region runs
+/// from its own row to the next depth-0 row, so a letter with no artist in the
+/// collection is disabled and a press stays inside it.
+pub(super) fn rail_region<'a>(
+    rows: &'a [ListRow<GuiRowKey, TreeExtra>],
+    open: &HashMap<GuiRowKey, bool>,
+    layout: &RowLayout,
+    top: f32,
+) -> Option<&'a [ListRow<GuiRowKey, TreeExtra>]> {
+    // A tree with no collection row has no scope to read: its rail covers the
+    // rows it paints, as a name-sorted list's does.
+    if !rows.iter().any(|row| row.role == GuiRowRole::Collection) {
+        return Some(rows);
+    }
+    let in_view = first_row_below(layout, top)?;
+    let collection = rows
+        .get(..=in_view)?
+        .iter()
+        .rposition(|row| row.depth == 0)
+        .map(|start| &rows[start..])?;
+    let row = collection.first()?;
+    if row.role != GuiRowRole::Collection || open.get(&row.key).copied() != Some(true) {
+        return None;
+    }
+    let end = collection[1..]
+        .iter()
+        .position(|row| row.depth == 0)
+        .map_or(collection.len(), |offset| offset + 1);
+    Some(&collection[..end])
 }
 
 /// The painted open ancestors of the row at `index`, innermost first: one row at
