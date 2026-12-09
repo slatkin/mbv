@@ -120,14 +120,21 @@ pub struct DaemonStartupContext {
 }
 
 impl DaemonStartupContext {
-    /// The runtimes a starting owner holds. The packaged role reads no Service
-    /// setup and no Service secret: every Service runtime it uses arrives
-    /// later as a Queue credential (spec *Packaged daemon starts without a
-    /// Remote Service*).
+    /// The runtimes a starting owner holds. Both roles read their Emby runtime
+    /// from owner storage, so a packaged `mbvd` with a stored Emby setup starts
+    /// its WebSocket and registers as an Emby device with no Client attached
+    /// (design D2). The packaged role reads no Audiobookshelf or Subsonic
+    /// setup and no Service secret for them: those runtimes arrive later as a
+    /// Queue credential (spec *Packaged daemon starts without a Remote
+    /// Service*).
     #[must_use]
     pub fn new(config: mbv_config::Config, role: DaemonRole) -> Self {
         let (emby, audiobookshelf, subsonic) = match role {
-            DaemonRole::Packaged => (None, None, None),
+            DaemonRole::Packaged => (
+                crate::reconciliation::stored_emby_runtime(&config),
+                None,
+                None,
+            ),
             DaemonRole::Local => crate::reconciliation::stored_runtimes(&config),
         };
         Self {

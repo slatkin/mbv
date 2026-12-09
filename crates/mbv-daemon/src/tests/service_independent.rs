@@ -1,9 +1,5 @@
 use super::*;
 
-/// Contract: spec *Packaged daemon starts without a Remote Service*, scenario
-/// *Earlier Service setup is on disk* — a packaged startup holds no Emby,
-/// Audiobookshelf, or Subsonic runtime, also when every Service setup and
-/// Service secret file is on disk.
 /// Stores an Emby, an Audiobookshelf, and a Subsonic setup with its Service
 /// secret, as an earlier `mbvd --connect` left them on the host.
 fn store_every_service_setup() {
@@ -24,8 +20,13 @@ fn store_every_service_setup() {
     .unwrap();
 }
 
+/// Contract: spec *Packaged daemon starts without a Remote Service*, scenarios
+/// *Stored Emby setup is present at startup* and *Earlier Audiobookshelf or
+/// Subsonic setup is on disk* — a packaged startup reads its stored Emby setup
+/// into an Emby runtime, and holds no Audiobookshelf or Subsonic runtime, also
+/// when every Service setup and Service secret file is on disk.
 #[test]
-fn packaged_startup_context_is_service_independent() {
+fn packaged_startup_context_reads_only_the_stored_emby_setup() {
     let _guard = mbv_config::TestStateDirGuard::new();
     store_every_service_setup();
     let config = mbv_config::load_config().expect("the owner configuration loads");
@@ -39,9 +40,19 @@ fn packaged_startup_context_is_service_independent() {
     let startup = DaemonStartupContext::new(config, DaemonRole::Packaged);
 
     assert_eq!(startup.role, DaemonRole::Packaged);
+    let emby = startup
+        .emby
+        .as_ref()
+        .expect("a packaged startup holds the stored Emby runtime");
+    let client = emby.client.lock().unwrap();
+    assert_eq!(
+        (client.config.server_url.as_str(), client.token.as_str()),
+        ("https://emby.example.test", "stored-emby-token"),
+        "the Emby runtime reads the stored setup and secret"
+    );
     assert!(
-        startup.emby.is_none() && startup.audiobookshelf.is_none() && startup.subsonic.is_none(),
-        "a packaged startup holds no Service runtime"
+        startup.audiobookshelf.is_none() && startup.subsonic.is_none(),
+        "a packaged startup holds no Audiobookshelf or Subsonic runtime"
     );
 }
 

@@ -333,6 +333,16 @@ pub(super) fn install_subsonic_runtime(
     *current = Some(SubsonicOwnerContext::from_values(values, generation));
 }
 
+/// The Emby runtime a starting owner reads from its own storage. A missing or
+/// unreadable setup leaves it out, so the daemon still starts (design D2).
+pub(super) fn stored_emby_runtime(config: &mbv_config::Config) -> Option<EmbyOwnerContext> {
+    let generation = mbv_core::service_runtime::SetupGeneration::default();
+    read_emby_values(config)
+        .ok()
+        .flatten()
+        .map(|values| EmbyOwnerContext::from_values(&values, config, generation))
+}
+
 /// The Service runtimes a starting owner reads from its own storage: one for
 /// each Service that holds a complete setup and secret. A failed read leaves
 /// that Service out, so the daemon still starts.
@@ -344,10 +354,7 @@ pub(super) fn stored_runtimes(
     Option<SubsonicOwnerContext>,
 ) {
     let generation = mbv_core::service_runtime::SetupGeneration::default();
-    let emby = read_emby_values(config)
-        .ok()
-        .flatten()
-        .map(|values| EmbyOwnerContext::from_values(&values, config, generation));
+    let emby = stored_emby_runtime(config);
     let audiobookshelf = read_audiobookshelf_values(config)
         .ok()
         .flatten()
