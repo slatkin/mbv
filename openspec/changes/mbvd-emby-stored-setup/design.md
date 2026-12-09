@@ -109,7 +109,7 @@ Bring back from `git show 5ef18ac38^:crates/mbvd/...`, Emby parts only:
   and `--disconnect` stays unknown.
 - `interactive_terminal`, `prompt`, `prompt_secret`, `administration_lock`,
   `classified_auth_error`, `exchange_emby_credentials`, `commit_emby_setup`,
-  `connect_emby`, and the Emby `clear_emby_owned_state` use.
+  `connect_emby`.
 - `reconcile.rs`.
 - The matching `DaemonError` variants in `error.rs`.
 - The Emby tests in `tests.rs`.
