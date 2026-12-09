@@ -23,6 +23,7 @@ use crate::bridge::frame::list::{
     GuiListShape,
 };
 use crate::core_thread::CoreInput;
+use crate::window::app::ROOT_STYLE;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -32,7 +33,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
+use crate::window::test_fixture::{MountedBoxes, attribute_values, marked_values, poll_until_idle};
 
 /// The Hero pane's painted width, in pixels.
 const HERO_WIDTH: f32 = 260.0;
@@ -137,12 +138,20 @@ fn panel(props: FixtureProps) -> Element {
     });
     provide_context(library.clone());
     library_handle.borrow_mut().replace(library);
+    // The pane's own floor is what the footer test measures, so the fixture
+    // lays the panel out over the window's stylesheet, inside a definite
+    // height: only a bounded column puts its footer band on the floor.
+    let style = ROOT_STYLE.as_str();
     rsx! {
-        div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-            LibraryPanel {
-                arrangement,
-                hero_width: HERO_WIDTH,
-                library_column: LIBRARY_COLUMN,
+        style { "{style}" }
+        main {
+            style: "display: flex; flex-direction: column; height: 800px;",
+            div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
+                LibraryPanel {
+                    arrangement,
+                    hero_width: HERO_WIDTH,
+                    library_column: LIBRARY_COLUMN,
+                }
             }
         }
     }
@@ -256,7 +265,20 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
         "the expanded pane's control did not name the collapse"
     );
 
+    fixture.doc.lay_out();
+    let expanded = fixture.doc.box_rect("data-hero-footer");
+
     fixture.toggle_hero();
+    fixture.doc.lay_out();
+    let collapsed = fixture.doc.box_rect("data-hero-footer");
+    assert_eq!(
+        collapsed.1, expanded.1,
+        "the collapsed rail moved the footer band off the pane's floor"
+    );
+    assert_eq!(
+        collapsed.3, expanded.3,
+        "the collapsed rail changed the footer band's height"
+    );
     assert_eq!(
         fixture.values("data-library-hero-collapsed"),
         [String::new()],

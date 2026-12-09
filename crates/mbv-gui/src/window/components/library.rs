@@ -288,6 +288,15 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                                     { hero }
                             }
                         }
+                        // The collapsed rail keeps the footer on the pane's
+                        // floor (user report 2026-12-10: the control jumped to
+                        // the top of the rail). The expanded pane's Hero takes
+                        // the room above the band; the rail paints no Hero, so
+                        // a spacer takes that room and the band keeps its exact
+                        // height and place in both states.
+                        if hero_collapsed {
+                            div { class: "min-h-0 flex-1" }
+                        }
                         // The pane's footer band: the collapse control, at
                         // the pane's floor in both states.
                         HeroFooter { collapsed: hero_collapsed }

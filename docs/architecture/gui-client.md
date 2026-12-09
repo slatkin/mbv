@@ -2173,9 +2173,19 @@ header band and no backdrop.
 The artwork and the title are pinned (`hero-pinned`): they never scroll. The
 meta line down through the list band scrolls under them as one body
 (`hero-scroll`), so the Hero has one scroll site whichever surface mounts it.
-The art box takes the pane's inner width in the shape its artwork policy
-declares, and stops at 320 px tall, so the body keeps its room under a title
-that wraps.
+The scroller's content is one non-shrinking column (`flex: none`) inside
+`hero-scroll`: its height follows its parts, so every part keeps its own height
+and a long Hero's parts overflow the scroller and scroll. The parts are never
+the scroller's own flex items, because an item of a box with a definite height
+shrinks to fit it, which squeezed a long Hero's cast card to nothing and left
+the scroller no overflow to scroll. The art box takes the pane's inner width in
+the shape its artwork policy declares, and stops at 320 px tall, so the body
+keeps its room under a title that wraps.
+
+The Wide Hero pane's footer band (`HeroFooter`) is the pane's floor: it carries
+the collapse control at the trailing edge, and the collapsed rail keeps the band
+at that same height and place, with a spacer above it taking the room the Hero
+fills while the pane is expanded.
 
 The title is the picked item's own name. When the item belongs to a larger unit
 (an episode's series or podcast, an entry's feed, an album's artist), the meta

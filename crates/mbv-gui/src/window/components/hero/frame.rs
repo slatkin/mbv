@@ -25,7 +25,10 @@
 //! below them, from the meta line through the body, scrolls under the pinned
 //! header. The body band carries the scroll, so the Hero paints one scroll
 //! site whatever mounts it, and the pinned header never scrolls with the
-//! parts under it.
+//! parts under it. The body's parts sit in one non-shrinking column inside
+//! the scroller (user report 2026-12-10): a part that is the scroller's own
+//! flex item shrinks to fit a box with a definite height, so a long Hero
+//! squeezed its parts and had no overflow left to scroll.
 //!
 //! The frame takes the neutral `GuiHeroFrame` and the level's intent sinks,
 //! never rsx (invariant 38 rule 4): it paints the stack itself, the actions
@@ -264,35 +267,47 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
             // under the pinned header. It carries the column's one scroll, so
             // the parts scroll while the art and the title stay put. It adds no
             // handler, so the Hero's presses reach the sinks the parts own.
+            //
+            // The parts sit in one non-shrinking column inside the scroller
+            // (user report 2026-12-10: a long Hero did not scroll). The scroller
+            // has a definite height, and a flex item of such a box shrinks to
+            // fit it, so a long Hero squeezed its own parts — the cast card
+            // reached zero height — and the scroller had no overflow to scroll.
+            // The inner column's height follows its content, so every part keeps
+            // its own height, the content overflows the scroller, and it scrolls.
             div {
                 class: "flex min-h-0 flex-1 flex-col",
-                style: "padding: {BODY_PADDING}; gap: {STACK_GAP}px; overflow-y: auto;",
+                style: "padding: {BODY_PADDING}; overflow-y: auto;",
                 ..vec![Attribute::new(own(attr, "scroll"), "", None, false)],
-                if !frame.meta.is_empty() {
-                    LibraryHeroMeta { attr, entries: frame.meta.clone(), send }
-                }
-                if actions {
-                    div {
-                        class: "flex flex-wrap items-center",
-                        style: "gap: 8px;",
-                        ..vec![Attribute::new(own(attr, "actions"), "", None, false)],
-                        { actions_row(&frame.actions, &frame.menu, &list, send) }
-                        if let Some(heart) = heart {
-                            { heart }
+                div {
+                    class: "flex flex-none flex-col",
+                    style: "gap: {STACK_GAP}px;",
+                    if !frame.meta.is_empty() {
+                        LibraryHeroMeta { attr, entries: frame.meta.clone(), send }
+                    }
+                    if actions {
+                        div {
+                            class: "flex flex-wrap items-center",
+                            style: "gap: 8px;",
+                            ..vec![Attribute::new(own(attr, "actions"), "", None, false)],
+                            { actions_row(&frame.actions, &frame.menu, &list, send) }
+                            if let Some(heart) = heart {
+                                { heart }
+                            }
                         }
                     }
-                }
-                if let Some(overview) = frame.overview.as_ref().filter(|overview| !overview.is_empty()) {
-                    LibraryHeroOverview { attr, text: overview.clone(), item: item.clone() }
-                }
-                if !frame.rows.is_empty() {
-                    LibraryHeroFactRows { attr, hook: "rows", rows: frame.rows.clone() }
-                }
-                if !frame.cast.is_empty() {
-                    LibraryHeroCast { attr, hook: "cast", cast: frame.cast.clone() }
-                }
-                if let Some(body_band) = body_band {
-                    { body_band }
+                    if let Some(overview) = frame.overview.as_ref().filter(|overview| !overview.is_empty()) {
+                        LibraryHeroOverview { attr, text: overview.clone(), item: item.clone() }
+                    }
+                    if !frame.rows.is_empty() {
+                        LibraryHeroFactRows { attr, hook: "rows", rows: frame.rows.clone() }
+                    }
+                    if !frame.cast.is_empty() {
+                        LibraryHeroCast { attr, hook: "cast", cast: frame.cast.clone() }
+                    }
+                    if let Some(body_band) = body_band {
+                        { body_band }
+                    }
                 }
             }
         }

@@ -32,6 +32,7 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::GuiHeroAct;
 use crate::core_thread::CoreInput;
+use crate::window::app::ROOT_STYLE;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
@@ -40,7 +41,9 @@ use crate::window::components::library_attr::library_attr;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::{attribute_values, marked_texts, marked_values, poll_until_idle};
+use crate::window::test_fixture::{
+    MountedBoxes, attribute_values, marked_texts, marked_values, poll_until_idle,
+};
 
 /// The Hero's item key: the picked row the fixture's Hero shows.
 const ITEM: &str = "show:1";
@@ -128,6 +131,33 @@ fn hero() -> GuiHeroFrame {
     }
 }
 
+/// A Hero taller than any pane: a portrait poster capped by the pinned header,
+/// an overview, a page of fact rows, and a cast list longer than the body. The
+/// layout test needs a Hero whose body overflows, which the short fixture's
+/// does not.
+fn long_hero() -> GuiHeroFrame {
+    GuiHeroFrame {
+        art_shape: GuiArtShapeFrame::Portrait,
+        overview: Some("A film about a long climb. ".repeat(12)),
+        rows: (0..8)
+            .map(|index| GuiHeroFactRowFrame {
+                label: GuiHeroFactLabelFrame::Director,
+                value: vec![GuiMetaSegmentFrame {
+                    text: format!("A Director {index}"),
+                    kind: GuiMetaKindFrame::Plain,
+                }],
+            })
+            .collect(),
+        cast: (0..12)
+            .map(|index| GuiCastMemberFrame {
+                name: format!("An Actor {index}"),
+                role: None,
+            })
+            .collect(),
+        ..hero()
+    }
+}
+
 /// The handles the root hands the test: the Library store and the Hero's own
 /// props, which a pick changes.
 type FixtureHandles = (
@@ -136,17 +166,30 @@ type FixtureHandles = (
     Signal<Option<GuiRowKey>>,
 );
 
-/// The root's props: the Hero's first frame and the handle the test drives the
-/// pick through.
+/// The root's props: the Hero's first frame, the handle the test drives the
+/// pick through, and the pane the Hero mounts in.
 #[derive(Clone)]
 struct FixtureProps {
     frame: GuiHeroFrame,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
+    pane: Option<Pane>,
+}
+
+/// The box a geometry test mounts the Hero in, in CSS pixels: the Wide Hero
+/// pane's own column, which is the definite height the scroller needs.
+#[derive(Clone, Copy)]
+struct Pane {
+    width: f32,
+    height: f32,
 }
 
 /// The root: the contexts the Hero reads, then the Hero itself.
 fn painted(props: FixtureProps) -> Element {
-    let FixtureProps { frame, handle } = props;
+    let FixtureProps {
+        frame,
+        handle,
+        pane,
+    } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
@@ -166,11 +209,26 @@ fn painted(props: FixtureProps) -> Element {
     handle
         .borrow_mut()
         .replace((library, held_frame, held_item));
-    rsx! {
+    let hero = rsx! {
         HeroView {
             frame: held_frame.cloned(),
             list: GuiListId::new("library"),
             item: held_item.cloned(),
+        }
+    };
+    let Some(pane) = pane else {
+        return hero;
+    };
+    // The pane's own column (the Library panel's Hero region), at a definite
+    // height, over the window's stylesheet: only a bounded body has a scroll
+    // range, so a layout test needs both.
+    let style = ROOT_STYLE.as_str();
+    let (width, height) = (pane.width, pane.height);
+    rsx! {
+        style { "{style}" }
+        div {
+            style: "display: flex; flex-direction: column; width: {width}px; height: {height}px;",
+            div { class: "flex min-h-0 flex-1 flex-col", {hero} }
         }
     }
 }
@@ -186,8 +244,22 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// Mount the Hero over `frame`.
+    /// Mount the Hero over `frame`, unbounded: the painted structure, not the
+    /// boxes.
     fn built(frame: GuiHeroFrame) -> Self {
+        Self::mounted(frame, None)
+    }
+
+    /// Mount the Hero over `frame` in `pane`, over the window's stylesheet, and
+    /// lay the document out: the mounted boxes the layout test reads.
+    fn in_pane(frame: GuiHeroFrame, pane: Pane) -> Self {
+        let mut fixture = Self::mounted(frame, Some(pane));
+        fixture.doc.lay_out();
+        fixture
+    }
+
+    /// Mount the Hero over `frame`, in `pane` while one is named.
+    fn mounted(frame: GuiHeroFrame, pane: Option<Pane>) -> Self {
         let (sender, core) = mpsc::channel();
         let handle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
@@ -196,6 +268,7 @@ impl Fixture {
                 FixtureProps {
                     frame,
                     handle: Rc::clone(&handle),
+                    pane,
                 },
             ),
             DocumentConfig {
@@ -326,6 +399,55 @@ fn the_hero_paints_its_parts_in_one_stack() {
         scroll_style[0].contains("overflow-y: auto"),
         "the body's parts do not scroll: {:?}",
         scroll_style[0]
+    );
+}
+
+/// Contract (user report 2026-12-10): a Hero taller than its pane scrolls, and
+/// the artwork and the title stay pinned at the pane's top while the parts
+/// below them scroll under it. The scroller's content is one column whose
+/// height follows its parts, so every part keeps its own height. When the parts
+/// were the scroller's own flex items they shrank to fit its definite height: a
+/// long Hero's cast card reached zero height, and the scroller had no overflow
+/// left to scroll.
+#[test]
+fn a_long_hero_scrolls_under_its_pinned_header() {
+    let mut fixture = Fixture::in_pane(
+        long_hero(),
+        Pane {
+            width: 320.0,
+            height: 560.0,
+        },
+    );
+    let pinned = library_attr("hero", "pinned");
+    let scroll = library_attr("hero", "scroll");
+    let cast = library_attr("hero", "cast");
+
+    assert!(
+        fixture.doc.box_rect(cast).3 > 0.0,
+        "the Hero squeezed its cast card to no height"
+    );
+    let (_, body_top, _, body_height) = fixture.doc.box_rect(scroll);
+    assert!(
+        fixture.doc.box_content_height(scroll) > body_height,
+        "the Hero's body carries no overflow to scroll: {} px of content in {} px",
+        fixture.doc.box_content_height(scroll),
+        body_height
+    );
+
+    let (_, pinned_top, _, _) = fixture.doc.box_rect(pinned);
+    fixture.doc.wheel_over(scroll, -3.0);
+    assert!(
+        fixture.doc.box_scroll_offset(scroll) > 0.0,
+        "the wheel did not scroll the Hero's body"
+    );
+    assert_eq!(
+        fixture.doc.box_rect(pinned).1,
+        pinned_top,
+        "the pinned artwork and title scrolled away with the body"
+    );
+    assert!(
+        fixture.doc.box_rect(scroll).1 < body_top,
+        "the body's parts did not scroll under the pinned header"
     );
 }
 

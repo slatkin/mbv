@@ -65,8 +65,10 @@ use views::{
 const APP_GENERATED_CSS: &str = include_str!("../../assets/app.generated.css");
 
 /// The root's one style element: the cell-unit rule first, then the
-/// stylesheet (D6).
-static ROOT_STYLE: LazyLock<String> =
+/// stylesheet (D6). The crate is its reader: a geometry test lays its boxes
+/// out with the CSS the window ships, so the fixture cannot drift from
+/// `assets/app.css`.
+pub(crate) static ROOT_STYLE: LazyLock<String> =
     LazyLock::new(|| format!("{}\n{}", cell_unit_rule(), APP_GENERATED_CSS));
 
 /// The root's `style` element (D6). The CSS reaches the document as the

@@ -1,18 +1,21 @@
-//! The window's shared headless fixture: the Blitz pointer event the shell
-//! builds, the poll loop that lets a mounted document's pending renders and
-//! effects land, and the reader of a painted attribute's values. The tests that
-//! drive a mounted tree share one copy of each, so no copy drifts from the
+//! The window's shared headless fixture: the Blitz pointer and wheel events the
+//! shell builds, the poll loop that lets a mounted document's pending renders
+//! and effects land, and the reader of a painted attribute's values. The tests
+//! that drive a mounted tree share one copy of each, so no copy drifts from the
 //! others.
 
 use std::sync::Arc;
 
 use blitz_dom::Document as _;
 use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-    PointerDetails, UiEvent,
+    BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase,
+    BlitzWheelSource, MouseEventButton, MouseEventButtons, Point, PointerCoords, PointerDetails,
+    UiEvent,
 };
 use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::Modifiers;
+
+use crate::window::input::f32_from_f64;
 
 /// The pointer kind one step of a press, a drag, or a release carries.
 #[derive(Clone, Copy)]
@@ -59,6 +62,106 @@ pub(crate) fn pointer(kind: PointerKind, x: f32, y: f32, buttons: MouseEventButt
         PointerKind::Move => UiEvent::PointerMove(event),
         PointerKind::Down => UiEvent::PointerDown(event),
         PointerKind::Up => UiEvent::PointerUp(event),
+    }
+}
+
+/// The wheel event the shell builds for `lines` lines of vertical delta at
+/// `x`/`y` in client coordinates: Blitz's native scroll reads it, so a test
+/// scrolls a box the way the window's wheel does.
+pub(crate) fn wheel(x: f32, y: f32, lines: f64) -> UiEvent {
+    let coords = PointerCoords {
+        page_x: x,
+        page_y: y,
+        screen_x: x,
+        screen_y: y,
+        client_x: x,
+        client_y: y,
+    };
+    UiEvent::Wheel(BlitzWheelEvent {
+        delta: BlitzWheelDelta::Lines(0.0, lines),
+        phase: BlitzWheelPhase::Moved,
+        source: BlitzWheelSource::Wheel,
+        coords,
+        buttons: MouseEventButtons::None,
+        mods: Modifiers::default(),
+        element: Point::default(),
+    })
+}
+
+/// The mounted boxes of a laid-out document, as a layout test reads them: only
+/// the DOM holds a box's size and its scroll position, so the test asks the
+/// document. Blitz lays the tree out on `resolve`, and a box reports its size
+/// only after it.
+pub(crate) trait MountedBoxes {
+    /// Lay the mounted tree out.
+    fn lay_out(&mut self);
+
+    /// The node the one box carrying `attribute` is: every reader below names
+    /// its box this way.
+    fn boxed(&self, attribute: &str) -> blitz_dom::NodeId;
+
+    /// The client rectangle of the box carrying `attribute`, as
+    /// `(x, y, width, height)` in CSS pixels.
+    fn box_rect(&self, attribute: &str) -> (f32, f32, f32, f32);
+
+    /// The content extent of the box carrying `attribute`: the height its
+    /// content takes, which a clipper cuts and a scroller scrolls.
+    fn box_content_height(&self, attribute: &str) -> f32;
+
+    /// The native scroll offset of the box carrying `attribute`, in pixels.
+    fn box_scroll_offset(&self, attribute: &str) -> f32;
+
+    /// Scroll the box carrying `attribute` with the wheel over its middle, as
+    /// the window's wheel does.
+    fn wheel_over(&mut self, attribute: &str, lines: f64);
+}
+
+impl MountedBoxes for DioxusDocument {
+    fn lay_out(&mut self) {
+        self.inner.borrow_mut().resolve(0.0);
+        poll_until_idle(self);
+        self.inner.borrow_mut().resolve(0.0);
+    }
+
+    fn boxed(&self, attribute: &str) -> blitz_dom::NodeId {
+        self.inner()
+            .query_selector(&format!("[{attribute}]"))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| panic!("no painted box carries {attribute}"))
+    }
+
+    fn box_rect(&self, attribute: &str) -> (f32, f32, f32, f32) {
+        let rect = self
+            .inner()
+            .get_client_bounding_rect(self.boxed(attribute))
+            .unwrap_or_else(|| panic!("the box carrying {attribute} is not laid out"));
+        (
+            f32_from_f64(rect.x),
+            f32_from_f64(rect.y),
+            f32_from_f64(rect.width),
+            f32_from_f64(rect.height),
+        )
+    }
+
+    fn box_content_height(&self, attribute: &str) -> f32 {
+        self.inner()
+            .get_node(self.boxed(attribute))
+            .map_or(0.0, blitz_dom::Node::scroll_height)
+    }
+
+    fn box_scroll_offset(&self, attribute: &str) -> f32 {
+        self.inner()
+            .get_node(self.boxed(attribute))
+            .map_or(0.0, |node| f32_from_f64(node.scroll_offset().y))
+    }
+
+    fn wheel_over(&mut self, attribute: &str, lines: f64) {
+        let (x, y, width, height) = self.box_rect(attribute);
+        let (x, y) = (x + width / 2.0, y + height / 2.0);
+        self.handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+        self.handle_ui_event(wheel(x, y, lines));
+        self.lay_out();
     }
 }
 
