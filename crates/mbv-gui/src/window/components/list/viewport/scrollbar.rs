@@ -235,7 +235,7 @@ pub(super) fn list_scrollbar(
     rsx! {
         div {
             "data-list-scrollbar": "",
-            style: "position: absolute; top: 0; right: 0; bottom: 0; width: {TRACK_WIDTH_PX}px;",
+            style: "position: absolute; top: 0; right: var(--list-scrollbar-inset, 0px); bottom: 0; width: {TRACK_WIDTH_PX}px;",
             onmounted: move |event: Event<MountedData>| {
                 let mut mounted = mounted;
                 mounted.set(Some(event));
