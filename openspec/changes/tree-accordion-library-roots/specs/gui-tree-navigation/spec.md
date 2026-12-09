@@ -1,0 +1,269 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the GUI tree lists (Music, the Shows All view, and the Playlists screen) open and close their nodes and keep the user's place: one open path per tree, pinned rows for the open path, Music collections as the tree's top-level rows, and an A–Z rail scoped to the open collection.
+
+## ADDED Requirements
+
+### Requirement: Opening a tree node closes its open siblings
+
+In every GUI tree list, at every level, a node that opens SHALL close every open sibling: every open row with the same parent row, or every open top-level row for a top-level node. This SHALL hold for each way a node opens: a double-click, the hover Expand/collapse control, and a key that opens a node. A node that closes SHALL close no other node. The open state of a closed sibling's descendants SHALL NOT change.
+
+#### Scenario: A second artist opens
+
+- **GIVEN** the Music list shows the open collection Jazz with the artist Coltrane open
+- **WHEN** the user double-clicks the closed artist row Davis in Jazz
+- **THEN** Davis opens and Coltrane closes
+- **AND** Jazz stays open
+
+#### Scenario: A second album opens
+
+- **GIVEN** the open artist Coltrane shows the open album Blue Train
+- **WHEN** the user presses the Expand/collapse control of the album row Giant Steps
+- **THEN** Giant Steps opens and Blue Train closes
+
+#### Scenario: A second collection opens
+
+- **GIVEN** the Music list shows the open collection Jazz
+- **WHEN** the user double-clicks the closed collection row Soul
+- **THEN** Soul opens and Jazz closes
+
+#### Scenario: A second series opens
+
+- **GIVEN** the Shows All view shows an open series
+- **WHEN** the user opens another series row
+- **THEN** that series opens and the first series closes
+
+#### Scenario: A second playlist opens
+
+- **GIVEN** the Playlists screen shows an open playlist
+- **WHEN** the user double-clicks another playlist row
+- **THEN** that playlist opens and the first playlist closes
+
+#### Scenario: A key opens a node
+
+- **GIVEN** the open artist Coltrane and the pointer on the closed artist row Davis
+- **WHEN** the user presses the key that opens a node
+- **THEN** Davis opens and Coltrane closes
+
+#### Scenario: A sibling reopens with its children as they were
+
+- **GIVEN** the artist Coltrane is open with the album Blue Train open, and the user opened Davis
+- **WHEN** the user opens Coltrane again
+- **THEN** Coltrane shows Blue Train open, and Davis closes
+
+### Requirement: The Library filter opens matches and a user open still closes siblings
+
+While the Library filter narrows a tree list, every node that holds a match SHALL show open, so several siblings can show open at one time. A node that the user opens while the filter narrows the list SHALL close its open siblings, the ones the filter opened included. A node closed in this way SHALL stay closed while the filter text stays.
+
+#### Scenario: The filter opens two collections
+
+- **GIVEN** the Music collections Jazz and Soul each hold an artist whose name matches the filter text
+- **WHEN** the user types the filter text
+- **THEN** Jazz and Soul both show open with their matching artists
+
+#### Scenario: A user open under the filter closes the other match
+
+- **GIVEN** the filter shows Jazz and Soul open
+- **WHEN** the user closes Soul and then opens it again
+- **THEN** Soul shows open and Jazz shows closed while the filter text stays
+
+### Requirement: A row that opens keeps its place on screen
+
+When a node opens and that closes a sibling above it, the list SHALL scroll so the row of the opened node stays at the same place in the list's view.
+
+#### Scenario: An open sibling above closes
+
+- **GIVEN** the artist Coltrane is open with many album rows, and the list is scrolled so the artist row Davis, below them, sits in the middle of the view
+- **WHEN** the user double-clicks Davis
+- **THEN** Coltrane closes, Davis opens, and the Davis row stays in the middle of the view
+
+### Requirement: The rows of the open path stay pinned at the top of a tree list
+
+While the first row in view of a tree list is inside an open node whose own row is above the view, that node's row SHALL show pinned at the top of the list, as the list shows the row. The pinned rows of nested open nodes SHALL stack from the outermost node down. A pinned row SHALL go when the list scrolls past the node's last row. Pinned rows SHALL NOT change the list's scroll range.
+
+#### Scenario: A scrolled collection pins its row
+
+- **GIVEN** the open collection Jazz holds more artist rows than the view shows
+- **WHEN** the user scrolls so the Jazz row is above the view and its artist rows fill the view
+- **THEN** the Jazz row shows pinned at the top of the list
+
+#### Scenario: An open artist stacks under its collection
+
+- **GIVEN** the open collection Jazz and its open artist Coltrane, whose album rows fill the view
+- **WHEN** the user scrolls so the Jazz and Coltrane rows are above the view
+- **THEN** the Jazz row and, under it, the Coltrane row show pinned at the top of the list
+
+#### Scenario: The list scrolls past a node
+
+- **GIVEN** the Coltrane row shows pinned under the Jazz row
+- **WHEN** the user scrolls until the first row in view is the next artist row of Jazz
+- **THEN** the Coltrane row no longer shows pinned and the Jazz row still does
+
+#### Scenario: The node's own row is in view
+
+- **WHEN** the row of an open node is in view
+- **THEN** that row shows only in its place in the list and does not show pinned
+
+#### Scenario: A Shows season pins under its series
+
+- **GIVEN** the Shows All view shows an open series with an open season whose episode rows fill the view
+- **WHEN** the user scrolls so the series and season rows are above the view
+- **THEN** the series row and, under it, the season row show pinned at the top of the list
+
+#### Scenario: A playlist pins its row
+
+- **GIVEN** the Playlists screen shows an open playlist whose item rows fill the view
+- **WHEN** the user scrolls so the playlist row is above the view
+- **THEN** the playlist row shows pinned at the top of the list
+
+### Requirement: A press on a pinned row closes its node
+
+A press on a pinned row SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag.
+
+#### Scenario: A pinned collection is pressed
+
+- **GIVEN** the Jazz row shows pinned with the Coltrane row under it
+- **WHEN** the user presses the pinned Jazz row
+- **THEN** Jazz closes, the Jazz row is the first row in view, and no row shows pinned
+- **AND** the Hero does not change
+
+#### Scenario: A pinned artist is pressed
+
+- **GIVEN** the Jazz row shows pinned with the Coltrane row under it
+- **WHEN** the user presses the pinned Coltrane row
+- **THEN** Coltrane closes, Jazz stays open, the Coltrane row is the first row in view under the pinned Jazz row
+
+#### Scenario: A pinned row is right-clicked
+
+- **WHEN** the user right-clicks a pinned row
+- **THEN** no menu opens and no node opens or closes
+
+### Requirement: Music collections are the top-level rows of the Music tree
+
+A Music destination whose collections are member libraries or Music groups SHALL show one collection row per collection, in the Service's collection order, as the tree's top-level rows, and no row for All. An open collection row SHALL show that collection's artist rows under it. A Music destination with no collections SHALL show its artist rows as the tree's top-level rows.
+
+#### Scenario: An aggregate Music destination
+
+- **GIVEN** an aggregate Music destination of the libraries Jazz, Soul, and Rock
+- **WHEN** the Music list paints
+- **THEN** the list shows the collection rows Jazz, Soul, and Rock, in that order, and no other top-level row
+
+#### Scenario: A single library with groups
+
+- **GIVEN** a single Music library whose shape has a group level with the groups Hip-Hop and Soul
+- **WHEN** the Music list paints
+- **THEN** the list shows the collection rows Hip-Hop and Soul as its top-level rows
+
+#### Scenario: A Subsonic folder with groups
+
+- **GIVEN** a Subsonic Music destination whose levels are group and album
+- **WHEN** the Music list paints
+- **THEN** the list shows one collection row per group folder
+
+#### Scenario: A library with no group level
+
+- **GIVEN** a single Music library whose shape is album-only
+- **WHEN** the Music list paints
+- **THEN** the list shows the artist rows as its top-level rows and no collection row
+
+#### Scenario: A collection opens
+
+- **WHEN** the user double-clicks the closed collection row Jazz
+- **THEN** Jazz's artist rows show under it in place, sorted by name with a letter heading above the first artist of each letter
+- **AND** the destination does not change
+
+### Requirement: An artist shows under each collection that holds it
+
+An artist with albums in two collections SHALL show one artist row under each of those collections. Each such artist row SHALL show, play, enqueue, and shuffle only the albums of its own collection, and its artist page SHALL show only those albums.
+
+#### Scenario: One artist in two collections
+
+- **GIVEN** the artist Coltrane has albums in Jazz and in Soul
+- **WHEN** the user opens Jazz
+- **THEN** a Coltrane row shows under Jazz with only its Jazz albums
+
+#### Scenario: Play acts on one collection's albums
+
+- **GIVEN** the Coltrane row under Jazz
+- **WHEN** the user presses the row's hover Play control
+- **THEN** the queue is replaced with the tracks of Coltrane's Jazz albums only
+
+### Requirement: A collection row opens and closes and does nothing else
+
+A press on a collection row SHALL pick nothing and SHALL NOT change the Hero. A double-click on a collection row, its hover Expand/collapse control, and the keys that open and close a node SHALL open and close it. A collection row SHALL show no hover control other than Expand/collapse, SHALL open no right-click menu, and SHALL start no drag. Opening or closing a collection SHALL NOT change the Hero.
+
+#### Scenario: A collection row is pressed
+
+- **GIVEN** the Hero shows Blue Train
+- **WHEN** the user presses the closed collection row Soul once
+- **THEN** Soul stays closed and the Hero still shows Blue Train
+
+#### Scenario: A collection is opened
+
+- **GIVEN** the Hero shows Blue Train from Jazz
+- **WHEN** the user opens Soul
+- **THEN** the Hero still shows Blue Train
+
+#### Scenario: A collection row is right-clicked
+
+- **WHEN** the user right-clicks a collection row
+- **THEN** no menu opens
+
+### Requirement: The letter rail shows inside the open collection only
+
+In a Music tree with collection rows, the letter rail SHALL show only while the first row in view is inside an open collection. Its letters SHALL cover only that collection's artist rows: a letter with no artist in that collection SHALL be disabled, and a press on a letter SHALL scroll the list to that collection's first artist of that letter. The rail SHALL NOT jump to a row of another collection. A Music tree with no collection rows SHALL show its rail as a name-sorted list does.
+
+#### Scenario: No collection is open
+
+- **GIVEN** a Music tree with collection rows and no open collection
+- **WHEN** the list paints
+- **THEN** no letter rail shows
+
+#### Scenario: The view is inside an open collection
+
+- **GIVEN** the open collection Jazz
+- **WHEN** the list is scrolled so the first row in view is a row of Jazz
+- **THEN** the letter rail shows, and its letters with no Jazz artist are disabled
+
+#### Scenario: A letter is pressed inside a collection
+
+- **GIVEN** the open collection Jazz and the letter rail showing
+- **WHEN** the user presses the letter D
+- **THEN** the list scrolls so the first Jazz artist whose sort name starts with D is fully in view
+- **AND** the Hero does not change
+
+#### Scenario: The view is above the open collection
+
+- **GIVEN** the open collection Soul, below the closed collection row Jazz
+- **WHEN** the list is scrolled to its top so the first row in view is the Jazz row
+- **THEN** no letter rail shows
+
+### Requirement: Music opens with no collection open and restores the last open one
+
+A Music destination with no saved open collection SHALL open with every collection row closed. The GUI Client SHALL save the open collection of each Music destination at orderly exit and restore it at start. A saved collection that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection as open, and none when it held All or several.
+
+#### Scenario: The first start
+
+- **GIVEN** no saved launch location
+- **WHEN** the user opens Music
+- **THEN** every collection row shows closed
+
+#### Scenario: The open collection survives a restart
+
+- **GIVEN** the GUI Client quit with Jazz open in Music
+- **WHEN** the GUI Client starts again and the user opens Music
+- **THEN** Jazz shows open and every other collection shows closed
+
+#### Scenario: An older launch location with two checked groups
+
+- **GIVEN** a launch location saved before this change with Hip-Hop and Soul checked in Music
+- **WHEN** the GUI Client starts and the user opens Music
+- **THEN** every collection row shows closed
+
+#### Scenario: An older launch location with one checked group
+
+- **GIVEN** a launch location saved before this change with only Soul checked in Music
+- **WHEN** the GUI Client starts and the user opens Music
+- **THEN** Soul shows open
