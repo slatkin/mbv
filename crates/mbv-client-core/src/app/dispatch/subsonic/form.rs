@@ -96,6 +96,10 @@ impl App {
     /// committed server URL and username still name that connection, so a
     /// repair of the same account needs no password.
     ///
+    /// The typed values reach the worker through
+    /// [`crate::forms::normalize_setup_values`], which the Test runs over its
+    /// values too, so both actions send the password exactly as typed.
+    ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
@@ -107,8 +111,9 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        let username = form.fields[1].trim().to_string();
+        let values = forms::normalize_setup_values(&forms::SUBSONIC_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         // The saved credential covers the typed connection only while the
         // committed setup still names it (design D11).
         let saved_password = config
@@ -124,9 +129,7 @@ impl App {
             })
             .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
         let saved = saved_password.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::SUBSONIC_SETUP_RULES, &form.fields, saved)
-        {
+        if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
             return;
         }
@@ -134,7 +137,7 @@ impl App {
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         let password = match saved_password {
-            Some(password) if form.fields[2].trim().is_empty() => password,
+            Some(password) if forms::value_is_empty(&values[2]) => password,
             _ => std::mem::take(&mut form.fields[2]),
         };
         // The rollback target is the Service state as of this submit: the
@@ -172,8 +175,16 @@ impl App {
         let Some(form) = self.setup.subsonic_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
-        let username = username.trim().to_string();
+        let values = forms::normalize_setup_values(
+            &forms::SUBSONIC_SETUP_RULES,
+            &[
+                server_url.to_owned(),
+                username.to_owned(),
+                password.to_owned(),
+            ],
+        );
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty password tests the saved credential against the typed
         // connection, as the keep-save does; a typed password tests the typed
@@ -192,8 +203,6 @@ impl App {
             })
             .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
         let saved = saved_password.is_some();
-        let typed = password.trim().to_owned();
-        let values = [server_url.clone(), username.clone(), typed.clone()];
         if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
             form.success.clear();
             form.refuse(refusal);
@@ -201,8 +210,8 @@ impl App {
         }
         form.clear_refusal();
         let password = match saved_password {
-            Some(saved) if typed.is_empty() => saved,
-            _ => typed,
+            Some(saved) if forms::value_is_empty(&values[2]) => saved,
+            _ => values[2].clone(),
         };
         form.success.clear();
         form.error = "Testing Subsonic connection…".into();

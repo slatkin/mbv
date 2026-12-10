@@ -5,8 +5,8 @@
 
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
-    SubsonicWorkerStep,
+    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
+    SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -351,4 +351,53 @@ fn a_replacement_runs_the_same_music_folder_load() {
     });
 
     assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
+}
+
+/// A receiver its worker never answers: an attempt stays armed and the test
+/// reads only the values the action handed over.
+fn silent<T>() -> std::sync::mpsc::Receiver<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    drop(tx);
+    rx
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 2.1, design D3): Save
+/// and Test hand their worker the password exactly as typed, so a password
+/// that ends in a space reaches the server with the space from either action.
+/// They disagreed before the change: the Save sent the field verbatim while
+/// the Test trimmed it, so the same typed password was one credential to one
+/// action and another to the other.
+#[test]
+fn a_password_that_ends_in_a_space_is_sent_the_same_by_save_and_test() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let (saved_tx, saved_rx) = std::sync::mpsc::channel();
+    app.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
+        let _ = saved_tx.send(request.password);
+        silent()
+    });
+    let (tested_tx, tested_rx) = std::sync::mpsc::channel();
+    app.subsonic_setup_test = Box::new(
+        move |_server_url: String, _username: String, password: String| {
+            let _ = tested_tx.send(password);
+            silent()
+        },
+    );
+    app.fill_subsonic_setup_form(
+        "https://music.example.test".to_owned(),
+        "ada".to_owned(),
+        "secret ".to_owned(),
+    );
+
+    app.submit_subsonic_setup();
+    app.test_subsonic_setup("https://music.example.test", "ada", "secret ");
+
+    let saved = saved_rx
+        .try_recv()
+        .expect("the Save hands its password to its worker");
+    let tested = tested_rx
+        .try_recv()
+        .expect("the Test hands its password to its worker");
+    assert_eq!(saved, tested, "the two actions send one password");
+    assert_eq!(saved, "secret ", "the trailing space survives both");
 }

@@ -5,6 +5,8 @@
 //!
 //! A field is declared once, as a [`FormFieldRule`], and that one declaration
 //! drives both the required mark a page paints and the check its submit runs.
+//! Beside it sits [`normalize_setup_values`], the one normalization a Service's
+//! Save and Test both run, so the two cannot send different values.
 //! The module is public because the GUI's Feed form runs the same check: the
 //! form's draft lives in the GUI, so the rule type and the check are all the
 //! core hands it.
@@ -97,7 +99,9 @@ impl FormRefusal {
 /// Refuse the first field that is empty when it demands a value, in `rules`
 /// order — the fields' paint order. `values` holds each field's text in the
 /// same order, and `saved` says whether the form submits a saved credential
-/// that covers a [`Requirement::RequiredUnlessSaved`] field.
+/// that covers a [`Requirement::RequiredUnlessSaved`] field. A field that
+/// holds only whitespace is empty, as [`value_is_empty`] answers (change
+/// `unify-service-setup-lifecycle`, design D3).
 ///
 /// # Errors
 ///
@@ -111,10 +115,43 @@ pub fn check_required<const N: usize>(
         .iter()
         .zip(values)
         .find_map(|(rule, value)| {
-            (rule.requirement.demands(saved) && value.trim().is_empty())
+            (rule.requirement.demands(saved) && value_is_empty(value))
                 .then(|| FormRefusal::at(rule.name, format!("{} is required", rule.label)))
         })
         .map_or(Ok(()), Err)
+}
+
+/// Whether a field's value counts as empty: text that holds only whitespace is
+/// no text at all. The required check reads this answer, and so does a Submit
+/// that decides a saved credential still covers a
+/// [`Requirement::RequiredUnlessSaved`] field (change
+/// `unify-service-setup-lifecycle`, design D3).
+#[must_use]
+pub(crate) fn value_is_empty(value: &str) -> bool {
+    value.trim().is_empty()
+}
+
+/// Normalize a Service setup form's typed values for the action that sends
+/// them: the server URL and the account name are trimmed, the URL loses its
+/// trailing `/`, and the secret is kept exactly as typed (change
+/// `unify-service-setup-lifecycle`, design D3).
+///
+/// Both Save and Test run this one function over the values they send, so a
+/// password that ends in a space reaches the server with the space from either
+/// action. An empty field stays empty, so the check that follows reads the
+/// same values it refuses.
+#[must_use]
+pub(crate) fn normalize_setup_values<const N: usize>(
+    rules: &[FormFieldRule; N],
+    values: &[String; N],
+) -> [String; N] {
+    // A field's rule is its one declaration, and its name is what says which
+    // value the field holds.
+    std::array::from_fn(|index| match rules[index].name {
+        SERVER_URL_FIELD => values[index].trim().trim_end_matches('/').to_owned(),
+        USERNAME_FIELD => values[index].trim().to_owned(),
+        _ => values[index].clone(),
+    })
 }
 
 /// Whether the committed setup still names the connection a form submits,
@@ -139,12 +176,20 @@ pub fn identity_unchanged(
         && committed_username == username.trim()
 }
 
+/// The name of the server URL field a Service setup form paints, as the
+/// normalization [`normalize_setup_values`] runs recognizes it.
+const SERVER_URL_FIELD: &str = "serverUrl";
+
+/// The name of the account name field Emby's and Subsonic's setup forms paint,
+/// which is trimmed like the server URL and never like the secret.
+const USERNAME_FIELD: &str = "username";
+
 /// The Emby setup form's fields, in paint order: the server URL, the
 /// username, and the password, which a saved credential covers while the
 /// connection is unchanged.
 pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
-    FormFieldRule::new("username", "Username", Requirement::Required),
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
+    FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
 ];
 
@@ -152,7 +197,7 @@ pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
 /// and the API key, which a saved key covers while the connection is
 /// unchanged.
 pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
     FormFieldRule::new("apiKey", "API key", Requirement::RequiredUnlessSaved),
 ];
 
@@ -160,8 +205,8 @@ pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
 /// username, and the password, which a saved credential covers while the
 /// connection is unchanged.
 pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 3] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
-    FormFieldRule::new("username", "Username", Requirement::Required),
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
+    FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
 ];
 

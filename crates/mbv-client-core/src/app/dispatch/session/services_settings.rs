@@ -352,7 +352,9 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
+        let values =
+            forms::normalize_setup_values(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
         // An empty API key keeps the saved one, which the worker validates
         // against the typed server URL; a changed server URL is a connection
         // the saved key cannot cover, and no saved key leaves the field as the
@@ -360,7 +362,7 @@ impl App {
         let saved_key = covering_audiobookshelf_key(&config, &server_url);
         let saved = saved_key.is_some();
         if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields, saved)
+            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
             form.refuse(refusal);
             return;
@@ -368,7 +370,7 @@ impl App {
         form.clear_refusal();
         form.fields[0].clone_from(&server_url);
         let api_key = match saved_key {
-            Some(key) if form.fields[1].trim().is_empty() => key,
+            Some(key) if forms::value_is_empty(&values[1]) => key,
             _ => std::mem::take(&mut form.fields[1]),
         };
         // The rollback target is the Service state as of this submit, as the
@@ -406,15 +408,22 @@ impl App {
         let Some(form) = self.setup.emby_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
-        let username = username.trim().to_string();
+        let values = forms::normalize_setup_values(
+            &forms::EMBY_SETUP_RULES,
+            &[
+                server_url.to_owned(),
+                username.to_owned(),
+                password.to_owned(),
+            ],
+        );
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty password tests the saved credential against the committed
         // setup, as the keep-save does; a typed password tests the typed
         // values. A saved credential cannot cover a changed connection, so the
         // check refuses an empty field over a changed identity (design D11).
         let saved = emby_credential_covers(&config, &server_url, &username);
-        let values = [server_url.clone(), username.clone(), password.to_owned()];
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.success.clear();
             form.refuse(refusal);
@@ -423,7 +432,7 @@ impl App {
         form.clear_refusal();
         form.success.clear();
         form.error = "Testing Emby connection…".into();
-        if password.trim().is_empty() {
+        if forms::value_is_empty(&values[2]) {
             // The check admitted the empty password for a saved credential.
             self.setup.emby_test_rx = Some(
                 crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
@@ -436,7 +445,7 @@ impl App {
             config,
             server_url,
             username,
-            password.to_string(),
+            values[2].clone(),
         ));
     }
 
@@ -450,13 +459,16 @@ impl App {
         let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
+        let values = forms::normalize_setup_values(
+            &forms::AUDIOBOOKSHELF_SETUP_RULES,
+            &[server_url.to_owned(), api_key.to_owned()],
+        );
+        let server_url = values[0].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty API key tests the saved one against the typed server URL,
         // as the keep-save validates it.
         let saved_key = covering_audiobookshelf_key(&config, &server_url);
         let saved = saved_key.is_some();
-        let values = [server_url.clone(), api_key.trim().to_owned()];
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
@@ -466,8 +478,8 @@ impl App {
         }
         form.clear_refusal();
         let api_key = match saved_key {
-            Some(key) if api_key.trim().is_empty() => key,
-            _ => api_key.trim().to_string(),
+            Some(key) if forms::value_is_empty(&values[1]) => key,
+            _ => values[1].clone(),
         };
         form.success.clear();
         form.error = "Testing Audiobookshelf connection…".into();
@@ -533,8 +545,9 @@ impl App {
         if form.busy {
             return;
         }
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        let username = form.fields[1].trim().to_string();
+        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         // An empty password keeps the saved credential: the worker revalidates
         // it against the committed setup, so a Save the user made to rename
         // nothing (or to refresh the connection) does not demand a password
@@ -544,12 +557,12 @@ impl App {
         // required check refuses the empty password (design D11).
         let config = self.config.lock().unwrap().clone();
         let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &form.fields, saved) {
+        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
-        let password_kept = form.fields[2].trim().is_empty();
+        let password_kept = forms::value_is_empty(&values[2]);
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         // The rollback target is the Service state as of this submit, as the
