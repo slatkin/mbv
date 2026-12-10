@@ -2528,7 +2528,8 @@ store writes the default once it is decidable — a playing row is present, or
 the body holds only one album, or the core reports every track list landed
 (`GuiHeroBodyFrame::Tracklist`'s `tracks_landed`) — because the tracks arrive after the
 headings. The core sets that fact from its track cache, so an album whose list
-landed with no track counts as landed; the window never reads it from the row
+landed with no track counts as landed; a failed first load does not, and it
+counts once a later load succeeds. The window never reads it from the row
 layout. Until then the body folds with the same default. A press on a header stores that section as the
 open one, or no section when the header already shows open. The press stays in
 the window: the core and the Owner never see it.

@@ -85,7 +85,10 @@ or there is only one album, or the core reports every track list landed.
 The core sets that last fact on `GuiHeroBodyFrame::Tracklist` from its track
 cache (`tracks_landed`, `music_album_landed` in the Client core). An album
 whose list landed with no track counts as landed, which the frame's `tracks`
-(`None` for both "not landed" and "landed empty") cannot say. Until then the
+(`None` for both "not landed" and "landed empty") cannot say. A failed first
+load counts as not arrived: the core caches its empty list but records the
+failure (`album_tracks_failed`), so the default waits until a later load
+succeeds. Until then the
 view folds with the same default, computed from the frame while `sections` is
 still `None`. A header press stores the new fact from the open state the
 header painted (`album_header.rs`).
