@@ -240,3 +240,45 @@ impl LocalPlaybackTarget {
         })
     }
 }
+
+impl App {
+    /// Push `mute_on` at the shown Player owner when its own report disagrees,
+    /// once per run generation. Returns whether a command was sent.
+    ///
+    /// The post-play `SetMute` cannot carry the user's mute alone: a queue
+    /// replacement that cold-starts the owner stops and joins the old run, so
+    /// the command races the teardown and is dropped, and playback comes up
+    /// audible while the GUI still shows muted (user-reported: an accidental
+    /// `m` left the GUI muted, and a stop-then-play silenced nothing). Repeating
+    /// the push on the owner's own report closes that race. The generation in
+    /// the memo keeps it to one push per run, so a report that still shows the
+    /// old state never becomes a per-snapshot command storm, and a user who
+    /// mutes or unmutes later moves `mute_on` first, so the next report agrees
+    /// and sends nothing.
+    pub(in crate::app) fn reconcile_owner_mute(
+        &mut self,
+        link: QueueLink,
+        status: &mbv_ctrl::player::PlayerStatus,
+    ) -> bool {
+        if link != self.active_queue_link() || !status.active {
+            return false;
+        }
+        let wanted = self.mute_on;
+        if status.muted == wanted {
+            self.mute_reconcile = None;
+            return false;
+        }
+        let generation = status.sequence_generation;
+        if self.mute_reconcile == Some((generation, wanted)) {
+            return false;
+        }
+        self.mute_reconcile = Some((generation, wanted));
+        let _ = self
+            .queue_owner_player(link)
+            .send_command(PlayerCommand::SetMute(wanted));
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;

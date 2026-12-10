@@ -535,6 +535,12 @@ pub struct App {
     pub(in crate::app) ui_volume: u8,
     pub(in crate::app) pre_mute_volume: Option<u8>,
     pub(in crate::app) mute_on: bool,
+    /// The run generation the Client last pushed `mute_on` at, and the value
+    /// it pushed, for the shown owner whose own report disagreed (see
+    /// `App::reconcile_owner_mute`). One push per generation: the post-play
+    /// `SetMute` is lost when a cold start tears the run down, and the owner's
+    /// first report repeats it without ever fighting a later report.
+    pub(in crate::app) mute_reconcile: Option<(u64, bool)>,
     pub(in crate::app) visualizer_enabled: bool,
     pub(in crate::app) visualizer_failed: bool,
     pub(in crate::app) visualizer: Option<PipeWireWorker>,

@@ -564,6 +564,7 @@ impl App {
         // playback while a local entry is shown (design D7). The active peer's
         // mirror never takes it.
         self.local_queue_player().set_status(unified.status.clone());
+        self.reconcile_owner_mute(crate::app::QueueLink::Local, &unified.status);
         self.local_view.adopt(
             unified,
             crate::app::state::queue_view::AdoptCause::Background {
@@ -600,6 +601,7 @@ impl App {
         // queue with a separately delivered PlayerStatus coordinate.
         self.queue_owner_player(link)
             .set_status(unified.status.clone());
+        self.reconcile_owner_mute(link, &unified.status);
         let held = self.queue_cursor_held_by_user();
         self.queue_for_link_mut(link).adopt(
             unified,

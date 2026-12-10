@@ -244,6 +244,7 @@ impl App {
             // the peer's mirror (design D7 of `gui-named-queues`).
             self.queue_owner_player(link)
                 .set_status(unified.status.clone());
+            self.reconcile_owner_mute(link, &unified.status);
             self.queue_for_link_mut(link).adopt(
                 unified,
                 crate::app::state::queue_view::AdoptCause::OwnAnswer,

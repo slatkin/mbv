@@ -216,6 +216,7 @@ impl App {
                 .as_u64()
                 .map(|value| u8::try_from(value).unwrap_or(u8::MAX)),
             mute_on: prefs["mute_on"].as_bool().unwrap_or(false),
+            mute_reconcile: None,
             // Visualizer selection is session-local; every launch starts on
             // artwork so a stale visualizer choice never blanks the card.
             visualizer_enabled: false,
