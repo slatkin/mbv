@@ -211,13 +211,15 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     });
     let actions = !frame.actions.is_empty() || !frame.menu.is_empty() || heart.is_some();
 
-    // The body band (design D5): a WORKSPACE list while the frame carries one,
-    // and nothing while the Hero paints no body. The band paints under its
-    // section header while the body's heading carries a title, and bare while
-    // it carries none.
+    // The body band (design D5): a body list while the frame carries one, and
+    // nothing while the Hero paints no body. The band paints under its section
+    // header while the body's heading carries a title, and bare while it
+    // carries none.
     let body_band = match &frame.body {
         GuiHeroBodyFrame::None => None,
-        GuiHeroBodyFrame::Workspace(body_frame) => Some(body_frame),
+        GuiHeroBodyFrame::Workspace(body_frame) | GuiHeroBodyFrame::Tracklist(body_frame) => {
+            Some(body_frame)
+        }
     }
     .map(|body_frame| match body_title(&body_frame.header.heading) {
         Some(title) => rsx! {

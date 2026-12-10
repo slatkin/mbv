@@ -7,6 +7,8 @@
 //! command channel, so no test reads an optimistic Client write.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::list::GuiRowRole;
 use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
 
@@ -315,5 +317,71 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
     assert!(
         !app.album_tracks_loading("alb-ill"),
         "the cached album enters no load"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` task 2.2): the Music Hero's
+/// body is a `Tracklist`, and each album of the artist page heads its tracks
+/// with one expandable `Heading` row — the album's name as its title and its
+/// release year as the subtitle, absent for a yearless album.
+#[test]
+fn the_artist_page_body_is_a_tracklist_of_album_headers() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_stored_groups(
+        vec![
+            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
+            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 0),
+        ],
+        Vec::new(),
+    );
+    let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_artist_pages
+            .insert(MusicDestination::emby(0), pick);
+    });
+
+    let section = crate::gui_core::test_support::with_stub_gui(
+        &mut app,
+        crate::gui_core::GuiCore::gui_library_section,
+    )
+    .expect("the Music destination paints its section");
+    let hero = section.hero.expect("the artist pick shows the artist page");
+    let GuiHeroBodyFrame::Tracklist(body) = &hero.body else {
+        panic!("the Music Hero paints a tracklist body");
+    };
+    let headings: Vec<(&str, GuiRowRole, &str, Option<&str>, bool)> = body
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Heading)
+        .map(|row| {
+            (
+                row.key.as_str(),
+                row.role,
+                row.cells.title.as_str(),
+                row.cells.subtitle.as_deref(),
+                row.expandable,
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        headings,
+        [
+            (
+                "album-label:alb-ill",
+                GuiRowRole::Heading,
+                "Licensed to Ill",
+                Some("1986"),
+                true
+            ),
+            (
+                "album-label:alb-paul",
+                GuiRowRole::Heading,
+                "Paul's Boutique",
+                None,
+                true
+            ),
+        ],
+        "each album heads its tracks with an expandable row, titled by its name, its year as the subtitle and none when the Service names none"
     );
 }

@@ -282,7 +282,9 @@ fn paints_hero_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
         return true;
     }
     match section.hero.as_ref().map(|hero| &hero.body) {
-        Some(GuiHeroBodyFrame::Workspace(body)) => body.id == *list,
+        Some(GuiHeroBodyFrame::Workspace(body) | GuiHeroBodyFrame::Tracklist(body)) => {
+            body.id == *list
+        }
         Some(GuiHeroBodyFrame::None) | None => false,
     }
 }

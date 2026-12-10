@@ -153,13 +153,18 @@ pub struct GuiHeroFavouriteFrame {
     pub favourite: bool,
 }
 
-/// The Hero's body band (design D5): nothing, or a WORKSPACE list.
+/// The Hero's body band (design D5): nothing, or one list the Hero paints
+/// under its section header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiHeroBodyFrame {
     /// The Hero paints no body band.
     None,
     /// The Hero paints one WORKSPACE list under its section header.
     Workspace(GuiListFrame),
+    /// The Hero paints one Music tracklist under its section header (change
+    /// `artist-page-album-sections` design D2): the album Hero's tracklist,
+    /// and the artist page's albums over their tracks.
+    Tracklist(GuiListFrame),
 }
 
 /// One labelled Hero fact row (design D1): the window paints the label word

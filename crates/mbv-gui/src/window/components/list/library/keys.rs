@@ -155,16 +155,17 @@ pub fn route_library_list_key(
     }
     Some(KeyOutcome::Handled)
 }
-/// The Hero's Workspace body (task 8.3): the shown Hero's body list, or `None`
-/// while the Hero paints none.
+/// The Hero's body list (task 8.3): the shown Hero's body, or `None` while the
+/// Hero paints none.
 fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
     match &section.hero.as_ref()?.body {
-        crate::bridge::frame::hero::GuiHeroBodyFrame::Workspace(body) => Some(body),
+        crate::bridge::frame::hero::GuiHeroBodyFrame::Workspace(body)
+        | crate::bridge::frame::hero::GuiHeroBodyFrame::Tracklist(body) => Some(body),
         crate::bridge::frame::hero::GuiHeroBodyFrame::None => None,
     }
 }
 
-/// Route one key over the Hero's Workspace body (design D7, task 8.3): Enter
+/// Route one key over the Hero's body (design D7, task 8.3): Enter
 /// and `a` act on the row the pointer marks through the Hero's own identity,
 /// Left and Right step the body's one radio choice — the Shows season — while
 /// it carries one, and the movement keys change nothing, because the body

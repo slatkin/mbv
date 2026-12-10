@@ -149,14 +149,14 @@ fn album_row_key() -> String {
     format!("collection:{HIPHOP}/album:{ALBUM_ID}")
 }
 
-/// The Workspace body the shown Hero paints, which a Hero body act names.
-fn workspace_body(section: &GuiLibrarySection) -> &GuiListFrame {
+/// The tracklist body the shown Hero paints, which a Hero body act names.
+fn hero_body(section: &GuiLibrarySection) -> &GuiListFrame {
     let hero = section
         .hero
         .as_ref()
         .expect("the picked album paints its Hero");
-    let GuiHeroBodyFrame::Workspace(body) = &hero.body else {
-        panic!("the Music Hero paints its Workspace body");
+    let GuiHeroBodyFrame::Tracklist(body) = &hero.body else {
+        panic!("the Music Hero paints its tracklist body");
     };
     body
 }
@@ -238,18 +238,18 @@ fn a_drop_that_names_another_list_resolves_to_nothing() {
     );
 }
 
-/// Contract (design D11 step 3): a Workspace track row dropped on the Queue
+/// Contract (design D11 step 3): a tracklist body row dropped on the Queue
 /// resolves the body row's own Enqueue through the Hero's resolver, re-anchored
 /// at the slot the drop painted.
 #[test]
-fn a_workspace_track_drop_resolves_through_the_hero() {
+fn a_tracklist_row_drop_resolves_through_the_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = music_app();
     let mut core = core_holding_stub_gui(&mut app);
     let section = core
         .gui_library_section()
         .expect("the Music destination paints its section");
-    let body = workspace_body(&section);
+    let body = hero_body(&section);
     let slot = QueueSlotId::from_raw(7);
     let intent = GuiHeroIntent {
         list: body.id.clone(),

@@ -69,21 +69,21 @@ fn route_destinations_open_key(state: &LibraryState, key: &DomKey) -> Option<Key
 }
 
 /// The painted lists whose header dropdowns route their keys (design D6):
-/// the shown list, and a Hero's Workspace body when one paints.
+/// the shown list, and a Hero's body list when one paints.
 fn painted_dropdown_lists(section: &GuiLibrarySection) -> impl Iterator<Item = &GuiListFrame> {
     let hero_body = section
         .hero
         .as_ref()
         .map(|hero| &hero.body)
         .and_then(|body| match body {
-            GuiHeroBodyFrame::Workspace(body) => Some(body),
+            GuiHeroBodyFrame::Workspace(body) | GuiHeroBodyFrame::Tracklist(body) => Some(body),
             GuiHeroBodyFrame::None => None,
         });
     [&section.list].into_iter().chain(hero_body)
 }
 
 /// The ids of the lists the Library panel paints (design D11): the shown list,
-/// and a Hero's Workspace body when one paints. A field the map holds for any
+/// and a Hero's body list when one paints. A field the map holds for any
 /// other list is stale, because no level paints that list.
 fn painted_list_ids(section: Option<&GuiLibrarySection>) -> Vec<GuiListId> {
     section.map_or_else(Vec::new, |section| {
