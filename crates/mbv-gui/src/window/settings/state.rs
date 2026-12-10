@@ -52,7 +52,13 @@ pub fn current_settings_entries(
     content: &GuiSettingsContent,
     ui: &SettingsUiState,
 ) -> Vec<SettingsEntry> {
-    settings_entries(content, &ui.choice_marks)
+    // The Snapcast card's field list reads the form's own player pick, so the
+    // ALSA fields reveal as soon as the pick names ALSA, before a Save writes
+    // it; a card whose fill has not run holds no list and reads none.
+    let form_player = ui
+        .setup_list(SetupCard::Snapcast)
+        .map(|list| service_setup::snapclient_player(&list.values));
+    settings_entries(content, &ui.choice_marks, form_player)
 }
 
 /// The entry the content cursor rests on, or `None` while the section lists

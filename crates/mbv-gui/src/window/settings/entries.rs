@@ -337,11 +337,15 @@ fn row_entries(row: &GuiSettingRow, marks: &[(String, Vec<String>)]) -> Vec<Sett
 
 /// The entries one section's content produces, in paint order
 /// (`entries.ts`'s `settingsEntries`). `marks` is the window content's held
-/// choice marks.
+/// choice marks. `snapcast_form_player` is the Snapcast form's own player pick
+/// — the value the window-held field list holds — which the Snapcast card's
+/// field list reveals the ALSA fields under; `None` reads the frame's saved
+/// player, for a caller that holds no window list (the tests).
 #[must_use]
 pub fn settings_entries(
     content: &GuiSettingsContent,
     marks: &[(String, Vec<String>)],
+    snapcast_form_player: Option<mbv_config::Player>,
 ) -> Vec<SettingsEntry> {
     match content {
         GuiSettingsContent::Rows { rows } => rows
@@ -384,7 +388,7 @@ pub fn settings_entries(
         // `per-source-settings-pages`, design D8), so its footer's buttons
         // remain — each of them painted unavailable, and stops that refuse.
         GuiSettingsContent::ServiceSnapcast { snapcast } => {
-            let rest = snapcast_card_entries(snapcast);
+            let rest = snapcast_card_entries(snapcast, snapcast_form_player);
             service_page_entries(GuiServiceEntry::Snapcast, snapcast.enabled, rest)
         }
         // A disabled Service's page paints its subscriptions read-only and no
@@ -461,15 +465,20 @@ fn connection_page_entries(
 /// The Snapcast card's entries, in the card's paint order: its setup well's
 /// fields — the connection's five and, while a setup is saved, the local
 /// Snapclient's (change `unify-service-setup-lifecycle`, design D10) — then its
-/// footer's three buttons. A disabled Service paints its saved connection
-/// read-only and no Snapclient field (change `per-source-settings-pages`,
-/// design D8), so only the footer's buttons remain — each of them painted
-/// unavailable.
-fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
+/// footer's three buttons. `form_player` is the form's own player pick, which
+/// the soundcard and latency fields reveal under; `None` reads the frame's
+/// saved player. A disabled Service paints its saved connection read-only and
+/// no Snapclient field (change `per-source-settings-pages`, design D8), so
+/// only the footer's buttons remain — each of them painted unavailable.
+fn snapcast_card_entries(
+    snapcast: &GuiSettingsSnapcast,
+    form_player: Option<mbv_config::Player>,
+) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let painted = snapcast_field_names(snapcast.configured(), snapcast.snapclient_player);
+    let player = form_player.unwrap_or(snapcast.snapclient_player);
+    let painted = snapcast_field_names(snapcast.configured(), player);
     let rules: Vec<FormFieldRule> = SNAPCAST_SETUP_RULES
         .iter()
         .copied()

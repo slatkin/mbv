@@ -51,10 +51,11 @@ const CONNECTION_FIELDS: usize = 5;
 /// client key — then the local Snapclient's host, port, soundcard, latency,
 /// player, and mixer while a setup is saved. The soundcard and the latency apply
 /// only under the ALSA player, so under the Pulse player they are absent from
-/// this list — not painted, and not a cursor stop — and `player` is the player in
-/// force, which is the saved one the frame carries: a pick the user has not saved
-/// yet reveals neither field. The paint and the content cursor both walk this
-/// list, so a field cannot paint without a stop.
+/// this list — not painted, and not a cursor stop. `player` is the form's own
+/// player pick — the value its field holds, see [`snapclient_player`] — so
+/// picking ALSA reveals the two fields in the same Save, before any Save has
+/// written the pick. The paint and the content cursor both walk this list, so
+/// a field cannot paint without a stop.
 #[must_use]
 pub fn snapcast_field_names(configured: bool, player: mbv_config::Player) -> Vec<&'static str> {
     let mut names: Vec<&'static str> = SNAPCAST_SETUP_RULES[..CONNECTION_FIELDS]
@@ -270,8 +271,8 @@ impl FooterAction {
         }
     }
 
-    /// The button's painted label. Save paints its progress label while the
-    /// attempt runs, as the connection page's Save does.
+    /// The button's painted label. Save paints its progress label while its
+    /// own validation runs, as the connection page's Save does.
     #[must_use]
     pub fn label(self, busy: bool) -> &'static str {
         match self {
@@ -301,14 +302,24 @@ pub const FOOTER_ACTIONS: [FooterAction; 3] =
     [FooterAction::Remove, FooterAction::Test, FooterAction::Save];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
-/// Remove) and whether an attempt runs (which gates Save and Test).
+/// Remove), whether the Save's validation runs, and whether any attempt runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetupFacts {
     pub configured: bool,
     pub busy: bool,
+    /// Whether an attempt's progress text is up: a Save sets it with `busy`, a
+    /// Test sets it alone (the core's Test submits never set `busy`).
+    pub running: bool,
 }
 
 impl SetupFacts {
+    /// Whether an attempt runs — a Save or a Test — which is the one fact the
+    /// spec's availability rule names: Save and Test act while no attempt runs.
+    #[must_use]
+    pub fn attempt_running(self) -> bool {
+        self.busy || self.running
+    }
+
     /// Whether one action acts on these facts. Save and Test act while no
     /// attempt runs — the dirty check is gone, so a Save sends whatever the
     /// fields hold and a Test checks those fields whatever is saved (change
@@ -317,13 +328,14 @@ impl SetupFacts {
     #[must_use]
     pub fn enables(self, action: FooterAction) -> bool {
         match action {
-            FooterAction::Save | FooterAction::Test => !self.busy,
+            FooterAction::Save | FooterAction::Test => !self.attempt_running(),
             FooterAction::Remove => self.configured,
         }
     }
 }
 
-/// The facts one card's footer reads, off the shown frame.
+/// The facts one card's footer reads, off the shown frame. A Test's attempt
+/// rides `running` alone, so the availability rule reads both facts.
 #[must_use]
 pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts {
     match card {
@@ -332,6 +344,7 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Audiobookshelf => {
@@ -339,6 +352,7 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Subsonic => {
@@ -346,6 +360,7 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Snapcast => {
@@ -353,6 +368,7 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
             SetupFacts {
                 configured: snapcast.configured(),
                 busy: snapcast.setup.busy,
+                running: snapcast.setup.running.is_some(),
             }
         }
     }
@@ -443,11 +459,28 @@ fn field_rules(card: SetupCard) -> &'static [FormFieldRule] {
     }
 }
 
+/// One card's field rules, in the order its window-held list follows (design
+/// D2): the names the fill's backfill walks beside the filled values.
+#[must_use]
+pub fn card_rules(card: SetupCard) -> &'static [FormFieldRule] {
+    field_rules(card)
+}
+
 /// The index of `field` in a card's rule order, or `None` when no field
 /// answers to that name.
 #[must_use]
 pub fn field_index(card: SetupCard, field: &str) -> Option<usize> {
     field_rules(card).iter().position(|rule| rule.name == field)
+}
+
+/// Whether the field `name` fills from the frame's committed values (design
+/// D4): the server URL, the account name, and the Subsonic layout pick — every
+/// field but the secrets, which fill empty because no frame carries a
+/// credential. A committed value that arrives after the fill backfills its
+/// empty field (see `state::sync`).
+#[must_use]
+pub fn fills_from_saved(name: &str) -> bool {
+    matches!(name, "serverUrl" | "username" | SUBSONIC_LAYOUT_FIELD)
 }
 
 /// The empty field values a card the fill has not reached yet paints: one

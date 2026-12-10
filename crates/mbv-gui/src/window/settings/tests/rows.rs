@@ -80,7 +80,7 @@ fn a_stepper_row_lists_its_minus_then_its_plus_entry() {
     let content = GuiSettingsContent::Rows {
         rows: vec![stepper_row("panelGutterTop", "Top gutter")],
     };
-    let ids: Vec<String> = settings_entries(&content, &[])
+    let ids: Vec<String> = settings_entries(&content, &[], None)
         .iter()
         .map(crate::window::settings::state::entry_id_string)
         .collect();
@@ -133,7 +133,7 @@ fn a_shifted_press_on_a_stepper_minus_moves_the_cursor_and_steps_by_minus_ten() 
         let content = GuiSettingsContent::Rows {
             rows: vec![stepper_row("panelGutterTop", "Top gutter")],
         };
-        let entries = settings_entries(&content, &[]);
+        let entries = settings_entries(&content, &[], None);
         // The cursor starts on the plus control, so the press must move it.
         cursor_at(state, GuiSettingsSection::Queue, 1);
         state.press_settings_entry_shifted(
@@ -367,7 +367,7 @@ fn library_entries_paint_in_frame_order() {
         selected: Some("movies".to_owned()),
         devices: Some(vec![device("Living Room", None)]),
     };
-    let ids: Vec<String> = settings_entries(&content, &[])
+    let ids: Vec<String> = settings_entries(&content, &[], None)
         .iter()
         .map(crate::window::settings::state::entry_id_string)
         .collect();

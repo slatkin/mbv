@@ -56,7 +56,7 @@ fn press(fixture: &mut Fixture, content: &GuiSettingsContent, id: &str) {
     let content = content.clone();
     let id = id.to_owned();
     fixture.doc.vdom.in_runtime(move || {
-        state.press_settings_entry(&settings_entries(&content, &[]), &id, &content);
+        state.press_settings_entry(&settings_entries(&content, &[], None), &id, &content);
     });
     fixture.poll_until_idle();
 }

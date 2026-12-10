@@ -10,9 +10,10 @@ use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::entries::entry_id;
+use crate::window::settings::service_setup::{SNAPCLIENT_PLAYER_FIELD, SetupCard};
 
 use super::services::painted_and_walked;
-use super::{built, snapcast, snapcast_frame};
+use super::{Fixture, built, snapcast, snapcast_frame, snapcast_with_player};
 
 /// Contract (spec `gui-settings-screen`, the page's visible fields; change
 /// `per-source-settings-pages` design D5): the Snapcast page paints the
@@ -59,10 +60,11 @@ fn the_snapcast_page_paints_the_card_while_not_configured() {
 #[test]
 fn the_snapcast_page_paints_the_card_while_ready() {
     let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
-    let carried = snapcast_frame(GuiSettingsSnapcast {
-        snapclient_player: mbv_config::Player::Alsa,
-        ..snapcast("Ready", Some("music.local"))
-    });
+    let carried = snapcast_frame(snapcast_with_player(
+        "Ready",
+        Some("music.local"),
+        mbv_config::Player::Alsa,
+    ));
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
     let painted = |selector: &str| {
@@ -108,6 +110,66 @@ fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order()
         "the Enable row, five connection fields (host, port, and the three TLS \
          paths, add-snapcast-wss), the four Snapclient fields the Pulse player \
          paints (host, port, and the two picks), and three buttons"
+    );
+}
+
+/// The painted controls matching `selector`.
+fn painted_count(fixture: &Fixture, selector: &str) -> usize {
+    fixture
+        .doc
+        .inner()
+        .query_selector_all(selector)
+        .expect("the selector is valid")
+        .len()
+}
+
+/// Contract (PR 1128 review): the soundcard and the latency reveal under the
+/// form's own player pick — the same fact the pick row paints — so choosing
+/// ALSA reveals them in the same Save, before any Save has written the pick.
+/// The cursor's stops grow with the paint.
+#[test]
+fn choosing_alsa_in_the_form_reveals_the_soundcard_and_latency() {
+    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
+    let carried = snapcast_frame(snapcast_with_player(
+        "Ready",
+        Some("music.local"),
+        mbv_config::Player::Pulse,
+    ));
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+
+    assert_eq!(
+        painted_count(&fixture, "[data-settings-field=\"snapclientSoundcard\"]"),
+        0,
+        "the Pulse player paints no soundcard"
+    );
+
+    // The pick's choice writes the form's own field, as the keyboard's pick does.
+    let state = fixture.state.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        state.edit_setup_field(
+            SetupCard::Snapcast,
+            SNAPCLIENT_PLAYER_FIELD,
+            None,
+            mbv_config::Player::Alsa.as_str().to_owned(),
+        );
+    });
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        painted_count(&fixture, "[data-settings-field=\"snapclientSoundcard\"]"),
+        1,
+        "the form's ALSA pick reveals the soundcard before the Save"
+    );
+    assert_eq!(
+        painted_count(&fixture, "[data-settings-field=\"snapclientLatency\"]"),
+        1,
+        "the form's ALSA pick reveals the latency before the Save"
+    );
+    let (painted_ids, walked) = painted_and_walked(&fixture, &carried.content);
+    assert_eq!(
+        painted_ids, walked,
+        "the cursor's stops are the painted controls, in paint order"
     );
 }
 

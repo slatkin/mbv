@@ -31,6 +31,7 @@ use crate::window::input::KeyOutcome;
 use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::keys::route_settings_key;
+use crate::window::settings::service_setup::{SNAPCLIENT_PLAYER_FIELD, SetupCard, field_index};
 use crate::window::settings::state::{SettingsForm, SettingsState};
 
 /// What the root hands the test: the section stores and the Settings store.
@@ -315,6 +316,23 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
             ..GuiSettingsSnapcastSetup::default()
         },
     }
+}
+
+/// A Snapcast projection in `state`, with a saved setup when `host` names one
+/// and the saved player `player`, whose committed value names the same choice:
+/// the fill seeds the form's pick from the committed values, so the two facts
+/// agree as they do in a real frame.
+fn snapcast_with_player(
+    state: &str,
+    host: Option<&str>,
+    player: mbv_config::Player,
+) -> GuiSettingsSnapcast {
+    let mut card = snapcast(state, host);
+    card.snapclient_player = player;
+    let index = field_index(SetupCard::Snapcast, SNAPCLIENT_PLAYER_FIELD)
+        .expect("the form declares the player field");
+    card.setup.committed[index] = player.as_str().to_owned();
+    card
 }
 
 /// One keydown as the DOM names it.

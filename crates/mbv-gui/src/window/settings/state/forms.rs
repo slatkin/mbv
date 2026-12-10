@@ -349,9 +349,9 @@ impl SettingsState {
     }
 
     /// Submit one connection page's form for the keyboard's Enter: a form whose
-    /// attempt runs sends nothing.
+    /// attempt runs — a Save or a Test — sends nothing.
     fn submit_setup_card(&self, card: SetupCard, content: &GuiSettingsContent) {
-        if !service_setup::setup_facts(card, content).busy {
+        if !service_setup::setup_facts(card, content).attempt_running() {
             self.submit_setup_form(card);
         }
     }

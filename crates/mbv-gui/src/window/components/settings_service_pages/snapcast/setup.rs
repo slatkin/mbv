@@ -4,7 +4,8 @@
 //! `unify-service-setup-lifecycle`, design D2). The local Snapclient's host,
 //! port, soundcard, and latency are fields of that same form, which paint only
 //! while a setup is saved and, for the soundcard and the latency, only under the
-//! ALSA player that applies them (design D10). The shared setup well
+//! ALSA player that applies them (design D10) — the player the form's own pick
+//! holds, so picking ALSA reveals them in the same Save. The shared setup well
 //! (`settings_service_pages::setup_well`) paints them with the attempt's
 //! progress line and the focus facts the keyboard hold reads.
 
@@ -13,7 +14,9 @@ use mbv_client_core::forms::{FormFieldRule, SNAPCAST_SETUP_RULES};
 
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::window::components::settings_row::SettingsWellField;
-use crate::window::settings::service_setup::{SetupCard, field_index, snapcast_field_names};
+use crate::window::settings::service_setup::{
+    SetupCard, field_index, snapcast_field_names, snapclient_player,
+};
 use crate::window::settings::state::SettingsState;
 
 /// One Snapcast field's painted captions and the hint its empty input shows: the
@@ -47,7 +50,9 @@ pub(super) fn snapcast_setup_fields(
 ) -> Vec<SettingsWellField> {
     let refused = snapcast.setup.refusal.as_ref().map(|refusal| refusal.field);
     let values = settings.setup_field_values(SetupCard::Snapcast);
-    snapcast_field_names(snapcast.configured(), snapcast.snapclient_player)
+    // The field list reads the form's own player pick, the same fact the pick
+    // paints, so choosing ALSA reveals the soundcard and latency at once.
+    snapcast_field_names(snapcast.configured(), snapclient_player(&values))
         .into_iter()
         .filter_map(|name| {
             let index = field_index(SetupCard::Snapcast, name)?;

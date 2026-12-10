@@ -25,7 +25,9 @@ impl SettingsState {
     /// the content — opening a section shows it (the spec's *Narrow window*
     /// requirement) — and the frame's answer ends a sent capture. Each setup
     /// page's fields fill from the saved values when the page first shows, when
-    /// the screen opens, and when the frame's saved count changes (change
+    /// the screen opens, and when the frame's saved count changes, and a
+    /// committed value that arrives with no raised count backfills its empty
+    /// field while the keyboard is not in the card's form (change
     /// `unify-service-setup-lifecycle`, design D4). `None` closes the screen's
     /// state whole.
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
@@ -116,17 +118,46 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     // The fill: a page that first shows and a screen that opens start from an
     // emptied list above, and a raised saved count refills a page that stays
     // shown. Nothing else fills the fields, so a failed Save, a Test, a
-    // cancelled confirmation, and a Play here toggle keep the typed values.
+    // cancelled confirmation, and a Play here toggle keep the typed values —
+    // except a committed value that arrives with no raised count, which
+    // backfills its empty field below.
     for (card, saved, values) in pages {
         if next
             .setup_list(card)
             .is_some_and(|list| list.saved == saved)
         {
+            backfill_saved_fields(&mut next, card, &values);
             continue;
         }
         next.fill_setup_fields(card, values, saved);
     }
     next
+}
+
+/// Backfill the fields that fill from the frame's committed values (design
+/// D4): a committed value that arrives after the fill — Emby's connect reads
+/// the account name into the record without raising the saved count — fills
+/// its field while that field is empty and the keyboard is not in the card's
+/// form, so a Save never refuses a name the client already knows. Only an
+/// empty field is filled: a typed value is the user's, and a secret never
+/// backfills because no frame carries a credential.
+fn backfill_saved_fields(next: &mut SettingsUiState, card: SetupCard, values: &[String]) {
+    if next.text_field == Some(card.form()) {
+        return;
+    }
+    for (rule, value) in service_setup::card_rules(card).iter().zip(values) {
+        if value.is_empty() || !service_setup::fills_from_saved(rule.name) {
+            continue;
+        }
+        let Some(index) = service_setup::field_index(card, rule.name) else {
+            continue;
+        };
+        if let Some(slot) = next.setup_values_mut(card).get_mut(index)
+            && slot.is_empty()
+        {
+            slot.clone_from(value);
+        }
+    }
 }
 
 /// Move the content cursor and the keyboard to the first refused field, once per
@@ -144,7 +175,10 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
         return next;
     }
     let wanted = entry_id::service_field(card, refusal.field);
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks)
+    let form_player = next
+        .setup_list(SetupCard::Snapcast)
+        .map(|list| service_setup::snapclient_player(&list.values));
+    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
         .iter()
         .position(|entry| entry_id_string(entry) == wanted)
     {

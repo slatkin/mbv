@@ -14,7 +14,9 @@ use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard};
+use crate::window::settings::service_setup::{
+    FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_player,
+};
 use crate::window::settings::state::entry_id_string;
 
 use super::{Fixture, built, emby_frame, page_frame, snapcast, snapcast_frame};
@@ -54,13 +56,17 @@ fn painted_entry_ids(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// The painted entry ids and the content cursor's stops, in paint order.
+/// The painted entry ids and the content cursor's stops, in paint order. The
+/// walked stops resolve the Snapcast form's player from the window's own field
+/// list, as the production entries builder does, so a pick the user has made
+/// but not saved still reveals the ALSA fields in both.
 pub(super) fn painted_and_walked(
     fixture: &Fixture,
     content: &GuiSettingsContent,
 ) -> (Vec<String>, Vec<String>) {
     let painted = painted_entry_ids(fixture);
-    let walked = settings_entries(content, &[])
+    let form_player = snapclient_player(&fixture.state.setup_field_values(SetupCard::Snapcast));
+    let walked = settings_entries(content, &[], Some(form_player))
         .iter()
         .map(entry_id_string)
         .collect();
@@ -233,7 +239,7 @@ fn a_page_toggle_press_sends_the_other_flag() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[]),
+            &settings_entries(&content, &[], None),
             &entry_id::service_toggle(GuiServiceEntry::Emby),
             &content,
         );
@@ -299,7 +305,7 @@ fn a_disabled_service_page_paints_its_settings_inactive() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[]),
+            &settings_entries(&content, &[], None),
             &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
             &content,
         );

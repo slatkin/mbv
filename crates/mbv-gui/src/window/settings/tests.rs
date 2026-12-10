@@ -29,6 +29,7 @@ use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 
 mod feeds;
+mod fill;
 mod keys;
 mod pin;
 mod rows;
