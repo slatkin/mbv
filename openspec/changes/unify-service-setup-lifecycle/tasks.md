@@ -15,14 +15,14 @@
 
 ## 3. The bridge commands (design D2)
 
-- [ ] 3.1 Replace `EmbySetup`, `AudiobookshelfSetup`, `SubsonicSetup`, their three `*Test` commands, and the Snapcast setup and test commands with `SetupSave { service, fields }` and `SetupTest { service, fields }`, add Snapcast to `GuiSetupService`, and dispatch by it in `gui_core/gui_settings/`. Verify: the existing `gui_core/tests/gui_settings*.rs` tests pass after you move them to the new commands.
+- [x] 3.1 Replace `EmbySetup`, `AudiobookshelfSetup`, `SubsonicSetup`, their three `*Test` commands, and the Snapcast setup and test commands with `SetupSave { service, fields }` and `SetupTest { service, fields }`, add Snapcast to `GuiSetupService`, and dispatch by it in `gui_core/gui_settings/`. Verify: the existing `gui_core/tests/gui_settings*.rs` tests pass after you move them to the new commands.
 
 ## 4. The window form (design D2, D4, D7, D8)
 
-- [ ] 4.1 Replace the three draft types and the Snapcast form's core-held fields with one list of field values for each `SetupCard`. Submit sends every field and keeps the secret. Remove the dirty checks and every setup form's `cancel`. Verify: the existing `window/settings/tests/services.rs` tests pass after you move them to the new form.
-- [ ] 4.2 Fill a page's fields from the saved values when the page first shows, when the Settings screen opens, and when `saved` changes. Verify: one window test shows a failed Save keeps the typed secret and a raised `saved` clears it.
-- [ ] 4.3 Make Save and Test available while no attempt runs, and Enter in a setup field run Save. Rename Clear to Remove, show it when a setup is saved, and leave the fields as they are when it is pressed. Remove Cancel and the `CancelSetup` commands. Verify: one test shows Test runs with no saved setup.
-- [ ] 4.4 Make Esc in a setup field only leave it, and stop `settings_escape` from changing setup fields. Verify: one window test shows Esc keeps the typed values.
+- [x] 4.1 Replace the three draft types and the Snapcast form's core-held fields with one list of field values for each `SetupCard`. Submit sends every field and keeps the secret. Remove the dirty checks and every setup form's `cancel`. Verify: the existing `window/settings/tests/services.rs` tests pass after you move them to the new form.
+- [x] 4.2 Fill a page's fields from the saved values when the page first shows, when the Settings screen opens, and when `saved` changes. Verify: one window test shows a failed Save keeps the typed secret and a raised `saved` clears it.
+- [x] 4.3 Make Save and Test available while no attempt runs, and Enter in a setup field run Save. Rename Clear to Remove, show it when a setup is saved, and leave the fields as they are when it is pressed. Remove Cancel and the `CancelSetup` commands. Verify: one test shows Test runs with no saved setup.
+- [x] 4.4 Make Esc in a setup field only leave it, and stop `settings_escape` from changing setup fields. Verify: one window test shows Esc keeps the typed values.
 
 ## 5. The page paint (design D5, D6, D7)
 
