@@ -234,7 +234,6 @@ fn a_picked_album_with_cached_tracks_yields_the_hero_facts_and_tracklist() {
         .expect("the picked album has a Hero");
 
     assert_eq!(hero.artist, "Beastie Boys");
-    assert_eq!(hero.collections, ["Hip-Hop"]);
     assert_eq!(hero.album_count, 2, "the artist's albums in the union");
     let album = hero_album(&hero);
     assert_eq!(album.year, "1986");

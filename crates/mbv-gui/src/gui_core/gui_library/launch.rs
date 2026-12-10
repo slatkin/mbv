@@ -248,6 +248,15 @@ impl GuiCore {
                 LaunchDestination::Unmatched => return true,
             },
         };
+        if let GuiDestinationKind::Music { dest } = kind {
+            // Music paints no dropdown (change `tree-accordion-library-roots`
+            // design D8), so its saved entry restores through the Music path
+            // alone, and only while the entry names the Music dropdown's kind.
+            if entry.target == GuiLaunchCollectionTarget::Music {
+                self.restore_music_entry(dest, entry);
+            }
+            return true;
+        }
         let Some(target) = self.gui_collection_target(kind) else {
             // The destination paints no collection dropdown.
             return true;
@@ -267,9 +276,6 @@ impl GuiCore {
         entry: &GuiDestinationCollections,
     ) {
         match target {
-            GuiCollectionTarget::Music(dest) => {
-                self.restore_collection_at(&GuiMusicCollectionSite(*dest), entry);
-            }
             GuiCollectionTarget::Podcasts(lib_idx) => {
                 self.restore_collection_at(&GuiPodcastsCollectionSite(*lib_idx), entry);
             }
@@ -283,6 +289,15 @@ impl GuiCore {
                 self.restore_collection_at(&GuiEmbyAggregateCollectionSite(*lib_idx), entry);
             }
         }
+    }
+
+    /// Apply one saved Music entry through the destination's site (design D13;
+    /// change `tree-accordion-library-roots` design D8): the launch file's Music
+    /// entry keeps its shape, so the checked ids and the picks restore exactly
+    /// as the other dropdowns' do, without a collection target to name them.
+    /// Task 7.3 replaces this entry's checked ids with the open collection.
+    fn restore_music_entry(&mut self, dest: MusicDestination, entry: &GuiDestinationCollections) {
+        self.restore_collection_at(&GuiMusicCollectionSite(dest), entry);
     }
 
     /// The identity of the active destination (design D9), as the saved file
@@ -340,15 +355,21 @@ impl GuiCore {
         presented_destinations(&self.app)
             .into_iter()
             .filter_map(|kind| {
-                let target = self.gui_collection_target(kind)?;
                 let destination = destination_identity(&self.app, kind)?;
+                if let GuiDestinationKind::Music { dest } = kind {
+                    // Music's entry saves through the Music path alone: the
+                    // destination paints no dropdown (change
+                    // `tree-accordion-library-roots` design D8), and the entry
+                    // keeps the launch file's own shape.
+                    return self.gui_launch_collection_entry(
+                        &GuiMusicCollectionSite(dest),
+                        GuiLaunchCollectionTarget::Music,
+                        destination,
+                    );
+                }
+                let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);
                 match target {
-                    GuiCollectionTarget::Music(dest) => self.gui_launch_collection_entry(
-                        &GuiMusicCollectionSite(dest),
-                        launch_target,
-                        destination,
-                    ),
                     GuiCollectionTarget::Podcasts(lib_idx) => self.gui_launch_collection_entry(
                         &GuiPodcastsCollectionSite(lib_idx),
                         launch_target,
@@ -398,13 +419,12 @@ impl GuiCore {
     }
 
     /// The collection dropdown a presented destination carries (design D4,
-    /// D5): Music, Podcasts, and Feeds, a feed-view Emby library's folder
-    /// dropdown, and a non-Music aggregate's member-library dropdown. A single
-    /// Shows, Audiobooks, or plain Emby destination has no collection dropdown,
-    /// so it saves and restores nothing.
+    /// D5): Podcasts and Feeds, a feed-view Emby library's folder dropdown, and
+    /// a non-Music aggregate's member-library dropdown. A Music destination,
+    /// and a single Shows, Audiobooks, or plain Emby destination, has no
+    /// collection dropdown, so it names no target here.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
-            GuiDestinationKind::Music { dest } => Some(GuiCollectionTarget::Music(dest)),
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(GuiCollectionTarget::Podcasts(lib_idx))
             }
@@ -420,7 +440,13 @@ impl GuiCore {
             {
                 Some(GuiCollectionTarget::EmbyLibraries(lib_idx))
             }
-            GuiDestinationKind::Home
+            // Music paints no collection dropdown (change
+            // `tree-accordion-library-roots` design D8): its launch entry
+            // saves and restores through `GuiMusicCollectionSite` alone. Home,
+            // and a single Shows, Audiobooks, or plain Emby destination, carry
+            // no dropdown either.
+            GuiDestinationKind::Music { .. }
+            | GuiDestinationKind::Home
             | GuiDestinationKind::Shows { .. }
             | GuiDestinationKind::Library { .. }
             | GuiDestinationKind::Audiobooks { .. } => None,
@@ -621,7 +647,6 @@ enum LaunchDestination {
 /// the kind is written.
 fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollectionTarget {
     match target {
-        GuiCollectionTarget::Music(_) => GuiLaunchCollectionTarget::Music,
         GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
         GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
         GuiCollectionTarget::EmbyFeed(_) => GuiLaunchCollectionTarget::EmbyFeed,

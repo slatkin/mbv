@@ -435,16 +435,6 @@ fn shape_group_ids(app: &App, folder_id: &str) -> Vec<String> {
     .collect()
 }
 
-/// The group keys the collection selector paints for `dest`.
-fn painted_group_keys(app: &mut App, dest: MusicDestination) -> Vec<String> {
-    gui_music_projection_at(app, dest)
-        .collections
-        .entries
-        .into_iter()
-        .map(|entry| entry.key)
-        .collect()
-}
-
 /// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
 /// on their own*, scenario *Aggregation is off*: a folder that is not an
 /// aggregate's member keeps its configured shape).
@@ -515,11 +505,6 @@ fn a_folder_that_leaves_an_aggregate_keeps_the_configured_shape() {
         shape_group_ids(&app, FOLDER_A),
         vec!["al-1".to_string(), "al-2".to_string()],
         "the surviving folder resolves its configured group shape again"
-    );
-    assert_eq!(
-        painted_group_keys(&mut app, MusicDestination::subsonic(0)),
-        vec!["al-1".to_string(), "al-2".to_string()],
-        "the surviving folder's destination paints the group shape"
     );
 }
 

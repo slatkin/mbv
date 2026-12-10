@@ -1,16 +1,15 @@
 //! The GUI Library's collection-selection core (gui-collection-dropdown
-//! design D1, D4): one set type for every collection destination — Music
-//! groups, Podcast shows, Feeds subscriptions, and Emby feed-group folders —
-//! whose selection is All or a non-empty set of checked collections, plus the
-//! date comparator the date sorts share. A list's sort is not a collection
+//! design D1, D4): one set type for every collection destination — Podcast
+//! shows, Feeds subscriptions, and Emby feed-group folders — whose selection is
+//! All or a non-empty set of checked collections, plus the date comparator the
+//! date sorts share. Music carries no dropdown and no checked set of its own
+//! (change `tree-accordion-library-roots` design D8). A list's sort is not a collection
 //! fact, so it lives in the list-sort store (`list_sort.rs`). The TUI-shared
 //! stores never hold a set, so the TUI does not change.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
-
-use super::tabs::MusicDestination;
 
 /// The paint key the All row carries (design D6): no collection's stable
 /// Service id is empty, so the row keeps All and the entries in one key space
@@ -159,13 +158,11 @@ pub enum GuiDateOrder {
 
 /// The collection destination a dropdown command names (design D5): the
 /// index is the library's index in the core's catalog, Emby's `libs` or the
-/// Audiobookshelf libraries', as the destination kinds key them.
+/// Audiobookshelf libraries', as the destination kinds key them. Music carries
+/// no dropdown (change `tree-accordion-library-roots` design D8), so it names
+/// no target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiCollectionTarget {
-    /// The Music destination itself (change `add-subsonic-service` design
-    /// D13): the Service and its library index, so an Emby library and a
-    /// Subsonic folder never share one dropdown.
-    Music(MusicDestination),
     /// The Audiobookshelf podcast library at its index.
     Podcasts(usize),
     /// The Feeds tab.

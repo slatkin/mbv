@@ -22,12 +22,6 @@ fn folder_item(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
 /// behind the install, so the test observes the launch path alone.
 fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
     match target {
-        GuiCollectionTarget::Music(_) => {
-            let http = MockHttp::new();
-            let mut app = app_with_music_groups(&http);
-            app.disconnect_emby_client_for_test();
-            app
-        }
         GuiCollectionTarget::Podcasts(_) => {
             let mut app = make_app_stub();
             app.seed_gui_abs_libraries_for_test();
@@ -86,9 +80,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(dest) => {
-            state.library_groups.insert(*dest, selection);
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             state.podcast_libs.entry(*lib_idx).or_default().selection = selection;
         }
@@ -108,12 +99,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(dest) => state
-            .library_groups
-            .get(dest)
-            .expect("the set was restored")
-            .set
-            .clone(),
         GuiCollectionTarget::Podcasts(lib_idx) => state
             .podcast_libs
             .get(lib_idx)
@@ -145,13 +130,10 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 
 /// Every collection dropdown's checked set, in saved order, and its list sort,
 /// survive a save and a restart (bug fix: only Music used to persist;
-/// gui-flat-list-sort design D10).
+/// gui-flat-list-sort design D10). Music's own entry is
+/// [`a_saved_music_entry_restores_its_group_ids`]'s, because the destination
+/// paints no dropdown (change `tree-accordion-library-roots` design D8).
 #[rstest]
-#[case::music(
-    GuiCollectionTarget::Music(MusicDestination::emby(0)),
-    &[SOUL, HIPHOP],
-    None
-)]
 #[case::podcasts(
     GuiCollectionTarget::Podcasts(1),
     &["show-a", "show-b"],
@@ -203,6 +185,66 @@ fn a_saved_checked_set_restores_as_saved(
             "the destination's saved sort restores"
         );
     }
+}
+
+/// The Music entry keeps the launch file's shape and round-trips its group ids
+/// in saved order (change `tree-accordion-library-roots` design D8): the
+/// destination paints no collection dropdown, so no collection target names it,
+/// and the entry still saves `Music` as its target with the ids and the picks.
+/// Task 7.3 turns the ids into the open collection.
+#[test]
+fn a_saved_music_entry_restores_its_group_ids() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut source = app_with_music_groups(&http);
+    source.disconnect_emby_client_for_test();
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state.library_groups.insert(
+            MusicDestination::emby(0),
+            GuiCollectionSelection {
+                set: GuiCollectionSet::Checked(vec![SOUL.to_string(), HIPHOP.to_string()]),
+            },
+        );
+    });
+    // The one read of the session's own state: the core takes the stub state,
+    // so the save sees the seeded set and the restore below starts empty.
+    let saved =
+        crate::gui_core::test_support::core_holding_stub_gui(&mut source).gui_launch_state();
+    let entry = saved.collections.first().expect("the Music entry saves");
+    assert_eq!(entry.target, mbv_config::GuiLaunchCollectionTarget::Music);
+    assert_eq!(
+        entry.group_ids,
+        [SOUL.to_string(), HIPHOP.to_string()],
+        "the entry saves the checked ids in press order"
+    );
+    mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
+    let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
+
+    let mut restored = app_with_music_groups(&http);
+    restored.disconnect_emby_client_for_test();
+
+    assert!(matches!(
+        crate::gui_core::test_support::open_launch_destination(&mut restored, &loaded),
+        GuiLaunchOpen::Opened(_)
+    ));
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut restored,
+        &loaded,
+        &loaded.destination
+    ));
+    let stored = crate::gui_core::test_support::stub_gui_state(|state| {
+        state
+            .library_groups
+            .get(&MusicDestination::emby(0))
+            .expect("the saved Music set restores")
+            .set
+            .clone()
+    });
+    assert_eq!(
+        stored.checked_keys(),
+        [SOUL.to_string(), HIPHOP.to_string()].as_slice(),
+        "the saved Music ids restore in their saved order"
+    );
 }
 
 /// A saved entry restores through the destination it names, not through the

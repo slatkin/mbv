@@ -384,6 +384,11 @@ pub(crate) fn open_music_collection(
 /// key by the destination itself, and the catalog reads dispatch on the
 /// destination's Service, so an Emby library and a Subsonic folder never name
 /// each other's collections (change `add-subsonic-service` design D13).
+///
+/// The destination paints no collection dropdown, so no collection command names
+/// this site: the launch file's Music entry installs and saves through it, and
+/// that entry is the only caller (change `tree-accordion-library-roots` design
+/// D8, D9).
 pub(super) struct GuiMusicCollectionSite(pub(super) MusicDestination);
 
 impl GuiCollectionSite for GuiMusicCollectionSite {

@@ -12,7 +12,7 @@ use mbv_config::GuiGroupPick;
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
+    GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -52,8 +52,11 @@ pub(in crate::gui_core::gui_library) enum CollectionRejection {
 
 /// One collection destination's command site (gui-collection-dropdown design
 /// D5): the destination's own reject, staleness, catalog, and install steps
-/// the one shared collection path calls. The Music, Podcasts, Feeds, and Emby
-/// feed-group sites live beside their destination's store and side effects.
+/// the one shared collection path calls. The Podcasts, Feeds, and Emby
+/// feed-group sites live beside their destination's store and side effects;
+/// Music's site carries only the launch file's Music entry, because the
+/// destination paints no dropdown (change `tree-accordion-library-roots`
+/// design D8).
 pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The noun the destination's selector reads (design D6).
     fn noun(&self) -> GuiCollectionNoun;
@@ -159,9 +162,6 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
     op: CollectionOp,
 ) {
     match target {
-        GuiCollectionTarget::Music(dest) => {
-            apply_collection_at(app, gui, &GuiMusicCollectionSite(*dest), op);
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             apply_collection_at(app, gui, &GuiPodcastsCollectionSite(*lib_idx), op);
         }
@@ -229,9 +229,6 @@ pub(in crate::gui_core::gui_library) fn collections(
     target: GuiCollectionTarget,
 ) -> GuiCollections {
     match &target {
-        GuiCollectionTarget::Music(dest) => {
-            site_collections(app, gui, &GuiMusicCollectionSite(*dest), target)
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             site_collections(app, gui, &GuiPodcastsCollectionSite(*lib_idx), target)
         }

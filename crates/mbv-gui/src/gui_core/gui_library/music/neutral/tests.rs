@@ -12,6 +12,7 @@ use crate::gui_core::{
     GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, GuiRowArt, GuiRowMediaKind,
 };
 use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 /// One collection of the fixture: its key and display name over one artist's
@@ -185,5 +186,26 @@ fn an_album_only_library_paints_no_collection_row() {
             (GuiRowRole::Leaf, "track:trk-1".to_owned(), 2),
         ],
         "the artist tree paints at the top level, with no collection row"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D8): the Music header
+/// carries no collection choice, and its filter placeholder names the
+/// destination in place of the checked collection names.
+#[test]
+fn the_header_carries_no_choice_and_names_the_destination() {
+    let header = super::list_header(ServiceKind::Emby, Some("Jazz"));
+
+    assert!(
+        header.choices.is_empty(),
+        "Music paints no collection dropdown"
+    );
+    assert_eq!(
+        header
+            .filter
+            .as_ref()
+            .map(|filter| filter.placeholder.as_str()),
+        Some("Filter Jazz"),
+        "the placeholder names the destination the filter narrows"
     );
 }

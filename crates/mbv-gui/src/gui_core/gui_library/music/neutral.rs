@@ -17,7 +17,6 @@
 //! | projection fact | neutral field |
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `music:{service}:{lib_idx}`; the index and the Service are the destination's |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the checkbox its entries paint, the filter row that narrows them, the All row, and every collection with its checked flag) |
 //! | `loading` | the list's one notice, `Loading`, while no failure line outranks it |
 //! | `failure` | the notice, `Failed`, with the line's own text: the highest priority |
 //! | `collection_artists` with every list empty | the notice, `Empty`, with `No artists` |
@@ -76,25 +75,19 @@ use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::{
-    GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
+    GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
     GuiMusicTrackTotal, MusicDestination, MusicRowTarget,
 };
 use mbv_queue::ServiceKind;
 
 use super::super::music::{album_row_id, artist_row_id};
-use crate::bridge::frame::library::collections::collections_choice;
 
 /// The tree's own rows: the collection rows and the artist tree each holds.
 mod tree;
 
 #[cfg(test)]
 mod tests;
-
-/// The choice id the Music header's collection dropdown carries (design D7):
-/// the `Choose` act names it, and the core resolves it to the Music library's
-/// own selector.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The word the empty Music list paints: the collections landed holding no
 /// artist.
@@ -169,7 +162,7 @@ fn list_frame(
         id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(dest.service, &projection.collections, label)),
+        header: Box::new(list_header(dest.service, label)),
         rows: Arc::from(tree::list_rows(&projection.collection_artists)),
         letters: Some(tree::list_letters(&projection.collection_artists)),
         notice: list_notice(projection),
@@ -217,23 +210,20 @@ fn picked_name(hero: &GuiMusicHero) -> String {
     }
 }
 
-/// The list header's facts (design D6): the owning Service's mark, the
-/// collection dropdown, the refresh control, and the `/` filter field, whose
-/// placeholder names the selection the filter narrows. Music sorts by name, so
-/// it carries no sort control.
-fn list_header(
-    service: ServiceKind,
-    collections: &GuiCollections,
-    label: Option<&str>,
-) -> GuiListHeaderFrame {
+/// The list header's facts (design D6): the owning Service's mark, the refresh
+/// control, and the `/` filter field, whose placeholder names the destination
+/// the filter narrows. Music carries no collection dropdown (change
+/// `tree-accordion-library-roots` design D8) and sorts by name, so it carries
+/// no choice and no sort control.
+fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: heading_mark(service_mark(service), label),
         sort: None,
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),
-        choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
+        choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
-            placeholder: filter_placeholder(collections),
+            placeholder: filter_placeholder(label),
             label: "Filter artists".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
@@ -254,13 +244,14 @@ fn service_mark(service: ServiceKind) -> GuiServiceMarkFrame {
     }
 }
 
-/// The filter field's placeholder (design D6): the selection's names, as the
-/// canvas words it, and `All` while the selection is the whole library.
-fn filter_placeholder(collections: &GuiCollections) -> String {
-    match collections.selected_names().as_slice() {
-        [] => "Filter All".to_owned(),
-        names => format!("Filter {}", names.join(" + ")),
-    }
+/// The filter field's placeholder (change `tree-accordion-library-roots` design
+/// D8): the destination's own label, the name the filter narrows, because the
+/// checked set's names went with the collection dropdown.
+fn filter_placeholder(label: Option<&str>) -> String {
+    label.map_or_else(
+        || "Filter artists".to_owned(),
+        |label| format!("Filter {label}"),
+    )
 }
 
 /// The one notice the list paints (design D6): the failure line while one

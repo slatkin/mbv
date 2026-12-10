@@ -9,7 +9,7 @@ use mbv_client_core::App;
 use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
-use super::super::collection::{GuiCollectionSet, GuiCollections};
+use super::super::collection::GuiCollectionSet;
 use super::super::music::GuiMusicArtistPagePick;
 use super::super::tabs::MusicDestination;
 use super::{GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicCollection};
@@ -74,7 +74,6 @@ pub(super) fn music_hero(
     dest: MusicDestination,
     set: &GuiCollectionSet,
     collections: &[GuiMusicCollection],
-    selection: &GuiCollections,
 ) -> Option<GuiMusicHero> {
     if let Some((collection, artist)) = gui
         .music_artist_pages
@@ -83,7 +82,6 @@ pub(super) fn music_hero(
     {
         return Some(GuiMusicHero {
             artist: artist.name.clone(),
-            collections: selection.selected_names(),
             album_count: artist.albums.len(),
             artist_tracks: artist_tracks(app, dest, artist),
             subject: GuiMusicHeroSubject::Artist(GuiMusicArtistPage {
@@ -98,7 +96,6 @@ pub(super) fn music_hero(
     let (artist, album) = find_album(collections, &picked)?;
     Some(GuiMusicHero {
         artist: artist.name.clone(),
-        collections: selection.selected_names(),
         album_count: artist.albums.len(),
         artist_tracks: artist_tracks(app, dest, artist),
         subject: GuiMusicHeroSubject::Album(album.clone()),

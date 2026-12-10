@@ -16,7 +16,7 @@
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
-use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
@@ -25,7 +25,7 @@ use crate::gui_core::{
     MusicDestination, MusicRowTarget, artist_rows_in_view_id,
 };
 
-use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 use super::{
     GuiMusicArtistPagePick, album_row_id, artist_row_id, collection_of_row_key, row_in_collection,
 };
@@ -66,13 +66,14 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(dest, &projection, key),
         GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
-        GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(&projection, keys)),
         // Music paints a tree, which offers no List layout (design D7), so its
-        // layout switch's act names no list. It also carries no rename draft,
-        // and its rows never reorder.
-        GuiListAct::Layout(_)
+        // layout switch's act names no list. It carries no header choice either
+        // (change `tree-accordion-library-roots` design D8), so no `Choose` act
+        // resolves; it also carries no rename draft, and its rows never reorder.
+        GuiListAct::Choose(..)
+        | GuiListAct::Layout(_)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
@@ -336,18 +337,6 @@ fn header(act: GuiListHeaderAct, open_albums_in_view: Vec<String>) -> Option<Gui
         }),
         GuiListHeaderAct::Sort(_) => None,
     }
-}
-
-/// A header dropdown's press (design D7): Music's one dropdown is the
-/// collection selector, whose All row selects All and whose other rows toggle
-/// their collection. A choice id the destination carries no control for runs
-/// nothing.
-fn choose(
-    projection: &GuiMusicProjection,
-    id: &GuiChoiceId,
-    key: &GuiChoiceKey,
-) -> Option<GuiLibraryCommand> {
-    (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| projection.collections.pressed(key.as_str()))
 }
 
 /// The row a key names in the tree (design D6; change

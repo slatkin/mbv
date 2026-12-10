@@ -1,12 +1,13 @@
-//! The GUI Library's Music projection (add-gui-library-panel design D5): the
-//! group collection selector, one artist list per collection — each collection's
-//! artists by `ArtistKey` in artist sort-name order, their albums with the
-//! cached tracklists — and the Hero's facts for the picked album. The projection
-//! lists every collection, so its rows and filter cover the whole destination
-//! (change `tree-accordion-library-roots` design D6); the checked set survives
-//! only as the Hero's pick scope (gui-collection-dropdown design D1, D2, D11).
-//! It reads `App` data only, so the TUI's own projections and paint do not
-//! change.
+//! The GUI Library's Music projection (add-gui-library-panel design D5): one
+//! artist list per collection — each collection's artists by `ArtistKey` in
+//! artist sort-name order, their albums with the cached tracklists — and the
+//! Hero's facts for the picked album. The projection lists every collection, so
+//! its rows and filter cover the whole destination (change
+//! `tree-accordion-library-roots` design D6). The destination paints no
+//! collection dropdown (that change's design D8), so no selector rides here; the
+//! stored set survives only as the Hero's pick scope (gui-collection-dropdown
+//! design D1, D2, D11). It reads `App` data only, so the TUI's own projections
+//! and paint do not change.
 
 mod music_hero;
 mod music_sources;
@@ -25,7 +26,7 @@ use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
 use super::artwork::{GuiRowArt, GuiRowMediaKind, artist_row_source, row_art};
-use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
+use super::collection::GuiCollectionSet;
 use super::collection_command::GuiCollectionSite;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::tabs::MusicDestination;
@@ -158,9 +159,6 @@ pub struct GuiMusicArtistPage {
 pub struct GuiMusicHero {
     /// The subject's artist.
     pub artist: String,
-    /// The selected collection names in pill order, the header's
-    /// `ARTIST · <collections>` line (design D6).
-    pub collections: Vec<String>,
     /// The artist's album count in its collection.
     pub album_count: usize,
     /// The artist's track count and total time, present once every one of the
@@ -171,15 +169,11 @@ pub struct GuiMusicHero {
     pub subject: GuiMusicHeroSubject,
 }
 
-/// The Music projection the GUI Library panel paints (design D5): the group
-/// collection selector, one artist list per collection, and the Hero's facts.
+/// The Music projection the GUI Library panel paints (design D5): one artist
+/// list per collection and the Hero's facts. Music carries no collection
+/// selector (change `tree-accordion-library-roots` design D8).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiMusicProjection {
-    /// The destination's collection selector (design D6): All, every group in
-    /// the group level's order with its checked flag, the Groups noun, and no
-    /// date order — Music sorts by name. The bridge's collections frame rides
-    /// here.
-    pub collections: GuiCollections,
     /// Whether one of the collections' album lists has not landed yet.
     pub loading: bool,
     /// The failure line naming every collection whose album list failed to
@@ -224,11 +218,10 @@ impl GuiCore {
         music_destination(&self.app)
     }
 
-    /// The Music projection the GUI Library panel paints (design D5): the
-    /// Grouped Music library's pills, one artist list per collection with its
-    /// albums and cached tracklists, and the Hero's facts for the picked album
-    /// (gui-collection-dropdown design D1, D2, D11; change
-    /// `tree-accordion-library-roots` design D6).
+    /// The Music projection the GUI Library panel paints (design D5): one artist
+    /// list per collection with its albums and cached tracklists, and the Hero's
+    /// facts for the picked album (gui-collection-dropdown design D1, D2, D11;
+    /// change `tree-accordion-library-roots` design D6, D8).
     pub fn gui_music_projection(&mut self, dest: MusicDestination) -> GuiMusicProjection {
         music_projection(&mut self.app, &mut self.gui, dest)
     }
@@ -258,11 +251,10 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<M
     }
 }
 
-/// The Music projection over the `App` the GUI core owns (design D5): the
-/// Grouped Music library's pills, one artist list per collection with its
-/// albums and cached tracklists, and the Hero's facts for the picked album
-/// (gui-collection-dropdown design D1, D2, D11; change
-/// `tree-accordion-library-roots` design D6).
+/// The Music projection over the `App` the GUI core owns (design D5): one artist
+/// list per collection with its albums and cached tracklists, and the Hero's
+/// facts for the picked album (gui-collection-dropdown design D1, D2, D11;
+/// change `tree-accordion-library-roots` design D6, D8).
 #[must_use]
 pub(in crate::gui_core::gui_library) fn music_projection(
     app: &mut App,
@@ -273,21 +265,11 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     // helper borrows the retained set, so the frame never recomputes the
     // retention, and the album lists read every collection regardless.
     let set = effective_music_set(app, gui, dest);
-    let collections =
-        super::collection_command::collections(app, gui, GuiCollectionTarget::Music(dest));
     let lists = music_collection_artists(app, gui, dest);
-    let hero = music_hero(
-        app,
-        gui,
-        dest,
-        set.as_ref(),
-        &lists.collections,
-        &collections,
-    );
+    let hero = music_hero(app, gui, dest, set.as_ref(), &lists.collections);
     let selected = music_picked_row(&lists.collections, hero.as_ref());
     let track = music_picked_track(gui, dest, hero.as_ref());
     let projection = GuiMusicProjection {
-        collections,
         loading: lists.loading,
         failure: failure_line(&lists.failed),
         collection_artists: lists.collections,
@@ -299,10 +281,12 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     projection
 }
 
-/// The Grouped Music library's groups as the collection selector's catalog in
-/// the group level's order (design D5, D6): each group's stable Service id and
-/// its display name, read through the App's Service-dispatched group read
-/// (add-subsonic-service D2).
+/// The Grouped Music library's groups in the group level's order (design D5,
+/// D6): each group's stable Service id and its display name, read through the
+/// App's Service-dispatched group read (add-subsonic-service D2). A Music
+/// destination paints no collection dropdown (change
+/// `tree-accordion-library-roots` design D8), so only its site's catalog read
+/// answers from here today.
 pub(in crate::gui_core::gui_library) fn music_groups(
     app: &App,
     dest: MusicDestination,
