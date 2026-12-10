@@ -1,6 +1,6 @@
 //! The Music destination's neutral frames (design D6 and D5 of
 //! `gui-component-architecture`), tested for identity and act only: each tree
-//! row is keyed by its item, the album Hero's Workspace body is keyed by the
+//! row is keyed by its item, the album Hero's tracklist body is keyed by the
 //! album and its tracks, and an artist pick shows the artist page keyed by that
 //! artist. Each test reads the section a tick sent, so the frames are the ones
 //! the window paints. The Emby answers are seeded on the App's Client-only
@@ -129,11 +129,13 @@ fn keys(list: &GuiListFrame) -> Vec<&str> {
     list.rows.iter().map(|row| row.key.as_str()).collect()
 }
 
-/// The Hero's Workspace body.
-fn workspace_body(hero: &GuiHeroFrame) -> &GuiListFrame {
+/// The Hero's tracklist body.
+fn tracklist_body(hero: &GuiHeroFrame) -> &GuiListFrame {
     match &hero.body {
-        GuiHeroBodyFrame::Workspace(body) => body,
-        GuiHeroBodyFrame::None => panic!("the Music Hero paints a Workspace body"),
+        GuiHeroBodyFrame::Tracklist { list, .. } => list,
+        GuiHeroBodyFrame::Workspace(_) | GuiHeroBodyFrame::None => {
+            panic!("the Music Hero paints a tracklist body")
+        }
     }
 }
 
@@ -173,19 +175,19 @@ fn the_music_tree_keys_every_row_by_its_item() {
     );
 }
 
-/// The album Hero's Workspace body is keyed by the picked album and holds the
+/// The album Hero's tracklist body is keyed by the picked album and holds the
 /// album's cached tracks under their own ids.
 #[test]
 fn the_album_hero_body_is_keyed_by_the_album_and_its_tracks() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
     let hero = section.hero.expect("the Hero shows an album");
-    let body = workspace_body(&hero);
+    let body = tracklist_body(&hero);
 
     assert_eq!(body.id.to_string(), "music-hero:album:alb-ill");
     assert_eq!(keys(body), ["trk-rhymin", "trk-slow"]);
 }
 
-/// An artist pick shows that artist's page: the Workspace body is keyed by the
+/// An artist pick shows that artist's page: the tracklist body is keyed by the
 /// picked artist, and each album label and track is keyed by its own id.
 #[test]
 fn picking_an_artist_shows_the_artist_page_keyed_by_that_artist() {
@@ -195,7 +197,7 @@ fn picking_an_artist_shows_the_artist_page_keyed_by_that_artist() {
     );
     let section = show_artist(&mut test, ArtistKey::Fallback("De La Soul".to_owned()));
     let hero = section.hero.expect("the page pick shows the artist page");
-    let body = workspace_body(&hero);
+    let body = tracklist_body(&hero);
 
     assert_eq!(body.id.to_string(), "music-hero:artist:fallback:De La Soul");
     assert_eq!(

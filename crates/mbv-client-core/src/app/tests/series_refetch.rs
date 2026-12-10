@@ -5,7 +5,8 @@
 //! loads the first season. The core refetches (design D9) belong here too: a
 //! stale series detail's landing replaces the seasons and keeps the episodes of
 //! the seasons it still holds, a failed detail refetch keeps the cached detail,
-//! and a failed album-track refresh keeps the cached tracks.
+//! and a failed album-track refresh keeps the cached tracks. A failed first
+//! album-track load is cached but does not count as landed.
 
 use std::time::Duration;
 
@@ -77,6 +78,40 @@ fn a_failed_album_tracks_refetch_keeps_the_cached_tracks() {
     assert!(
         !app.album_tracks_loading_for_test("album-1"),
         "a failed refetch frees the loading mark so a later refresh starts"
+    );
+}
+
+#[test]
+fn a_failed_first_album_tracks_load_is_cached_but_not_landed_until_a_load_succeeds() {
+    let mut app = make_app_stub();
+    let key = crate::app::music::music_key(mbv_queue::ServiceKind::Emby, "album-1");
+    app.handle_lib_event(
+        LibEvent::Music(MusicEvent::AlbumTracksLoadFailed {
+            album_id: "album-1".into(),
+        }),
+        None,
+    );
+
+    assert!(
+        app.album_tracks("album-1").is_some_and(<[_]>::is_empty),
+        "a failed first load caches the empty list"
+    );
+    assert!(
+        !app.music_album_landed(&key),
+        "a failed first load does not count as landed"
+    );
+
+    app.handle_lib_event(
+        LibEvent::Music(MusicEvent::AlbumTracksFetched {
+            album_id: "album-1".into(),
+            tracks: cached_track("track-1"),
+        }),
+        None,
+    );
+
+    assert!(
+        app.music_album_landed(&key),
+        "a later successful load makes the album landed"
     );
 }
 

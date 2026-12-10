@@ -282,3 +282,32 @@ fn a_playhead_section_at_its_held_revision_re_stamps_nothing_and_reset_drops_it(
 
     assert_eq!(playhead.anchor.cloned(), None);
 }
+
+/// Regression (defect 3, the fired-timer list grew during playback): the
+/// playhead claims the tick and minute timers it armed, and no other id. The
+/// drain keeps a claimed id out of `FiredTimers`, so a foreign id is the only
+/// one that waits there.
+#[test]
+fn the_playhead_claims_its_own_timers_and_no_other() {
+    let Fixture {
+        doc: _doc,
+        playhead,
+        clock,
+        ..
+    } = built_playhead();
+    let mut playhead = playhead;
+    playhead.stamp(playing(60 * SECOND));
+    let armed = clock.fire_due(long_past());
+    assert!(!armed.is_empty(), "a playing anchor arms its clocks");
+    assert!(
+        armed.iter().all(|timer| playhead.on_timer(*timer)),
+        "the playhead did not claim the timers it armed"
+    );
+
+    let foreign = clock.after(Duration::from_secs(1));
+
+    assert!(
+        !playhead.on_timer(foreign),
+        "the playhead claimed a timer it did not arm"
+    );
+}

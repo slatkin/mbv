@@ -284,6 +284,16 @@ pub struct GuiListRowFrame {
     pub hover_actions: GuiRowActionsFrame,
 }
 
+impl GuiListRowFrame {
+    /// Whether the row heads an album section: an expandable `Heading` row,
+    /// which a Music artist page's body builds for one album (change
+    /// `artist-page-album-sections` design D3).
+    #[must_use]
+    pub fn heads_section(&self) -> bool {
+        self.role == GuiRowRole::Heading && self.expandable
+    }
+}
+
 /// The state one item row paints (design D6), from the shared
 /// `MediaSemanticState`: a resume state is `active` with the bounded
 /// percentage (`playing`'s resume position maps the same way), `played` is

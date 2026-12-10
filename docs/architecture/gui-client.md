@@ -512,7 +512,8 @@ keys. "Layout reports" below owns that mechanism.
 
 The window owns one `ListStates` map (`src/window/list_states.rs`), keyed by
 `GuiListId`. Each entry holds the list's scroll, its open tree nodes, its open header
-choice, and its filter text. The core keeps the selection, the marks, and the Queue's
+choice, its filter text, and the open album section of a Tracklist Hero body
+([Album header](../../CONTEXT.md#album-header)). The core keeps the selection, the marks, and the Queue's
 active row, as today. The window reports the Queue's rows in view, and the core uses
 that report for page keys and the wheel-follow rule.
 
@@ -573,6 +574,13 @@ provides both as a `Clock`.
   position's next whole second, so the window repaints about once a second.
   Nothing paces at vsync: a frame loop repainted the whole Blitz scene every
   frame and held the main thread near half a core.
+- **Playing mark.** While the playhead anchor is active and not paused, and at
+  least one `PlayingBars` mark is mounted, `MarkPhase`
+  (`src/window/playhead/mark.rs`) arms the timer clock at 250 ms. Each firing
+  moves the mark's step and arms the next, so the bars step about four times a
+  second and the window repaints only then. A pause, a stop, or the last
+  unmount cancels the timer and rests the mark. Tests inject a clock, and no
+  test sleeps.
 - **Frames.** Nothing paces frames: the window presents when the tree, a
   resize, or a net answer gives it work. A net answer arrives outside any
   frame, so the launch copy asks for one `RedrawRequested` per pending answer
@@ -1417,8 +1425,9 @@ playlist is window list state (design D11), not a core field.
 
 List interaction state lives in the window's `ListStates` map
 (`src/window/list_states.rs`, design D11), one entry per `GuiListId`: the
-cursor-free scroll store, the open tree nodes, the open header choice, and
-the filter text. The core owns the rest: the frame carries the selected
+cursor-free scroll store, the open tree nodes, the open header choice, the
+filter text, and the open album section of a Tracklist Hero body. The core
+owns the rest: the frame carries the selected
 row's key and the marks, the window sends an intent, and the next section
 carries the core's answer back.
 
@@ -2225,10 +2234,12 @@ pass no list band.
 Two lists stripe, with two rules that stay apart. The cast card
 (`LibraryHeroCast`) is a bordered, rounded card with no gap between its rows: it
 stripes by row (`#2e383c`, then `#232a2e`) and paints one column. A free list
-(`LibraryWorkspaceTable`: tracks and episodes) has no
+(`LibraryWorkspaceTable`: episodes and chapters) has no
 container, `gap: 2px` between rows, and stripes by index from 0 within the
 list: even rows are the pane's `#272e33`, odd rows `--canvas-list-stripe`
-`#2b3338`. The playing row overrides the stripe with `#333f4a`.
+`#2b3338`. The playing row overrides the stripe with `#333f4a`. A Music
+tracklist paints the plain Tracklist look instead
+(*The artist page's album sections*).
 `LibraryWorkspaceTable` paints the list band's rows,
 `hero/actions.rs` the action buttons and the More actions control,
 `LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
@@ -2312,13 +2323,15 @@ divider: the leaf well's own edge lines already close the group.
 `branch()` paints the nested parent row — a Music album, a Shows season — as
 a 42 px row on the group fill: the flat colour
 [Branch swatch](../../CONTEXT.md#branch-swatch-gui), the title
-over one facts line, and the state mark at the trailing end. The swatch's
-colour comes from the row's own sibling position through `swatch_var`: the
-five tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the
-first five painted siblings, and the cycle restarts at swatch 2, so orange is
-never followed by red. The count is over the painted rows, so a scroll never
-changes a row's colour, and a filter's re-count reaches the paint without a
-second walk. The facts line carries the row's secondary facts: a Music album
+over one facts line, and the state mark at the trailing end. The colour comes
+from the swatch module (`src/window/swatch.rs`) through `swatch_var`: the five
+tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the first
+five siblings, and the cycle restarts at swatch 2, so orange is never followed
+by red. The input of `swatch_var` is the row's position among all the branch
+rows under its parent in the frame, counted once per frame revision in the
+cached row build (`tree/rows.rs`'s `sibling_positions`), before any filter —
+so a scroll never changes a row's colour, and a filter never repaints a
+swatch. The facts line carries the row's secondary facts: a Music album
 its year, and an open album also its track count and total time once its
 tracklist has loaded; an open Shows season its episode count once its
 episodes have landed. The state mark is a `ChevronRight` when the row is
@@ -2473,3 +2486,50 @@ it reports nothing. The Music list frame carries the open collection back as
 its `open_seed`, and the window adds the seed to the list's open set only
 while the user has made no open or close in that list, so an older frame
 never reopens a collection the user closed.
+
+### The artist page's album sections
+
+A Music Hero body is a `GuiHeroBodyFrame::Tracklist`
+(`src/bridge/frame/hero.rs`, change `artist-page-album-sections` design D2),
+which `WorkspaceView` paints with the `WorkspaceLook::Tracklist` look
+(`src/window/components/list/workspace/`). Every other Hero body stays a
+`GuiHeroBodyFrame::Workspace` with the `Table` look. The Tracklist look paints
+no column header row (`workspace/header.rs` skips it) and plain rows:
+`[data-workspace-tracklist]` in `assets/app.css` sets the row's rest, active,
+and striped fills to transparent and the row card's radius and gap to zero, so
+a row paints no card and no fill of any kind. The hover controls still show
+over the row's trailing end; the veil they paint over the row and under
+themselves is off, so the row under them stays as plain as its neighbours. The
+playing row paints only the animated mark in its number cell: its title keeps
+the rest tone and weight.
+
+Each album of the artist page is one accordion section. `workspace/sections.rs`
+first drops every `Leaf` row that follows a closed album heading, up to the
+next heading (`fold_sections`), and the level lays out the rows that remain
+after the fold, so the row heights, the virtual window, the scroll extent, and
+the drag source see only the painted rows. `workspace/album_header.rs` paints
+an expandable heading row as the
+[Album header](../../CONTEXT.md#album-header): the album's name in the shared
+Hero heading face at the
+[Branch swatch](../../CONTEXT.md#branch-swatch-gui) colour of the header's
+position among the body's expandable headings, then the year, then the open
+state, with the rule under it in the swatch colour while the section is open
+and `--canvas-border` while it is closed. The shared row host gives an
+expandable `Heading` row to the level's own painter; a non-expandable heading
+keeps the base heading painter. A press on the header toggles its section and
+sends no list act; the header is no drag source and shows no hover controls.
+
+The open section is window state: `ListState.sections`
+(`src/window/list_states.rs`) holds it per body list id for the session, and
+the map never prunes an id, so a return to an artist shows its sections as the
+user left them. The accordion keeps at most one section open. The default is
+the playing track's album, else the body's only album, else no section. The
+store writes the default once it is decidable — a playing row is present, or
+the body holds only one album, or the core reports every track list landed
+(`GuiHeroBodyFrame::Tracklist`'s `tracks_landed`) — because the tracks arrive after the
+headings. The core sets that fact from its track cache, so an album whose list
+landed with no track counts as landed; a failed first load does not, and it
+counts once a later load succeeds. The window never reads it from the row
+layout. Until then the body folds with the same default. A press on a header stores that section as the
+open one, or no section when the header already shows open. The press stays in
+the window: the core and the Owner never see it.

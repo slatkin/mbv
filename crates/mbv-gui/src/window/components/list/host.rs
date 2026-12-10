@@ -1,10 +1,12 @@
 //! LIST BASE's row host (design D3, D6, D7): the one painter of a list row.
 //!
-//! The host paints every row a level's source carries. A `Heading`, a `Spacer`,
-//! and a `Field` draft row paint the base's box. Every other role is a row that
-//! takes a press: the host builds the row's acts, hover controls, and paint
-//! facts, and asks the level's [`RowPainter::paint_row`]; a level that names no
-//! painter paints the shared flat body. The host owns the cell layout (the art
+//! The host paints every row a level's source carries. A `Spacer`, a `Field`
+//! draft row, and a `Heading` that opens nothing paint the base's box. Every
+//! other role is a row the level paints — and an expandable `Heading` with
+//! them, because it heads a section (change `artist-page-album-sections` design
+//! D6): the host builds the row's acts, hover controls, and paint facts, and
+//! asks the level's [`RowPainter::paint_row`]; a level that names no painter
+//! paints the shared flat body. The host owns the cell layout (the art
 //! thumb, the number, the title, the subtitle, the typed facts, and the
 //! trailing text), the play mark through [`RowPlay`], the selection, marked,
 //! active, and striped fills, the divider, the hover, and the acts. It owns no
@@ -119,7 +121,12 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     let reveal = cursor_reveal(state.cursor);
     match row.role {
         GuiRowRole::Spacer => spacer(),
-        GuiRowRole::Heading => heading(&row.cells.title),
+        // A heading that opens nothing paints the base's muted line. An
+        // expandable heading heads a section, so the level paints it through
+        // its own `paint_row` hook: the artist page's album header opens and
+        // closes its section, and sends no list act (change
+        // `artist-page-album-sections` design D6).
+        GuiRowRole::Heading if !row.expandable => heading(&row.cells.title),
         GuiRowRole::Field => field(&row, subtree),
         // Every other role is a row that takes a press: the level paints it
         // through its painter, and the shared flat body paints the row of a

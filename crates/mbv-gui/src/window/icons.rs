@@ -27,6 +27,8 @@
 use dioxus_native::prelude::*;
 use std::fmt::Write as _;
 
+use crate::window::playhead::mark::{MarkPhase, STEPS, use_mounted_mark};
+
 /// The props the former call sites pass: the icon's size in CSS pixels
 /// (Lucide's default 24) and extra classes merged into the svg's `class`.
 #[derive(Props, Clone, PartialEq)]
@@ -537,16 +539,57 @@ lucide_icons! {
     }
 }
 
+/// One bar's top and height in the mark's 24-unit box: the pair a `rect`
+/// paints, so a step needs no arithmetic on the attribute strings.
+type Bar = (&'static str, &'static str);
+
+/// One step's three bars, left to right.
+type Bars = [Bar; 3];
+
+/// The mark at rest: the bars the window painted before the steps existed,
+/// 16.8, 24, and 12 units tall from the box's floor.
+const REST_BARS: Bars = [("7.2", "16.8"), ("0", "24"), ("12", "12")];
+
+/// The bars the mark paints at each step (`MarkPhase`, change
+/// `artist-page-album-sections` design D9): the same three heights one place
+/// round, so the mark reads as its own three bars at other lengths. Every bar
+/// hangs from the box's floor, so a bar grows and shrinks in place.
+const STEP_BARS: [Bars; STEPS as usize] = [
+    REST_BARS,
+    [("0", "24"), ("12", "12"), ("7.2", "16.8")],
+    [("12", "12"), ("7.2", "16.8"), ("0", "24")],
+    [("0", "24"), ("7.2", "16.8"), ("12", "12")],
+];
+
+/// The bars the mark paints at `step`: the rest shape while the phase rests.
+fn bars_of(step: Option<u8>) -> Bars {
+    step.and_then(|step| STEP_BARS.get(usize::from(step)).copied())
+        .unwrap_or(REST_BARS)
+}
+
 /// The playing mark (gui-hero-design-polish design D6, artboard
 /// `album-proposed-wide.png`): three solid bars, bottom-aligned, the tallest in
 /// the middle, each 4 px wide with 4 px gaps on a 20 px mark. It is not a Lucide
 /// icon, so it paints filled rectangles with no stroke, in the svg's computed
 /// `color`. The viewBox is 24 units, so each bar is 4.8 units (the artboard's
 /// 4 px, scaled 1.2), and the mark fills the box at any size.
+///
+/// A mounted mark joins the window's `MarkPhase` (change
+/// `artist-page-album-sections` design D9) and paints the step that phase
+/// holds, so the mark moves while playback plays and stands still while it is
+/// paused. Only the mounted marks read the step, so a step repaints no other
+/// component.
 #[component]
 pub fn PlayingBars(props: IconProps) -> Element {
     let size = props.size;
     let color = &props.color;
+    let mark = use_mounted_mark();
+    let step = mark.as_ref().and_then(MarkPhase::step);
+    let [
+        (left_top, left_height),
+        (middle_top, middle_height),
+        (right_top, right_height),
+    ] = bars_of(step);
     rsx! {
         svg {
             xmlns: "http://www.w3.org/2000/svg",
@@ -557,9 +600,9 @@ pub fn PlayingBars(props: IconProps) -> Element {
             class: "playing-bars",
             style: "color: {color};",
             "aria-hidden": "true",
-            rect { x: "0", y: "7.2", width: "4.8", height: "16.8", stroke: "none" }
-            rect { x: "9.6", y: "0", width: "4.8", height: "24", stroke: "none" }
-            rect { x: "19.2", y: "12", width: "4.8", height: "12", stroke: "none" }
+            rect { x: "0", y: "{left_top}", width: "4.8", height: "{left_height}", stroke: "none" }
+            rect { x: "9.6", y: "{middle_top}", width: "4.8", height: "{middle_height}", stroke: "none" }
+            rect { x: "19.2", y: "{right_top}", width: "4.8", height: "{right_height}", stroke: "none" }
         }
     }
 }

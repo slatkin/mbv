@@ -92,6 +92,10 @@ pub struct GuiMusicAlbum {
     /// The cached tracklist in the cache's disc and track order; `None`
     /// until the album node's open lands `App::fetch_album_tracks`.
     pub tracks: Option<Vec<GuiMusicTrack>>,
+    /// Whether the Service's track list has landed in the cache, even when it
+    /// holds no track (change `artist-page-album-sections` design D4). `tracks`
+    /// cannot say this: an album that landed empty carries `None` as well.
+    pub tracks_landed: bool,
     /// The album's track count and total time, present exactly when `tracks`
     /// is (the tracklist header's facts).
     pub total: Option<GuiMusicTrackTotal>,
@@ -472,6 +476,7 @@ fn music_album(
         year: year.to_string(),
         total: landed.map(track_total),
         tracks: landed.map(gui_music_tracks),
+        tracks_landed: app.music_album_landed(&key),
         track_count,
     }
 }

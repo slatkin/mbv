@@ -268,20 +268,22 @@ impl Playhead {
 
     /// A passed timer (D10): the tick advances the prediction and re-arms to
     /// the next second; the minute clock re-arms to the next minute. A timer
-    /// the playhead did not arm drops.
-    pub fn on_timer(&mut self, timer: TimerId) {
+    /// the playhead did not arm drops. Returns whether the timer was the
+    /// playhead's own, so the drain keeps it out of `FiredTimers`.
+    pub fn on_timer(&mut self, timer: TimerId) -> bool {
         if self.tick_timer.peek().cloned() == Some(timer) {
             self.tick_timer.set(None);
             self.now.set(self.times.now_ms());
             self.schedule_tick();
-            return;
+            return true;
         }
         if self.minute_timer.peek().cloned() != Some(timer) {
-            return;
+            return false;
         }
         self.minute_timer.set(None);
         self.minute.set(self.minute.cloned() + 1);
         self.schedule_minute();
+        true
     }
 
     /// Drop the anchor and stop the clocks. Production never calls it: a
@@ -375,5 +377,8 @@ fn local_date(unix_secs: i64) -> Option<time::Date> {
         .map(|at| at.to_offset(local_offset()).date())
 }
 
+/// The playing mark's steps (D9 of `artist-page-album-sections`): the phase the
+/// mounted marks paint, read from this playhead's anchor.
+pub(crate) mod mark;
 #[cfg(test)]
 mod tests;

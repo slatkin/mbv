@@ -617,6 +617,10 @@ pub struct App {
     /// session cannot keep every fetched list reachable.
     pub(in crate::app) album_tracks_cache: IndexMap<String, Vec<EmbyItem>>,
     pub(in crate::app) album_tracks_loading: std::collections::HashSet<String>,
+    /// Albums whose first track-list load failed. Their cached list is the
+    /// empty list the failure left, so `music_album_landed` answers not landed
+    /// for them until a load succeeds. Cleared with the cache on a Service reset.
+    pub(in crate::app) album_tracks_failed: std::collections::HashSet<String>,
     /// Per-album track fetches waiting for a bounded slot. A Music album page
     /// can cover a whole album list, so `enqueue_album_tracks` arms at most
     /// `MAX_ALBUM_TRACK_FETCHES` at a time and each arrival frees a slot for

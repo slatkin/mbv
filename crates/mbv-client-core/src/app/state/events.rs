@@ -235,6 +235,10 @@ pub enum MusicEvent {
     /// the view keeps painting the tracks it already had. A failure is never
     /// cached.
     AlbumTracksRefreshFailed { album_id: String },
+    /// The first load of an album's track list failed. It lands as an empty
+    /// list, so the cache holds the album, but the album does not count as
+    /// landed (`music_album_landed`) until a later load succeeds.
+    AlbumTracksLoadFailed { album_id: String },
     /// One Subsonic music folder's `getIndexes` listing landed (change
     /// `add-subsonic-service`, task 9.2): the collection selector's rows in the
     /// `["group", "album"]` shape. A failure caches nothing, so a later load

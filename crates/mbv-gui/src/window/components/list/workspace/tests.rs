@@ -31,23 +31,27 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::fit::WorkspaceFit;
+use super::sections::fold_sections;
 use super::source::WorkspaceCells;
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiHomeRowStateFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::RowHandlers;
+use crate::window::components::list::workspace::WorkspaceLook;
 use crate::window::components::list::{
     ListRow, ListSink, RowState, WorkspaceView, role_takes_press,
 };
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
+use crate::window::swatch::swatch_var;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::theme::canvas_var;
 
 /// The list the fixture paints.
 const LIST: &str = "workspace-list";
@@ -63,6 +67,12 @@ const CHAPTER: &str = "chapter";
 
 /// The album label the body paints above its rows.
 const LABEL: &str = "label";
+
+/// The album whose section the Tracklist fixture's press opens and closes.
+const ALBUM: &str = "Ancillary Justice";
+
+/// The colour fixture's second album: it paints the next swatch.
+const NEXT_ALBUM: &str = "Ancillary Mercy";
 
 /// The list instance the fixture's table names.
 fn list_id() -> GuiListId {
@@ -162,8 +172,40 @@ fn table_row(
 fn data_row() -> ListRow<GuiRowKey, WorkspaceCells> {
     ListRow::from_frame(
         table_row(ROW, GuiRowRole::Leaf, "Pilot", Vec::new()),
-        WorkspaceCells::new(WorkspaceFit::Whole),
+        WorkspaceCells::new(WorkspaceFit::Whole, WorkspaceLook::Table, None),
     )
+}
+
+/// A row the playhead is on: the row's play state and its playing fact, as the
+/// frame carries them on a now-playing track.
+fn playing_row(key: &str, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        play: Some(GuiHomeRowStateFrame::Active { progress: None }),
+        playing: true,
+        ..table_row(key, role, title, Vec::new())
+    }
+}
+
+/// The fixture's playing body: the one track row the playhead is on.
+fn playing_body() -> GuiListFrame {
+    GuiListFrame {
+        rows: Arc::from([playing_row(TRACK, GuiRowRole::Leaf, "Pilot")]),
+        ..body()
+    }
+}
+
+/// The body's header: the frame's title line, which neither fixture's tests
+/// read.
+fn body_header() -> Box<GuiListHeaderFrame> {
+    Box::new(GuiListHeaderFrame {
+        heading: GuiListHeadingFrame::Title("Ancillary Justice".to_owned()),
+        sort: None,
+        layout: None,
+        columns: Vec::new(),
+        choices: Vec::new(),
+        filter: None,
+        refresh: GuiListRefreshFrame::None,
+    })
 }
 
 /// The fixture's body: an album label, then a track row — which offers Enqueue
@@ -173,15 +215,7 @@ fn body() -> GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Flat,
         selected: None,
-        header: Box::new(GuiListHeaderFrame {
-            heading: GuiListHeadingFrame::Title("Ancillary Justice".to_owned()),
-            sort: None,
-            layout: None,
-            columns: Vec::new(),
-            choices: Vec::new(),
-            filter: None,
-            refresh: GuiListRefreshFrame::None,
-        }),
+        header: body_header(),
         rows: Arc::from([
             table_row(LABEL, GuiRowRole::Heading, "Chapter One", Vec::new()),
             table_row(
@@ -200,6 +234,28 @@ fn body() -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+    }
+}
+
+/// A Tracklist body: `albums` in the body's order, each an album header over its
+/// one track. The tracks arrive with their headings, so the body's default
+/// section is decidable on the first frame.
+fn tracklist_body(albums: &[(&str, Option<&str>)]) -> GuiListFrame {
+    let mut rows = Vec::new();
+    for (album, year) in albums {
+        let mut heading = album_heading(album);
+        heading.cells.subtitle = year.map(str::to_owned);
+        rows.push(heading);
+        rows.push(table_row(
+            &format!("{album} track"),
+            GuiRowRole::Leaf,
+            "Track",
+            vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+        ));
+    }
+    GuiListFrame {
+        rows: Arc::from(rows),
+        ..body()
     }
 }
 
@@ -246,6 +302,50 @@ fn the_measured_width_decides_which_columns_the_table_paints(
     #[case] fit: WorkspaceFit,
 ) {
     assert_eq!(WorkspaceFit::of(width), fit);
+}
+
+/// An album header: an expandable heading row titled `title`, keyed by it.
+fn album_heading(title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        expandable: true,
+        ..table_row(title, GuiRowRole::Heading, title, Vec::new())
+    }
+}
+
+/// Contract (change `artist-page-album-sections` design D5): a closed section
+/// paints its heading and none of its tracks; the open section paints both.
+#[rstest]
+#[case::the_first_section(
+    Some("Ancillary Justice"),
+    vec!["Ancillary Justice", "track-a1", "track-a2", "Ancillary Mercy"]
+)]
+#[case::the_second_section(
+    Some("Ancillary Mercy"),
+    vec!["Ancillary Justice", "Ancillary Mercy", "track-b1"]
+)]
+#[case::every_section_closed(None, vec!["Ancillary Justice", "Ancillary Mercy"])]
+fn a_closed_section_paints_its_heading_and_none_of_its_tracks(
+    #[case] open: Option<&str>,
+    #[case] painted: Vec<&str>,
+) {
+    let rows = vec![
+        album_heading("Ancillary Justice"),
+        table_row("track-a1", GuiRowRole::Leaf, "Pilot", Vec::new()),
+        table_row("track-a2", GuiRowRole::Leaf, "Second", Vec::new()),
+        album_heading("Ancillary Mercy"),
+        table_row("track-b1", GuiRowRole::Leaf, "Third", Vec::new()),
+    ];
+
+    let folded = fold_sections(&rows, open.map(GuiRowKey::new).as_ref());
+
+    assert_eq!(
+        folded.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
+        painted
+            .iter()
+            .map(|key| GuiRowKey::new(*key))
+            .collect::<Vec<_>>(),
+        "the fold painted the wrong rows"
+    );
 }
 
 /// Contract (task 13.32): a press on a data row sends `Press` for that row's
@@ -318,48 +418,66 @@ const FIXTURE_CSS: &str = concat!(
     "button { padding: 0; border: 0; }",
 );
 
-/// The mounted table's props: the body frame it paints and the drag handles it
-/// hands back.
+/// The mounted table's props: the body frame it paints, its look, and the drag
+/// handles, the section state, and the acts it hands back.
 #[derive(Clone)]
 struct TableProps {
     frame: GuiListFrame,
+    look: WorkspaceLook,
     handles: Rc<RefCell<Option<(DragGesture, ListDragSession)>>>,
+    sections: Rc<RefCell<Option<ListStates>>>,
+    sent: Rc<RefCell<Vec<GuiListIntent>>>,
 }
 
 /// The mounted table: the contexts a Workspace table reads — its list states
 /// and the window's drag gesture and session — and the level itself.
 fn table_app(props: TableProps) -> Element {
-    let TableProps { frame, handles } = props;
-    provide_context(use_hook(ListStates::new));
+    let TableProps {
+        frame,
+        look,
+        handles,
+        sections,
+        sent,
+    } = props;
+    let states = use_hook(ListStates::new);
+    provide_context(states.clone());
+    sections.borrow_mut().replace(states);
     let gesture = use_hook(DragGesture::new);
     provide_context(gesture);
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let session = use_hook(|| ListDragSession::new(Some(gesture), Arc::clone(&clock)));
     provide_context(session.clone());
     handles.borrow_mut().replace((gesture, session));
-    let send = use_callback(|_intent: GuiListIntent| {});
+    let send = use_callback(move |intent: GuiListIntent| sent.borrow_mut().push(intent));
     rsx! {
-        WorkspaceView { frame, send }
+        WorkspaceView { frame, send, look }
     }
 }
 
 /// A mounted Workspace table over a laid-out headless document, with the
-/// window's drag handles it armed.
+/// window's drag handles, its list states, and the acts it sent.
 struct PaintedTable {
     doc: DioxusDocument,
     gesture: DragGesture,
     session: ListDragSession,
+    sections: ListStates,
+    sent: Rc<RefCell<Vec<GuiListIntent>>>,
 }
 
 /// The mounted table, laid out with its scroller measured.
-fn painted_table() -> PaintedTable {
+fn painted_table(frame: GuiListFrame, look: WorkspaceLook) -> PaintedTable {
     let handles = Rc::new(RefCell::new(None));
+    let sections = Rc::new(RefCell::new(None));
+    let sent = Rc::new(RefCell::new(Vec::new()));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             table_app,
             TableProps {
-                frame: body(),
+                frame,
+                look,
                 handles: Rc::clone(&handles),
+                sections: Rc::clone(&sections),
+                sent: Rc::clone(&sent),
             },
         ),
         DocumentConfig {
@@ -380,10 +498,16 @@ fn painted_table() -> PaintedTable {
         .borrow_mut()
         .take()
         .expect("the table handed its drag handles over");
+    let sections = sections
+        .borrow_mut()
+        .take()
+        .expect("the table handed its list states over");
     PaintedTable {
         doc,
         gesture,
         session,
+        sections,
+        sent,
     }
 }
 
@@ -418,10 +542,60 @@ impl PaintedTable {
             .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
     }
 
+    /// One press and release at `x`/`y`, as the shell delivers a click.
+    fn click(&mut self, (x, y): (f32, f32)) {
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+        self.press(x, y);
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Up, x, y, MouseEventButtons::None));
+    }
+
     /// Let the pending renders and effects land.
     fn settle(&mut self) {
         poll_until_idle(&mut self.doc);
     }
+}
+
+/// The `attribute` values of the nodes `selector` matches, in paint order.
+fn values(table: &PaintedTable, selector: &str, attribute: &str) -> Vec<String> {
+    let nodes = table.all(selector);
+    let dom = table.doc.inner();
+    nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
+        .filter_map(|node| node.attr(attribute.into()).map(str::to_owned))
+        .collect()
+}
+
+/// Whether `intent` is one of the acts a row's own press, double-click, menu, or
+/// hover control sends about `key`.
+fn names_the_row(intent: &GuiListIntent, key: &GuiRowKey) -> bool {
+    match &intent.act {
+        GuiListAct::Press(pressed)
+        | GuiListAct::Activate(pressed)
+        | GuiListAct::Menu(pressed)
+        | GuiListAct::Rename(pressed, _)
+        | GuiListAct::Drop(pressed, _) => pressed == key,
+        GuiListAct::Toggle(toggled, _) => toggled == key,
+        GuiListAct::RowAction(acted, _) => acted == key,
+        GuiListAct::OpenCollection(_)
+        | GuiListAct::Reorder(_, _)
+        | GuiListAct::Header(_)
+        | GuiListAct::Choose(_, _)
+        | GuiListAct::Layout(_)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => false,
+    }
+}
+
+/// The table armed no drag, and none carries a row.
+fn assert_no_drag(table: &PaintedTable, message: &str) {
+    assert!(
+        !table.session.armed() && !table.gesture.armed(),
+        "{message}"
+    );
+    assert_eq!(table.session.carried(), None, "no drag carries any row");
 }
 
 /// Contract (`gui-drag-and-drop`, "A Library or Workspace row that offers
@@ -430,7 +604,7 @@ impl PaintedTable {
 /// row.
 #[test]
 fn a_track_row_arms_a_drag() {
-    let mut table = painted_table();
+    let mut table = painted_table(body(), WorkspaceLook::Table);
     let (x, y) = table.centre("[data-list-row=\"leaf\"]", 0);
 
     table.press(x, y);
@@ -448,21 +622,108 @@ fn a_track_row_arms_a_drag() {
 }
 
 /// Contract (design D3, `gui-drag-and-drop` "A row with no Enqueue does not
-/// drag"): a heading row takes no press, so a press on the album label arms no
-/// drag.
+/// drag"): neither heading painter arms a drag — the base's label line, and the
+/// album header the shared host hands to the level (change
+/// `artist-page-album-sections` design D6).
 #[test]
 fn a_heading_row_arms_none() {
-    let mut table = painted_table();
-    let (x, y) = table.centre("[data-list-row=\"heading\"]", 0);
+    let mut label = painted_table(body(), WorkspaceLook::Table);
+    let (x, y) = label.centre("[data-list-row=\"heading\"]", 0);
 
-    table.press(x, y);
+    label.press(x, y);
+    label.settle();
+
+    assert_no_drag(&label, "a heading row arms no drag");
+
+    let mut header = painted_table(
+        tracklist_body(&[(ALBUM, Some("2013"))]),
+        WorkspaceLook::Tracklist,
+    );
+    let (x, y) = header.centre("[data-list-row=\"heading\"]", 0);
+
+    header.press(x, y);
+    header.settle();
+
+    assert_no_drag(&header, "an album header arms no drag");
+}
+
+/// Contract (change `artist-page-album-sections` design D4, D6): a press on an
+/// album header opens or closes its section through the window's list state, and
+/// sends no list act — a press closes the header the first frame opened, while
+/// the state still holds no section.
+#[test]
+fn a_press_on_an_album_header_toggles_its_section_and_sends_no_act() {
+    let mut table = painted_table(
+        tracklist_body(&[(ALBUM, Some("2013"))]),
+        WorkspaceLook::Tracklist,
+    );
+    let header = table.centre("[data-list-row=\"heading\"]", 0);
+
+    table.click(header);
     table.settle();
 
-    assert!(
-        !table.session.armed() && !table.gesture.armed(),
-        "a heading row arms no drag"
+    assert_eq!(
+        table.sections.state(&list_id()).sections,
+        Some(None),
+        "the press did not close the section the first frame opened"
     );
-    assert_eq!(table.session.carried(), None, "no drag carries any row");
+    let sent = table.sent.borrow();
+    assert!(
+        !sent
+            .iter()
+            .any(|intent| names_the_row(intent, &GuiRowKey::new(ALBUM))),
+        "the header sent the core an act about its row: {:?}",
+        *sent
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D4): a press on a closed
+/// album header opens its section.
+#[test]
+fn a_press_on_a_closed_album_header_opens_its_section() {
+    let mut table = painted_table(
+        tracklist_body(&[(ALBUM, Some("2013")), (NEXT_ALBUM, None)]),
+        WorkspaceLook::Tracklist,
+    );
+    let header = table.centre("[data-list-row=\"heading\"]", 1);
+
+    table.click(header);
+    table.settle();
+
+    assert_eq!(
+        table.sections.state(&list_id()).sections,
+        Some(Some(GuiRowKey::new(NEXT_ALBUM))),
+        "the press did not open the pressed section"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D1, D6): an album header
+/// paints its title in the swatch colour of its position among the body's album
+/// headings, so two adjacent headers are told apart.
+#[test]
+fn an_album_header_paints_the_swatch_of_its_position() {
+    let table = painted_table(
+        tracklist_body(&[(ALBUM, Some("2013")), (NEXT_ALBUM, None)]),
+        WorkspaceLook::Tracklist,
+    );
+
+    let titles = values(&table, "[data-list-heading]", "style");
+
+    assert_eq!(
+        titles.len(),
+        2,
+        "the body paints one title per album header"
+    );
+    assert!(
+        titles[0].contains(&format!("color: {}", swatch_var(0))),
+        "the first header paints no first swatch: {}",
+        titles[0]
+    );
+    assert!(
+        titles[1].contains(&format!("color: {}", swatch_var(1))),
+        "the second header paints no second swatch: {}",
+        titles[1]
+    );
 }
 
 /// Contract (design D3, `gui-drag-and-drop` "A row with no Enqueue does not
@@ -470,15 +731,65 @@ fn a_heading_row_arms_none() {
 /// no drag.
 #[test]
 fn an_audiobooks_chapter_row_that_offers_no_enqueue_arms_none() {
-    let mut table = painted_table();
+    let mut table = painted_table(body(), WorkspaceLook::Table);
     let (x, y) = table.centre("[data-list-row=\"leaf\"]", 1);
 
     table.press(x, y);
     table.settle();
 
-    assert!(
-        !table.session.armed() && !table.gesture.armed(),
-        "a row that offers no Enqueue arms no drag"
-    );
-    assert_eq!(table.session.carried(), None, "no drag carries any row");
+    assert_no_drag(&table, "a row that offers no Enqueue arms no drag");
 }
+
+/// Contract (change `artist-page-album-sections` design D2): the Tracklist look
+/// names no columns over its rows, while the Table look still paints them.
+#[rstest]
+#[case::tracklist(WorkspaceLook::Tracklist, 0)]
+#[case::table(WorkspaceLook::Table, 1)]
+fn the_tracklist_look_paints_no_column_header_row(
+    #[case] look: WorkspaceLook,
+    #[case] columns: usize,
+) {
+    let table = painted_table(tracklist_body(&[(ALBUM, Some("2013"))]), look);
+
+    assert_eq!(
+        table.all("[data-workspace-columns]").len(),
+        columns,
+        "the {look:?} look painted the wrong column header rows"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D2): the playing mark in
+/// the number cell alone names a playing row of the Tracklist look, whose title
+/// keeps the rest look, while a Table row keeps its emphasised title.
+#[rstest]
+#[case::tracklist(WorkspaceLook::Tracklist, "text", 400.0)]
+#[case::table(WorkspaceLook::Table, "heading", 600.0)]
+fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
+    #[case] look: WorkspaceLook,
+    #[case] tone: &str,
+    #[case] weight: f32,
+) {
+    let table = painted_table(playing_body(), look);
+
+    assert_eq!(
+        table
+            .all("[data-list-playing] [data-list-number] .playing-bars")
+            .len(),
+        1,
+        "the playing row paints no playing mark in its number cell"
+    );
+    let titles = values(&table, "[data-list-title]", "style");
+    assert_eq!(titles.len(), 1, "the body paints one title");
+    assert!(
+        titles[0].contains(&format!("color: {};", canvas_var(tone))),
+        "the playing row's title paints no {tone} tone: {}",
+        titles[0]
+    );
+    assert!(
+        titles[0].contains(&format!("font-weight: {weight};")),
+        "the playing row's title paints no {weight} weight: {}",
+        titles[0]
+    );
+}
+
+mod mark;

@@ -40,11 +40,12 @@ mod tests;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::hero::GuiHeroFrame;
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::{ListStates, default_section, sections_decidable};
 
 use frame::LibraryHeroFrame;
 
@@ -80,6 +81,30 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     let library = consume_context::<LibraryState>();
     use_effect(use_reactive(&item, move |item| {
         library.settle_hero_overview_item(item.as_ref());
+    }));
+
+    // The body's album sections (change `artist-page-album-sections` design D4,
+    // task 3.2): a Tracklist body's first frame opens the section the artist
+    // page starts with — the playing track's album, or the body's only album —
+    // and the store keeps that fact, so a later frame's default never reopens a
+    // section the user closed.
+    //
+    // The body's tracks arrive after its headings, so the seed waits for the
+    // frame that decides the default ([`sections_decidable`]), which the core
+    // flags once every track list has landed; the effect follows the body frame
+    // rather than the item key, so the rows arriving in a later frame re-run it.
+    let lists = consume_context::<ListStates>();
+    use_effect(use_reactive(&frame.body, move |body| {
+        let GuiHeroBodyFrame::Tracklist {
+            list,
+            tracks_landed,
+        } = body
+        else {
+            return;
+        };
+        if sections_decidable(&list.rows, tracks_landed) {
+            lists.seed_sections(&list.id, default_section(&list.rows));
+        }
     }));
 
     // The Hero's acts (design D7): one channel, each act stamped with the list

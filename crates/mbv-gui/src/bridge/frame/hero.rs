@@ -23,6 +23,10 @@ pub struct GuiHeroFrame {
     /// navigates to the item. True only when the item has a place and no
     /// larger unit took the meta band's place entry (design D6).
     pub title_link: bool,
+    /// Whether the title paints in capitals (user request 2026-12-10): the
+    /// window transforms the painted text, and the title string keeps the
+    /// item's own case. True only on the artist page's Hero.
+    pub title_caps: bool,
     /// The meta band's entries, in paint order: the item's own short facts,
     /// then the larger unit's name.
     pub meta: Vec<GuiHeroMetaFrame>,
@@ -153,13 +157,39 @@ pub struct GuiHeroFavouriteFrame {
     pub favourite: bool,
 }
 
-/// The Hero's body band (design D5): nothing, or a WORKSPACE list.
+/// The Hero's body band (design D5): nothing, or one list the Hero paints
+/// under its section header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiHeroBodyFrame {
     /// The Hero paints no body band.
     None,
     /// The Hero paints one WORKSPACE list under its section header.
     Workspace(GuiListFrame),
+    /// The Hero paints one Music tracklist under its section header (change
+    /// `artist-page-album-sections` design D2): the album Hero's tracklist,
+    /// and the artist page's albums over their tracks.
+    Tracklist {
+        /// The body list the Hero paints.
+        list: GuiListFrame,
+        /// Whether every track list the body paints has landed, even when a
+        /// list holds no track (change `artist-page-album-sections` design D4).
+        /// `false` while a fetch is pending, so the window waits before it
+        /// opens the first section.
+        tracks_landed: bool,
+    },
+}
+
+impl GuiHeroBodyFrame {
+    /// The list the body paints, whichever look it takes; `None` while the
+    /// Hero paints no body band.
+    #[must_use]
+    pub fn list(&self) -> Option<&GuiListFrame> {
+        match self {
+            Self::Workspace(body) => Some(body),
+            Self::Tracklist { list, .. } => Some(list),
+            Self::None => None,
+        }
+    }
 }
 
 /// One labelled Hero fact row (design D1): the window paints the label word

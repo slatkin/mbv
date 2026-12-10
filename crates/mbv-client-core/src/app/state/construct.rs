@@ -290,6 +290,7 @@ impl App {
             album_tracks_cache: IndexMap::new(),
             subsonic_music: SubsonicMusicCache::default(),
             album_tracks_loading: std::collections::HashSet::new(),
+            album_tracks_failed: std::collections::HashSet::new(),
             pending_album_track_fetches: std::collections::VecDeque::new(),
             album_track_fetches_in_flight: std::collections::HashSet::new(),
             series_detail_cache: IndexMap::new(),

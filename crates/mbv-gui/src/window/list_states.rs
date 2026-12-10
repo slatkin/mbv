@@ -4,17 +4,18 @@
 //! owns a second copy of it.
 //!
 //! A list's entry holds what only the window knows: the native scroll offset
-//! with its measured viewport, the hovered row, the open tree nodes, the
-//! picked row, the `/` filter text with its field's open fact, the open header
-//! dropdown, and the rename draft. Design D11 names the scroll, the hover, the
-//! open nodes, the filter text, and the rename draft. Three more facts sit
-//! beside them because no other owner exists: the filter field's and the
-//! header dropdown's *open* facts are the interaction state of the FIELD and
-//! MENU the list paints (the old Library store keeps them the same way), and
-//! the *picked* row is the window's own only where the core picks none — the
-//! Search results' highlight, the Playlists screen's pick, and the
-//! display-only Upcoming rows. Every other list fills the row the core's frame
-//! carries as its pick (design D6), so the fill names the row the Hero shows.
+//! with its measured viewport, the hovered row, the open tree nodes, the album
+//! section a Tracklist body paints open, the picked row, the `/` filter text
+//! with its field's open fact, the open header dropdown, and the rename draft.
+//! Design D11 names the scroll, the hover, the open nodes, the filter text, and
+//! the rename draft. Three more facts sit beside them because no other owner
+//! exists: the filter field's and the header dropdown's *open* facts are the
+//! interaction state of the FIELD and MENU the list paints (the old Library
+//! store keeps them the same way), and the *picked* row is the window's own
+//! only where the core picks none — the Search results' highlight, the
+//! Playlists screen's pick, and the display-only Upcoming rows. Every other
+//! list fills the row the core's frame carries as its pick (design D6), so the
+//! fill names the row the Hero shows.
 //!
 //! The scroll position lives in a [`Signal`] of its own per list, so LIST
 //! BASE's drag reads the offset live while a wheel moves it, and a write that
@@ -27,8 +28,9 @@
 //!
 //! The core owns the data selection the window writes here from: a press sends
 //! a [`GuiListAct`](crate::bridge::intent::GuiListAct) naming the row, and the
-//! window writes the picked row it painted. Nothing here mirrors a section
-//! value. The scroll and offset rules themselves are the base's
+//! window writes the picked row it painted. Nothing here mirrors a value the
+//! core owns — the album section is the window's own open fact. The scroll and
+//! offset rules themselves are the base's
 //! ([`LIST BASE`](crate::window::components::list)): this module holds the
 //! values and calls them.
 
@@ -37,7 +39,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
+use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiListRowFrame, GuiRowKey};
 use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
@@ -141,6 +143,13 @@ pub struct ListState {
     /// spends it first, so an older frame cannot reopen a collection the user
     /// closed.
     pub seed_spent: bool,
+    /// The album section a Tracklist body paints open (change
+    /// `artist-page-album-sections` design D4): `None` while no frame has
+    /// seeded the state, `Some(None)` once the seed is spent with every section
+    /// closed, and `Some(Some(key))` while `key`'s section is open. The
+    /// accordion holds at most one section open, so the view folds the rows
+    /// this value names.
+    pub sections: Option<Option<GuiRowKey>>,
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
@@ -589,6 +598,30 @@ impl ListStates {
         });
     }
 
+    /// Open one album section, or close every section with `None` (change
+    /// `artist-page-album-sections` design D4): the accordion keeps at most one
+    /// section open. A close stores `Some(None)`, which a seed never reopens.
+    pub fn set_section(&self, id: &GuiListId, open: Option<GuiRowKey>) {
+        self.write(id, |state| state.sections = Some(open));
+    }
+
+    /// Seed the album section a Tracklist body opens (change
+    /// `artist-page-album-sections` design D4): the first frame's default opens
+    /// once, and a state that already holds a section fact keeps it, so a later
+    /// frame's default cannot reopen a section the user closed.
+    ///
+    /// The seed is a frame mirror's write (the Hero's effect hands the frame's
+    /// default over), so it goes through [`ListStates::mirror`]: an effect that
+    /// followed the store would re-run on every other list write — a hover, a
+    /// scroll — and read the store back over the frame it seeded from.
+    pub fn seed_sections(&self, id: &GuiListId, default: Option<GuiRowKey>) {
+        self.mirror(id, |state| {
+            if state.sections.is_none() {
+                state.sections = Some(default);
+            }
+        });
+    }
+
     /// Replace the `/` filter's text.
     pub fn set_filter(&self, id: &GuiListId, text: String) {
         self.write(id, |state| state.filter = text);
@@ -658,4 +691,44 @@ impl ListStates {
     pub fn set_rename(&self, id: &GuiListId, draft: Option<RenameDraft>) {
         self.write(id, |state| state.rename = draft);
     }
+}
+
+/// The album section a Tracklist body opens first (change
+/// `artist-page-album-sections` design D4): the heading of the album the
+/// playing row belongs to, else the body's only album heading, else `None`.
+/// A body with no expandable heading — the album page's own tracklist — opens
+/// no section, so every one of its tracks paints.
+#[must_use]
+pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
+    if let Some(index) = rows.iter().position(|row| row.playing)
+        && let Some(album) = rows[..index].iter().rev().find(|row| row.heads_section())
+    {
+        return Some(album.key.clone());
+    }
+    let mut albums = rows.iter().filter(|row| row.heads_section());
+    let only = albums.next();
+    if albums.next().is_some() {
+        return None;
+    }
+    only.map(|row| row.key.clone())
+}
+
+/// Whether a Tracklist body's first album section is decidable yet (change
+/// `artist-page-album-sections` design D4): the default is the playing track's
+/// album, or the body's only album.
+///
+/// A body's tracks arrive after its headings, so a first paint can carry every
+/// heading with no track row under it — and then [`default_section`] would
+/// open the wrong section, or none. The core says whether every track list has
+/// landed (`tracks_landed`), so the window does not infer it from the rows: an
+/// album that landed with no track counts as arrived. The default is decidable
+/// while a row is playing, while the body carries one album heading or none
+/// (the album page's own tracklist opens none), and once `tracks_landed` holds.
+#[must_use]
+pub fn sections_decidable(rows: &[GuiListRowFrame], tracks_landed: bool) -> bool {
+    if rows.iter().any(|row| row.playing) {
+        return true;
+    }
+    let headers = rows.iter().filter(|row| row.heads_section()).count();
+    headers < 2 || tracks_landed
 }

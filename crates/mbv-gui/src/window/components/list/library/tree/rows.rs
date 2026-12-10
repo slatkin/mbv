@@ -10,6 +10,10 @@
 //! rename draft, so [`use_tree_rows`] keeps the artifact in the view's own scope
 //! until one of those differs. `hover`, the pick, and a header dropdown change a
 //! row's fill, never its rows, so they are deliberately not dependencies.
+//!
+//! The build also counts the frame's branch rows once (`sibling_positions`), so
+//! each painted branch carries the swatch position the frame gives it: a filter
+//! narrows which branches paint, never what a swatch reads.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -143,6 +147,33 @@ pub(super) fn parent_index(frame: &GuiListFrame) -> Parents {
         ancestors.push(row);
     }
     Arc::new(parents)
+}
+
+/// The swatch position of each frame row (design D4), one entry per frame row:
+/// a `Branch` row's place among the frame's `Branch` rows under the same root,
+/// from 0, and `None` on every other row. A `Root` and a `Collection` row
+/// restart the count — the boundaries the painted count kept. The frame's own
+/// rows are counted, not the painted ones, so a filter repaints no swatch; the
+/// build makes the list once per revision, so the paint walk reads a row's
+/// position by its own index and counts nothing.
+pub(super) fn sibling_positions(frame: &GuiListFrame) -> Vec<Option<usize>> {
+    let mut positions = Vec::with_capacity(frame.rows.len());
+    let mut sibling = 0usize;
+    for row in frame.rows.iter() {
+        positions.push(match row.role {
+            GuiRowRole::Root | GuiRowRole::Collection => {
+                sibling = 0;
+                None
+            }
+            GuiRowRole::Branch => {
+                let position = sibling;
+                sibling += 1;
+                Some(position)
+            }
+            GuiRowRole::Leaf | GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => None,
+        });
+    }
+    positions
 }
 
 /// The collection rows `frame` carries, in its own order (change

@@ -54,6 +54,11 @@ type SentActs = Rc<RefCell<Vec<GuiHeroAct>>>;
 /// The external URLs one scenario opens.
 type OpenedUrls = Rc<RefCell<Vec<String>>>;
 
+/// The artist page's album sections (change `artist-page-album-sections`
+/// design D4): the body's rows, the seeded open section, and the header
+/// press's toggle.
+mod artist_page;
+
 /// The Hero's own parts, top to bottom, as their hooks name them.
 const PARTS: [&str; 8] = [
     "art", "title", "meta", "actions", "overview", "rows", "cast", "list",
@@ -105,6 +110,7 @@ fn hero() -> GuiHeroFrame {
     GuiHeroFrame {
         title: "The Show".to_owned(),
         title_link: false,
+        title_caps: false,
         meta: vec![fact("2024")],
         rows: vec![GuiHeroFactRowFrame {
             label: GuiHeroFactLabelFrame::Director,
@@ -157,10 +163,11 @@ fn long_hero() -> GuiHeroFrame {
     }
 }
 
-/// The handles the root hands the test: the Library store and the Hero's own
-/// props, which a pick changes.
+/// The handles the root hands the test: the Library store, the window's list
+/// store, and the Hero's own props, which a pick changes.
 type FixtureHandles = (
     LibraryState,
+    ListStates,
     Signal<GuiHeroFrame>,
     Signal<Option<GuiRowKey>>,
 );
@@ -196,7 +203,8 @@ fn painted(props: FixtureProps) -> Element {
     provide_context(Arc::clone(&clock));
     provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
-    provide_context(use_hook(ListStates::new));
+    let lists = use_hook(ListStates::new);
+    provide_context(lists.clone());
     let library = use_hook(|| {
         LibraryState::new(Sections::new(), link, Memo::new(|| 0.0), Arc::clone(&clock))
     });
@@ -207,7 +215,7 @@ fn painted(props: FixtureProps) -> Element {
     let held_item = use_signal(|| Some(GuiRowKey::new(ITEM)));
     handle
         .borrow_mut()
-        .replace((library, held_frame, held_item));
+        .replace((library, lists, held_frame, held_item));
     let hero = rsx! {
         HeroView {
             frame: held_frame.cloned(),
@@ -237,6 +245,8 @@ struct Fixture {
     doc: DioxusDocument,
     /// The Library store the Hero settles the overview's expanded fact in.
     library: LibraryState,
+    /// The window's list store: the album sections the Hero seeds live here.
+    lists: ListStates,
     frame: Signal<GuiHeroFrame>,
     item: Signal<Option<GuiRowKey>>,
     _core: Receiver<CoreInput>,
@@ -278,13 +288,14 @@ impl Fixture {
         doc.initial_build();
         let _ = sender;
         poll_until_idle(&mut doc);
-        let (library, frame, item) = handle
+        let (library, lists, frame, item) = handle
             .borrow_mut()
             .take()
             .expect("the root handed its handles over");
         Self {
             doc,
             library,
+            lists,
             frame,
             item,
             _core: core,
@@ -398,6 +409,46 @@ fn the_hero_paints_its_parts_in_one_stack() {
         scroll_style[0].contains("overflow-y: auto"),
         "the body's parts do not scroll: {:?}",
         scroll_style[0]
+    );
+}
+
+/// Contract (user request 2026-12-10): a Hero whose frame asks for capitals
+/// paints its title in capitals, and every other Hero's title keeps the item's
+/// case — the artist page's Hero alone sets the fact. The transform is the
+/// paint's: the title's string keeps the item's own case, so a screen reader
+/// or a copy reads the name as the item names it.
+#[test]
+fn only_a_frame_that_asks_paints_its_title_in_capitals() {
+    let title_attr = library_attr("hero", "title");
+
+    let fixture = Fixture::built(hero());
+    let plain = marked_values(&fixture.doc, title_attr, "style");
+    assert_eq!(plain.len(), 1, "the Hero painted no one title");
+    assert!(
+        !plain[0].contains("text-transform"),
+        "a Hero whose frame asks no capitals painted them: {:?}",
+        plain[0]
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, title_attr),
+        ["The Show"],
+        "the title's string lost the item's case"
+    );
+
+    let mut caps_frame = hero();
+    caps_frame.title_caps = true;
+    let caps = Fixture::built(caps_frame);
+    let upper = marked_values(&caps.doc, title_attr, "style");
+    assert_eq!(upper.len(), 1, "the Hero painted no one title");
+    assert!(
+        upper[0].contains("text-transform: uppercase"),
+        "a frame that asked for capitals painted none: {:?}",
+        upper[0]
+    );
+    assert_eq!(
+        marked_texts(&caps.doc, title_attr),
+        ["The Show"],
+        "the caps title's string lost the item's case"
     );
 }
 

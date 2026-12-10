@@ -61,6 +61,7 @@ impl App {
             .retain(|key| key.service != ServiceKind::Emby);
         self.album_tracks_cache.clear();
         self.album_tracks_loading.clear();
+        self.album_tracks_failed.clear();
         self.pending_album_track_fetches.clear();
         self.album_track_fetches_in_flight.clear();
         self.series_detail_cache.clear();

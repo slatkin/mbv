@@ -70,7 +70,7 @@ pub sections: Option<Option<GuiRowKey>>,
 The accordion (decision Q1) keeps at most one section open, so the open set is an `Option<GuiRowKey>`.
 
 - **Seed** (decisions Q5 and the brief): when a Tracklist body with expandable headings first paints and `sections` is `None`, `HeroView`'s item effect stores the default: the heading of the album that holds the playing track, if the body has it; else the only heading of a one-album body; else none. The first paint computes the same default, so no frame shows a different state.
-- **Toggle** (`ListStates::toggle_section(id, key)`): a press on the open section's header stores `Some(None)`. A press on another header stores `Some(Some(key))`, which closes the section that was open.
+- **Toggle** (`ListStates::set_section(id, open)`): a press on the open section's header stores `Some(None)`. A press on another header stores `Some(Some(key))`, which closes the section that was open.
 - **Lifetime** (decision Q2): the list map keeps each id's state for the session and never prunes it, so returning to an artist shows its sections as the user left them. A track change does not touch the stored state. A restart starts with an empty map.
 
 The playing album comes from the body frame: the album heading above the row whose `playing` is true.
@@ -79,19 +79,33 @@ The press is window-only. It sends no `GuiListAct`, so the core and the Owner ne
 
 *Alternative: reuse `ListState.open`.* Rejected: `open` has the tree's filter rules (`filter_closed`) and cannot tell "not seeded" from "all closed".
 
+*As built:* the default is stored only once it is decidable
+(`sections_decidable` in `window/list_states.rs`): a playing row is present,
+or there is only one album, or the core reports every track list landed.
+The core sets that last fact on `GuiHeroBodyFrame::Tracklist` from its track
+cache (`tracks_landed`, `music_album_landed` in the Client core). An album
+whose list landed with no track counts as landed, which the frame's `tracks`
+(`None` for both "not landed" and "landed empty") cannot say. A failed first
+load counts as not arrived: the core caches its empty list but records the
+failure (`album_tracks_failed`), so the default waits until a later load
+succeeds. Until then the
+view folds with the same default, computed from the frame while `sections` is
+still `None`. A header press stores the new fact from the open state the
+header painted (`album_header.rs`).
+
 ### D5. The Workspace level folds closed sections before it lays out rows
 
 For a Tracklist body, a new pure function `fold_sections(rows, open)` in `workspace/sections.rs` drops each `Leaf` row that follows a closed heading, up to the next heading. The fold runs before `ListRows::new`, so the heights, the virtual window, the scroll extent, and the drag source see only the painted rows. Each heading row carries its position (D1) and its open fact in `WorkspaceCells`, so the painter reads data only.
 
 ### D6. The album header is the Workspace level's own painter
 
-A new `workspace/album_header.rs` paints an expandable heading. The shared host gives an expandable `Heading` row to the level's `paint_row` hook. A non-expandable heading keeps the base heading painter. The header is a `button` whose press calls `toggle_section`. It is not a drag source, it paints no hover controls, and it opens no row menu.
+A new `workspace/album_header.rs` paints an expandable heading. The shared host gives an expandable `Heading` row to the level's `paint_row` hook. A non-expandable heading keeps the base heading painter. The header is a `button` whose press calls `set_section`. It is not a drag source, it paints no hover controls, and it opens no row menu.
 
 Look, from the mockup (paint only, so no spec text):
 
 - One line: the title, then the year, then the state mark.
-- Title: the Hero title's face (mono, weight 500, tracking 0.14em) at 12 px, in `swatch_var(position)`. The face, weight, and tracking move from `hero/frame.rs::HERO_HEADING_STYLE` to one shared constant in `window/theme.rs`, which both read. A long title truncates with `…` on one line through the `Truncate` part (decision Q6).
-- Year: mono 12 px in `--canvas-muted`. It does not shrink.
+- Title: the app's body face (`--font-sans`, IBM Plex Sans) at weight 500, at 13 px — one step above the track rows' 12 px titles (user request 2026-12-10) — in `swatch_var(position)`. The weight keeps the heading face's value (`window/theme.rs`); the face is the window's main font, and no letter spacing — a track row's title carries none either. A long title truncates with `…` on one line through the `Truncate` part (decision Q6).
+- Year: sans 13 px in `--canvas-muted`, the name's face. It does not shrink.
 - State mark: `ChevronRight` while closed, `ChevronDown` while open (from `window/icons`), 12 px, in `--canvas-muted`. It does not shrink.
 - Rule: a 1 px bottom border, `swatch_var(position)` while open and `--canvas-border` while closed.
 - Row height: 28 px, the mockup's pitch between closed headers.
@@ -104,6 +118,11 @@ Look, from the mockup (paint only, so no spec text):
 - `workspace/row.rs` reads the card radius and gap from those tokens, with defaults equal to today's values (6 px and 2 px) under `[data-workspace-list]`.
 - The playing row (decision Q7): the Tracklist look paints the playing mark in the number cell and nothing else. The title keeps the rest tone and weight. `title_tone` and `title_weight` take the look, so the Table look keeps its emphasis.
 - A track row keeps its number, title, and duration cells, its hover controls, its double-click play, and its played marks.
+
+*As built:* the Tracklist look also paints no hover fill and no rest fill on a
+row: `[data-workspace-tracklist]` sets `--list-row-fill: transparent` beside
+the active and striped fills, and the hover veil paints no background over the
+row or under its controls. The hover controls still show.
 
 ### D8. The Music Hero bodies use no tree part
 

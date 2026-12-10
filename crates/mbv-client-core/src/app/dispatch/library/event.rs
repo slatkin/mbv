@@ -143,6 +143,9 @@ impl App {
             MusicEvent::AlbumTracksRefreshFailed { album_id } => {
                 self.handle_album_tracks_refresh_failed(&album_id);
             }
+            MusicEvent::AlbumTracksLoadFailed { album_id } => {
+                self.handle_album_tracks_load_failed(album_id);
+            }
             MusicEvent::SubsonicGroupsFetched {
                 generation,
                 library,
@@ -382,6 +385,7 @@ impl App {
         // selection-driven fetches share the cache but hold no slot.
         let queued_completed = self.album_track_fetches_in_flight.remove(&album_id);
         self.album_tracks_loading.remove(&album_id);
+        self.album_tracks_failed.remove(&album_id);
         // The cache is also the cursor's source of truth while the album is
         // open, so normalize it once before rendering or resolving the
         // focused track for playback.
@@ -398,6 +402,14 @@ impl App {
     fn handle_album_tracks_refresh_failed(&mut self, album_id: &str) {
         self.album_tracks_loading.remove(album_id);
         self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+    }
+
+    /// A failed first load lands as an empty list, with the same marks,
+    /// slot, drain, and cache writes as a landing. The album is then recorded
+    /// as failed, so `music_album_landed` answers not landed until a load succeeds.
+    fn handle_album_tracks_load_failed(&mut self, album_id: String) {
+        self.handle_album_tracks_fetched(album_id.clone(), Vec::new());
+        self.album_tracks_failed.insert(album_id);
     }
 
     fn handle_playlists_loaded(&mut self, items: Vec<mbv_emby_model::EmbyItem>) {

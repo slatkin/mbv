@@ -125,7 +125,9 @@ fn fire(state: &LibraryState, clock: &RecordingClock, facts: &Facts) {
     let fired = clock.fire_due(fired_by());
     note(facts, &format!("fired={}", fired.len()));
     for timer in fired {
-        state.on_search_timer(timer);
+        // The debounce or another surface owns each id; this helper routes
+        // every id and reads no answer.
+        let _ = state.on_search_timer(timer);
     }
 }
 

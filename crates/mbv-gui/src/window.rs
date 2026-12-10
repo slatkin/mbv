@@ -29,6 +29,7 @@ pub mod sections;
 pub mod service_mark;
 pub mod settings;
 pub mod status;
+pub mod swatch;
 #[cfg(test)]
 pub(crate) mod test_fixture;
 pub mod theme;

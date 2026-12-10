@@ -52,9 +52,9 @@
 //! | the album's `year` | the album Hero's next meta entry, typed as a date |
 //! | the album's track count and total time | the album Hero's remaining meta entries |
 //! | `hero.album_count`, the artist page's year span, and `hero.artist_tracks` | the artist page's meta entries, in that order |
-//! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
+//! | the subject's albums and tracks | the body's `Tracklist` list: the album's tracklist for an album subject, and one expandable `Heading` row per album — the album's name as its title and its year as its subtitle, absent while the Service names none — over its `Leaf` rows for an artist page |
 //! | the picked item's artwork | the Hero's `art`, in the square shape |
-//! | the playing track's id | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
+//! | the playing track's id | `playing` on the body row whose track id it names: the playing tracklist row keeps its own mark |
 //! | the picked item's menu entries | the Hero's `menu`: the More-actions entries the action buttons do not already offer, which the control paints and a press sends as `MenuEntry` |
 //! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
@@ -177,7 +177,7 @@ fn list_frame(
 }
 
 /// The Music Hero's neutral frame (design D5): the picked subject's Hero with
-/// its Workspace body, `None` while the projection holds no Hero.
+/// its Tracklist body, `None` while the projection holds no Hero.
 fn hero_frame(
     projection: &GuiMusicProjection,
     art: Option<crate::art::GuiArtRef>,
@@ -190,6 +190,9 @@ fn hero_frame(
         title: picked_name(hero),
         // The Music Hero names no library place, so no title is a link.
         title_link: false,
+        // The artist page's Hero alone paints its title in capitals (user
+        // request 2026-12-10): the album Hero's title keeps the item's case.
+        title_caps: matches!(hero.subject, GuiMusicHeroSubject::Artist(_)),
         meta: hero_meta(hero),
         rows: Vec::new(),
         art_shape: GuiArtShapeFrame::Square,
@@ -199,12 +202,21 @@ fn hero_frame(
         actions: hero_actions(),
         menu: hero_menu(hero, menu),
         favourite: None,
-        body: GuiHeroBodyFrame::Workspace(hero_body(
-            hero,
-            playing_track_id,
-            projection.track.as_deref(),
-        )),
+        body: GuiHeroBodyFrame::Tracklist {
+            list: hero_body(hero, playing_track_id, projection.track.as_deref()),
+            tracks_landed: tracks_landed(hero),
+        },
     })
+}
+
+/// Whether every track list the Hero's body paints has landed (change
+/// `artist-page-album-sections` design D4): the picked album's, or each album
+/// of the artist page's.
+fn tracks_landed(hero: &GuiMusicHero) -> bool {
+    match &hero.subject {
+        GuiMusicHeroSubject::Album(album) => album.tracks_landed,
+        GuiMusicHeroSubject::Artist(page) => page.albums.iter().all(|album| album.tracks_landed),
+    }
 }
 
 /// The picked row's name (gui-music-artist-page design D6): the album's name
@@ -406,7 +418,7 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
 }
 
 /// The Hero's body band (design D5): the picked album's tracklist, or the
-/// artist page's tracks grouped by album. Both are one Workspace list, and
+/// artist page's tracks grouped by album. Both are one tracklist body, and
 /// `playing` names the track that plays at the playhead. `picked_track` is the
 /// track a "Go to Library" landing selected (change `add-subsonic-service`,
 /// design D13): the album body fills that row, and a track the body does not
@@ -451,7 +463,7 @@ fn hero_body(
     }
 }
 
-/// A Workspace list's header (design D4): an untitled heading, and no sort,
+/// The body list's header (design D4): an untitled heading, and no sort,
 /// choice, filter, refresh, or tree control.
 fn workspace_header() -> GuiListHeaderFrame {
     GuiListHeaderFrame {
@@ -467,8 +479,8 @@ fn workspace_header() -> GuiListHeaderFrame {
     }
 }
 
-/// The artist page's body rows (design D5): one `Heading` row per album, over
-/// the album's track rows while the cache holds them.
+/// The artist page's body rows (design D5): one expandable `Heading` row per
+/// album, over the album's track rows while the cache holds them.
 fn artist_page_rows(page: &GuiMusicArtistPage, playing: Option<&str>) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for album in &page.albums {
@@ -489,7 +501,10 @@ fn plays(track: &GuiMusicTrack, playing: Option<&str>) -> bool {
     playing == Some(track.track_id.as_str())
 }
 
-/// One album label of the artist page: a `Heading` row that no press selects.
+/// One album header of the artist page (change `artist-page-album-sections`
+/// design D3): an expandable `Heading` row that no press selects, titled by the
+/// album's name alone, with its release year as the subtitle while the Service
+/// names one.
 fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(format!("album-label:{}", album.album_id)),
@@ -497,8 +512,8 @@ fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
         depth: 0,
         cells: GuiRowCellsFrame {
             number: None,
-            title: album_label(album),
-            subtitle: None,
+            title: album.name.clone(),
+            subtitle: (!album.year.is_empty()).then(|| album.year.clone()),
             facts: Vec::new(),
             trailing: None,
         },
@@ -508,21 +523,11 @@ fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
         playing: false,
         span: None,
         art: None,
-        expandable: false,
+        expandable: true,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,
         },
-    }
-}
-
-/// The album label's text: the album's name, and its release year after a
-/// separator while the Service names one.
-fn album_label(album: &GuiMusicAlbum) -> String {
-    if album.year.is_empty() {
-        album.name.clone()
-    } else {
-        format!("{} · {}", album.name, album.year)
     }
 }
 

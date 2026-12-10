@@ -391,10 +391,13 @@ fn the_subtree_scan_keeps_a_parent_whose_descendant_matches(#[case] depths: &[us
     );
 }
 
-/// Contract (design D4): the painted branch rows of one root count from 0,
-/// restart under the next root, and re-count when a filter drops a branch.
+/// Contract (design D4): a branch's swatch position counts the frame's branch
+/// rows under its root, from 0 and restarted by the next root, and a filter
+/// does not change it — the filter drops rows, never re-counts the ones it
+/// keeps.
 #[test]
-fn a_branch_sibling_counts_the_painted_branches_under_its_root() {
+fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_filter_changes_none()
+{
     let frame = sibling_frame();
     let state = ListState {
         open: vec![key("Show A"), key("Show B")],
@@ -407,7 +410,7 @@ fn a_branch_sibling_counts_the_painted_branches_under_its_root() {
             ("Second season".to_owned(), 1),
             ("Third season".to_owned(), 0),
         ],
-        "the painted branches did not count from 0 under each root"
+        "the frame's branches did not count from 0 under each root"
     );
     let filtered = ListState {
         filter: "second".to_owned(),
@@ -415,8 +418,8 @@ fn a_branch_sibling_counts_the_painted_branches_under_its_root() {
     };
     assert_eq!(
         painted_siblings(&painted(&frame, &filtered)),
-        vec![("Second season".to_owned(), 0)],
-        "the filter did not re-count the branches it kept"
+        vec![("Second season".to_owned(), 1)],
+        "the filter re-counted the branch it kept"
     );
 }
 

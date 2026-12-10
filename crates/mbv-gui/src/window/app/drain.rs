@@ -162,13 +162,16 @@ impl Drain {
             }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
-            // A passed timer reaches the surface that armed it (D10); the
-            // playhead's minute clock re-arms through the same route, and the
-            // Search query's debounce sends its settled query over its own.
+            // A passed timer reaches the surface that armed it (D10). The
+            // playhead's clocks and the Search query's debounce consume their
+            // own ids here, so only an id neither one owns waits in
+            // `FiredTimers`; a consumed id left there would never be taken.
             WindowEvent::Timer(timer) => {
-                self.playhead.on_timer(timer);
-                self.library.on_search_timer(timer);
-                self.fired.push(timer);
+                let playhead_timer = self.playhead.on_timer(timer);
+                let search_timer = self.library.on_search_timer(timer);
+                if !playhead_timer && !search_timer {
+                    self.fired.push(timer);
+                }
             }
             // A section batch writes the stores (D6). A user play the batch
             // carries moves a pinned Full view to the Queue view (`gui-pin-window`

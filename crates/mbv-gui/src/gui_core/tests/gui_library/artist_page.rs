@@ -7,6 +7,8 @@
 //! command channel, so no test reads an optimistic Client write.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::list::GuiRowRole;
 use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
 
@@ -316,4 +318,123 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
         !app.album_tracks_loading("alb-ill"),
         "the cached album enters no load"
     );
+}
+
+/// Contract (change `artist-page-album-sections` task 2.2): the Music Hero's
+/// body is a `Tracklist`, and each album of the artist page heads its tracks
+/// with one expandable `Heading` row — the album's name as its title and its
+/// release year as the subtitle, absent for a yearless album.
+#[test]
+fn the_artist_page_body_is_a_tracklist_of_album_headers() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_stored_groups(
+        vec![
+            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
+            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 0),
+        ],
+        Vec::new(),
+    );
+    let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_artist_pages
+            .insert(MusicDestination::emby(0), pick);
+    });
+
+    let section = crate::gui_core::test_support::with_stub_gui(
+        &mut app,
+        crate::gui_core::GuiCore::gui_library_section,
+    )
+    .expect("the Music destination paints its section");
+    let hero = section.hero.expect("the artist pick shows the artist page");
+    assert!(
+        hero.title_caps,
+        "the artist page's Hero alone paints its title in capitals (user request 2026-12-10)"
+    );
+    assert_eq!(
+        hero.title, "Beastie Boys",
+        "the title string keeps the artist's own case: the capitals are the paint's"
+    );
+    let GuiHeroBodyFrame::Tracklist { list: body, .. } = &hero.body else {
+        panic!("the Music Hero paints a tracklist body");
+    };
+    let headings: Vec<(&str, GuiRowRole, &str, Option<&str>, bool)> = body
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Heading)
+        .map(|row| {
+            (
+                row.key.as_str(),
+                row.role,
+                row.cells.title.as_str(),
+                row.cells.subtitle.as_deref(),
+                row.expandable,
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        headings,
+        [
+            (
+                "album-label:alb-ill",
+                GuiRowRole::Heading,
+                "Licensed to Ill",
+                Some("1986"),
+                true
+            ),
+            (
+                "album-label:alb-paul",
+                GuiRowRole::Heading,
+                "Paul's Boutique",
+                None,
+                true
+            ),
+        ],
+        "each album heads its tracks with an expandable row, titled by its name, its year as the subtitle and none when the Service names none"
+    );
+}
+
+/// The `tracks_landed` fact of the artist page's Hero body, with each album in
+/// `landed` cached as landed. An empty cached list is a landed list with no
+/// track, so it reads as landed (change `artist-page-album-sections` design D4).
+fn artist_body_tracks_landed(app: &mut App, landed: &[&str]) -> bool {
+    for album in landed {
+        app.seed_gui_album_tracks_for_test(album, &[]);
+    }
+    let pick = first_artist_pick(&gui_music_projection(app, 0));
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_artist_pages
+            .insert(MusicDestination::emby(0), pick);
+    });
+    let section = crate::gui_core::test_support::with_stub_gui(
+        app,
+        crate::gui_core::GuiCore::gui_library_section,
+    )
+    .expect("the Music destination paints its section");
+    let hero = section.hero.expect("the artist pick shows the artist page");
+    let GuiHeroBodyFrame::Tracklist { tracks_landed, .. } = hero.body else {
+        panic!("the Music Hero paints a tracklist body");
+    };
+    tracks_landed
+}
+
+/// Contract (change `artist-page-album-sections` design D4, defect 2): the
+/// body reports every track list landed only once each album's list has landed,
+/// and an album that landed with no track counts as landed.
+#[rstest]
+#[case::every_album_landed_one_with_no_track(&["alb-ill", "alb-paul"], true)]
+#[case::one_album_still_loading(&["alb-ill"], false)]
+fn the_artist_page_reports_whether_every_track_list_landed(
+    #[case] landed: &[&str],
+    #[case] expected: bool,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_stored_groups(
+        vec![
+            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
+            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 0),
+        ],
+        Vec::new(),
+    );
+    assert_eq!(artist_body_tracks_landed(&mut app, landed), expected);
 }

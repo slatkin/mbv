@@ -38,6 +38,23 @@ impl App {
         }
     }
 
+    /// Whether the album a `MusicKey` addresses has landed its track list in
+    /// the Service cache, even when the list holds no track (change
+    /// `artist-page-album-sections` design D4). A list still loading, or queued,
+    /// has not landed, and neither has an Emby album whose first load failed:
+    /// its cached empty list is the failure, not a landing.
+    #[must_use]
+    pub fn music_album_landed(&self, key: &MusicKey) -> bool {
+        match key.service {
+            ServiceKind::Emby => {
+                self.album_tracks(&key.id).is_some() && !self.album_tracks_failed.contains(&key.id)
+            }
+            // Audiobookshelf caches no album tracks, so none is ever pending.
+            ServiceKind::Audiobookshelf => true,
+            ServiceKind::Subsonic => self.subsonic_music.album_tracks(&key.id).is_some(),
+        }
+    }
+
     /// The track count of an album whose row carries none: a Subsonic album's,
     /// once its level fill read the album folder.
     #[must_use]

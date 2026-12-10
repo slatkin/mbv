@@ -55,6 +55,8 @@ use crate::window::components::hero::overview::LibraryHeroOverview;
 use crate::window::components::hero::section::LibraryHeroSection;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list::WorkspaceView;
+use crate::window::components::list::workspace::WorkspaceLook;
+use crate::window::theme::HEADING_STYLE;
 
 /// The body band's section title (design D5): the body list's own heading, or
 /// `None` while the body carries no titled band — then the body paints bare,
@@ -125,12 +127,6 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
 /// bar's tab size (`--ln`), which the title now matches.
 const HERO_TITLE_PX: f32 = 13.0;
 
-/// The Hero title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08):
-/// the app's heading face — mono, 0.14em tracking — at weight 500, 100 above
-/// the weight 400 the top bar's tabs and the Settings section title keep. The
-/// title is no longer upper case.
-const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em; color: var(--canvas-heading);";
-
 /// The pinned header's padding, in CSS pixels: the column starts at the pane's
 /// edge, and the header's bottom padding is the room the title keeps over the
 /// part scrolling under it. A narrow Hero pane holds the same padding, so the
@@ -151,9 +147,29 @@ const STACK_GAP: f32 = 18.0;
 /// whose press sends [`GuiHeroAct::Title`], so the core opens the item's place
 /// in its library. Only a frame whose `title_link` is set paints the link;
 /// every other Hero's title stays plain text.
-fn title_line(attr: &'static str, title: &str, link: bool, send: Callback<GuiHeroAct>) -> Element {
+///
+/// The title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08) is the
+/// app's heading face, weight, and tracking ([`HEADING_STYLE`]) over the
+/// canvas heading tone, at the top bar's tab size. The title is no longer
+/// upper case, but a frame whose `title_caps` is set paints it in capitals
+/// (user request 2026-12-10): the transform is the paint's, so the title's
+/// string keeps the item's own case.
+fn title_line(
+    attr: &'static str,
+    title: &str,
+    link: bool,
+    caps: bool,
+    send: Callback<GuiHeroAct>,
+) -> Element {
     let attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
-    let style = format!("{HERO_HEADING_STYLE} font-size: {HERO_TITLE_PX}px;");
+    let caps_style = if caps {
+        " text-transform: uppercase;"
+    } else {
+        ""
+    };
+    let style = format!(
+        "margin: 0;{caps_style} {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px;"
+    );
     if link {
         rsx! {
             button {
@@ -211,28 +227,33 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     });
     let actions = !frame.actions.is_empty() || !frame.menu.is_empty() || heart.is_some();
 
-    // The body band (design D5): a WORKSPACE list while the frame carries one,
-    // and nothing while the Hero paints no body. The band paints under its
-    // section header while the body's heading carries a title, and bare while
-    // it carries none.
+    // The body band (design D5): a body list while the frame carries one, and
+    // nothing while the Hero paints no body. The band paints under its section
+    // header while the body's heading carries a title, and bare while it
+    // carries none. A `Tracklist` body paints the artist page's album sections
+    // and a `Workspace` body the table's look (change
+    // `artist-page-album-sections` design D2).
     let body_band = match &frame.body {
         GuiHeroBodyFrame::None => None,
-        GuiHeroBodyFrame::Workspace(body_frame) => Some(body_frame),
+        GuiHeroBodyFrame::Workspace(body_frame) => Some((body_frame, WorkspaceLook::Table)),
+        GuiHeroBodyFrame::Tracklist { list, .. } => Some((list, WorkspaceLook::Tracklist)),
     }
-    .map(|body_frame| match body_title(&body_frame.header.heading) {
-        Some(title) => rsx! {
-            LibraryHeroSection {
-                attr,
-                hook: "list",
-                title,
-                frame: body_frame.clone(),
-                send: body_send,
-            }
+    .map(
+        |(body_frame, look)| match body_title(&body_frame.header.heading) {
+            Some(title) => rsx! {
+                LibraryHeroSection {
+                    attr,
+                    hook: "list",
+                    title,
+                    frame: body_frame.clone(),
+                    send: body_send,
+                }
+            },
+            None => rsx! {
+                WorkspaceView { frame: body_frame.clone(), send: body_send, look }
+            },
         },
-        None => rsx! {
-            WorkspaceView { frame: body_frame.clone(), send: body_send }
-        },
-    });
+    );
 
     let art_title = frame.title.clone();
 
@@ -260,7 +281,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                     placeholder: art_placeholder,
                 }
                 if !frame.title.is_empty() {
-                    { title_line(attr, &frame.title, frame.title_link, send) }
+                    { title_line(attr, &frame.title, frame.title_link, frame.title_caps, send) }
                 }
             }
             // The scrolling body: the meta line down through the body band,

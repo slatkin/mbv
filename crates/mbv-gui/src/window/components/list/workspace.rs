@@ -2,7 +2,17 @@
 //! 38): the list level whose rows are a table — the Hero's list band and the
 //! Music artist page's body. It extends LIST BASE with what only a table has:
 //! the column grid, the column header row, the playing bars in the number
-//! cell, and the `Heading` rows a grouped body paints for its album labels.
+//! cell, and the album header its expandable `Heading` rows paint
+//! ([`album_header`]).
+//!
+//! The level paints two looks ([`WorkspaceLook`], change
+//! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
+//! and the `Tracklist` of the Music Hero bodies — the album Hero's body and the
+//! artist page's body, whose album headers open and close the tracks under
+//! them (design D5, the level's `sections`). The Tracklist look's fold
+//! ([`sections::fold_sections`]) drops a closed section's tracks before the
+//! base lays the rows out, and its `[data-workspace-tracklist]` rules paint
+//! the plain row: no card, no stripe, no fill, no column header.
 //!
 //! The level reads one neutral [`GuiListFrame`] — the Hero body's own list —
 //! and paints it through the base's viewport, so the table shares the list's
@@ -17,18 +27,24 @@
 //! The table keeps no cursor and no pick of its own: a press on a data row
 //! sends the core one `Press` act, a double-click sends `Activate`, a
 //! right-press sends `Menu`, and the core resolves each to the destination's
-//! own behaviour (design D7). A heading row takes no press, as every list's
-//! heading does (design D3).
+//! own behaviour (design D7). A non-expandable heading row takes no press, as
+//! every list's heading does (design D3); an expandable heading — the album
+//! header ([`album_header`]) — is a button whose press toggles its section and
+//! sends no act.
 //!
-//! Nothing mounts the level yet (task 8.3 does, through HERO BASE's body).
+//! HERO BASE mounts the level for its body list (`hero/frame.rs`): a
+//! `Workspace` body paints the `Table` look, and a `Tracklist` body the
+//! `Tracklist` look.
 
+mod album_header;
 mod fit;
 mod header;
 mod heights;
 mod row;
+mod sections;
 mod source;
 #[cfg(test)]
 mod tests;
 mod view;
 
-pub use view::WorkspaceView;
+pub use view::{WorkspaceLook, WorkspaceView};
