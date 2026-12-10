@@ -1,27 +1,29 @@
 //! The Snapcast setup form's fields (the Snapcast page's visible fields, change
 //! `add-snapcast-wss`): the host, whose `wss://` prefix selects TLS, the port,
-//! and the TLS certificate paths, over the core's draft. The shared setup well
-//! (`settings_service_pages::setup_well`) paints them with the attempt's error
-//! and success lines and the focus facts the keyboard hold reads.
+//! and the TLS certificate paths, over the window's field list (change
+//! `unify-service-setup-lifecycle`, design D2). The shared setup well
+//! (`settings_service_pages::setup_well`) paints them with the attempt's
+//! progress line and the focus facts the keyboard hold reads.
 
 use dioxus_native::prelude::*;
 use mbv_client_core::forms::SNAPCAST_SETUP_RULES;
 
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
-use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::settings_row::SettingsWellField;
+use crate::window::settings::service_setup::SetupCard;
 use crate::window::settings::state::SettingsState;
 
-/// The Snapcast setup form's fields, in [`SNAPCAST_SETUP_RULES`] order. Each
-/// field sends only itself (as the preferences well sends each override
-/// field), so a keystroke never carries another field's value captured at a
-/// stale render — a cross-field keystroke inside one frame window used to
-/// revert it (PR 1091 review, 2026-12-03).
+/// The Snapcast setup form's fields, over the window's field list, in
+/// [`SNAPCAST_SETUP_RULES`] order. Each field writes its own value through
+/// [`SettingsState::edit_setup_field`], and `refused` is the field the form's
+/// refusal names, whose next keystroke clears it (design D11 *Timing*).
 pub(super) fn snapcast_setup_fields(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
 ) -> Vec<SettingsWellField> {
-    let setup = &snapcast.setup;
+    let refused = snapcast.setup.refusal.as_ref().map(|refusal| refusal.field);
+    let values = settings.setup_field_values(SetupCard::Snapcast);
+    let value = |index: usize| values.get(index).cloned().unwrap_or_default();
     let host_settings = settings.clone();
     let port_settings = settings.clone();
     let ca_settings = settings.clone();
@@ -32,9 +34,14 @@ pub(super) fn snapcast_setup_fields(
             SNAPCAST_SETUP_RULES[0],
             "Snapserver Host",
             "Snapcast host",
-            setup.host.as_str(),
+            value(0),
             Callback::new(move |host: String| {
-                send(&host_settings, SnapcastSettingsCommand::SetupHost { host });
+                host_settings.edit_setup_field(
+                    SetupCard::Snapcast,
+                    SNAPCAST_SETUP_RULES[0].name,
+                    refused,
+                    host,
+                );
             }),
         )
         .placeholder("music.local or wss://music.local"),
@@ -42,9 +49,14 @@ pub(super) fn snapcast_setup_fields(
             SNAPCAST_SETUP_RULES[1],
             "Port",
             "Snapcast port",
-            setup.port.as_str(),
+            value(1),
             Callback::new(move |port: String| {
-                send(&port_settings, SnapcastSettingsCommand::SetupPort { port });
+                port_settings.edit_setup_field(
+                    SetupCard::Snapcast,
+                    SNAPCAST_SETUP_RULES[1].name,
+                    refused,
+                    port,
+                );
             }),
         )
         .placeholder("1780, or 1788 with wss://"),
@@ -52,9 +64,14 @@ pub(super) fn snapcast_setup_fields(
             SNAPCAST_SETUP_RULES[2],
             "CA certificate",
             "Snapcast CA certificate file",
-            setup.ca_file.as_str(),
+            value(2),
             Callback::new(move |path: String| {
-                send(&ca_settings, SnapcastSettingsCommand::SetupCaFile { path });
+                ca_settings.edit_setup_field(
+                    SetupCard::Snapcast,
+                    SNAPCAST_SETUP_RULES[2].name,
+                    refused,
+                    path,
+                );
             }),
         )
         .placeholder("System certificates"),
@@ -62,11 +79,13 @@ pub(super) fn snapcast_setup_fields(
             SNAPCAST_SETUP_RULES[3],
             "Client certificate",
             "Snapcast client certificate file",
-            setup.cert_file.as_str(),
+            value(3),
             Callback::new(move |path: String| {
-                send(
-                    &cert_settings,
-                    SnapcastSettingsCommand::SetupCertFile { path },
+                cert_settings.edit_setup_field(
+                    SetupCard::Snapcast,
+                    SNAPCAST_SETUP_RULES[3].name,
+                    refused,
+                    path,
                 );
             }),
         )
@@ -75,22 +94,16 @@ pub(super) fn snapcast_setup_fields(
             SNAPCAST_SETUP_RULES[4],
             "Client key",
             "Snapcast client key file",
-            setup.key_file.as_str(),
+            value(4),
             Callback::new(move |path: String| {
-                send(
-                    &key_settings,
-                    SnapcastSettingsCommand::SetupKeyFile { path },
+                key_settings.edit_setup_field(
+                    SetupCard::Snapcast,
+                    SNAPCAST_SETUP_RULES[4].name,
+                    refused,
+                    path,
                 );
             }),
         )
         .placeholder("None"),
     ]
-}
-
-/// Send one Snapcast setup command through the card's link: the one path every
-/// field's keystroke takes.
-fn send(settings: &SettingsState, command: SnapcastSettingsCommand) {
-    settings
-        .link
-        .settings(GuiSettingsCommand::Snapcast(command));
 }

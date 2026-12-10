@@ -15,7 +15,7 @@ use crate::bridge::frame::settings::services::{
     GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
+use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{FooterAction, SetupCard};
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
@@ -145,12 +145,14 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     let press_id = test_id.clone();
     let (_, pressed) = run(move |state: &SettingsState, _facts: &Facts| {
         let content = snapcast_content(Some("music.local"));
+        state.sync_settings_frame(Some(&snapcast_frame(content.clone())));
         let entries = settings_entries(&content, &[]);
         state.press_settings_entry(&entries, &press_id, &content);
     });
     let (facts, entered) = run(move |state: &SettingsState, facts: &Facts| {
         let content = snapcast_content(Some("music.local"));
         let carried = snapcast_frame(content.clone());
+        state.sync_settings_frame(Some(&carried));
         cursor_on(state, &content, &test_id);
         press(state, facts, "enter", "Enter", &carried);
     });
@@ -164,13 +166,13 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     );
     assert_eq!(
         pressed_commands,
-        [GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::Test {
-                host: "music.local".to_owned(),
-                port: "1780".to_owned(),
-            }
-        )],
-        "the press sends the card's own command"
+        [GuiSettingsCommand::SetupTest {
+            service: GuiSetupService::Snapcast,
+            fields: ["music.local", "1780", "", "", ""]
+                .map(|value| SetupSecret::new(value.to_owned()))
+                .to_vec(),
+        }],
+        "the press sends the card's own command, carrying every field"
     );
 }
 
@@ -399,6 +401,26 @@ fn a_page_that_first_shows_fills_the_saved_values_with_an_empty_secret() {
         facts,
         vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
         "the saved URL and username fill, and the password stays empty"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle`, design D4): the Snapcast
+/// page fills its five fields from the committed setup, in rule order. The form
+/// has no secret, so every value comes from the saved one.
+#[test]
+fn the_snapcast_page_fills_its_saved_fields() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&snapcast_frame(snapcast_content(Some("music.local")))));
+        facts.lock().expect("facts").push(format!(
+            "{:?}",
+            state.setup_field_values(SetupCard::Snapcast)
+        ));
+    });
+
+    assert_eq!(
+        facts,
+        vec!["[\"music.local\", \"1780\", \"\", \"\", \"\"]".to_owned()],
+        "the saved host and port fill, and the certificate paths stay empty"
     );
 }
 

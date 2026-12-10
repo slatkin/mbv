@@ -10,11 +10,6 @@ use rstest::rstest;
 use super::*;
 use crate::app::dispatch::session::snapcast_setup_input::parse_setup_form;
 
-/// The five form fields: host, port, CA file, certificate, key.
-fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 5] {
-    [host, port, ca, cert, key].map(str::to_owned)
-}
-
 /// TLS options with only a CA file.
 fn ca_only(ca_file: &str) -> mbv_config::SnapcastTls {
     mbv_config::SnapcastTls {
@@ -74,8 +69,8 @@ fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 5], #[case] field: 
 }
 
 /// TLS is a fact of the server being saved: the completion saves the
-/// validated TLS, and the form shows the saved TLS host with its `wss://`
-/// prefix and the CA path.
+/// validated TLS, and the committed fields the window's fill reads carry the
+/// saved TLS host with its `wss://` prefix and the CA path.
 #[test]
 fn a_tls_completion_saves_tls_and_the_form_shows_it() {
     let _guard = TestStateDirGuard::new();
@@ -91,13 +86,11 @@ fn a_tls_completion_saves_tls_and_the_form_shows_it() {
             tls: Some(ca_only("/etc/snapcast/ca.pem")),
         }),
     });
-    app.cancel_snapcast_setup();
 
     let saved = mbv_config::committed_snapcast_setup().unwrap().unwrap();
     assert_eq!(saved.tls, Some(ca_only("/etc/snapcast/ca.pem")));
-    let draft = app.snapcast_setup_draft().expect("the form stays mounted");
     assert_eq!(
-        draft.fields,
+        app.snapcast_committed_setup_fields(),
         fields("wss://music.local", "1788", "/etc/snapcast/ca.pem", "", "")
     );
 }

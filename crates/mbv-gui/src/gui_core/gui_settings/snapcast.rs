@@ -1,46 +1,21 @@
 //! The Snapcast Service's commands in the Services section (spec
-//! `gui-settings-screen`, `add-snapcast-service`): its setup form, its remove
-//! confirmation, and its play-here preference with the Snapclient overrides.
+//! `gui-settings-screen`, `add-snapcast-service`): its remove confirmation and
+//! its play-here preference with the Snapclient overrides. Its setup form
+//! submits through the shared `SetupSave` and `SetupTest` commands (change
+//! `unify-service-setup-lifecycle`, design D2), because the window holds its
+//! fields.
 //! The upstream `ServiceEntry` set in `mbv-ui-model` is closed, so Snapcast
 //! takes its own command surface; each command calls the one `App` intent that
 //! owns the work, so the GUI and the core validate and save with one code path.
 
 use crate::gui_core::GuiCore;
 
-/// One Snapcast Service command: the setup form, the remove confirmation, and
-/// the play-here preference with the Snapclient overrides. The set is closed,
-/// so a new command is one variant here and one arm in each of its two
-/// matches, and nothing else changes.
+/// One Snapcast Service command: the remove confirmation, and the play-here
+/// preference with the Snapclient overrides. The set is closed, so a new
+/// command is one variant here and one arm in each of its two matches, and
+/// nothing else changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SnapcastSettingsCommand {
-    /// Fill the Snapcast setup form with the host and port, opening the form
-    /// while it is closed (spec `gui-settings-screen`): the Set up and Replace
-    /// controls start from the saved setup, and the Clear action empties it.
-    SetupForm { host: String, port: String },
-    /// Change the Snapcast setup form's host field (the field's own
-    /// keystroke): only the edited field rides the command, so a keystroke in
-    /// one field never carries the other field's value captured at a stale
-    /// render.
-    SetupHost { host: String },
-    /// Change the Snapcast setup form's port field, as
-    /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
-    SetupPort { port: String },
-    /// Change the Snapcast setup form's CA file field (change
-    /// `add-snapcast-wss`), as [`SnapcastSettingsCommand::SetupHost`] does
-    /// for the host.
-    SetupCaFile { path: String },
-    /// Change the Snapcast setup form's client certificate field.
-    SetupCertFile { path: String },
-    /// Change the Snapcast setup form's client key field.
-    SetupKeyFile { path: String },
-    /// Submit the Snapcast setup form through the shared validation, which
-    /// shows its progress and its error.
-    Submit,
-    /// Test the typed Snapcast setup against its Snapserver without saving it,
-    /// as the Emby setup test does for Emby.
-    Test { host: String, port: String },
-    /// Abandon the Snapcast setup form.
-    CancelSetup,
     /// Raise the Snapcast remove confirmation.
     Remove,
     /// Set the Snapclient host override; an empty host clears it, so the
@@ -68,31 +43,6 @@ impl GuiCore {
     /// its own arm, so a new command cannot reach the App through a wildcard.
     pub(super) fn apply_gui_settings_snapcast_command(&mut self, command: SnapcastSettingsCommand) {
         match command {
-            SnapcastSettingsCommand::SetupForm { host, port } => {
-                self.apply_gui_settings_snapcast_setup_form(host, port);
-            }
-            SnapcastSettingsCommand::SetupHost { host } => {
-                self.apply_gui_settings_snapcast_setup_host(host);
-            }
-            SnapcastSettingsCommand::SetupPort { port } => {
-                self.apply_gui_settings_snapcast_setup_port(port);
-            }
-            SnapcastSettingsCommand::SetupCaFile { path } => {
-                self.app.fill_snapcast_setup_ca_file(path);
-            }
-            SnapcastSettingsCommand::SetupCertFile { path } => {
-                self.app.fill_snapcast_setup_cert_file(path);
-            }
-            SnapcastSettingsCommand::SetupKeyFile { path } => {
-                self.app.fill_snapcast_setup_key_file(path);
-            }
-            SnapcastSettingsCommand::Submit => self.apply_gui_settings_snapcast_submit(),
-            SnapcastSettingsCommand::Test { host, port } => {
-                self.apply_gui_settings_snapcast_test(&host, &port);
-            }
-            SnapcastSettingsCommand::CancelSetup => {
-                self.apply_gui_settings_snapcast_cancel_setup();
-            }
             SnapcastSettingsCommand::Remove => self.apply_gui_settings_snapcast_remove(),
             SnapcastSettingsCommand::SnapclientHost { host } => {
                 self.apply_gui_settings_snapcast_snapclient_host(&host);
@@ -113,39 +63,6 @@ impl GuiCore {
                 self.apply_gui_settings_snapcast_snapclient_latency(latency_ms);
             }
         }
-    }
-
-    /// Fill the Snapcast setup form, opening it while it is closed: the shared
-    /// submit then validates the typed host and port.
-    pub(super) fn apply_gui_settings_snapcast_setup_form(&mut self, host: String, port: String) {
-        self.app.fill_snapcast_setup_form(host, port);
-    }
-
-    /// Change the Snapcast setup form's host field, as its field's keystroke
-    /// reports it: only the edited field changes.
-    pub(super) fn apply_gui_settings_snapcast_setup_host(&mut self, host: String) {
-        self.app.fill_snapcast_setup_host(host);
-    }
-
-    /// Change the Snapcast setup form's port field, as its field's keystroke
-    /// reports it: only the edited field changes.
-    pub(super) fn apply_gui_settings_snapcast_setup_port(&mut self, port: String) {
-        self.app.fill_snapcast_setup_port(port);
-    }
-
-    /// Submit the Snapcast setup form through the shared validation.
-    pub(super) fn apply_gui_settings_snapcast_submit(&mut self) {
-        self.app.submit_snapcast_setup();
-    }
-
-    /// Test the typed Snapcast setup against its Snapserver without saving it.
-    pub(super) fn apply_gui_settings_snapcast_test(&mut self, host: &str, port: &str) {
-        self.app.test_snapcast_setup(host, port);
-    }
-
-    /// Abandon the Snapcast setup form, cancelling its validation.
-    pub(super) fn apply_gui_settings_snapcast_cancel_setup(&mut self) {
-        self.app.cancel_snapcast_setup();
     }
 
     /// Raise the Snapcast remove confirmation; the confirmation's own answer

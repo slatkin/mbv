@@ -748,12 +748,11 @@ pub(in crate::window::components) fn form_actions(
             let id = entry_id::service_footer(card, action);
             let kind = action.kind();
             let press_settings = settings.clone();
-            let press_frame = frame.clone();
             SettingsActionData::new(
                 action.label(facts.busy),
                 kind,
                 Callback::new(move |()| {
-                    press_settings.run_service_footer(card, action, &press_frame.content);
+                    press_settings.run_service_footer(card, action);
                 }),
             )
             .disabled(!footer_acts(card, action, &frame.content))

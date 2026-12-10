@@ -283,9 +283,7 @@ impl SettingsState {
                 *slot = value;
             }
         });
-        if let Some(service) = card.setup_service() {
-            clear_refused_setup_field(self, service, field, refused);
-        }
+        clear_refused_setup_field(self, card.setup_service(), field, refused);
     }
 
     /// Drop a setup form's refusal at the refused field's own keystroke (change
@@ -298,18 +296,12 @@ impl SettingsState {
         });
     }
 
-    /// Submit one window-held setup form (a connection page's Save): every
-    /// field rides the command in the card's rule order, and the typed secret
-    /// stays in the window's own field — the submit does not clear it (design
-    /// D2).
+    /// Submit one card's setup form (its Save): every field rides the command
+    /// in the card's rule order, and the typed secret stays in the window's own
+    /// field — the submit does not clear it (design D2).
     pub fn submit_setup_form(&self, card: SetupCard) {
-        let Some(service) = card.setup_service() else {
-            // The Snapcast form lives in the core and submits through its own
-            // command until the next dispatch (design D2).
-            return;
-        };
         self.link.settings(GuiSettingsCommand::SetupSave {
-            service,
+            service: card.setup_service(),
             fields: self.setup_field_values(card),
         });
     }
@@ -328,13 +320,8 @@ impl SettingsState {
                 self.submit_setup_card(SetupCard::Audiobookshelf, content);
             }
             SettingsForm::SubsonicSetup => self.submit_setup_card(SetupCard::Subsonic, content),
+            SettingsForm::SnapcastSetup => self.submit_setup_card(SetupCard::Snapcast, content),
             SettingsForm::Feed => self.submit_feed_form(),
-            SettingsForm::SnapcastSetup => {
-                // The core's submit returns early while the validation runs.
-                self.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::Submit,
-                ));
-            }
             // The Snapclient fields save each keystroke, so Enter has nothing
             // left to send.
             SettingsForm::SnapcastPreferences => {}
@@ -403,6 +390,7 @@ impl SettingsState {
             SettingsForm::EmbySetup
             | SettingsForm::AudiobookshelfSetup
             | SettingsForm::SubsonicSetup
+            | SettingsForm::SnapcastSetup
             | SettingsForm::SnapcastPreferences => self.blur_settings_field(form),
             SettingsForm::Feed => {
                 let mut ui = self.ui;
@@ -411,76 +399,35 @@ impl SettingsState {
                     state.text_field = None;
                 });
             }
-            SettingsForm::SnapcastSetup => {
-                // The Snapcast form lives in the core, so Esc still cancels it
-                // until the next dispatch (design D7, D8).
-                self.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::CancelSetup,
-                ));
-                self.blur_settings_field(SettingsForm::SnapcastSetup);
-            }
         }
     }
 
     /// Run one Services card's footer button (`service_setup`'s four
     /// actions): the one act a button's press and the content cursor's Enter
     /// both call, so the two paths cannot send different commands.
-    pub fn run_service_footer(
-        &self,
-        card: SetupCard,
-        action: FooterAction,
-        content: &GuiSettingsContent,
-    ) {
+    pub fn run_service_footer(&self, card: SetupCard, action: FooterAction) {
         match action {
             FooterAction::Save => self.save_service_footer(card),
-            FooterAction::Cancel => self.cancel_service_footer(card),
-            FooterAction::Test => self.test_service_footer(card, content),
+            // The fields keep every typed value, so no card cancels anything
+            // (design D4, D7): the button goes with row 4.3.
+            FooterAction::Cancel => {}
+            FooterAction::Test => self.test_service_footer(card),
             FooterAction::Clear => self.clear_service_footer(card),
         }
     }
 
-    /// The footer's Save: a connection page submits its own field list, and the
-    /// Snapcast form submits through its command.
+    /// The footer's Save: the card submits its own field list.
     fn save_service_footer(&self, card: SetupCard) {
-        match card {
-            SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Subsonic => {
-                self.submit_setup_form(card);
-            }
-            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
-                SnapcastSettingsCommand::Submit,
-            )),
-        }
-    }
-
-    /// The footer's Cancel: the fields keep every typed value, so the three
-    /// connection pages leave them as they are (design D4, D7) — the button
-    /// goes with row 4.3 — and the Snapcast form, which lives in the core,
-    /// still cancels through its own command.
-    fn cancel_service_footer(&self, card: SetupCard) {
-        match card {
-            SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Subsonic => {}
-            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
-                SnapcastSettingsCommand::CancelSetup,
-            )),
-        }
+        self.submit_setup_form(card);
     }
 
     /// The footer's Test: the typed values ride the command and nothing is
     /// saved, so the fields keep them.
-    fn test_service_footer(&self, card: SetupCard, content: &GuiSettingsContent) {
-        let command = if let Some(service) = card.setup_service() {
-            GuiSettingsCommand::SetupTest {
-                service,
-                fields: self.setup_field_values(card),
-            }
-        } else {
-            let setup = &content.snapcast().setup;
-            GuiSettingsCommand::Snapcast(SnapcastSettingsCommand::Test {
-                host: setup.host.clone(),
-                port: setup.port.clone(),
-            })
-        };
-        self.link.settings(command);
+    fn test_service_footer(&self, card: SetupCard) {
+        self.link.settings(GuiSettingsCommand::SetupTest {
+            service: card.setup_service(),
+            fields: self.setup_field_values(card),
+        });
     }
 
     /// The footer's Clear: the removal raises its confirmation, whose answer
@@ -494,19 +441,9 @@ impl SettingsState {
                 self.run_service_action(GuiServiceActionIntent::RemoveAudiobookshelf);
             }
             SetupCard::Subsonic => self.run_service_action(GuiServiceActionIntent::RemoveSubsonic),
-            SetupCard::Snapcast => {
-                // The form's fields empty through the fill command, and the
-                // removal raises its own confirmation.
-                self.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::SetupForm {
-                        host: String::new(),
-                        port: String::new(),
-                    },
-                ));
-                self.link.settings(GuiSettingsCommand::Snapcast(
-                    SnapcastSettingsCommand::Remove,
-                ));
-            }
+            SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
+                SnapcastSettingsCommand::Remove,
+            )),
         }
     }
 }

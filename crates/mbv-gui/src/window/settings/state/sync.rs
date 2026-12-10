@@ -121,16 +121,14 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     // emptied list above, and a raised saved count refills a page that stays
     // shown. Nothing else fills the fields, so a failed Save, a Test, a
     // cancelled confirmation, and a Play here toggle keep the typed values.
-    for (card, committed) in pages {
+    for (card, saved, values) in pages {
         if next
             .setup_list(card)
-            .is_some_and(|list| list.saved == committed.saved)
+            .is_some_and(|list| list.saved == saved)
         {
             continue;
         }
-        if let Some(values) = service_setup::filled_values(card, committed) {
-            next.fill_setup_fields(card, values, committed.saved);
-        }
+        next.fill_setup_fields(card, values, saved);
     }
     next
 }
@@ -205,18 +203,34 @@ fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
     )
 }
 
-/// The connection pages the frame shows, each with its setup facts: the cards
-/// whose fields fill from saved values and the values they fill from (change
-/// `unify-service-setup-lifecycle`, design D4). Only the Emby, Audiobookshelf,
-/// and Subsonic pages carry a window-held list, so no other page fills one.
+/// The setup pages the frame shows, each with the count its fields refill on and
+/// the values they fill with (change `unify-service-setup-lifecycle`, design
+/// D4): the Emby, Audiobookshelf, Subsonic, and Snapcast cards, which are the
+/// pages that carry a window-held list.
 #[must_use]
-fn setup_pages(content: &GuiSettingsContent) -> Vec<(SetupCard, &GuiSettingsSetup)> {
+fn setup_pages(content: &GuiSettingsContent) -> Vec<(SetupCard, u64, Vec<String>)> {
     match content {
-        GuiSettingsContent::ServiceEmby { setup, .. } => vec![(SetupCard::Emby, setup)],
-        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
-            vec![(SetupCard::Audiobookshelf, setup)]
+        GuiSettingsContent::ServiceEmby { setup, .. } => {
+            vec![connection_page(SetupCard::Emby, setup)]
         }
-        GuiSettingsContent::ServiceSubsonic { setup, .. } => vec![(SetupCard::Subsonic, setup)],
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
+            vec![connection_page(SetupCard::Audiobookshelf, setup)]
+        }
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => {
+            vec![connection_page(SetupCard::Subsonic, setup)]
+        }
+        GuiSettingsContent::ServiceSnapcast { snapcast } => vec![(
+            SetupCard::Snapcast,
+            snapcast.saved,
+            service_setup::snapcast_values(snapcast),
+        )],
         _ => Vec::new(),
     }
+}
+
+/// One connection page's setup card, its saved count, and the values its
+/// fields fill with (change `unify-service-setup-lifecycle`, design D4).
+#[must_use]
+fn connection_page(card: SetupCard, setup: &GuiSettingsSetup) -> (SetupCard, u64, Vec<String>) {
+    (card, setup.saved, service_setup::filled_values(card, setup))
 }

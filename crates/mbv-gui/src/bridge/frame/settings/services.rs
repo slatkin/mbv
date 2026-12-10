@@ -309,12 +309,14 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
     }
 }
 
-/// The setup form the `cancelSetup` command names (design D5).
+/// The setup form the `setupSave` and `setupTest` commands name (design D5,
+/// change `unify-service-setup-lifecycle` design D2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    Snapcast,
 }
 
 impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
@@ -323,6 +325,7 @@ impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
             crate::gui_core::GuiSetupService::Emby => Self::Emby,
             crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
+            crate::gui_core::GuiSetupService::Snapcast => Self::Snapcast,
         }
     }
 }
@@ -333,6 +336,7 @@ impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
             GuiSetupService::Emby => Self::Emby,
             GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             GuiSetupService::Subsonic => Self::Subsonic,
+            GuiSetupService::Snapcast => Self::Snapcast,
         }
     }
 }

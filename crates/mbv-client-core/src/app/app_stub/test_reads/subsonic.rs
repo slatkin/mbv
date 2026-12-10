@@ -103,17 +103,6 @@ impl App {
         self.answer_subsonic_setup_for_test(SetupAnswer::Reject(SubsonicError::CredentialRejected));
     }
 
-    /// Hold the next Subsonic setup Save's answer back, as a validation that
-    /// still runs does: the form stays busy until a cancel ends it.
-    #[cfg(any(test, feature = "test"))]
-    pub fn hold_subsonic_setup_pending_for_test(&mut self) {
-        self.subsonic_setup_validation = Box::new(|_request| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            drop(tx);
-            rx
-        });
-    }
-
     /// Answer the next Subsonic setup Test with `result`, as its worker does:
     /// the form reports the outcome and nothing is saved.
     #[cfg(any(test, feature = "test"))]

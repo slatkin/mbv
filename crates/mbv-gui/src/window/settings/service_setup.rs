@@ -14,7 +14,8 @@
 use dioxus_native::prelude::*;
 
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SUBSONIC_SETUP_RULES,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    SUBSONIC_SETUP_RULES,
 };
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -165,16 +166,15 @@ impl SetupCard {
         }
     }
 
-    /// The bridge Service whose command carries this card's fields, or `None`
-    /// for the Snapcast card, whose form the core holds and submits through its
-    /// own command until the next dispatch (design D2).
+    /// The bridge Service whose `SetupSave` and `SetupTest` commands carry
+    /// this card's fields (design D2).
     #[must_use]
-    pub fn setup_service(self) -> Option<GuiSetupService> {
+    pub fn setup_service(self) -> GuiSetupService {
         match self {
-            Self::Emby => Some(GuiSetupService::Emby),
-            Self::Audiobookshelf => Some(GuiSetupService::Audiobookshelf),
-            Self::Subsonic => Some(GuiSetupService::Subsonic),
-            Self::Snapcast => None,
+            Self::Emby => GuiSetupService::Emby,
+            Self::Audiobookshelf => GuiSetupService::Audiobookshelf,
+            Self::Subsonic => GuiSetupService::Subsonic,
+            Self::Snapcast => GuiSetupService::Snapcast,
         }
     }
 }
@@ -360,48 +360,51 @@ pub fn mark_fields(
 
 /// The field rules one card's window-held list follows (change
 /// `unify-service-setup-lifecycle`, design D2): they give the count, the order,
-/// and which field is the secret. `None` for the Snapcast card, whose form the
-/// core holds until the next dispatch.
+/// and which field is the secret.
 #[must_use]
-fn field_rules(card: SetupCard) -> Option<&'static [FormFieldRule]> {
+fn field_rules(card: SetupCard) -> &'static [FormFieldRule] {
     match card {
-        SetupCard::Emby => Some(&EMBY_SETUP_RULES),
-        SetupCard::Audiobookshelf => Some(&AUDIOBOOKSHELF_SETUP_RULES),
-        SetupCard::Subsonic => Some(&SUBSONIC_SETUP_RULES),
-        SetupCard::Snapcast => None,
+        SetupCard::Emby => &EMBY_SETUP_RULES,
+        SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_RULES,
+        SetupCard::Subsonic => &SUBSONIC_SETUP_RULES,
+        SetupCard::Snapcast => &SNAPCAST_SETUP_RULES,
     }
 }
 
-/// The index of `field` in a card's rule order, or `None` when the card holds
-/// no window-side list or no field answers to that name.
+/// The index of `field` in a card's rule order, or `None` when no field
+/// answers to that name.
 #[must_use]
 pub fn field_index(card: SetupCard, field: &str) -> Option<usize> {
-    field_rules(card)?
-        .iter()
-        .position(|rule| rule.name == field)
+    field_rules(card).iter().position(|rule| rule.name == field)
 }
 
 /// The empty field values a card the fill has not reached yet paints: one
 /// empty value per field, in rule order.
 #[must_use]
 pub fn empty_values(card: SetupCard) -> Vec<String> {
-    field_rules(card).map_or_else(Vec::new, |rules| vec![String::new(); rules.len()])
+    vec![String::new(); field_rules(card).len()]
 }
 
-/// The values a card's page fills with (change `unify-service-setup-lifecycle`,
-/// design D4): the saved values in rule order, with the secret field empty. A
-/// filled secret is empty because an empty field keeps the saved credential and
-/// no frame carries one. `None` for the Snapcast card, which fills from the
-/// core's own form.
+/// The values a connection page fills with (change
+/// `unify-service-setup-lifecycle`, design D4): the saved values in rule order,
+/// with the secret field empty. A filled secret is empty because an empty field
+/// keeps the saved credential and no frame carries one. The Snapcast card fills
+/// through [`snapcast_values`]: its frame carries the committed five fields.
 #[must_use]
-pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Option<Vec<String>> {
-    let rules = field_rules(card)?;
-    Some(
-        rules
-            .iter()
-            .map(|rule| saved_value(rule.name, committed))
-            .collect(),
-    )
+pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Vec<String> {
+    field_rules(card)
+        .iter()
+        .map(|rule| saved_value(rule.name, committed))
+        .collect()
+}
+
+/// The Snapcast card's field values (change `unify-service-setup-lifecycle`,
+/// design D4): the frame's committed five fields, in
+/// [`SNAPCAST_SETUP_RULES`] order. The form has no secret, so every value
+/// fills from the saved one.
+#[must_use]
+pub fn snapcast_values(snapcast: &GuiSettingsSnapcast) -> Vec<String> {
+    snapcast.setup.committed.to_vec()
 }
 
 /// The saved value the field `name` fills with: the server URL and the account

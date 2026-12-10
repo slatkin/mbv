@@ -440,9 +440,10 @@ impl App {
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                     form.busy = false;
                     form.running = None;
-                    // The saved setup owns the connection now, so a cancel
-                    // must not roll the runtime back to the state the form
-                    // opened from.
+                    // The saved setup owns the connection now, so the form
+                    // stops carrying an attempt: a later worker disconnect
+                    // restores the state this submit captured rather than
+                    // cancelling a connection the save already made.
                     form.generation = None;
                     form.close_on_ready = true;
                 }

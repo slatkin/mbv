@@ -293,7 +293,7 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         &mut app,
         mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
     );
-    app.fill_snapcast_setup_form(String::new(), String::new());
+    app.fill_snapcast_setup_form(Default::default());
     app.submit_snapcast_setup();
 
     let frame = frame_after_tick(&mut app);

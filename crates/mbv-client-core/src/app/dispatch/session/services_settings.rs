@@ -125,56 +125,23 @@ impl App {
     }
 
     /// Fill the Snapcast setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby: the window content sends
-    /// a form's values as one command, and the shared submit validates them.
-    pub fn fill_snapcast_setup_form(&mut self, host: String, port: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
-        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
-    }
-
-    /// Change the Snapcast setup form's host field with one field's keystroke:
-    /// only the edited field changes, so a keystroke in one field never
-    /// carries the other field's value captured at a stale render (PR 1091
-    /// review, 2026-12-03). The whole-form fill stays for a command that sets
-    /// both fields.
-    pub fn fill_snapcast_setup_host(&mut self, host: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
-    }
-
-    /// Change the Snapcast setup form's port field with one field's keystroke,
-    /// as [`Self::fill_snapcast_setup_host`] changes the host.
-    pub fn fill_snapcast_setup_port(&mut self, port: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
-    }
-
-    /// Change the Snapcast setup form's CA file field (change
-    /// `add-snapcast-wss`), as [`Self::fill_snapcast_setup_host`] changes the
-    /// host.
-    pub fn fill_snapcast_setup_ca_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::CA_FILE_FIELD, path);
-    }
-
-    /// Change the Snapcast setup form's client certificate field.
-    pub fn fill_snapcast_setup_cert_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::CERT_FILE_FIELD, path);
-    }
-
-    /// Change the Snapcast setup form's client key field.
-    pub fn fill_snapcast_setup_key_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::KEY_FILE_FIELD, path);
-    }
-
-    /// Change one Snapcast setup form field, opening the form while it is
-    /// closed: only that field changes, and a refusal the form holds for this
-    /// field clears with the keystroke (change `per-source-settings-pages`,
-    /// design D11 *Timing*).
-    fn fill_snapcast_setup_field(&mut self, field: usize, value: String) {
+    /// [`Self::fill_emby_setup_form`] does for Emby: the five values arrive in
+    /// [`forms::SNAPCAST_SETUP_RULES`] order, and the shared submit validates
+    /// them.
+    pub fn fill_snapcast_setup_form(&mut self, fields: [String; 5]) {
         if self.setup.snapcast_setup_form.is_none() {
             self.open_snapcast_setup();
         }
         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields[field] = value;
-            form.clear_refusal_in(forms::SNAPCAST_SETUP_RULES[field].name);
+            form.fields = fields;
+        }
+    }
+
+    /// Drop the Snapcast form's refusal when it names `field`, as
+    /// [`Self::clear_emby_setup_refusal`] does for Emby.
+    pub fn clear_snapcast_setup_refusal(&mut self, field: &str) {
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.clear_refusal_in(field);
         }
     }
 
@@ -196,33 +163,6 @@ impl App {
         }
     }
 
-    /// Cancel the Snapcast setup form: the fields are always visible, so the
-    /// form stays mounted and its fields revert to the committed setup while
-    /// a running validation is cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_snapcast_setup(&mut self) {
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.snapcast_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        // A cancelled re-setup leaves the previous worker running; re-adopt
-        // it so its events apply under the generation the cancellation left.
-        self.snapcast_runtime.readopt_worker();
-        self.setup.snapcast_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            *form = Self::snapcast_form(&config, self.snapcast_runtime.gate.state);
-        } else {
-            self.open_snapcast_setup_from(&config);
-        }
-    }
-
     /// Submit the Snapcast setup form (spec `snapcast-service`, change
     /// `add-snapcast-wss`): the required check
     /// ([`crate::forms::check_required`]) refuses an empty host or port first,
@@ -232,7 +172,7 @@ impl App {
     /// validation runs off the core thread with a generation-guarded
     /// completion. A resubmit while one validation runs is refused. The form
     /// keeps the typed values through validation and connecting: only a Ready
-    /// Service (or an explicit cancel) closes it.
+    /// Service closes it.
     pub fn submit_snapcast_setup(&mut self) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;

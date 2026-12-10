@@ -22,5 +22,4 @@ pub enum ServiceRequest {
         server_url: String,
         api_key: String,
     },
-    CancelSetup,
 }

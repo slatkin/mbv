@@ -36,6 +36,12 @@ impl GuiCore {
                 };
                 self.apply_gui_settings_subsonic_setup(server_url, username, password);
             }
+            GuiSetupService::Snapcast => {
+                let Some(fields) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_snapcast_setup(fields);
+            }
         }
     }
 
@@ -65,6 +71,12 @@ impl GuiCore {
                     return;
                 };
                 self.apply_gui_settings_subsonic_setup_test(&server_url, &username, &password);
+            }
+            GuiSetupService::Snapcast => {
+                let Some(fields) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_snapcast_setup_test(fields);
             }
         }
     }
@@ -107,6 +119,15 @@ impl GuiCore {
         self.app.submit_subsonic_setup();
     }
 
+    /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
+    /// row 3.1): fill the Snapcast setup form with the command's fields, in
+    /// `SNAPCAST_SETUP_RULES` order, and submit it through the shared
+    /// validation.
+    pub(super) fn apply_gui_settings_snapcast_setup(&mut self, fields: [String; 5]) {
+        self.app.fill_snapcast_setup_form(fields);
+        self.app.submit_snapcast_setup();
+    }
+
     /// The Emby page's Test arm: check the typed values against the
     /// Service without saving them.
     pub(super) fn apply_gui_settings_emby_setup_test(
@@ -139,6 +160,16 @@ impl GuiCore {
         self.app.test_subsonic_setup(server_url, username, password);
     }
 
+    /// The Snapcast page's Test arm, as
+    /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby: the typed
+    /// certificate fields ride the form, so the Test checks the same TLS
+    /// connection a Save would (change `add-snapcast-wss`).
+    pub(super) fn apply_gui_settings_snapcast_setup_test(&mut self, fields: [String; 5]) {
+        self.app.fill_snapcast_setup_form(fields.clone());
+        let [host, port, ..] = fields;
+        self.app.test_snapcast_setup(&host, &port);
+    }
+
     /// Row 5.2's `serviceAction` arm: run one Service action through the
     /// shared routing. The GUI sends only the setup pages' Remove intents
     /// (design D5): the overview's Manage feeds action is gone with the
@@ -161,6 +192,7 @@ impl GuiCore {
             GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
             GuiSetupService::Audiobookshelf => self.app.clear_audiobookshelf_setup_refusal(field),
             GuiSetupService::Subsonic => self.app.clear_subsonic_setup_refusal(field),
+            GuiSetupService::Snapcast => self.app.clear_snapcast_setup_refusal(field),
         }
     }
 }

@@ -416,7 +416,7 @@ impl SettingsState {
                 // A button the card paints unavailable refuses its activation:
                 // the same facts the paint's disabled state reads decide here.
                 if service_setup::footer_acts(*card, *action, content) {
-                    self.run_service_footer(*card, *action, content);
+                    self.run_service_footer(*card, *action);
                 }
             }
             SettingsEntry::ServiceField { form, field, .. } => {

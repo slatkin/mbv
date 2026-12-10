@@ -16,13 +16,14 @@ use crate::gui_core::GuiCore;
 
 /// One Service whose setup form a command carries (change
 /// `unify-service-setup-lifecycle`, design D2): the Emby form, the
-/// Audiobookshelf form, or the Subsonic form (change `add-subsonic-service`,
-/// design D9).
+/// Audiobookshelf form, the Subsonic form (change `add-subsonic-service`,
+/// design D9), or the Snapcast form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    Snapcast,
 }
 
 /// The text a setup form's secret field shows in the command's `Debug` output

@@ -117,37 +117,14 @@ pub enum GuiSettingsCommand {
 }
 
 /// One Snapcast Service command (spec `gui-settings-screen`,
-/// `add-snapcast-service`): its setup form, its remove confirmation, and its
-/// play-here preference with the Snapclient overrides. The set is closed, so a
-/// new command is one variant here and its neutral translation beside it.
+/// `add-snapcast-service`): its remove confirmation and its play-here
+/// preference with the Snapclient overrides. Its setup form submits through
+/// [`GuiSettingsCommand::SetupSave`] and [`GuiSettingsCommand::SetupTest`]
+/// (change `unify-service-setup-lifecycle`, design D2), because the window
+/// holds its fields. The set is closed, so a new command is one variant here
+/// and its neutral translation beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapcastSettingsCommand {
-    /// Fill the Snapcast setup form with the host and port, opening it while it
-    /// is closed.
-    SetupForm { host: String, port: String },
-    /// Change the Snapcast setup form's host field (the field's own
-    /// keystroke): only the edited field rides the command, so a keystroke in
-    /// one field never carries the other field's value captured at a stale
-    /// render.
-    SetupHost { host: String },
-    /// Change the Snapcast setup form's port field, as
-    /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
-    SetupPort { port: String },
-    /// Change the Snapcast setup form's CA file field (change
-    /// `add-snapcast-wss`), as [`SnapcastSettingsCommand::SetupHost`] does
-    /// for the host.
-    SetupCaFile { path: String },
-    /// Change the Snapcast setup form's client certificate field.
-    SetupCertFile { path: String },
-    /// Change the Snapcast setup form's client key field.
-    SetupKeyFile { path: String },
-    /// Submit the Snapcast setup form.
-    Submit,
-    /// Test the typed Snapcast setup against its Snapserver without saving
-    /// it.
-    Test { host: String, port: String },
-    /// Cancel the Snapcast setup form.
-    CancelSetup,
     /// Raise the Snapcast remove confirmation.
     Remove,
     /// Set the Snapclient host override; an empty host clears it.
@@ -274,15 +251,6 @@ fn neutral_setup_fields(fields: Vec<String>) -> Vec<SetupSecret> {
 #[must_use]
 fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
     match command {
-        SnapcastSettingsCommand::SetupForm { host, port } => CoreSnapcast::SetupForm { host, port },
-        SnapcastSettingsCommand::SetupHost { host } => CoreSnapcast::SetupHost { host },
-        SnapcastSettingsCommand::SetupPort { port } => CoreSnapcast::SetupPort { port },
-        SnapcastSettingsCommand::SetupCaFile { path } => CoreSnapcast::SetupCaFile { path },
-        SnapcastSettingsCommand::SetupCertFile { path } => CoreSnapcast::SetupCertFile { path },
-        SnapcastSettingsCommand::SetupKeyFile { path } => CoreSnapcast::SetupKeyFile { path },
-        SnapcastSettingsCommand::Submit => CoreSnapcast::Submit,
-        SnapcastSettingsCommand::Test { host, port } => CoreSnapcast::Test { host, port },
-        SnapcastSettingsCommand::CancelSetup => CoreSnapcast::CancelSetup,
         SnapcastSettingsCommand::Remove => CoreSnapcast::Remove,
         SnapcastSettingsCommand::SnapclientHost { host } => CoreSnapcast::SnapclientHost { host },
         SnapcastSettingsCommand::SnapclientPort { port } => CoreSnapcast::SnapclientPort { port },

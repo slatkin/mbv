@@ -12,8 +12,19 @@ use mbv_ui_msg::{Key, KeyModifiers};
 mod preferences;
 mod tls;
 
+/// The five Snapcast form fields: host, port, CA file, certificate, key.
+fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 5] {
+    [host, port, ca, cert, key].map(str::to_owned)
+}
+
 fn begin_form_setup(app: &mut App, host: &str) -> SetupGeneration {
-    app.fill_snapcast_setup_form(host.into(), mbv_config::DEFAULT_SNAPCAST_PORT.to_string());
+    app.fill_snapcast_setup_form(fields(
+        host,
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
     let generation = app.snapcast_runtime.begin_setup();
     let form = app.setup.snapcast_setup_form.as_mut().unwrap();
     form.generation = Some(generation);
@@ -142,37 +153,6 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
     assert!(!app.snapcast_setup_form_present());
 }
 
-/// Owns the cancel contract of a saved setup's form (the Snapcast page's
-/// always-visible forms, PR 1091 review 2026-12-03): cancel reverts the typed
-/// fields to the committed values, keeps the form mounted, and does not roll
-/// the Service back — the saved setup owns the connection by then.
-#[test]
-fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = tests::make_app_stub();
-    let generation = begin_form_setup(&mut app, "music.local");
-    app.apply_snapcast_setup_completion_without_network(validated(
-        generation,
-        ServiceState::NotConfigured,
-        "music.local",
-    ));
-    // A typed value the user did not save.
-    app.fill_snapcast_setup_form("new.example".into(), "1780".into());
-
-    app.cancel_snapcast_setup();
-
-    let draft = app.snapcast_setup_draft().expect("the form stays mounted");
-    assert_eq!(
-        draft.fields[..2],
-        ["music.local".to_owned(), "1780".to_owned()],
-        "the fields carry the committed setup"
-    );
-    assert!(!draft.busy);
-    assert!(draft.running.is_none(), "a cancel reports no progress");
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
-    assert!(app.config.lock().unwrap().snapcast_setup.is_some());
-}
-
 /// Owns the setup-failure contract (spec `snapcast-service`, "Setup fails on
 /// an unreachable host"): the error lands in the form, the previous state is
 /// restored, and the previous setup is unchanged in memory and on disk.
@@ -289,8 +269,9 @@ fn stale_completion_is_ignored() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
-    app.cancel_snapcast_setup();
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
+    // A second attempt moves the generation on, so the first attempt's
+    // completion belongs to a setup the runtime no longer runs.
+    app.snapcast_runtime.begin_setup();
 
     app.apply_snapcast_setup_completion_without_network(validated(
         generation,
@@ -298,7 +279,6 @@ fn stale_completion_is_ignored() {
         "music.local",
     ));
 
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
 }
@@ -351,10 +331,13 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     let mut app = app_with_saved_setup();
     // The form a saved setup keeps open: opened while the Service was Not
     // configured, the save succeeded, and the worker's handshake landed.
-    app.fill_snapcast_setup_form(
-        "music.local".into(),
-        mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
-    );
+    app.fill_snapcast_setup_form(fields(
+        "music.local",
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
     app.snapcast_runtime.gate.state = ServiceState::Ready;
     let (states_tx, states_rx) = std::sync::mpsc::channel();
     app.snapcast_setup_validation = Box::new(move |_input, generation, previous_state| {
@@ -388,10 +371,13 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
 fn a_running_save_reports_its_progress_text() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form(
-        "music.local".into(),
-        mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
-    );
+    app.fill_snapcast_setup_form(fields(
+        "music.local",
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
 
     app.submit_snapcast_setup();
 
@@ -446,7 +432,7 @@ fn a_failed_test_raises_a_toast_and_leaves_no_result() {
 fn a_zero_port_is_rejected() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.fill_snapcast_setup_form(fields("music.local", "0", "", "", ""));
 
     app.submit_snapcast_setup();
 
@@ -659,33 +645,34 @@ fn readopting_a_worker_forgets_the_attempts_unanswered_requests() {
 /// with the refusal naming the port field (design D11).
 fn app_with_refused_port() -> App {
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.fill_snapcast_setup_form(fields("music.local", "0", "", "", ""));
     app.submit_snapcast_setup();
     app
 }
 
 /// Contract (change `per-source-settings-pages`, design D11 *Timing*): the
 /// refused field's own keystroke clears the Snapcast form's refusal, which lives
-/// in the core because the form does.
+/// in the core because the form does: the window sends the field's name.
 #[test]
 fn a_keystroke_in_the_refused_snapcast_field_clears_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_refused_port();
 
-    app.fill_snapcast_setup_port("1780".into());
+    app.clear_snapcast_setup_refusal("snapcastPort");
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(draft.refusal, None);
 }
 
 /// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
-/// keystroke in another Snapcast field leaves the refusal standing.
+/// keystroke in another Snapcast field leaves the refusal standing, because the
+/// clear names the refused field alone.
 #[test]
 fn a_keystroke_in_another_snapcast_field_keeps_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_refused_port();
 
-    app.fill_snapcast_setup_host("music.example".into());
+    app.clear_snapcast_setup_refusal("snapcastHost");
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(
