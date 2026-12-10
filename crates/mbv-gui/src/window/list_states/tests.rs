@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use dioxus_native::prelude::*;
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
     GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
@@ -17,7 +18,7 @@ use crate::bridge::frame::list::{
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{ListMove, RowHeights, RowLayout};
 
-use super::{ListStates, PaintedLayout};
+use super::{ListState, ListStates, PaintedLayout, default_section};
 
 /// The list the fixture names.
 const LIST: &str = "list";
@@ -43,34 +44,46 @@ fn list_id() -> GuiListId {
     GuiListId::new(LIST)
 }
 
+/// One fixture body row of `role`, marked `playing` and/or `expandable`.
+fn frame_row(name: &str, role: GuiRowRole, playing: bool, expandable: bool) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(name),
+        role,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: name.to_owned(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing,
+        span: None,
+        art: None,
+        expandable,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
 /// One fixture row of `role`.
 fn row(name: &str, role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
-    ListRow::from_frame(
-        GuiListRowFrame {
-            key: GuiRowKey::new(name),
-            role,
-            depth: 0,
-            cells: GuiRowCellsFrame {
-                number: None,
-                title: name.to_owned(),
-                subtitle: None,
-                facts: Vec::new(),
-                trailing: None,
-            },
-            columns: Vec::new(),
-            description: None,
-            play: None,
-            playing: false,
-            span: None,
-            art: None,
-            expandable: false,
-            hover_actions: GuiRowActionsFrame {
-                actions: Vec::new(),
-                toggle: false,
-            },
-        },
-        (),
-    )
+    ListRow::from_frame(frame_row(name, role, false, false), ())
+}
+
+/// An artist page body's album header.
+fn album(name: &str) -> GuiListRowFrame {
+    frame_row(name, GuiRowRole::Heading, false, true)
+}
+
+/// One track row of an album section, at the playhead or not.
+fn track(name: &str, playing: bool) -> GuiListRowFrame {
+    frame_row(name, GuiRowRole::Leaf, playing, false)
 }
 
 /// The fixture's rows: one root row over two leaves.
@@ -168,4 +181,129 @@ fn a_reveal_keeps_its_target_below_the_pinned_band() {
         top - ROOT_HEIGHT,
         "the jump did not keep its target below one pinned row"
     );
+}
+
+/// The section fact a case starts from or expects, in the three states the
+/// list state tells apart: no frame has seeded it, the seed is spent with every
+/// section closed, and one album's section is open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Sections {
+    Unseeded,
+    Closed,
+    Open(String),
+}
+
+/// Write `sections` into `state`, as a frame's seed or a press does.
+fn apply(state: &mut ListState, sections: &Sections) {
+    state.sections = match sections {
+        Sections::Unseeded => None,
+        Sections::Closed => Some(None),
+        Sections::Open(key) => Some(Some(GuiRowKey::new(key.as_str()))),
+    };
+}
+
+/// The section fact `state` holds, in the case vocabulary.
+fn read(state: &ListState) -> Sections {
+    match state.sections.clone() {
+        None => Sections::Unseeded,
+        Some(None) => Sections::Closed,
+        Some(Some(key)) => Sections::Open(key.as_str().to_owned()),
+    }
+}
+
+/// What a section test reads back from its mounted scope.
+type Held = Rc<RefCell<Option<Sections>>>;
+
+/// Run `write` against a store that starts from `before`, in a mounted scope,
+/// and answer the section fact it leaves. The list state lives in signals, so a
+/// store must be built in a scope of its own.
+fn section_case(
+    before: Sections,
+    write: impl Fn(&ListStates, &GuiListId) + Clone + 'static,
+) -> Sections {
+    let answer: Held = Rc::new(RefCell::new(None));
+    let captured = Rc::clone(&answer);
+    let mut vdom = VirtualDom::new_with_props(
+        move || {
+            let states = use_hook(ListStates::new);
+            let id = list_id();
+            states.update(&id, |state| apply(state, &before));
+            write(&states, &id);
+            *captured.borrow_mut() = Some(read(&states.state(&id)));
+            rsx! {}
+        },
+        (),
+    );
+    vdom.rebuild_in_place();
+    answer.borrow_mut().take().expect("the section test ran")
+}
+
+/// Contract (change `artist-page-album-sections` design D4): the default opens
+/// the playing album, else the single album, else none.
+#[rstest]
+#[case::playing_album(
+    vec![album("A"), track("a1", true), album("B"), track("b1", false)],
+    Some("A")
+)]
+#[case::no_playing_row_one_album(
+    vec![album("A"), track("a1", false), track("a2", false)],
+    Some("A")
+)]
+#[case::no_playing_row_two_albums(
+    vec![album("A"), track("a1", false), album("B"), track("b1", false)],
+    None
+)]
+#[case::no_album_heading(vec![track("a1", true)], None)]
+fn the_default_section_opens_the_playing_album_else_the_only_one(
+    #[case] rows: Vec<GuiListRowFrame>,
+    #[case] expected: Option<&str>,
+) {
+    assert_eq!(
+        default_section(&rows),
+        expected.map(GuiRowKey::new),
+        "the default section named the wrong album"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D4): a toggle opens one
+/// section and closes the open one, and a press on the open section closes it.
+#[rstest]
+#[case::nothing_open(Sections::Unseeded, "B", Sections::Open("B".to_owned()))]
+#[case::another_section(
+    Sections::Open("A".to_owned()),
+    "B",
+    Sections::Open("B".to_owned())
+)]
+#[case::the_open_section(Sections::Open("A".to_owned()), "A", Sections::Closed)]
+fn a_toggle_opens_one_section_and_closes_the_open_one(
+    #[case] before: Sections,
+    #[case] press: &str,
+    #[case] after: Sections,
+) {
+    let press = GuiRowKey::new(press);
+    let held = section_case(before, move |states, id| states.toggle_section(id, &press));
+    assert_eq!(held, after, "the toggle left the wrong section open");
+}
+
+/// Contract (change `artist-page-album-sections` design D4): the first frame's
+/// default opens the section, and a state that already holds a section fact
+/// keeps it — a closed section stays closed under a later seed.
+#[rstest]
+#[case::unseeded(Sections::Unseeded, Some("A"), Sections::Open("A".to_owned()))]
+#[case::already_open(
+    Sections::Open("B".to_owned()),
+    Some("A"),
+    Sections::Open("B".to_owned())
+)]
+#[case::closed_by_the_user(Sections::Closed, Some("A"), Sections::Closed)]
+fn seeding_opens_the_default_only_while_no_section_fact_is_held(
+    #[case] before: Sections,
+    #[case] default: Option<&str>,
+    #[case] after: Sections,
+) {
+    let default = default.map(GuiRowKey::new);
+    let held = section_case(before, move |states, id| {
+        states.seed_sections(id, default.clone());
+    });
+    assert_eq!(held, after, "the seed left the wrong section open");
 }

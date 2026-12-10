@@ -31,6 +31,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::fit::WorkspaceFit;
+use super::sections::fold_sections;
 use super::source::WorkspaceCells;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
@@ -41,6 +42,7 @@ use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::RowHandlers;
+use crate::window::components::list::workspace::WorkspaceLook;
 use crate::window::components::list::{
     ListRow, ListSink, RowState, WorkspaceView, role_takes_press,
 };
@@ -248,6 +250,50 @@ fn the_measured_width_decides_which_columns_the_table_paints(
     assert_eq!(WorkspaceFit::of(width), fit);
 }
 
+/// An album header: an expandable heading row titled `title`, keyed by it.
+fn album_heading(title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        expandable: true,
+        ..table_row(title, GuiRowRole::Heading, title, Vec::new())
+    }
+}
+
+/// Contract (change `artist-page-album-sections` design D5): a closed section
+/// paints its heading and none of its tracks; the open section paints both.
+#[rstest]
+#[case::the_first_section(
+    Some("Ancillary Justice"),
+    vec!["Ancillary Justice", "track-a1", "track-a2", "Ancillary Mercy"]
+)]
+#[case::the_second_section(
+    Some("Ancillary Mercy"),
+    vec!["Ancillary Justice", "Ancillary Mercy", "track-b1"]
+)]
+#[case::every_section_closed(None, vec!["Ancillary Justice", "Ancillary Mercy"])]
+fn a_closed_section_paints_its_heading_and_none_of_its_tracks(
+    #[case] open: Option<&str>,
+    #[case] painted: Vec<&str>,
+) {
+    let rows = vec![
+        album_heading("Ancillary Justice"),
+        table_row("track-a1", GuiRowRole::Leaf, "Pilot", Vec::new()),
+        table_row("track-a2", GuiRowRole::Leaf, "Second", Vec::new()),
+        album_heading("Ancillary Mercy"),
+        table_row("track-b1", GuiRowRole::Leaf, "Third", Vec::new()),
+    ];
+
+    let folded = fold_sections(&rows, open.map(GuiRowKey::new).as_ref());
+
+    assert_eq!(
+        folded.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
+        painted
+            .iter()
+            .map(|key| GuiRowKey::new(*key))
+            .collect::<Vec<_>>(),
+        "the fold painted the wrong rows"
+    );
+}
+
 /// Contract (task 13.32): a press on a data row sends `Press` for that row's
 /// identity, so the core picks the row the user pressed.
 #[test]
@@ -339,7 +385,7 @@ fn table_app(props: TableProps) -> Element {
     handles.borrow_mut().replace((gesture, session));
     let send = use_callback(|_intent: GuiListIntent| {});
     rsx! {
-        WorkspaceView { frame, send }
+        WorkspaceView { frame, send, look: WorkspaceLook::Table }
     }
 }
 

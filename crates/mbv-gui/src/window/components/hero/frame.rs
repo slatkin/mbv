@@ -55,6 +55,7 @@ use crate::window::components::hero::overview::LibraryHeroOverview;
 use crate::window::components::hero::section::LibraryHeroSection;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list::WorkspaceView;
+use crate::window::components::list::workspace::WorkspaceLook;
 
 /// The body band's section title (design D5): the body list's own heading, or
 /// `None` while the body carries no titled band — then the body paints bare,
@@ -214,27 +215,30 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     // The body band (design D5): a body list while the frame carries one, and
     // nothing while the Hero paints no body. The band paints under its section
     // header while the body's heading carries a title, and bare while it
-    // carries none.
+    // carries none. A `Tracklist` body paints the artist page's album sections
+    // and a `Workspace` body the table's look (change
+    // `artist-page-album-sections` design D2).
     let body_band = match &frame.body {
         GuiHeroBodyFrame::None => None,
-        GuiHeroBodyFrame::Workspace(body_frame) | GuiHeroBodyFrame::Tracklist(body_frame) => {
-            Some(body_frame)
-        }
+        GuiHeroBodyFrame::Workspace(body_frame) => Some((body_frame, WorkspaceLook::Table)),
+        GuiHeroBodyFrame::Tracklist(body_frame) => Some((body_frame, WorkspaceLook::Tracklist)),
     }
-    .map(|body_frame| match body_title(&body_frame.header.heading) {
-        Some(title) => rsx! {
-            LibraryHeroSection {
-                attr,
-                hook: "list",
-                title,
-                frame: body_frame.clone(),
-                send: body_send,
-            }
+    .map(
+        |(body_frame, look)| match body_title(&body_frame.header.heading) {
+            Some(title) => rsx! {
+                LibraryHeroSection {
+                    attr,
+                    hook: "list",
+                    title,
+                    frame: body_frame.clone(),
+                    send: body_send,
+                }
+            },
+            None => rsx! {
+                WorkspaceView { frame: body_frame.clone(), send: body_send, look }
+            },
         },
-        None => rsx! {
-            WorkspaceView { frame: body_frame.clone(), send: body_send }
-        },
-    });
+    );
 
     let art_title = frame.title.clone();
 

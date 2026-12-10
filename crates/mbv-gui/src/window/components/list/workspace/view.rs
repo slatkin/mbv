@@ -1,6 +1,13 @@
 //! WORKSPACE's view (design D1, D2, D4, D6, D7, D10, D11, D12): the level's one
 //! entry, over one neutral body frame.
 //!
+//! The view paints one of the level's two looks ([`WorkspaceLook`], change
+//! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
+//! and the `Tracklist` of the Music artist page's body. A Tracklist body folds
+//! each closed album section's tracks away before the base builds a row, so the
+//! layout, the scroll range, and the drag source name only the rows the user
+//! sees (design D5).
+//!
 //! The view builds the table's data — its rows, its stripes, its heights, its
 //! sink, and the drag its rows arm — and paints the base's viewport with it,
 //! under the level's own header band. The scroll position comes from the
@@ -36,12 +43,26 @@ use crate::window::components::list::viewport::{
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::layout::width_resize;
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, default_section};
 
 use super::fit::WorkspaceFit;
 use super::header::workspace_header;
 use super::heights::workspace_heights;
+use super::sections::fold_sections;
 use super::source::{WorkspaceCells, WorkspaceSource};
+
+/// The look one Workspace table paints (change `artist-page-album-sections`
+/// design D2): the `Table` of a Hero's list band, and the `Tracklist` of the
+/// Music artist page's body, whose rows are album sections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceLook {
+    /// A Hero's list band: every row of the frame paints, under the column
+    /// header row.
+    Table,
+    /// The artist page's body: an expandable heading opens and closes the
+    /// tracks under it, and the view folds the closed sections away.
+    Tracklist,
+}
 
 /// The level's look tokens (design D10): the heading values the artist page's
 /// album labels paint, and the frame divider's `0` — the column header row's
@@ -51,11 +72,35 @@ const TOKENS: &str = "--list-frame-divider: 0; --list-heading-padding: 12px 8px 
 /// One Workspace table (design D1, D4): the header band, the rows over the
 /// base's viewport, and no band of its own beyond them.
 #[component]
-pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Element {
+pub fn WorkspaceView(
+    frame: GuiListFrame,
+    send: Callback<GuiListIntent>,
+    look: WorkspaceLook,
+) -> Element {
     let states = consume_context::<ListStates>();
     let id = frame.id.clone();
     let state = states.state(&id);
     let heights = workspace_heights();
+
+    // The Tracklist look's fold (design D5): the section the list state holds
+    // open decides which tracks paint, and the frame's own default while no
+    // frame has seeded the state, so no frame paints a different state from the
+    // one it seeds. The fold runs before the rows are built, so the heights,
+    // the virtual window, the scroll extent, and the drag source see only the
+    // rows the user sees.
+    let frame = match look {
+        WorkspaceLook::Table => frame,
+        WorkspaceLook::Tracklist => {
+            let open = state
+                .sections
+                .clone()
+                .unwrap_or_else(|| default_section(&frame.rows));
+            GuiListFrame {
+                rows: Arc::from(fold_sections(&frame.rows, open.as_ref())),
+                ..frame
+            }
+        }
+    };
 
     // The table's own width (design D12): the root box reports its border-box
     // width, deduped at half a pixel, and the columns follow the fit that width
