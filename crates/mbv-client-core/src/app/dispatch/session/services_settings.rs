@@ -1,5 +1,6 @@
 use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
@@ -270,10 +271,9 @@ impl App {
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: a success line an
-        // earlier Test left must not paint beside this attempt's outcome.
-        form.success.clear();
-        form.error = "Validating Snapcast setup…".into();
+        // The attempt arms over the form's whole report: an earlier Test's
+        // result does not survive it and the progress text is this one's.
+        form.running = Some("Validating Snapcast setup…".into());
         let previous = form.previous_state;
         let rx = (self.snapcast_setup_validation)(input, generation, previous);
         self.setup.snapcast_setup_rx = Some(rx);
@@ -381,9 +381,8 @@ impl App {
         form.generation = Some(generation);
         form.busy = true;
         // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's success line does not survive it.
-        form.success.clear();
-        form.error = "Validating Audiobookshelf setup…".into();
+        // submit does: an earlier Test's result does not survive it.
+        form.running = Some("Validating Audiobookshelf setup…".into());
         self.setup.audiobookshelf_setup_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
                 server_url,
@@ -397,8 +396,8 @@ impl App {
     /// Test the typed Emby setup against its Service (the Service pages'
     /// always-visible forms, add-snapcast-service): the typed values are
     /// validated without saving them, without changing the committed record,
-    /// the worker, or the Owner signal. The result lands in the form's
-    /// success or error line.
+    /// the worker, or the Owner signal. The result is the one toast it raises
+    /// (design D5 of `unify-service-setup-lifecycle`).
     ///
     /// # Panics
     ///
@@ -425,13 +424,11 @@ impl App {
         // check refuses an empty field over a changed identity (design D11).
         let saved = emby_credential_covers(&config, &server_url, &username);
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
-        form.success.clear();
-        form.error = "Testing Emby connection…".into();
+        form.running = Some("Testing Emby connection…".into());
         if forms::value_is_empty(&values[2]) {
             // The check admitted the empty password for a saved credential.
             self.setup.emby_test_rx = Some(
@@ -472,7 +469,6 @@ impl App {
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
@@ -481,8 +477,7 @@ impl App {
             Some(key) if forms::value_is_empty(&values[1]) => key,
             _ => values[1].clone(),
         };
-        form.success.clear();
-        form.error = "Testing Audiobookshelf connection…".into();
+        form.running = Some("Testing Audiobookshelf connection…".into());
         self.setup.audiobookshelf_test_setup_rx =
             Some((self.audiobookshelf_setup_test)(server_url, api_key));
     }
@@ -500,7 +495,6 @@ impl App {
         let mut fields = form.fields.clone();
         host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
         port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
-        form.success.clear();
         if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
             form.refuse(refusal);
             return;
@@ -513,7 +507,7 @@ impl App {
                 return;
             }
         };
-        form.error = "Testing Snapcast connection…".into();
+        form.running = Some("Testing Snapcast connection…".into());
         self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
     }
 
@@ -529,9 +523,13 @@ impl App {
             self.emby_runtime.state = form.previous_state;
         }
         form.busy = false;
+        form.running = None;
         form.fields[2].clear();
-        form.error = "Emby setup stopped unexpectedly; check the server and retry".into();
         self.setup.emby_setup_rx = None;
+        self.flash(
+            "Emby setup stopped unexpectedly; check the server and retry".into(),
+            ToastSeverity::Warning,
+        );
     }
 
     ///
@@ -573,9 +571,8 @@ impl App {
         form.generation = Some(generation);
         form.busy = true;
         // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's success line does not survive it.
-        form.success.clear();
-        form.error = "Validating Emby setup…".into();
+        // submit does: an earlier Test's result does not survive it.
+        form.running = Some("Validating Emby setup…".into());
         let previous = form.previous_state;
         if password_kept {
             self.setup.emby_setup_rx = Some(

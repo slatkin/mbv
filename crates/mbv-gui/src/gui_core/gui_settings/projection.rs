@@ -158,7 +158,7 @@ pub struct GuiSettingsLibraryProjection {
 
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
-/// Snapclient overrides, and the open setup form's progress and error.
+/// Snapclient overrides, and the open setup form's progress text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastProjection {
     /// The Service's state label, as the TUI paints it.
@@ -209,8 +209,7 @@ impl GuiSettingsSnapcastProjection {
 /// always-visible forms): the typed host and port, the certificate paths
 /// (change `add-snapcast-wss`), no secret, the committed setup as the same
 /// five fields (which the dirty rule compares against),
-/// the validation's progress and error, the required check's refusal, and the
-/// success line a Test left.
+/// the attempt's progress text, and the required check's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
     pub host: String,
@@ -220,11 +219,13 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub key_file: String,
     pub committed: [String; 5],
     pub busy: bool,
-    pub error: String,
+    /// The progress text of the attempt that runs, `None` for none: the form
+    /// paints no result, a Save's or Test's outcome is a toast (change
+    /// `unify-service-setup-lifecycle`, design D5).
+    pub running: Option<String>,
     /// The required or format check's refusal, naming the field it paints
-    /// under. The form-wide `error` stays the server's answer (design D11).
+    /// under (design D11).
     pub refusal: Option<FormRefusal>,
-    pub success: String,
 }
 
 /// One Service's facts (design D9): its state and enabled flag, which its
@@ -245,9 +246,10 @@ pub struct GuiSettingsServiceProjection {
 /// revert to, whether a saved setup exists (which gates the Test and Clear
 /// buttons), whether a saved credential exists (which the password and API
 /// key fields show as saved, change `per-source-settings-pages`), the
-/// validation's progress and error, the required check's refusal,
-/// and the success line a Test left. No secret crosses it: the credential's
-/// value never leaves the core.
+/// attempt's progress text, and the required check's refusal. No result line
+/// crosses it: a Save's or Test's outcome is a toast (change
+/// `unify-service-setup-lifecycle`, design D5). No secret crosses it: the
+/// credential's value never leaves the core.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSetupProjection {
     pub committed_server_url: String,
@@ -255,11 +257,11 @@ pub struct GuiSettingsSetupProjection {
     pub configured: bool,
     pub credential_present: bool,
     pub busy: bool,
-    pub error: String,
-    /// The required check's refusal, naming the field it paints under. The
-    /// form-wide `error` stays the server's answer (design D11).
+    /// The progress text of the attempt that runs, `None` for none.
+    pub running: Option<String>,
+    /// The required check's refusal, naming the field it paints under (design
+    /// D11).
     pub refusal: Option<FormRefusal>,
-    pub success: String,
 }
 
 /// The Feeds section's content (design D9): the subscriptions, addressed by
@@ -380,13 +382,8 @@ impl GuiCore {
             key_file,
             committed,
             busy: draft.as_ref().is_some_and(|draft| draft.busy),
-            error: draft
-                .as_ref()
-                .map_or_else(String::new, |draft| draft.error.clone()),
+            running: draft.as_ref().and_then(|draft| draft.running.clone()),
             refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
-            success: draft
-                .as_ref()
-                .map_or_else(String::new, |draft| draft.success.clone()),
         };
         GuiSettingsSnapcastProjection {
             state: snapcast_state_label(read.state),
@@ -418,22 +415,19 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             busy: false,
-            error: String::new(),
+            running: None,
             refusal: None,
-            success: String::new(),
         };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..
             }) => GuiSettingsSetupProjection {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..base
             },
             _ => base,
@@ -451,22 +445,19 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             busy: false,
-            error: String::new(),
+            running: None,
             refusal: None,
-            success: String::new(),
         };
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..
             }) => GuiSettingsSetupProjection {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..base
             },
             _ => base,
@@ -485,22 +476,19 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             busy: false,
-            error: String::new(),
+            running: None,
             refusal: None,
-            success: String::new(),
         };
         match self.app.subsonic_setup_draft() {
             Some(SetupFormDraft::Subsonic {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..
             }) => GuiSettingsSetupProjection {
                 busy,
-                error,
+                running,
                 refusal,
-                success,
                 ..base
             },
             _ => base,

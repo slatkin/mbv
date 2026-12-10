@@ -67,8 +67,9 @@ fn the_page_save_commits_the_validated_setup() {
 }
 
 /// Contract (spec `subsonic-service` *The password is the Service credential
-/// and never travels*): a refused Save stores nothing, reports the refusal on
-/// the form, and no frame carries the password the user typed.
+/// and never travels*): a refused Save stores nothing, reports the failure in
+/// the one toast it raises (change `unify-service-setup-lifecycle`, design D5),
+/// and no frame carries the password the user typed.
 #[test]
 fn a_refused_save_reports_the_failure_without_the_password() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -84,8 +85,13 @@ fn a_refused_save_reports_the_failure_without_the_password() {
 
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert!(!setup.busy);
-    assert_ne!(setup.error, "", "the form says the server refused it");
-    assert!(!setup.error.contains("hunter2"));
+    assert!(
+        setup.running.is_none(),
+        "a failed Save leaves no result in the form"
+    );
+    let toast = core.app().newest_toast_text().to_owned();
+    assert_ne!(toast, "", "the toast says the server refused it");
+    assert!(!toast.contains("hunter2"));
     assert_ne!(
         core.app().service_state_label(ServiceEntry::Subsonic),
         "Ready"
@@ -133,7 +139,10 @@ fn cancel_reverts_a_running_attempt() {
 
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert!(!setup.busy, "the cancelled attempt stopped reporting");
-    assert_eq!(setup.error, "", "a cancelled attempt reports no failure");
+    assert!(
+        setup.running.is_none(),
+        "a cancelled attempt reports no progress"
+    );
     assert_eq!(
         setup.committed_server_url, "",
         "the form reverted to the committed setup"

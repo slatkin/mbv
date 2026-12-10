@@ -48,14 +48,15 @@ impl App {
             }
             // A rejected credential or an unreachable server leaves the
             // previous setup, credential, and Service state exactly as they
-            // were: only the form reports the failure.
+            // were: only the toast reports the failure (design D5).
             Err(error) => {
                 self.subsonic_runtime
                     .complete(completion.generation, completion.previous_state);
                 if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
                     form.busy = false;
-                    form.error = error.to_string();
+                    form.running = None;
                 }
+                self.flash(error.to_string(), ToastSeverity::Warning);
             }
         }
     }
@@ -64,7 +65,7 @@ impl App {
     /// lifecycle, report Ready with the client the validation built, and run
     /// the one post-Ready step every commit shares
     /// ([`Self::load_subsonic_music_folders`], design D1). A failed commit
-    /// restores the state the attempt started from and reports it on the form.
+    /// restores the state the attempt started from and reports it in a toast.
     fn commit_subsonic_setup(
         &mut self,
         generation: SetupGeneration,
@@ -100,8 +101,12 @@ impl App {
                 self.subsonic_runtime.complete(generation, previous_state);
                 if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
                     form.busy = false;
-                    form.error = format!("Could not save Subsonic setup: {error}");
+                    form.running = None;
                 }
+                self.flash(
+                    format!("Could not save Subsonic setup: {error}"),
+                    ToastSeverity::Warning,
+                );
             }
         }
     }
@@ -176,14 +181,15 @@ impl App {
         self.subsonic_runtime.complete(generation, state);
     }
 
-    /// Report a validation worker that stopped without answering: the form
+    /// Report a validation worker that stopped without answering: the toast
     /// says so and the Service returns to the state the attempt started from.
     pub(in crate::app) fn handle_subsonic_setup_worker_disconnect(&mut self) {
-        let previous =
+        let (previous, outcome) =
             crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
                 &mut self.setup.subsonic_setup_form,
                 "Subsonic",
             );
         self.subsonic_runtime.gate.state = previous;
+        self.flash(outcome.message, outcome.severity);
     }
 }

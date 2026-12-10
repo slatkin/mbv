@@ -69,9 +69,7 @@ pub(crate) fn snapcast_card(
             SetupWell {
                 card: SetupCard::Snapcast,
                 fields: snapcast_setup_fields(settings, snapcast),
-                error: &snapcast.setup.error,
                 refusal: snapcast.setup.refusal.as_ref(),
-                success: &snapcast.setup.success,
                 cursor_id,
             },
         ))];

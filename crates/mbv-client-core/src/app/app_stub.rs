@@ -574,13 +574,14 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
     (app, cmd_rx)
 }
 
-/// The `App` a GUI Client's test drives with a failed Emby setup form whose
+/// The `App` a GUI Client's test drives with a running Emby setup form whose
 /// password field still holds the typed secret (`add-gui-settings-screen` row
 /// 4.3): the Client opens the Settings screen itself, and the frame's Services
-/// content must carry the error and the server URL and never the password.
+/// content must carry the progress text and the server URL and never the
+/// password. The attempt's result is a toast, so the form carries none.
 #[cfg(any(test, feature = "test"))]
 #[must_use]
-pub fn stub_app_with_failed_emby_setup_form() -> App {
+pub fn stub_app_with_running_emby_setup_form() -> App {
     use crate::app::dispatch::session::services_forms::EmbySetupForm;
     use mbv_core::service_runtime::ServiceState;
 
@@ -593,7 +594,7 @@ pub fn stub_app_with_failed_emby_setup_form() -> App {
         ],
         ServiceState::NotConfigured,
     );
-    form.error = "Invalid username or password".to_string();
+    form.running = Some("Testing Emby connection…".to_string());
     app.setup.emby_setup_form = Some(form);
     app
 }

@@ -173,9 +173,7 @@ fn connection_card(
             SetupWell {
                 card,
                 fields,
-                error: &setup.error,
                 refusal: setup.refusal.as_ref(),
-                success: &setup.success,
                 cursor_id,
             },
         )
@@ -350,29 +348,26 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
 
 /// One setup form's well (change `per-source-settings-pages`, design D10): the
 /// card whose form it edits (the form the focus hold names), the fields over the
-/// Service's draft, the attempt's error and success lines, the required check's
-/// refusal, and the entry id the content cursor rests on. Emby, Audiobookshelf,
-/// and Snapcast paint every setup form through [`setup_well`].
+/// Service's draft, the required check's refusal, and the entry id the content
+/// cursor rests on. Emby, Audiobookshelf, and Snapcast paint every setup form
+/// through [`setup_well`]. A Save's or Test's result paints no line here: it is
+/// a toast (change `unify-service-setup-lifecycle`, design D5).
 pub(in crate::window::components) struct SetupWell<'a> {
     /// The card whose form the well edits: its wire name marks the well, and it
     /// names the entry ids [`mark_fields`] gives the fields.
     pub card: SetupCard,
     /// The form's fields, in paint order, before `mark_fields` marks them.
     pub fields: Vec<SettingsWellField>,
-    /// The attempt's error line, empty for none.
-    pub error: &'a str,
     /// The required check's refusal, which paints under the field it names
     /// (design D11).
     pub refusal: Option<&'a FormRefusal>,
-    /// The attempt's success line, empty for none.
-    pub success: &'a str,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<&'a str>,
 }
 
 /// The one setup well every setup form paints (change
-/// `per-source-settings-pages`, design D10): the fields in one grid, then the
-/// attempt's error and success lines, with the focus facts the keyboard hold
+/// `per-source-settings-pages`, design D10): the fields in one grid, with the
+/// focus facts the keyboard hold
 /// reads. The well mounts with the page, so it takes no keyboard on mount: the
 /// asked field takes the DOM focus while the content cursor's field entry has
 /// asked for it (`focus_request`), and the field's own focus — a click into it
@@ -387,9 +382,7 @@ pub(in crate::window::components) fn setup_well(
     let SetupWell {
         card,
         mut fields,
-        error,
         refusal,
-        success,
         cursor_id,
     } = well;
     let form = card.form();
@@ -409,28 +402,6 @@ pub(in crate::window::components) fn setup_well(
         blocks.push(SettingsWellBlock::Notice(
             SettingsNotice::new("* Required", SettingsInk::Muted).attrs(vec![Attribute::new(
                 "data-settings-required-legend",
-                "",
-                None,
-                false,
-            )]),
-        ));
-    }
-    if !error.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(error, SettingsInk::Destructive)
-                .alert()
-                .attrs(vec![Attribute::new(
-                    "data-settings-setup-error",
-                    "",
-                    None,
-                    false,
-                )]),
-        ));
-    }
-    if !success.is_empty() {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(success, SettingsInk::Accent).attrs(vec![Attribute::new(
-                "data-settings-setup-success",
                 "",
                 None,
                 false,

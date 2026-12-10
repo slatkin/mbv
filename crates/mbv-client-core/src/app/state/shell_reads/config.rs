@@ -12,55 +12,41 @@ use crate::forms::FormRefusal;
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
-/// tests read them: the form's own values, its busy bit,
-/// the error it reports, and the required check's refusal. The field count is
+/// tests read them: the form's own values, its busy bit, the progress text of
+/// the attempt that runs, and the required check's refusal. The field count is
 /// the form's own (three for Emby, two for Audiobookshelf, three for
 /// Subsonic), so the type keeps each Service's shape rather than a length any
-/// caller could index past.
+/// caller could index past. No result crosses it: a Save's or Test's outcome
+/// is a toast (change `unify-service-setup-lifecycle`, design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
         fields: [String; 3],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
     Audiobookshelf {
         fields: [String; 2],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
     Subsonic {
         fields: [String; 3],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
-}
-
-impl SetupFormDraft {
-    /// The error the form reports, empty while it reports none.
-    #[must_use]
-    pub fn error(&self) -> &str {
-        match self {
-            SetupFormDraft::Emby { error, .. }
-            | SetupFormDraft::Audiobookshelf { error, .. }
-            | SetupFormDraft::Subsonic { error, .. } => error,
-        }
-    }
 }
 
 /// The Snapcast facts the GUI Settings Services section reads
@@ -98,12 +84,11 @@ pub struct SnapcastServiceRead {
 pub struct SnapcastSetupDraft {
     pub fields: [String; 5],
     pub busy: bool,
-    pub error: String,
+    /// The progress text of the attempt that runs, `None` for none.
+    pub running: Option<String>,
     /// The required or format check's refusal, naming the field it paints
-    /// under. The form-wide `error` stays the server's answer (design D11).
+    /// under (design D11).
     pub refusal: Option<FormRefusal>,
-    /// The success line a Test left, empty while it reports none.
-    pub success: String,
 }
 
 /// The committed facts a Service's always-visible setup form reads (the
@@ -298,9 +283,8 @@ impl App {
             .map(|form| SnapcastSetupDraft {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
@@ -335,9 +319,8 @@ impl App {
             .map(|form| SetupFormDraft::Emby {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
@@ -350,9 +333,8 @@ impl App {
             .map(|form| SetupFormDraft::Audiobookshelf {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
@@ -365,9 +347,8 @@ impl App {
             .map(|form| SetupFormDraft::Subsonic {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 

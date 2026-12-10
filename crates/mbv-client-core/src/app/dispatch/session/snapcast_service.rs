@@ -401,7 +401,7 @@ impl App {
                 }) {
                     Ok(Some(persisted)) => Ok(persisted),
                     // The closure always answers a record, so this arm
-                    // cannot happen; the form reports the save as failed,
+                    // cannot happen; the toast reports the save as failed,
                     // as a durable failure does.
                     Ok(None) => Err("could not save the Snapcast setup".to_owned()),
                     Err(error) => Err(error.to_string()),
@@ -416,8 +416,9 @@ impl App {
                         self.snapcast_runtime.readopt_worker();
                         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                             form.busy = false;
-                            form.error = error;
+                            form.running = None;
                         }
+                        self.flash(error, ToastSeverity::Warning);
                         return;
                     }
                 };
@@ -438,7 +439,7 @@ impl App {
                 // 2026-12-02).
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                     form.busy = false;
-                    form.error.clear();
+                    form.running = None;
                     // The saved setup owns the connection now, so a cancel
                     // must not roll the runtime back to the state the form
                     // opened from.
@@ -464,8 +465,9 @@ impl App {
                 self.snapcast_runtime.readopt_worker();
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
                     form.busy = false;
-                    form.error = error.to_string();
+                    form.running = None;
                 }
+                self.flash(error.to_string(), ToastSeverity::Warning);
             }
         }
     }
@@ -484,7 +486,7 @@ impl App {
     }
 
     /// The validation worker exited without answering: restore the state
-    /// the form opened from and report the failure in it, as the Emby
+    /// the form opened from and report the failure in a toast, as the Emby
     /// setup-worker disconnect does.
     pub(in crate::app) fn handle_snapcast_setup_worker_disconnect(&mut self) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
@@ -499,8 +501,12 @@ impl App {
         }
         self.snapcast_runtime.readopt_worker();
         form.busy = false;
-        form.error = "Snapcast setup stopped unexpectedly; check the server and retry".into();
+        form.running = None;
         self.setup.snapcast_setup_rx = None;
+        self.flash(
+            "Snapcast setup stopped unexpectedly; check the server and retry".into(),
+            ToastSeverity::Warning,
+        );
     }
 
     /// The confirmed Snapcast removal (spec `snapcast-service`: "removal

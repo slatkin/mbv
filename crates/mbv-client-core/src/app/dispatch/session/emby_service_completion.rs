@@ -278,11 +278,13 @@ impl App {
                     mbv_config::persist_emby_setup_and_secret(&startup.setup, &token)
                 {
                     self.emby_runtime.state = completion.previous_state;
+                    let message = error.to_string();
                     if let Some(form) = self.setup.emby_setup_form.as_mut() {
                         form.busy = false;
-                        form.error = error.to_string();
+                        form.running = None;
                         form.fields[2].clear();
                     }
+                    self.flash(message, ToastSeverity::Warning);
                     return None;
                 }
                 let setup = startup.setup.clone();
@@ -310,11 +312,13 @@ impl App {
             }
             Err(error) => {
                 self.fail_emby_service(completion.previous_state);
+                let message = error.to_string();
                 if let Some(form) = self.setup.emby_setup_form.as_mut() {
                     form.busy = false;
-                    form.error = error.to_string();
+                    form.running = None;
                     form.fields[2].clear();
                 }
+                self.flash(message, ToastSeverity::Warning);
                 None
             }
         }

@@ -4,6 +4,7 @@
 //! and the queue state a replacement clears.
 
 use crate::app::config::TestStateDirGuard;
+use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
     SubsonicValidatedCandidate, SubsonicWorkerStep,
@@ -187,9 +188,14 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         .setup
         .subsonic_setup_form
         .as_ref()
-        .expect("the form reports the failure");
+        .expect("a failed Save keeps the form");
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failure paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
 }
 
 /// Contract (spec `subsonic-service` *Subsonic follows the singleton Service

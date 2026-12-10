@@ -204,9 +204,8 @@ static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
     committed_username: String::new(),
     saved: SavedSetup::None,
     busy: false,
-    error: String::new(),
+    running: None,
     refusal: None,
-    success: String::new(),
 };
 
 impl GuiSettingsContent {
@@ -266,9 +265,8 @@ impl GuiSettingsContent {
                 key_file: String::new(),
                 committed: [const { String::new() }; 5],
                 busy: false,
-                error: String::new(),
+                running: None,
                 refusal: None,
-                success: String::new(),
             },
         };
         match self {

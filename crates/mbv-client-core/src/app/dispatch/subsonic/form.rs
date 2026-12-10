@@ -28,8 +28,8 @@ impl App {
     }
 
     /// Mount the Subsonic setup form unless a mounted one still holds its
-    /// fields: a running attempt, a reported failure, or a success line keeps
-    /// them, and an idle form re-seeds from `config`.
+    /// fields: a running attempt or a refusal keeps them, and an idle form
+    /// re-seeds from `config`.
     pub(in crate::app) fn ensure_subsonic_setup_form(
         &mut self,
         config: &crate::app::config::Config,
@@ -146,10 +146,9 @@ impl App {
         let generation = self.subsonic_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: a success line an
-        // earlier Test left does not survive it.
-        form.success.clear();
-        form.error = "Validating Subsonic setup…".into();
+        // The attempt arms over the form's whole report: an earlier Test's
+        // result does not survive it and the progress text is this one's.
+        form.running = Some("Validating Subsonic setup…".into());
         let previous_state = form.previous_state;
         self.setup.subsonic_setup_rx =
             Some((self.subsonic_setup_validation)(SubsonicSetupRequest {
@@ -165,7 +164,8 @@ impl App {
     /// Test button, task 8.3), as [`Self::test_audiobookshelf_setup`] does for
     /// Audiobookshelf: the typed values are pinged without saving them, and
     /// nothing of the committed record, the worker, or the Owner signal
-    /// changes. The result lands in the form's success or error line.
+    /// changes. The result is the one toast it raises (design D5 of
+    /// `unify-service-setup-lifecycle`).
     ///
     /// # Panics
     ///
@@ -204,7 +204,6 @@ impl App {
             .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
         let saved = saved_password.is_some();
         if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
@@ -213,8 +212,7 @@ impl App {
             Some(saved) if forms::value_is_empty(&values[2]) => saved,
             _ => values[2].clone(),
         };
-        form.success.clear();
-        form.error = "Testing Subsonic connection…".into();
+        form.running = Some("Testing Subsonic connection…".into());
         self.setup.subsonic_test_rx =
             Some((self.subsonic_setup_test)(server_url, username, password));
     }

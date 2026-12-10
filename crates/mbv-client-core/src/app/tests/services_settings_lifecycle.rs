@@ -202,7 +202,7 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(password_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -226,7 +226,7 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(password_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -274,7 +274,7 @@ fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(api_key_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -300,7 +300,7 @@ fn an_audiobookshelf_save_over_a_changed_server_refuses_the_save() {
     let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
     assert_eq!(form.refusal, Some(api_key_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }

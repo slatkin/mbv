@@ -22,6 +22,7 @@ use mbv_ui_model::playback::QueueLink;
 use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
+use crate::app::dispatch::session::services_forms::SetupService;
 use crate::app::state::playback::HomeContent;
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
@@ -153,8 +154,8 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     drain.events = true;
-                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
-                        &mut self.setup.emby_setup_form,
+                    self.report_setup_test(
+                        SetupService::Emby,
                         "Emby setup checks out",
                         completion.result.map_err(|error| error.to_string()),
                     );
@@ -163,6 +164,7 @@ impl App {
                 Err(TryRecvError::Disconnected) => {
                     drain.events = true;
                     self.setup.emby_test_rx = None;
+                    self.end_setup_attempt(SetupService::Emby);
                 }
             }
         }
@@ -170,8 +172,8 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     drain.events = true;
-                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
-                        &mut self.setup.snapcast_setup_form,
+                    self.report_setup_test(
+                        SetupService::Snapcast,
                         "Snapcast setup checks out",
                         completion.result.map_err(|error| error.to_string()),
                     );
@@ -180,6 +182,7 @@ impl App {
                 Err(TryRecvError::Disconnected) => {
                     drain.events = true;
                     self.setup.snapcast_test_rx = None;
+                    self.end_setup_attempt(SetupService::Snapcast);
                 }
             }
         }
@@ -209,8 +212,8 @@ impl App {
             match rx.try_recv() {
                 Ok(completion) => {
                     produced = true;
-                    crate::app::dispatch::session::services_forms::apply_setup_test_completion(
-                        &mut self.setup.subsonic_setup_form,
+                    self.report_setup_test(
+                        SetupService::Subsonic,
                         "Subsonic setup checks out",
                         completion.result.map_err(|error| error.to_string()),
                     );
@@ -219,6 +222,7 @@ impl App {
                 Err(TryRecvError::Disconnected) => {
                     produced = true;
                     self.setup.subsonic_test_rx = None;
+                    self.end_setup_attempt(SetupService::Subsonic);
                 }
             }
         }

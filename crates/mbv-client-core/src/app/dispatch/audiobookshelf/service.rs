@@ -118,8 +118,12 @@ impl App {
                         .complete(completion.generation, completion.previous_state);
                     if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
                         form.busy = false;
-                        form.error = "Could not save Audiobookshelf setup".into();
+                        form.running = None;
                     }
+                    self.flash(
+                        "Could not save Audiobookshelf setup".into(),
+                        ToastSeverity::Warning,
+                    );
                 }
             }
             Err(error) => {
@@ -127,19 +131,21 @@ impl App {
                     .complete(completion.generation, completion.previous_state);
                 if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
                     form.busy = false;
-                    form.error = error.to_string();
+                    form.running = None;
                 }
+                self.flash(error.to_string(), ToastSeverity::Warning);
             }
         }
     }
 
     pub(in crate::app) fn handle_audiobookshelf_setup_worker_disconnect(&mut self) {
-        let previous =
+        let (previous, outcome) =
             crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
                 &mut self.setup.audiobookshelf_setup_form,
                 "Audiobookshelf",
             );
         self.audiobookshelf_runtime.state = previous;
+        self.flash(outcome.message, outcome.severity);
     }
 
     pub(in crate::app) fn remove_audiobookshelf_confirmed(&mut self) {

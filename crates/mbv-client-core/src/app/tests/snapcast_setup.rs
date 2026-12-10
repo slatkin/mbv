@@ -104,7 +104,10 @@ fn successful_setup_saves_and_keeps_the_submitted_values() {
         ]
     );
     assert!(!draft.busy);
-    assert_eq!(draft.error, "");
+    assert!(
+        draft.running.is_none(),
+        "the saved setup reports no progress"
+    );
     let in_memory = app.config.lock().unwrap().snapcast_setup.clone().unwrap();
     assert_eq!(in_memory.host, "music.local");
     assert_eq!(in_memory.port, mbv_config::DEFAULT_SNAPCAST_PORT);
@@ -165,7 +168,7 @@ fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
         "the fields carry the committed setup"
     );
     assert!(!draft.busy);
-    assert_eq!(draft.error, "");
+    assert!(draft.running.is_none(), "a cancel reports no progress");
     assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
     assert!(app.config.lock().unwrap().snapcast_setup.is_some());
 }
@@ -192,7 +195,12 @@ fn failed_setup_keeps_the_old_one() {
     assert_eq!(persisted.host, "old.example");
     let form = app.setup.snapcast_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failure paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
 }
 
 /// Owns the durable-save-failure contract (design D3): a validated setup
@@ -222,7 +230,15 @@ fn failed_setup_save_keeps_the_running_worker() {
     assert_eq!(saved.host, "music.local");
     let form = app.setup.snapcast_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failed save paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(
+        !app.newest_toast_text().is_empty(),
+        "the toast reports the durable failure"
+    );
 }
 
 /// Owns the local-option carry-over contract (change `snapclient-local-options`,
@@ -364,6 +380,63 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
 }
 
+/// Owns the row 2.2 contract of change `unify-service-setup-lifecycle` (design
+/// D5): a Save that runs carries the progress text of the attempt in the form
+/// and no result, so the window paints the muted progress line and no result
+/// line.
+#[test]
+fn a_running_save_reports_its_progress_text() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.fill_snapcast_setup_form(
+        "music.local".into(),
+        mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+    );
+
+    app.submit_snapcast_setup();
+
+    let draft = app.snapcast_setup_draft().expect("the form armed");
+    assert!(draft.busy, "the Save runs");
+    assert_eq!(
+        draft.running.as_deref(),
+        Some("Validating Snapcast setup…"),
+        "the form reports the attempt's progress"
+    );
+}
+
+/// Owns the same row's failure half: a failed Test raises its one toast at the
+/// warning severity and leaves no result in the form — no error line, no
+/// progress text, and no success line (design D5).
+#[test]
+fn a_failed_test_raises_a_toast_and_leaves_no_result() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.snapcast_setup_test = Box::new(|_input| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(SnapcastSetupTestCompletion {
+            result: Err(mbv_snapcast::SnapcastError::ConnectFailed),
+        })
+        .expect("the test holds the completion receiver");
+        rx
+    });
+    app.ensure_services_setup_forms();
+
+    app.test_snapcast_setup("new.example", "1780");
+    app.drain_startup_workers();
+
+    let draft = app.snapcast_setup_draft().expect("the form stays");
+    assert!(!draft.busy, "the Test left no attempt armed");
+    assert!(
+        draft.running.is_none(),
+        "the form paints no result of its own"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert_eq!(
+        app.newest_toast_text(),
+        "could not connect to the Snapserver"
+    );
+}
+
 /// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
 /// a port of 0 is rejected with the 1-65535 message — `0` parses as a u16
 /// but is not a valid port. The refusal names the port field and carries the
@@ -386,7 +459,7 @@ fn a_zero_port_is_rejected() {
         ))
     );
     assert!(
-        draft.error.is_empty(),
+        draft.running.is_none(),
         "the refusal is not the server's answer"
     );
     assert!(!draft.busy);
@@ -396,7 +469,8 @@ fn a_zero_port_is_rejected() {
 /// Owns the Test contract (the Service page's Test button): a Test checks the
 /// typed host and port against the Snapserver without writing the committed
 /// record in memory or on disk, without moving the runtime, and without
-/// signalling the local Owner; its answer lands in the form's success line.
+/// signalling the local Owner; its answer is the one toast it raises (change
+/// `unify-service-setup-lifecycle`, design D5).
 #[test]
 fn a_setup_test_writes_nothing_but_the_form() {
     let _guard = TestStateDirGuard::new();
@@ -450,8 +524,9 @@ fn a_setup_test_writes_nothing_but_the_form() {
         "the Test ran with the typed values"
     );
     let draft = app.snapcast_setup_draft().expect("the form stays");
-    assert_eq!(draft.error, "");
-    assert_eq!(draft.success, "Snapcast setup checks out");
+    assert!(draft.running.is_none(), "the Test left no progress text");
+    assert_eq!(app.newest_toast_text(), "Snapcast setup checks out");
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Success);
 }
 
 /// Owns the PR 1091 review finding 3 contract (2026-12-03): a failed Save
@@ -474,7 +549,15 @@ fn failed_save_does_not_swallow_later_test_reports() {
         form.generation.is_some(),
         "the failed Save left the generation armed"
     );
-    assert_ne!(form.error, "", "the failure reported its error");
+    assert!(
+        form.running.is_none(),
+        "the failed Save left no progress text"
+    );
+    assert_eq!(
+        app.newest_toast_severity(),
+        ToastSeverity::Warning,
+        "the failure raised its toast"
+    );
 
     app.snapcast_setup_test = Box::new(|_input| {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -487,8 +570,13 @@ fn failed_save_does_not_swallow_later_test_reports() {
 
     let draft = app.snapcast_setup_draft().expect("the form stays");
     assert!(!draft.busy, "the Test completion cleared the busy flag");
-    assert_eq!(draft.success, "Snapcast setup checks out");
-    assert_eq!(draft.error, "", "the success line replaced the error");
+    assert!(draft.running.is_none(), "the form paints no result");
+    assert_eq!(app.newest_toast_text(), "Snapcast setup checks out");
+    assert_eq!(
+        app.newest_toast_severity(),
+        ToastSeverity::Success,
+        "the Test's success replaced the failure's toast"
+    );
 }
 
 /// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a
