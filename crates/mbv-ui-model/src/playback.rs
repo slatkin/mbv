@@ -79,6 +79,10 @@ pub struct TransportAvailability {
     pub previous: bool,
 }
 
-/// Configured music albums need the image worker's child-audio lookup; their
-/// album containers do not reliably expose usable Primary images.
-pub const MUSIC_ALBUM_IMAGE_TYPES: &[&str] = &["AudioChild"];
+/// Music's album image chain: the album container's own `Primary` first, then
+/// the `AudioChild` child-audio lookup. An album that declares no image of its
+/// own falls back to its first track, whose server-side image the lookup
+/// finds. The album comes first because a container that does declare a
+/// `Primary` is what Emby serves, and a track's own `Images/Primary` answers
+/// HTTP 500 when the track carries none.
+pub const MUSIC_ALBUM_IMAGE_TYPES: &[&str] = &["Primary", "AudioChild"];

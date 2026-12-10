@@ -80,3 +80,15 @@ rather than adding one.
    trying album-`Primary`-first.
 2. A resolved-empty fetch is still final for the session (`project_hero_image`
    returns `None` and the fetch dedupes against the existing state).
+
+## Update 2026-12-10: the server evidence above no longer holds
+
+`GET /Items/{track}/Images/Primary` now answers **HTTP 500** (`Object reference
+not set to an instance of an object`) for an Audio item without an image of its
+own, so the `AudioChild` chain's child step fails and an album with a cover in
+the Emby client painted the placeholder. `GET /Items/{album}/Images/Primary`
+answers `200 image/jpeg`. The chain is now album-`Primary`-first with the
+`AudioChild` lookup as fallback, and every art surface addresses a track's album
+rather than the track (`EmbyItem::artwork_item_id`, invariant 41). The two
+remaining risks above still stand; risk 1 is why the disk cache is only written
+from bytes a fetch actually read.

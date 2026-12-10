@@ -153,10 +153,12 @@ fn episode_hero_art_leads_with_its_own_still() {
     );
 }
 
-/// The Emby arm of the Service-neutral album source keeps the shared
-/// `AudioChild` chain under the album's `{id}:P` key (add-subsonic-service
-/// design D2): a row retyped to a neutral album row fetches the art the
-/// Emby-typed row fetched, so its cache entry is the one that already painted.
+/// The Emby arm of the Service-neutral album source keeps the shared album
+/// chain under the album's `{id}:P` key (add-subsonic-service design D2): a row
+/// retyped to a neutral album row fetches the art the Emby-typed row fetched, so
+/// its cache entry is the one that already painted. The album's own `Primary`
+/// leads, because a container that declares one is what Emby serves; the
+/// `AudioChild` lookup only rescues an album that declares none.
 #[test]
 fn an_emby_album_row_keeps_the_album_card_key() {
     let album = MusicAlbum {
@@ -178,7 +180,10 @@ fn an_emby_album_row_keeps_the_album_card_key() {
         panic!("emby album source");
     };
     assert_eq!(cache_key, "album-1:P");
-    assert_eq!(image_types, vec!["AudioChild".to_string()]);
+    assert_eq!(
+        image_types,
+        vec!["Primary".to_string(), "AudioChild".to_string()]
+    );
 }
 
 /// The Subsonic arm of the Service-neutral album source names the cover the

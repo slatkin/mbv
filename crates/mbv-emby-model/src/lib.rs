@@ -216,6 +216,37 @@ impl EmbyItem {
         self.media_type == "Audio" || self.item_type == "Audio"
     }
 
+    /// The item id this item's artwork is addressed to: a track's art lives on
+    /// the album it names, and Emby answers a track's own `Images/Primary` with
+    /// HTTP 500 when the track carries no image of its own (its `ImageTags` are
+    /// empty and only `AlbumPrimaryImageTag` is set). Every other item — the
+    /// album container included, which declares its own `ImageTags.Primary` —
+    /// addresses itself, as does a track that names no album.
+    ///
+    /// This is the one place the rule lives: the hero, card and row art all
+    /// address the image through it, and the `{album}:P` cache key they share
+    /// already scopes a track's art to its album.
+    #[must_use]
+    pub fn artwork_item_id(&self) -> &str {
+        if self.is_audio() && !self.album_id.is_empty() {
+            &self.album_id
+        } else {
+            &self.id
+        }
+    }
+
+    /// The image tags the art address declares: the item's own when it
+    /// addresses itself, and none when its art lives on another item (a
+    /// track's album), whose tags this item's payload does not carry.
+    #[must_use]
+    pub fn artwork_tags(&self) -> EmbyImageTags {
+        if self.artwork_item_id() == self.id {
+            self.image_tags.clone()
+        } else {
+            EmbyImageTags::default()
+        }
+    }
+
     /// Whether this is a music item: an Emby track, album or artist.
     ///
     /// Music is fire-and-forget in mbv — playback never resumes one

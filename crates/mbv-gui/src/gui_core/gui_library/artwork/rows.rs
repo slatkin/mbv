@@ -93,16 +93,18 @@ pub(in crate::gui_core::gui_library) fn emby_row_source(item: &EmbyItem) -> Opti
 /// declared arm sizes the request and its chain addresses the image. A policy
 /// with no Emby source — the placeholder arms — declares none.
 fn emby_policy_source(policy: &HeroArtwork, item: &EmbyItem) -> Option<GuiRowSource> {
-    match policy.source {
-        Some(ArtworkSource::Emby { .. }) => Some(emby_source(
-            &item.id,
-            &item.series_id,
-            &item.image_tags,
-            policy.shape,
-        )),
-        Some(ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. })
-        | None => None,
-    }
+    let Some(ArtworkSource::Emby { .. }) = &policy.source else {
+        return None;
+    };
+    // The row addresses what the Hero addresses: a track's row asks the album
+    // its art lives on, exactly as the track's Hero does, so the row shares the
+    // album row's key.
+    Some(emby_source(
+        item.artwork_item_id(),
+        &item.series_id,
+        &item.artwork_tags(),
+        policy.shape,
+    ))
 }
 
 /// The row source of a Shows Upcoming row (design D5): the premiere's series

@@ -181,6 +181,33 @@ fn emby_item_should_resume_uses_its_saved_position() {
     assert!(item.should_resume());
 }
 
+/// The art address rule a user-reported bug fixed: Emby answers a track's own
+/// `Images/Primary` with HTTP 500 when the track carries no image of its own,
+/// while the album it names serves the cover, so a track addresses its album.
+#[rstest]
+#[case::track_addresses_its_album("Audio", "album-1", "album-1")]
+#[case::track_with_no_album_addresses_itself("Audio", "", "id")]
+#[case::album_addresses_itself("MusicAlbum", "", "id")]
+fn emby_item_artwork_item_id_cases(
+    #[case] item_type: &str,
+    #[case] album_id: &str,
+    #[case] expected: &str,
+) {
+    let mut item = item("In the Wee Small Hours", item_type);
+    item.album_id = album_id.into();
+    assert_eq!(item.artwork_item_id(), expected);
+}
+
+#[test]
+fn emby_item_artwork_tags_follow_the_address() {
+    let mut track = item("In the Wee Small Hours", "Audio");
+    track.album_id = "album-1".into();
+    track.image_tags.primary = "track-tag".into();
+    assert_eq!(track.artwork_tags(), EmbyImageTags::default());
+    track.album_id.clear();
+    assert_eq!(track.artwork_tags().primary, "track-tag");
+}
+
 #[test]
 fn emby_item_music_classification_includes_audio_album_and_artist() {
     assert!(item("Track", "Audio").is_music());

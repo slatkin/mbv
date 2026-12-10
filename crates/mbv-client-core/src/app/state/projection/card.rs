@@ -171,7 +171,7 @@ fn prefetch_card_images(app: &mut App, cursor: usize) {
         .map(|item| {
             (
                 card_cache_key(item),
-                item.id.clone(),
+                item.artwork_item_id().to_owned(),
                 item.series_id.clone(),
                 card_image_types(item),
             )
@@ -424,7 +424,7 @@ pub fn refresh_queue_card_image(app: &mut App, column_resizing: bool) -> Option<
     };
 
     let img_types = card_image_types(&item);
-    let (item_id, series_id) = (item.id.clone(), item.series_id.clone());
+    let (item_id, series_id) = (item.artwork_item_id().to_owned(), item.series_id.clone());
     let cache_key = card_cache_key(&item);
     app.fetch_card_image(cache_key.clone(), item_id, series_id, img_types);
     prefetch_card_images(app, cursor);

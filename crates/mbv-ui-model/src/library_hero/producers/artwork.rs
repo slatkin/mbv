@@ -147,10 +147,10 @@ pub fn feed_artwork_policy(entry: &FeedEntry) -> HeroArtwork {
     }
 }
 
-/// The Emby album art source (design D5): the `AudioChild` chain under the
-/// album's `{id}:P` key. One constructor for every album-shaped caller — an
-/// Emby item's own music arm and the Service-neutral album arm — so the chain
-/// and key cannot drift.
+/// The Emby album art source (design D5): the album chain under the album's
+/// `{id}:P` key. One constructor for every album-shaped caller — an Emby item's
+/// own music arm and the Service-neutral album arm — so the chain and key
+/// cannot drift.
 fn emby_album_source(album_id: &str) -> ArtworkSource {
     ArtworkSource::Emby {
         item_id: album_id.to_owned(),
@@ -193,27 +193,21 @@ pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<Ar
     }
 }
 
-/// Music's image chain and cache key (design D5): albums use the shared
-/// `AudioChild` album chain under the album's `{id}:P` key; tracks the
-/// `Primary` chain under the album's key when the album id is known (the
-/// queue-card convention), else the item's own.
+/// Music's image chain and cache key (design D5): albums use the shared album
+/// chain under the album's `{id}:P` key; a track addresses the album its art
+/// lives on ([`EmbyItem::artwork_item_id`]) with the `Primary` chain, under that
+/// same `{id}:P` key — the queue-card convention. A track that names no album
+/// addresses itself.
 fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
     if item.item_type == "MusicAlbum" {
         return album_source(item);
     }
-    if item.id.is_empty() && item.album_id.is_empty() {
-        return None;
-    }
-    let key_scope = if item.album_id.is_empty() {
-        &item.id
-    } else {
-        &item.album_id
-    };
-    Some(ArtworkSource::Emby {
-        item_id: item.id.clone(),
+    let item_id = item.artwork_item_id();
+    (!item_id.is_empty()).then(|| ArtworkSource::Emby {
+        item_id: item_id.to_owned(),
         series_id: String::new(),
         image_types: vec!["Primary".into()],
-        cache_key: format!("{key_scope}:P"),
+        cache_key: format!("{item_id}:P"),
     })
 }
 

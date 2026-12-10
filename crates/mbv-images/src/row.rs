@@ -21,12 +21,19 @@ const ROW_IMAGE_KINDS: [&str; 4] = ["Thumb", "Backdrop", "Logo", "Primary"];
 /// own poster or cover, never the chain's series art.
 const ROW_PRIMARY_KIND: &str = "Primary";
 
-/// The `Row` request for one Emby item: its id, its series addressing, and the
-/// image tags it declares. `square` is the item's declared artwork arm, and
-/// `size` the painted size class the request serves.
+/// The `Row` request for one Emby item: the item its art is addressed to, its
+/// series addressing, and the image tags that address declares. `square` is the
+/// item's declared artwork arm, and `size` the painted size class the request
+/// serves.
 #[must_use]
 pub fn emby_row_request(item: &EmbyItem, square: bool, size: RowSize) -> ImageFetchReq {
-    emby_row_request_for(&item.id, &item.series_id, &item.image_tags, square, size)
+    emby_row_request_for(
+        item.artwork_item_id(),
+        &item.series_id,
+        &item.artwork_tags(),
+        square,
+        size,
+    )
 }
 
 /// The `Row` request for an Emby item's own `Primary` image, square: an item
