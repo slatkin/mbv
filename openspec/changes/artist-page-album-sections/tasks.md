@@ -9,8 +9,8 @@ Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 2. Frame types and core
 
-- [ ] 2.1 Add `GuiHeroBodyFrame::Tracklist(GuiListFrame)` in `bridge/frame/hero.rs` and give every match site an explicit arm (D2): `core_thread/intents.rs`, `window/library/keys.rs`, `window/components/list/library/keys.rs`, and `hero/frame.rs` (paints `WorkspaceView` as today until 4.1). Verify: `make checks PKG=mbv-gui` passes.
-- [ ] 2.2 In `gui_core/gui_library/music/neutral.rs`, emit `GuiHeroBodyFrame::Tracklist` for both Music Hero bodies. Make `album_heading_row` set `expandable: true`, title the album's name, and put the year in `subtitle` (`None` when empty). Delete `album_label` (D3). Update the module's mapping table. Verify: extend the artist page test in `gui_core/tests/gui_library/artist_page.rs`. Contract: "a Music Hero body is a Tracklist; an artist page album heading row is expandable, with the name as its title and the year as its subtitle; a yearless album has no subtitle".
+- [x] 2.1 Add `GuiHeroBodyFrame::Tracklist(GuiListFrame)` in `bridge/frame/hero.rs` and give every match site an explicit arm (D2): `core_thread/intents.rs`, `window/library/keys.rs`, `window/components/list/library/keys.rs`, and `hero/frame.rs` (paints `WorkspaceView` as today until 4.1). Verify: `make checks PKG=mbv-gui` passes.
+- [x] 2.2 In `gui_core/gui_library/music/neutral.rs`, emit `GuiHeroBodyFrame::Tracklist` for both Music Hero bodies. Make `album_heading_row` set `expandable: true`, title the album's name, and put the year in `subtitle` (`None` when empty). Delete `album_label` (D3). Update the module's mapping table. Verify: extend the artist page test in `gui_core/tests/gui_library/artist_page.rs`. Contract: "a Music Hero body is a Tracklist; an artist page album heading row is expandable, with the name as its title and the year as its subtitle; a yearless album has no subtitle".
 
 ## 3. Section state
 
