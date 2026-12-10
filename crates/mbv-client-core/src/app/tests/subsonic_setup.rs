@@ -98,6 +98,7 @@ fn subsonic_item(track_id: &str) -> QueueItem {
 fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
+    app.answer_subsonic_folder_load_for_test(vec![music_folder()]);
     let config = app.config.lock().unwrap().clone();
     app.ensure_subsonic_setup_form(&config);
     let generation = app.subsonic_runtime.begin_setup();
