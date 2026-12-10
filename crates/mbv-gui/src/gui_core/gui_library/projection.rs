@@ -4,15 +4,14 @@
 //! Hero's facts for the picked album. The projection lists every collection, so
 //! its rows and filter cover the whole destination (change
 //! `tree-accordion-library-roots` design D6). The destination paints no
-//! collection dropdown (that change's design D8), so no selector rides here; the
-//! stored set survives only as the Hero's pick scope (gui-collection-dropdown
-//! design D1, D2, D11). It reads `App` data only, so the TUI's own projections
+//! collection dropdown (that change's design D8), so no selector rides here and
+//! no set scopes anything: the Hero shows the destination's kept album (that
+//! change's design D9). It reads `App` data only, so the TUI's own projections
 //! and paint do not change.
 
 mod music_hero;
 mod music_sources;
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use self::music_hero::{
@@ -25,12 +24,10 @@ use mbv_ui_model::music_grouping::{ArtistKey, group_album_plan, sorted_group_alb
 use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
+use super::GuiGroupAlbums;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, artist_row_source, row_art};
-use super::collection::GuiCollectionSet;
-use super::collection_command::GuiCollectionSite;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::tabs::MusicDestination;
-use super::{GuiGroupAlbums, GuiMusicCollectionSite};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -220,8 +217,8 @@ impl GuiCore {
 
     /// The Music projection the GUI Library panel paints (design D5): one artist
     /// list per collection with its albums and cached tracklists, and the Hero's
-    /// facts for the picked album (gui-collection-dropdown design D1, D2, D11;
-    /// change `tree-accordion-library-roots` design D6, D8).
+    /// facts for the album the destination keeps (change
+    /// `tree-accordion-library-roots` design D6, D8, D9).
     pub fn gui_music_projection(&mut self, dest: MusicDestination) -> GuiMusicProjection {
         music_projection(&mut self.app, &mut self.gui, dest)
     }
@@ -253,20 +250,16 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<M
 
 /// The Music projection over the `App` the GUI core owns (design D5): one artist
 /// list per collection with its albums and cached tracklists, and the Hero's
-/// facts for the picked album (gui-collection-dropdown design D1, D2, D11;
-/// change `tree-accordion-library-roots` design D6, D8).
+/// facts for the album the destination keeps (change
+/// `tree-accordion-library-roots` design D6, D8, D9).
 #[must_use]
 pub(in crate::gui_core::gui_library) fn music_projection(
     app: &mut App,
     gui: &mut GuiClientState,
     dest: MusicDestination,
 ) -> GuiMusicProjection {
-    // The one effective-set read the frame takes: the Hero's pick scope. The
-    // helper borrows the retained set, so the frame never recomputes the
-    // retention, and the album lists read every collection regardless.
-    let set = effective_music_set(app, gui, dest);
     let lists = music_collection_artists(app, gui, dest);
-    let hero = music_hero(app, gui, dest, set.as_ref(), &lists.collections);
+    let hero = music_hero(app, gui, dest, &lists.collections);
     let selected = music_picked_row(&lists.collections, hero.as_ref());
     let track = music_picked_track(gui, dest, hero.as_ref());
     let projection = GuiMusicProjection {
@@ -279,39 +272,6 @@ pub(in crate::gui_core::gui_library) fn music_projection(
     };
     warm_music_hero_neighbours(app, dest, &projection);
     projection
-}
-
-/// The Grouped Music library's groups in the group level's order (design D5,
-/// D6): each group's stable Service id and its display name, read through the
-/// App's Service-dispatched group read (add-subsonic-service D2). A Music
-/// destination paints no collection dropdown (change
-/// `tree-accordion-library-roots` design D8), so only its site's catalog read
-/// answers from here today.
-pub(in crate::gui_core::gui_library) fn music_groups(
-    app: &App,
-    dest: MusicDestination,
-) -> Vec<(String, String)> {
-    let Some(library) = dest.library_ref(app) else {
-        return Vec::new();
-    };
-    app.music_groups(&library)
-        .into_iter()
-        .map(|group| (group.id, group.name))
-        .collect()
-}
-
-/// The Grouped Music library's effective selection (design D1): the stored
-/// set, or All when none is stored. A checked set whose keys the library no
-/// longer holds falls back to All (the spec's vanish rule); a group list that
-/// has not landed admits the stored set as it is, since the list is what would
-/// name its keys stale. A set nothing drops is returned borrowed, so a
-/// per-frame reader clones nothing.
-pub(crate) fn effective_music_set<'a>(
-    app: &'a App,
-    gui: &'a GuiClientState,
-    dest: MusicDestination,
-) -> Cow<'a, GuiCollectionSet> {
-    GuiMusicCollectionSite(dest).effective_set(app, gui)
 }
 
 /// The collections of a Music destination as the album store keys them (design

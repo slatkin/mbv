@@ -18,7 +18,6 @@
 
 use std::collections::HashSet;
 
-use crate::gui_core::GuiCollectionSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -140,15 +139,16 @@ impl GuiCore {
 }
 
 /// Present a Subsonic Music landing (change `add-subsonic-service`, design
-/// D13): the item's album becomes the destination's pick and its track the
-/// selected row of the album's tracklist, so the next frame paints the album
-/// the queue row named with that track filled.
+/// D13; change `tree-accordion-library-roots` design D9): the item's album
+/// becomes the destination's kept album and its track the selected row of the
+/// album's tracklist, so the next frame paints the album the queue row named
+/// with that track filled.
 ///
-/// An aggregate destination opens with the item's folder as its only checked
-/// member. A destination that names one folder already holds that folder, so
-/// its own collection selection stays as the user left it. The album's
-/// tracklist loads through the destination's Service, so the selected row
-/// paints once the tracks are available.
+/// The destination's collections are its member folders or its groups, and
+/// every one paints, so a landing selects no collection: the kept album alone
+/// puts the next frame on the album the queue row named. The album's tracklist
+/// loads through the destination's Service, so the selected row paints once the
+/// tracks are available.
 pub(crate) fn apply_music_landing(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -156,15 +156,7 @@ pub(crate) fn apply_music_landing(
 ) {
     let member = MusicDestination::subsonic(landing.folder_index);
     let dest = super::aggregate::music_destination_of(app, member);
-    if super::aggregate::music_aggregate_members(app, dest).is_some() {
-        super::store::install_library_collection(
-            app,
-            gui,
-            dest,
-            GuiCollectionSet::Checked(vec![landing.library_id.clone()]),
-        );
-    }
-    install_navigated_album(app, gui, dest, landing.album_id.clone());
+    install_navigated_album(gui, dest, landing.album_id.clone());
     gui.music_track_picks
         .insert((dest, landing.album_id.clone()), landing.track_id.clone());
     super::item_actions::load_music_album_tracks(app, member, vec![landing.album_id]);
@@ -199,7 +191,7 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
             entry.series_id = Some(item_id);
         }
         GuiDestinationKind::Music { dest } => {
-            install_navigated_album(app, gui, dest, item_id);
+            install_navigated_album(gui, dest, item_id);
         }
         GuiDestinationKind::Library { lib_idx } => {
             gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id);
@@ -213,29 +205,13 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
     }
 }
 
-/// Install the landed album as the grouped Music destination's pick: the one
-/// checked group's kept pick, else the session's union pick — the two stores
-/// `picked_album_id` reads. The artist page ends first, as it does on an album
-/// press, so the page cannot hide the album the navigation landed on.
-fn install_navigated_album(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    dest: MusicDestination,
-    album_id: String,
-) {
+/// Install the landed album as the Music destination's kept album (change
+/// `tree-accordion-library-roots` design D9). The artist page ends first, as it
+/// does on an album press, so the page cannot hide the album the navigation
+/// landed on.
+fn install_navigated_album(gui: &mut GuiClientState, dest: MusicDestination, album_id: String) {
     gui.music_artist_pages.remove(&dest);
-    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
-        _ => None,
-    };
-    match single_group {
-        Some(group_id) => {
-            gui.library_picks.insert((dest, group_id), album_id);
-        }
-        None => {
-            gui.music_union_picks.insert(dest, album_id);
-        }
-    }
+    gui.music_kept_albums.insert(dest, album_id);
 }
 
 /// Run one site's steps in the shared order (design D1): root, then selection,
@@ -327,18 +303,18 @@ impl GuiDestinationLoads for MusicLoads {
     }
 
     /// Start the shown collections' album fetches when the store holds no list
-    /// for them (design D5, gui-collection-dropdown design D1): the frame path
-    /// runs this for the Music destination, so All's and every checked
-    /// collection's list loads without a pick. A single library's sources are
-    /// its groups under the library's own destination; an aggregate's are its
-    /// selected members under each member's own destination and library id, so
-    /// the fetches fan out per member source. One fetch runs at a time per
-    /// source: the next source's fetch starts on a later pass, when the
-    /// previous one landed. A failed fetch is not retried here: a pass never
-    /// re-issues it, so a hard failure does not retry on every paint; a
-    /// selection change through
-    /// [`GuiCore::install_gui_library_collection`] drops the selection's failed
-    /// marks, so the next pass starts their fetches again.
+    /// for them (design D5, gui-collection-dropdown design D1; change
+    /// `tree-accordion-library-roots` design D6): the frame path runs this for
+    /// the Music destination, so every collection's list loads without a pick.
+    /// A single library's sources are its groups under the library's own
+    /// destination; an aggregate's are its members under each member's own
+    /// destination and library id, so the fetches fan out per member source. One
+    /// fetch runs at a time per source: the next source's fetch starts on a
+    /// later pass, when the previous one landed. A failed fetch is not retried
+    /// here: a pass never re-issues it, so a hard failure does not retry on
+    /// every paint; only a user's own ask — an opened collection
+    /// ([`super::store::open_music_collection`]) or the header's Refresh — drops
+    /// the failed mark, so a later pass starts its fetch again.
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
         let sources = super::projection::music_source_keys(app, self.dest);
         let stored = |store: MusicDestination, key: &str| {

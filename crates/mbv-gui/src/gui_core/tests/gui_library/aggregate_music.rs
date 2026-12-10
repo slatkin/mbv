@@ -1,8 +1,8 @@
 //! Tests of an aggregate Music destination's collections (change
 //! `aggregate-libraries` design D3): the member libraries replace the single
-//! library's groups, every member's list paints, and the stored set scopes the
-//! Hero. Music paints no collection dropdown (change
-//! `tree-accordion-library-roots` design D8), so the set is installed directly.
+//! library's groups, and every member's list paints. Music paints no collection
+//! dropdown and narrows no list (change `tree-accordion-library-roots` design
+//! D6, D8).
 
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
@@ -46,20 +46,6 @@ fn app_with_aggregate_albums(first: Vec<MusicAlbum>, second: Vec<MusicAlbum>) ->
     app
 }
 
-/// Install the aggregate's stored set as a member selection (change
-/// `tree-accordion-library-roots` design D8): the one install entry the launch
-/// file's Music restore takes, since the destination paints no dropdown.
-fn install_member_selection(app: &mut App, member_id: &str) {
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        install_library_collection(
-            app,
-            state,
-            MusicDestination::emby(0),
-            GuiCollectionSet::Checked(vec![member_id.to_string()]),
-        );
-    });
-}
-
 /// The destination's album ids, sorted so the assertion reads the set of
 /// albums without depending on collection, artist, or release order.
 fn union_album_ids(projection: &GuiMusicProjection) -> Vec<String> {
@@ -95,41 +81,6 @@ fn an_aggregate_all_unions_the_members_loaded_albums() {
         union_album_ids(&projection),
         ["alb-b", "alb-ill"],
         "All shows the union of both members' albums"
-    );
-}
-
-/// A checked member stays the Hero's pick scope while every member's list paints
-/// (change `tree-accordion-library-roots` design D6): the checked set no longer
-/// narrows the list, so both members' albums stay, and the Hero picks the checked
-/// member's first album rather than another collection's.
-#[test]
-fn a_checked_member_scopes_the_hero_not_the_list() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = app_with_aggregate_albums(
-        vec![stored_album(
-            "alb-ill",
-            "Licensed to Ill",
-            "Beastie Boys",
-            1986,
-        )],
-        vec![stored_album("alb-b", "Member B Album", "Artist B", 1990)],
-    );
-    install_member_selection(&mut app, "lib-music-b");
-
-    let projection = gui_music_projection(&mut app, 0);
-
-    assert_eq!(
-        union_album_ids(&projection),
-        ["alb-b", "alb-ill"],
-        "every member's collection paints, checked or not"
-    );
-    assert_eq!(
-        projection.hero.as_ref().map(|hero| match &hero.subject {
-            GuiMusicHeroSubject::Album(album) => album.album_id.clone(),
-            GuiMusicHeroSubject::Artist(_) => panic!("the fixture picks no artist page"),
-        }),
-        Some("alb-b".to_string()),
-        "the Hero picks inside the checked member"
     );
 }
 
@@ -218,19 +169,19 @@ fn ensure_aggregate_music(app: &mut App) {
     );
 }
 
-/// Installing a member selection opens that member once (task 3.3): the
-/// install's open pass opens the member's root through the core's own activation
-/// and applies the album-only intent, and the next pass fans the member's album
-/// fetch out under its own member key; a repaint while the fetch runs starts
-/// nothing, and the landed fetch never reissues.
+/// An unopened member opens on the destination's first pass (task 3.3): the
+/// root step opens its root through the core's own activation and applies the
+/// album-only intent, and the next pass fans the member's album fetch out under
+/// its own member key; a repaint while the fetch runs starts nothing, and the
+/// landed fetch never reissues.
 #[test]
-fn a_member_install_opens_its_root_and_starts_its_album_fetch_once() {
+fn a_pass_opens_an_unopened_member_and_starts_its_album_fetch_once() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond_when("ParentId=lib-music-b&", 200, ALBUMS_B);
     let mut app = app_with_unopened_member(&http);
-    // The other member's album list is already loaded, so the checked member's
-    // fetch is the one this test drives: every collection loads (change
+    // The other member's album list is already loaded, so this member's fetch
+    // is the one this test drives: every collection loads (change
     // `tree-accordion-library-roots` design D6), one fetch per pass.
     app.seed_gui_music_albums_for_test(0, LIB_ID, &[("alb-ill", "Licensed to Ill")]);
     assert!(
@@ -242,15 +193,15 @@ fn a_member_install_opens_its_root_and_starts_its_album_fetch_once() {
         "the member starts with its configured shape"
     );
 
-    install_member_selection(&mut app, "lib-music-b");
+    ensure_aggregate_music(&mut app);
 
     assert!(
         app.emby_library_level(1).is_some(),
-        "the checked member's root opened through the core's own activation"
+        "the unopened member's root opened through the core's own activation"
     );
     assert!(
         !app.recursive_album_search_enabled(1),
-        "the checked member took the album-only shape"
+        "the member took the album-only shape"
     );
 
     ensure_aggregate_music(&mut app);
@@ -266,7 +217,7 @@ fn a_member_install_opens_its_root_and_starts_its_album_fetch_once() {
                     .and_then(|groups| groups.get("lib-music-b")),
                 Some(GuiGroupAlbums::Loading)
             ),
-            "the checked member's album fetch runs under its own member key"
+            "the member's album fetch runs under its own member key"
         );
     });
 
@@ -388,51 +339,6 @@ fn a_member_the_aggregation_left_keeps_its_configured_shape_again() {
     assert!(
         app.recursive_album_search_enabled(0) && app.recursive_album_search_enabled(1),
         "the members the aggregation left keep their configured shape"
-    );
-}
-
-/// A core navigation that lands on the second member presents the aggregate
-/// destination and checks only that member (change `aggregate-libraries`
-/// design D6, task 4.2).
-#[test]
-fn navigation_to_the_second_member_checks_only_that_member() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = app_with_aggregate_music_stubs();
-    app.land_navigation_for_test(1);
-
-    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
-
-    assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|state| {
-            state
-                .library_groups
-                .get(&MusicDestination::emby(0))
-                .map(|stored| stored.set.clone())
-        }),
-        Some(GuiCollectionSet::Checked(vec!["lib-music-b".to_string()])),
-        "the navigated member is the aggregate's stored selection"
-    );
-}
-
-/// An aggregate opened normally keeps its default All selection (change
-/// `aggregate-libraries` design D6, task 4.2): the lead's tab is not a
-/// member-targeted navigation, so the pass collapses nothing.
-#[test]
-fn opening_the_aggregate_keeps_all_checked() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = app_with_aggregate_music_stubs();
-
-    with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
-
-    assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|state| {
-            state
-                .library_groups
-                .get(&MusicDestination::emby(0))
-                .map(|stored| stored.set.clone())
-        }),
-        None,
-        "a normal open stores no narrowed selection"
     );
 }
 

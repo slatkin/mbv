@@ -193,9 +193,10 @@ fn a_landed_emby_item_becomes_the_library_pick() {
     );
 }
 
-/// Contract (user request 2026-11-29): a landing on a grouped Music library
-/// re-anchors the destination's album pick to the landed album, so a Home
-/// Hero title link lands on the album's row.
+/// Contract (user request 2026-11-29; change `tree-accordion-library-roots`
+/// design D9): a landing on a grouped Music library re-anchors the destination's
+/// kept album to the landed album, so a Home Hero title link lands on the
+/// album's row.
 #[test]
 fn a_landed_album_becomes_the_music_pick() {
     let mut app = landed_app(
@@ -219,7 +220,7 @@ fn a_landed_album_becomes_the_music_pick() {
     reanchor_landed_item(&mut app, &mut gui, 0);
 
     assert_eq!(
-        gui.music_union_picks
+        gui.music_kept_albums
             .get(&MusicDestination::emby(0))
             .map(String::as_str),
         Some("album-b")

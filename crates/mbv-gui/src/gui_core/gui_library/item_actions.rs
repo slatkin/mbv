@@ -24,7 +24,6 @@ pub(in crate::gui_core::gui_library) use self::music::{
     enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
 };
 use super::GuiGroupAlbums;
-use super::collection::GuiCollectionSet;
 use super::music::{GuiMusicArtistPagePick, MusicRowTarget};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
@@ -239,9 +238,9 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
     pick_music_album(app, gui, dest, item_id);
 }
 
-/// Make `item_id` the destination's picked album (gui-collection-dropdown
-/// design D11): one checked group's kept pick, or the session's union pick
-/// while All or several groups are checked. The pick ends the destination's
+/// Make `item_id` the destination's kept album (change
+/// `tree-accordion-library-roots` design D9): one album for each Music
+/// destination, whatever collection holds it. The pick ends the destination's
 /// artist page first, also when the pick itself is unchanged.
 fn pick_music_album(
     app: &mut App,
@@ -250,22 +249,10 @@ fn pick_music_album(
     item_id: String,
 ) {
     gui.music_artist_pages.remove(&dest);
-    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),
-        _ => None,
-    };
-    if let Some(group_id) = single_group {
-        let key = (dest, group_id);
-        if gui.library_picks.get(&key) == Some(&item_id) {
-            return;
-        }
-        gui.library_picks.insert(key, item_id);
-    } else {
-        if gui.music_union_picks.get(&dest) == Some(&item_id) {
-            return;
-        }
-        gui.music_union_picks.insert(dest, item_id);
+    if gui.music_kept_albums.get(&dest) == Some(&item_id) {
+        return;
     }
+    gui.music_kept_albums.insert(dest, item_id);
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();

@@ -116,15 +116,6 @@ fn all_fetches_once_the_client_appears() {
     let client = app
         .withhold_emby_client_for_test()
         .expect("the stub holds a client");
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        install_library_collection(
-            &mut app,
-            state,
-            MusicDestination::emby(0),
-            GuiCollectionSet::All,
-        );
-    });
-
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
         GuiDestinationKind::Music {

@@ -32,16 +32,16 @@ use super::list_sort::GuiListSort;
 use super::tabs::{GuiDestinationKind, MusicDestination};
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
+    GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
     /// design D7): the active destination, the selected collections of each
-    /// destination, each destination's list sort, and each flat list's List
-    /// layout. Read at orderly exit only; nothing writes it while the window is
-    /// open.
+    /// destination — the kept album, for Music — each destination's list sort,
+    /// and each flat list's List layout. Read at orderly exit only; nothing
+    /// writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         GuiLaunchState {
@@ -291,13 +291,17 @@ impl GuiCore {
         }
     }
 
-    /// Apply one saved Music entry through the destination's site (design D13;
-    /// change `tree-accordion-library-roots` design D8): the launch file's Music
-    /// entry keeps its shape, so the checked ids and the picks restore exactly
-    /// as the other dropdowns' do, without a collection target to name them.
-    /// Task 7.3 replaces this entry's checked ids with the open collection.
+    /// Apply one saved Music entry (change `tree-accordion-library-roots`
+    /// design D9): the launch file's Music entry keeps its shape, and its picks
+    /// carry the destination's kept album. The user's own choice wins, as it
+    /// does for every dropdown: a destination whose session already keeps an
+    /// album is left alone. Task 7.3 restores the entry's `group_ids` as the
+    /// open collection.
     fn restore_music_entry(&mut self, dest: MusicDestination, entry: &GuiDestinationCollections) {
-        self.restore_collection_at(&GuiMusicCollectionSite(dest), entry);
+        if self.gui.music_kept_albums.contains_key(&dest) {
+            return;
+        }
+        super::store::restore_music_picks(&self.app, &mut self.gui, dest, &entry.picks);
     }
 
     /// The identity of the active destination (design D9), as the saved file
@@ -344,13 +348,14 @@ impl GuiCore {
         }
     }
 
-    /// The selected collections of the catalog's collection dropdowns
-    /// (design D9, D10), in catalog order: one entry per destination whose
-    /// choice the session holds, so a destination the session never touched
-    /// saves nothing and opens on All. Every dropdown reads its own site's
-    /// stored set and picks, so the destinations share one save path. The file
-    /// keeps the list shape, and each entry holds the checked ids (an empty
-    /// list is All), so the saved file is stable.
+    /// The selections of the catalog's destinations (design D9, D10), in
+    /// catalog order: one entry per destination whose choice the session holds,
+    /// so a destination the session never touched saves nothing and opens on
+    /// All. Every dropdown reads its own site's stored set and picks, and a
+    /// Music destination reads its kept album (change
+    /// `tree-accordion-library-roots` design D9), so the destinations share one
+    /// save path. The file keeps the list shape, and each entry holds the
+    /// checked ids (an empty list is All), so the saved file is stable.
     fn gui_launch_collections(&self) -> Vec<GuiDestinationCollections> {
         presented_destinations(&self.app)
             .into_iter()
@@ -359,13 +364,10 @@ impl GuiCore {
                 if let GuiDestinationKind::Music { dest } = kind {
                     // Music's entry saves through the Music path alone: the
                     // destination paints no dropdown (change
-                    // `tree-accordion-library-roots` design D8), and the entry
-                    // keeps the launch file's own shape.
-                    return self.gui_launch_collection_entry(
-                        &GuiMusicCollectionSite(dest),
-                        GuiLaunchCollectionTarget::Music,
-                        destination,
-                    );
+                    // `tree-accordion-library-roots` design D8) and saves the
+                    // album its Hero keeps (that change's design D9), in the
+                    // launch file's own shape.
+                    return self.gui_launch_music_entry(dest, destination);
                 }
                 let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);
@@ -394,6 +396,26 @@ impl GuiCore {
                 }
             })
             .collect()
+    }
+
+    /// A Music destination's saved entry (change `tree-accordion-library-roots`
+    /// design D9): the album its Hero keeps, as the entry's one pick under the
+    /// collection that holds it. A destination the session keeps no album for
+    /// writes nothing, so it opens on the first album of the first collection.
+    /// The entry's `group_ids` carry the open collection (task 7.3).
+    fn gui_launch_music_entry(
+        &self,
+        dest: MusicDestination,
+        destination: TabIdentity,
+    ) -> Option<GuiDestinationCollections> {
+        let pick = super::store::saved_music_pick(&self.app, &self.gui, dest)?;
+        Some(GuiDestinationCollections {
+            destination,
+            target: GuiLaunchCollectionTarget::Music,
+            group_ids: Vec::new(),
+            order: None,
+            picks: vec![pick],
+        })
     }
 
     /// One destination's saved entry, read from its own site: a destination
@@ -442,9 +464,9 @@ impl GuiCore {
             }
             // Music paints no collection dropdown (change
             // `tree-accordion-library-roots` design D8): its launch entry
-            // saves and restores through `GuiMusicCollectionSite` alone. Home,
-            // and a single Shows, Audiobooks, or plain Emby destination, carry
-            // no dropdown either.
+            // saves and restores the kept album through the Music store alone
+            // (that change's design D9). Home, and a single Shows,
+            // Audiobooks, or plain Emby destination, carry no dropdown either.
             GuiDestinationKind::Music { .. }
             | GuiDestinationKind::Home
             | GuiDestinationKind::Shows { .. }

@@ -157,19 +157,20 @@ fn a_landing_presents_the_album_with_the_track_selected() {
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .music_union_picks
+            .music_kept_albums
             .get(&dest)
             .cloned()),
         Some(ALBUM.to_string()),
-        "the album is the destination's pick"
+        "the album is the destination's kept album"
     );
 }
 
-/// Contract (spec `item-library-navigation`, *A member of an aggregate*): an
-/// aggregate destination opens with the item's folder as its only checked
-/// member, and the album is that member's pick.
+/// Contract (spec `item-library-navigation`, *A member of an aggregate*; change
+/// `tree-accordion-library-roots` design D9): an aggregate destination keeps the
+/// item's album, so its Hero shows the album of the member folder the queue row
+/// named while every member's list paints.
 #[test]
-fn a_member_landing_checks_only_its_own_folder() {
+fn a_member_landing_keeps_its_own_folders_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond(200, ALBUM_DIRECTORY);
@@ -184,19 +185,11 @@ fn a_member_landing_checks_only_its_own_folder() {
 
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_groups
+            .music_kept_albums
             .get(&dest)
-            .map(|selection| selection.set.clone())),
-        Some(GuiCollectionSet::Checked(vec![FOLDER_B.to_string()])),
-        "the aggregate destination checks the item's own folder alone"
-    );
-    assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_picks
-            .get(&(dest, FOLDER_B.to_string()))
             .cloned()),
         Some(ALBUM.to_string()),
-        "the album is the checked member's pick"
+        "the album is the aggregate destination's kept album"
     );
     assert_eq!(
         section.hero.as_ref().map(|hero| hero.title.as_str()),

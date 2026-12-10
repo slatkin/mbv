@@ -250,7 +250,7 @@ fn music_grouped() -> Harness {
             .collect();
         app.seed_gui_music_albums_for_test(0, &artist_id(artist), &refs);
     }
-    app.pick_gui_album_for_test(0, &artist_id(0), &album_id(0, 1));
+    app.pick_gui_album_for_test(0, &album_id(0, 1));
     harness
 }
 

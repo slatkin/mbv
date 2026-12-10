@@ -519,14 +519,14 @@ fn reconcile_destinations(app: &mut App) {
 /// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
 /// on their own*; change `add-subsonic-service` design D13): the reconcile
 /// clears only the Service whose mapping changed, so an Emby Music destination
-/// and a Subsonic folder at equal indexes keep their own selection state.
+/// and a Subsonic folder at equal indexes keep their own kept album.
 ///
 /// Regression guard for the PR 1100 review finding of 2026-12-07: the clear
 /// took a bare library index across both Services, so a Subsonic membership
 /// change reset the Emby destination at the same index — index 0 in nearly
 /// every install.
 #[test]
-fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
+fn a_subsonic_membership_change_keeps_an_emby_kept_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = app_with_music_groups(&http);
@@ -546,18 +546,9 @@ fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
     let emby = MusicDestination::emby(0);
     let subsonic = MusicDestination::subsonic(0);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_groups.insert(
-            emby,
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
-            },
-        );
-        gui.library_groups.insert(
-            subsonic,
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![FOLDER_A.to_string()]),
-            },
-        );
+        gui.music_kept_albums.insert(emby, "alb-ill".to_string());
+        gui.music_kept_albums
+            .insert(subsonic, "alb-folder-a".to_string());
     });
     // The first pass takes the two-folder aggregate as its observation.
     reconcile_destinations(&mut app);
@@ -567,17 +558,17 @@ fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
 
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_groups
+            .music_kept_albums
             .get(&emby)
-            .map(|selection| selection.set.clone())),
-        Some(GuiCollectionSet::Checked(vec![HIPHOP.to_string()])),
-        "the Emby destination at the same index keeps its group selection"
+            .cloned()),
+        Some("alb-ill".to_string()),
+        "the Emby destination at the same index keeps its kept album"
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_groups
+            .music_kept_albums
             .get(&subsonic)
-            .map(|selection| selection.set.clone())),
+            .cloned()),
         None,
         "the Subsonic destination whose membership changed is cleared"
     );

@@ -22,7 +22,7 @@ use mbv_ui_model::music_grouping::ArtistKey;
 
 use crate::{TestCore, test_core_with, test_emby_client};
 
-/// The checked group the fixtures load, as the Music library seeds it.
+/// The collection the fixtures load, as the Music library seeds it.
 const HIPHOP: &str = "grp-hiphop";
 
 /// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
@@ -32,8 +32,8 @@ const MUSIC_LIB: &str = "lib-music";
 /// seconds)` tracks.
 type TrackSeed<'a> = (&'a str, &'a [(&'a str, &'a str, i64, i64)]);
 
-/// One album as the union reads it, with the display artist and release year
-/// its row facts come from.
+/// One album as the projection reads it, with the display artist and release
+/// year its row facts come from.
 fn album(id: &str, name: &str, artist: &str, year: u32) -> MusicAlbum {
     MusicAlbum {
         id: id.to_string(),
@@ -68,10 +68,10 @@ const SOUL_TRACKS: [(&str, &str, i64, i64); 1] = [("trk-me", "Me Myself and I", 
 /// The second De La Soul album's one track.
 const DEAD_TRACKS: [(&str, &str, i64, i64); 1] = [("trk-talkin", "Talkin' Bout Hey Love", 1, 240)];
 
-/// A core thread over a Music library whose checked group holds `albums` and
+/// A core thread over a Music library whose collection holds `albums` and
 /// the cached `tracks`, and the Library section the first tick sent: the
 /// albums land on the App's Client-only fetch channel and that tick drains
-/// them, so the section carries the union the frames are minted from.
+/// them, so the section carries the lists the frames are minted from.
 fn music_frames_core(
     albums: Vec<MusicAlbum>,
     tracks: &[TrackSeed<'_>],
@@ -81,7 +81,6 @@ fn music_frames_core(
     let mut test = test_core_with(app);
     let core = test.core.app_mut();
     core.seed_gui_music_library_for_test(test_emby_client(&http));
-    core.seed_gui_library_groups_for_test(0, HIPHOP);
     core.seed_gui_music_albums_for_test(0, HIPHOP, &[]);
     for (album_id, album_tracks) in tracks {
         core.seed_gui_album_tracks_for_test(album_id, album_tracks);
@@ -138,7 +137,7 @@ fn workspace_body(hero: &GuiHeroFrame) -> &GuiListFrame {
     }
 }
 
-/// The collection prefix every row of the checked group carries (change
+/// The collection prefix every row of the loaded collection carries (change
 /// `tree-accordion-library-roots` design D5).
 const HIPHOP_PREFIX: &str = "collection:grp-hiphop/";
 
@@ -179,7 +178,7 @@ fn the_music_tree_keys_every_row_by_its_item() {
 #[test]
 fn the_album_hero_body_is_keyed_by_the_album_and_its_tracks() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
-    let hero = section.hero.expect("the union picks an album");
+    let hero = section.hero.expect("the Hero shows an album");
     let body = workspace_body(&hero);
 
     assert_eq!(body.id.to_string(), "music-hero:album:alb-ill");

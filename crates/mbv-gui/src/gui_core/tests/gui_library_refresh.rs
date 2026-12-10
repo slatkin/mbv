@@ -137,7 +137,6 @@ fn music_app(http: &MockHttp) -> App {
     tab.nav_stack.push(level(HIPHOP, Vec::new()));
     app.push_library_for_test(tab);
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    app.seed_gui_library_groups_for_test(0, HIPHOP);
     app.seed_gui_music_albums_for_test(0, HIPHOP, &[("alb-one", "Album One")]);
     app
 }

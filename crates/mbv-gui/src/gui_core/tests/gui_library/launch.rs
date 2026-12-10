@@ -187,35 +187,53 @@ fn a_saved_checked_set_restores_as_saved(
     }
 }
 
-/// The Music entry keeps the launch file's shape and round-trips its group ids
-/// in saved order (change `tree-accordion-library-roots` design D8): the
-/// destination paints no collection dropdown, so no collection target names it,
-/// and the entry still saves `Music` as its target with the ids and the picks.
-/// Task 7.3 turns the ids into the open collection.
+/// The Music entry keeps the launch file's shape and round-trips the album its
+/// Hero keeps as one pick under the collection that holds it (change
+/// `tree-accordion-library-roots` design D9): the destination paints no
+/// collection dropdown, so no collection target names it, and the entry saves
+/// `Music` as its target with the pick. Task 7.3 saves the open collection in
+/// the entry's ids.
 #[test]
-fn a_saved_music_entry_restores_its_group_ids() {
+fn a_saved_music_entry_round_trips_the_kept_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut source = app_with_music_groups(&http);
     source.disconnect_emby_client_for_test();
     crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_groups.insert(
-            MusicDestination::emby(0),
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![SOUL.to_string(), HIPHOP.to_string()]),
-            },
-        );
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(
+                HIPHOP.to_string(),
+                GuiGroupAlbums::Loaded(vec![stored_album(
+                    "alb-paul",
+                    "Paul's Boutique",
+                    "Beastie Boys",
+                    1989,
+                )]),
+            );
+        state
+            .music_kept_albums
+            .insert(MusicDestination::emby(0), "alb-paul".to_string());
     });
     // The one read of the session's own state: the core takes the stub state,
-    // so the save sees the seeded set and the restore below starts empty.
+    // so the save sees the kept album and the restore below starts empty.
     let saved =
         crate::gui_core::test_support::core_holding_stub_gui(&mut source).gui_launch_state();
     let entry = saved.collections.first().expect("the Music entry saves");
     assert_eq!(entry.target, mbv_config::GuiLaunchCollectionTarget::Music);
     assert_eq!(
-        entry.group_ids,
-        [SOUL.to_string(), HIPHOP.to_string()],
-        "the entry saves the checked ids in press order"
+        entry.picks,
+        [mbv_config::GuiGroupPick {
+            group_id: HIPHOP.to_string(),
+            album_id: "alb-paul".to_string(),
+        }],
+        "the entry saves one pick, under the collection that holds the album"
+    );
+    assert!(
+        entry.group_ids.is_empty(),
+        "no open collection saves here yet"
     );
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
@@ -232,18 +250,16 @@ fn a_saved_music_entry_restores_its_group_ids() {
         &loaded,
         &loaded.destination
     ));
-    let stored = crate::gui_core::test_support::stub_gui_state(|state| {
+    let kept = crate::gui_core::test_support::stub_gui_state(|state| {
         state
-            .library_groups
+            .music_kept_albums
             .get(&MusicDestination::emby(0))
-            .expect("the saved Music set restores")
-            .set
-            .clone()
+            .cloned()
     });
     assert_eq!(
-        stored.checked_keys(),
-        [SOUL.to_string(), HIPHOP.to_string()].as_slice(),
-        "the saved Music ids restore in their saved order"
+        kept,
+        Some("alb-paul".to_string()),
+        "the saved pick is the destination's kept album again"
     );
 }
 
@@ -293,12 +309,12 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
 }
 
 /// A saved entry of a resting destination installs (gui-collection-dropdown
-/// design D13): a Music library the session has not opened holds no group
-/// list, so the restore must not wait for a catalog the resting tab never
-/// loads — the saved groups install as saved, and the per-frame effective read
-/// drops a group the landed catalog no longer holds.
+/// design D13; change `tree-accordion-library-roots` design D9): a Music
+/// library the session has not opened holds no group list, so the restore must
+/// not wait for a catalog the resting tab never loads — the saved pick installs
+/// as saved, and the Hero falls back when the album is gone.
 #[test]
-fn a_saved_resting_music_set_installs_without_a_group_list() {
+fn a_saved_resting_music_pick_installs_without_a_group_list() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = make_app_stub();
     app.seed_music_levels_for_test(&["group", "album"]);
@@ -314,9 +330,12 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
         collections: vec![mbv_config::GuiDestinationCollections {
             destination: destination.clone(),
             target: mbv_config::GuiLaunchCollectionTarget::Music,
-            group_ids: vec![SOUL.to_string()],
+            group_ids: Vec::new(),
             order: None,
-            picks: Vec::new(),
+            picks: vec![mbv_config::GuiGroupPick {
+                group_id: SOUL.to_string(),
+                album_id: "alb-3ft".to_string(),
+            }],
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
@@ -329,18 +348,16 @@ fn a_saved_resting_music_set_installs_without_a_group_list() {
         "a resting destination's entry needs no retry"
     );
 
-    let stored = crate::gui_core::test_support::stub_gui_state(|state| {
+    let kept = crate::gui_core::test_support::stub_gui_state(|state| {
         state
-            .library_groups
+            .music_kept_albums
             .get(&MusicDestination::emby(0))
-            .expect("the saved resting set installs with no group list to retain against")
-            .set
-            .clone()
+            .cloned()
     });
     assert_eq!(
-        stored.checked_keys(),
-        [SOUL.to_string()].as_slice(),
-        "the saved group installs as saved"
+        kept,
+        Some("alb-3ft".to_string()),
+        "the saved pick installs with no group list to check it against"
     );
 }
 
@@ -396,11 +413,12 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
     );
 }
 
-/// A saved group the library no longer holds falls back to All
+/// A saved pick whose collection the library no longer holds keeps no album
 /// (gui-collection-dropdown "The collection selection persists per
-/// destination", scenario "A saved collection no longer exists").
+/// destination", scenario "A saved collection no longer exists"), so the Hero
+/// falls back to the first album of the first collection.
 #[test]
-fn a_saved_group_no_longer_held_restores_as_all() {
+fn a_saved_pick_whose_collection_vanished_keeps_no_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = app_with_music_groups(&http);
@@ -411,9 +429,12 @@ fn a_saved_group_no_longer_held_restores_as_all() {
         collections: vec![mbv_config::GuiDestinationCollections {
             destination: destination.clone(),
             target: mbv_config::GuiLaunchCollectionTarget::Music,
-            group_ids: vec!["grp-gone".to_string()],
+            group_ids: Vec::new(),
             order: None,
-            picks: Vec::new(),
+            picks: vec![mbv_config::GuiGroupPick {
+                group_id: "grp-gone".to_string(),
+                album_id: "alb-gone".to_string(),
+            }],
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
@@ -429,11 +450,14 @@ fn a_saved_group_no_longer_held_restores_as_all() {
 
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|state| state
-            .library_groups
+            .music_kept_albums
             .contains_key(&MusicDestination::emby(0))),
-        "the vanished group restores as All: no entry is stored"
+        "a pick of a vanished collection keeps no album"
     );
-    assert!(app.try_recv_lib_event().is_none(), "All fetches nothing");
+    assert!(
+        app.try_recv_lib_event().is_none(),
+        "the restore fetches nothing"
+    );
 }
 
 /// A stub `App` whose catalog holds two Movies libraries, as a fresh start

@@ -1,14 +1,15 @@
 //! The GUI launch location (add-gui-library-panel design D9): the exit save
 //! into the GUI's own state file, and the start restore of the destination and
-//! the saved collection sets. The state directory is a `TestStateDirGuard`
+//! the saved album of its Music destinations. The state directory is a `TestStateDirGuard`
 //! scratch path, and every Emby answer comes from the in-memory mock transport,
 //! so no request leaves the process and no live Owner, Service, or window runs
 //! (design D13).
 
 use mbv_client_core::{ClientTickHost, stub_app_with_local_daemon_events, stub_app_with_queue};
 use mbv_config::{
-    GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchState,
-    TabIdentity, TestStateDirGuard, first_launch, load_gui_launch_state, save_gui_launch_state,
+    GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
+    GuiLaunchState, TabIdentity, TestStateDirGuard, first_launch, load_gui_launch_state,
+    save_gui_launch_state,
 };
 use mbv_emby_model::EmbyItem;
 use mbv_gui::bridge::library::GuiLibraryCommand;
@@ -92,11 +93,12 @@ fn a_saved_pin_survives_an_orderly_exit_without_a_pin_command() {
     assert!(saved.pinned, "the held pin was saved at exit");
 }
 
-/// The start restore opens the saved destination with the saved groups the
-/// library still holds, and drops the one it does not: the saved set names
-/// Hip-Hop, Soul, and a group the library no longer has.
+/// The start restore opens the saved destination and keeps its saved album: the
+/// entry names Hip-Hop, Soul, and a collection the library no longer has, and
+/// its pick names a Hip-Hop album the destination holds (change
+/// `tree-accordion-library-roots` design D9).
 #[test]
-fn a_restored_location_drops_a_group_the_library_no_longer_has() {
+fn a_restored_location_keeps_the_saved_album() {
     let _guard = TestStateDirGuard::new();
     save_gui_launch_state(&GuiLaunchState {
         version: GUI_LAUNCH_STATE_VERSION,
@@ -106,7 +108,10 @@ fn a_restored_location_drops_a_group_the_library_no_longer_has() {
             target: GuiLaunchCollectionTarget::Music,
             group_ids: vec!["grp-hiphop".into(), "grp-gone".into()],
             order: None,
-            picks: Vec::new(),
+            picks: vec![GuiGroupPick {
+                group_id: "grp-hiphop".into(),
+                album_id: "alb-ill".into(),
+            }],
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
@@ -122,15 +127,17 @@ fn a_restored_location_drops_a_group_the_library_no_longer_has() {
         TabSelection::library(ServiceKind::Emby, 0)
     );
     assert_eq!(
-        test.core.app_mut().gui_library_groups_for_test(0),
-        Some("grp-hiphop".to_string())
+        test.core.app_mut().gui_music_kept_album_for_test(0),
+        Some("alb-ill".to_string()),
+        "the saved pick is the destination's kept album"
     );
 }
 
-/// When every saved group is gone, no choice is restored: the destination opens
-/// on its first group (design D6).
+/// A saved pick whose collection the destination lost is not restored, so the
+/// Hero falls back to the first album of the first collection (spec "Music
+/// keeps its last picked album", "The kept album is gone").
 #[test]
-fn a_restored_location_whose_groups_are_all_gone_selects_the_first_group() {
+fn a_restored_album_whose_collection_is_gone_is_not_kept() {
     let _guard = TestStateDirGuard::new();
     save_gui_launch_state(&GuiLaunchState {
         version: GUI_LAUNCH_STATE_VERSION,
@@ -138,9 +145,12 @@ fn a_restored_location_whose_groups_are_all_gone_selects_the_first_group() {
         collections: vec![GuiDestinationCollections {
             destination: library_identity(MUSIC_LIBRARY.0),
             target: GuiLaunchCollectionTarget::Music,
-            group_ids: vec!["grp-gone".into(), "grp-also-gone".into()],
+            group_ids: vec!["grp-gone".into()],
             order: None,
-            picks: Vec::new(),
+            picks: vec![GuiGroupPick {
+                group_id: "grp-gone".into(),
+                album_id: "alb-gone".into(),
+            }],
         }],
         shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
@@ -152,9 +162,9 @@ fn a_restored_location_whose_groups_are_all_gone_selects_the_first_group() {
     let mut test = core_with_seeded_catalog(seed_music);
 
     assert_eq!(
-        test.core.app_mut().gui_library_groups_for_test(0),
+        test.core.app_mut().gui_music_kept_album_for_test(0),
         None,
-        "a saved group the library lost leaves the default first group selected"
+        "a pick the destination no longer holds keeps no album"
     );
 }
 

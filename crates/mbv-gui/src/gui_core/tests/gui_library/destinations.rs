@@ -372,25 +372,14 @@ fn the_current_tab_names_the_movies_destination() {
 /// A runtime membership change clears the aggregate's per-destination state
 /// (design D2; the spec's "Membership changes at runtime"): hiding one of two
 /// members reverts the destination to the remaining library's own tab, and the
-/// lead-keyed member selector, picks, union pick, and artist page do not leak
-/// into it. The first pass observes the aggregate, so the change is the second
+/// lead-keyed kept album and artist page do not leak into it. The first pass observes the aggregate, so the change is the second
 /// pass's, as a settings edit or a catalog rebuild makes it while mbv runs.
 #[test]
 fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     let mut app = app_with_two_music_libraries();
     stub_gui_state(|gui| {
-        gui.library_groups.insert(
-            MusicDestination::emby(0),
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec!["grp-a".to_string()]),
-            },
-        );
-        gui.library_picks.insert(
-            (MusicDestination::emby(0), "grp-a".to_string()),
-            "alb-a".to_string(),
-        );
-        gui.music_union_picks
-            .insert(MusicDestination::emby(0), "alb-union".to_string());
+        gui.music_kept_albums
+            .insert(MusicDestination::emby(0), "alb-a".to_string());
         gui.music_artist_pages.insert(
             MusicDestination::emby(0),
             GuiMusicArtistPagePick {
@@ -425,14 +414,9 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     );
     stub_gui_state(|gui| {
         assert!(
-            !gui.library_groups.contains_key(&MusicDestination::emby(0)),
-            "the member selector's checked set cleared"
-        );
-        assert!(gui.library_picks.is_empty(), "the group picks cleared");
-        assert!(
-            !gui.music_union_picks
+            !gui.music_kept_albums
                 .contains_key(&MusicDestination::emby(0)),
-            "the union pick cleared"
+            "the kept album cleared"
         );
         assert!(
             !gui.music_artist_pages

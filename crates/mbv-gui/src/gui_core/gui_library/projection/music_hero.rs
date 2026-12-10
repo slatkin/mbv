@@ -1,15 +1,14 @@
 //! The Music Hero's facts and the subject a Music list or Hero act names (design
 //! D5, D11, D13; gui-music-artist-page design D1; change
-//! `tree-accordion-library-roots` design D5, D6): the one pick rule over the
-//! per-collection artist lists, the Hero's subject from it, the row key the list
-//! fills, and the neighbour art the pick warms. The lists themselves are
-//! [`super`]'s.
+//! `tree-accordion-library-roots` design D5, D9): the one pick rule over the
+//! per-collection artist lists — the artist page first, then the destination's
+//! kept album — the Hero's subject from it, the row key the list fills, and the
+//! neighbour art the pick warms. The lists themselves are [`super`]'s.
 
 use mbv_client_core::App;
 use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
-use super::super::collection::GuiCollectionSet;
 use super::super::music::GuiMusicArtistPagePick;
 use super::super::tabs::MusicDestination;
 use super::{GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicCollection};
@@ -61,18 +60,17 @@ pub(super) fn warm_music_hero_neighbours(
 
 /// The Hero's facts for the picked subject (design D5, D13;
 /// gui-music-artist-page design D1; change `tree-accordion-library-roots`
-/// design D5): the artist page first — when the library's page pick names an
-/// artist the picked collection still lists, the subject is that artist's page,
-/// built from that collection's row for it, so one artist's page under Jazz
-/// holds Jazz's albums alone. Otherwise the subject is the picked album as
-/// before, and the header reads the album's own artist. The projection test is
-/// the one rule that drops the page: a collection change clears no entry, so a
-/// dropped artist's page simply stops resolving.
+/// design D5, D9): the artist page first — when the library's page pick names
+/// an artist the picked collection still lists, the subject is that artist's
+/// page, built from that collection's row for it, so one artist's page under
+/// Jazz holds Jazz's albums alone. Otherwise the subject is the destination's
+/// kept album, and the header reads the album's own artist. The projection
+/// test is the one rule that drops the page: a collection change clears no
+/// entry, so a dropped artist's page simply stops resolving.
 pub(super) fn music_hero(
     app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
-    set: &GuiCollectionSet,
     collections: &[GuiMusicCollection],
 ) -> Option<GuiMusicHero> {
     if let Some((collection, artist)) = gui
@@ -92,7 +90,7 @@ pub(super) fn music_hero(
             }),
         });
     }
-    let picked = picked_album_id(gui, dest, set, collections)?;
+    let picked = kept_album_id(gui, dest, collections)?;
     let (artist, album) = find_album(collections, &picked)?;
     Some(GuiMusicHero {
         artist: artist.name.clone(),
@@ -102,17 +100,14 @@ pub(super) fn music_hero(
     })
 }
 
-/// The picked album id under the selection (gui-collection-dropdown design
-/// D11; change `tree-accordion-library-roots` design D6): one checked
-/// collection's kept pick while the projection lists it, and that collection's
-/// first album otherwise; All or several collections' session union pick while
-/// the projection lists it, else the first collection's first album. The pick
-/// stays the collection's own, so a checked collection's Hero never shows
-/// another collection's album. `None` while no collection lists an album.
-fn picked_album_id(
+/// The album the Hero shows (change `tree-accordion-library-roots` design D9):
+/// the destination's one kept album while the collections list it, and the
+/// first album of the first collection otherwise, so opening or closing a
+/// collection never moves the Hero and a kept album the library lost falls
+/// back to a real album. `None` while no collection lists an album.
+fn kept_album_id(
     gui: &GuiClientState,
     dest: MusicDestination,
-    set: &GuiCollectionSet,
     collections: &[GuiMusicCollection],
 ) -> Option<String> {
     let holds = |album_id: &str| {
@@ -123,33 +118,12 @@ fn picked_album_id(
                 .any(|artist| artist.albums.iter().any(|album| album.album_id == album_id))
         })
     };
-    let single = match set {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().map(String::as_str),
-        _ => None,
-    };
-    if let Some(group_id) = single
-        && let Some(pick) = library_group_pick(gui, dest, group_id)
-        && holds(pick.as_str())
+    if let Some(kept) = gui.music_kept_albums.get(&dest)
+        && holds(kept.as_str())
     {
-        return Some(pick.clone());
+        return Some(kept.clone());
     }
-    if single.is_none()
-        && let Some(pick) = gui.music_union_picks.get(&dest)
-        && holds(pick.as_str())
-    {
-        return Some(pick.clone());
-    }
-    // The fallback stays inside the checked collection, whose rows the Hero
-    // belongs to; the album-only shape's one list is unnamed, so it answers for
-    // the library's own key.
-    let scope = single
-        .and_then(|key| {
-            collections
-                .iter()
-                .find(|collection| collection.key == key || collection.key.is_empty())
-        })
-        .or_else(|| collections.first())?;
-    first_album(scope)
+    collections.first().and_then(first_album)
 }
 
 /// The first album of a collection in list order: its first artist's first
@@ -160,21 +134,6 @@ fn first_album(collection: &GuiMusicCollection) -> Option<String> {
         .iter()
         .find_map(|artist| artist.albums.first())
         .map(|album| album.album_id.clone())
-}
-
-/// The kept pick of one checked group (design D11): the pick the launch file
-/// saves, that the group's album list keeps. The pick map is keyed by the
-/// owned id pair, so the lookup scans its few entries against the borrowed id
-/// instead of cloning the id for a key.
-fn library_group_pick<'a>(
-    gui: &'a GuiClientState,
-    dest: MusicDestination,
-    group_id: &str,
-) -> Option<&'a String> {
-    gui.library_picks
-        .iter()
-        .find(|((pick_dest, id), _)| *pick_dest == dest && id == group_id)
-        .map(|(_, pick)| pick)
 }
 
 /// The picked subject's row key in the artist tree (design D6; change

@@ -231,12 +231,6 @@ fn a_press_on_a_collection_row_picks_no_row() {
 fn app_with_a_failed_collection(http: &MockHttp) -> App {
     let app = app_with_music_groups(http);
     crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_groups.insert(
-            MusicDestination::emby(0),
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
-            },
-        );
         state
             .music_albums
             .entry(MusicDestination::emby(0))

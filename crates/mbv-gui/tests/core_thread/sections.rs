@@ -209,13 +209,12 @@ fn a_drain_hook_sends_the_gated_sections_it_changed(
     assert_eq!(carried_gated(&test.next_batch()), expected.to_vec());
 }
 
-/// Seed one Music library whose checked group `grp-hiphop` has no albums, so a
+/// Seed one Music library whose collection `grp-hiphop` has no albums, so a
 /// fetched group-album result changes what the Library section builds.
 fn seed_empty_group_albums(test: &mut TestCore) {
     let http = MockHttp::new();
     let app = test.core.app_mut();
     app.seed_gui_music_library_for_test(test_emby_client(&http));
-    app.seed_gui_library_groups_for_test(0, "grp-hiphop");
     app.seed_gui_music_albums_for_test(0, "grp-hiphop", &[]);
 }
 

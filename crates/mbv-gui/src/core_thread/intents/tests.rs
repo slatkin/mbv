@@ -30,7 +30,7 @@ use mbv_ui_model::tab_selection::TabSelection;
 use mbv_ui_msg::{Msg, QueueInsertAt, QueueRequest};
 use rstest::rstest;
 
-/// The stub's Grouped Music library, and its one checked group.
+/// The stub's Grouped Music library, and one of its collections.
 const LIB_ID: &str = "lib-music";
 const HIPHOP: &str = "grp-hiphop";
 
@@ -98,8 +98,8 @@ fn cached_track(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
 }
 
 /// A stub `App` whose active tab is a Grouped Music library over the
-/// in-memory mock transport: Hip-Hop is the one checked group, its store holds
-/// the picked album [`ALBUM_ID`], and the album's cached tracklist holds
+/// in-memory mock transport: Hip-Hop is one of its collections, its store holds
+/// the kept album [`ALBUM_ID`], and the album's cached tracklist holds
 /// [`TRACK_ID`]. The store seeds alone, so no request leaves the process.
 fn music_app() -> App {
     let http = MockHttp::new();
@@ -122,9 +122,8 @@ fn music_app() -> App {
     tab.nav_stack.push(level(HIPHOP, "Hip-Hop", Vec::new()));
     app.push_library_for_test(tab);
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    app.seed_gui_library_groups_for_test(0, HIPHOP);
     app.seed_gui_music_albums_for_test(0, HIPHOP, &[(ALBUM_ID, "Paul's Boutique")]);
-    app.pick_gui_album_for_test(0, HIPHOP, ALBUM_ID);
+    app.pick_gui_album_for_test(0, ALBUM_ID);
     app.seed_album_track_items_for_test(ALBUM_ID, vec![cached_track(TRACK_ID, "Shake Your Rump")]);
     app
 }
@@ -143,9 +142,9 @@ fn drop_of(key: &str, target: GuiListId, anchor: GuiRowAnchor) -> GuiListAct {
     GuiListAct::Drop(GuiRowKey::new(key), GuiListDrop { target, anchor })
 }
 
-/// The picked album row's key, as the tree paints it (change
-/// `tree-accordion-library-roots` design D5): the checked group's collection
-/// prefix, then the album's own encoding.
+/// The kept album row's key, as the tree paints it (change
+/// `tree-accordion-library-roots` design D5): the collection's row key prefix,
+/// then the album's own encoding.
 fn album_row_key() -> String {
     format!("collection:{HIPHOP}/album:{ALBUM_ID}")
 }
