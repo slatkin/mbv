@@ -7,8 +7,10 @@
 //!
 //! Every fact the row paints is data: the neutral row the core minted, the
 //! window's row state, and the two subtree facts. The swatch position comes
-//! from the row's own [`TreeExtra::Item`], so a filter's re-count reaches the
-//! paint without a second walk. The row's fill lives on the hover host as
+//! from the row's own [`TreeExtra::Item`], which the row build counts from the
+//! frame's branch rows under the row's root, so a filter reaches the paint
+//! without a second walk and leaves every swatch where it was. The row's fill
+//! lives on the hover host as
 //! `--row-fill` (gui-row-hover-actions design D2), so the row button and the
 //! controls that cover its trailing end paint the same fill, with the shared
 //! fill precedence; an open row paints no fill of its own (design D7). The group's last row paints
@@ -28,9 +30,10 @@ use crate::window::components::list::host::{
     row_markers, tail_border,
 };
 use crate::window::components::list::row::LevelRow;
-use crate::window::components::tree_rail::{RailTone, TreeRail, swatch_index, swatch_var};
+use crate::window::components::tree_rail::{RailTone, TreeRail};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::icons::{ChevronDown, ChevronRight};
+use crate::window::swatch::{swatch_index, swatch_var};
 use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
@@ -172,8 +175,8 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     }
 }
 
-/// The row's painted sibling position (design D4): the fact the derive step
-/// wrote, or 0 on a row that carries none.
+/// The row's swatch position (design D4): the frame count the row build wrote,
+/// or 0 on a row that carries none.
 fn sibling(row: &ListRow<GuiRowKey, TreeExtra>) -> usize {
     match &row.extra {
         TreeExtra::Item {

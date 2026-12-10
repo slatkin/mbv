@@ -86,13 +86,14 @@ mod tests;
 pub(super) enum TreeExtra {
     /// The row paints the shared cells alone.
     None,
-    /// A painted tree item's place (design D3, D4): the sibling position its
+    /// A painted tree item's place (design D3, D4): the swatch position its
     /// branch painter reads and the well edge its leaf painter reads. The
     /// row's own role says which fact the row has.
     Item {
-        /// The 0-based count of the painted `Branch` rows under the row's
-        /// root — a branch row's fact, and `None` on every other row. A
-        /// filter re-counts it, and a scroll never changes it.
+        /// The 0-based place of the row among the frame's `Branch` rows under
+        /// its root — a branch row's fact, and `None` on every other row. The
+        /// frame counts it before any filter, so a filter repaints no swatch
+        /// and a scroll never changes one.
         sibling: Option<usize>,
         /// The leaf's place in its painted run — a nested leaf's fact, and
         /// `None` on every other row. It sets the well's gaps above and below

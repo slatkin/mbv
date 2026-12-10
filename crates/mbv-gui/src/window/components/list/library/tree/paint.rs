@@ -1,11 +1,14 @@
 //! TREE's painted rows (design D3, D4, D6, D11): the frame's rows under the
 //! open nodes, the filter, and the rename draft, and the tree facts the walk
-//! assigns — each branch's painted sibling position and each leaf's place in
-//! its painted run.
+//! assigns — each branch's swatch position, counted from the frame, and each
+//! leaf's place in its painted run.
 //!
 //! The walk is one pass: it keeps the pending heading and spacer, the chain of
-//! painted open facts, the painted branch count under the current root, and
-//! the leaf run in progress, so no pass re-reads the frame.
+//! painted open facts, and the leaf run in progress, so no pass re-reads the
+//! frame. A branch row's swatch position is no paint fact at all: the frame's
+//! own branch rows under its root count it (change
+//! `artist-page-album-sections`), so a filter narrows which branches paint
+//! without moving a swatch.
 //!
 //! The chain also carries the motion the last open or close recorded (change
 //! `tree-accordion-animated-toggles`): every row under a node the write grew
@@ -21,6 +24,7 @@ use crate::window::components::list::{ListRow, RowMotion};
 use crate::window::list_states::ListState;
 
 use super::super::rows::filter_match;
+use super::rows::sibling_positions;
 use super::{TreeExtra, narrowing};
 
 /// What one painted row hands the rows below it (change
@@ -105,31 +109,27 @@ fn close_run(rows: &mut [ListRow<GuiRowKey, TreeExtra>], run: &mut Vec<usize>) {
 }
 
 /// The tree facts of one painted item row (design D3, D4): a `Root` and a
-/// `Collection` restart the painted branch count and end the leaf run, so the
-/// artist roots an open collection holds stay the roots of their own group
-/// (`tree-accordion-library-roots` design D5); a `Branch` takes the next sibling
-/// position and ends the run, and a `Leaf` at depth 1 or more joins the run — a
-/// leaf at another depth starts a new one. A flat list's leaf at depth 0 carries
-/// no facts.
+/// `Collection` end the leaf run, so the artist roots an open collection holds
+/// stay the roots of their own group (`tree-accordion-library-roots` design D5);
+/// a `Branch` takes the swatch position `position` names and ends the run, and a
+/// `Leaf` at depth 1 or more joins the run — a leaf at another depth starts a
+/// new one. A flat list's leaf at depth 0 carries no facts.
 fn item_extra(
     row: &GuiListRowFrame,
+    position: Option<usize>,
     rows: &mut [ListRow<GuiRowKey, TreeExtra>],
     run: &mut Vec<usize>,
     run_depth: &mut usize,
-    sibling: &mut usize,
 ) -> TreeExtra {
     match row.role {
         GuiRowRole::Root | GuiRowRole::Collection => {
             close_run(rows, run);
-            *sibling = 0;
             TreeExtra::None
         }
         GuiRowRole::Branch => {
             close_run(rows, run);
-            let painted_sibling = *sibling;
-            *sibling += 1;
             TreeExtra::Item {
-                sibling: Some(painted_sibling),
+                sibling: position,
                 well: None,
             }
         }
@@ -172,15 +172,16 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     let motion = state.motion.as_ref();
     let grow: &[GuiRowKey] = motion.map_or(&[], |held| &held.grow);
     let shrink: &[GuiRowKey] = motion.map_or(&[], |held| &held.shrink);
+    // The swatch position of every frame row, counted from the frame before the
+    // filter drops any: the walk reads a position by the row's own index, so a
+    // filtered branch keeps the swatch it had unfiltered (design D4).
+    let siblings = sibling_positions(frame);
     let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
     let mut open_facts: HashMap<GuiRowKey, bool> = HashMap::new();
     let mut chain: Vec<Handed> = Vec::new();
     let mut pending_heading: Option<GuiListRowFrame> = None;
     let mut pending_spacer: Option<GuiListRowFrame> = None;
     let mut emitted = false;
-    // The painted `Branch` rows under the current root, counted from 0: a
-    // `Root` row restarts the count (design D4).
-    let mut sibling = 0usize;
     // The painted row positions of the leaf run in progress, and the depth the
     // run's leaves sit at: a row that is not a leaf, or a leaf at another
     // depth, ends the run (design D3).
@@ -238,7 +239,7 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                     above.motion = inherited;
                     rows.push(above);
                 }
-                let extra = item_extra(row, &mut rows, &mut run, &mut run_depth, &mut sibling);
+                let extra = item_extra(row, siblings[index], &mut rows, &mut run, &mut run_depth);
                 // A row that is shrinking out is no fact of the list's: the
                 // window's keys, the accordion, the rail, the drag, and the
                 // pinned band name the rows the animation ends with.
