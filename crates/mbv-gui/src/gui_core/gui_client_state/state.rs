@@ -82,6 +82,13 @@ pub struct GuiClientState {
     /// aggregate keeps no album-only override and its own destination paints
     /// the configured shape again.
     pub(crate) subsonic_destination_members: Vec<(usize, Vec<usize>)>,
+    /// The Subsonic Library layout the GUI last observed, in the form's own
+    /// value grammar, `None` before the first reconcile (change
+    /// `unify-service-setup-lifecycle`, design D9). The frame path compares the
+    /// layout the configuration names against it: a changed layout dropped the
+    /// rows of the shape the commit cleared, so the destinations' album lists go
+    /// once and only then.
+    pub(crate) subsonic_layout: Option<String>,
     /// The music library's album-list state, by Music destination, then by
     /// group key.
     pub(crate) music_albums: std::collections::HashMap<
@@ -307,6 +314,7 @@ impl GuiClientState {
             player_auto_hide,
             destination_members: Vec::new(),
             subsonic_destination_members: Vec::new(),
+            subsonic_layout: None,
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
             music_kept_albums: std::collections::HashMap::new(),

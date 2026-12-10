@@ -19,6 +19,7 @@
 //! clears a destination's per-destination state when its members change.
 
 use mbv_client_core::App;
+use mbv_client_core::forms::subsonic_layout;
 use std::collections::{BTreeMap, HashSet};
 
 use mbv_config::{Config, LibraryAggregation};
@@ -190,6 +191,7 @@ pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, me
 pub(crate) fn sync_destination_members(app: &mut App, gui: &mut GuiClientState) {
     sync_emby_destination_members(app, gui);
     sync_subsonic_destination_members(app, gui);
+    sync_subsonic_layout(app, gui);
 }
 
 /// Reconcile the Emby destinations: one entry per destination, by lead library
@@ -275,6 +277,39 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
         }
     }
     gui.subsonic_destination_members = current;
+}
+
+/// Drop the Subsonic Music destinations' album rows when the Library layout in
+/// force changed (change `unify-service-setup-lifecycle`, design D9; spec
+/// `subsonic-music-library`): the commit cleared the core's folders' listings
+/// and the artist levels, so the rows one shape loaded are not the rows of the
+/// other. The clear names every member's own destination, because an
+/// aggregate's member keeps its list under the member's destination (change
+/// `add-subsonic-service` design D3), and it rides the same reconcile the
+/// membership change does, so no frame paints a row the commit cleared.
+///
+/// The observation takes the layout the configuration names, so the drop runs
+/// once per change and a session's first pass drops nothing: a fresh store
+/// holds no row.
+fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
+    let layout = app.with_config(|config| subsonic_layout(&config.subsonic_music.levels));
+    let changed = gui
+        .subsonic_layout
+        .as_deref()
+        .is_some_and(|previous| previous != layout);
+    gui.subsonic_layout = Some(layout.to_owned());
+    if !changed {
+        return;
+    }
+    let members: Vec<usize> = subsonic_destinations(app)
+        .into_iter()
+        .flat_map(|destination| destination.members)
+        .collect();
+    for member in members {
+        let dest = MusicDestination::subsonic(member);
+        gui.music_albums.remove(&dest);
+        gui.music_albums_refreshing.retain(|(key, _)| *key != dest);
+    }
 }
 
 /// Clear one destination's per-destination GUI state, by its Music destination

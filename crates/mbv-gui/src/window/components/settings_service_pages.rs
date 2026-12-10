@@ -63,7 +63,7 @@ use crate::window::settings::state::SettingsState;
 pub(crate) mod snapcast;
 mod subsonic;
 
-use subsonic::{subsonic_layout_choice, subsonic_setup_fields};
+use subsonic::{subsonic_layout_choice, subsonic_layout_readout, subsonic_setup_fields};
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
@@ -190,7 +190,7 @@ fn connection_card(
         )
     } else {
         disabled_well(
-            disabled_setup_values(setup),
+            disabled_setup_values(card, setup),
             Attribute::new("data-settings-setup", card.wire(), None, false),
         )
     };
@@ -496,8 +496,10 @@ pub(in crate::window::components) fn disabled_well(
 /// The read-only values a disabled Emby, Audiobookshelf, or Subsonic page
 /// paints: the saved server URL, then the saved username where the record
 /// carries one (the Emby and Subsonic records carry the account's name;
-/// Audiobookshelf has none, because its credential is an API key).
-fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
+/// Audiobookshelf has none, because its credential is an API key), then, on the
+/// Subsonic page, the Library layout in force (change
+/// `unify-service-setup-lifecycle`, design D9; spec `subsonic-music-library`).
+fn disabled_setup_values(card: SetupCard, setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
     let mut values = vec![disabled_value(
         "Server URL",
         setup.committed_server_url.clone(),
@@ -509,6 +511,9 @@ fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
             setup.committed_username.clone(),
             "username",
         ));
+    }
+    if card == SetupCard::Subsonic {
+        values.push(subsonic_layout_readout(&setup.layout));
     }
     values
 }

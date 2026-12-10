@@ -259,6 +259,17 @@ fn emby_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
     )
 }
 
+/// A frame over the Subsonic page carrying its connection form's facts.
+fn subsonic_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
+    page_frame(
+        GuiSettingsSection::ServiceSubsonic,
+        GuiSettingsContent::ServiceSubsonic {
+            state: "Not configured".to_owned(),
+            setup,
+        },
+    )
+}
+
 /// A frame over the Snapcast page carrying the Service's card facts.
 fn snapcast_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
     page_frame(
@@ -616,3 +627,4 @@ fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
 
 mod services;
 mod setup_secrets;
+mod subsonic_page;

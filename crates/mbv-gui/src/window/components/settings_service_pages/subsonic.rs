@@ -10,7 +10,7 @@ use mbv_client_core::forms::{SUBSONIC_LAYOUT_FIELD, SUBSONIC_SETUP_RULES, identi
 
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::window::components::settings_row::{
-    SettingsRowPick, SettingsWellChoice, SettingsWellField, pick_entries,
+    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, SettingsWellField, pick_entries,
 };
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
@@ -18,7 +18,7 @@ use crate::window::settings::service_setup::{
 };
 use crate::window::settings::state::SettingsState;
 
-use super::{field_value, saved_credential_hint};
+use super::{disabled_value, field_value, saved_credential_hint};
 
 /// The Subsonic setup form's fields, over the window's field list, in
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
@@ -163,6 +163,28 @@ pub(in crate::window::components) fn subsonic_layout_choice(
             ],
         },
     }
+}
+
+/// The Library layout a disabled Subsonic page shows as a read-only value
+/// (change `unify-service-setup-lifecycle`, design D9; spec
+/// `subsonic-music-library` *A disabled Subsonic page shows the layout*): the
+/// layout in force under the caption the pick carries, with the label the
+/// pick's own row shows, in the shared disabled view's shape.
+pub(in crate::window::components) fn subsonic_layout_readout(layout: &str) -> SettingsWellBlock {
+    disabled_value(
+        SUBSONIC_LAYOUT_CAPTION,
+        layout_label(layout),
+        SUBSONIC_LAYOUT_FIELD,
+    )
+}
+
+/// The label [`SUBSONIC_LAYOUTS`] gives the layout value `layout`, empty for a
+/// value it names none of — the answer the pick paints for the same value.
+fn layout_label(layout: &str) -> &'static str {
+    SUBSONIC_LAYOUTS
+        .iter()
+        .find(|(value, _)| *value == layout)
+        .map_or("", |(_, label)| *label)
 }
 
 /// The Library layout pick's caption, as the well paints it and the menu names
