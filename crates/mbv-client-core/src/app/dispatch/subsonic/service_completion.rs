@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
-    classify_subsonic_failure,
+    SubsonicWorkerStep, classify_subsonic_failure,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 
@@ -61,9 +61,10 @@ impl App {
     }
 
     /// Store the candidate's setup and password through the Subsonic
-    /// lifecycle, then report Ready with the client the validation built. A
-    /// failed commit restores the state the attempt started from and reports it
-    /// on the form.
+    /// lifecycle, report Ready with the client the validation built, and run
+    /// the one post-Ready step every commit shares
+    /// ([`Self::load_subsonic_music_folders`], design D1). A failed commit
+    /// restores the state the attempt started from and reports it on the form.
     fn commit_subsonic_setup(
         &mut self,
         generation: SetupGeneration,
@@ -79,11 +80,12 @@ impl App {
                 self.subsonic_runtime
                     .commit_ready(generation, candidate.client);
                 // A commit holds no folder list of its own, so the committed
-                // setup lists its Music folders at once: the answer stores them
-                // and starts the level warm-up, as the Emby setup's does. A
-                // first setup would otherwise list nothing until the next
-                // startup, leaving its Music library empty until a restart.
-                self.list_subsonic_music_folders();
+                // setup runs the shared post-Ready step at once: the answer
+                // stores the folders and starts the level warm-up, as the Emby
+                // setup's does. A first setup would otherwise list nothing
+                // until the next startup, leaving its Music library empty until
+                // a restart.
+                self.load_subsonic_music_folders();
                 self.setup.subsonic_setup_form = None;
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
@@ -104,14 +106,17 @@ impl App {
         }
     }
 
-    /// Apply the startup worker's answer (change `add-subsonic-service`, task
-    /// 8.2): `ping` and the Music folder list answered, so the runtime holds
-    /// the client and the folders and reports Ready; a rejected credential
-    /// reports Needs authentication and every other failure Unavailable, with
-    /// the stored credential kept (spec `subsonic-service` *Subsonic is a
-    /// singleton Remote Service*, *Every request is bounded and failures are
-    /// classified*). A completion from a superseded generation is dropped
-    /// whole, and no other Service is touched either way.
+    /// Apply a Subsonic worker's answer (change `add-subsonic-service`, task
+    /// 8.2): the startup worker's `ping`, which proves the credential and
+    /// reports Ready with the client it built, then hands over to the one
+    /// post-Ready step ([`Self::load_subsonic_music_folders`], design D1); and
+    /// that step's folder list, which the runtime stores before the Music
+    /// warm-up starts. A rejected credential reports Needs authentication and
+    /// every other failure Unavailable, with the stored credential kept (spec
+    /// `subsonic-service` *Subsonic is a singleton Remote Service*, *Every
+    /// request is bounded and failures are classified*). A completion from a
+    /// superseded generation is dropped whole, and no other Service is touched
+    /// either way.
     pub(in crate::app) fn apply_subsonic_startup_completion(
         &mut self,
         completion: SubsonicStartupCompletion,
@@ -121,16 +126,22 @@ impl App {
             return;
         }
         match completion.result {
-            Ok((client, folders)) => {
+            Ok(SubsonicWorkerStep::Pinged(client)) => {
                 if self
                     .subsonic_runtime
                     .commit_ready(completion.generation, client)
                 {
-                    self.subsonic_runtime.folders = folders;
-                    // The Music folders are known now, so the level warm-up
-                    // starts: the Emby warm-up's own Ready hook.
-                    self.spawn_subsonic_music_group_warmup();
+                    // The credential is good and the Service is Ready, so the
+                    // shared step runs: it lists the Music folders and, once
+                    // they land, warms the levels they browse by.
+                    self.load_subsonic_music_folders();
                 }
+            }
+            Ok(SubsonicWorkerStep::Listed(folders)) => {
+                self.subsonic_runtime.folders = folders;
+                // The Music folders are known now, so the level warm-up
+                // starts: the Emby warm-up's own Ready hook.
+                self.spawn_subsonic_music_group_warmup();
             }
             Err(error) => {
                 let state = classify_subsonic_failure(&error);

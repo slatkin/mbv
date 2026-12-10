@@ -20,17 +20,20 @@ use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 
 impl App {
-    /// List the committed setup's Music folders through the startup worker the
-    /// Enable toggle runs, so a commit needs no restart: a commit carries no
-    /// folder list of its own, and a Music library shows nothing without one.
-    /// The worker is issued under the committed generation, so the gate accepts
-    /// its answer: [`Self::apply_subsonic_startup_completion`] stores the
-    /// folders and starts the Music warm-up.
-    pub(in crate::app) fn list_subsonic_music_folders(&mut self) {
+    /// The one Subsonic step after a credential is known good (design D1):
+    /// list the committed setup's Music folders and, once they land, warm the
+    /// levels a Music library browses by. A commit carries no folder list of
+    /// its own, and a Music library shows nothing without one, so the startup
+    /// completion calls this after its `ping` and every commit path calls it
+    /// after `commit_ready` under the committed generation, with no restart.
+    /// The load is issued under that generation, so the gate accepts its
+    /// answer: [`Self::apply_subsonic_startup_completion`] stores the folders
+    /// and starts the Music warm-up.
+    pub(in crate::app) fn load_subsonic_music_folders(&mut self) {
         let config = self.config.lock().unwrap().clone();
         let generation = self.subsonic_runtime.generation();
         self.setup.subsonic_startup_rx = Some(
-            crate::app::dispatch::session::service_startup::start_subsonic_startup(
+            crate::app::dispatch::session::service_startup::start_subsonic_folder_load(
                 config, generation,
             ),
         );
@@ -148,10 +151,11 @@ impl App {
                 self.subsonic_runtime
                     .commit_ready(replacement_generation, client);
                 // The clear dropped the old server's folder list, and the
-                // replacement holds none of its own: listing the new server's
-                // folders now is what gives its Music library a destination and
-                // starts the level warm-up, with no restart.
-                self.list_subsonic_music_folders();
+                // replacement holds none of its own: the shared post-Ready
+                // step lists the new server's folders now, which gives its
+                // Music library a destination and starts the level warm-up,
+                // with no restart.
+                self.load_subsonic_music_folders();
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

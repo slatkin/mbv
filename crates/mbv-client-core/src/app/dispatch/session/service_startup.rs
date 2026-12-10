@@ -32,8 +32,9 @@ pub(in crate::app) use self::snapcast::{start_snapcast_setup_test, start_snapcas
 pub(in crate::app) use self::subsonic::{
     SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicSetupRequest,
     SubsonicSetupTestCompletion, SubsonicStartupCompletion, SubsonicStartupReceiver,
-    SubsonicValidatedCandidate, classify_subsonic_failure, start_subsonic_setup,
-    start_subsonic_setup_test, start_subsonic_startup,
+    SubsonicValidatedCandidate, SubsonicWorkerStep, classify_subsonic_failure,
+    start_subsonic_folder_load, start_subsonic_setup, start_subsonic_setup_test,
+    start_subsonic_startup,
 };
 
 use mbv_config::Service;

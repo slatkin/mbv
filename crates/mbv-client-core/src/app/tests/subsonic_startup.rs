@@ -7,6 +7,7 @@ use super::*;
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    SubsonicWorkerStep,
 };
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
@@ -36,10 +37,10 @@ fn client() -> SubsonicClient {
     .expect("the committed values build a client")
 }
 
-/// One startup worker's answer, as it sends it.
+/// One Subsonic worker's answer, as it sends it.
 fn completion(
     generation: SetupGeneration,
-    result: Result<(SubsonicClient, Vec<MusicFolder>), SubsonicError>,
+    result: Result<SubsonicWorkerStep, SubsonicError>,
 ) -> SubsonicStartupCompletion {
     SubsonicStartupCompletion { generation, result }
 }
@@ -70,21 +71,34 @@ fn app_with_a_committed_setup() -> (App, SetupGeneration) {
 }
 
 /// Contract (spec `subsonic-service` *Subsonic is a singleton Remote Service*,
-/// design D9): `ping` and `getMusicFolders` answered, so the runtime holds the
-/// client and the folders and reports Ready.
+/// design D1; change `unify-service-setup-lifecycle` row 1.1): `ping` answered,
+/// so the runtime holds the client and reports Ready, and the one post-Ready
+/// step follows under the committed generation, its folder list stored.
 #[test]
-fn startup_lists_the_music_folders_and_reports_ready() {
+fn startup_reports_ready_and_runs_the_music_folder_load() {
     let _guard = TestStateDirGuard::new();
     let (mut app, generation) = app_with_a_committed_setup();
 
     app.apply_subsonic_startup_completion(completion(
         generation,
-        Ok((client(), vec![music_folder()])),
+        Ok(SubsonicWorkerStep::Pinged(client())),
     ));
 
     assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
-    assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
     assert!(app.subsonic_runtime.gate.committed.is_some());
+    let load = app
+        .setup
+        .subsonic_startup_rx
+        .take()
+        .expect("the Ready startup runs the shared Music folder load");
+    assert!(app.subsonic_runtime.accepts(load.generation));
+
+    app.apply_subsonic_startup_completion(completion(
+        load.generation,
+        Ok(SubsonicWorkerStep::Listed(vec![music_folder()])),
+    ));
+
+    assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
 }
 
 /// Contract (spec `subsonic-service` *Subsonic is a singleton Remote Service*,

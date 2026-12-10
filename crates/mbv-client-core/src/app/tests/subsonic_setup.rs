@@ -6,6 +6,7 @@
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    SubsonicWorkerStep,
 };
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -113,8 +114,8 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
 }
 
 /// Contract (the Library a commit opens): a commit carries the client but no
-/// Music folder list, so it starts the startup worker's folder listing under
-/// the generation the gate still holds, and that worker's answer stores the
+/// Music folder list, so it runs the shared post-Ready folder load under the
+/// generation the gate still holds, and that worker's answer stores the
 /// folders. Without it the list -- and the Music library with it -- stayed
 /// empty until the next launch.
 #[test]
@@ -143,15 +144,7 @@ fn a_committed_setup_starts_the_music_folder_listing() {
 
     app.apply_subsonic_startup_completion(SubsonicStartupCompletion {
         generation: listing.generation,
-        result: Ok((
-            SubsonicClient::new(
-                COMMITTING_SERVER,
-                "ada",
-                &SubsonicAuth::Password("secret".into()),
-            )
-            .expect("the committed values build a client"),
-            vec![music_folder()],
-        )),
+        result: Ok(SubsonicWorkerStep::Listed(vec![music_folder()])),
     });
 
     assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
@@ -305,4 +298,57 @@ fn a_replacement_clears_owned_state_and_the_queue() {
         }
         _ => panic!("the replacement removes the Subsonic slot"),
     }
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 1.1, design D1): a
+/// replacement runs the one post-Ready Music folder load a first commit runs,
+/// under the committed generation and without a second credential check, so
+/// the new server's Music library fills with no restart. Its answer stores the
+/// folders, as the first commit's does.
+#[test]
+fn a_replacement_runs_the_same_music_folder_load() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, _cmd_rx) = tests::stub_app_with_queue_and_cmd_rx(0);
+    mbv_config::persist_subsonic_setup_and_secret(
+        &committed_setup("https://music.example.test", "ada"),
+        "old-secret",
+    )
+    .expect("the committed setup");
+    app.config.lock().unwrap().subsonic_setup =
+        Some(committed_setup("https://music.example.test", "ada"));
+    let generation = app.subsonic_runtime.begin_setup();
+    app.subsonic_runtime.commit_ready(
+        generation,
+        SubsonicClient::new(
+            "https://music.example.test",
+            "ada",
+            &SubsonicAuth::Password("old-secret".into()),
+        )
+        .expect("the committed values build a client"),
+    );
+    app.setup.pending_subsonic_replacement = Some(
+        crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
+            candidate: candidate(COMMITTING_SERVER, "alan"),
+            previous_state: ServiceState::Ready,
+        },
+    );
+
+    app.replace_subsonic_confirmed(generation);
+
+    let listing = app
+        .setup
+        .subsonic_startup_rx
+        .take()
+        .expect("the replacement starts the same Music folder load");
+    assert!(
+        app.subsonic_runtime.accepts(listing.generation),
+        "the gate accepts the listing the replacement issued"
+    );
+
+    app.apply_subsonic_startup_completion(SubsonicStartupCompletion {
+        generation: listing.generation,
+        result: Ok(SubsonicWorkerStep::Listed(vec![music_folder()])),
+    });
+
+    assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
 }
