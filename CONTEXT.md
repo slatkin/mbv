@@ -394,7 +394,7 @@ The non-selectable Heading row that labels a group of media-list Item rows. Arti
 _Avoid_: artist header, group title, section label
 
 ### Artist root
-The selectable tree root row for one artist in the grouped Music browser. It is focusable and expandable. It carries stable Service artist identity or a deterministic fallback. It is the source for artist detail, that is Hero and Workspace, artwork, and artist tracks. It is never played as a target itself. Actions on it walk its settled album leaves. It differs from Group heading. Group heading is a non-selectable visual label elsewhere in the canonical lists. Do not conflate the two. Do not call the artist root a group, heading, or section.
+The selectable artist row of the Music tree, one depth under its open *Collection row*. It is focusable and expandable. It carries stable Service artist identity or a deterministic fallback. It is the source for artist detail, that is Hero and Workspace, artwork, and artist tracks. It is never played as a target itself. Actions on it walk its settled album leaves. It differs from Group heading. Group heading is a non-selectable visual label elsewhere in the canonical lists. Do not conflate the two. Do not call the artist root a group, heading, or section.
 _Avoid_: artist heading, artist group, artist header, group heading (for the root)
 
 ### Music row
@@ -544,8 +544,15 @@ The root-composed Panel that owns the shared Wide and Narrow library skeleton. D
 _Avoid_: destination panel, library screen
 
 ### GUI Library panel
-The GUI Client's Library panel, beside its Queue panel. The design canvas specifies it. The GUI front end holds its interaction state (hover, scroll, open tree nodes, filter text). It holds no cursor and no focus inside the panel. Its keys go to the *Pointer target* ([ADR 0040](docs/adr/0040-gui-key-target-follows-the-pointer.md)). The Client core holds its data selection (destination, selected collections, the Hero's item), its Service data, and its actions ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)).
+The GUI Client's Library panel, beside its Queue panel. The design canvas specifies it. The GUI front end holds its interaction state (hover, scroll, open tree nodes, filter text). It holds no cursor and no focus inside the panel. Its keys go to the *Pointer target* ([ADR 0040](docs/adr/0040-gui-key-target-follows-the-pointer.md)). The Client core holds its data selection (destination, selected collections, each Music destination's open collection and kept Hero album, the Hero's item), its Service data, and its actions ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)).
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
+
+### Collection row
+The expandable top-level row that names one collection of a Music destination in a *Tree list*. An open one shows that collection's artist rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
+
+### Pinned row
+One row of the overlay band at the top of a *Tree list*'s viewport. While the first row in view is inside an open node, the band stacks that node's open ancestors' rows, outermost first, painted as the list paints them. A pinned row takes a press and no other gesture: the press closes its node, picks nothing, and changes no Hero. It takes no layout space, so it changes no scroll range.
+_Avoid_: pinned surface (reserved for the toggle abstraction)
 
 ### Settings screen
 The GUI Client's one Settings screen: the full-window arrangement that replaces the player panel and the *Library panel* while it is open, with a sidebar of sections (the *Services view*, Playback, Display, Session, Library, Queue, Mpv, Actions, Keys, Playlists) and the selected section's content. The GUI front end holds its interaction state (sidebar cursor, keyboard position, form drafts, choice marks, capture state); the *Client core* holds the open section, the section's data, and the actions ([ADR 0037](docs/adr/0037-gui-settings-screen-owns-its-interaction-state.md)). The rebindable function-key open actions reach it through the core's Keyboard Router.
@@ -556,20 +563,19 @@ A *GUI Library panel* destination that presents two or more visible libraries of
 _Avoid_: merged library, combined tab, library group, group tab
 
 ### Member library
-One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID. Only the lead presents a GUI destination tab: a non-lead member has no tab in the GUI tab strip. It is not a *Mark*, and not a member row of a group.
+One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. In a Music aggregate destination each member's rows paint under its own *Collection row*. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID. Only the lead presents a GUI destination tab: a non-lead member has no tab in the GUI tab strip. It is not a *Mark*, and not a member row of a group.
 _Avoid_: aggregated library, child library, sub-library, member (bare)
 
 ### Collection dropdown
-A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Music groups, Podcast shows, Feeds subscriptions, or Emby feed-group folders. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
+A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Podcast shows, Feeds subscriptions, or Emby feed-group folders. A Music destination paints no dropdown; its *Collection row*s narrow the tree. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
 _Avoid_: multi-pill, filter pill, collection pill
 
 ### Letter rail
-The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. A press jumps the list to the first row of that letter. A letter with no rows is disabled.
+The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. In a *Tree list* with *Collection row*s, the rail shows only while the first row in view is inside an open collection, and its letters cover only that collection's artist rows. A press jumps the list to the first row of that letter. A letter with no rows is disabled.
 _Avoid_: alphabet bar, jump bar
 
 ### Library Status bar
-The *GUI Library panel*'s bottom bar: the canvas key hints on the left and the location on the right: the destination, `All` or the names of the checked collections, and the picked item. The shared prefix state replaces the hints while active. The bar shows no toast: toasts show as floating cards from the `Toasts` section, painted by `toast_stack.rs`.
-_Avoid_: footer (for this bar), breadcrumb bar
+Retired. The GUI Client paints no Library Status bar. The footer line carries the shared prefix-armed state, and the *Collection dropdown* names the checked collections.
 
 ### Library Hero overlay
 A Library-panel-local detail surface for a selected hero-bearing browser row in non-Wide geometry. It is centered in and confined to 90 percent of the visible Library pane. In non-Wide geometry that pane is the inset list box of the browser. The Selector row and the spacer band below it stay outside both the overlay frame and its dimmed backdrop. It reuses the shared Hero header, overview (including cast and crew), artwork, and optional Workspace content. Its provider-link row stays plain text. It leaves a visible Queue independently operable. Library focus can end it with Esc or a click on the dimmed Library remainder. Change of destination ends it. It differs from application popups and from the four anchored Sidebars.
@@ -720,7 +726,7 @@ The *Library list* level that paints top-level rows only. Home, Emby (Favourites
 _Avoid_: flat row list, single-level list, simple list
 
 ### Tree list
-The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
+The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it. An open write closes the row's open siblings, so one open path runs per tree level. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
 _Avoid_: nested list, hierarchy list, tree widget
 
 ### Queue list
