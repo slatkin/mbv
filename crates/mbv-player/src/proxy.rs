@@ -96,12 +96,18 @@ impl PlayerProxy {
             .play_queue(items, start_idx, source, client, initial_volume);
     }
 
+    /// Replace the owner's queue with `slots` and start at `start_idx`.
+    /// `credentials` are the Queue credentials of the slots' Services: a
+    /// replacement drops every credential the owner held, so the caller names
+    /// them for an owner that advertises `queue-credentials`, and passes none
+    /// to any other owner.
     #[must_use]
     pub fn submit_queue_slots(
         &self,
         slots: Vec<ExecSlot>,
         start_idx: usize,
         source: mbv_queue::QueueSource,
+        credentials: Vec<mbv_ctrl::QueueCredential>,
     ) -> bool {
         if slots.is_empty()
             || slots.iter().any(|slot| {
@@ -114,18 +120,24 @@ impl PlayerProxy {
             return false;
         }
         let start_idx = start_idx.min(slots.len() - 1);
+        let slots: Vec<mbv_ctrl::UnifiedQueueSlot> = slots
+            .into_iter()
+            .map(|slot| mbv_ctrl::UnifiedQueueSlot {
+                slot_id: slot.slot_id.raw(),
+                item: slot.item,
+            })
+            .collect();
         self.remote
-            .send_ctrl_cmd(mbv_ctrl::CtrlCmd::unified_queue_replace(
-                slots
-                    .into_iter()
-                    .map(|slot| mbv_ctrl::UnifiedQueueSlot {
-                        slot_id: slot.slot_id.raw(),
-                        item: slot.item,
-                    })
-                    .collect(),
-                Some(start_idx),
+            .send_ctrl_cmd(mbv_ctrl::CtrlCmd::UnifiedQueueReplace {
+                items: slots.iter().map(|slot| slot.item.clone()).collect(),
+                slots,
+                start_idx: Some(start_idx),
                 source,
-            ))
+                start_position_secs: None,
+                op: None,
+                queue: None,
+                credentials,
+            })
     }
 
     pub fn stop(&self) {

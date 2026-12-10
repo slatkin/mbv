@@ -671,10 +671,22 @@ impl App {
                     .count()
                     .min(eligible.len().saturating_sub(1))
             });
+        // This replacement does not pass `App::queue_op`, so it names its own
+        // Queue credentials: the owner drops the ones it held.
+        let credentials = if self
+            .shown_queue_owner_player()
+            .remote()
+            .supports_queue_credentials()
+        {
+            self.queue_credentials_for(eligible.iter().map(|slot| &slot.item))
+        } else {
+            Vec::new()
+        };
         let submitted = self.shown_queue_owner_player().submit_queue_slots(
             eligible,
             start_idx,
             self.playback_queue().source().clone(),
+            credentials,
         );
         if !submitted && self.shown_queue_owner_player().is_remote_disconnected() {
             self.flash(

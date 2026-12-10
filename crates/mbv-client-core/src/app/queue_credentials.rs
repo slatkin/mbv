@@ -68,7 +68,7 @@ impl App {
 
     /// The Queue credentials for the Service kinds among `items`. Only the
     /// secrets of those kinds are read.
-    fn queue_credentials_for<'a>(
+    pub(in crate::app) fn queue_credentials_for<'a>(
         &self,
         items: impl IntoIterator<Item = &'a QueueItem>,
     ) -> Vec<QueueCredential> {

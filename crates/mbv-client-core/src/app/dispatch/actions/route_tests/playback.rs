@@ -265,3 +265,53 @@ fn enqueue_unplayable_selection_keeps_append_submission_without_prompt() {
         )
     }));
 }
+
+/// Contract (spec `packaged-queue-credentials`): a play of an idle queue
+/// replaces the owner's queue, and a replacement drops every held credential, so
+/// it carries one for its Subsonic item. Guards the toast "no Subsonic
+/// credential" after a Client relaunch.
+#[test]
+fn a_cold_start_of_a_subsonic_queue_carries_its_queue_credential() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Subsonic, "secret").unwrap();
+    let mut app = make_app_stub();
+    app.config.lock().unwrap().subsonic_setup =
+        Some(mbv_config::SubsonicSetup::new("http://music.test", "ada"));
+    let (mut remote, _events, commands) =
+        mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+    let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+    compatibility.set(mbv_ctrl::CTRL_CAP_QUEUE_CREDENTIALS, true);
+    remote.set_ctrl_compatibility_for_test(compatibility);
+    remote.update_status(|status| status.active = false);
+    app.seed_active_player_for_test(mbv_player::PlayerProxy::from_remote(remote, false));
+    app.seed_local_queue_items_for_test(
+        vec![mbv_queue::QueueItem::Subsonic(Box::new(
+            mbv_queue::SubsonicQueueItem {
+                library_id: "folder-1".into(),
+                group_id: String::new(),
+                album_id: "album-1".into(),
+                track_id: "track-1".into(),
+                title: "Track".into(),
+                artist: "Artist".into(),
+                album: "Album".into(),
+                duration_secs: 120,
+                cover_id: None,
+                suffix: Some("flac".into()),
+            },
+        ))],
+        0,
+    );
+
+    app.dispatch_queue_play_cursor(0);
+
+    let kinds = commands.try_iter().find_map(|command| match command {
+        CtrlCmd::UnifiedQueueReplace { credentials, .. } => Some(
+            credentials
+                .iter()
+                .map(mbv_ctrl::QueueCredential::kind)
+                .collect::<Vec<_>>(),
+        ),
+        _ => None,
+    });
+    assert_eq!(kinds, Some(vec![mbv_queue::ServiceKind::Subsonic]));
+}

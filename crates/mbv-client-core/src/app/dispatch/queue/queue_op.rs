@@ -97,8 +97,9 @@ impl App {
     /// one queue's slots can never be sent as another queue's edit.
     ///
     /// A Replace or an Append to an owner that advertised `queue-credentials`
-    /// gets its Queue credentials here, the one place every such edit passes
-    /// (design D7 of `mbvd-queue-credentials`).
+    /// gets its Queue credentials here (design D7 of `mbvd-queue-credentials`).
+    /// The one replacement that does not pass here, the cold start of a queue
+    /// play, attaches its own.
     pub(in crate::app) fn queue_op(
         &mut self,
         target: QueueTarget,
