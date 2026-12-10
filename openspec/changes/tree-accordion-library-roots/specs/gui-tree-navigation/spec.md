@@ -267,3 +267,31 @@ A Music destination with no saved open collection SHALL open with every collecti
 - **GIVEN** a launch location saved before this change with only Soul checked in Music
 - **WHEN** the GUI Client starts and the user opens Music
 - **THEN** Soul shows open
+
+### Requirement: A tree node opens and closes with a short animation
+
+In every GUI tree list, the child rows of a node that the user opens or closes SHALL grow and fade in, or shrink and fade out, in 150 ms with an ease-out. An open sibling below the opened node SHALL shrink at the same time, and an open sibling above it SHALL close at once. Pinned rows SHALL NOT animate. A change of the filter text, a restored open collection, and a Playlists refresh SHALL NOT animate.
+
+#### Scenario: A node is opened
+
+- **WHEN** the user opens a closed tree node
+- **THEN** its child rows grow to their full height and fade in, and the row of the node does not move
+
+### Requirement: A collection row shows its album count
+
+A collection row SHALL show the number of its albums at its right end, as `32 albums`, or `1 album` for one. It SHALL show no count while its albums are not loaded.
+
+#### Scenario: A collection loads
+
+- **GIVEN** the collection Jazz is still loading
+- **WHEN** its 32 albums arrive
+- **THEN** the Jazz row shows `32 albums`
+
+### Requirement: A pinned row keeps the width of its list row
+
+A pinned row SHALL have the same left edge and width as its row in the list.
+
+#### Scenario: A row pins
+
+- **WHEN** a tree row shows pinned
+- **THEN** it does not move or change size horizontally
