@@ -113,6 +113,9 @@ pub struct GuiShowsSeries {
     /// The series' seasons in the detail's order; empty while the detail has
     /// not landed.
     pub seasons: Vec<GuiShowsSeasonNode>,
+    /// How many seasons the series row says it holds: the landed detail's, else
+    /// the count the series listing gave; `None` while neither is known.
+    pub season_count: Option<usize>,
     /// The row's art (gui-delineated-rows design D4).
     pub art: GuiRowArt,
     /// The media kind the row shows when it has no image (design D4).
@@ -131,6 +134,10 @@ pub struct GuiShowsSeasonNode {
     /// The season's episodes in their fetch order; `None` until the load
     /// lands.
     pub episodes: Option<Vec<GuiShowsEpisodeRow>>,
+    /// How many episodes the season row says it holds: the landed list's
+    /// length, else the count the season listing gave; `None` while neither is
+    /// known.
+    pub episode_count: Option<usize>,
 }
 
 /// One season pill of a series' Hero (design D12): the detail's seasons in
@@ -556,6 +563,11 @@ impl GuiCore {
                             .seasons
                             .iter()
                             .map(|season| GuiShowsSeasonNode {
+                                episode_count: detail
+                                    .episodes
+                                    .get(&season.id)
+                                    .map(Vec::len)
+                                    .or_else(|| listed_child_count(season)),
                                 id: season.id.clone(),
                                 name: season.name.clone(),
                                 episodes: detail.episodes.get(&season.id).map(|episodes| {
@@ -575,6 +587,9 @@ impl GuiCore {
                     sort_letter: sort_letter(effective_sort_str(item)),
                     expandable: detail.is_none_or(|detail| !detail.seasons.is_empty()),
                     seasons,
+                    season_count: detail
+                        .map(|detail| detail.seasons.len())
+                        .or_else(|| listed_child_count(item)),
                     // The series tree offers no List layout, so its rows stay
                     // Compact (design D10).
                     art: row_art(&self.app, None, emby_row_source(item).as_ref()),
@@ -583,6 +598,12 @@ impl GuiCore {
             })
             .collect()
     }
+}
+
+/// The child count the Service gave with a listed series or season.
+fn listed_child_count(item: &EmbyItem) -> Option<usize> {
+    item.child_count
+        .and_then(|count| usize::try_from(count).ok())
 }
 
 /// The series name a New row leads with, and the key its Title sort compares

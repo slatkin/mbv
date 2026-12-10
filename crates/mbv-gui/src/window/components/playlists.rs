@@ -202,7 +202,7 @@ fn pick_title(frame: &GuiListFrame, pick: &Pick) -> Option<(String, String)> {
         Pick::Playlist(id) => {
             let row = root_row(frame, id)?;
             let count = row.cells.trailing.as_ref()?;
-            Some((row.cells.title.clone(), format!("{} items", count.text)))
+            Some((row.cells.title.clone(), count.text.clone()))
         }
         Pick::Item { playlist, item } => {
             let open = root_row(frame, playlist)?;

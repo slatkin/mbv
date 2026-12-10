@@ -103,7 +103,11 @@ impl App {
                 level,
                 generation,
                 artists,
-            } => self.handle_album_artist_level_fetched(level, generation, artists),
+                track_counts,
+            } => {
+                self.store_music_track_counts(level.service, generation, track_counts);
+                self.handle_album_artist_level_fetched(level, generation, artists);
+            }
             MusicEvent::ArtistItemIdsFetched { artist_items } => {
                 for (name, id) in artist_items {
                     ArtistNameLookup::record(self, &name, id);
@@ -281,6 +285,19 @@ impl App {
         if !artist.is_empty() {
             self.album_artist_cache
                 .insert(key.clone(), artist.to_string());
+        }
+    }
+
+    /// Keep the track counts a Subsonic level fill read, before its artists
+    /// land. A fill the replaced setup outlived stores nothing.
+    fn store_music_track_counts(
+        &mut self,
+        service: mbv_queue::ServiceKind,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        track_counts: Vec<(String, u32)>,
+    ) {
+        if self.music_generation_accepts(service, generation) {
+            self.subsonic_music.store_track_counts(track_counts);
         }
     }
 

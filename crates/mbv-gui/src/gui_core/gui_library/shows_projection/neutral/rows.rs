@@ -14,8 +14,9 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
     GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::gui_core::gui_library::neutral_common::duration_segment;
-use crate::gui_core::gui_library::neutral_common::letter_heading;
+use crate::gui_core::gui_library::neutral_common::{
+    child_count_segment, child_count_text, duration_segment, letter_heading,
+};
 use crate::gui_core::{GuiShowsEpisodeRow, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries};
 
 use super::super::{episode_row_id, season_row_id, series_row_id};
@@ -46,9 +47,9 @@ fn heading_row(letter: char) -> GuiListRowFrame {
     letter_heading(format!("shows-letter:{letter}"), letter)
 }
 
-/// One series row: the tree's top-level row, which opens to show its seasons
-/// and carries its art thumb. A series is a collection, so its hover offers
-/// play, enqueue, and shuffle.
+/// One series row: the tree's top-level row, which opens to show its seasons,
+/// carries its art thumb, and paints its season count. A series is a collection,
+/// so its hover offers play, enqueue, and shuffle.
 fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(series_row_id(&series.id)),
@@ -59,7 +60,9 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
             title: series.title.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: None,
+            trailing: series
+                .season_count
+                .map(|count| child_count_segment(count, "season")),
         },
         columns: Vec::new(),
         description: None,
@@ -122,19 +125,16 @@ fn season_row(series: &GuiShowsSeries, season: &GuiShowsSeasonNode) -> GuiListRo
 }
 
 /// The season row's one fact: `3 episodes` as one plain segment, singular when
-/// one, and empty while the season's episodes have not landed.
+/// one, and empty while no count is known.
 fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
-    let Some(episodes) = season.episodes.as_ref() else {
-        return Vec::new();
-    };
-    let count = episodes.len();
-    vec![GuiMetaSegmentFrame {
-        text: format!(
-            "{count} {}",
-            if count == 1 { "episode" } else { "episodes" }
-        ),
-        kind: GuiMetaKindFrame::Plain,
-    }]
+    season
+        .episode_count
+        .map(|count| GuiMetaSegmentFrame {
+            text: child_count_text(count, "episode"),
+            kind: GuiMetaKindFrame::Plain,
+        })
+        .into_iter()
+        .collect()
 }
 
 /// One episode row of the tree: a leaf at depth two whose key is the tree's own

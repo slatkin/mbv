@@ -95,6 +95,10 @@ pub struct GuiMusicAlbum {
     /// The album's track count and total time, present exactly when `tracks`
     /// is (the tracklist header's facts).
     pub total: Option<GuiMusicTrackTotal>,
+    /// How many tracks the album row says it holds: the cached tracklist's
+    /// length, else the count the Service gave before that load; `None` while
+    /// neither is known.
+    pub track_count: Option<usize>,
 }
 
 /// One tracklist row of the album block (design D5, D7).
@@ -453,8 +457,14 @@ fn music_album(
     year: &str,
     name: &str,
 ) -> GuiMusicAlbum {
-    let tracks = app.music_album_tracks(&album_key(dest, &album.id));
+    let key = album_key(dest, &album.id);
+    let tracks = app.music_album_tracks(&key);
     let landed = (!tracks.is_empty()).then_some(tracks.as_slice());
+    let track_count = landed.map(<[MusicTrack]>::len).or_else(|| {
+        app.music_album_track_count(&key)
+            .or(album.child_count)
+            .and_then(|count| usize::try_from(count).ok())
+    });
     GuiMusicAlbum {
         album: album.clone(),
         album_id: album.id.clone(),
@@ -462,6 +472,7 @@ fn music_album(
         year: year.to_string(),
         total: landed.map(track_total),
         tracks: landed.map(gui_music_tracks),
+        track_count,
     }
 }
 

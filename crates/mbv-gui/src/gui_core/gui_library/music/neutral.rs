@@ -536,33 +536,30 @@ fn meta_entry(segments: Vec<GuiMetaSegmentFrame>) -> GuiHeroMetaFrame {
     }
 }
 
-/// `13 tracks` and `44:25` as typed segments: the track count, then the total
-/// time. The count is singular when it is one, and each value carries its own
-/// type (design D14 of `add-gui-settings-screen`).
-fn track_total_segments(total: &GuiMusicTrackTotal) -> Vec<GuiMetaSegmentFrame> {
-    let (mut segments, time) = track_total_parts(total);
-    segments.push(time);
-    segments
-}
-
-/// The track count's segments and the total time's segment, apart.
-fn track_total_parts(
-    total: &GuiMusicTrackTotal,
-) -> (Vec<GuiMetaSegmentFrame>, GuiMetaSegmentFrame) {
-    let count = vec![
+/// `13 tracks` as typed segments. The count is singular when it is one, and each
+/// value carries its own type (design D14 of `add-gui-settings-screen`).
+fn track_count_segments(count: usize) -> Vec<GuiMetaSegmentFrame> {
+    vec![
         GuiMetaSegmentFrame {
-            text: total.count.to_string(),
+            text: count.to_string(),
             kind: GuiMetaKindFrame::Count,
         },
         GuiMetaSegmentFrame {
-            text: match total.count {
+            text: match count {
                 1 => " track",
                 _ => " tracks",
             }
             .to_owned(),
             kind: GuiMetaKindFrame::Plain,
         },
-    ];
+    ]
+}
+
+/// The track count's segments and the total time's segment, apart.
+fn track_total_parts(
+    total: &GuiMusicTrackTotal,
+) -> (Vec<GuiMetaSegmentFrame>, GuiMetaSegmentFrame) {
+    let count = track_count_segments(total.count);
     let time = GuiMetaSegmentFrame {
         text: total.duration.clone(),
         kind: GuiMetaKindFrame::Time,

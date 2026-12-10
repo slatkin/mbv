@@ -7,16 +7,15 @@
 
 use super::super::{album_row_id, artist_row_id, collection_row_id, in_collection, track_row_id};
 use super::{
-    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, track_row,
-    track_total_segments,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, track_count_segments,
+    track_row, track_total_parts,
 };
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::gui_core::gui_library::neutral_common::letter_heading;
+use crate::gui_core::gui_library::neutral_common::{child_count_segment, letter_heading};
 use mbv_ui_model::music_grouping::ArtistKey;
 
 /// The artist tree's rows in paint order (design D5, D6): one `Collection` row
@@ -57,10 +56,9 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
             title: collection.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: collection.loaded.then(|| GuiMetaSegmentFrame {
-                text: album_count(collection),
-                kind: GuiMetaKindFrame::Count,
-            }),
+            trailing: collection
+                .loaded
+                .then(|| child_count_segment(album_count(collection), "album")),
         },
         columns: Vec::new(),
         description: None,
@@ -76,19 +74,14 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
     }
 }
 
-/// The albums a collection holds, as its row paints them: `32 albums`, in the
-/// singular when the count is one. Every album of the collection lands under one
+/// The albums a collection holds. Every album of the collection lands under one
 /// of its artist rows, so the count is the artists' albums.
-fn album_count(collection: &GuiMusicCollection) -> String {
-    let albums: usize = collection
+fn album_count(collection: &GuiMusicCollection) -> usize {
+    collection
         .artists
         .iter()
         .map(|artist| artist.albums.len())
-        .sum();
-    match albums {
-        1 => "1 album".to_owned(),
-        count => format!("{count} albums"),
-    }
+        .sum()
 }
 
 /// One collection's artist tree at `depth` (design D5, D6): the letter heading
@@ -132,7 +125,7 @@ fn heading_row(collection_key: &str, depth: usize, letter: char) -> GuiListRowFr
 }
 
 /// One artist row: the tree's artist row of `depth`, which opens to show its
-/// albums and carries its art thumb.
+/// albums, carries its art thumb, and paints its album count.
 fn artist_row(collection_key: &str, depth: usize, artist: &GuiMusicArtist) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(in_collection(
@@ -146,7 +139,7 @@ fn artist_row(collection_key: &str, depth: usize, artist: &GuiMusicArtist) -> Gu
             title: artist.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: None,
+            trailing: Some(child_count_segment(artist.albums.len(), "album")),
         },
         columns: Vec::new(),
         description: None,
@@ -182,7 +175,8 @@ fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
 
 /// One album row: a tree parent one depth under its artist, whose year paints
 /// the subtitle cell and whose press picks the album. Its facts carry the track
-/// count and total time once the album's tracklist lands.
+/// count while one is known, and the total time once the album's tracklist
+/// lands.
 fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(in_collection(
@@ -195,10 +189,7 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
             number: None,
             title: album.name.clone(),
             subtitle: (!album.year.is_empty()).then(|| album.year.clone()),
-            facts: album
-                .total
-                .as_ref()
-                .map_or_else(Vec::new, track_total_segments),
+            facts: album_facts(album),
             trailing: None,
         },
         columns: Vec::new(),
@@ -217,6 +208,15 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
             toggle: true,
         },
     }
+}
+
+/// The album row's facts: the track count, then the total time.
+fn album_facts(album: &GuiMusicAlbum) -> Vec<GuiMetaSegmentFrame> {
+    let mut facts = album
+        .track_count
+        .map_or_else(Vec::new, track_count_segments);
+    facts.extend(album.total.as_ref().map(|total| track_total_parts(total).1));
+    facts
 }
 
 /// One track row of the tree: a leaf two depths under its artist, whose key is

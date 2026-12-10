@@ -28,6 +28,9 @@ pub(in crate::app) struct SubsonicMusicCache {
     /// holds disc sub-folders, so these lists are the heaviest rows the
     /// Service caches.
     albums: IndexMap<String, Vec<SubsonicTrack>>,
+    /// Each album's track count, keyed by the album folder id: the level fill
+    /// reads every album folder, and folder view reports no count of its own.
+    track_counts: std::collections::HashMap<String, u32>,
     /// One album-level listing's album rows, keyed by the listing's own key: the
     /// group id in the `["group", "album"]` shape, and the library folder id in
     /// the album-only shape, whose one implicit group is the folder itself, so
@@ -115,6 +118,17 @@ impl SubsonicMusicCache {
         self.roots.contains_key(folder_id)
     }
 
+    /// `album_id`'s track count, once a level fill read its folder.
+    #[must_use]
+    pub(in crate::app) fn track_count(&self, album_id: &str) -> Option<u32> {
+        self.track_counts.get(album_id).copied()
+    }
+
+    /// Take the `(album id, track count)` rows one level fill read.
+    pub(in crate::app) fn store_track_counts(&mut self, counts: Vec<(String, u32)>) {
+        self.track_counts.extend(counts);
+    }
+
     /// `album_id`'s assembled tracks, while the cache holds them.
     #[must_use]
     pub(in crate::app) fn album_tracks(&self, album_id: &str) -> Option<&[SubsonicTrack]> {
@@ -176,6 +190,7 @@ impl SubsonicMusicCache {
     pub(in crate::app) fn clear(&mut self) {
         self.roots.clear();
         self.albums.clear();
+        self.track_counts.clear();
         self.groups.clear();
         self.loading.clear();
         self.roots_loading.clear();

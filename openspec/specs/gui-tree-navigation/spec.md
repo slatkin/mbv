@@ -314,6 +314,22 @@ A collection row SHALL show the number of its albums at its right end, as `32 al
 - **WHEN** its 32 albums arrive
 - **THEN** the Jazz row shows `32 albums`
 
+### Requirement: A tree parent row shows its child count
+
+A tree parent row under or outside a collection SHALL show the number of its children, in the singular for one: a Music artist row its albums and a Shows series row its seasons at its right end, a playlist row its items at its right end, and a Music album row its tracks and a Shows season row its episodes under its title. The count SHALL show while the row is closed. A row SHALL show no count while neither the Service nor a load has given one.
+
+#### Scenario: A closed series
+
+- **GIVEN** a closed series row whose series has four seasons
+- **WHEN** the list paints
+- **THEN** the row shows `4 seasons`
+
+#### Scenario: A closed artist
+
+- **GIVEN** a closed artist row that holds one album
+- **WHEN** the list paints
+- **THEN** the row shows `1 album`
+
 ### Requirement: A pinned row keeps the width of its list row
 
 A pinned row SHALL have the same left edge and width as its row in the list.

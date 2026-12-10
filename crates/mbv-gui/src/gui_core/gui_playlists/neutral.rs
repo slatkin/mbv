@@ -45,11 +45,11 @@ use std::sync::Arc;
 
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame,
-    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 
+use crate::gui_core::gui_library::neutral_common::child_count_segment;
 use crate::gui_core::gui_library::{GuiLayoutList, offered_layout};
 
 use super::{GuiPlaylistItemProjection, GuiPlaylistRowProjection, GuiPlaylistsProjection};
@@ -173,10 +173,10 @@ fn playlist_row(playlist: &GuiPlaylistRowProjection) -> GuiListRowFrame {
             title: playlist.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: Some(GuiMetaSegmentFrame {
-                text: playlist.item_count.to_string(),
-                kind: GuiMetaKindFrame::Count,
-            }),
+            trailing: Some(child_count_segment(
+                usize::try_from(playlist.item_count).unwrap_or(usize::MAX),
+                "item",
+            )),
         },
         columns: Vec::new(),
         description: None,

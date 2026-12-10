@@ -2220,7 +2220,7 @@ Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the
 
 ### Requirement: An open branch row shows that it is open
 
-An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title: a Music album its year, and an open Music album also its track count and total time once its tracklist has loaded; an open Shows season its episode count once its episodes have loaded. The branch row the Hero shows SHALL stay marked while it is open.
+An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title, open or closed: a Music album its year and track count, and a Shows season its episode count. An open Music album SHALL also show its total time once its tracklist has loaded. The branch row the Hero shows SHALL stay marked while it is open.
 
 #### Scenario: An album is opened
 
@@ -2240,6 +2240,12 @@ An open branch row SHALL look different from a closed branch row. A branch row S
 - **GIVEN** an open season whose episodes have loaded
 - **WHEN** the list paints
 - **THEN** the season row's secondary facts show the episode count
+
+#### Scenario: A closed album shows its track count
+
+- **GIVEN** a closed album row of 10 tracks whose tracklist has not loaded
+- **WHEN** the list paints
+- **THEN** the album row's secondary facts show `10 tracks`
 
 ### Requirement: GUI Library rows show hover controls
 

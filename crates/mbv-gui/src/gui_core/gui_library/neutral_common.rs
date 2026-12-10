@@ -11,6 +11,23 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiHeroFacts;
 
+/// The child count a tree parent row paints: `32 albums`, in the singular when
+/// the count is one.
+pub(in crate::gui_core) fn child_count_text(count: usize, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        _ => format!("{count} {noun}s"),
+    }
+}
+
+/// [`child_count_text`] as the segment a top-level row's trailing cell paints.
+pub(in crate::gui_core) fn child_count_segment(count: usize, noun: &str) -> GuiMetaSegmentFrame {
+    GuiMetaSegmentFrame {
+        text: child_count_text(count, noun),
+        kind: GuiMetaKindFrame::Count,
+    }
+}
+
 /// The Hero's action row (design D5): one control per `(id, label)` pair, in
 /// paint order.
 pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {

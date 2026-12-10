@@ -477,6 +477,11 @@ fn the_ready_warm_up_votes_each_album_artist() {
         voted_artists(),
         "the album-only level votes four tracks over one, and the album that names no artist has no row"
     );
+    assert_eq!(
+        app.music_album_track_count(&album_key("al-2")),
+        Some(1),
+        "the fill counts the tracks of an album that names no artist too"
+    );
 }
 
 /// Contract (spec `subsonic-music-library`, *Artists are resolved from track
@@ -535,6 +540,7 @@ fn a_replaced_setup_drops_a_late_level_result() {
             },
             generation,
             artists: vec![("al-1".into(), "De La Soul".into())],
+            track_counts: vec![("al-1".into(), 24)],
         }),
         None,
     );

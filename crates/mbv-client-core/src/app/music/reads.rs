@@ -38,6 +38,18 @@ impl App {
         }
     }
 
+    /// The track count of an album whose row carries none: a Subsonic album's,
+    /// once its level fill read the album folder.
+    #[must_use]
+    pub fn music_album_track_count(&self, key: &MusicKey) -> Option<u32> {
+        match key.service {
+            ServiceKind::Subsonic => self.subsonic_music.track_count(&key.id),
+            // An Emby album row carries its own count, and Audiobookshelf
+            // holds no album.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => None,
+        }
+    }
+
     /// The album-artist rows of `library`'s Service cache, keyed by the bare
     /// album id the grouped plan reads. The cache holds one row per album of
     /// the Service — an album id is unique inside its Service — so the ref

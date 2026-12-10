@@ -52,6 +52,7 @@ fn collection(
                     duration: String::new(),
                 }]),
                 total: None,
+                track_count: Some(1),
             }],
             art: GuiRowArt::NoSource,
             media: GuiRowMediaKind::Audio,

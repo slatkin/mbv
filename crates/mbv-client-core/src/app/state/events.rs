@@ -192,6 +192,10 @@ pub enum MusicEvent {
         level: MusicKey,
         generation: SetupGeneration,
         artists: Vec<(String, String)>,
+        /// `(album id, track count)` for each album whose own listing the fill
+        /// read. Only a Subsonic fill reads them: an Emby album row carries
+        /// its count itself.
+        track_counts: Vec<(String, u32)>,
     },
     /// The Service artist item ids a level fill's tracks named for its voted
     /// artist names, as `(name, id)` pairs. They fill the Music row art map
