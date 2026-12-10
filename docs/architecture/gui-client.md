@@ -2401,6 +2401,36 @@ place in the view where the user saw it. The sibling index the write reads is
 the parent index the frame build computes once per revision: for each
 expandable row key, its nearest earlier row with a smaller depth.
 
+An open or close animates the rows it moves, so an expansion registers as a
+change and not as a jump: 150 ms, ease-out, the child rows growing from no
+height and fading in and the closed node's rows shrinking and fading out while
+the rows below slide. The write records the keys in the list state's
+`motion: Option<TreeMotion>`: an open grows the row it reveals and shrinks the
+open siblings the tree painted *below* it, because the scroll anchor already
+keeps the opened row still while a sibling above closes at once; a close
+shrinks its own node. The row build marks every row under a grow key `Enter`
+and every row under a shrink key `Leave` — a closed node's rows still paint
+while they shrink, which the plain open chain would drop at once — and the
+shell puts `data-row-motion="enter|leave"` on the row's `li`, which the
+stylesheet's `tree-row-enter` and `tree-row-leave` keyframes animate. A
+`Leave` row takes no layout height and is no published key, parent, or open
+fact, so the window, the spacers, the scroll range, the anchor, the rail, the
+drag, and the pinned band all read the state the animation ends in.
+
+Blitz runs a keyframe when the node mounts and reports no `animationend`, so
+the mark is retired by a one-shot timer from the window's `Clock`, the route
+`ArtImage` takes for its retry: no per-frame Rust runs. The timer starts when
+the rows the record moves first paint, so a child load the core answers late
+still animates for its full span, and on its fire the tree clears the record
+and rebuilds the rows without marks. A new write replaces the record and
+cancels the old timer, which is what makes a new open or close stop the
+running one: rows it shrank go at once. A rail jump stops the record before it
+scrolls. Only the user's own writes animate: the frame's open seed and the
+Playlists screen's Refresh open move no row, a filter's typing animates
+nothing, and a pinned row paints the final state. While a row moves, the shell
+paints the rows below the window too, as many as the height the moving row has
+not reached, so the strip they slide over shows rows and not background.
+
 The pinned band is an overlay, not a scroll position. The tree level's shell
 is `position: relative`, and the band paints absolutely at the top of the
 viewport's box over the rows. It takes no layout space, so the scroll range
