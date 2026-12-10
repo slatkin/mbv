@@ -297,46 +297,6 @@ impl App {
         ));
     }
 
-    /// Cancel the Emby setup form: the fields are always visible, so the
-    /// form stays mounted and its fields revert to the committed values while
-    /// a running validation is cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_emby_setup(&mut self) {
-        if let Some(form) = self.setup.emby_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.emby_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.emby_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        let state = self.emby_runtime.state;
-        self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
-    }
-
-    /// Cancel the Audiobookshelf setup form, as [`Self::cancel_emby_setup`]
-    /// does for Emby.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_audiobookshelf_setup(&mut self) {
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.audiobookshelf_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.audiobookshelf_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        self.open_audiobookshelf_setup_from(&config);
-    }
-
     /// Submit the Audiobookshelf setup form: the required check
     /// ([`crate::forms::check_required`]) refuses the first empty field, then
     /// the submit either keeps the saved key or spends the typed one.

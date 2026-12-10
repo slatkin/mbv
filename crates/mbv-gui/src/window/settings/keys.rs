@@ -96,10 +96,11 @@ fn capture_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> boo
     true
 }
 
-/// (4) A text field that holds the keyboard takes the key: Esc cancels the
-/// form and gives the keyboard back, Enter
-/// submits it, and every other key types into the field — the `text`
-/// answer lets the input's own default run and sends nothing to the core.
+/// (4) A text field that holds the keyboard takes the key: Esc leaves the field
+/// and gives the keyboard back to the page without changing a value (change
+/// `unify-service-setup-lifecycle`, design D8), Enter submits the form, and
+/// every other key types into the field — the `text` answer lets the input's own
+/// default run and sends nothing to the core.
 /// Tab's default walks the form's fields and buttons. `None` while no text
 /// field holds the keyboard — a setup well is always visible but holds
 /// nothing until a click into it, or Enter on its field's content entry,
@@ -112,7 +113,7 @@ fn text_field_key(
 ) -> Option<KeyOutcome> {
     ui.text_field.as_ref()?;
     if key.key == "Escape" && bare(key) {
-        state.cancel_settings_form(&settings.content);
+        state.escape_settings_field();
         return Some(KeyOutcome::Handled);
     }
     if key.key == "Enter" && bare(key) {
@@ -177,7 +178,7 @@ fn navigation_key(
     state: &SettingsState,
 ) -> Option<KeyOutcome> {
     if key.key == "Escape" && bare(key) {
-        state.settings_escape(settings);
+        state.settings_escape();
         return Some(KeyOutcome::Handled);
     }
     if pane_tab(key) {

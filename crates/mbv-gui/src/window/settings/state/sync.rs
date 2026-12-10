@@ -9,10 +9,9 @@ use mbv_client_core::forms::FormRefusal;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
+use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{
-    SetupCard, audiobookshelf_draft, emby_draft, subsonic_draft,
-};
+use crate::window::settings::service_setup::{self, SetupCard};
 
 use super::{
     FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
@@ -25,9 +24,10 @@ impl SettingsState {
     /// section change re-anchors the sidebar cursor and moves the keyboard to
     /// the content — opening a section shows it (the spec's *Narrow window*
     /// requirement) — and the frame's answer ends a sent capture. Each setup
-    /// draft seeds from the frame's committed server URL while it is unset —
-    /// a section change resets it, so arriving at a Service page shows the
-    /// saved values. `None` closes the screen's state whole.
+    /// page's fields fill from the saved values when the page first shows, when
+    /// the screen opens, and when the frame's saved count changes (change
+    /// `unify-service-setup-lifecycle`, design D4). `None` closes the screen's
+    /// state whole.
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
         let mut ui = self.ui;
         let Some(settings) = settings else {
@@ -111,33 +111,26 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         }
         next.focus_request = None;
     }
-    if !carries_setup_draft(&settings.content) {
-        // Another page shows: no setup draft rides the screen.
-        next.emby_setup = None;
-        next.audiobookshelf_setup = None;
-        next.subsonic_setup = None;
+    let pages = setup_pages(&settings.content);
+    if pages.is_empty() {
+        // Another page shows: no setup field list rides the screen.
+        next.setup_fields.clear();
         return next;
     }
-    if next.emby_setup.is_none() {
-        next.emby_setup = Some(emby_draft(settings.content.emby_setup()));
-    }
-    // A saved username that arrives after the draft was seeded (Emby's
-    // connect reads it) fills the empty field while the keyboard is not in it.
-    if next.text_field != Some(SettingsForm::EmbySetup)
-        && let Some(draft) = &mut next.emby_setup
-        && draft.username.is_empty()
-    {
-        draft
-            .username
-            .clone_from(&settings.content.emby_setup().committed_username);
-    }
-    if next.audiobookshelf_setup.is_none() {
-        next.audiobookshelf_setup = Some(audiobookshelf_draft(
-            settings.content.audiobookshelf_setup(),
-        ));
-    }
-    if next.subsonic_setup.is_none() {
-        next.subsonic_setup = Some(subsonic_draft(settings.content.subsonic_setup()));
+    // The fill: a page that first shows and a screen that opens start from an
+    // emptied list above, and a raised saved count refills a page that stays
+    // shown. Nothing else fills the fields, so a failed Save, a Test, a
+    // cancelled confirmation, and a Play here toggle keep the typed values.
+    for (card, committed) in pages {
+        if next
+            .setup_list(card)
+            .is_some_and(|list| list.saved == committed.saved)
+        {
+            continue;
+        }
+        if let Some(values) = service_setup::filled_values(card, committed) {
+            next.fill_setup_fields(card, values, committed.saved);
+        }
     }
     next
 }
@@ -212,15 +205,18 @@ fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
     )
 }
 
-/// Whether `content` seeds a setup draft (change `per-source-settings-pages`,
-/// design D5): only the Emby, Audiobookshelf, and Subsonic pages carry the
-/// committed values a draft starts from, so no other page keeps one.
+/// The connection pages the frame shows, each with its setup facts: the cards
+/// whose fields fill from saved values and the values they fill from (change
+/// `unify-service-setup-lifecycle`, design D4). Only the Emby, Audiobookshelf,
+/// and Subsonic pages carry a window-held list, so no other page fills one.
 #[must_use]
-fn carries_setup_draft(content: &GuiSettingsContent) -> bool {
-    matches!(
-        content,
-        GuiSettingsContent::ServiceEmby { .. }
-            | GuiSettingsContent::ServiceAudiobookshelf { .. }
-            | GuiSettingsContent::ServiceSubsonic { .. }
-    )
+fn setup_pages(content: &GuiSettingsContent) -> Vec<(SetupCard, &GuiSettingsSetup)> {
+    match content {
+        GuiSettingsContent::ServiceEmby { setup, .. } => vec![(SetupCard::Emby, setup)],
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
+            vec![(SetupCard::Audiobookshelf, setup)]
+        }
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => vec![(SetupCard::Subsonic, setup)],
+        _ => Vec::new(),
+    }
 }

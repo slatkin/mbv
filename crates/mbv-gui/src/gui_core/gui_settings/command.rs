@@ -14,9 +14,10 @@ use super::GuiSettingsSection;
 use super::snapcast::SnapcastSettingsCommand;
 use crate::gui_core::GuiCore;
 
-/// One setup form a Services section can show (design D5's `cancelSetup`
-/// carries it): the Emby form, the Audiobookshelf form, or the Subsonic form
-/// (change `add-subsonic-service`, design D9).
+/// One Service whose setup form a command carries (change
+/// `unify-service-setup-lifecycle`, design D2): the Emby form, the
+/// Audiobookshelf form, or the Subsonic form (change `add-subsonic-service`,
+/// design D9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
@@ -125,8 +126,6 @@ pub enum GuiSettingsCommand {
         service: mbv_config::Service,
         enabled: bool,
     },
-    /// Cancel the named setup form (row 5.2).
-    CancelSetup { service: GuiSetupService },
     /// Drop the named setup form's refusal when it names `field` (change
     /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
     /// own keystroke clears it, and the core leaves a refusal that names
@@ -235,9 +234,6 @@ impl GuiCore {
             }
             GuiSettingsCommand::SetServiceEnabled { service, enabled } => {
                 self.app.set_service_enabled(service, enabled);
-            }
-            GuiSettingsCommand::CancelSetup { service } => {
-                self.apply_gui_settings_cancel_setup(service);
             }
             GuiSettingsCommand::ClearSetupRefusal { service, field } => {
                 self.apply_gui_settings_clear_setup_refusal(service, &field);

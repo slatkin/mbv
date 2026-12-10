@@ -687,10 +687,9 @@ fn the_credential_mark_follows_the_connection_the_draft_names(
 
     let state = fixture.state.clone();
     let typed = typed_server_url.to_owned();
-    fixture
-        .doc
-        .vdom
-        .in_runtime(move || state.update_emby_setup(move |draft| draft.server_url = typed));
+    fixture.doc.vdom.in_runtime(move || {
+        state.edit_setup_field(SetupCard::Emby, "serverUrl", None, typed);
+    });
     fixture.poll_until_idle();
 
     assert_eq!(
@@ -788,10 +787,8 @@ fn the_credential_mask_follows_the_covering_fact(
     fixture.sync_frame(&carried);
     let state = fixture.state.clone();
     fixture.doc.vdom.in_runtime(move || {
-        state.update_emby_setup(|draft| {
-            draft.server_url = typed_url.to_owned();
-            draft.username = typed_name.to_owned();
-        });
+        state.edit_setup_field(SetupCard::Emby, "serverUrl", None, typed_url.to_owned());
+        state.edit_setup_field(SetupCard::Emby, "username", None, typed_name.to_owned());
     });
     fixture.poll_until_idle();
 

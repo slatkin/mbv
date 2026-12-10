@@ -1,10 +1,10 @@
 //! The Service pages' window-content state (the connection page's visible
-//! fields, `add-snapcast-service`): the draft edits the always-visible Emby
-//! form keeps, the revert and clear that answer the form's Cancel and Clear,
-//! and the footer's one act — the command Enter on a footer entry sends is the
-//! command its press sends, and an unavailable button sends nothing. The
-//! contracts of the card's own paint live beside the card; this module owns
-//! the store.
+//! fields, `add-snapcast-service`): each page's field values and the fill and
+//! keystrokes that write them (change `unify-service-setup-lifecycle`, design
+//! D2, D4), and the footer's one act — the command Enter on a footer entry
+//! sends is the command its press sends, and an unavailable button sends
+//! nothing. The contracts of the card's own paint live beside the card; this
+//! module owns the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
 use mbv_client_core::forms::FormRefusal;
@@ -22,80 +22,37 @@ use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, 
 
 use super::{Facts, frame, press, run, settings_commands};
 
-/// The empty committed setup the removed state leaves behind.
-fn empty_setup() -> GuiSettingsSetup {
-    GuiSettingsSetup::default()
+/// A connection page's frame over `content`.
+fn emby_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::ServiceEmby,
+        &[GuiSettingsSection::ServiceEmby],
+        content,
+    )
 }
 
-/// The committed setup at `server_url`, as a saved connection carries it.
-fn committed_setup(server_url: &str) -> GuiSettingsSetup {
+/// The Emby fields one Save or Test sends, as the window holds them.
+fn emby_fields(state: &SettingsState) -> String {
+    format!("{:?}", state.setup_field_values(SetupCard::Emby))
+}
+
+/// Show the Emby page over `committed`, then type a username and a password
+/// into its form, as the user's keystrokes would.
+fn show_and_type_emby(state: &SettingsState, committed: &GuiSettingsSetup) {
+    state.sync_settings_frame(Some(&emby_frame(connection_page(committed.clone()))));
+    state.edit_setup_field(SetupCard::Emby, "username", None, "typed".to_owned());
+    state.edit_setup_field(SetupCard::Emby, "password", None, "hunter2".to_owned());
+}
+
+/// A saved Emby connection: the server URL and the account name the fill seeds
+/// from, and no credential, because no frame carries one.
+fn saved_emby() -> GuiSettingsSetup {
     GuiSettingsSetup {
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
         saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        committed_server_url: server_url.to_owned(),
         ..GuiSettingsSetup::default()
     }
-}
-
-/// Contract (the Emby page's Clear action): Clear empties the Emby draft's
-/// every field — the state a removal leaves the committed setup in — so the
-/// form matches a removed setup and Save and Cancel grey out until the user
-/// types.
-#[test]
-fn clear_empties_the_emby_draft() {
-    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
-        state.update_emby_setup(|draft| {
-            draft.server_url = "https://emby.example.test".to_owned();
-            draft.username = "viewer".to_owned();
-            draft.password = "hunter2".to_owned();
-        });
-        state.clear_emby_setup_draft();
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&empty_setup())
-        ));
-    });
-    assert_eq!(
-        facts,
-        vec![
-            "draft=Some(EmbySetupDraft { server_url: \"\", username: \"\", password: \"\" }) dirty=false"
-                .to_owned()
-        ]
-    );
-}
-
-/// Contract (the Emby page's Cancel action): Cancel reverts the Emby draft
-/// to the committed server URL with the typed username and password cleared,
-/// and sends the core's own cancel.
-#[test]
-fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
-    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
-        state.update_emby_setup(|draft| {
-            draft.server_url = "https://typed.example.test".to_owned();
-            draft.password = "hunter2".to_owned();
-        });
-        state.cancel_emby_setup_form(&committed_setup("https://emby.example.test"));
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&committed_setup("https://emby.example.test"))
-        ));
-    });
-
-    assert_eq!(
-        facts,
-        vec![
-            "draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"\", password: \"\" }) dirty=false"
-                .to_owned()
-        ]
-    );
-    assert_eq!(
-        settings_commands(&rx),
-        [GuiSettingsCommand::CancelSetup {
-            service: GuiSetupService::Emby,
-        }],
-        "the core's form reverts with the draft"
-    );
 }
 
 /// The Snapcast page's content over one card, configured or not: the card
@@ -428,68 +385,120 @@ fn each_page_lists_its_controls_in_paint_order(
     assert_eq!(entry_ids(&content), expected);
 }
 
-/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
-/// *The setup fields show the saved values*): the Emby draft seeds the saved
-/// server URL and username, and only the password stays empty — an empty
-/// password keeps the saved credential, so the draft is not dirty.
+/// Contract (change `unify-service-setup-lifecycle`, design D4, spec
+/// `gui-settings-screen` *The setup fields show the saved values*): a page that
+/// first shows fills its fields from the saved values, and the secret field
+/// fills empty because no frame carries a credential.
 #[test]
-fn the_emby_draft_seeds_the_saved_username() {
-    let committed = GuiSettingsSetup {
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        ..GuiSettingsSetup::default()
-    };
-    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
-        state.sync_settings_frame(Some(&frame(
-            GuiSettingsSection::ServiceEmby,
-            &[GuiSettingsSection::ServiceEmby],
-            GuiSettingsContent::ServiceEmby {
-                state: "Ready".to_owned(),
-                setup: committed.clone(),
-            },
-        )));
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&committed)
-        ));
+fn a_page_that_first_shows_fills_the_saved_values_with_an_empty_secret() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&emby_frame(connection_page(saved_emby()))));
+        facts.lock().expect("facts").push(emby_fields(state));
     });
     assert_eq!(
         facts,
-        vec!["draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"Ada\", password: \"\" }) dirty=false".to_owned()],
-        "the username seeds, the password stays empty, and the page is clean"
+        vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
+        "the saved URL and username fill, and the password stays empty"
     );
 }
 
-/// Contract: a typed username that differs from the saved one is a change,
-/// while an untouched username is not — the dirty rule counts the field
-/// against the committed username.
+/// Contract (change `unify-service-setup-lifecycle`, design D4): a Save that
+/// fails raises no saved count, so the frame that answers it refills nothing and
+/// the typed secret stays in the form.
 #[test]
-fn the_emby_dirty_rule_counts_a_changed_username() {
-    let committed = GuiSettingsSetup {
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        ..GuiSettingsSetup::default()
-    };
-    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
-        // The draft seeds from the committed server URL; only the username moves.
-        state.update_emby_setup(|draft| {
-            draft.server_url = committed.committed_server_url.clone();
-            draft.username = "someone-else".to_owned();
-        });
-        facts
-            .lock()
-            .expect("facts")
-            .push(state.emby_setup_dirty(&committed).to_string());
-        state.update_emby_setup(|draft| draft.username = "Ada".to_owned());
-        facts
-            .lock()
-            .expect("facts")
-            .push(state.emby_setup_dirty(&committed).to_string());
+fn a_failed_save_keeps_the_typed_secret() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        show_and_type_emby(state, &saved_emby());
+        // The failure answers over the same page and the same saved count.
+        state.sync_settings_frame(Some(&emby_frame(connection_page(saved_emby()))));
+        facts.lock().expect("facts").push(emby_fields(state));
     });
-    assert_eq!(facts, &["true".to_owned(), "false".to_owned()]);
+    assert_eq!(
+        facts,
+        vec!["[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned()],
+        "the failed Save keeps every typed value, the secret included"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle`, design D4): a Save that
+/// succeeds raises the saved count, and the fill that follows reseeds the fields
+/// — the typed secret is cleared.
+#[test]
+fn a_raised_saved_count_clears_the_typed_secret() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        show_and_type_emby(state, &saved_emby());
+        let saved = GuiSettingsSetup {
+            saved: 1,
+            ..saved_emby()
+        };
+        state.sync_settings_frame(Some(&emby_frame(connection_page(saved))));
+        facts.lock().expect("facts").push(emby_fields(state));
+    });
+    assert_eq!(
+        facts,
+        vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
+        "the raised saved count reseeds the fields, so the secret is empty"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle`, design D8, spec
+/// `gui-settings-screen` *Esc in a setup field returns the keyboard to the
+/// page*): Esc in a setup field only leaves the field, so every typed value
+/// stays and the keyboard returns to the page.
+#[test]
+fn esc_in_a_setup_field_keeps_the_typed_values() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let carried = emby_frame(connection_page(saved_emby()));
+        show_and_type_emby(state, &saved_emby());
+        state.ask_settings_field(SettingsForm::EmbySetup, "password");
+        press(state, facts, "escape", "Escape", &carried);
+        let holds = state.ui.peek().text_field.is_some();
+        facts.lock().expect("facts").push(format!("holds={holds}"));
+        facts.lock().expect("facts").push(emby_fields(state));
+    });
+    assert_eq!(
+        facts,
+        vec![
+            "escape=Handled".to_owned(),
+            "holds=false".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+        ],
+        "the keyboard leaves the field and the values stay"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "Esc in a setup field sends nothing"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle`, design D8): Esc from the
+/// content hands the keyboard to the sidebar and changes no setup field.
+#[test]
+fn esc_from_the_content_changes_no_setup_field() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let carried = emby_frame(connection_page(saved_emby()));
+        show_and_type_emby(state, &saved_emby());
+        // The content holds the keyboard, as it does once the page is chosen.
+        let mut ui = state.ui;
+        ui.with_mut(|ui| ui.pane = SettingsPane::Content);
+        press(state, facts, "escape", "Escape", &carried);
+        let pane = state.ui.peek().pane;
+        facts.lock().expect("facts").push(format!("pane={pane:?}"));
+        facts.lock().expect("facts").push(emby_fields(state));
+    });
+    assert_eq!(
+        facts,
+        vec![
+            "escape=Handled".to_owned(),
+            "pane=Sidebar".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+        ],
+        "Esc leaves the content and keeps the fields"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "Esc from the content cancels nothing"
+    );
 }
 
 /// The Emby page's content carrying the refusal its required check raised over
@@ -588,7 +597,7 @@ fn a_keystroke_clears_the_setup_refusal_only_in_the_field_it_names(
     #[case] expected: Vec<GuiSettingsCommand>,
 ) {
     let (_, rx) = run(move |state: &SettingsState, _facts: &Facts| {
-        state.edit_emby_setup(typed, Some(refused), |_draft| {});
+        state.edit_setup_field(SetupCard::Emby, typed, Some(refused), String::new());
     });
 
     assert_eq!(settings_commands(&rx), expected);

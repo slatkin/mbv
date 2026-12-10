@@ -69,25 +69,6 @@ impl App {
         }
     }
 
-    /// Cancel the Subsonic setup form: the fields stay mounted and revert to
-    /// the committed setup while a running validation is cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_subsonic_setup(&mut self) {
-        if let Some(form) = self.setup.subsonic_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.subsonic_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.subsonic_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        self.open_subsonic_setup_from(&config);
-    }
-
     /// Submit the Subsonic setup form (spec `subsonic-service` *Setup validates
     /// before commit*): the required check
     /// ([`crate::forms::check_required`]) refuses the first empty required

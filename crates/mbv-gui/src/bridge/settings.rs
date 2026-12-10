@@ -71,8 +71,6 @@ pub enum GuiSettingsCommand {
         service: mbv_config::Service,
         enabled: bool,
     },
-    /// Cancel the named setup form.
-    CancelSetup { service: GuiSetupService },
     /// Drop the named setup form's refusal when it names `field` (change
     /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
     /// own keystroke clears it.
@@ -237,9 +235,6 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         GuiSettingsCommand::SetServiceEnabled { service, enabled } => {
             Core::SetServiceEnabled { service, enabled }
         }
-        GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
-            service: service.into(),
-        },
         GuiSettingsCommand::ClearSetupRefusal { service, field } => Core::ClearSetupRefusal {
             service: service.into(),
             field,

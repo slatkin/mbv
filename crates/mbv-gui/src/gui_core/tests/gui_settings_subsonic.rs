@@ -1,12 +1,10 @@
 //! The Subsonic Service page's core half (change `add-subsonic-service`, task
 //! 8.3): the Save that commits a validated setup, the Save a server refuses,
-//! the Cancel that reverts a running attempt, and the page a disabled Subsonic
-//! paints.
+//! and the page a disabled Subsonic paints.
 //!
 //! Every test answers the setup validation through the core's own seam
-//! (`accept_subsonic_setup_for_test`, `reject_subsonic_setup_for_test`,
-//! `hold_subsonic_setup_pending_for_test`), so no request leaves the process
-//! and no test needs a server.
+//! (`accept_subsonic_setup_for_test`, `reject_subsonic_setup_for_test`), so no
+//! request leaves the process and no test needs a server.
 
 use super::*;
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
@@ -119,47 +117,6 @@ fn page_text(core: &crate::gui_core::GuiCore) -> String {
         return String::new();
     };
     format!("{:?}", frame.content)
-}
-
-/// Contract (spec `subsonic-service` *Setup validates before commit*): Cancel
-/// abandons a running validation — the form stops reporting progress, its
-/// fields revert to the committed setup, and no setup is committed.
-#[test]
-fn cancel_reverts_a_running_attempt() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut core = subsonic_core();
-    core.app_mut().hold_subsonic_setup_pending_for_test();
-    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Subsonic,
-        fields: vec![
-            SetupSecret::new("https://typed.example.test".to_owned()),
-            SetupSecret::new("typed".to_owned()),
-            SetupSecret::new("hunter2".to_owned()),
-        ],
-    });
-    assert!(
-        page_setup(&core).is_some_and(|setup| setup.busy),
-        "the Save armed a running validation"
-    );
-
-    core.apply_gui_settings_command(GuiSettingsCommand::CancelSetup {
-        service: GuiSetupService::Subsonic,
-    });
-
-    let setup = page_setup(&core).expect("the Subsonic page shows");
-    assert!(!setup.busy, "the cancelled attempt stopped reporting");
-    assert!(
-        setup.running.is_none(),
-        "a cancelled attempt reports no progress"
-    );
-    assert_eq!(
-        setup.committed_server_url, "",
-        "the form reverted to the committed setup"
-    );
-    assert!(
-        core.app().subsonic_setup_committed().server_url.is_empty(),
-        "a cancelled attempt commits nothing"
-    );
 }
 
 /// Contract (spec `service-enablement` *The enabled flag gates the Service

@@ -1,7 +1,7 @@
 //! The Services section's commands (`add-gui-settings-screen` design D5, row
-//! 5.2): the two setup submissions, the Service actions, and the setup
-//! cancellations. Each one fills or clears the `App`'s own setup state and
-//! runs the shared submit, so the GUI and the TUI validate with one code path.
+//! 5.2): the two setup submissions, the Service actions, and a form's refusal.
+//! Each one fills or clears the `App`'s own setup state and runs the shared
+//! submit, so the GUI and the TUI validate with one code path.
 
 use mbv_ui_model::settings::ServiceActionIntent;
 
@@ -146,16 +146,6 @@ impl GuiCore {
     /// whose TUI request the GUI drops.
     pub(super) fn apply_gui_settings_service_action(&mut self, action: ServiceActionIntent) {
         self.app.route_service_action(action);
-    }
-
-    /// Row 5.2's `cancelSetup` arm: abandon the named setup form, cancelling
-    /// its generation as the TUI's Esc does.
-    pub(super) fn apply_gui_settings_cancel_setup(&mut self, service: GuiSetupService) {
-        match service {
-            GuiSetupService::Emby => self.app.cancel_emby_setup(),
-            GuiSetupService::Audiobookshelf => self.app.cancel_audiobookshelf_setup(),
-            GuiSetupService::Subsonic => self.app.cancel_subsonic_setup(),
-        }
     }
 
     /// Drop a setup form's refusal at the refused field's own keystroke

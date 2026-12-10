@@ -22,9 +22,9 @@
 //! and the content cursor walks exactly that list (`settings::entries`). Enter
 //! on a button sends the command its press sends — both run
 //! `SettingsState::run_service_footer`. The password and API-key fields are
-//! password inputs the draft clears on submit, so a secret the user typed
-//! leaves the window in the command and never in a frame or a draft (the
-//! spec's *Secrets never return*).
+//! password inputs whose value rides the submit and stays in the window's own
+//! field, so a secret the user typed never returns in a frame (the spec's
+//! *Secrets never return*, change `unify-service-setup-lifecycle` design D2).
 //!
 //! The form host owns the keyboard hold's focus facts: its `focusin` arms the
 //! hold (`focusSettingsField`) and its `focusout` drops it
@@ -56,9 +56,7 @@ use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     FOOTER_ACTIONS, SetupCard, footer_acts, mark_fields, setup_facts,
 };
-use crate::window::settings::state::{
-    AudiobookshelfSetupDraft, EmbySetupDraft, SettingsState, SubsonicSetupDraft,
-};
+use crate::window::settings::state::SettingsState;
 
 pub(crate) mod snapcast;
 
@@ -507,13 +505,14 @@ fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
     refusal.map(|refusal| refusal.field)
 }
 
-/// The Emby setup form's fields, over its draft, in [`EMBY_SETUP_RULES`] order.
-/// The password field never seeds: an empty draft keeps the saved credential,
-/// which the field shows as the mask while it covers the connection, and which
-/// covers the field's requirement only while the draft still names the
-/// committed connection — the fact the core's check reads (change
-/// `per-source-settings-pages`, design D11). `refused` is the field the form's
-/// refusal names, whose next keystroke clears it (design D11 *Timing*).
+/// The Emby setup form's fields, over the window's field list, in
+/// [`EMBY_SETUP_RULES`] order. The password field fills empty: an empty field
+/// keeps the saved credential, which the field shows as the mask while it covers
+/// the connection, and which covers the field's requirement only while the
+/// fields still name the committed connection — the fact the core's check reads
+/// (change `unify-service-setup-lifecycle`, design D2, D4). `refused` is the
+/// field the form's refusal names, whose next keystroke clears it (design D11
+/// *Timing*).
 fn emby_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -522,30 +521,31 @@ fn emby_setup_fields(
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
-    let draft = settings
-        .ui
-        .peek()
-        .emby_setup
-        .clone()
-        .unwrap_or_else(EmbySetupDraft::empty);
+    let values = settings.setup_field_values(SetupCard::Emby);
+    let server_url = field_value(&values, 0);
+    let username = field_value(&values, 1);
+    let password = field_value(&values, 2);
     let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
         && identity_unchanged(
             &committed.committed_server_url,
             &committed.committed_username,
-            &draft.server_url,
-            &draft.username,
+            &server_url,
+            &username,
         );
     vec![
         SettingsWellField::new(
             EMBY_SETUP_RULES[0],
             "Server URL",
             "Emby server URL",
-            draft.server_url.clone(),
-            Callback::new(move |server_url: String| {
-                url_settings.edit_emby_setup(EMBY_SETUP_RULES[0].name, refused, move |draft| {
-                    draft.server_url = server_url;
-                });
+            server_url,
+            Callback::new(move |value: String| {
+                url_settings.edit_setup_field(
+                    SetupCard::Emby,
+                    EMBY_SETUP_RULES[0].name,
+                    refused,
+                    value,
+                );
             }),
         )
         .placeholder("http://emby:8096"),
@@ -553,12 +553,13 @@ fn emby_setup_fields(
             EMBY_SETUP_RULES[1],
             "Username",
             "Emby username",
-            draft.username.clone(),
-            Callback::new(move |username: String| {
-                username_settings.edit_emby_setup(
+            username,
+            Callback::new(move |value: String| {
+                username_settings.edit_setup_field(
+                    SetupCard::Emby,
                     EMBY_SETUP_RULES[1].name,
                     refused,
-                    move |draft| draft.username = username,
+                    value,
                 );
             }),
         ),
@@ -566,13 +567,13 @@ fn emby_setup_fields(
             EMBY_SETUP_RULES[2],
             "Password",
             "Emby password",
-            secret_shown(&draft.password, saved),
-            Callback::new(move |password: String| {
-                let password = secret_typed(password);
-                password_settings.edit_emby_setup(
+            secret_shown(&password, saved),
+            Callback::new(move |typed: String| {
+                password_settings.edit_setup_field(
+                    SetupCard::Emby,
                     EMBY_SETUP_RULES[2].name,
                     refused,
-                    move |draft| draft.password = password,
+                    secret_typed(typed),
                 );
             }),
         )
@@ -581,13 +582,14 @@ fn emby_setup_fields(
     ]
 }
 
-/// The Audiobookshelf setup form's fields, over its draft, in
-/// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field never seeds: an empty
-/// draft keeps the saved key, which the field shows as the mask while it covers
-/// the connection, and which covers the field's requirement only while the draft
-/// still names the committed server — the fact the core's check reads (change
-/// `per-source-settings-pages`, design D11). `refused` is the field the form's
-/// refusal names, whose next keystroke clears it (design D11 *Timing*).
+/// The Audiobookshelf setup form's fields, over the window's field list, in
+/// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field fills empty: an empty
+/// field keeps the saved key, which the field shows as the mask while it covers
+/// the connection, and which covers the field's requirement only while the
+/// fields still name the committed server — the fact the core's check reads
+/// (change `unify-service-setup-lifecycle`, design D2, D4). `refused` is the
+/// field the form's refusal names, whose next keystroke clears it (design D11
+/// *Timing*).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -595,26 +597,24 @@ fn audiobookshelf_setup_fields(
 ) -> Vec<SettingsWellField> {
     let url_settings = settings.clone();
     let key_settings = settings.clone();
-    let draft = settings
-        .ui
-        .peek()
-        .audiobookshelf_setup
-        .clone()
-        .unwrap_or_else(AudiobookshelfSetupDraft::empty);
+    let values = settings.setup_field_values(SetupCard::Audiobookshelf);
+    let server_url = field_value(&values, 0);
+    let api_key = field_value(&values, 1);
     let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
-        && identity_unchanged(&committed.committed_server_url, "", &draft.server_url, "");
+        && identity_unchanged(&committed.committed_server_url, "", &server_url, "");
     vec![
         SettingsWellField::new(
             AUDIOBOOKSHELF_SETUP_RULES[0],
             "Server URL",
             "Audiobookshelf server URL",
-            draft.server_url.clone(),
-            Callback::new(move |server_url: String| {
-                url_settings.edit_audiobookshelf_setup(
+            server_url,
+            Callback::new(move |value: String| {
+                url_settings.edit_setup_field(
+                    SetupCard::Audiobookshelf,
                     AUDIOBOOKSHELF_SETUP_RULES[0].name,
                     refused,
-                    move |draft| draft.server_url = server_url,
+                    value,
                 );
             }),
         )
@@ -623,13 +623,13 @@ fn audiobookshelf_setup_fields(
             AUDIOBOOKSHELF_SETUP_RULES[1],
             "API key",
             "Audiobookshelf API key",
-            secret_shown(&draft.api_key, saved),
-            Callback::new(move |api_key: String| {
-                let api_key = secret_typed(api_key);
-                key_settings.edit_audiobookshelf_setup(
+            secret_shown(&api_key, saved),
+            Callback::new(move |typed: String| {
+                key_settings.edit_setup_field(
+                    SetupCard::Audiobookshelf,
                     AUDIOBOOKSHELF_SETUP_RULES[1].name,
                     refused,
-                    move |draft| draft.api_key = api_key,
+                    secret_typed(typed),
                 );
             }),
         )
@@ -638,12 +638,12 @@ fn audiobookshelf_setup_fields(
     ]
 }
 
-/// The Subsonic setup form's fields, over its draft, in
+/// The Subsonic setup form's fields, over the window's field list, in
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
 /// The form is Emby's shape: a server URL, an account name, and a password. The
-/// password field never seeds: an empty draft keeps the saved credential, which
+/// password field fills empty: an empty field keeps the saved credential, which
 /// the field shows as the mask while it covers the connection — the fact the
-/// core's check reads (change `per-source-settings-pages`, design D11).
+/// core's check reads (change `unify-service-setup-lifecycle`, design D2, D4).
 /// `refused` is the field the form's refusal names, whose next keystroke clears
 /// it (design D11 *Timing*).
 fn subsonic_setup_fields(
@@ -654,33 +654,30 @@ fn subsonic_setup_fields(
     let url_settings = settings.clone();
     let username_settings = settings.clone();
     let password_settings = settings.clone();
-    let draft = settings
-        .ui
-        .peek()
-        .subsonic_setup
-        .clone()
-        .unwrap_or_else(SubsonicSetupDraft::empty);
+    let values = settings.setup_field_values(SetupCard::Subsonic);
+    let server_url = field_value(&values, 0);
+    let username = field_value(&values, 1);
+    let password = field_value(&values, 2);
     let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
         && identity_unchanged(
             &committed.committed_server_url,
             &committed.committed_username,
-            &draft.server_url,
-            &draft.username,
+            &server_url,
+            &username,
         );
     vec![
         SettingsWellField::new(
             SUBSONIC_SETUP_RULES[0],
             "Server URL",
             "Subsonic server URL",
-            draft.server_url.clone(),
-            Callback::new(move |server_url: String| {
-                url_settings.edit_subsonic_setup(
+            server_url,
+            Callback::new(move |value: String| {
+                url_settings.edit_setup_field(
+                    SetupCard::Subsonic,
                     SUBSONIC_SETUP_RULES[0].name,
                     refused,
-                    move |draft| {
-                        draft.server_url = server_url;
-                    },
+                    value,
                 );
             }),
         )
@@ -689,12 +686,13 @@ fn subsonic_setup_fields(
             SUBSONIC_SETUP_RULES[1],
             "Username",
             "Subsonic username",
-            draft.username.clone(),
-            Callback::new(move |username: String| {
-                username_settings.edit_subsonic_setup(
+            username,
+            Callback::new(move |value: String| {
+                username_settings.edit_setup_field(
+                    SetupCard::Subsonic,
                     SUBSONIC_SETUP_RULES[1].name,
                     refused,
-                    move |draft| draft.username = username,
+                    value,
                 );
             }),
         ),
@@ -702,13 +700,13 @@ fn subsonic_setup_fields(
             SUBSONIC_SETUP_RULES[2],
             "Password",
             "Subsonic password",
-            secret_shown(&draft.password, saved),
-            Callback::new(move |password: String| {
-                let password = secret_typed(password);
-                password_settings.edit_subsonic_setup(
+            secret_shown(&password, saved),
+            Callback::new(move |typed: String| {
+                password_settings.edit_setup_field(
+                    SetupCard::Subsonic,
                     SUBSONIC_SETUP_RULES[2].name,
                     refused,
-                    move |draft| draft.password = password,
+                    secret_typed(typed),
                 );
             }),
         )
@@ -717,13 +715,20 @@ fn subsonic_setup_fields(
     ]
 }
 
-/// The setup form's four actions: Save submits the draft, Cancel reverts it to
-/// the committed values, Test checks the typed values against the Service
-/// without saving them, and Clear removes the saved setup after its
-/// confirmation and empties the draft. Save and Cancel grey out while the draft
-/// matches the committed values; Test and Clear grey out while no setup is
-/// saved, and every action greys out while the Service is disabled. Save keeps
-/// its progress label and disabled state while the validation runs.
+/// One field's value in a card's list, or the empty value a field the fill has
+/// not reached yet paints: the list always carries one value per field, and
+/// this keeps a short one from panicking the paint.
+fn field_value(values: &[String], index: usize) -> String {
+    values.get(index).cloned().unwrap_or_default()
+}
+
+/// The setup form's four actions: Save submits every field, Cancel leaves the
+/// fields as they are (the button goes with row 4.3), Test checks the typed
+/// values against the Service without saving them, and Clear removes the saved
+/// setup after its confirmation. Save greys out while an attempt runs, Test and
+/// Clear grey out while no setup is saved, and every action greys out while the
+/// Service is disabled (change `unify-service-setup-lifecycle`, design D7). Save
+/// keeps its progress label and disabled state while the validation runs.
 ///
 /// The button set and its enabled facts are `service_setup`'s, the same ones
 /// the content cursor's entries read, and each button's press runs the act
@@ -735,8 +740,7 @@ pub(in crate::window::components) fn form_actions(
     card: SetupCard,
     cursor_id: Option<&str>,
 ) -> Vec<SettingsActionData> {
-    let ui = settings.ui.peek();
-    let facts = setup_facts(card, &frame.content, &ui);
+    let facts = setup_facts(card, &frame.content);
     FOOTER_ACTIONS
         .iter()
         .map(|action| {
@@ -752,7 +756,7 @@ pub(in crate::window::components) fn form_actions(
                     press_settings.run_service_footer(card, action, &press_frame.content);
                 }),
             )
-            .disabled(!footer_acts(card, action, &frame.content, &ui))
+            .disabled(!footer_acts(card, action, &frame.content))
             .cursor(cursor_id == Some(id.as_str()))
             .attrs(vec![
                 Attribute::new("data-settings-entry", id, None, false),

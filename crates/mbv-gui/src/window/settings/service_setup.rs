@@ -1,28 +1,33 @@
 //! A Services card's setup form, as the paint and the content cursor both read
 //! it (PR 1091 review, 2026-12-03): the four footer buttons with their enabled
-//! facts, the fields each well paints, and the dirty rules the enabled facts
-//! read. One module owns both sides' answers, so the cursor's stops and the
-//! paint's controls cannot disagree: the card paints the buttons and fields
-//! this module lists, and the card's entries walk the same lists.
+//! facts, the fields each well paints, and the field lists the fill writes and
+//! the Submit sends (change `unify-service-setup-lifecycle`, design D2, D4).
+//! One module owns both sides' answers, so the cursor's stops and the paint's
+//! controls cannot disagree: the card paints the buttons and fields this module
+//! lists, and the card's entries walk the same lists.
 //!
-//! The enabled facts are the connection page's rule: Save and Cancel answer a
-//! draft that differs from the saved setup, Test and Clear answer a saved
-//! setup, and Save keeps no fact of its own while an attempt runs. A footer
+//! The enabled facts are the connection page's rule: Save and Test answer an
+//! attempt that is not running, and Clear answers a saved setup. A footer
 //! button that is not enabled is painted unavailable and refuses its
 //! activation, so a disabled control never runs its command.
 
 use dioxus_native::prelude::*;
 
+use mbv_client_core::forms::{
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SUBSONIC_SETUP_RULES,
+};
+
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSetupService,
+};
 use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
 
 use super::entries::entry_id;
 use super::state::{
-    AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
-    SettingsForm, SettingsState, SettingsUiState, SubsonicSetupDraft,
+    ChoiceMenu, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState,
 };
 
 /// The Snapclient player control's name, as the well's pick and the content
@@ -159,15 +164,29 @@ impl SetupCard {
             Self::Snapcast => SettingsForm::SnapcastSetup,
         }
     }
+
+    /// The bridge Service whose command carries this card's fields, or `None`
+    /// for the Snapcast card, whose form the core holds and submits through its
+    /// own command until the next dispatch (design D2).
+    #[must_use]
+    pub fn setup_service(self) -> Option<GuiSetupService> {
+        match self {
+            Self::Emby => Some(GuiSetupService::Emby),
+            Self::Audiobookshelf => Some(GuiSetupService::Audiobookshelf),
+            Self::Subsonic => Some(GuiSetupService::Subsonic),
+            Self::Snapcast => None,
+        }
+    }
 }
 
 /// One of a setup card's four footer buttons, as the paint and the cursor name
 /// it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FooterAction {
-    /// Submits the draft.
+    /// Submits every field of the card's form.
     Save,
-    /// Reverts the draft to the committed values.
+    /// Leaves the fields as they are, and goes from every footer with row 4.3
+    /// (change `unify-service-setup-lifecycle`, design D7).
     Cancel,
     /// Checks the typed values without saving them.
     Test,
@@ -220,43 +239,39 @@ pub const FOOTER_ACTIONS: [FooterAction; 4] = [
 ];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
-/// Test and Clear), whether an attempt runs (which keeps Save from sending a
-/// second one), and whether the draft differs from the saved setup (which
-/// gates Save and Cancel).
+/// Test and Clear) and whether an attempt runs (which keeps Save from sending
+/// a second one).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetupFacts {
     pub configured: bool,
     pub busy: bool,
-    pub dirty: bool,
 }
 
 impl SetupFacts {
-    /// Whether one action acts on these facts.
+    /// Whether one action acts on these facts. Save acts while no attempt runs
+    /// — the dirty check is gone, so a Save sends whatever the fields hold
+    /// (change `unify-service-setup-lifecycle`, design D2), and Test and Clear
+    /// need a saved setup. Cancel leaves the fields as they are and goes with
+    /// row 4.3, so it acts on nothing.
     #[must_use]
     pub fn enables(self, action: FooterAction) -> bool {
         match action {
-            FooterAction::Save => self.dirty && !self.busy,
-            FooterAction::Cancel => self.dirty,
+            FooterAction::Save => !self.busy,
             FooterAction::Test | FooterAction::Clear => self.configured,
+            FooterAction::Cancel => false,
         }
     }
 }
 
-/// The facts one card's footer reads, off the shown frame and the window's
-/// drafts.
+/// The facts one card's footer reads, off the shown frame.
 #[must_use]
-pub fn setup_facts(
-    card: SetupCard,
-    content: &GuiSettingsContent,
-    ui: &SettingsUiState,
-) -> SetupFacts {
+pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts {
     match card {
         SetupCard::Emby => {
             let setup = content.emby_setup();
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: emby_dirty(ui, setup),
             }
         }
         SetupCard::Audiobookshelf => {
@@ -264,7 +279,6 @@ pub fn setup_facts(
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: audiobookshelf_dirty(ui, setup),
             }
         }
         SetupCard::Subsonic => {
@@ -272,7 +286,6 @@ pub fn setup_facts(
             SetupFacts {
                 configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: subsonic_dirty(ui, setup),
             }
         }
         SetupCard::Snapcast => {
@@ -280,7 +293,6 @@ pub fn setup_facts(
             SetupFacts {
                 configured: snapcast.configured(),
                 busy: snapcast.setup.busy,
-                dirty: snapcast_dirty(snapcast),
             }
         }
     }
@@ -304,13 +316,8 @@ pub fn service_enabled(card: SetupCard, content: &GuiSettingsContent) -> bool {
 /// disabled state and the cursor's activation reads before it sends. A disabled
 /// Service's actions do not act, whatever its form holds.
 #[must_use]
-pub fn footer_acts(
-    card: SetupCard,
-    action: FooterAction,
-    content: &GuiSettingsContent,
-    ui: &SettingsUiState,
-) -> bool {
-    service_enabled(card, content) && setup_facts(card, content, ui).enables(action)
+pub fn footer_acts(card: SetupCard, action: FooterAction, content: &GuiSettingsContent) -> bool {
+    service_enabled(card, content) && setup_facts(card, content).enables(action)
 }
 
 /// Mark each of a well's fields with the facts both sides read: the entry id
@@ -351,99 +358,59 @@ pub fn mark_fields(
     }
 }
 
-/// Whether the Emby form's draft differs from the committed values (the
-/// Emby page's dirty rule): the server URL differs, the username differs
-/// from the committed one, or the password the user typed is non-empty —
-/// the committed username is stored in the setup and compared, while the
-/// committed secret is never in a frame, so a typed secret is the change.
+/// The field rules one card's window-held list follows (change
+/// `unify-service-setup-lifecycle`, design D2): they give the count, the order,
+/// and which field is the secret. `None` for the Snapcast card, whose form the
+/// core holds until the next dispatch.
 #[must_use]
-pub fn emby_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.emby_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url
-                || draft.username != committed.committed_username
-                || !draft.password.is_empty()
-        }
-        None => false,
+fn field_rules(card: SetupCard) -> Option<&'static [FormFieldRule]> {
+    match card {
+        SetupCard::Emby => Some(&EMBY_SETUP_RULES),
+        SetupCard::Audiobookshelf => Some(&AUDIOBOOKSHELF_SETUP_RULES),
+        SetupCard::Subsonic => Some(&SUBSONIC_SETUP_RULES),
+        SetupCard::Snapcast => None,
     }
 }
 
-/// Whether the Audiobookshelf form's draft differs from the committed values,
-/// as [`emby_dirty`] reads Emby's.
+/// The index of `field` in a card's rule order, or `None` when the card holds
+/// no window-side list or no field answers to that name.
 #[must_use]
-pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.audiobookshelf_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url || !draft.api_key.is_empty()
-        }
-        None => false,
-    }
+pub fn field_index(card: SetupCard, field: &str) -> Option<usize> {
+    field_rules(card)?
+        .iter()
+        .position(|rule| rule.name == field)
 }
 
-/// The Subsonic form's dirty rule, as [`emby_dirty`] reads Emby's: the form is
-/// Emby's shape, a server URL, an account name, and a password.
+/// The empty field values a card the fill has not reached yet paints: one
+/// empty value per field, in rule order.
 #[must_use]
-pub fn subsonic_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.subsonic_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url
-                || draft.username != committed.committed_username
-                || !draft.password.is_empty()
-        }
-        None => false,
-    }
+pub fn empty_values(card: SetupCard) -> Vec<String> {
+    field_rules(card).map_or_else(Vec::new, |rules| vec![String::new(); rules.len()])
 }
 
-/// Whether the Snapcast form's fields differ from the committed setup (the
-/// Snapcast page's dirty rule): any of the five typed fields differs from the
-/// committed setup's, where no saved setup commits empty values. The Snapcast
-/// form lives in the core, so its typed values and the committed ones ride
-/// the frame rather than a window draft; both carry a TLS host's `wss://`
-/// prefix, so a saved TLS setup is not dirty.
+/// The values a card's page fills with (change `unify-service-setup-lifecycle`,
+/// design D4): the saved values in rule order, with the secret field empty. A
+/// filled secret is empty because an empty field keeps the saved credential and
+/// no frame carries one. `None` for the Snapcast card, which fills from the
+/// core's own form.
 #[must_use]
-pub fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
-    let setup = &snapcast.setup;
-    [
-        &setup.host,
-        &setup.port,
-        &setup.ca_file,
-        &setup.cert_file,
-        &setup.key_file,
-    ]
-    .into_iter()
-    .ne(setup.committed.iter())
+pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Option<Vec<String>> {
+    let rules = field_rules(card)?;
+    Some(
+        rules
+            .iter()
+            .map(|rule| saved_value(rule.name, committed))
+            .collect(),
+    )
 }
 
-/// The draft a Service form starts from, with the typed username, password,
-/// and API key cleared: the empty Emby form over `server_url`.
-#[must_use]
-pub fn emby_draft(committed: &GuiSettingsSetup) -> EmbySetupDraft {
-    EmbySetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        username: committed.committed_username.clone(),
-        password: String::new(),
-    }
-}
-
-/// The empty Audiobookshelf form over the committed server URL, as
-/// [`emby_draft`] builds Emby's. The API key never seeds: an empty field
-/// keeps the saved key (change `per-source-settings-pages`).
-#[must_use]
-pub fn audiobookshelf_draft(committed: &GuiSettingsSetup) -> AudiobookshelfSetupDraft {
-    AudiobookshelfSetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        api_key: String::new(),
-    }
-}
-
-/// The empty Subsonic form over the committed server URL and account name, as
-/// [`emby_draft`] builds Emby's (change `add-subsonic-service`, design D9). The
-/// password never seeds: an empty field keeps the saved credential.
-#[must_use]
-pub fn subsonic_draft(committed: &GuiSettingsSetup) -> SubsonicSetupDraft {
-    SubsonicSetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        username: committed.committed_username.clone(),
-        password: String::new(),
+/// The saved value the field `name` fills with: the server URL and the account
+/// name come from the frame's committed values, and every other field — the
+/// secret — fills empty (design D4).
+fn saved_value(name: &str, committed: &GuiSettingsSetup) -> String {
+    match name {
+        "serverUrl" => committed.committed_server_url.clone(),
+        "username" => committed.committed_username.clone(),
+        _ => String::new(),
     }
 }

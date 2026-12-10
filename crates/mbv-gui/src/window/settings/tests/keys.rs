@@ -318,11 +318,11 @@ fn the_keyboard_opens_walks_and_chooses_the_snapclient_player() {
     );
 }
 
-/// Contract (`keys.test.ts`): Esc from the sidebar closes the screen even
-/// with a setup form open — the form's cancel steps belong to the content
-/// pane (the spec's *Esc closes the screen from the sidebar*).
+/// Contract (`keys.test.ts`): Esc from the sidebar closes the screen even with
+/// a setup form open — the form's own steps belong to the content pane (the
+/// spec's *Esc closes the screen from the sidebar*).
 #[test]
-fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
+fn esc_from_the_sidebar_with_a_setup_form_open_sends_close() {
     let setup_frame = frame(
         GuiSettingsSection::ServiceEmby,
         &[GuiSettingsSection::ServiceEmby],

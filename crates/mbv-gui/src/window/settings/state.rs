@@ -17,9 +17,9 @@ use dioxus_native::prelude::*;
 
 use mbv_ui_model::settings::SettingKey;
 
+use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
-use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
 use crate::gui_core::{GuiPinCommand, is_gui_panel_row};
@@ -33,10 +33,9 @@ use super::pin::PinnedSettings;
 use super::service_setup;
 
 pub use ui::{
-    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_URL_RULE,
-    FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane,
-    SettingsState, SettingsUiState, SubsonicSetupDraft, feed_kind_at, feed_name_rule,
-    snapclient_choice_index,
+    Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS,
+    SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState, SettingsUiState, SetupFields,
+    feed_kind_at, feed_name_rule, snapclient_choice_index,
 };
 
 mod ui;
@@ -222,12 +221,15 @@ impl SettingsState {
 
     /// Esc's ladder while the screen shows (`state.ts`'s `settingsEscape`,
     /// design D11, the spec's *Esc closes the screen from the sidebar*): while
-    /// the content holds the keyboard, a draft or a form ends first and the
-    /// content then hands the keyboard back to the sidebar. The sidebar's Esc
-    /// closes the screen whatever is open in the content. The capture's and
-    /// the text field's own steps run before this in the router, so an Esc
-    /// that reaches this point faces no capture and no field hold.
-    pub fn settings_escape(&self, settings: &GuiSettingsFrame) {
+    /// the content holds the keyboard, the open feed form ends first and the
+    /// content then hands the keyboard back to the sidebar. No setup field
+    /// changes (change `unify-service-setup-lifecycle`, design D8): Esc in a
+    /// setup field only leaves the field, which the router runs before this
+    /// step. The sidebar's Esc closes the screen whatever is open in the
+    /// content. The capture's and the text field's own steps run before this in
+    /// the router, so an Esc that reaches this point faces no capture and no
+    /// field hold.
+    pub fn settings_escape(&self) {
         let ui = self.ui.peek().clone();
         if ui.pane == SettingsPane::Sidebar {
             self.link.settings(GuiSettingsCommand::Close);
@@ -238,26 +240,6 @@ impl SettingsState {
             ui.with_mut(|state| {
                 state.feed_form = None;
             });
-            return;
-        }
-        // A setup form whose draft the user typed into cancels first — the
-        // always-visible forms never close, so the revert is the form's own
-        // Esc — and a clean form hands the keyboard back to the sidebar. The
-        // Emby and Audiobookshelf pages carry their own form's facts (change
-        // `per-source-settings-pages`, design D5).
-        let emby = settings.content.emby_setup();
-        if self.emby_setup_dirty(emby) {
-            self.cancel_emby_setup_form(emby);
-            return;
-        }
-        let audiobookshelf = settings.content.audiobookshelf_setup();
-        if self.audiobookshelf_setup_dirty(audiobookshelf) {
-            self.cancel_audiobookshelf_setup_form(audiobookshelf);
-            return;
-        }
-        let subsonic = settings.content.subsonic_setup();
-        if self.subsonic_setup_dirty(subsonic) {
-            self.cancel_subsonic_setup_form(subsonic);
             return;
         }
         let mut ui = self.ui;
@@ -433,8 +415,7 @@ impl SettingsState {
             SettingsEntry::ServiceFooter { card, action, .. } => {
                 // A button the card paints unavailable refuses its activation:
                 // the same facts the paint's disabled state reads decide here.
-                let ui = self.ui.peek().clone();
-                if service_setup::footer_acts(*card, *action, content, &ui) {
+                if service_setup::footer_acts(*card, *action, content) {
                     self.run_service_footer(*card, *action, content);
                 }
             }
