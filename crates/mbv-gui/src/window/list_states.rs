@@ -618,8 +618,13 @@ impl ListStates {
     /// `artist-page-album-sections` design D4): the first frame's default opens
     /// once, and a state that already holds a section fact keeps it, so a later
     /// frame's default cannot reopen a section the user closed.
+    ///
+    /// The seed is a frame mirror's write (the Hero's effect hands the frame's
+    /// default over), so it goes through [`ListStates::mirror`]: an effect that
+    /// followed the store would re-run on every other list write — a hover, a
+    /// scroll — and read the store back over the frame it seeded from.
     pub fn seed_sections(&self, id: &GuiListId, default: Option<GuiRowKey>) {
-        self.write(id, |state| {
+        self.mirror(id, |state| {
             if state.sections.is_none() {
                 state.sections = Some(default);
             }
@@ -722,4 +727,33 @@ pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
         return None;
     }
     only.map(|row| row.key.clone())
+}
+
+/// Whether a Tracklist body's first album section is decidable yet (change
+/// `artist-page-album-sections` design D4): the default is the playing track's
+/// album, or the body's only album.
+///
+/// A body's tracks arrive after its headings, so a first paint can carry every
+/// heading with no track row under it — and then [`default_section`] would
+/// open the wrong section, or none. The default is decidable while a row is
+/// playing, while the body carries one album heading or none (the album page's
+/// own tracklist opens none), and while every album heading is followed by at
+/// least one track row.
+#[must_use]
+pub fn sections_decidable(rows: &[GuiListRowFrame]) -> bool {
+    if rows.iter().any(|row| row.playing) {
+        return true;
+    }
+    let headers = rows.iter().filter(|row| is_album(row)).count();
+    if headers < 2 {
+        return true;
+    }
+    rows.iter().enumerate().all(|(index, row)| {
+        !is_album(row)
+            || rows
+                .iter()
+                .skip(index + 1)
+                .take_while(|next| !is_album(next))
+                .any(|track| track.role == GuiRowRole::Leaf)
+    })
 }

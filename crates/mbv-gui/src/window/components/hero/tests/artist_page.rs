@@ -1,0 +1,180 @@
+//! The artist page's album sections under the Hero's body (change
+//! `artist-page-album-sections` design D4, task 3.2): the section the body
+//! opens on its first frame, the body whose tracks have not all arrived, and
+//! the header press's toggle. The parts' looks and the fold are the
+//! stylesheet's and the view's work, so no test opens a window, sleeps, or
+//! reaches the core.
+
+use super::*;
+
+use crate::bridge::frame::list::{
+    GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowRole,
+};
+
+/// The artist page's Tracklist body identity (change
+/// `artist-page-album-sections` design D4): the list whose album sections the
+/// Hero seeds.
+const ARTIST_BODY: &str = "artist-body";
+
+/// The albums the fixture's artist page carries, in the body's own order.
+const ALBUMS: [&str; 2] = ["First", "Second"];
+
+/// The body's key for one of its album sections.
+fn album_key(album: &str) -> GuiRowKey {
+    GuiRowKey::new(format!("album:{album}"))
+}
+
+/// One row of the artist page's body, with every field the sections' rule
+/// reads left at its plain value.
+fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key,
+        role,
+        expandable: false,
+        art: None,
+        cells: GuiRowCellsFrame {
+            facts: Vec::new(),
+            number: None,
+            subtitle: None,
+            title: title.to_owned(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        depth: 0,
+        description: None,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+        play: None,
+        playing: false,
+        span: None,
+    }
+}
+
+/// One album heading: the expandable `Heading` row an artist page builds per
+/// album.
+fn album_row(album: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        expandable: true,
+        ..plain_row(album_key(album), GuiRowRole::Heading, album)
+    }
+}
+
+/// One track row under `album`, playing while the body says so.
+fn track_row(album: &str, track: usize, playing: bool) -> GuiListRowFrame {
+    GuiListRowFrame {
+        playing,
+        ..plain_row(
+            GuiRowKey::new(format!("track:{album}:{track}")),
+            GuiRowRole::Leaf,
+            &format!("Track {}", track + 1),
+        )
+    }
+}
+
+/// An artist page's Tracklist body: each album's heading with two tracks under
+/// it, and the playing track in `playing`'s album.
+fn tracklist_body(playing: Option<usize>) -> GuiListFrame {
+    let mut rows = Vec::new();
+    for (index, album) in ALBUMS.into_iter().enumerate() {
+        rows.push(album_row(album));
+        for track in 0..2 {
+            rows.push(track_row(album, track, playing == Some(index)));
+        }
+    }
+    GuiListFrame {
+        id: GuiListId::new(ARTIST_BODY),
+        shape: GuiListShape::Tree,
+        rows: rows.into(),
+        ..body()
+    }
+}
+
+/// The same body before its tracks arrive: every album heading, and not one
+/// track row under any of them.
+fn headings_only_body() -> GuiListFrame {
+    GuiListFrame {
+        id: GuiListId::new(ARTIST_BODY),
+        shape: GuiListShape::Tree,
+        rows: ALBUMS.into_iter().map(album_row).collect(),
+        ..body()
+    }
+}
+
+/// The artist page's Hero: the fixture's Hero with a Tracklist body whose
+/// playing row sits in `playing`'s album.
+fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
+    GuiHeroFrame {
+        body: GuiHeroBodyFrame::Tracklist(tracklist_body(playing)),
+        ..hero()
+    }
+}
+
+/// Contract (change `artist-page-album-sections` design D4, task 3.2): the
+/// artist page's first frame opens the playing track's album, and a later
+/// frame whose playing row sits in another album leaves that section open — a
+/// track change opens no section and closes none.
+#[test]
+fn a_seeded_body_keeps_its_open_section_when_the_playing_row_moves() {
+    let mut fixture = Fixture::built(artist_page(Some(0)));
+    let body = GuiListId::new(ARTIST_BODY);
+    assert_eq!(
+        fixture.lists.state(&body).sections,
+        Some(Some(album_key("First"))),
+        "the first frame did not open the playing track's album"
+    );
+
+    fixture.pick(artist_page(Some(1)), Some(GuiRowKey::new(ITEM)));
+
+    assert_eq!(
+        fixture.lists.state(&body).sections,
+        Some(Some(album_key("First"))),
+        "a track change in another album moved the open section"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D4, task 3.2): a body
+/// whose tracks arrive after its headings decides nothing while every heading
+/// carries no track row, and the frame that brings the rows opens the default.
+#[test]
+fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
+    let mut fixture = Fixture::built(GuiHeroFrame {
+        body: GuiHeroBodyFrame::Tracklist(headings_only_body()),
+        ..hero()
+    });
+    let body = GuiListId::new(ARTIST_BODY);
+    assert_eq!(
+        fixture.lists.state(&body).sections,
+        None,
+        "a body whose tracks had not arrived opened a section"
+    );
+
+    fixture.pick(artist_page(Some(1)), Some(GuiRowKey::new(ITEM)));
+
+    assert_eq!(
+        fixture.lists.state(&body).sections,
+        Some(Some(album_key("Second"))),
+        "the arriving track rows did not open the playing track's album"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D4): the header
+/// press's act is `ListStates::toggle_section` against the body list's own id
+/// and the pressed heading's key, so a press on the section the seed opened
+/// closes it — the store then holds `Some(None)`, which no seed reopens.
+#[test]
+fn a_press_on_the_seeded_open_header_closes_it() {
+    let mut fixture = Fixture::built(artist_page(Some(0)));
+    let lists = fixture.lists.clone();
+    let pressed = album_key("First");
+    fixture.in_runtime(move || {
+        lists.toggle_section(&GuiListId::new(ARTIST_BODY), &pressed);
+    });
+
+    assert_eq!(
+        fixture.lists.state(&GuiListId::new(ARTIST_BODY)).sections,
+        Some(None),
+        "a press on the open album header did not close its section"
+    );
+}

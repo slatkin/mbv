@@ -35,6 +35,15 @@ pub fn canvas_var(name: &str) -> String {
     format!("var(--canvas-{name})")
 }
 
+/// The app's heading face, weight, and tracking (change
+/// `artist-page-album-sections` design D2): the mono face at weight 500 with
+/// 0.14em tracking, 100 above the weight the top bar's tabs and the Settings
+/// section title keep. A heading painter builds its own style around it — the
+/// Hero's title, and an artist page's album header — so every heading shares
+/// one face, one weight, and one tracking.
+pub const HEADING_STYLE: &str =
+    "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
+
 /// The Queue column's `--ef-*` palette names (design D1 of
 /// `gui-queue-panel-redesign`): the Everforest Dark Hard values the redesign's
 /// canvas names, which `assets/app.css` defines. A painter reads one through

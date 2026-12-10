@@ -54,6 +54,11 @@ type SentActs = Rc<RefCell<Vec<GuiHeroAct>>>;
 /// The external URLs one scenario opens.
 type OpenedUrls = Rc<RefCell<Vec<String>>>;
 
+/// The artist page's album sections (change `artist-page-album-sections`
+/// design D4): the body's rows, the seeded open section, and the header
+/// press's toggle.
+mod artist_page;
+
 /// The Hero's own parts, top to bottom, as their hooks name them.
 const PARTS: [&str; 8] = [
     "art", "title", "meta", "actions", "overview", "rows", "cast", "list",
@@ -157,10 +162,11 @@ fn long_hero() -> GuiHeroFrame {
     }
 }
 
-/// The handles the root hands the test: the Library store and the Hero's own
-/// props, which a pick changes.
+/// The handles the root hands the test: the Library store, the window's list
+/// store, and the Hero's own props, which a pick changes.
 type FixtureHandles = (
     LibraryState,
+    ListStates,
     Signal<GuiHeroFrame>,
     Signal<Option<GuiRowKey>>,
 );
@@ -196,7 +202,8 @@ fn painted(props: FixtureProps) -> Element {
     provide_context(Arc::clone(&clock));
     provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
-    provide_context(use_hook(ListStates::new));
+    let lists = use_hook(ListStates::new);
+    provide_context(lists.clone());
     let library = use_hook(|| {
         LibraryState::new(Sections::new(), link, Memo::new(|| 0.0), Arc::clone(&clock))
     });
@@ -207,7 +214,7 @@ fn painted(props: FixtureProps) -> Element {
     let held_item = use_signal(|| Some(GuiRowKey::new(ITEM)));
     handle
         .borrow_mut()
-        .replace((library, held_frame, held_item));
+        .replace((library, lists, held_frame, held_item));
     let hero = rsx! {
         HeroView {
             frame: held_frame.cloned(),
@@ -237,6 +244,8 @@ struct Fixture {
     doc: DioxusDocument,
     /// The Library store the Hero settles the overview's expanded fact in.
     library: LibraryState,
+    /// The window's list store: the album sections the Hero seeds live here.
+    lists: ListStates,
     frame: Signal<GuiHeroFrame>,
     item: Signal<Option<GuiRowKey>>,
     _core: Receiver<CoreInput>,
@@ -278,13 +287,14 @@ impl Fixture {
         doc.initial_build();
         let _ = sender;
         poll_until_idle(&mut doc);
-        let (library, frame, item) = handle
+        let (library, lists, frame, item) = handle
             .borrow_mut()
             .take()
             .expect("the root handed its handles over");
         Self {
             doc,
             library,
+            lists,
             frame,
             item,
             _core: core,

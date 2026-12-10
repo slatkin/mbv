@@ -56,6 +56,7 @@ use crate::window::components::hero::section::LibraryHeroSection;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list::WorkspaceView;
 use crate::window::components::list::workspace::WorkspaceLook;
+use crate::window::theme::HEADING_STYLE;
 
 /// The body band's section title (design D5): the body list's own heading, or
 /// `None` while the body carries no titled band — then the body paints bare,
@@ -126,12 +127,6 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
 /// bar's tab size (`--ln`), which the title now matches.
 const HERO_TITLE_PX: f32 = 13.0;
 
-/// The Hero title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08):
-/// the app's heading face — mono, 0.14em tracking — at weight 500, 100 above
-/// the weight 400 the top bar's tabs and the Settings section title keep. The
-/// title is no longer upper case.
-const HERO_HEADING_STYLE: &str = "margin: 0; font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em; color: var(--canvas-heading);";
-
 /// The pinned header's padding, in CSS pixels: the column starts at the pane's
 /// edge, and the header's bottom padding is the room the title keeps over the
 /// part scrolling under it. A narrow Hero pane holds the same padding, so the
@@ -152,9 +147,16 @@ const STACK_GAP: f32 = 18.0;
 /// whose press sends [`GuiHeroAct::Title`], so the core opens the item's place
 /// in its library. Only a frame whose `title_link` is set paints the link;
 /// every other Hero's title stays plain text.
+///
+/// The title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08) is the
+/// app's heading face, weight, and tracking ([`HEADING_STYLE`]) over the
+/// canvas heading tone, at the top bar's tab size. The title is no longer
+/// upper case.
 fn title_line(attr: &'static str, title: &str, link: bool, send: Callback<GuiHeroAct>) -> Element {
     let attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
-    let style = format!("{HERO_HEADING_STYLE} font-size: {HERO_TITLE_PX}px;");
+    let style = format!(
+        "margin: 0; {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px;"
+    );
     if link {
         rsx! {
             button {
