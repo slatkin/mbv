@@ -73,8 +73,10 @@ fn every_collection_paints_its_own_artist_list() {
     );
 }
 
-/// A collection that failed to load keeps the others' albums and names itself
-/// in the projection's failure line (add-gui-library-panel design D5).
+/// Every collection is listed before its albums arrive, and a failed one stays
+/// listed so it can be opened again; the failed one names itself in the
+/// projection's failure line (add-gui-library-panel design D5). Guards the
+/// collection rows appearing one at a time (PR #1126).
 #[test]
 fn a_failed_collection_shows_a_failure_line() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -95,13 +97,12 @@ fn a_failed_collection_shows_a_failure_line() {
         Some("Couldn't load albums: Soul"),
         "the failure line names the group whose album list failed"
     );
-    let artists: Vec<&str> = projection
+    let listed: Vec<(&str, usize)> = projection
         .collection_artists
         .iter()
-        .flat_map(|collection| &collection.artists)
-        .map(|artist| artist.name.as_str())
+        .map(|collection| (collection.name.as_str(), collection.artists.len()))
         .collect();
-    assert!(artists.is_empty(), "the failed collection holds no albums");
+    assert_eq!(listed, [("Hip-Hop", 0), ("Soul", 0)]);
 }
 
 /// A destination with no Emby client at startup fetches once the client

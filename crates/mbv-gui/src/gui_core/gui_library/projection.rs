@@ -303,8 +303,8 @@ pub(in crate::gui_core::gui_library) fn music_source_keys(
         .collect()
 }
 
-/// One artist list per collection, in catalog order (design D5, D6): each
-/// collection's loaded albums grouped into its own artist rows, plus the
+/// One artist list per collection, in catalog order (design D5, D6): every
+/// collection, loaded or not, with each loaded collection's albums grouped into its own artist rows, plus the
 /// collections that failed and the ones still loading. A destination with no
 /// collection rows — the album-only shape, whose one group is the library
 /// itself — carries its one list with an empty key and name, so the painter
@@ -322,31 +322,35 @@ fn music_collection_artists(
     let named = presents_collections(app, dest, &sources);
     let mut lists = GuiMusicLists::default();
     for source in &sources {
-        let Some(state) = gui
+        let state = gui
             .music_albums
             .get(&source.store)
-            .and_then(|groups| groups.get(&source.key))
-        else {
-            lists.loading = true;
-            continue;
+            .and_then(|groups| groups.get(&source.key));
+        let rows = match state {
+            Some(GuiGroupAlbums::Loaded(albums)) => {
+                music_artists(app, layout, dest, &artists, albums)
+            }
+            Some(GuiGroupAlbums::Failed) => {
+                lists.failed.push(source.label.clone());
+                Vec::new()
+            }
+            Some(GuiGroupAlbums::Loading) | None => {
+                lists.loading = true;
+                Vec::new()
+            }
         };
-        match state {
-            GuiGroupAlbums::Loaded(albums) => lists.collections.push(GuiMusicCollection {
-                key: if named {
-                    source.key.clone()
-                } else {
-                    String::new()
-                },
-                name: if named {
-                    source.label.clone()
-                } else {
-                    String::new()
-                },
-                artists: music_artists(app, layout, dest, &artists, albums),
-            }),
-            GuiGroupAlbums::Failed => lists.failed.push(source.label.clone()),
-            GuiGroupAlbums::Loading => lists.loading = true,
-        }
+        // A collection row comes from the catalog, so it is listed at once and
+        // its artists fill in when its albums arrive.
+        let (key, name) = if named {
+            (source.key.clone(), source.label.clone())
+        } else {
+            (String::new(), String::new())
+        };
+        lists.collections.push(GuiMusicCollection {
+            key,
+            name,
+            artists: rows,
+        });
     }
     lists.open_collection = open_collection(gui, dest, named, &sources);
     lists
