@@ -2442,11 +2442,12 @@ does not change. `position: sticky` is no alternative: Blitz parses `sticky`
 and applies no sticky offset, so a sticky box lays out as `relative`, and in
 a virtual list the row of an open node leaves the DOM once it scrolls out of
 the window — the list has nothing to pin. `pinned_chain`
-(`list/library/tree/pinned.rs`) walks the cached painted rows instead: the
-chain is the open ancestors of the first row in view whose own top is above
-the scroll offset plus the band's height so far. Each pinned row paints
-through the same row painter as its list row, wrapped in a press target only:
-a press sends `Toggle(key, false)` — the same act a hover-control close
+(`list/library/tree/pinned.rs`) walks the cached painted rows instead. A
+header is a letter heading or an open node's row, and the walk fills the band
+one header at a time: it takes the next header over the first row below the
+band while that header's own top is above the band's bottom edge. Each pinned
+row paints as its list row does, wrapped in a press target only (a letter
+heading takes no press): a press sends `Toggle(key, false)` — the same act a hover-control close
 sends — and picks nothing. The band arms no hover controls, no drag, and no
 context menu, so a right-click over it resolves to no target, and it handles
 the wheel itself: Blitz sends a wheel event only up the DOM ancestors, and
