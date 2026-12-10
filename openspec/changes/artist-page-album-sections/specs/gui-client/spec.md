@@ -2,7 +2,7 @@
 
 ### Requirement: The artist page shows each album as a section
 
-The artist page's list band SHALL show each album of the artist as one section: an album header, then the album's track rows. The header SHALL show the album's name, its release year while the Service names one, and whether the section is open. The album's name SHALL show in the colour of that album's Branch swatch in the Music list while no filter narrows the list. The header SHALL show no Branch swatch, artwork, or hover controls.
+The artist page's list band SHALL show each album of the artist as one section: an album header, then the album's track rows. The header SHALL show the album's name, its release year while the Service names one, and whether the section is open. The album's name SHALL show in the colour of that album's Branch swatch in the Music list. The header SHALL show no Branch swatch, artwork, or hover controls.
 
 #### Scenario: Each album has a header
 
@@ -22,6 +22,12 @@ The artist page's list band SHALL show each album of the artist as one section: 
 - **WHEN** the artist page shows the same artist
 - **THEN** the second album header shows the album's name in the colour of that album row's Branch swatch
 
+#### Scenario: A filter keeps the header colour
+
+- **GIVEN** the artist page shows an artist with three albums
+- **WHEN** the user types a Music list filter that shows only the artist's third album
+- **THEN** the third album row's Branch swatch and the third album header show the same colour as before the filter
+
 #### Scenario: The header shows no swatch
 
 - **WHEN** the artist page shows an album header
@@ -29,13 +35,19 @@ The artist page's list band SHALL show each album of the artist as one section: 
 
 ### Requirement: A press on an album header opens or closes its section
 
-A press on an artist page album header SHALL close the section while it is open, and open it while it is closed. An open section SHALL show the album's track rows. A closed section SHALL show its header and no track rows. The press SHALL NOT pick a row, start playback, change the queue, or change the Music list. A section's open state SHALL NOT change the artist page's Play, Shuffle, or Enqueue.
+A press on an artist page album header SHALL close the section while it is open, and open it while it is closed. A section that opens SHALL close the open section of the page. An open section SHALL show the album's track rows. A closed section SHALL show its header and no track rows. The press SHALL NOT pick a row, start playback, change the queue, or change the Music list. A section's open state SHALL NOT change the artist page's Play, Shuffle, or Enqueue.
 
 #### Scenario: A press opens a closed section
 
 - **GIVEN** an album section of the artist page is closed
 - **WHEN** the user presses its album header
 - **THEN** the section opens and shows the album's track rows, and the header shows that the section is open
+
+#### Scenario: Opening a section closes the open one
+
+- **GIVEN** the first album section of the artist page is open
+- **WHEN** the user presses the third album's header
+- **THEN** the third section opens and the first section closes
 
 #### Scenario: A press closes an open section
 
@@ -55,9 +67,9 @@ A press on an artist page album header SHALL close the section while it is open,
 - **WHEN** the user presses Play
 - **THEN** the queue is replaced with every track of the first album followed by every track of the second album
 
-### Requirement: Artist page sections start closed when the artist has several albums
+### Requirement: Artist page sections start from defaults and keep their state for the session
 
-When the artist page shows an artist with more than one album, every album section SHALL start closed. When the artist page shows an artist with one album, that album's section SHALL start open.
+When the artist page first shows an artist in a session, the album of the playing track SHALL start open if the artist has it. Else, one album SHALL start open, and several albums SHALL start closed. A later track change SHALL NOT open or close a section. When the page shows the artist again in the session, its sections SHALL be as the user left them. A restart SHALL apply the defaults again.
 
 #### Scenario: Several albums start closed
 
@@ -69,9 +81,33 @@ When the artist page shows an artist with more than one album, every album secti
 - **WHEN** the user picks an artist with one album
 - **THEN** the artist page shows that album's header with its section open and its track rows showing
 
-### Requirement: Artist page track rows show number, title, and duration with no column header
+#### Scenario: The playing album starts open
 
-An artist page track row SHALL show the track's number, its title, and its duration. The artist page's list band SHALL show no column header row. The album Hero's tracklist SHALL show no album header.
+- **GIVEN** a track of an artist's second album plays
+- **WHEN** the user picks that artist, with four albums, for the first time in the session
+- **THEN** the second album's section is open and every other section is closed
+
+#### Scenario: A track change opens no section
+
+- **GIVEN** the artist page shows the second album open
+- **WHEN** playback moves to a track of the artist's third album
+- **THEN** the second album's section stays open and the third album's section stays closed
+
+#### Scenario: The sections stay as the user left them
+
+- **GIVEN** the user opened the artist page's third album section
+- **WHEN** the user picks another artist and then picks the first artist again
+- **THEN** the third album's section is open and every other section is closed
+
+#### Scenario: A restart applies the defaults
+
+- **GIVEN** the user opened the third album section of an artist with four albums
+- **WHEN** the GUI Client starts again, no track plays, and the user picks that artist
+- **THEN** every section of the artist page is closed
+
+### Requirement: Music Hero track rows show number, title, and duration with no column header
+
+A track row of the artist page and of the album Hero's tracklist SHALL show the track's number, its title, and its duration. Neither list band SHALL show a column header row. The album Hero's tracklist SHALL show no album header.
 
 #### Scenario: No column header on the artist page
 
@@ -86,7 +122,7 @@ An artist page track row SHALL show the track's number, its title, and its durat
 #### Scenario: The album Hero shows tracks only
 
 - **WHEN** the Hero shows a picked album
-- **THEN** its tracklist shows the album's track rows and no album header
+- **THEN** its tracklist shows the album's track rows, no album header, and no column header row
 
 ## MODIFIED Requirements
 
@@ -183,7 +219,7 @@ The Library's pills, the Hero's meta line, letter headings, scrollers, Workspace
 - A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
 - A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
-A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run, and every Workspace table but the Music artist page's SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers SHALL be heading rows of its Workspace table, which no press selects; a press on one SHALL open or close its section.
+A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run. Every Workspace table but a Music Hero's (the album Hero's tracklist and the artist page's list band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number. The playing mark SHALL be animated. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers SHALL be heading rows of its Workspace table, which no press selects; a press on one SHALL open or close its section.
 
 #### Scenario: A list row looks the same in every destination
 
@@ -238,10 +274,16 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 #### Scenario: The playing Workspace row keeps its own mark
 
-- **GIVEN** a Workspace row is the one playing at the playhead
+- **GIVEN** a Workspace row outside a Music Hero is the one playing at the playhead
 - **WHEN** the row paints
-- **THEN** the whole row shows as the playing row, its title is emphasised, and the playing mark shows in place of its number
+- **THEN** the whole row shows as the playing row, its title is emphasised, and the animated playing mark shows in place of its number
 - **AND** the row's carried play state does not change that look, and the row shows no played or unplayed mark
+
+#### Scenario: A Music Hero's playing row shows only the mark
+
+- **GIVEN** a track row of the album Hero or the artist page is the one playing at the playhead
+- **WHEN** the row paints
+- **THEN** the animated playing mark shows in place of its number, and the row shows no playing fill and no emphasised title
 
 #### Scenario: A playing episode or entry shows the playing mark
 
@@ -260,13 +302,40 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 - **WHEN** the Hero shows the Music artist page
 - **THEN** each album header paints as a heading row of the artist page's Workspace table, and a press on it opens or closes its section and selects no row
 
-#### Scenario: The album Hero keeps its header row
+#### Scenario: A Music Hero paints no header row
 
-- **WHEN** the Hero shows a picked album
-- **THEN** its tracklist paints a header row above the track rows
+- **WHEN** the Hero shows a picked album or an artist page
+- **THEN** its Workspace table paints no header row above the track rows
 
 #### Scenario: A narrow Hero pane keeps the track titles
 
 - **GIVEN** the Hero shows an album and the Hero pane is at its minimum width
 - **WHEN** the tracklist paints
 - **THEN** each track row shows its number and its title, and the columns that do not fit are absent
+
+### Requirement: Sibling branch rows are told apart by a swatch
+
+Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the row's position among all the branch rows under the same parent, so two adjacent sibling rows never show one colour while no filter narrows the list. The colour SHALL NOT change when the list scrolls or when a filter narrows it. A Music album's swatch colour SHALL also name the album on the artist page. A branch row SHALL load no artwork. Collection, root, and leaf rows SHALL show no swatch.
+
+#### Scenario: Adjacent albums show different swatches
+
+- **GIVEN** an open artist shows four album rows
+- **WHEN** the list paints
+- **THEN** each album row shows a swatch, and no two adjacent album rows show the same swatch colour
+
+#### Scenario: A scroll keeps the swatch colours
+
+- **GIVEN** an open series shows twelve season rows and the list shows only some of them
+- **WHEN** the user scrolls the list
+- **THEN** each season row keeps the swatch colour it showed before the scroll
+
+#### Scenario: A filter keeps the swatch colours
+
+- **GIVEN** an open series shows four season rows
+- **WHEN** the user types a filter that shows only the third season
+- **THEN** the third season row keeps the swatch colour it showed before the filter
+
+#### Scenario: A playlist tree shows no swatch
+
+- **WHEN** the Playlists screen shows an open playlist
+- **THEN** no row of the playlist's group shows a swatch
