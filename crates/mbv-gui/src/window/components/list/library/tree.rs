@@ -38,21 +38,19 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::bridge::intent::GuiListAct;
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
-use crate::window::components::list::viewport::{
-    RowLayout, ViewportWiring, list_viewport, reset_scroll_top,
-};
+use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
 use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::components::list_drag::resolve::ListBox;
-use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
+use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
@@ -66,14 +64,17 @@ use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
 mod branch;
 pub(super) mod geometry;
 mod leaf;
+mod motion;
 mod paint;
 mod pinned;
 mod rows;
+mod write;
 
+use motion::{moving, use_tree_motion};
 use paint::painted;
 use pinned::{BandWiring, pinned_band, pinned_band_height, rail_region};
-pub(super) use rows::Collections;
-use rows::{Parents, collections, use_tree_rows};
+use rows::use_tree_rows;
+pub(super) use write::{intent_sink, key_activate, key_toggle, rename_cells, settle_anchor};
 
 #[cfg(test)]
 mod tests;
@@ -276,275 +277,6 @@ fn narrowing(filter: &str) -> bool {
     !filter.trim().is_empty()
 }
 
-/// The siblings one open closes (design D1): every other expandable key the
-/// index gives the same parent.
-fn siblings_of(parents: &Parents, key: &GuiRowKey) -> Vec<GuiRowKey> {
-    let parent = parents.get(key).and_then(|above| above.as_ref());
-    parents
-        .iter()
-        .filter(|(sibling, above)| *sibling != key && above.as_ref() == parent)
-        .map(|(sibling, _)| sibling.clone())
-        .collect()
-}
-
-/// The collection a tree's open set leaves open (change
-/// `tree-accordion-library-roots` design D10): the first of the frame's
-/// collection rows that is open, in catalog order. At most one is open, because
-/// an open closes its siblings, so the first one is the answer.
-fn open_collection(collections: &[GuiRowKey], open: &[GuiRowKey]) -> Option<GuiRowKey> {
-    collections
-        .iter()
-        .find(|collection| open.contains(collection))
-        .cloned()
-}
-
-/// One toggle's write (the machine, design D1): under a narrowing filter the
-/// write names the filter's closed set, whose nodes stay shut while the filter
-/// opens their matches; outside a filter it names the open set.
-///
-/// An open also closes the key's siblings — under a filter by adding them to the
-/// closed set, so a match of theirs no longer opens them, and outside one by
-/// dropping them from the open set. It leaves the siblings' descendants alone, so
-/// a sibling reopens with its children as they were. A close closes nothing else.
-///
-/// An open also arms the one-shot scroll anchor (design D2): a closed sibling
-/// above the row drops its painted rows, so the row rises by their height. The
-/// offset in view it holds now is what the next render restores
-/// ([`settle_anchor`]).
-///
-/// The write reports the collection the open set holds afterwards when it
-/// changed (change `tree-accordion-library-roots` design D10). A toggle under a
-/// narrowing filter never touches the open set, so a temporary open of a
-/// collection is reported to no one. Every write spends the frame's open seed,
-/// so the seed opens the saved collection only while the user has not opened or
-/// closed a node of their own.
-fn write_toggle(
-    states: &ListStates,
-    id: &GuiListId,
-    parents: &Parents,
-    collections: &[GuiRowKey],
-    key: &GuiRowKey,
-    open: bool,
-) -> Option<GuiListAct> {
-    let held = states.state(id);
-    let filter_narrowing = narrowing(&held.filter);
-    let before = open_collection(collections, &held.open);
-    let siblings = if open {
-        siblings_of(parents, key)
-    } else {
-        Vec::new()
-    };
-    let anchor = if open {
-        states.anchor_offset_in_view(id, key)
-    } else {
-        None
-    };
-    let mut after = before.clone();
-    states.update(id, |state| {
-        state.seed_spent = true;
-        if let Some(offset_in_view) = anchor {
-            state.pending_anchor = Some((key.clone(), offset_in_view));
-        }
-        if filter_narrowing {
-            let closed = &mut state.filter_closed;
-            closed.retain(|held| held != key);
-            if open {
-                closed.retain(|held| !siblings.contains(held));
-                closed.extend(siblings.iter().cloned());
-            } else {
-                closed.push(key.clone());
-            }
-        } else {
-            let opened = &mut state.open;
-            opened.retain(|held| held != key);
-            if open {
-                opened.retain(|held| !siblings.contains(held));
-                opened.push(key.clone());
-            }
-        }
-        after = open_collection(collections, &state.open);
-    });
-    (before != after).then_some(GuiListAct::OpenCollection(after))
-}
-
-/// The one-shot scroll anchor's other half (design D2): after the write rebuilt
-/// the rows, the opened row sits at its new top, so the list scrolls to keep the
-/// offset in view the write measured, held inside the new rows' range. The write
-/// clears the anchor, so a later render settles nothing; `reset_scroll_top` and
-/// `reveal` stay the only other scroll an act moves.
-pub(super) fn settle_anchor(
-    states: &ListStates,
-    id: &GuiListId,
-    rows: &[ListRow<GuiRowKey, TreeExtra>],
-    layout: &RowLayout,
-) {
-    let Some((key, offset_in_view)) = states.state(id).pending_anchor else {
-        return;
-    };
-    if let Some((top, _)) = rows
-        .iter()
-        .position(|row| row.key == key)
-        .and_then(|index| layout.span(index))
-    {
-        states.set_scroll(id, layout.total(), top - offset_in_view);
-    }
-    states.set_pending_anchor(id, None);
-}
-
-/// The toggle the shared key map records (design D1, D4, D7): the map's Right
-/// and Left keys name the open state a row's key takes, and the level records the
-/// write for a tree's frame. Only an expandable row the tree last painted opens
-/// or closes, and the parent index it published names them. The write's
-/// open-collection report goes to the core ahead of the act the map sends
-/// (change `tree-accordion-library-roots` design D10).
-pub(super) fn key_toggle(
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-    open: bool,
-    frame: &GuiListFrame,
-    link: &CoreLink,
-) {
-    let Some(parents) = states.painted_parents(id) else {
-        return;
-    };
-    if !parents.contains_key(key) {
-        return;
-    }
-    let report = write_toggle(states, id, &parents, &collections(frame), key, open);
-    if let Some(report) = report {
-        link.list(GuiListIntent::new(id.clone(), report));
-    }
-}
-
-/// The toggle Enter records (design D1, D4, D7): Enter over an expandable painted
-/// row flips it, the way the row's double-click does — the flip is the row's
-/// painted open fact inverted, the same fact the chevron's press inverts. Only an
-/// expandable row the tree last painted flips, and the `Activate` act the map
-/// sends still goes to the core, whose resolve owns the destination's behaviour
-/// (a parent's resolve runs none, so the flip is the whole answer; a Playlists
-/// playlist's resolve opens or collapses the core's one open node, whose frame
-/// lands and the screen's mirror follows). The write's open-collection report
-/// goes to the core, so an Enter open of a collection reaches it too.
-pub(super) fn key_activate(
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-    frame: &GuiListFrame,
-    link: &CoreLink,
-) {
-    let Some(parents) = states.painted_parents(id) else {
-        return;
-    };
-    if !parents.contains_key(key) {
-        return;
-    }
-    let open = states.painted_open(id, key).is_some_and(|open| open);
-    let report = write_toggle(states, id, &parents, &collections(frame), key, !open);
-    if let Some(report) = report {
-        link.list(GuiListIntent::new(id.clone(), report));
-    }
-}
-
-/// The tree's own half of its acts (design D1, D7): the write each act does to
-/// the window's list state before the core sees it. A press picks the row; a
-/// toggle records the open state of an expandable painted row; a sort returns
-/// the list to its first row. Every act still goes to the core, whose resolve
-/// owns the destination's behaviour. A toggle's write answers the
-/// open-collection report it owes the core, if any (design D10).
-fn write_act(
-    act: &GuiListAct,
-    states: &ListStates,
-    id: &GuiListId,
-    parents: &Parents,
-    collections: &[GuiRowKey],
-) -> Option<GuiListAct> {
-    match act {
-        GuiListAct::Press(key) => {
-            states.select(id, Some(key.clone()));
-            None
-        }
-        GuiListAct::Toggle(key, open) => {
-            if !parents.contains_key(key) {
-                return None;
-            }
-            write_toggle(states, id, parents, collections, key, *open)
-        }
-        GuiListAct::Header(GuiListHeaderAct::Sort(_)) => {
-            reset_scroll_top(states.store(id));
-            None
-        }
-        _ => None,
-    }
-}
-
-/// The rename draft's cells (design D11): the field row the draft names paints
-/// the input, and its writes keep the draft in the window's list state. The
-/// commit sends the `Rename` act and closes the draft; a cancel closes it and
-/// sends nothing.
-pub(super) fn rename_cells(
-    rows: &mut [ListRow<GuiRowKey, TreeExtra>],
-    draft: &RenameDraft,
-    states: &ListStates,
-    id: &GuiListId,
-    sink: &ListSink<GuiRowKey>,
-) {
-    for row in rows {
-        if row.role != GuiRowRole::Field || row.key != draft.key {
-            continue;
-        }
-        let input_key = row.key.clone();
-        let input_states = states.clone();
-        let input_id = id.clone();
-        let commit_key = row.key.clone();
-        let commit_sink = sink.clone();
-        let commit_states = states.clone();
-        let commit_id = id.clone();
-        let cancel_states = states.clone();
-        let cancel_id = id.clone();
-        let draft_text = draft.draft.clone();
-        row.extra = TreeExtra::Rename {
-            draft: draft_text.clone(),
-            on_input: Callback::new(move |text: String| {
-                input_states.set_rename(
-                    &input_id,
-                    Some(RenameDraft {
-                        key: input_key.clone(),
-                        draft: text,
-                    }),
-                );
-            }),
-            on_commit: Callback::new(move |()| {
-                commit_sink.send(GuiListAct::Rename(commit_key.clone(), draft_text.clone()));
-                commit_states.set_rename(&commit_id, None);
-            }),
-            on_cancel: Callback::new(move |()| {
-                cancel_states.set_rename(&cancel_id, None);
-            }),
-        };
-    }
-}
-
-/// The tree's acts (design D1, D7): every act writes the tree's own half into
-/// the window's list state, then goes to the core, whose resolve owns the
-/// destination's behaviour. The parent index gates the toggles and names the
-/// siblings each open closes, and the collection rows name the collection a
-/// write reports to the core (design D10).
-pub(super) fn intent_sink(
-    link: CoreLink,
-    id: GuiListId,
-    states: ListStates,
-    parents: Parents,
-    collections: Collections,
-) -> Callback<GuiListIntent> {
-    Callback::new(move |intent: GuiListIntent| {
-        if let Some(report) = write_act(&intent.act, &states, &id, &parents, &collections) {
-            link.list(GuiListIntent::new(id.clone(), report));
-        }
-        link.list(intent);
-    })
-}
-
 /// One tree Library destination's list (design D1, D4): the header band, the
 /// rows over native scroll, and the letter rail where the frame carries one and
 /// the open collection the viewport's first row belongs to scopes it
@@ -571,10 +303,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
 
     // The painted rows and the machine's inputs (design D4, D6, D11): the
     // tree's row hook builds them once per revision of the frame, the filter,
-    // the open nodes, the filter's closed set, and the rename draft, so a
-    // scroll tick rebuilds none of them. The published facts are what the
-    // window's movement keys and Enter measure against, so no key press walks
-    // the frame.
+    // the open nodes, the filter's closed set, the rename draft, and the motion
+    // record, so a scroll tick rebuilds none of them. The published facts are
+    // what the window's movement keys and Enter measure against, so no key press
+    // walks the frame.
     let tree = use_tree_rows(&section, &state, heights, &link, &states);
     let cached = tree.cached.clone();
     let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
@@ -582,12 +314,16 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     states.publish_painted(
         &id,
         PaintedLayout {
-            layout: cached.layout.clone(),
+            layout: tree.layout.clone(),
             keys: Some(Arc::clone(&tree.keys)),
             open: Some(Arc::clone(&open)),
             parents: Some(Arc::clone(&tree.parents)),
         },
     );
+    // The open and close animation (change `tree-accordion-animated-toggles`):
+    // the rows a write moved carry their mark on the `li`, and its one shot
+    // retires them once the stylesheet's keyframes have run.
+    use_tree_motion(&states, &id, moving(&rows));
     // The accordion's one shot (design D2): an open that closed a sibling above
     // moved this row up the painted rows, so it keeps the offset in view the
     // write measured.
@@ -674,6 +410,11 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         let jump_layout = cached.layout.clone();
         let jump_open = Arc::clone(&open);
         let jump = Callback::new(move |key: GuiRowKey| {
+            // A jump stops a running open or close first (change
+            // `tree-accordion-animated-toggles`): the rows it would move are the
+            // rows the jump scrolls past, and a moving row would carry the target
+            // out of the offset the jump writes.
+            jump_states.set_motion(&jump_id, None);
             // The band covers the viewport's first rows (design D3), so the jump
             // asks for the offset above the height it covers there and its target
             // lands below it.

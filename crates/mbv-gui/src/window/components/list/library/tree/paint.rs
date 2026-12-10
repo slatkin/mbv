@@ -6,16 +6,39 @@
 //! The walk is one pass: it keeps the pending heading and spacer, the chain of
 //! painted open facts, the painted branch count under the current root, and
 //! the leaf run in progress, so no pass re-reads the frame.
+//!
+//! The chain also carries the motion the last open or close recorded (change
+//! `tree-accordion-animated-toggles`): every row under a node the write grew
+//! paints `Enter`, and every row under a node it closed paints `Leave` — such a
+//! node's rows still paint while they shrink, where the plain rule would drop
+//! them at once.
 
 use std::collections::HashMap;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
-use crate::window::components::list::ListRow;
 use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::{ListRow, RowMotion};
 use crate::window::list_states::ListState;
 
 use super::super::rows::filter_match;
 use super::{TreeExtra, narrowing};
+
+/// What one painted row hands the rows below it (change
+/// `tree-accordion-animated-toggles`): the chain the walk keeps holds one of
+/// these per painted depth, so a row's paint and its motion are two reads.
+/// A row below a node that just closed still paints while it shrinks, and every
+/// row under a node the write grew or shrank carries that node's mark.
+#[derive(Debug, Clone, Copy, Default)]
+struct Handed {
+    /// The row painted open.
+    open: bool,
+    /// The row is a key the write closed: the rows under it paint while they
+    /// shrink, so a node the accordion closed still animates out.
+    shrinking: bool,
+    /// The mark the rows under this one carry: the node's own mark, or the mark
+    /// this row inherited from above it.
+    hands: RowMotion,
+}
 
 /// The tree's painted rows and their open facts (design D6, D11): the frame's
 /// rows under the open nodes, the filter, and the rename draft.
@@ -130,7 +153,8 @@ fn item_extra(
 
 /// The walk that picks the tree's painted rows: a row paints when its title
 /// matches the filter or a descendant's does, and when every ancestor painted
-/// open; a `Field` row paints under its parent while the draft names it, open
+/// open — or when the ancestor that closed it is a node this render shrinks
+/// out; a `Field` row paints under its parent while the draft names it, open
 /// parent or not.
 pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     let filter_narrowing = narrowing(&state.filter);
@@ -142,9 +166,15 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
         .map(|row| row.role == GuiRowRole::Field || filter_match(&row.cells.title, &state.filter))
         .collect();
     let subtree_kept = subtree_kept(frame, &matches);
+    // The rows this render moves: the children of a node the write grew, and the
+    // children of a node it closed (change
+    // `tree-accordion-animated-toggles`).
+    let motion = state.motion.as_ref();
+    let grow: &[GuiRowKey] = motion.map_or(&[], |held| &held.grow);
+    let shrink: &[GuiRowKey] = motion.map_or(&[], |held| &held.shrink);
     let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
     let mut open_facts: HashMap<GuiRowKey, bool> = HashMap::new();
-    let mut chain_open: Vec<bool> = Vec::new();
+    let mut chain: Vec<Handed> = Vec::new();
     let mut pending_heading: Option<GuiListRowFrame> = None;
     let mut pending_spacer: Option<GuiListRowFrame> = None;
     let mut emitted = false;
@@ -184,9 +214,8 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 }
             }
             GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf | GuiRowRole::Collection => {
-                if (!matches[index] && !subtree_kept[index])
-                    || !ancestors_open(&chain_open, row.depth)
-                {
+                let inherited = inherited_motion(&chain, row.depth);
+                if (!matches[index] && !subtree_kept[index]) || !descends(&chain, row.depth) {
                     continue;
                 }
                 // A collection row drops a pending letter heading before it
@@ -207,16 +236,34 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                     rows.push(ListRow::from_frame(heading, TreeExtra::None));
                 }
                 let extra = item_extra(row, &mut rows, &mut run, &mut run_depth, &mut sibling);
-                if row.expandable {
+                // A row that is shrinking out is no fact of the list's: the
+                // window's keys, the accordion, the rail, the drag, and the
+                // pinned band name the rows the animation ends with.
+                if row.expandable && inherited != RowMotion::Leave {
                     open_facts.insert(row.key.clone(), open);
                 }
                 let slot = rows.len();
-                rows.push(ListRow::from_frame(row.clone(), extra));
+                let mut painted = ListRow::from_frame(row.clone(), extra);
+                painted.motion = inherited;
+                rows.push(painted);
                 if row.role == GuiRowRole::Leaf && row.depth >= 1 {
                     run.push(slot);
                 }
-                chain_open.truncate(row.depth);
-                chain_open.push(open);
+                chain.truncate(row.depth + 1);
+                if chain.len() == row.depth {
+                    chain.push(Handed::default());
+                }
+                chain[row.depth] = Handed {
+                    open,
+                    shrinking: shrink.contains(&row.key),
+                    hands: if grow.contains(&row.key) {
+                        RowMotion::Enter
+                    } else if shrink.contains(&row.key) {
+                        RowMotion::Leave
+                    } else {
+                        inherited
+                    },
+                };
                 emitted = true;
             }
         }
@@ -228,8 +275,24 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     }
 }
 
-/// Whether every ancestor of a row at `depth` painted open: the walk's chain
-/// holds the painted open fact of the current ancestor at each depth.
-fn ancestors_open(chain_open: &[bool], depth: usize) -> bool {
-    depth == 0 || (chain_open.len() >= depth && chain_open[..depth].iter().all(|&open| open))
+/// The motion the row at `depth` inherits: the mark the painted row above it
+/// hands down, and `None` at the top level.
+fn inherited_motion(chain: &[Handed], depth: usize) -> RowMotion {
+    depth
+        .checked_sub(1)
+        .and_then(|above| chain.get(above))
+        .map_or(RowMotion::None, |above| above.hands)
+}
+
+/// Whether a row at `depth` paints: every ancestor above it is open, or the
+/// ancestor that closed it is a node the write closed, whose rows paint while
+/// they shrink out (change `tree-accordion-animated-toggles`). A row under any
+/// other closed node paints nothing, so a node that was already shut never
+/// reappears inside a shrinking subtree.
+fn descends(chain: &[Handed], depth: usize) -> bool {
+    (0..depth).all(|above| {
+        chain
+            .get(above)
+            .is_some_and(|held| held.open || held.shrinking)
+    })
 }

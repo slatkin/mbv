@@ -38,6 +38,7 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
+use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
     ListMove, ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
@@ -55,6 +56,29 @@ pub struct RenameDraft {
     pub key: GuiRowKey,
     /// The draft text the field paints.
     pub draft: String,
+}
+
+/// The rows one open or close moves, and the timer that retires them (change
+/// `tree-accordion-animated-toggles`): the tree's row build marks the children
+/// of each `grow` key `Enter` and the children of each `shrink` key `Leave`, and
+/// the tree's own hook arms `timer` when those rows first paint, so a child load
+/// that lands late still animates for its full span. On the timer's fire the
+/// record clears and the tree rebuilds without marks.
+///
+/// A new write replaces the record, so a running animation stops at once: the
+/// rows it shrank are no longer painted, and the new record's rows start.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TreeMotion {
+    /// The keys whose children the write revealed: they grow from no height.
+    pub grow: Vec<GuiRowKey>,
+    /// The keys the write closed: their children shrink to no height. An open
+    /// names only the siblings below the row it opened, because the scroll
+    /// anchor keeps the opened row still while the siblings above it close at
+    /// once.
+    pub shrink: Vec<GuiRowKey>,
+    /// The one-shot timer that retires the record, `None` until the moving rows
+    /// first paint.
+    pub timer: Option<TimerId>,
 }
 
 /// One list instance's interaction state (design D11), the scroll position
@@ -93,6 +117,11 @@ pub struct ListState {
     /// its offset in view before the write and the render scrolls it back. The
     /// render clears it, so one write scrolls once.
     pub pending_anchor: Option<(GuiRowKey, f32)>,
+    /// The rows the last open or close moves, and the timer that retires them
+    /// (change `tree-accordion-animated-toggles`), `None` while no animation
+    /// runs. The tree's writes set it, its row build marks the rows, and its
+    /// hook clears it when the timer fires.
+    pub motion: Option<TreeMotion>,
     /// Whether the list's Hero's More-actions menu paints (design D11): the
     /// open fact is the window's, keyed by the list the Hero paints for, as
     /// the old Library store keyed the item menu.
@@ -404,16 +433,25 @@ impl ListStates {
     /// while its painted rows hold no such key.
     #[must_use]
     pub fn anchor_offset_in_view(&self, id: &GuiListId, key: &GuiRowKey) -> Option<f32> {
+        Some(self.painted_top(id, key)? - self.scroll(id).scroll_top)
+    }
+
+    /// The top edge of the row `key` last painted at, from the list's first row
+    /// (design D3): the row's span in the layout the view published, which names
+    /// the rows a key can reach. `None` while the list published no such key —
+    /// a row a filter hides, a row a tree is shrinking out, or a list that has
+    /// published nothing yet.
+    #[must_use]
+    pub fn painted_top(&self, id: &GuiListId, key: &GuiRowKey) -> Option<f32> {
         let painted = self.signals(id).1;
         let held = painted.peek();
-        let span = held.as_ref().and_then(|painted| {
+        held.as_ref().and_then(|painted| {
             let keys = painted.keys.as_ref()?;
             keys.iter()
                 .position(|candidate| candidate == key)
                 .and_then(|index| painted.layout.span(index))
-        });
-        drop(held);
-        Some(span?.0 - self.scroll(id).scroll_top)
+                .map(|(top, _)| top)
+        })
     }
 
     /// Record the row whose offset in the view the next render restores, and
@@ -422,6 +460,14 @@ impl ListStates {
     /// settles, so one open scrolls once.
     pub fn set_pending_anchor(&self, id: &GuiListId, anchor: Option<(GuiRowKey, f32)>) {
         self.write(id, |state| state.pending_anchor = anchor);
+    }
+
+    /// Record the rows the last open or close moves, or clear the record with
+    /// `None` (change `tree-accordion-animated-toggles`). The tree's writes set
+    /// it, its row build marks the rows from it, its hook arms the timer the
+    /// record carries, and its hook and its rail jump clear it.
+    pub fn set_motion(&self, id: &GuiListId, motion: Option<TreeMotion>) {
+        self.write(id, |state| state.motion = motion);
     }
 
     /// Scroll a list by one movement key against the rows it last painted

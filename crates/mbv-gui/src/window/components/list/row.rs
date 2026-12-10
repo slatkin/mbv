@@ -106,6 +106,49 @@ pub const WELL_GAP_TOP_PX: f32 = 4.0;
 /// (design D3): a `Last` or `Only` leaf carries it.
 pub const WELL_GAP_BOTTOM_PX: f32 = 6.0;
 
+/// The motion one row paints on this render (change
+/// `tree-accordion-animated-toggles`): a tree row that a node the user just
+/// opened revealed grows from no height and fades in, and a row of a node that
+/// just closed shrinks to no height and fades out. Every other row is `None`,
+/// and so is every row of a level that moves nothing — the flat lists, the
+/// Queue, and a Workspace table never mark a row.
+///
+/// The mark is data the row carries, so the level's own paint stays the level's:
+/// the viewport puts it on the row's `li` as `data-row-motion`, and the
+/// stylesheet's keyframes animate it. A `Leave` row is laid out at no height, so
+/// the window, the spacers, the scroll range, and the accordion's anchor all
+/// read the state the animation ends in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowMotion {
+    /// The row stays where the layout puts it.
+    #[default]
+    None,
+    /// The row was not painted before: it grows from no height.
+    Enter,
+    /// The row's node just closed: it shrinks to no height.
+    Leave,
+}
+
+impl RowMotion {
+    /// Whether the row moves: the fact that makes the shell paint the rows a
+    /// moving row slides below itself.
+    #[must_use]
+    pub fn moves(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// The `data-row-motion` value the row's `li` carries, `None` on a row that
+    /// stays put.
+    #[must_use]
+    pub fn attribute(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Enter => Some("enter"),
+            Self::Leave => Some("leave"),
+        }
+    }
+}
+
 /// The cells one level paints beside the shared ones (design D2, D3).
 pub trait RowExtra: private::Sealed + Clone + PartialEq + Debug + 'static {
     /// Paint the level's own cells for `cells`, or `None` when the level paints
@@ -222,6 +265,10 @@ pub struct ListRow<Key, Extra> {
     /// The painted pixels the level adds to the role's height (design D3): a
     /// tree leaf's well gaps, and zero on every other row.
     pub extra_height: f32,
+    /// The motion the row paints this render (change
+    /// `tree-accordion-animated-toggles`): whether it grows in, shrinks out, or
+    /// stays where the layout puts it.
+    pub motion: RowMotion,
     /// The Thumbnails tile box this row paints in (gui-library-first-layout
     /// design D9), `None` on every row that paints a display row of its own.
     pub tile: Option<TileBox>,
@@ -252,6 +299,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
             extra_height: 0.0,
+            motion: RowMotion::None,
             tile: None,
             extra,
         }
@@ -279,6 +327,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             expandable: self.expandable,
             hover_actions: self.hover_actions,
             extra_height: self.extra_height,
+            motion: self.motion,
             tile: self.tile,
             extra: self.extra,
         }

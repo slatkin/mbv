@@ -5,10 +5,15 @@
 //! The walk's cases read the cached rows and their layout; the band's mount the
 //! level over a laid-out document and dispatch real Blitz events, so no window
 //! opens, nothing sleeps, and the acts land in a channel, never in a core.
+//!
+//! The mounted tree also carries the record an open writes (change
+//! `tree-accordion-animated-toggles`), so the rows it grew paint their mark on the
+//! `li` beside the band's own facts.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use blitz_dom::Document as _;
@@ -23,11 +28,13 @@ use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::list::LibraryTreeView;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{RowHeights, RowLayout};
 use crate::window::input::f32_from_f64;
-use crate::window::list_states::ListStates;
+use crate::window::list_states::{ListStates, TreeMotion};
+use crate::window::pointer_target::ROW_ATTRIBUTE;
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::{MountedBoxes, PointerKind, attribute_values, pointer};
 
@@ -127,9 +134,10 @@ struct TreeProps {
     core: mpsc::Sender<CoreInput>,
 }
 
-/// The mounted tree: the contexts a Library tree reads — its list states and the
-/// core link — and the tree itself, with its root opened once, as the user's own
-/// open would leave it.
+/// The mounted tree: the contexts a Library tree reads — its list states, the
+/// core link, the window's clock, and its timer router — and the tree itself,
+/// with its root opened once, as the user's own open would leave it: the record
+/// of that open moves the root's rows, so they paint their mark.
 fn tree_app(props: TreeProps) -> Element {
     let TreeProps {
         frame,
@@ -138,14 +146,23 @@ fn tree_app(props: TreeProps) -> Element {
         core,
     } = props;
     let opened = frame.id.clone();
+    let grown = open.clone();
     let states = use_hook(move || {
         let states = ListStates::new();
-        states.update(&opened, |state| state.open.push(open));
+        states.update(&opened, |state| {
+            state.open.push(open);
+            state.motion = Some(TreeMotion {
+                grow: vec![grown],
+                ..TreeMotion::default()
+            });
+        });
         states
     });
     provide_context(states.clone());
     let link = use_hook(move || CoreLink::new(core));
     provide_context(link);
+    provide_context(Arc::new(RecordingClock::new()) as Arc<dyn Clock>);
+    provide_context(use_hook(FiredTimers::new));
     *handles.borrow_mut() = Some(states);
     // The window gives the column its height, so the scroller has one to scroll
     // inside; the fixture states it, because no window frame does.
@@ -245,6 +262,16 @@ impl PaintedTree {
         attribute_values(&self.doc, "data-tree-pinned")
     }
 
+    /// The motion mark of every painted row that carries one, in paint order.
+    fn motion_marks(&self) -> Vec<String> {
+        attribute_values(&self.doc, "data-row-motion")
+    }
+
+    /// The keys of the rows the shell paints, in paint order.
+    fn rows(&self) -> Vec<String> {
+        attribute_values(&self.doc, ROW_ATTRIBUTE)
+    }
+
     /// One press and release on the box `selector` names.
     fn click(&mut self, selector: &str) {
         let node = self
@@ -283,7 +310,9 @@ impl PaintedTree {
 
 /// Contract (design D3, spec "The rows of the open path stay pinned at the top of
 /// a tree list"): a tree the user scrolled past an open root's own row pins that
-/// row at the top of the list.
+/// row at the top of the list. Contract (change
+/// `tree-accordion-animated-toggles`): the rows the open record grew paint their
+/// mark on the `li`, and the row that grew them paints none.
 #[test]
 fn a_tree_scrolled_past_an_open_root_pins_its_row() {
     let mut tree = painted_tree();
@@ -293,6 +322,15 @@ fn a_tree_scrolled_past_an_open_root_pins_its_row() {
         tree.pinned(),
         vec![BAND_ROOT.to_owned()],
         "the band did not pin the open root's row alone"
+    );
+    assert_eq!(
+        tree.motion_marks().len(),
+        tree.rows().len(),
+        "a row the open revealed painted no mark"
+    );
+    assert!(
+        tree.motion_marks().iter().all(|mark| mark == "enter"),
+        "a row the open revealed painted another motion"
     );
 }
 

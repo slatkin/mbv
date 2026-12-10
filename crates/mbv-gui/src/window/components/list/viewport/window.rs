@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::bridge::frame::list::GuiRowKey;
 
 use super::heights::RowHeights;
-use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list::{ListRow, ListSink, RowMotion};
 
 /// The rows a `RowsInView` report adds above and below the painted window (a
 /// `gui-delineated-rows` design D7 rule the base keeps): the row art of the
@@ -68,9 +68,34 @@ struct RowSpan {
 impl RowLayout {
     /// Lay `rows` out at `heights`, folding a Thumbnails tile row's tiles into
     /// the one display row its first tile carries.
+    ///
+    /// A row the level is shrinking out (a `Leave` mark, change
+    /// `tree-accordion-animated-toggles`) takes no height: the animation ends
+    /// there, so the layout the window, the spacers, the scroll range, and the
+    /// accordion's anchor read is the state the animation ends in.
     #[must_use]
     pub fn new<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
-        let mut spans = Vec::with_capacity(rows.len());
+        Self::of(rows.iter(), heights)
+    }
+
+    /// The layout of the rows a list still paints: the same geometry as
+    /// [`RowLayout::new`] over `rows`, with a row it is shrinking out left out
+    /// entirely, because the list's published facts name only the rows a key can
+    /// reach (change `tree-accordion-animated-toggles`).
+    #[must_use]
+    pub fn still<Key, Extra>(rows: &[ListRow<Key, Extra>], heights: RowHeights) -> Self {
+        Self::of(
+            rows.iter().filter(|row| row.motion != RowMotion::Leave),
+            heights,
+        )
+    }
+
+    /// The layout of one pass of display rows, at `heights`.
+    fn of<'a, Key: 'a, Extra: 'a>(
+        rows: impl Iterator<Item = &'a ListRow<Key, Extra>>,
+        heights: RowHeights,
+    ) -> Self {
+        let mut spans = Vec::with_capacity(rows.size_hint().0);
         let mut total = 0.0;
         // The display row the next row paints in, and the height it paints at:
         // the box the row that opened it carries (design D9).
@@ -80,7 +105,7 @@ impl RowLayout {
             let opening = opens(row);
             if opening {
                 top = total;
-                height = heights.of(row);
+                height = painted_height(row, heights);
                 total += height;
             }
             spans.push(RowSpan {
@@ -195,6 +220,25 @@ impl RowLayout {
         }
         start
     }
+
+    /// The window with its lower edge pushed on by the display rows that cover
+    /// `by` pixels (change `tree-accordion-animated-toggles`): while a row
+    /// animates, the rows the viewport already resolved slide down by the height
+    /// it has not reached yet, so the shell paints the next rows too and no
+    /// blank strip shows at the window's bottom.
+    #[must_use]
+    pub fn extended_below(&self, window: ListWindow, by: f32) -> ListWindow {
+        let mut end = window.end;
+        let mut covered = 0.0;
+        while covered < by && end < self.len() {
+            covered += self.span(end).map_or(0.0, |(_, height)| height);
+            end += 1;
+        }
+        ListWindow {
+            start: window.start,
+            end,
+        }
+    }
 }
 
 /// Whether `row` opens a display row of its own (design D9): every row does,
@@ -202,6 +246,16 @@ impl RowLayout {
 /// tile before them opened.
 fn opens<Key, Extra>(row: &ListRow<Key, Extra>) -> bool {
     row.tile.is_none_or(|tile| tile.head)
+}
+
+/// The height `row` takes in the layout: the level's height for it, and none
+/// while the row shrinks out (change `tree-accordion-animated-toggles`).
+fn painted_height<Key, Extra>(row: &ListRow<Key, Extra>, heights: RowHeights) -> f32 {
+    if row.motion == RowMotion::Leave {
+        0.0
+    } else {
+        heights.of(row)
+    }
 }
 
 /// The scroll offset that keeps the row nearest the top in view across a change

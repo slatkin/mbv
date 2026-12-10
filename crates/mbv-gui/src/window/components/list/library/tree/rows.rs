@@ -18,9 +18,9 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::window::channel::CoreLink;
-use crate::window::components::list::ListSink;
-use crate::window::components::list::viewport::{ListRows, RowHeights};
-use crate::window::list_states::{ListState, ListStates, RenameDraft};
+use crate::window::components::list::viewport::{ListRows, RowHeights, RowLayout};
+use crate::window::components::list::{ListRow, ListSink, RowMotion};
+use crate::window::list_states::{ListState, ListStates, RenameDraft, TreeMotion};
 use crate::window::sections::SectionRef;
 
 use super::{TreeExtra, intent_sink, painted, rename_cells};
@@ -44,6 +44,10 @@ pub(in crate::window::components::list::library) type Collections = Arc<[GuiRowK
 pub(super) struct TreeRows {
     /// The rows the tree paints, with the layout over them.
     pub cached: ListRows<GuiRowKey, TreeExtra>,
+    /// The layout the window's painted facts carry: the same geometry as
+    /// `cached.layout`, with a row the tree shrinks out left out, so `keys`
+    /// names its spans one to one (change `tree-accordion-animated-toggles`).
+    pub layout: RowLayout,
     /// The painted rows' keys, in paint order, shared with the window's painted
     /// facts so the accordion's anchor reads a row's top without a walk and a
     /// render clones no vec (design D2).
@@ -59,7 +63,10 @@ pub(super) struct TreeRows {
 }
 
 /// The facts the tree's paint reads (design D4): everything that changes a
-/// painted row, and nothing that changes only its fill.
+/// painted row, and nothing that changes only its fill. The motion record is a
+/// fact of the paint (change `tree-accordion-animated-toggles`): the rows an
+/// open or close moves carry their mark, and retiring the record rebuilds them
+/// without one.
 #[derive(Clone, PartialEq)]
 struct Deps {
     section: SectionRef<GuiListFrame>,
@@ -67,6 +74,7 @@ struct Deps {
     open: Vec<GuiRowKey>,
     filter_closed: Vec<GuiRowKey>,
     rename: Option<RenameDraft>,
+    motion: Option<TreeMotion>,
 }
 
 /// The hook's cache: the dependencies the artifact was built from and the
@@ -94,6 +102,7 @@ pub(super) fn use_tree_rows(
         open: state.open.clone(),
         filter_closed: state.filter_closed.clone(),
         rename: state.rename.clone(),
+        motion: state.motion.clone(),
     };
     let mut cache: Cache = use_hook(|| CopyValue::new(None));
     let dirty = cache.peek().as_ref().is_none_or(|(held, _)| held != &deps);
@@ -166,9 +175,21 @@ fn build(
     let id = frame.id.clone();
     let paint = painted(frame, state);
     let open = Arc::new(paint.open);
-    let keys: Arc<[GuiRowKey]> = paint.rows.iter().map(|row| row.key.clone()).collect();
-    let parents = parent_index(frame);
     let mut rows = paint.rows;
+    // The rows this render shrinks out are no published fact of the list's
+    // (change `tree-accordion-animated-toggles`): the window's keys, the
+    // accordion, the rail, the drag, and the pinned band name the rows the
+    // animation ends with, so a row that is only still painted to animate out
+    // reaches none of them. The published layout leaves those rows out with the
+    // keys, so a key's index still names its span.
+    let leaving = leaving_keys(&rows);
+    let keys = painted_keys(&rows);
+    let layout = if leaving.is_empty() {
+        None
+    } else {
+        Some(RowLayout::still(&rows, heights))
+    };
+    let parents = without(parent_index(frame), &leaving);
     // The sink's gate (design D1, D4, D7): the expandable keys are a toggle's.
     let intent_send = intent_sink(
         CoreLink::clone(link),
@@ -182,11 +203,45 @@ fn build(
         rename_cells(&mut rows, &draft, states, &id, &sink);
     }
     let cached = ListRows::new(rows, heights, Some(&sink));
+    let layout = layout.unwrap_or_else(|| cached.layout.clone());
     TreeRows {
         cached,
+        layout,
         keys,
         open,
         parents,
         sink,
     }
+}
+
+/// The keys of the rows one revision shrinks out, in paint order.
+fn leaving_keys(rows: &[ListRow<GuiRowKey, TreeExtra>]) -> Vec<GuiRowKey> {
+    rows.iter()
+        .filter(|row| row.motion == RowMotion::Leave)
+        .map(|row| row.key.clone())
+        .collect()
+}
+
+/// The keys the window's painted facts name: the rows a key can reach, in paint
+/// order, which is every painted row but the ones shrinking out.
+pub(super) fn painted_keys(rows: &[ListRow<GuiRowKey, TreeExtra>]) -> Arc<[GuiRowKey]> {
+    rows.iter()
+        .filter(|row| row.motion != RowMotion::Leave)
+        .map(|row| row.key.clone())
+        .collect()
+}
+
+/// The parent index without the rows a revision shrinks out, which no toggle
+/// reaches while they animate: a map with no such key is the map itself.
+pub(super) fn without(parents: Parents, leaving: &[GuiRowKey]) -> Parents {
+    if leaving.is_empty() {
+        return parents;
+    }
+    Arc::new(
+        parents
+            .iter()
+            .filter(|(key, _)| !leaving.contains(key))
+            .map(|(key, above)| (key.clone(), above.clone()))
+            .collect(),
+    )
 }

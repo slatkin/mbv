@@ -19,7 +19,7 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::frame::queue::{GuiMediaKind, GuiQueue, GuiQueueRow, GuiSemanticState};
 use crate::gui_core::GuiListLayout;
-use crate::window::components::list::ListRow;
+use crate::window::components::list::{ListRow, RowMotion};
 use mbv_queue::QueueSlotId;
 
 use super::source::QueueCells;
@@ -78,6 +78,7 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
                 toggle: false,
             },
             extra_height: 0.0,
+            motion: RowMotion::None,
             tile: None,
             extra: QueueCells {
                 slot: QueueSlotId::from_raw(*slot),
@@ -122,6 +123,7 @@ fn structural_row(
             toggle: false,
         },
         extra_height: 0.0,
+        motion: RowMotion::None,
         tile: None,
         extra: QueueCells {
             slot: structural_key(index),

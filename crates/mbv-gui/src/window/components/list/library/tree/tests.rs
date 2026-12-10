@@ -28,10 +28,11 @@ use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDra
 
 use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
-use super::rows::parent_index;
-use super::{Collections, TreeExtra, collections, intent_sink, rename_cells, settle_anchor};
+use super::rows::{Collections, collections, parent_index};
+use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
 
 mod collection;
+mod motion;
 mod pinned;
 mod rail;
 

@@ -322,6 +322,39 @@
 	color: var(--list-row-carried);
 }
 
+/* A tree row an open or close moves (change `tree-accordion-animated-toggles`):
+   a row a node the user just opened revealed grows from no height and fades in,
+   and a row of a node that just closed shrinks and fades out. The keyframe's
+   other end is the element's own computed value, so the row's inline height is
+   what it grows to and what it shrinks from, and the row the write opened does
+   not move. Blitz runs the animation when the row mounts; the tree retires the
+   mark 150 ms later, in step with these spans. */
+@keyframes tree-row-enter {
+	from {
+		height: 0;
+		opacity: 0;
+	}
+}
+
+@keyframes tree-row-leave {
+	to {
+		height: 0;
+		opacity: 0;
+	}
+}
+
+li[data-row-motion] {
+	overflow: hidden;
+}
+
+li[data-row-motion="enter"] {
+	animation: tree-row-enter 150ms ease-out;
+}
+
+li[data-row-motion="leave"] {
+	animation: tree-row-leave 150ms ease-out forwards;
+}
+
 /* Every row of the group an Onto drag hovers paints the drop-target ring
    through --list-row-drop-target (gui-native-drag-and-drop design D7). */
 [data-drop-target] {

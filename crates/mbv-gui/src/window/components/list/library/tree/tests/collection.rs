@@ -21,8 +21,9 @@ use crate::window::list_states::{ListState, ListStates, PaintedLayout};
 
 use super::super::super::heights::library_heights;
 use super::super::paint::{TreePaint, painted};
+use super::super::rows::collections;
 use super::super::rows::parent_index;
-use super::super::{TreeExtra, collections, intent_sink, key_activate};
+use super::super::{TreeExtra, intent_sink, key_activate};
 use super::{key, painted_siblings, painted_wells, role_row, tree_frame};
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
