@@ -1652,7 +1652,7 @@ and Queue-filter steps, and the Library steps do not run
 1. An active capture takes every key: Esc cancels it, and any other key
    sends `keysCapture` with the capture's target and the raw `DomKey`. A
    sent capture keeps swallowing keys until the next frame answers it.
-2. A text field that holds the keyboard takes the key: Esc cancels the form
+2. A text field that holds the keyboard takes the key: Esc leaves the field
    and gives the keyboard back, Enter submits
    it, and every other key is the field's typing — the `text` answer lets
    the browser's own default run, so Tab walks the form's fields. A field
@@ -1909,10 +1909,10 @@ do. `src/bridge/settings.rs` translates the wire variants and
 each one through the existing `App` method, so the TUI's own paths do not
 change. The variants are `open`, `close`, `selectSection` (`section`), `activate`
 (`setting`, the `SettingKey` name), `setValue` (`setting`, `value`), `applyChoices` (`kind`, `selected`),
-`assignRoute` (`library`, `endpoint` or none), `embySetup` (`serverUrl`,
-`username`, `password`), `audiobookshelfSetup` (`serverUrl`, `apiKey`),
-`serviceAction` (`action`), `cancelSetup` (`service`), `feedAdd` (`name`,
-`url`, `kind`), `feedEdit` (`url`, `name`, `kind`), `feedRemove` (`url`),
+`assignRoute` (`library`, `endpoint` or none), `setupSave` (`service`,
+`fields`), `setupTest` (`service`, `fields`), `serviceAction` (`action`),
+`feedAdd` (`name`, `url`, `kind`), `feedEdit` (`url`, `name`, `kind`),
+`feedRemove` (`url`),
 `keysCapture` (`target`, `key` as a `DomKey`), `keysReset` (`action`),
 `keysClear` (`target`), `selectTarget` (`target`), and `resetUiState`. Identities are stable — a `SettingKey` name, a playlist id, a
 feed URL, a chord — never row positions, so a command built from a stale frame
@@ -1954,14 +1954,35 @@ and a value with no control. Its value does not come from configuration;
 `App::version_row_value` formats it, so both Clients show the same text.
 An Enter or a click on an `info` row sends no `settings` command. Each
 Service page's content carries that Service's state and enabled flag — its
-Enable row — and its settings' facts (the setup form's progress and error on
-the Emby and Audiobookshelf pages); the Keys
+Enable row — and its settings' facts (the setup well's progress while a Save
+or a Test runs); the Keys
 content the prefix chord, one row per `AllClients` action, and the last
 refusal; and the Playlists content the saved list, the open playlist, and
 the loading flags. No variant carries a password, an API key, or any other
 Service credential. The `settings` section is absent while the screen is
 closed,
 so the window mounts the screen only for a batch that carries it.
+
+Every Service page's setup is one form, and one field-value list per setup
+card is all the window holds (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`,
+`SUBSONIC_SETUP_RULES`, and `SNAPCAST_SETUP_RULES` give each page its field
+count, its order, and which field is the secret). A Save or a Test sends the
+whole list — one command pair, `SetupSave` and `SetupTest`, carrying the
+service and every field; the secret rides wrapped, so the debug log sees no
+plain credential
+([`gui-settings-screen`](../../openspec/specs/gui-settings-screen/spec.md)). The
+fields fill from the saved values when the page first shows, when the Settings
+screen opens, and when the frame's saved count changes — nothing else fills
+them. A secret field over a saved credential paints an empty value, the
+"Saved – leave empty to keep" hint, and a show/hide control that switches the
+input between password and text, resetting to hidden at every fill. The form's
+footer puts Remove at the leading edge, apart from Test and Save at the
+trailing edge, and Enter in a field runs Save. A running Save or Test paints
+its progress as a muted, non-alert line in the shared setup well, and the
+results arrive as toasts, not as form lines. The Subsonic Library layout pick
+and the Snapclient player and mixer picks are fields of their forms: a pick
+changes only the form and sends nothing. The forms keep no dirty checks and no
+cancel.
 
 The sidebar requests reach the GUI through one per-tick drain
 (`CoreThread::drain_pending_overlay`, `src/core_thread/settings.rs`).
@@ -2023,9 +2044,10 @@ non-selectable heading over the four Service pages, which indent beneath it
 the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
 width over a 18 px gap, a mono caps section title shared by every section, and
 one column of cards per Service page, each page carrying its Service's state
-badge and Enable row above its settings. The Snapcast card paints its saved server as
-a read-only Host and Port pair and its Snapclient host and port fields in a
-two-column grid; the Connect to Snapserver toggle paints on the Snapcast section's header,
+badge and Enable row above its settings. The Snapcast page's fields are the
+other pages' shape: the Snapserver host and port, the Snapclient host, port,
+soundcard, and latency fields, and the player and mixer picks, all saved by
+the one Save; the Connect to Snapserver toggle paints on the Snapcast section's header,
 not in Settings, and the page sends `GuiSnapcastCommand::PlayHere`. Every section paints only through the
 shared parts in `src/window/components/`: `SettingsCard`,
 `SettingsRow`, `SettingsSwitch` (every toggle), `SettingsButton` (secondary,
