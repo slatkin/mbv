@@ -33,8 +33,8 @@ Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 6. Docs
 
-- [ ] 6.1 Update `CONTEXT.md`. *Branch swatch (GUI)*: the colour follows the row's position among all its siblings, a filter does not change it, and a Music album's colour also names it on the artist page. *Artist page*: albums are accordion sections with album headers. Add the term *Album header* (the artist page's header for one album section: name, year, open state, in the album's swatch colour; _Avoid_: album label, album chip, album row). Verify: `make docs-links` passes.
-- [ ] 6.2 Update `docs/architecture/gui-client.md` (the Tracklist look, the fold, the window-owned section state, the swatch module, and the playing mark's timer under "Clocks, the stylesheet, and the ellipsis") and the module docs of `workspace.rs` and `tree_rail.rs`. Verify: `make docs-links` passes.
+- [x] 6.1 Update `CONTEXT.md`. *Branch swatch (GUI)*: the colour follows the row's position among all its siblings, a filter does not change it, and a Music album's colour also names it on the artist page. *Artist page*: albums are accordion sections with album headers. Add the term *Album header* (the artist page's header for one album section: name, year, open state, in the album's swatch colour; _Avoid_: album label, album chip, album row). Verify: `make docs-links` passes.
+- [x] 6.2 Update `docs/architecture/gui-client.md` (the Tracklist look, the fold, the window-owned section state, the swatch module, and the playing mark's timer under "Clocks, the stylesheet, and the ellipsis") and the module docs of `workspace.rs` and `tree_rail.rs`. Verify: `make docs-links` passes.
 
 ## 7. Gates
 
