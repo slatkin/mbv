@@ -38,7 +38,7 @@ Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 7. Gates
 
-- [ ] 7.1 Run `make format`, `make checks PKG=mbv-gui`, and `make test`, and fix every failure. Verify: all three pass, within the nextest `local` time budget.
+- [x] 7.1 Run `make format`, `make checks PKG=mbv-gui`, and `make test`, and fix every failure. Verify: all three pass, within the nextest `local` time budget.
 
 ## Workflow follow-up
 
