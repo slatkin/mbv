@@ -1,6 +1,6 @@
 # Tasks
 
-Design decisions D1 to D8 are in `design.md`. Pending decisions Q8 and Q10 in `design.md` add tasks before implementation starts.
+Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 1. Shared colour source
 
@@ -26,14 +26,19 @@ Design decisions D1 to D8 are in `design.md`. Pending decisions Q8 and Q10 in `d
 - [ ] 4.5 In `workspace/header.rs`, skip the column header row for the Tracklist look (D7). Verify: a `#[case]` test in `workspace/tests.rs`. Contract: "the Tracklist look paints no column header row; the Table look still paints it".
 - [ ] 4.6 Put `data-workspace-tracklist` on the `WorkspaceView` root for the Tracklist look. Add the `--workspace-card-radius` and `--workspace-card-gap` tokens to `assets/app.css` under `[data-workspace-list]` with today's values (6px, 2px). Under `[data-workspace-tracklist]`, set them to 0 with `--list-row-fill-striped: transparent` and `--list-row-fill-active: transparent`. Make `workspace/row.rs` read the radius and gap from the tokens, and make `title_tone` and `title_weight` keep the rest look on a playing row of the Tracklist look (D7). Verify: a test in `workspace/tests.rs`. Contract: "a Tracklist playing row paints the playing mark and the rest title look; a Table playing row keeps its emphasis". Extend the stylesheet token test so that every token `row.rs` names is a property in `app.css`.
 
-## 5. Docs
+## 5. Playing mark
 
-- [ ] 5.1 Update `CONTEXT.md`. *Branch swatch (GUI)*: the colour follows the row's position among all its siblings, a filter does not change it, and a Music album's colour also names it on the artist page. *Artist page*: albums are accordion sections with album headers. Add the term *Album header* (the artist page's header for one album section: name, year, open state, in the album's swatch colour; _Avoid_: album label, album chip, album row). Verify: `make docs-links` passes.
-- [ ] 5.2 Update `docs/architecture/gui-client.md` (the Tracklist look, the fold, the window-owned section state, and the swatch module) and the module docs of `workspace.rs` and `tree_rail.rs`. Verify: `make docs-links` passes.
+- [ ] 5.1 Add `window/playhead/mark.rs` with `MarkPhase` (the step signal and the mount count) and its timer rule: arm `clock.after(250 ms)` while the anchor is active, not paused, and at least one mark is mounted; on each firing move the step and arm again; otherwise cancel and set `None` (D9). Provide it through context beside the playhead. Verify: `#[case]` unit tests with `RecordingClock`. Contracts: "the phase steps while playback plays and a mark is mounted" and "a pause, a stop, or the last unmount cancels the timer and rests the mark".
+- [ ] 5.2 Make `PlayingBars` mount into `MarkPhase` and paint the bar heights of the current step, and today's shape at rest (D9). Verify: a test in `workspace/tests.rs`. Contract: "the playing row's mark paints the heights of the current step and the rest shape while paused".
 
-## 6. Gates
+## 6. Docs
 
-- [ ] 6.1 Run `make format`, `make checks PKG=mbv-gui`, and `make test`, and fix every failure. Verify: all three pass, within the nextest `local` time budget.
+- [ ] 6.1 Update `CONTEXT.md`. *Branch swatch (GUI)*: the colour follows the row's position among all its siblings, a filter does not change it, and a Music album's colour also names it on the artist page. *Artist page*: albums are accordion sections with album headers. Add the term *Album header* (the artist page's header for one album section: name, year, open state, in the album's swatch colour; _Avoid_: album label, album chip, album row). Verify: `make docs-links` passes.
+- [ ] 6.2 Update `docs/architecture/gui-client.md` (the Tracklist look, the fold, the window-owned section state, the swatch module, and the playing mark's timer under "Clocks, the stylesheet, and the ellipsis") and the module docs of `workspace.rs` and `tree_rail.rs`. Verify: `make docs-links` passes.
+
+## 7. Gates
+
+- [ ] 7.1 Run `make format`, `make checks PKG=mbv-gui`, and `make test`, and fix every failure. Verify: all three pass, within the nextest `local` time budget.
 
 ## Workflow follow-up
 

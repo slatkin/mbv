@@ -109,11 +109,21 @@ Look, from the mockup (paint only, so no spec text):
 
 The Music Hero bodies import only `crate::window::swatch` from the tree's former code. The tree painters (`tree/branch.rs`, `tree/leaf.rs`, `tree_rail::TreeRail`) are private to their modules or not imported, so the compiler blocks a reuse. The album header is a section header in a flat Workspace body, not a tree parent row, so the tree rule "a press picks, a double-click opens" does not apply to it.
 
+### D9. The playing mark steps on the `TimerClock`
+
+Decision Q10: the bars move in steps that the window's `TimerClock` drives, not through CSS keyframes, so the window never repaints per frame.
+
+- A new `window/playhead/mark.rs` holds a `MarkPhase` (a `Signal<Option<u8>>`, a step index from 0 to 3, `None` at rest) and a mount count.
+- `PlayingBars` reads the phase from context. Each step index picks one set of three bar heights. At `None` it paints today's static shape.
+- While the playhead's anchor is active and not paused, and at least one `PlayingBars` is mounted, `MarkPhase` arms `clock.after(250 ms)`. Each firing moves the step and arms the next. The playhead's stamp re-evaluates the rule, so a pause, a stop, or the last unmount cancels the timer and sets `None`.
+- This is the same pattern as the playhead's one-second tick (`schedule_tick`, `cancel_tick`). Tests use `RecordingClock`, and no test sleeps.
+- `PlayingBars` is only used by `workspace/row.rs`, so every Hero list's playing mark moves: the Music Hero bodies, and the Shows, Audiobooks, and Feeds bodies.
+
 ## Risks / Trade-offs
 
 - [Two open changes modify "A picked Music artist shows an artist page" and "Sibling branch rows are told apart by a swatch".] → This change's deltas start from `tree-accordion-library-roots`'s text. Archive that change first. If this change archives first, update that change's deltas to keep this change's text.
 - [The tree's swatch input changes for the Shows seasons too.] → The spec requirement covers every branch row, and the existing sibling test changes to the new contract.
-- [An animated playing mark repaints the window while it shows.] → Pending decision Q10.
+- [The moving playing mark repaints the window about four times a second while it shows and playback plays.] → The steps run on the `TimerClock` at 250 ms, never per frame, and stop while paused or while no mark is mounted (D9).
 - [`HERO_HEADING_STYLE` moves to a shared constant.] → The Hero title's painted style does not change. The existing hero paint tests guard it.
 
 ## Migration Plan
@@ -132,10 +142,5 @@ No data migration. `ListState.sections` is new session state with a `None` defau
 | Q6 | Long album titles | Truncate with an ellipsis (D6) |
 | Q7 | Playing row on plain rows | Only the playing mark, which is animated (D7) |
 | Q9 | Album Hero | It also paints no column header and takes the plain rows (D2, D7) |
-
-## Pending user decisions
-
-| # | Question | Changes |
-| --- | --- | --- |
-| Q8 | The artist page's track play does not read autoload today: Emby plays the rest of the artist, and Subsonic plays the track's album from that track. What must it do with autoload on and off? | The play sentence of "A picked Music artist shows an artist page"; `item_actions/music.rs::play_artist_track`; invariant 29 |
-| Q10 | How the playing mark animates: CSS keyframes (smooth, a whole-window repaint every frame while the mark shows), or steps on the `TimerClock` (a few repaints a second)? Does it stop while paused? | D7; one task |
+| Q10 | How the playing mark moves | Steps on the `TimerClock`, about four a second; it stands still while paused (D9) |
+| Q8 | Autoload on the artist page's track play | No change: the play does not read autoload, as today. A section's open state does not change the play |

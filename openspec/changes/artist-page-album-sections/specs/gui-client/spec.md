@@ -219,7 +219,7 @@ The Library's pills, the Hero's meta line, letter headings, scrollers, Workspace
 - A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
 - A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
-A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run. Every Workspace table but a Music Hero's (the album Hero's tracklist and the artist page's list band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number. The playing mark SHALL be animated. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers SHALL be heading rows of its Workspace table, which no press selects; a press on one SHALL open or close its section.
+A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run. Every Workspace table but a Music Hero's (the album Hero's tracklist and the artist page's list band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number. The playing mark SHALL move while playback plays, and SHALL stand still while playback is paused. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers SHALL be heading rows of its Workspace table, which no press selects; a press on one SHALL open or close its section.
 
 #### Scenario: A list row looks the same in every destination
 
@@ -276,14 +276,20 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 - **GIVEN** a Workspace row outside a Music Hero is the one playing at the playhead
 - **WHEN** the row paints
-- **THEN** the whole row shows as the playing row, its title is emphasised, and the animated playing mark shows in place of its number
+- **THEN** the whole row shows as the playing row, its title is emphasised, and the playing mark shows in place of its number
 - **AND** the row's carried play state does not change that look, and the row shows no played or unplayed mark
 
 #### Scenario: A Music Hero's playing row shows only the mark
 
 - **GIVEN** a track row of the album Hero or the artist page is the one playing at the playhead
 - **WHEN** the row paints
-- **THEN** the animated playing mark shows in place of its number, and the row shows no playing fill and no emphasised title
+- **THEN** the playing mark shows in place of its number, and the row shows no playing fill and no emphasised title
+
+#### Scenario: The playing mark moves only while playback plays
+
+- **GIVEN** a Hero list shows the row that plays at the playhead
+- **WHEN** playback plays, and then the user pauses it
+- **THEN** the playing mark moves while playback plays, and stands still while it is paused
 
 #### Scenario: A playing episode or entry shows the playing mark
 
