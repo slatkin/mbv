@@ -33,8 +33,8 @@
 
 ## 6. Subsonic Library layout (design D9)
 
-- [ ] 6.1 Make a successful Subsonic Save write `config.subsonic_music.levels` after the setup, and, when the layout changed, clear the Subsonic Music listings and artist levels (not the images) before the post-Ready step. Verify: a core test shows a Save with a new layout writes it and clears the listings.
-- [ ] 6.2 Add the layout pick as a field of the Subsonic form (shared pick builder), the read-only value on the disabled page, and the GUI Library store's drop of the Subsonic destination rows. Verify: a painted-structure test shows the pick with the saved layout, and a window test shows a pick sends nothing.
+- [x] 6.1 Make a successful Subsonic Save write `config.subsonic_music.levels` after the setup, and, when the layout changed, clear the Subsonic Music listings and artist levels (not the images) before the post-Ready step. Verify: a core test shows a Save with a new layout writes it and clears the listings.
+- [x] 6.2 Add the layout pick as a field of the Subsonic form (shared pick builder), the read-only value on the disabled page, and the GUI Library store's drop of the Subsonic destination rows. Verify: a painted-structure test shows the pick with the saved layout, and a window test shows a pick sends nothing.
 
 ## 7. The Snapclient settings in the Snapcast form (design D10)
 
