@@ -579,7 +579,7 @@ fn a_saved_credential_field_holds_a_value() {
 
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
     let saved = GuiSettingsSetup {
-        saved: SavedSetup::WithCredential,
+        saved_setup: SavedSetup::WithCredential,
         committed_server_url: "https://emby.example.test".to_owned(),
         committed_username: "Ada".to_owned(),
         ..GuiSettingsSetup::default()
@@ -602,7 +602,7 @@ fn a_saved_credential_field_holds_a_value() {
     );
 
     let unsaved = GuiSettingsSetup {
-        saved: SavedSetup::None,
+        saved_setup: SavedSetup::None,
         committed_server_url: "https://emby.example.test".to_owned(),
         ..GuiSettingsSetup::default()
     };
@@ -642,7 +642,7 @@ fn a_connection_page_marks_the_fields_its_rules_require(
     let carried = connection_frame(
         section,
         GuiSettingsSetup {
-            saved,
+            saved_setup: saved,
             ..GuiSettingsSetup::default()
         },
     );
@@ -676,7 +676,7 @@ fn the_credential_mark_follows_the_connection_the_draft_names(
     let carried = connection_frame(
         GuiSettingsSection::ServiceEmby,
         GuiSettingsSetup {
-            saved: SavedSetup::WithCredential,
+            saved_setup: SavedSetup::WithCredential,
             committed_server_url: "https://emby.example.test".to_owned(),
             committed_username: "Ada".to_owned(),
             ..GuiSettingsSetup::default()
@@ -779,7 +779,7 @@ fn the_credential_mask_follows_the_covering_fact(
 ) {
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
     let carried = emby_frame(GuiSettingsSetup {
-        saved: SavedSetup::WithCredential,
+        saved_setup: SavedSetup::WithCredential,
         committed_server_url: "https://emby.example".to_owned(),
         committed_username: "ada".to_owned(),
         ..GuiSettingsSetup::default()

@@ -447,6 +447,9 @@ impl App {
                     form.close_on_ready = true;
                 }
                 self.setup.snapcast_setup_rx = None;
+                // The Save landed, so the window refills the fields it typed
+                // into (design D4).
+                self.setup.snapcast_saved_count += 1;
                 // A replacement re-applies the per-machine Snapclient
                 // preferences on the local Owner (add-snapcast-service 5.5).
                 self.signal_snapclient_setup(revision);
@@ -532,6 +535,9 @@ impl App {
         self.setup.snapcast_setup_rx = None;
         self.config.lock().unwrap().snapcast_setup = None;
         self.snapcast_runtime.remove_setup();
+        // The confirmed removal dropped the saved setup, so the window refills
+        // the fields it typed into (design D4).
+        self.setup.snapcast_saved_count += 1;
         // The local Owner stops its Snapclient on the removed setup's
         // revision (add-snapcast-service 5.5): the removal itself writes no
         // new revision, so the signal carries the last one the record held.

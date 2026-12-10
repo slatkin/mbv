@@ -59,8 +59,8 @@ fn the_page_save_commits_the_validated_setup() {
     );
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert!(setup.enabled);
-    assert!(setup.saved.configured());
-    assert!(setup.saved.credential_present());
+    assert!(setup.saved_setup.configured());
+    assert!(setup.saved_setup.credential_present());
     assert!(!setup.busy);
     assert_eq!(setup.committed_server_url, "https://music.example.test");
     assert_eq!(setup.committed_username, "ada");

@@ -39,6 +39,7 @@ fn snapcast() -> GuiSettingsSnapcast {
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
         tls: false,
+        saved: 0,
         setup: GuiSettingsSnapcastSetup::default(),
     }
 }

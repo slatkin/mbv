@@ -30,7 +30,7 @@ fn empty_setup() -> GuiSettingsSetup {
 /// The committed setup at `server_url`, as a saved connection carries it.
 fn committed_setup(server_url: &str) -> GuiSettingsSetup {
     GuiSettingsSetup {
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         committed_server_url: server_url.to_owned(),
         ..GuiSettingsSetup::default()
     }
@@ -115,6 +115,7 @@ fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
             tls: false,
+            saved: 0,
             setup: GuiSettingsSnapcastSetup {
                 host: host.map_or_else(String::new, str::to_owned),
                 port: host.map_or_else(String::new, |_| "1780".to_owned()),
@@ -277,7 +278,7 @@ fn subsonic_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
 fn page_setup(enabled: bool) -> GuiSettingsSetup {
     GuiSettingsSetup {
         enabled,
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     }
 }
@@ -436,7 +437,7 @@ fn the_emby_draft_seeds_the_saved_username() {
     let committed = GuiSettingsSetup {
         committed_server_url: "https://emby.example.test".to_owned(),
         committed_username: "Ada".to_owned(),
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     };
     let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
@@ -469,7 +470,7 @@ fn the_emby_dirty_rule_counts_a_changed_username() {
     let committed = GuiSettingsSetup {
         committed_server_url: "https://emby.example.test".to_owned(),
         committed_username: "Ada".to_owned(),
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     };
     let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {

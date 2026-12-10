@@ -239,7 +239,7 @@ fn the_connection_pages_carry_their_own_form() {
         panic!("the Emby page carries its own content")
     };
     assert!(
-        !setup.saved.configured(),
+        !setup.saved_setup.configured(),
         "a fresh config saves no Emby setup"
     );
     assert!(setup.enabled, "a fresh config leaves Emby enabled");
@@ -256,7 +256,7 @@ fn the_connection_pages_carry_their_own_form() {
     let GuiSettingsContent::ServiceAudiobookshelf { state, setup } = &settings.content else {
         panic!("the Audiobookshelf page carries its own content")
     };
-    assert!(!setup.saved.configured());
+    assert!(!setup.saved_setup.configured());
     assert_eq!(state, "Not configured");
 }
 
@@ -334,6 +334,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         snapclient_soundcard: Some("alsa_output.hdmi".to_owned()),
         snapclient_latency_ms: Some(250),
         tls: false,
+        saved: 0,
         setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
             host: "music.local".to_owned(),
             port: "1780".to_owned(),

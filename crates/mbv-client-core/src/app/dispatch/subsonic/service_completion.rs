@@ -88,6 +88,9 @@ impl App {
                 // a restart.
                 self.load_subsonic_music_folders();
                 self.setup.subsonic_setup_form = None;
+                // The Save landed, so the window refills the fields it typed
+                // into (design D4).
+                self.setup.subsonic_saved_count += 1;
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

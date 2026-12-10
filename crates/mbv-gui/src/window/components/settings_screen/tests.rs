@@ -284,6 +284,7 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
         tls: false,
+        saved: 0,
         setup: GuiSettingsSnapcastSetup {
             host: host.map_or_else(String::new, str::to_owned),
             port: host.map_or_else(String::new, |_| "1780".to_owned()),

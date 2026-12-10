@@ -307,6 +307,9 @@ impl App {
                     config.api_key.clear();
                 };
                 self.setup.emby_setup_form = None;
+                // The Save landed (first setup or repair), so the window refills
+                // the fields it typed into (design D4).
+                self.setup.emby_saved_count += 1;
                 self.flash("Emby is ready".into(), ToastSeverity::Success);
                 Some(content)
             }

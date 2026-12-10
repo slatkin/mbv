@@ -192,6 +192,11 @@ pub struct GuiSettingsSnapcastProjection {
     /// Whether the saved setup connects over TLS, which makes the setup port
     /// the Snapclient's default stream port.
     pub tls: bool,
+    /// How many times this run saved Snapcast's setup or confirmed its
+    /// removal (change `unify-service-setup-lifecycle`, design D4): the window
+    /// refills the setup fields when it rises. A Play here toggle leaves it
+    /// where it was.
+    pub saved: u64,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetupProjection,
 }
@@ -256,6 +261,11 @@ pub struct GuiSettingsSetupProjection {
     pub committed_username: String,
     pub configured: bool,
     pub credential_present: bool,
+    /// How many times this run saved the Service's setup or confirmed its
+    /// removal (change `unify-service-setup-lifecycle`, design D4): the
+    /// window refills the setup fields when it rises. It is not the setup
+    /// revision.
+    pub saved: u64,
     pub busy: bool,
     /// The progress text of the attempt that runs, `None` for none.
     pub running: Option<String>,
@@ -398,6 +408,7 @@ impl GuiCore {
             snapclient_soundcard: read.snapclient_soundcard,
             snapclient_latency_ms: read.snapclient_latency_ms,
             tls: read.tls,
+            saved: self.app.snapcast_setup_saved_count(),
             setup,
         }
     }
@@ -414,6 +425,7 @@ impl GuiCore {
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
+            saved: self.app.emby_setup_saved_count(),
             busy: false,
             running: None,
             refusal: None,
@@ -444,6 +456,7 @@ impl GuiCore {
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
+            saved: self.app.audiobookshelf_setup_saved_count(),
             busy: false,
             running: None,
             refusal: None,
@@ -475,6 +488,7 @@ impl GuiCore {
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
+            saved: self.app.subsonic_setup_saved_count(),
             busy: false,
             running: None,
             refusal: None,

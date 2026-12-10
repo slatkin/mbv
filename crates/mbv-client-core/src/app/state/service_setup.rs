@@ -102,6 +102,17 @@ pub(in crate::app) struct ServiceSetup {
     /// Result channel for a Snapcast setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
+    /// How many times this run saved Emby's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4): the window has no
+    /// page load, so it refills the setup fields when this rises. It is not
+    /// the setup revision.
+    pub(in crate::app) emby_saved_count: u64,
+    /// Audiobookshelf's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) audiobookshelf_saved_count: u64,
+    /// Subsonic's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) subsonic_saved_count: u64,
+    /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) snapcast_saved_count: u64,
 }
 
 impl ServiceSetup {
@@ -132,6 +143,10 @@ impl ServiceSetup {
             snapcast_setup_form: None,
             snapcast_setup_rx: None,
             snapcast_test_rx: None,
+            emby_saved_count: 0,
+            audiobookshelf_saved_count: 0,
+            subsonic_saved_count: 0,
+            snapcast_saved_count: 0,
         }
     }
 }

@@ -105,6 +105,9 @@ impl App {
                     // progress until the next launch.
                     self.start_audiobookshelf_after_ready(completion.generation);
                     self.setup.audiobookshelf_setup_form = None;
+                    // The Save landed, so the window refills the fields it typed
+                    // into (design D4).
+                    self.setup.audiobookshelf_saved_count += 1;
                     self.signal_running_local_daemon(revision);
                     self.flash(
                         format!(
@@ -166,6 +169,9 @@ impl App {
         self.clear_service_queue_memory(mbv_queue::ServiceKind::Audiobookshelf);
         self.config.lock().unwrap().audiobookshelf_setup = None;
         self.audiobookshelf_runtime.remove_setup();
+        // The confirmed removal dropped the saved setup, so the window refills
+        // the fields it typed into (design D4).
+        self.setup.audiobookshelf_saved_count += 1;
         self.signal_running_local_daemon(0);
         self.flash(
             "Audiobookshelf removed; Emby and Feeds remain available".into(),
@@ -221,6 +227,9 @@ impl App {
                 // opens the new server's progress connection and loads its
                 // library now, with no restart.
                 self.start_audiobookshelf_after_ready(replacement_generation);
+                // The confirmed replacement saved a new setup, so the window
+                // refills the fields it typed into (design D4).
+                self.setup.audiobookshelf_saved_count += 1;
                 self.signal_running_local_daemon(revision);
                 self.flash(
                     format!(

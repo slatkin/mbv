@@ -332,3 +332,31 @@ fn save_with_a_remote_owner_attached_still_signals_the_local_owner() {
 
     assert_eq!(signals.try_recv(), Ok(2));
 }
+
+/// Contract (change `unify-service-setup-lifecycle` row 2.3, design D4): the
+/// saved count tells the window when to fill the setup fields again, so a
+/// preference save leaves it where it was — a Play here toggle changes the
+/// local Snapclient's behaviour, not the saved setup.
+#[test]
+fn a_play_here_toggle_does_not_raise_the_saved_count() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    let _signals = record_signals(&mut app, Ok(()));
+
+    app.snapcast_set_play_here(true);
+    settle_snapcast_preference(&mut app);
+
+    assert!(
+        mbv_config::load_config()
+            .unwrap()
+            .snapcast_setup
+            .unwrap()
+            .play_here,
+        "the preference landed"
+    );
+    assert_eq!(
+        app.snapcast_setup_saved_count(),
+        0,
+        "a preference save is no setup save, so nothing refills"
+    );
+}

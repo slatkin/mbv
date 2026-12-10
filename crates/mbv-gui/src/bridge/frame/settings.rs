@@ -202,7 +202,8 @@ static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
     enabled: false,
     committed_server_url: String::new(),
     committed_username: String::new(),
-    saved: SavedSetup::None,
+    saved_setup: SavedSetup::None,
+    saved: 0,
     busy: false,
     running: None,
     refusal: None,
@@ -257,6 +258,7 @@ impl GuiSettingsContent {
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
             tls: false,
+            saved: 0,
             setup: self::services::GuiSettingsSnapcastSetup {
                 host: String::new(),
                 port: String::new(),

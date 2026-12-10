@@ -104,6 +104,9 @@ impl App {
         }
         self.clear_emby_memory();
         self.emby_runtime.remove_setup();
+        // The confirmed removal dropped the saved setup, so the window refills
+        // the fields it typed into (design D4).
+        self.setup.emby_saved_count += 1;
         self.flash(
             "Emby removed; Feeds remain available".into(),
             ToastSeverity::Success,
@@ -152,6 +155,9 @@ impl App {
         config.password.clear();
         config.api_key.clear();
         drop(config);
+        // The confirmed replacement saved a new setup, so the window refills
+        // the fields it typed into (design D4).
+        self.setup.emby_saved_count += 1;
         self.flash("Emby replaced and ready".into(), ToastSeverity::Success);
     }
 }

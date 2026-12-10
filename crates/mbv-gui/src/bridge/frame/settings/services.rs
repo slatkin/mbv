@@ -98,18 +98,23 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
 /// connection settings paint inactive and accept no edit),
 /// the committed server URL and username the fields revert to, the
 /// saved-setup fact (which gates the Test and Clear buttons, and which the
-/// password and API key fields show as saved; an empty field keeps it), the
-/// attempt's progress text, and the required check's refusal (change
-/// `unify-service-setup-lifecycle`, design D5: a Save's or Test's outcome is a
-/// toast, so the form carries no result). The typed password and API key stay
-/// in the window and the core, and the saved credential's value never crosses
-/// the frame.
+/// password and API key fields show as saved; an empty field keeps it), how
+/// many times this run saved the setup (which the window refills the fields
+/// on, change `unify-service-setup-lifecycle`, design D4), the attempt's
+/// progress text, and the required check's refusal (design D5: a Save's or
+/// Test's outcome is a toast, so the form carries no result). The typed
+/// password and API key stay in the window and the core, and the saved
+/// credential's value never crosses the frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
     pub enabled: bool,
     pub committed_server_url: String,
     pub committed_username: String,
-    pub saved: SavedSetup,
+    pub saved_setup: SavedSetup,
+    /// How many times this run saved the Service's setup or confirmed its
+    /// removal (design D4): the window refills the fields it typed into when
+    /// this count rises. It is not the setup revision.
+    pub saved: u64,
     pub busy: bool,
     /// The progress text of the attempt that runs, `None` for none.
     pub running: Option<String>,
@@ -168,7 +173,8 @@ impl Default for GuiSettingsSetup {
             enabled: true,
             committed_server_url: String::new(),
             committed_username: String::new(),
-            saved: SavedSetup::None,
+            saved_setup: SavedSetup::None,
+            saved: 0,
             busy: false,
             running: None,
             refusal: None,
@@ -185,7 +191,8 @@ impl GuiSettingsSetup {
             enabled,
             committed_server_url: projection.committed_server_url.clone(),
             committed_username: projection.committed_username.clone(),
-            saved: SavedSetup::over(projection.configured, projection.credential_present),
+            saved_setup: SavedSetup::over(projection.configured, projection.credential_present),
+            saved: projection.saved,
             busy: projection.busy,
             running: projection.running.clone(),
             refusal: projection.refusal.clone(),
@@ -227,6 +234,11 @@ pub struct GuiSettingsSnapcast {
     /// Whether the saved setup connects over TLS: the setup port is then the
     /// Snapclient's default stream port.
     pub tls: bool,
+    /// How many times this run saved Snapcast's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4): the window refills
+    /// the setup fields it typed into when this count rises. A Play here
+    /// toggle leaves it where it was.
+    pub saved: u64,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetup,
 }
@@ -255,6 +267,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             snapclient_soundcard: snapcast.snapclient_soundcard.clone(),
             snapclient_latency_ms: snapcast.snapclient_latency_ms,
             tls: snapcast.tls,
+            saved: snapcast.saved,
             setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
         }
     }

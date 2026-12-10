@@ -528,7 +528,7 @@ fn emby_setup_fields(
         .emby_setup
         .clone()
         .unwrap_or_else(EmbySetupDraft::empty);
-    let credential_present = committed.saved.credential_present();
+    let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
         && identity_unchanged(
             &committed.committed_server_url,
@@ -601,7 +601,7 @@ fn audiobookshelf_setup_fields(
         .audiobookshelf_setup
         .clone()
         .unwrap_or_else(AudiobookshelfSetupDraft::empty);
-    let credential_present = committed.saved.credential_present();
+    let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
         && identity_unchanged(&committed.committed_server_url, "", &draft.server_url, "");
     vec![
@@ -660,7 +660,7 @@ fn subsonic_setup_fields(
         .subsonic_setup
         .clone()
         .unwrap_or_else(SubsonicSetupDraft::empty);
-    let credential_present = committed.saved.credential_present();
+    let credential_present = committed.saved_setup.credential_present();
     let saved = credential_present
         && identity_unchanged(
             &committed.committed_server_url,

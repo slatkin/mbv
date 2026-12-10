@@ -254,7 +254,7 @@ pub fn setup_facts(
         SetupCard::Emby => {
             let setup = content.emby_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
                 dirty: emby_dirty(ui, setup),
             }
@@ -262,7 +262,7 @@ pub fn setup_facts(
         SetupCard::Audiobookshelf => {
             let setup = content.audiobookshelf_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
                 dirty: audiobookshelf_dirty(ui, setup),
             }
@@ -270,7 +270,7 @@ pub fn setup_facts(
         SetupCard::Subsonic => {
             let setup = content.subsonic_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
                 dirty: subsonic_dirty(ui, setup),
             }

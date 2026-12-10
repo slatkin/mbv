@@ -104,6 +104,9 @@ impl App {
         self.clear_service_queue_memory(ServiceKind::Subsonic);
         self.config.lock().unwrap().subsonic_setup = None;
         self.subsonic_runtime.remove_setup();
+        // The confirmed removal dropped the saved setup, so the window refills
+        // the fields it typed into (design D4).
+        self.setup.subsonic_saved_count += 1;
         self.signal_subsonic_local_owner(0);
         self.flash(
             "Subsonic removed; Emby, Audiobookshelf, and Feeds remain available".into(),
@@ -156,6 +159,9 @@ impl App {
                 // Music library a destination and starts the level warm-up,
                 // with no restart.
                 self.load_subsonic_music_folders();
+                // The confirmed replacement saved a new setup, so the window
+                // refills the fields it typed into (design D4).
+                self.setup.subsonic_saved_count += 1;
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

@@ -177,6 +177,34 @@ impl App {
             credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Subsonic),
         }
     }
+    /// How many times this run saved Emby's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4). The window has no
+    /// page load, so it refills the setup fields when this rises; a Test, a
+    /// failed Save, and a cancelled confirmation leave it where it was.
+    #[must_use]
+    pub fn emby_setup_saved_count(&self) -> u64 {
+        self.setup.emby_saved_count
+    }
+
+    /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.
+    #[must_use]
+    pub fn audiobookshelf_setup_saved_count(&self) -> u64 {
+        self.setup.audiobookshelf_saved_count
+    }
+
+    /// Subsonic's count, as [`Self::emby_setup_saved_count`] is Emby's.
+    #[must_use]
+    pub fn subsonic_setup_saved_count(&self) -> u64 {
+        self.setup.subsonic_saved_count
+    }
+
+    /// Snapcast's count, as [`Self::emby_setup_saved_count`] is Emby's. A
+    /// Play here or other Snapclient preference save leaves it where it was.
+    #[must_use]
+    pub fn snapcast_setup_saved_count(&self) -> u64 {
+        self.setup.snapcast_saved_count
+    }
+
     /// The Snapcast facts the GUI Settings Services section paints.
     ///
     /// # Panics
