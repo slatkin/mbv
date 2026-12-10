@@ -17,9 +17,9 @@ use dioxus_native::prelude::*;
 
 use mbv_ui_model::settings::SettingKey;
 
+use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
-use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
 use crate::gui_core::{GuiPinCommand, is_gui_panel_row};
@@ -30,13 +30,12 @@ use crate::window::pin::panel_settings::PanelSettingOutcome;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pin::PinnedSettings;
-use super::service_setup;
+use super::service_setup::{self, SetupCard};
 
 pub use ui::{
-    AudiobookshelfSetupDraft, Capture, ChoiceMenu, EmbySetupDraft, FEED_KINDS, FEED_URL_RULE,
-    FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane,
-    SettingsState, SettingsUiState, SubsonicSetupDraft, feed_kind_at, feed_name_rule,
-    snapclient_choice_index,
+    Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS,
+    SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState, SettingsUiState, SetupFields,
+    feed_kind_at, feed_name_rule, snapclient_choice_index,
 };
 
 mod ui;
@@ -53,7 +52,13 @@ pub fn current_settings_entries(
     content: &GuiSettingsContent,
     ui: &SettingsUiState,
 ) -> Vec<SettingsEntry> {
-    settings_entries(content, &ui.choice_marks)
+    // The Snapcast card's field list reads the form's own player pick, so the
+    // ALSA fields reveal as soon as the pick names ALSA, before a Save writes
+    // it; a card whose fill has not run holds no list and reads none.
+    let form_player = ui
+        .setup_list(SetupCard::Snapcast)
+        .map(|list| service_setup::snapclient_player(&list.values));
+    settings_entries(content, &ui.choice_marks, form_player)
 }
 
 /// The entry the content cursor rests on, or `None` while the section lists
@@ -94,6 +99,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
+        | SettingsEntry::ServiceReveal { id, .. }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -222,12 +228,15 @@ impl SettingsState {
 
     /// Esc's ladder while the screen shows (`state.ts`'s `settingsEscape`,
     /// design D11, the spec's *Esc closes the screen from the sidebar*): while
-    /// the content holds the keyboard, a draft or a form ends first and the
-    /// content then hands the keyboard back to the sidebar. The sidebar's Esc
-    /// closes the screen whatever is open in the content. The capture's and
-    /// the text field's own steps run before this in the router, so an Esc
-    /// that reaches this point faces no capture and no field hold.
-    pub fn settings_escape(&self, settings: &GuiSettingsFrame) {
+    /// the content holds the keyboard, the open feed form ends first and the
+    /// content then hands the keyboard back to the sidebar. No setup field
+    /// changes (change `unify-service-setup-lifecycle`, design D8): Esc in a
+    /// setup field only leaves the field, which the router runs before this
+    /// step. The sidebar's Esc closes the screen whatever is open in the
+    /// content. The capture's and the text field's own steps run before this in
+    /// the router, so an Esc that reaches this point faces no capture and no
+    /// field hold.
+    pub fn settings_escape(&self) {
         let ui = self.ui.peek().clone();
         if ui.pane == SettingsPane::Sidebar {
             self.link.settings(GuiSettingsCommand::Close);
@@ -238,26 +247,6 @@ impl SettingsState {
             ui.with_mut(|state| {
                 state.feed_form = None;
             });
-            return;
-        }
-        // A setup form whose draft the user typed into cancels first — the
-        // always-visible forms never close, so the revert is the form's own
-        // Esc — and a clean form hands the keyboard back to the sidebar. The
-        // Emby and Audiobookshelf pages carry their own form's facts (change
-        // `per-source-settings-pages`, design D5).
-        let emby = settings.content.emby_setup();
-        if self.emby_setup_dirty(emby) {
-            self.cancel_emby_setup_form(emby);
-            return;
-        }
-        let audiobookshelf = settings.content.audiobookshelf_setup();
-        if self.audiobookshelf_setup_dirty(audiobookshelf) {
-            self.cancel_audiobookshelf_setup_form(audiobookshelf);
-            return;
-        }
-        let subsonic = settings.content.subsonic_setup();
-        if self.subsonic_setup_dirty(subsonic) {
-            self.cancel_subsonic_setup_form(subsonic);
             return;
         }
         let mut ui = self.ui;
@@ -433,13 +422,18 @@ impl SettingsState {
             SettingsEntry::ServiceFooter { card, action, .. } => {
                 // A button the card paints unavailable refuses its activation:
                 // the same facts the paint's disabled state reads decide here.
-                let ui = self.ui.peek().clone();
-                if service_setup::footer_acts(*card, *action, content, &ui) {
-                    self.run_service_footer(*card, *action, content);
+                if service_setup::footer_acts(*card, *action, content) {
+                    self.run_service_footer(*card, *action);
                 }
             }
             SettingsEntry::ServiceField { form, field, .. } => {
-                self.activate_service_field(*form, field, content);
+                self.activate_service_field(*form, field);
+            }
+            SettingsEntry::ServiceReveal { card, field, .. } => {
+                // The control's own entry flips the field's shown fact, so the
+                // keyboard reaches what the pointer's press does (design D6 of
+                // `unify-service-setup-lifecycle`).
+                self.toggle_secret_shown(*card, field);
             }
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
@@ -463,25 +457,15 @@ impl SettingsState {
     }
 
     /// Activate one control of a setup card's well (`state.ts`'s field entry):
-    /// a text field takes the keyboard, while a Snapclient pick — the controls
-    /// that are choices, not text fields — opens its menu on the saved choice,
-    /// as a press on the pick does (change `snapclient-local-options`).
-    fn activate_service_field(
-        &self,
-        form: SettingsForm,
-        field: &str,
-        content: &GuiSettingsContent,
-    ) {
-        if form == SettingsForm::SnapcastPreferences {
-            for pick in [
-                service_setup::SNAPCLIENT_PLAYER_FIELD,
-                service_setup::SNAPCLIENT_MIXER_FIELD,
-            ] {
-                if pick == field {
-                    self.toggle_snapclient_choice_menu(content.snapcast(), pick);
-                    return;
-                }
-            }
+    /// a text field takes the keyboard, while a pick — the controls that are
+    /// choices, not text fields — opens its menu on the choice it shows, as a
+    /// press on the pick does (change `snapclient-local-options`; change
+    /// `unify-service-setup-lifecycle`, design D9 adds the Subsonic form's
+    /// Library layout pick).
+    fn activate_service_field(&self, form: SettingsForm, field: &str) {
+        if let Some(menu) = service_field_menu(self, form, field) {
+            self.toggle_choice_menu(Some(menu));
+            return;
         }
         self.ask_settings_field(form, field);
     }
@@ -558,6 +542,27 @@ impl SettingsState {
             config,
         });
     }
+}
+
+/// The pick menu the well control `field` of `form` opens, or `None` for a text
+/// field: the one builder the paint and this activation both read, so a press
+/// on a pick and Enter on its entry open the same menu. Every pick is a field of
+/// its form (change `unify-service-setup-lifecycle`, design D2, D9), so the menu
+/// reads the form's own values and carries no saved fact of its own.
+#[must_use]
+fn service_field_menu(
+    state: &SettingsState,
+    form: SettingsForm,
+    field: &str,
+) -> Option<ChoiceMenu> {
+    let card = match form {
+        SettingsForm::SnapcastSetup => SetupCard::Snapcast,
+        SettingsForm::SubsonicSetup => SetupCard::Subsonic,
+        SettingsForm::EmbySetup | SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => {
+            return None;
+        }
+    };
+    service_setup::pick_menu(field, &state.setup_field_values(card))
 }
 
 /// Whether a wire row name is a GUI Panel row: the same predicate the core's

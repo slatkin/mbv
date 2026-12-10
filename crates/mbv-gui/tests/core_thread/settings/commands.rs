@@ -137,9 +137,9 @@ fn an_activate_of_mouse_support_changes_nothing() {
     );
 }
 
-/// An `embySetup` command fills the `App`'s setup form with the carried
-/// fields and submits it: a setup generation starts for the carried server
-/// URL (design D5).
+/// A `setupSave` command fills the `App`'s setup form with the carried fields
+/// and submits it: a setup generation starts for the carried server URL
+/// (design D5).
 #[test]
 fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
     let _guard = mbv_config::TestStateDirGuard::new();
@@ -151,10 +151,13 @@ fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
 
     send_settings(
         &mut test,
-        mbv_gui::gui_core::GuiSettingsCommand::EmbySetup {
-            server_url: TEST_URL.to_string(),
-            username: "user".to_string(),
-            password: mbv_gui::gui_core::SetupSecret::new("secret".to_string()),
+        mbv_gui::gui_core::GuiSettingsCommand::SetupSave {
+            service: mbv_gui::gui_core::GuiSetupService::Emby,
+            fields: vec![
+                mbv_gui::gui_core::SetupSecret::new(TEST_URL.to_string()),
+                mbv_gui::gui_core::SetupSecret::new("user".to_string()),
+                mbv_gui::gui_core::SetupSecret::new("secret".to_string()),
+            ],
         },
     );
 

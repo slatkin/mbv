@@ -48,36 +48,19 @@ pub enum GuiSettingsCommand {
     /// Load the candidate devices of `library` for the Library section's
     /// routes list.
     RouteDevices { library: String },
-    /// Fill the Emby setup form and submit it.
-    EmbySetup {
-        server_url: String,
-        username: String,
-        password: String,
+    /// Fill `service`'s setup form with every field the form holds, in the
+    /// order its field rules declare, and submit it (change
+    /// `unify-service-setup-lifecycle` design D2).
+    SetupSave {
+        service: GuiSetupService,
+        fields: Vec<String>,
     },
-    /// Fill the Audiobookshelf setup form and submit it.
-    AudiobookshelfSetup { server_url: String, api_key: String },
-    /// Fill the Subsonic setup form and submit it (change
-    /// `add-subsonic-service`, design D9).
-    SubsonicSetup {
-        server_url: String,
-        username: String,
-        password: String,
-    },
-    /// Test the typed Emby setup against the Service without saving it: the
-    /// committed record, the worker, and the Owner signal are untouched.
-    EmbySetupTest {
-        server_url: String,
-        username: String,
-        password: String,
-    },
-    /// Test the typed Audiobookshelf setup against the Service without
-    /// saving it.
-    AudiobookshelfSetupTest { server_url: String, api_key: String },
-    /// Test the typed Subsonic setup against its server without saving it.
-    SubsonicSetupTest {
-        server_url: String,
-        username: String,
-        password: String,
+    /// Test the typed setup of `service` against the Service without saving
+    /// it: the committed record, the worker, and the Owner signal are
+    /// untouched.
+    SetupTest {
+        service: GuiSetupService,
+        fields: Vec<String>,
     },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
@@ -88,8 +71,6 @@ pub enum GuiSettingsCommand {
         service: mbv_config::Service,
         enabled: bool,
     },
-    /// Cancel the named setup form.
-    CancelSetup { service: GuiSetupService },
     /// Drop the named setup form's refusal when it names `field` (change
     /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
     /// own keystroke clears it.
@@ -136,52 +117,16 @@ pub enum GuiSettingsCommand {
 }
 
 /// One Snapcast Service command (spec `gui-settings-screen`,
-/// `add-snapcast-service`): its setup form, its remove confirmation, and its
-/// play-here preference with the Snapclient overrides. The set is closed, so a
-/// new command is one variant here and its neutral translation beside it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `add-snapcast-service`): its remove confirmation. Its setup form — the
+/// connection and the local Snapclient's fields alike — submits through
+/// [`GuiSettingsCommand::SetupSave`] and [`GuiSettingsCommand::SetupTest`]
+/// (change `unify-service-setup-lifecycle`, design D2, D10), because the window
+/// holds its fields. The set is closed, so a new command is one variant here
+/// and its neutral translation beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapcastSettingsCommand {
-    /// Fill the Snapcast setup form with the host and port, opening it while it
-    /// is closed.
-    SetupForm { host: String, port: String },
-    /// Change the Snapcast setup form's host field (the field's own
-    /// keystroke): only the edited field rides the command, so a keystroke in
-    /// one field never carries the other field's value captured at a stale
-    /// render.
-    SetupHost { host: String },
-    /// Change the Snapcast setup form's port field, as
-    /// [`SnapcastSettingsCommand::SetupHost`] does for the host.
-    SetupPort { port: String },
-    /// Change the Snapcast setup form's CA file field (change
-    /// `add-snapcast-wss`), as [`SnapcastSettingsCommand::SetupHost`] does
-    /// for the host.
-    SetupCaFile { path: String },
-    /// Change the Snapcast setup form's client certificate field.
-    SetupCertFile { path: String },
-    /// Change the Snapcast setup form's client key field.
-    SetupKeyFile { path: String },
-    /// Submit the Snapcast setup form.
-    Submit,
-    /// Test the typed Snapcast setup against its Snapserver without saving
-    /// it.
-    Test { host: String, port: String },
-    /// Cancel the Snapcast setup form.
-    CancelSetup,
     /// Raise the Snapcast remove confirmation.
     Remove,
-    /// Set the Snapclient host override; an empty host clears it.
-    SnapclientHost { host: String },
-    /// Set the Snapclient port override; `None` clears it.
-    SnapclientPort { port: Option<u16> },
-    /// Set the Snapclient player, the audio backend the local Snapclient
-    /// drives.
-    SnapclientPlayer { player: mbv_config::Player },
-    /// Set the Snapclient mixer; `None` clears it.
-    SnapclientMixer { mixer: Option<mbv_config::Mixer> },
-    /// Set the Snapclient soundcard; an empty field clears it.
-    SnapclientSoundcard { soundcard: String },
-    /// Set the Snapclient latency in milliseconds; `None` clears it.
-    SnapclientLatency { latency_ms: Option<u32> },
 }
 
 /// One choice-list kind the `applyChoices` command names (design D5): the
@@ -240,53 +185,20 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             Core::AssignRoute { library, endpoint }
         }
         GuiSettingsCommand::RouteDevices { library } => Core::RouteDevices { library },
-        GuiSettingsCommand::EmbySetup {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::Emby, server_url, username, password),
-        GuiSettingsCommand::AudiobookshelfSetup {
-            server_url,
-            api_key,
-        } => neutral_setup(
-            SetupForm::Audiobookshelf,
-            server_url,
-            String::new(),
-            api_key,
-        ),
-        GuiSettingsCommand::SubsonicSetup {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::Subsonic, server_url, username, password),
-        GuiSettingsCommand::EmbySetupTest {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::EmbyTest, server_url, username, password),
-        GuiSettingsCommand::AudiobookshelfSetupTest {
-            server_url,
-            api_key,
-        } => neutral_setup(
-            SetupForm::AudiobookshelfTest,
-            server_url,
-            String::new(),
-            api_key,
-        ),
-        GuiSettingsCommand::SubsonicSetupTest {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::SubsonicTest, server_url, username, password),
+        GuiSettingsCommand::SetupSave { service, fields } => Core::SetupSave {
+            service: service.into(),
+            fields: neutral_setup_fields(fields),
+        },
+        GuiSettingsCommand::SetupTest { service, fields } => Core::SetupTest {
+            service: service.into(),
+            fields: neutral_setup_fields(fields),
+        },
         GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
             action: action.into(),
         },
         GuiSettingsCommand::SetServiceEnabled { service, enabled } => {
             Core::SetServiceEnabled { service, enabled }
         }
-        GuiSettingsCommand::CancelSetup { service } => Core::CancelSetup {
-            service: service.into(),
-        },
         GuiSettingsCommand::ClearSetupRefusal { service, field } => Core::ClearSetupRefusal {
             service: service.into(),
             field,
@@ -313,54 +225,12 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
     })
 }
 
-/// One setup form a secret-carrying command names (design D5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SetupForm {
-    Emby,
-    Audiobookshelf,
-    Subsonic,
-    EmbyTest,
-    AudiobookshelfTest,
-    SubsonicTest,
-}
-
-/// One setup form's request as a neutral command: its secret becomes a
-/// [`SetupSecret`], whose `Debug` masks it, so no log line carries a typed
-/// password or API key (design D9). `account` is empty for Audiobookshelf,
-/// whose credential is its API key.
+/// Every field value a setup command carries becomes a [`SetupSecret`], whose
+/// `Debug` masks it, so no log line carries a typed password or API key
+/// (design D9).
 #[must_use]
-fn neutral_setup(form: SetupForm, server_url: String, account: String, secret: String) -> Core {
-    let password = SetupSecret::new(secret);
-    match form {
-        SetupForm::Emby => Core::EmbySetup {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::EmbyTest => Core::EmbySetupTest {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::Audiobookshelf => Core::AudiobookshelfSetup {
-            server_url,
-            api_key: password,
-        },
-        SetupForm::AudiobookshelfTest => Core::AudiobookshelfSetupTest {
-            server_url,
-            api_key: password,
-        },
-        SetupForm::Subsonic => Core::SubsonicSetup {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::SubsonicTest => Core::SubsonicSetupTest {
-            server_url,
-            username: account,
-            password,
-        },
-    }
+fn neutral_setup_fields(fields: Vec<String>) -> Vec<SetupSecret> {
+    fields.into_iter().map(SetupSecret::new).collect()
 }
 
 /// Translate one Snapcast Service command into its neutral form (design D5).
@@ -368,29 +238,6 @@ fn neutral_setup(form: SetupForm, server_url: String, account: String, secret: S
 #[must_use]
 fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
     match command {
-        SnapcastSettingsCommand::SetupForm { host, port } => CoreSnapcast::SetupForm { host, port },
-        SnapcastSettingsCommand::SetupHost { host } => CoreSnapcast::SetupHost { host },
-        SnapcastSettingsCommand::SetupPort { port } => CoreSnapcast::SetupPort { port },
-        SnapcastSettingsCommand::SetupCaFile { path } => CoreSnapcast::SetupCaFile { path },
-        SnapcastSettingsCommand::SetupCertFile { path } => CoreSnapcast::SetupCertFile { path },
-        SnapcastSettingsCommand::SetupKeyFile { path } => CoreSnapcast::SetupKeyFile { path },
-        SnapcastSettingsCommand::Submit => CoreSnapcast::Submit,
-        SnapcastSettingsCommand::Test { host, port } => CoreSnapcast::Test { host, port },
-        SnapcastSettingsCommand::CancelSetup => CoreSnapcast::CancelSetup,
         SnapcastSettingsCommand::Remove => CoreSnapcast::Remove,
-        SnapcastSettingsCommand::SnapclientHost { host } => CoreSnapcast::SnapclientHost { host },
-        SnapcastSettingsCommand::SnapclientPort { port } => CoreSnapcast::SnapclientPort { port },
-        SnapcastSettingsCommand::SnapclientPlayer { player } => {
-            CoreSnapcast::SnapclientPlayer { player }
-        }
-        SnapcastSettingsCommand::SnapclientMixer { mixer } => {
-            CoreSnapcast::SnapclientMixer { mixer }
-        }
-        SnapcastSettingsCommand::SnapclientSoundcard { soundcard } => {
-            CoreSnapcast::SnapclientSoundcard { soundcard }
-        }
-        SnapcastSettingsCommand::SnapclientLatency { latency_ms } => {
-            CoreSnapcast::SnapclientLatency { latency_ms }
-        }
     }
 }

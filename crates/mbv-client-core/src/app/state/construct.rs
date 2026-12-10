@@ -81,6 +81,9 @@ impl App {
             subsonic_setup_test: Box::new(
                 crate::app::dispatch::session::service_startup::start_subsonic_setup_test,
             ),
+            subsonic_folder_load: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_folder_load,
+            ),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),
@@ -236,8 +239,6 @@ impl App {
             dim_backdrop_active: false,
             settings_destination: mbv_ui_model::settings::SettingsDestination::Main,
             settings_save_at: None,
-            pending_snapcast_preference: None,
-            pending_snapcast_preference_at: None,
             feeds_manage: None,
             mouse_capture_pending: None,
             confirm_logout: false,

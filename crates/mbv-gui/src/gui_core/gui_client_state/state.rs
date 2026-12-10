@@ -82,6 +82,13 @@ pub struct GuiClientState {
     /// aggregate keeps no album-only override and its own destination paints
     /// the configured shape again.
     pub(crate) subsonic_destination_members: Vec<(usize, Vec<usize>)>,
+    /// The Subsonic Library layout the GUI last observed, in the form's own
+    /// value grammar, `None` before the first reconcile (change
+    /// `unify-service-setup-lifecycle`, design D9). The frame path compares the
+    /// layout the configuration names against it: a changed layout dropped the
+    /// rows of the shape the commit cleared, so the destinations' album lists go
+    /// once and only then.
+    pub(crate) subsonic_layout: Option<&'static str>,
     /// The music library's album-list state, by Music destination, then by
     /// group key.
     pub(crate) music_albums: std::collections::HashMap<
@@ -95,6 +102,14 @@ pub struct GuiClientState {
     /// folder and an Emby library of equal indexes never share a mark (change
     /// `add-subsonic-service`, design D13).
     pub(crate) music_albums_refreshing: std::collections::HashSet<(MusicDestination, String)>,
+    /// The group album fetches a Subsonic Library layout change made stale
+    /// (change `unify-service-setup-lifecycle`, design D9), by Music
+    /// destination and group key: the change dropped the rows of the shape the
+    /// commit cleared, so the landing of a fetch that was in flight then drops
+    /// the rows it carries instead of painting them, and it takes its own key.
+    /// The drop marks only the fetches it found in flight, so a fetch started
+    /// after the change lands the layout in force.
+    pub(crate) music_albums_stale_landings: std::collections::HashSet<(MusicDestination, String)>,
     /// The album a Music destination's Hero last showed, by Music destination
     /// (change `tree-accordion-library-roots` design D9): one kept album for
     /// each destination whatever collection holds it, so opening or closing a
@@ -307,8 +322,10 @@ impl GuiClientState {
             player_auto_hide,
             destination_members: Vec::new(),
             subsonic_destination_members: Vec::new(),
+            subsonic_layout: None,
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
+            music_albums_stale_landings: std::collections::HashSet::new(),
             music_kept_albums: std::collections::HashMap::new(),
             music_launch_albums: std::collections::HashMap::new(),
             music_track_picks: std::collections::HashMap::new(),

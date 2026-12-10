@@ -15,7 +15,6 @@ use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
     SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
@@ -39,6 +38,7 @@ fn snapcast() -> GuiSettingsSnapcast {
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
         tls: false,
+        saved: 0,
         setup: GuiSettingsSnapcastSetup::default(),
     }
 }
@@ -192,9 +192,10 @@ fn enter_on_a_pick_row_opens_its_menu_and_sends_nothing() {
 }
 
 /// A Snapcast page frame over a configured Snapcast card whose saved mixer is
-/// `mixer` and saved player is `player`.
+/// `mixer` and saved player is `player`: its committed values name the same
+/// choices, so the fill seeds the form's picks with them.
 fn snapcast_pick_settings(mixer: Option<Mixer>, player: mbv_config::Player) -> GuiSettingsFrame {
-    let card = GuiSettingsSnapcast {
+    let mut card = GuiSettingsSnapcast {
         state: "Ready".to_owned(),
         host: Some("music.local".to_owned()),
         port: Some(1780),
@@ -202,6 +203,19 @@ fn snapcast_pick_settings(mixer: Option<Mixer>, player: mbv_config::Player) -> G
         snapclient_mixer: mixer,
         ..snapcast()
     };
+    card.setup.committed = [
+        "music.local".to_owned(),
+        "1780".to_owned(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        player.as_str().to_owned(),
+        mixer.map_or_else(String::new, |mixer| mixer.as_str().to_owned()),
+    ];
     frame(
         GuiSettingsSection::ServiceSnapcast,
         &[GuiSettingsSection::ServiceSnapcast],
@@ -220,7 +234,8 @@ fn walk_snapclient_pick(
     facts: &Facts,
     state: &SettingsState,
 ) {
-    let entries = settings_entries(&carried.content, &[]);
+    state.sync_settings_frame(Some(carried));
+    let entries = settings_entries(&carried.content, &[], None);
     let id = entry_id::service_field(SetupCard::Snapcast, field);
     let index = entries
         .iter()
@@ -235,7 +250,7 @@ fn walk_snapclient_pick(
     let menu = state
         .ui
         .peek()
-        .snapclient_choice_menu
+        .choice_menu
         .map(|menu| (menu.field, menu.cursor));
     facts
         .lock()
@@ -243,23 +258,27 @@ fn walk_snapclient_pick(
         .push(format!("opened={menu:?}"));
     press(state, facts, "down", "ArrowDown", carried);
     press(state, facts, "choose", "Enter", carried);
-    let open = state.ui.peek().snapclient_choice_menu;
+    let open = state.ui.peek().choice_menu;
     facts
         .lock()
         .expect("facts")
         .push(format!("chosen={open:?}"));
     press(state, facts, "reopen", "Enter", carried);
     press(state, facts, "escape", "Escape", carried);
-    let open = state.ui.peek().snapclient_choice_menu;
+    let open = state.ui.peek().choice_menu;
     facts
         .lock()
         .expect("facts")
         .push(format!("closed={open:?}"));
+    facts.lock().expect("facts").push(format!(
+        "form={:?}",
+        state.setup_field_values(SetupCard::Snapcast)
+    ));
 }
 
 /// The open pick after each step, as [`walk_snapclient_pick`] records it: the
-/// pick's field and the row it opens on.
-fn pick_walk_facts(field: &str, opened: usize) -> Vec<String> {
+/// pick's field, the row it opens on, and the form the choice left.
+fn pick_walk_facts(field: &str, opened: usize, form: &str) -> Vec<String> {
     vec![
         "open=Handled".to_owned(),
         format!("opened=Some((\"{field}\", {opened}))"),
@@ -269,59 +288,68 @@ fn pick_walk_facts(field: &str, opened: usize) -> Vec<String> {
         "reopen=Handled".to_owned(),
         "escape=Handled".to_owned(),
         "closed=None".to_owned(),
+        format!("form={form}"),
     ]
 }
 
-/// Contract (change `snapclient-local-options`, the mixer's keyboard path):
-/// Enter on the mixer entry opens its menu on the saved mixer, Up and Down walk
-/// the values, Enter chooses the cursor's value and sends the mixer command,
-/// and Esc closes the menu with no send.
+/// Contract (change `unify-service-setup-lifecycle` row 7.2, design D2, spec
+/// `snapcast-snapclient` *A typed change or a pick SHALL save nothing until the
+/// user presses the form's Save*): Enter on the mixer entry opens its menu on the
+/// mixer the form shows, Up and Down walk the values, Enter chooses the cursor's
+/// value into the form's own field, and Esc closes the menu. The pick sends
+/// nothing, so the Save is what carries the mixer to the core.
 #[test]
-fn the_keyboard_opens_walks_and_chooses_the_snapclient_mixer() {
+fn the_keyboard_chooses_the_snapclient_mixer_into_the_form_and_sends_nothing() {
     let carried = snapcast_pick_settings(Some(Mixer::Software), mbv_config::Player::Pulse);
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
         walk_snapclient_pick(&carried, SNAPCLIENT_MIXER_FIELD, facts, state);
     });
 
-    assert_eq!(facts, pick_walk_facts(SNAPCLIENT_MIXER_FIELD, 1));
     assert_eq!(
-        settings_commands(&rx),
-        vec![GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::SnapclientMixer {
-                mixer: Some(Mixer::Hardware),
-            }
-        )],
-        "the chosen mixer is the cursor's, and Esc sends nothing"
+        facts,
+        pick_walk_facts(
+            SNAPCLIENT_MIXER_FIELD,
+            1,
+            r#"["music.local", "1780", "", "", "", "", "", "", "", "pulse", "hardware"]"#
+        ),
+        "the menu opens on the form's mixer, and the chosen row is the form's"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "a pick's choice sends nothing: the form carries it to the Save"
     );
 }
 
-/// Contract (change `snapclient-local-options`, the player's keyboard path): the
-/// player pick rides the same keyboard ladder as the mixer pick, opening on the
-/// saved player and sending the player command.
+/// Contract (design D2): the player pick rides the same keyboard ladder as the
+/// mixer pick, opening on the player the form shows and writing the chosen one
+/// into the form.
 #[test]
-fn the_keyboard_opens_walks_and_chooses_the_snapclient_player() {
+fn the_keyboard_chooses_the_snapclient_player_into_the_form() {
     let carried = snapcast_pick_settings(None, mbv_config::Player::Pulse);
     let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
         walk_snapclient_pick(&carried, SNAPCLIENT_PLAYER_FIELD, facts, state);
     });
 
-    assert_eq!(facts, pick_walk_facts(SNAPCLIENT_PLAYER_FIELD, 0));
     assert_eq!(
-        settings_commands(&rx),
-        vec![GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::SnapclientPlayer {
-                player: mbv_config::Player::Alsa,
-            }
-        )],
-        "the chosen player is the cursor's, and Esc sends nothing"
+        facts,
+        pick_walk_facts(
+            SNAPCLIENT_PLAYER_FIELD,
+            0,
+            r#"["music.local", "1780", "", "", "", "", "", "", "", "alsa", ""]"#
+        ),
+        "the menu opens on the form's player, and the chosen row is the form's"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "a pick's choice sends nothing: the form carries it to the Save"
     );
 }
 
-/// Contract (`keys.test.ts`): Esc from the sidebar closes the screen even
-/// with a setup form open — the form's cancel steps belong to the content
-/// pane (the spec's *Esc closes the screen from the sidebar*).
+/// Contract (`keys.test.ts`): Esc from the sidebar closes the screen even with
+/// a setup form open — the form's own steps belong to the content pane (the
+/// spec's *Esc closes the screen from the sidebar*).
 #[test]
-fn esc_from_the_sidebar_with_a_setup_form_open_sends_close_not_cancel_setup() {
+fn esc_from_the_sidebar_with_a_setup_form_open_sends_close() {
     let setup_frame = frame(
         GuiSettingsSection::ServiceEmby,
         &[GuiSettingsSection::ServiceEmby],

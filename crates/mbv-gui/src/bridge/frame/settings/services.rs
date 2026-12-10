@@ -98,22 +98,34 @@ impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionInten
 /// connection settings paint inactive and accept no edit),
 /// the committed server URL and username the fields revert to, the
 /// saved-setup fact (which gates the Test and Clear buttons, and which the
-/// password and API key fields show as saved; an empty field keeps it), the
-/// attempt's progress, error, and success, and the required check's refusal.
-/// The typed password and API key stay in the window and the core, and the
-/// saved credential's value never crosses the frame.
+/// password and API key fields show as saved; an empty field keeps it), how
+/// many times this run saved the setup (which the window refills the fields
+/// on, change `unify-service-setup-lifecycle`, design D4), the attempt's
+/// progress text, and the required check's refusal (design D5: a Save's or
+/// Test's outcome is a toast, so the form carries no result). The typed
+/// password and API key stay in the window and the core, and the saved
+/// credential's value never crosses the frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSettingsSetup {
     pub enabled: bool,
     pub committed_server_url: String,
     pub committed_username: String,
-    pub saved: SavedSetup,
+    pub saved_setup: SavedSetup,
+    /// How many times this run saved the Service's setup or confirmed its
+    /// removal (design D4): the window refills the fields it typed into when
+    /// this count rises. It is not the setup revision.
+    pub saved: u64,
     pub busy: bool,
-    pub error: String,
-    /// The required check's refusal, naming the field it paints under. The
-    /// form-wide `error` stays the server's answer (design D11).
+    /// The progress text of the attempt that runs, `None` for none.
+    pub running: Option<String>,
+    /// The required check's refusal, naming the field it paints under (design
+    /// D11).
     pub refusal: Option<FormRefusal>,
-    pub success: String,
+    /// The Library layout in force, in the form's own value grammar: the
+    /// Subsonic form's pick seeds from it and the disabled page shows it
+    /// (change `unify-service-setup-lifecycle`, design D9). Emby's and
+    /// Audiobookshelf's forms paint no pick, so theirs is empty.
+    pub layout: String,
 }
 
 /// The Service's saved-setup fact (design D9): whether a saved setup exists
@@ -166,11 +178,12 @@ impl Default for GuiSettingsSetup {
             enabled: true,
             committed_server_url: String::new(),
             committed_username: String::new(),
-            saved: SavedSetup::None,
+            saved_setup: SavedSetup::None,
+            saved: 0,
             busy: false,
-            error: String::new(),
+            running: None,
             refusal: None,
-            success: String::new(),
+            layout: String::new(),
         }
     }
 }
@@ -184,11 +197,12 @@ impl GuiSettingsSetup {
             enabled,
             committed_server_url: projection.committed_server_url.clone(),
             committed_username: projection.committed_username.clone(),
-            saved: SavedSetup::over(projection.configured, projection.credential_present),
+            saved_setup: SavedSetup::over(projection.configured, projection.credential_present),
+            saved: projection.saved,
             busy: projection.busy,
-            error: projection.error.clone(),
+            running: projection.running.clone(),
             refusal: projection.refusal.clone(),
-            success: projection.success.clone(),
+            layout: projection.layout.clone(),
         }
     }
 }
@@ -227,6 +241,11 @@ pub struct GuiSettingsSnapcast {
     /// Whether the saved setup connects over TLS: the setup port is then the
     /// Snapclient's default stream port.
     pub tls: bool,
+    /// How many times this run saved Snapcast's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4): the window refills
+    /// the setup fields it typed into when this count rises. A Play here
+    /// toggle leaves it where it was.
+    pub saved: u64,
     /// The setup form's facts, which the always-visible fields paint.
     pub setup: GuiSettingsSnapcastSetup,
 }
@@ -255,15 +274,18 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
             snapclient_soundcard: snapcast.snapclient_soundcard.clone(),
             snapclient_latency_ms: snapcast.snapclient_latency_ms,
             tls: snapcast.tls,
+            saved: snapcast.saved,
             setup: GuiSettingsSnapcastSetup::from(&snapcast.setup),
         }
     }
 }
 
 /// The Snapcast setup form's facts: the typed host and
-/// port, the typed certificate paths, the committed setup as the same five
-/// fields (host, port, CA file, certificate, key), the attempt's progress,
-/// error, and success, and the required or format check's refusal.
+/// port, the typed certificate paths, the committed setup as the form's eleven
+/// values (the connection's five — host, port, CA file, certificate, key — and
+/// the local Snapclient's six, change `unify-service-setup-lifecycle` design
+/// D10), the attempt's progress text, and the required or format check's
+/// refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
     pub host: String,
@@ -271,13 +293,13 @@ pub struct GuiSettingsSnapcastSetup {
     pub ca_file: String,
     pub cert_file: String,
     pub key_file: String,
-    pub committed: [String; 5],
+    pub committed: [String; 11],
     pub busy: bool,
-    pub error: String,
+    /// The progress text of the attempt that runs, `None` for none.
+    pub running: Option<String>,
     /// The required or format check's refusal, naming the field it paints
-    /// under. The form-wide `error` stays the server's answer (design D11).
+    /// under (design D11).
     pub refusal: Option<FormRefusal>,
-    pub success: String,
 }
 
 impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
@@ -290,19 +312,20 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
             key_file: setup.key_file.clone(),
             committed: setup.committed.clone(),
             busy: setup.busy,
-            error: setup.error.clone(),
+            running: setup.running.clone(),
             refusal: setup.refusal.clone(),
-            success: setup.success.clone(),
         }
     }
 }
 
-/// The setup form the `cancelSetup` command names (design D5).
+/// The setup form the `setupSave` and `setupTest` commands name (design D5,
+/// change `unify-service-setup-lifecycle` design D2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    Snapcast,
 }
 
 impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
@@ -311,6 +334,7 @@ impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
             crate::gui_core::GuiSetupService::Emby => Self::Emby,
             crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
+            crate::gui_core::GuiSetupService::Snapcast => Self::Snapcast,
         }
     }
 }
@@ -321,6 +345,7 @@ impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
             GuiSetupService::Emby => Self::Emby,
             GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             GuiSetupService::Subsonic => Self::Subsonic,
+            GuiSetupService::Snapcast => Self::Snapcast,
         }
     }
 }

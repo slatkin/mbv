@@ -1191,7 +1191,7 @@ button[data-control] {
 
 /* A Service page's row indents under the Services group's header (change
    `per-source-settings-pages`, design D3, D6): the row's indent token moves its
-   label past the group row's own inset, so the four Service pages read as the
+   label past the group row's own inset, so the five Service pages read as the
    header's children. */
 [data-control="row"][data-control-kind="nav"][data-settings-section-parent] {
 	--control-indent: 26px;
@@ -1689,6 +1689,15 @@ button[data-control] {
 	--settings-card-padding: 8px 20px;
 }
 
+/* A Service card's footer (change `unify-service-setup-lifecycle`, design D7):
+   Remove replaces Clear and paints at the footer's leading edge, apart from Test
+   and Save at the trailing edge, so the one action that removes the saved setup
+   never sits beside the one that saves it. The leading action takes the free
+   space, which pushes the rest to the trailing edge. */
+[data-settings-card-footer] > :first-child {
+	margin-right: auto;
+}
+
 @theme inline {
 	--font-sans: 'IBM Plex Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', monospace;
@@ -1802,6 +1811,9 @@ button[data-control] {
 	--field-clear-transform: none; /* an overlaid slot's centring */
 	--field-placeholder-display: flex; /* the empty field's hint */
 	--field-placeholder-inset: 10px; /* the hint's left inset, inside the frame's border */
+	--field-placeholder-top: 0; /* the hint's top edge in the frame */
+	--field-placeholder-bottom: 0; /* the hint's bottom edge in the frame */
+	--field-placeholder-height: auto; /* the hint's height, where an edge is auto */
 	--field-placeholder-ink: var(--canvas-muted); /* the hint's colour */
 	--field-required-ink: var(--canvas-destructive); /* the required mark's ink, after the label */
 	--field-invalid-ink: var(--canvas-destructive); /* a refused field's error line */
@@ -1880,6 +1892,19 @@ button[data-control] {
 	--field-input-font-size: 13px;
 	/* The label above the input already names the field, so the hint is off. */
 	--field-placeholder-display: none;
+}
+
+/* A Settings field over a saved credential (change `unify-service-setup-
+   lifecycle`, design D6): the field stays empty and an empty field keeps the
+   credential, so the hint says so. Its label still names the field, so the hint
+   paints on the input's own box — the frame's bottom edge, one input tall and
+   inset by the input's border and padding — and not under the label. */
+[data-field="settings"][data-field-saved] {
+	--field-placeholder-display: flex;
+	--field-placeholder-inset: 13px;
+	--field-placeholder-top: auto;
+	--field-placeholder-bottom: 0;
+	--field-placeholder-height: var(--field-input-height);
 }
 
 /* The field box a surface still paints without FIELD BASE (add-gui-settings-

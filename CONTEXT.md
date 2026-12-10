@@ -25,7 +25,7 @@ The guarantee that mbv shows its GUI window before any Remote Service authentica
 _Avoid_: no-auth mode, offline mode, provider mode
 
 ### Services view
-The *Settings screen*'s Services group: the non-selectable Services heading and the four Service pages beneath it (Emby, Audiobookshelf, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
+The *Settings screen*'s Services group: the non-selectable Services heading and the five Service pages beneath it (Emby, Audiobookshelf, Subsonic, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
 _Avoid_: login screen, setup wizard, authentication gate, Sources, Services section (for the heading alone)
 
 ### Service state
@@ -584,6 +584,10 @@ _Avoid_: application popup, Sidebar, full-window overlay, separate detail block
 ### Library playback panel
 The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
 _Avoid_: player strip
+
+### Library layout
+The pick on the Subsonic page's setup form that sets `[subsonic.music]` `levels`: groups, then albums (`["group", "album"]`), or albums only (`["album"]`). A choice changes only the form until its Save writes it, and the Subsonic Music libraries then show the new layout with no restart; a disabled Subsonic page shows it read-only. It decides the Music tree's shape, not the *List layout* of a flat list.
+_Avoid_: library mode, view mode, folder view
 
 ### List layout
 The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, the Shows New view, and every Favourites view offer it. The Music and Shows tree lists, the Shows Upcoming view, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.

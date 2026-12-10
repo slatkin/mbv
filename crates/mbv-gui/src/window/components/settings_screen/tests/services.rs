@@ -1,21 +1,22 @@
 //! The Settings screen's Service pages (change `per-source-settings-pages`,
 //! design D6): the Emby and Audiobookshelf connection pages, the Feeds page,
-//! and the Snapcast page's card. Each test builds the screen over a carried
-//! frame and asserts the painted structure, as `SettingsScreen`'s own tests
-//! do; the fixtures are the parent module's.
+//! and the setup fields' shared marks, refusals, progress, and footer facts.
+//! Each test builds the screen over a carried frame and asserts the painted
+//! structure, as `SettingsScreen`'s own tests do; the fixtures are the parent
+//! module's.
 
 use blitz_dom::Document as _;
 use mbv_client_core::forms::FormRefusal;
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
-use crate::bridge::frame::settings::services::{
-    GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup,
-};
+use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup, SavedSetup};
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard};
+use crate::window::settings::service_setup::{
+    FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_player,
+};
 use crate::window::settings::state::entry_id_string;
 
 use super::{Fixture, built, emby_frame, page_frame, snapcast, snapcast_frame};
@@ -55,13 +56,17 @@ fn painted_entry_ids(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// The painted entry ids and the content cursor's stops, in paint order.
-fn painted_and_walked(
+/// The painted entry ids and the content cursor's stops, in paint order. The
+/// walked stops resolve the Snapcast form's player from the window's own field
+/// list, as the production entries builder does, so a pick the user has made
+/// but not saved still reveals the ALSA fields in both.
+pub(super) fn painted_and_walked(
     fixture: &Fixture,
     content: &GuiSettingsContent,
 ) -> (Vec<String>, Vec<String>) {
     let painted = painted_entry_ids(fixture);
-    let walked = settings_entries(content, &[])
+    let form_player = snapclient_player(&fixture.state.setup_field_values(SetupCard::Snapcast));
+    let walked = settings_entries(content, &[], Some(form_player))
         .iter()
         .map(entry_id_string)
         .collect();
@@ -69,7 +74,7 @@ fn painted_and_walked(
 }
 
 /// The nearest node at or above `id` that carries `attr`.
-fn ancestor_with(
+pub(super) fn ancestor_with(
     dom: &blitz_dom::BaseDocument,
     id: blitz_dom::NodeId,
     attr: &str,
@@ -86,7 +91,10 @@ fn ancestor_with(
 }
 
 /// The `data-settings-field` name of the input inside the frame `id`.
-fn field_name_in(dom: &blitz_dom::BaseDocument, id: blitz_dom::NodeId) -> Option<String> {
+pub(super) fn field_name_in(
+    dom: &blitz_dom::BaseDocument,
+    id: blitz_dom::NodeId,
+) -> Option<String> {
     let mut stack = dom.get_node(id)?.children.to_vec();
     while let Some(node_id) = stack.pop() {
         let node = dom.get_node(node_id)?;
@@ -100,7 +108,7 @@ fn field_name_in(dom: &blitz_dom::BaseDocument, id: blitz_dom::NodeId) -> Option
 
 /// The fields that paint `marker`, in paint order: each mark sits inside the
 /// frame of the field it belongs to, so the field's own input names it.
-fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
+pub(super) fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
     let dom = fixture.doc.inner();
     dom.query_selector_all(&format!("[{marker}]"))
         .expect("the selector is valid")
@@ -115,24 +123,30 @@ fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
 /// the controls the page paints, in paint order — the Enable row first, then
 /// the form's fields and its footer buttons.
 #[rstest]
-#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..])]
+#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..], &["password"][..])]
 #[case::audiobookshelf(
     GuiSettingsSection::ServiceAudiobookshelf,
     GuiServiceEntry::Audiobookshelf,
     SetupCard::Audiobookshelf,
-    &["serverUrl", "apiKey"][..]
+    &["serverUrl", "apiKey"][..],
+    &["apiKey"][..]
 )]
 #[case::subsonic(
     GuiSettingsSection::ServiceSubsonic,
     GuiServiceEntry::Subsonic,
     SetupCard::Subsonic,
-    &["serverUrl", "username", "password"][..]
+    // The Library layout pick is a field of the form: one stop of its own,
+    // after the connection fields it sits under (change
+    // `unify-service-setup-lifecycle`, design D9).
+    &["serverUrl", "username", "password", "subsonicLayout"][..],
+    &["password"][..]
 )]
 fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order(
     #[case] section: GuiSettingsSection,
     #[case] entry: GuiServiceEntry,
     #[case] card: SetupCard,
     #[case] fields: &[&str],
+    #[case] secrets: &[&str],
 ) {
     let mut fixture = built(section, GuiArrangement::Wide);
     let carried = connection_frame(section, GuiSettingsSetup::default());
@@ -146,11 +160,13 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
         "the cursor's stops are the painted controls, in paint order"
     );
     let mut expected = vec![entry_id::service_toggle(entry)];
-    expected.extend(
-        fields
-            .iter()
-            .map(|field| entry_id::service_field(card, field)),
-    );
+    for field in fields {
+        expected.push(entry_id::service_field(card, field));
+        // A secret field's show/hide control is the stop after its field.
+        if secrets.contains(field) {
+            expected.push(entry_id::service_reveal(card, field));
+        }
+    }
     for action in FOOTER_ACTIONS {
         expected.push(entry_id::service_footer(card, action));
     }
@@ -160,7 +176,7 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
 /// Contract (spec `gui-settings-screen` *Each Service's page toggles its
 /// enablement*, change `per-source-settings-pages` design D6): each connection
 /// page paints its own Service's form — the Enable row, the server URL field,
-/// the credential field, and the four actions — and the other Service's form
+/// the credential field, and the three actions — and the other Service's form
 /// not at all.
 #[rstest]
 #[case::emby(GuiSettingsSection::ServiceEmby, "emby", "username", "audiobookshelf")]
@@ -200,7 +216,7 @@ fn a_connection_page_paints_its_own_form(
     assert_eq!(
         painted("[data-settings-entry=\"service:".to_owned() + card + ":save\"]"),
         1,
-        "the page paints its form's four actions"
+        "the page paints its form's three actions"
     );
     assert_eq!(
         painted("[data-settings-switch]".to_owned()),
@@ -223,7 +239,7 @@ fn a_page_toggle_press_sends_the_other_flag() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[]),
+            &settings_entries(&content, &[], None),
             &entry_id::service_toggle(GuiServiceEntry::Emby),
             &content,
         );
@@ -289,7 +305,7 @@ fn a_disabled_service_page_paints_its_settings_inactive() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[]),
+            &settings_entries(&content, &[], None),
             &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
             &content,
         );
@@ -299,99 +315,6 @@ fn a_disabled_service_page_paints_its_settings_inactive() {
     assert!(
         fixture.settings_commands().is_empty(),
         "a disabled Service's Save sends nothing"
-    );
-}
-
-/// Contract (spec `gui-settings-screen`, the page's visible fields; change
-/// `per-source-settings-pages` design D5): the Snapcast page paints the
-/// Service's card with its state badge and its setup fields while it is Not
-/// configured, and no play-here setting, which needs a saved setup.
-#[test]
-fn the_snapcast_page_paints_the_card_while_not_configured() {
-    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
-    let carried = snapcast_frame(snapcast("Not configured", None));
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-card]"), 1, "one Snapcast card");
-    assert_eq!(
-        painted("[data-settings-card-heading]"),
-        0,
-        "the page head names the Service, so the card paints no title"
-    );
-    assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
-    assert_eq!(painted("[data-settings-play-here]"), 0);
-    assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
-}
-
-/// Contract (spec `gui-settings-screen`, the page's visible fields; change
-/// `per-source-settings-pages` design D5): the configured card paints the
-/// Snapclient preference fields — host, port, the player and mixer picks, and,
-/// under the ALSA player that applies them, the soundcard and the local
-/// latency — over its saved values; the Play here toggle is the Snapcast
-/// rows' header, not the card's.
-#[test]
-fn the_snapcast_page_paints_the_card_while_ready() {
-    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
-    let carried = snapcast_frame(GuiSettingsSnapcast {
-        snapclient_player: mbv_config::Player::Alsa,
-        ..snapcast("Ready", Some("music.local"))
-    });
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-state-pill=\"Ready\"]"), 1);
-    assert_eq!(painted("[data-settings-play-here]"), 0);
-    assert_eq!(painted("[data-settings-field=\"snapclientHost\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientPort\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientPlayer\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientMixer\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientSoundcard\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapclientLatency\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
-    assert_eq!(painted("[data-settings-field=\"snapcastPort\"]"), 1);
-}
-
-/// Contract (PR 1091 review, the Snapcast page's keyboard path; change
-/// `per-source-settings-pages` design D6): as
-/// [`the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order`],
-/// for the Snapcast card.
-#[test]
-fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order() {
-    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
-    let carried = snapcast_frame(snapcast("Ready", Some("music.local")));
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-
-    let (painted, walked) = painted_and_walked(&fixture, &carried.content);
-
-    assert_eq!(
-        painted, walked,
-        "the cursor's stops are the painted controls, in paint order"
-    );
-    assert_eq!(
-        painted.len(),
-        14,
-        "the Enable row, the four Snapclient controls under the Pulse player, \
-         five setup fields (host, port, and the three TLS paths, \
-         add-snapcast-wss), and four buttons"
     );
 }
 
@@ -511,107 +434,6 @@ fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
     );
 }
 
-/// Contract (spec `service-enablement` *The enabled flag gates the Service
-/// page's connection settings*, change `per-source-settings-pages` design D8): a
-/// disabled Snapcast page paints its saved host and port read-only, paints no
-/// Snapclient preference field — a keystroke in one writes the configuration —
-/// and walks its Enable row and the footer's four buttons, the buttons each
-/// unavailable.
-#[test]
-fn a_disabled_snapcast_page_paints_its_settings_inactive() {
-    let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
-    let carried = snapcast_frame(GuiSettingsSnapcast {
-        enabled: false,
-        state: "Disabled".to_owned(),
-        ..snapcast("Disabled", Some("music.local"))
-    });
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let painted = |selector: &str| {
-        fixture
-            .doc
-            .inner()
-            .query_selector_all(selector)
-            .expect("the selector is valid")
-            .len()
-    };
-
-    assert_eq!(painted("[data-settings-setup-inactive]"), 1);
-    assert_eq!(
-        painted("[data-settings-setup-inactive-value]"),
-        2,
-        "the saved host and port read as values"
-    );
-    assert_eq!(
-        painted("[data-settings-field]"),
-        0,
-        "nothing accepts an edit"
-    );
-    assert_eq!(
-        painted("[data-settings-snapcast-preferences]"),
-        0,
-        "no preference field writes the configuration while the Service is disabled"
-    );
-
-    let (painted_ids, walked) = painted_and_walked(&fixture, &carried.content);
-    assert_eq!(
-        painted_ids, walked,
-        "the cursor's stops are the painted controls, in paint order"
-    );
-    assert_eq!(
-        painted_ids.len(),
-        5,
-        "the Enable row and the form's four buttons, the buttons painted unavailable"
-    );
-    assert_eq!(
-        painted_ids[0],
-        entry_id::service_toggle(GuiServiceEntry::Snapcast),
-        "the Enable row is the page's first stop"
-    );
-}
-
-/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
-/// *The setup fields show the saved values*): a saved credential's field
-/// holds a value while nothing is typed, and an unsaved one holds none.
-#[test]
-fn a_saved_credential_field_holds_a_value() {
-    use crate::bridge::frame::settings::services::{GuiSettingsSetup, SavedSetup};
-
-    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
-    let saved = GuiSettingsSetup {
-        saved: SavedSetup::WithCredential,
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        ..GuiSettingsSetup::default()
-    };
-    let carried = emby_frame(saved);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-
-    let value = |fixture: &Fixture| {
-        let dom = fixture.doc.inner();
-        dom.query_selector("[data-settings-field=\"password\"]")
-            .expect("the selector is valid")
-            .and_then(|node| dom.get_node(node))
-            .and_then(|node| node.attr("value".into()).map(str::to_owned))
-            .unwrap_or_default()
-    };
-    assert!(
-        !value(&fixture).is_empty(),
-        "a saved credential's field holds a value"
-    );
-
-    let unsaved = GuiSettingsSetup {
-        saved: SavedSetup::None,
-        committed_server_url: "https://emby.example.test".to_owned(),
-        ..GuiSettingsSetup::default()
-    };
-    let carried = emby_frame(unsaved);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    assert!(value(&fixture).is_empty(), "no saved credential, no value");
-}
-
 /// Contract (spec `gui-settings-screen` *Required fields are marked*, change
 /// `per-source-settings-pages` design D11): each connection page marks the
 /// fields its Service's rules require, and a credential field that a saved
@@ -642,7 +464,7 @@ fn a_connection_page_marks_the_fields_its_rules_require(
     let carried = connection_frame(
         section,
         GuiSettingsSetup {
-            saved,
+            saved_setup: saved,
             ..GuiSettingsSetup::default()
         },
     );
@@ -676,7 +498,7 @@ fn the_credential_mark_follows_the_connection_the_draft_names(
     let carried = connection_frame(
         GuiSettingsSection::ServiceEmby,
         GuiSettingsSetup {
-            saved: SavedSetup::WithCredential,
+            saved_setup: SavedSetup::WithCredential,
             committed_server_url: "https://emby.example.test".to_owned(),
             committed_username: "Ada".to_owned(),
             ..GuiSettingsSetup::default()
@@ -687,10 +509,9 @@ fn the_credential_mark_follows_the_connection_the_draft_names(
 
     let state = fixture.state.clone();
     let typed = typed_server_url.to_owned();
-    fixture
-        .doc
-        .vdom
-        .in_runtime(move || state.update_emby_setup(move |draft| draft.server_url = typed));
+    fixture.doc.vdom.in_runtime(move || {
+        state.edit_setup_field(SetupCard::Emby, "serverUrl", None, typed);
+    });
     fixture.poll_until_idle();
 
     assert_eq!(
@@ -751,49 +572,81 @@ fn a_refusal_paints_under_the_field_it_names() {
     );
 }
 
-/// The painted value of the one input named `name`.
-fn field_value(fixture: &Fixture, name: &str) -> String {
-    let dom = fixture.doc.inner();
-    let inputs = dom
-        .query_selector_all(&format!("[data-settings-field=\"{name}\"]"))
-        .expect("the selector is valid");
-    assert_eq!(inputs.len(), 1, "the page paints the field once");
-    dom.get_node(inputs[0])
-        .and_then(|node| node.attr("value".into()))
-        .map(str::to_owned)
-        .unwrap_or_default()
-}
-
-/// Contract (change `per-source-settings-pages`, design D11): the credential
-/// field paints the saved-credential mask only while that credential covers the
-/// connection the draft names, so a changed connection paints an empty field
-/// beside the required mark the same fact drives.
-#[rstest]
-#[case::the_saved_connection("https://emby.example", "ada", "********")]
-#[case::a_changed_server("https://emby.example:8920", "ada", "")]
-#[case::a_changed_account("https://emby.example", "grace", "")]
-fn the_credential_mask_follows_the_covering_fact(
-    #[case] typed_url: &'static str,
-    #[case] typed_name: &'static str,
-    #[case] shown: &'static str,
-) {
+/// Contract (spec `gui-settings-screen` *A Save in progress* — "the form shows
+/// a neutral progress status and no error", change
+/// `unify-service-setup-lifecycle` design D5): a Save that runs paints its
+/// progress under the form's fields in the muted ink, and the form paints no
+/// alert row.
+#[test]
+fn a_running_save_paints_a_neutral_status_and_no_alert() {
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
     let carried = emby_frame(GuiSettingsSetup {
-        saved: SavedSetup::WithCredential,
-        committed_server_url: "https://emby.example".to_owned(),
-        committed_username: "ada".to_owned(),
+        busy: true,
+        running: Some("Validating…".to_owned()),
         ..GuiSettingsSetup::default()
     });
     fixture.set_frame(carried.clone());
     fixture.sync_frame(&carried);
-    let state = fixture.state.clone();
-    fixture.doc.vdom.in_runtime(move || {
-        state.update_emby_setup(|draft| {
-            draft.server_url = typed_url.to_owned();
-            draft.username = typed_name.to_owned();
-        });
-    });
-    fixture.poll_until_idle();
+    let dom = fixture.doc.inner();
 
-    assert_eq!(field_value(&fixture, "password"), shown);
+    assert_eq!(
+        dom.query_selector_all("[data-settings-alert]")
+            .expect("the selector is valid")
+            .len(),
+        0,
+        "a running Save paints no alert"
+    );
+    let progress = dom
+        .query_selector("[data-settings-setup=\"emby\"] [data-settings-setup-running]")
+        .expect("the selector is valid")
+        .and_then(|node| dom.get_node(node));
+    let progress = progress.expect("the well paints the attempt's progress");
+    assert_eq!(
+        progress.text_content(),
+        "Validating…",
+        "the well paints the attempt's own progress text"
+    );
+    let style = progress.attr("style".into()).unwrap_or_default();
+    assert!(
+        style.contains("--canvas-muted"),
+        "the progress paints in the muted ink"
+    );
+    assert!(
+        !style.contains("--canvas-destructive"),
+        "the progress paints no destructive ink"
+    );
+}
+
+/// Contract (spec `gui-settings-screen`, change `unify-service-setup-lifecycle`
+/// design D7): the setup footer paints Remove at the leading edge, apart from
+/// Test and Save at the trailing edge, and no Cancel — Remove's label names the
+/// setup it removes.
+#[test]
+fn the_setup_footer_paints_remove_leading_apart_from_test_and_save() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup {
+        saved_setup: SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    });
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let dom = fixture.doc.inner();
+
+    let footer = dom
+        .query_selector("[data-settings-card-footer]")
+        .expect("the selector is valid")
+        .and_then(|node| dom.get_node(node))
+        .expect("the card paints its footer");
+    let labels: Vec<String> = footer
+        .children
+        .iter()
+        .filter_map(|child| dom.get_node(*child))
+        .map(blitz_dom::Node::text_content)
+        .collect();
+
+    assert_eq!(
+        labels,
+        ["Remove server…", "Test", "Save"],
+        "Remove leads, and Test and Save follow at the trailing edge"
+    );
 }

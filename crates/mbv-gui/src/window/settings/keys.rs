@@ -53,7 +53,7 @@ pub fn route_settings_key(
     if let Some(outcome) = kind_menu_key(key, &ui, state) {
         return outcome;
     }
-    if let Some(outcome) = snapclient_choice_menu_key(key, &ui, state) {
+    if let Some(outcome) = pick_choice_menu_key(key, &ui, state) {
         return outcome;
     }
     // (4) A focused text field takes the key.
@@ -96,10 +96,11 @@ fn capture_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> boo
     true
 }
 
-/// (4) A text field that holds the keyboard takes the key: Esc cancels the
-/// form and gives the keyboard back, Enter
-/// submits it, and every other key types into the field — the `text`
-/// answer lets the input's own default run and sends nothing to the core.
+/// (4) A text field that holds the keyboard takes the key: Esc leaves the field
+/// and gives the keyboard back to the page without changing a value (change
+/// `unify-service-setup-lifecycle`, design D8), Enter submits the form, and
+/// every other key types into the field — the `text` answer lets the input's own
+/// default run and sends nothing to the core.
 /// Tab's default walks the form's fields and buttons. `None` while no text
 /// field holds the keyboard — a setup well is always visible but holds
 /// nothing until a click into it, or Enter on its field's content entry,
@@ -112,7 +113,7 @@ fn text_field_key(
 ) -> Option<KeyOutcome> {
     ui.text_field.as_ref()?;
     if key.key == "Escape" && bare(key) {
-        state.cancel_settings_form(&settings.content);
+        state.escape_settings_field();
         return Some(KeyOutcome::Handled);
     }
     if key.key == "Enter" && bare(key) {
@@ -177,7 +178,7 @@ fn navigation_key(
     state: &SettingsState,
 ) -> Option<KeyOutcome> {
     if key.key == "Escape" && bare(key) {
-        state.settings_escape(settings);
+        state.settings_escape();
         return Some(KeyOutcome::Handled);
     }
     if pane_tab(key) {
@@ -298,23 +299,25 @@ fn kind_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> O
     Some(KeyOutcome::Handled)
 }
 
-/// A Snapclient pick's open menu's step (change `snapclient-local-options`,
-/// spec `snapcast-snapclient`): Esc closes the menu with no change, Enter
-/// chooses the row at the menu's cursor and sends that choice's command, Up and
-/// Down walk the rows, and any other key closes the menu and hands the key back
-/// to the rest of the router. `None` while both picks' menus are closed.
-fn snapclient_choice_menu_key(
+/// An open pick menu's step (change `snapclient-local-options`, spec
+/// `snapcast-snapclient`; change `unify-service-setup-lifecycle`, design D9 adds
+/// the Subsonic form's Library layout pick): Esc closes the menu with no
+/// change, Enter chooses the row at the menu's cursor and sends what that
+/// choice does, Up and Down walk the rows, and any other key closes the menu
+/// and hands the key back to the rest of the router. `None` while no pick's
+/// menu is open.
+fn pick_choice_menu_key(
     key: &DomKey,
     ui: &SettingsUiState,
     state: &SettingsState,
 ) -> Option<KeyOutcome> {
-    let menu = ui.snapclient_choice_menu?;
+    let menu = ui.choice_menu?;
     match menu_key(key) {
-        MenuKey::Close => state.close_snapclient_choice_menu(),
-        MenuKey::Choose => state.choose_snapclient_choice(menu.field, menu.cursor),
-        MenuKey::Move(step) => state.move_snapclient_choice_menu_cursor(step),
+        MenuKey::Close => state.close_choice_menu(),
+        MenuKey::Choose => state.choose_choice(menu.field, menu.cursor),
+        MenuKey::Move(step) => state.move_choice_menu_cursor(step),
         MenuKey::Other => {
-            state.close_snapclient_choice_menu();
+            state.close_choice_menu();
             return None;
         }
     }

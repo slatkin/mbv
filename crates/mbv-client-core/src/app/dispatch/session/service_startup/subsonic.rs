@@ -1,8 +1,9 @@
 //! The Subsonic workers (change `add-subsonic-service`, tasks 8.1 and 8.2):
 //! the setup validation's one `ping` with the typed values, off the core
 //! thread, so a setup is committed only for a server and account that answered
-//! it (spec `subsonic-service` *Setup validates before commit*), and the
-//! startup worker's `ping` and `getMusicFolders` from the committed setup.
+//! it (spec `subsonic-service` *Setup validates before commit*), the startup
+//! worker's `ping` from the committed setup, and the Music folder load every
+//! path that reaches Ready runs after it (design D1).
 //!
 //! Each worker always sends one completion before it exits; the drain and the
 //! completion appliers generation-gate it.
@@ -13,22 +14,33 @@ use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 use std::sync::mpsc;
 
 /// The candidate a Subsonic setup validation accepted: the setup this server
-/// and account would take, the password to store with it, and the client the
-/// validation built from those values.
+/// and account would take, the password to store with it, the client the
+/// validation built from those values, and the Library layout the form's pick
+/// carried, which the commit writes (change `unify-service-setup-lifecycle`,
+/// design D9).
 pub(in crate::app) struct SubsonicValidatedCandidate {
     pub(in crate::app) setup: mbv_config::SubsonicSetup,
     pub(in crate::app) password: String,
     pub(in crate::app) client: SubsonicClient,
+    pub(in crate::app) levels: Vec<String>,
 }
 
-/// The startup worker's answer: the client it built with the Music folders
-/// `getMusicFolders` listed, or the failure it hit.
+/// What the Subsonic worker in flight answered: the startup worker's `ping`,
+/// with the client it built, or the shared Music folder load's list of the
+/// folders `getMusicFolders` returned (design D1).
+pub(in crate::app) enum SubsonicWorkerStep {
+    Pinged(SubsonicClient),
+    Listed(Vec<MusicFolder>),
+}
+
+/// One Subsonic worker's answer: the step it reached, the generation it was
+/// issued under, and the folders or the failure it hit.
 pub(in crate::app) struct SubsonicStartupCompletion {
     pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) result: Result<(SubsonicClient, Vec<MusicFolder>), SubsonicError>,
+    pub(in crate::app) result: Result<SubsonicWorkerStep, SubsonicError>,
 }
 
-/// The running startup worker, with the generation it was issued under.
+/// The Subsonic worker in flight, with the generation it was issued under.
 pub(in crate::app) struct SubsonicStartupReceiver {
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) rx: mpsc::Receiver<SubsonicStartupCompletion>,
@@ -50,11 +62,14 @@ pub(in crate::app) struct SubsonicSetupCompletion {
 }
 
 /// The candidate a setup submit hands the validation: the typed values, the
-/// attempt generation, and the state the attempt rolls back to.
+/// Library layout the form's pick carried (change
+/// `unify-service-setup-lifecycle`, design D9), the attempt generation, and the
+/// state the attempt rolls back to.
 pub(in crate::app) struct SubsonicSetupRequest {
     pub(in crate::app) server_url: String,
     pub(in crate::app) username: String,
     pub(in crate::app) password: String,
+    pub(in crate::app) levels: Vec<String>,
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) previous_state: ServiceState,
 }
@@ -69,6 +84,7 @@ pub(in crate::app) fn start_subsonic_setup(
         server_url,
         username,
         password,
+        levels,
         generation,
         previous_state,
     } = request;
@@ -81,6 +97,7 @@ pub(in crate::app) fn start_subsonic_setup(
                 setup,
                 password,
                 client,
+                levels,
             })
         });
         let _ = tx.send(SubsonicSetupCompletion {
@@ -100,7 +117,7 @@ pub(in crate::app) struct SubsonicSetupTestCompletion {
 }
 
 /// Test `server_url`, `username`, and `password` with one bounded `ping` and
-/// save nothing: the answer lands in the form's success or error line. The
+/// save nothing: the answer lands as a toast. The
 /// worker always sends one completion before it exits.
 pub(in crate::app) fn start_subsonic_setup_test(
     server_url: String,
@@ -154,12 +171,12 @@ pub(in crate::app) fn subsonic_client(
     SubsonicClient::new(&setup.server_url, &setup.username, &auth)
 }
 
-/// The startup worker (change `add-subsonic-service`, task 8.2): `ping`, then
-/// `getMusicFolders`, after the first frame, so a launch that no Client waits
-/// on still lists the folders a Subsonic Music library needs. A committed
-/// setup starts the same worker at once, so a setup save lists its folders
-/// without a restart. The worker always sends one completion before it exits;
-/// the drain generation-gates it.
+/// The startup worker (change `add-subsonic-service`, task 8.2): one `ping`,
+/// after the first frame, so a launch with a committed setup proves its
+/// credential without listing anything. The Music folder load is the separate
+/// step every path that reaches Ready runs (`load_subsonic_music_folders`, design
+/// D1), so no commit repeats this worker's credential check. The worker always
+/// sends one completion before it exits; the drain generation-gates it.
 pub(in crate::app) fn start_subsonic_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
@@ -168,9 +185,28 @@ pub(in crate::app) fn start_subsonic_startup(
     std::thread::spawn(move || {
         let result = subsonic_client(&config).and_then(|client| {
             client.ping()?;
-            let folders = client.music_folders()?;
-            Ok((client, folders))
+            Ok(SubsonicWorkerStep::Pinged(client))
         });
+        let _ = tx.send(SubsonicStartupCompletion { generation, result });
+    });
+    SubsonicStartupReceiver { generation, rx }
+}
+
+/// The shared Music folder load: `getMusicFolders` for the committed setup,
+/// under the generation the gate holds. It is the one step after a Subsonic
+/// credential is known good (design D1), so the startup completion and every
+/// commit path -- first setup, repair, replacement -- run it instead of the
+/// startup worker, whose `ping` would check the credential a second time. The
+/// worker always sends one completion before it exits; its answer stores the
+/// folders and starts the level warm-up.
+pub(in crate::app) fn start_subsonic_folder_load(
+    config: crate::app::config::Config,
+    generation: SetupGeneration,
+) -> SubsonicStartupReceiver {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = subsonic_client(&config)
+            .and_then(|client| client.music_folders().map(SubsonicWorkerStep::Listed));
         let _ = tx.send(SubsonicStartupCompletion { generation, result });
     });
     SubsonicStartupReceiver { generation, rx }

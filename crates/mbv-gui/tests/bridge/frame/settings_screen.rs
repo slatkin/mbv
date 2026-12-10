@@ -239,7 +239,7 @@ fn the_connection_pages_carry_their_own_form() {
         panic!("the Emby page carries its own content")
     };
     assert!(
-        !setup.saved.configured(),
+        !setup.saved_setup.configured(),
         "a fresh config saves no Emby setup"
     );
     assert!(setup.enabled, "a fresh config leaves Emby enabled");
@@ -256,18 +256,20 @@ fn the_connection_pages_carry_their_own_form() {
     let GuiSettingsContent::ServiceAudiobookshelf { state, setup } = &settings.content else {
         panic!("the Audiobookshelf page carries its own content")
     };
-    assert!(!setup.saved.configured());
+    assert!(!setup.saved_setup.configured());
     assert_eq!(state, "Not configured");
 }
 
-/// The Emby page after a failed setup carries the error and the busy flag
+/// The Emby page while a setup attempt runs carries its progress text
 /// (`add-gui-settings-screen` design D9, the spec's *A failed setup does not
-/// echo the password*). That the frame carries no password is the type's own
-/// guarantee now: the setup content has no field that could hold one, and the
-/// window reads the Rust value directly (`replace-tauri-with-blitz` D18).
+/// echo the password*; change `unify-service-setup-lifecycle` design D5: the
+/// form carries the progress and no result). That the frame carries no password
+/// is the type's own guarantee now: the setup content has no field that could
+/// hold one, and the window reads the Rust value directly
+/// (`replace-tauri-with-blitz` D18).
 #[test]
-fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
-    let mut app = mbv_gui::gui_core::test_support::stub_app_with_failed_emby_setup();
+fn a_running_emby_setup_frame_carries_its_progress_and_no_password() {
+    let mut app = mbv_gui::gui_core::test_support::stub_app_with_running_emby_setup();
     open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
 
     let frame = frame_after_tick(&mut app);
@@ -277,13 +279,13 @@ fn a_failed_emby_setup_frame_carries_its_error_and_no_password() {
     let GuiSettingsContent::ServiceEmby { setup, .. } = &settings.content else {
         panic!("the Emby page carries its setup form's facts")
     };
-    assert_eq!(setup.error, "Invalid username or password");
+    assert_eq!(setup.running.as_deref(), Some("Testing Emby connection…"));
     assert!(!setup.busy);
 }
 
 /// Contract (change `per-source-settings-pages`, design D11): a refused Snapcast
 /// submit puts the field and its message on the frame as the refusal, and the
-/// form-wide error stays empty because no server answered.
+/// form carries no progress because no attempt runs.
 #[test]
 fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
@@ -291,7 +293,7 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         &mut app,
         mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
     );
-    app.fill_snapcast_setup_form(String::new(), String::new());
+    app.fill_snapcast_setup_form(Default::default());
     app.submit_snapcast_setup();
 
     let frame = frame_after_tick(&mut app);
@@ -307,8 +309,8 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         Some(FormRefusal::at("snapcastHost", "Host is required"))
     );
     assert!(
-        snapcast.setup.error.is_empty(),
-        "the refusal is not the server's answer"
+        snapcast.setup.running.is_none(),
+        "the refusal is not a progress line"
     );
 }
 
@@ -332,6 +334,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         snapclient_soundcard: Some("alsa_output.hdmi".to_owned()),
         snapclient_latency_ms: Some(250),
         tls: false,
+        saved: 0,
         setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
             host: "music.local".to_owned(),
             port: "1780".to_owned(),
@@ -340,9 +343,8 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
             key_file: String::new(),
             committed: Default::default(),
             busy: false,
-            error: String::new(),
+            running: None,
             refusal: None,
-            success: String::new(),
         },
     };
 

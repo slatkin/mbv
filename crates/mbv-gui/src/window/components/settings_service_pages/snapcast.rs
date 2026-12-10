@@ -1,39 +1,37 @@
 //! The Snapcast Service's page card (spec `gui-settings-screen`,
 //! `add-snapcast-service`, change `per-source-settings-pages` design D10): the
-//! one Service card, painted with its Enable row, its Snapclient fields, its
-//! always-visible setup form, and the form's four footer actions. The card is
-//! SETTINGS ROW data built here, while the parent owns the pane and the card
-//! itself.
+//! one Service card, painted with its Enable row, its Snapcast setup form's
+//! fields, and the form's three footer actions. The card is SETTINGS ROW data
+//! built here, while the parent owns the pane and the card itself.
 //!
 //! Every field, the Enable row, and every footer button is a content entry, in
 //! paint order (`settings::entries` walks the same lists), and Enter on a field
 //! puts the keyboard in it — the keyboard's way into a well the card always
 //! paints.
+//!
+//! The form's last two fields are the local Snapclient's player and mixer picks
+//! (change `unify-service-setup-lifecycle`, design D2): a pick is a field whose
+//! value is the picked choice, so a choice writes the form and saves nothing
+//! until the user presses Save.
 
 use dioxus_native::prelude::*;
-use mbv_client_core::forms::{FormFieldRule, Requirement};
 use mbv_config::Mixer;
 
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
-use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use crate::window::components::settings_row::{
-    SettingsCardBlock, SettingsCardData, SettingsInk, SettingsRowPick, SettingsWellBlock,
-    SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellText, pick_entries,
+    SettingsCardBlock, SettingsCardData, SettingsWellChoice,
 };
 use crate::window::components::settings_service_pages::{
-    ServiceCard, SetupWell, disabled_value, disabled_well, form_actions, service_card, setup_well,
+    ServiceCard, SetupPick, SetupWell, disabled_value, disabled_well, form_actions, service_card,
+    setup_pick_choice, setup_well,
 };
 use crate::window::sections::SectionRef;
-use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
-    snapclient_controls,
+    self, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
 };
-use crate::window::settings::state::{
-    SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
-};
+use crate::window::settings::state::{SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsState};
 
 mod setup;
 
@@ -41,18 +39,15 @@ use setup::snapcast_setup_fields;
 
 /// The Snapcast Service's card (spec `gui-settings-screen`,
 /// `add-snapcast-service`, change `per-source-settings-pages` design D10): the
-/// one Service card, painted with its Enable row, then its always-visible
-/// setup fields, which carry the saved setup (the page's visible fields, so no
-/// entry button opens a form), and — while it is configured — the Snapclient
-/// preference fields (the host and port overrides and the player and mixer
-/// picks, plus the soundcard and the local latency that the ALSA player alone
-/// applies), whose empty fields name the values they default to. Its footer
-/// carries the form's four actions.
+/// one Service card, painted with its Enable row, then its always-visible setup
+/// fields, which carry the saved setup (the page's visible fields, so no entry
+/// button opens a form), and — while it is configured — the local Snapclient's
+/// fields, whose empty fields name the values they default to, and its two
+/// picks. Its footer carries the form's three actions.
 ///
-/// A disabled Service's card paints its saved connection read-only over the
-/// line that names the Enable row where the Service turns back on, and no
-/// Snapclient preference field: a keystroke in one of those writes the
-/// configuration at once, so a disabled Service paints none (change
+/// A disabled Service's card paints its saved connection read-only over the line
+/// that names the Enable row where the Service turns back on, and no Snapclient
+/// field: its form accepts no edit and no submission (change
 /// `per-source-settings-pages`, design D8). Its Enable row stays live, so the
 /// keyboard's cursor reaches it and Enter turns the Service back on.
 pub(crate) fn snapcast_card(
@@ -64,23 +59,18 @@ pub(crate) fn snapcast_card(
     let snapcast = frame.content.snapcast();
     let enabled = snapcast.enabled;
     let body = if enabled {
-        let mut blocks = vec![SettingsCardBlock::Well(setup_well(
+        let values = settings.setup_field_values(SetupCard::Snapcast);
+        vec![SettingsCardBlock::Well(setup_well(
             settings,
             SetupWell {
                 card: SetupCard::Snapcast,
                 fields: snapcast_setup_fields(settings, snapcast),
-                error: &snapcast.setup.error,
                 refusal: snapcast.setup.refusal.as_ref(),
-                success: &snapcast.setup.success,
+                running: snapcast.setup.running.as_deref(),
+                picks: snapcast_picks(settings, snapcast, &values, cursor_id),
                 cursor_id,
             },
-        ))];
-        if snapcast.configured() {
-            blocks.push(SettingsCardBlock::Well(snapcast_preferences_well(
-                settings, snapcast, cursor_id,
-            )));
-        }
-        blocks
+        ))]
     } else {
         vec![SettingsCardBlock::Well(disabled_well(
             vec![
@@ -112,173 +102,25 @@ pub(crate) fn snapcast_card(
     })
 }
 
-/// The Snapclient preference fields' well (spec `gui-settings-screen`, change
-/// `snapclient-local-options`): each field shows its saved value, and its empty
-/// state names the value it defaults to — the Snapcast host, the streaming port
-/// 1704, the default output device, and the default local latency — beside the
-/// player and mixer picks. A keystroke saves its field and sends it to the
-/// local Owner process at once. A click into a field arms the hold and the ask
-/// together through the field's own focus, as every setup field does
-/// (`mark_fields`).
-///
-/// The well paints the controls [`snapclient_controls`] names for the saved
-/// player, and the content cursor walks the same list: the soundcard and the
-/// latency apply only under the ALSA player, so under the Pulse player they are
-/// neither painted nor a cursor stop.
-fn snapcast_preferences_well(
+/// The form's two picks, in the form's rule order (change
+/// `unify-service-setup-lifecycle`, design D10): the player and the mixer, each
+/// showing the choice its own field holds. A pick is a field of the form, so its
+/// menu reads the form and carries no saved fact of its own (design D2), and the
+/// Snapclient's fields paint only while a setup is saved.
+fn snapcast_picks(
     settings: &SettingsState,
     snapcast: &GuiSettingsSnapcast,
+    values: &[String],
     cursor_id: Option<&str>,
-) -> SettingsWellData {
-    let focus_settings = settings.clone();
-    let blur_settings = settings.clone();
-    let blocks = snapclient_controls(snapcast.snapclient_player)
-        .into_iter()
-        .filter_map(|control| match control {
-            SnapclientControl::Player => Some(SettingsWellBlock::Choice(snapclient_player_choice(
-                settings, snapcast, cursor_id,
-            ))),
-            SnapclientControl::Mixer => Some(SettingsWellBlock::Choice(snapclient_mixer_choice(
-                settings, snapcast, cursor_id,
-            ))),
-            _ => {
-                let mut field = snapclient_field(settings, snapcast, control)?;
-                mark_fields(
-                    settings,
-                    std::slice::from_mut(&mut field),
-                    SetupCard::Snapcast,
-                    SettingsForm::SnapcastPreferences,
-                    cursor_id,
-                );
-                Some(SettingsWellBlock::Field(field))
-            }
-        })
-        .collect();
-    SettingsWellData {
-        blocks: vec![
-            SettingsWellBlock::Text(SettingsWellText::new(
-                SNAPCLIENT_ALSA_HELP,
-                SettingsInk::Muted,
-            )),
-            SettingsWellBlock::Grid(blocks),
-        ],
-        on_focus_in: Some(Callback::new(move |()| {
-            focus_settings.focus_settings_field(SettingsForm::SnapcastPreferences);
-        })),
-        on_focus_out: Some(Callback::new(move |()| {
-            blur_settings.blur_settings_field(SettingsForm::SnapcastPreferences);
-        })),
-        attrs: vec![Attribute::new(
-            "data-settings-snapcast-preferences",
-            "",
-            None,
-            false,
-        )],
+) -> Vec<SettingsWellChoice> {
+    if !snapcast.configured() {
+        return Vec::new();
     }
+    vec![
+        snapclient_player_choice(settings, values, cursor_id),
+        snapclient_mixer_choice(settings, values, cursor_id),
+    ]
 }
-
-/// The rule of one Snapclient preference field: its control names it, and no
-/// submit demands it, so it is optional.
-fn snapclient_rule(control: SnapclientControl, label: &'static str) -> FormFieldRule {
-    FormFieldRule::new(control.wire(), label, Requirement::Optional)
-}
-
-/// One Snapclient preference text field, or `None` for a pick: a pick paints
-/// itself, so it names no well field. A field saves at its keystroke and the
-/// well has no submit, so every one is optional (change
-/// `per-source-settings-pages`, design D11).
-fn snapclient_field(
-    settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
-    control: SnapclientControl,
-) -> Option<SettingsWellField> {
-    let host_default = snapcast
-        .host
-        .clone()
-        .unwrap_or_else(|| "Snapcast host".to_owned());
-    let link = settings.clone();
-    let field = match control {
-        SnapclientControl::Host => SettingsWellField::new(
-            snapclient_rule(control, "Snapclient host"),
-            "Snapclient host",
-            "Snapclient host",
-            snapcast.snapclient_host.clone().unwrap_or_default(),
-            Callback::new(move |host: String| {
-                send_snapclient(&link, SnapcastSettingsCommand::SnapclientHost { host });
-            }),
-        )
-        .placeholder(format!("{host_default} (default)")),
-        SnapclientControl::Port => SettingsWellField::new(
-            snapclient_rule(control, "Snapclient port"),
-            "Snapclient port",
-            "Snapclient port",
-            snapcast
-                .snapclient_port
-                .map(|port| port.to_string())
-                .unwrap_or_default(),
-            Callback::new(move |port: String| {
-                send_snapclient(
-                    &link,
-                    SnapcastSettingsCommand::SnapclientPort {
-                        port: snapcast_port(&port),
-                    },
-                );
-            }),
-        )
-        .placeholder(format!("{} (default)", snapclient_default_port(snapcast))),
-        SnapclientControl::Soundcard => SettingsWellField::new(
-            snapclient_rule(control, "Snapclient soundcard"),
-            "Snapclient soundcard",
-            "Snapclient soundcard",
-            snapcast.snapclient_soundcard.clone().unwrap_or_default(),
-            Callback::new(move |soundcard: String| {
-                send_snapclient(
-                    &link,
-                    SnapcastSettingsCommand::SnapclientSoundcard { soundcard },
-                );
-            }),
-        )
-        .placeholder("Default device"),
-        SnapclientControl::Latency => SettingsWellField::new(
-            snapclient_rule(control, "Snapclient latency"),
-            "Snapclient latency",
-            "Snapclient latency",
-            snapcast
-                .snapclient_latency_ms
-                .map(|latency| latency.to_string())
-                .unwrap_or_default(),
-            Callback::new(move |latency: String| {
-                let latency_ms = match latency_edit(&latency) {
-                    LatencyEdit::Clear => Some(None),
-                    LatencyEdit::Set(latency_ms) => Some(Some(latency_ms)),
-                    LatencyEdit::Keep => None,
-                };
-                if let Some(latency_ms) = latency_ms {
-                    send_snapclient(
-                        &link,
-                        SnapcastSettingsCommand::SnapclientLatency { latency_ms },
-                    );
-                }
-            }),
-        )
-        .placeholder("Default latency (ms)"),
-        SnapclientControl::Player | SnapclientControl::Mixer => return None,
-    };
-    Some(field)
-}
-
-/// Send one Snapclient preference command through the card's link: the one path
-/// every field's keystroke and every pick's choice takes.
-fn send_snapclient(settings: &SettingsState, command: SnapcastSettingsCommand) {
-    settings
-        .link
-        .settings(GuiSettingsCommand::Snapcast(command));
-}
-
-/// The preference well's help line (change `snapclient-local-options`): the
-/// soundcard and the latency are ALSA options, so a Pulse setup paints no field
-/// for either.
-const SNAPCLIENT_ALSA_HELP: &str = "The soundcard and latency need the ALSA player.";
 
 /// The Snapclient player pick's help line: the ALSA player opens the soundcard
 /// itself, which is why the two fields below it appear only under it.
@@ -292,92 +134,17 @@ const SNAPCLIENT_PLAYER_HELP: &str =
 const SNAPCLIENT_MIXER_HELP: &str =
     "A hardware mixer needs the sound card's volume control, or the server volume does nothing.";
 
-/// One pick of the Snapclient preference well: its `data-settings-field` name,
-/// its caption and help line, the menu's entry labels in menu order, and the
-/// row the saved choice sits on.
-struct SnapclientPick {
-    field: &'static str,
-    caption: &'static str,
-    help: Option<&'static str>,
-    labels: Vec<String>,
-    chosen: usize,
-}
-
-/// One Snapclient pick (change `snapclient-local-options`, spec
-/// `snapcast-snapclient`): the saved choice's painted label, and the menu's
-/// entries — the saved one marked as the chosen one and the entry the open
-/// menu's cursor rests on marked as the cursor. A menu row's press runs
-/// [`SettingsState::choose_snapclient_choice`], which sends that row's command.
-/// A press on the pick and the content cursor's Enter on its entry open the same
-/// menu, and the open menu's keys ride the screen router.
-fn snapclient_pick_choice(
-    settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
-    pick: SnapclientPick,
-    cursor_id: Option<&str>,
-) -> SettingsWellChoice {
-    let SnapclientPick {
-        field,
-        caption,
-        help,
-        labels,
-        chosen,
-    } = pick;
-    let open = settings
-        .ui
-        .read()
-        .snapclient_choice_menu
-        .filter(|menu| menu.field == field)
-        .map(|menu| menu.cursor);
-    let id = entry_id::service_field(SetupCard::Snapcast, field);
-    // A pick is a well control that is not a text field, so it reads its own
-    // cursor fact here, as `mark_fields` does for the fields.
-    let cursor = cursor_id == Some(id.as_str());
-    let toggle = settings.clone();
-    let choose = settings.clone();
-    let inside = settings.clone();
-    let menu_snapcast = snapcast.clone();
-    let value = labels.get(chosen).cloned().unwrap_or_default();
-    let entries = pick_entries(labels, Some(chosen), open);
-    SettingsWellChoice {
-        caption: caption.to_owned(),
-        help: help.map(str::to_owned),
-        pick: SettingsRowPick {
-            setting: field.to_owned(),
-            label: caption.to_owned(),
-            value,
-            menu_label: caption.to_owned(),
-            expanded: open.is_some(),
-            cursor,
-            entries,
-            onpress: Callback::new(move |()| {
-                toggle.toggle_snapclient_choice_menu(&menu_snapcast, field);
-            }),
-            on_select: Callback::new(move |index: usize| {
-                choose.choose_snapclient_choice(field, index);
-            }),
-            on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
-            attrs: vec![
-                Attribute::new("data-settings-field", field, None, false),
-                // A pick is a control that is not a text field, so it marks its
-                // own content-cursor stop (change `snapclient-local-options`).
-                Attribute::new("data-settings-entry", id, None, false),
-            ],
-        },
-    }
-}
-
 /// The Snapclient player pick: the two backends in [`SNAPCLIENT_PLAYERS`] order,
-/// with the saved one — Pulse while the record names none — marked.
+/// with the one the form's field holds — Pulse while it names none — marked.
 fn snapclient_player_choice(
     settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
+    values: &[String],
     cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
-    snapclient_pick_choice(
+    setup_pick_choice(
         settings,
-        snapcast,
-        SnapclientPick {
+        SetupCard::Snapcast,
+        SetupPick {
             field: SNAPCLIENT_PLAYER_FIELD,
             caption: "Snapclient player",
             help: Some(SNAPCLIENT_PLAYER_HELP),
@@ -385,23 +152,23 @@ fn snapclient_player_choice(
                 .iter()
                 .map(|player| player.as_str().to_owned())
                 .collect(),
-            chosen: snapclient_choice_index(&SNAPCLIENT_PLAYERS, Some(snapcast.snapclient_player)),
+            chosen: pick_row(values, SNAPCLIENT_PLAYER_FIELD),
         },
         cursor_id,
     )
 }
 
 /// The Snapclient mixer pick: the default row (no `--mixer` argument) and the
-/// four mixers, with the saved one marked.
+/// four mixers, with the one the form's field holds marked.
 fn snapclient_mixer_choice(
     settings: &SettingsState,
-    snapcast: &GuiSettingsSnapcast,
+    values: &[String],
     cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
-    snapclient_pick_choice(
+    setup_pick_choice(
         settings,
-        snapcast,
-        SnapclientPick {
+        SetupCard::Snapcast,
+        SetupPick {
             field: SNAPCLIENT_MIXER_FIELD,
             caption: "Snapclient mixer",
             help: Some(SNAPCLIENT_MIXER_HELP),
@@ -409,59 +176,20 @@ fn snapclient_mixer_choice(
                 .iter()
                 .map(|mixer| mixer_label(*mixer))
                 .collect(),
-            chosen: snapclient_choice_index(&SNAPCLIENT_MIXERS, Some(snapcast.snapclient_mixer)),
+            chosen: pick_row(values, SNAPCLIENT_MIXER_FIELD),
         },
         cursor_id,
     )
+}
+
+/// The row the pick `field` shows: the choice the form's own field holds, read
+/// through the one menu builder the paint and the content cursor both use.
+fn pick_row(values: &[String], field: &'static str) -> usize {
+    service_setup::pick_menu(field, values).map_or(0, |menu| menu.cursor)
 }
 
 /// The painted name of one mixer row, against [`Mixer::as_str`]'s argument
 /// spelling: the default row, which passes no `--mixer` argument.
 fn mixer_label(mixer: Option<Mixer>) -> String {
     mixer.map_or_else(|| "Default".to_owned(), |mixer| mixer.as_str().to_owned())
-}
-
-/// The stream port the Snapclient connects to while its port field is empty:
-/// the setup port for a TLS setup — the Snapserver serves its TLS stream on
-/// the HTTPS listener (change `add-snapcast-wss`, design D3) — and the plain
-/// streaming port 1704 otherwise.
-fn snapclient_default_port(snapcast: &GuiSettingsSnapcast) -> u16 {
-    match snapcast.port {
-        Some(port) if snapcast.tls => port,
-        _ => mbv_config::DEFAULT_SNAPCLIENT_PORT,
-    }
-}
-
-/// A typed Snapclient port: the number it names, and `None` for an empty or
-/// unparsable field, which clears the override so the default 1704 applies.
-fn snapcast_port(text: &str) -> Option<u16> {
-    text.trim().parse().ok()
-}
-
-/// What one keystroke in the latency field asks of the saved option.
-enum LatencyEdit {
-    /// The field is empty: clear the option, so the default latency applies.
-    Clear,
-    /// The text names a latency the field accepts.
-    Set(u32),
-    /// The text names no acceptable latency: keep the saved option, and send
-    /// nothing.
-    Keep,
-}
-
-/// Read one latency keystroke. Only an empty field clears the option: text that
-/// names no latency — a partial `1.`, a unit suffix, or a value past
-/// [`mbv_config::MAX_SNAPCLIENT_LATENCY_MS`] — keeps the saved option, so a
-/// mistyped key can never blank the field or drop the digits around it.
-fn latency_edit(text: &str) -> LatencyEdit {
-    let text = text.trim();
-    if text.is_empty() {
-        return LatencyEdit::Clear;
-    }
-    match text.parse::<u32>() {
-        Ok(latency_ms) if latency_ms <= mbv_config::MAX_SNAPCLIENT_LATENCY_MS => {
-            LatencyEdit::Set(latency_ms)
-        }
-        _ => LatencyEdit::Keep,
-    }
 }

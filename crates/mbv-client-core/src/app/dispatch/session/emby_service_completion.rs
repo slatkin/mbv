@@ -112,8 +112,66 @@ impl App {
         true
     }
 
-    /// Applies a successful Emby startup: websocket, client, bootstrap content
-    /// and Ready state.
+    /// The one Emby step after the credential is known good (design D1 of
+    /// `unify-service-setup-lifecycle`): register the Service capability, open
+    /// the websocket, mount the committed client, apply the bootstrap content,
+    /// report Ready, warm the music groups, and load the saved subtitle
+    /// preferences. The launch completion calls it with the client its
+    /// credential check validated, and the first-setup, repair, and replacement
+    /// paths call it with theirs, so the union runs once on each path and no
+    /// part of it runs twice. The replacement used to open the websocket and
+    /// mount the client with no capability registration and no reconnect.
+    ///
+    /// `start_network` is the no-network test seam: a commit test injects a
+    /// completion without a websocket, and the capability POST and the subtitle
+    /// preference load that need that connection follow the flag. The client
+    /// mount, the bootstrap content, Ready, and the warm-up need nothing but
+    /// the committed client.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub(in crate::app) fn start_emby_after_ready(
+        &mut self,
+        client: EmbyClient,
+        bootstrap: mbv_emby::EmbyBootstrap,
+        start_network: bool,
+    ) -> HomeContent {
+        if start_network {
+            let ws_url = client.ws_url();
+            // Capability registration is an HTTP POST. Keep it behind
+            // successful authentication, but never make Ready
+            // application wait on the Emby agent timeout.
+            let capability_client = client.clone();
+            std::thread::spawn(move || capability_client.register_capabilities());
+            let (ws_tx, ws_rx) = mpsc::channel();
+            self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
+            self.ws_rx = ws_rx;
+        }
+        self.emby_runtime.committed = Some(Arc::new(Mutex::new(client)));
+        let content = self.apply_emby_bootstrap(bootstrap);
+        self.emby_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
+        // Warm the music group levels in the background (design D5 of
+        // `fix-music-artist-resolution-batching`); never gates startup.
+        self.spawn_music_group_warmup();
+        if start_network {
+            self.sync_subtitle_prefs_from_emby();
+        }
+        // An app launch without an Emby client at construction
+        // can't call `try_auto_reconnect` synchronously the way an
+        // attached launch does -- it waits for async startup here.
+        // Guarded on
+        // `player_endpoint` being still unset so this only fires on
+        // that first-ever completion, not on a later reconfigure
+        // that also flows through this branch.
+        if self.player_endpoint.is_none() {
+            self.try_auto_reconnect();
+        }
+        content
+    }
+
+    /// Applies a successful Emby startup: the account name the validating call
+    /// read, the one post-Ready step, and the launch's success message.
     fn apply_emby_startup(
         &mut self,
         startup: crate::app::dispatch::session::service_startup::Startup,
@@ -127,35 +185,9 @@ impl App {
         {
             setup.username.clone_from(&startup.client.config.username);
         }
-        let ws_url = startup.client.ws_url();
-        // Capability registration is an HTTP POST. Keep it behind
-        // successful authentication, but never make Ready
-        // application wait on the Emby agent timeout.
-        let capability_client = startup.client.clone();
-        std::thread::spawn(move || capability_client.register_capabilities());
-        let client = Arc::new(Mutex::new(startup.client));
-        let (ws_tx, ws_rx) = mpsc::channel();
-        self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
-        self.ws_rx = ws_rx;
-        self.emby_runtime.committed = Some(client);
-        let content = self.apply_emby_bootstrap(startup.bootstrap);
-        self.emby_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
-        // Warm the music group levels in the background (design D5 of
-        // `fix-music-artist-resolution-batching`); never gates startup.
-        self.spawn_music_group_warmup();
-        self.sync_subtitle_prefs_from_emby();
+        let content = self.start_emby_after_ready(startup.client, startup.bootstrap, true);
         self.flash("Emby is ready".into(), ToastSeverity::Success);
         tracing::info!(name: "startup.emby.completed", target: "startup", "Emby startup completed");
-        // An app launch without an Emby client at construction
-        // can't call `try_auto_reconnect` synchronously the way an
-        // attached launch does -- it waits for async startup here.
-        // Guarded on
-        // `player_endpoint` being still unset so this only fires on
-        // that first-ever completion, not on a later reconfigure
-        // that also flows through this branch.
-        if self.player_endpoint.is_none() {
-            self.try_auto_reconnect();
-        }
         content
     }
 
@@ -246,34 +278,21 @@ impl App {
                     mbv_config::persist_emby_setup_and_secret(&startup.setup, &token)
                 {
                     self.emby_runtime.state = completion.previous_state;
+                    let message = error.to_string();
                     if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                        form.busy = false;
-                        form.error = error.to_string();
+                        form.end_attempt();
                         form.fields[2].clear();
                     }
+                    self.flash(message, ToastSeverity::Warning);
                     return None;
                 }
-                let ws_url = startup.client.ws_url();
-                if start_network {
-                    let capability_client = startup.client.clone();
-                    std::thread::spawn(move || capability_client.register_capabilities());
-                }
                 let setup = startup.setup.clone();
-                let client = Arc::new(Mutex::new(startup.client));
-                if start_network {
-                    let (ws_tx, ws_rx) = mpsc::channel();
-                    self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
-                    self.ws_rx = ws_rx;
-                }
-                self.emby_runtime.committed = Some(client);
-                let content = self.apply_emby_bootstrap(startup.bootstrap);
-                self.emby_runtime.state = mbv_core::service_runtime::ServiceState::Ready;
-                // Warm the music group levels in the background (design D5 of
-                // `fix-music-artist-resolution-batching`); never gates startup.
-                self.spawn_music_group_warmup();
-                if start_network {
-                    self.sync_subtitle_prefs_from_emby();
-                }
+                // The commit reaches Ready through the same one post-Ready step
+                // a launch does (design D1): it carries a validated client and
+                // no library of its own, so nothing here repeats what the step
+                // does.
+                let content =
+                    self.start_emby_after_ready(startup.client, startup.bootstrap, start_network);
                 {
                     let mut config = self.config.lock().unwrap();
                     config.emby_setup = Some(setup);
@@ -287,16 +306,20 @@ impl App {
                     config.api_key.clear();
                 };
                 self.setup.emby_setup_form = None;
+                // The Save landed (first setup or repair), so the window refills
+                // the fields it typed into (design D4).
+                self.setup.emby_saved_count += 1;
                 self.flash("Emby is ready".into(), ToastSeverity::Success);
                 Some(content)
             }
             Err(error) => {
                 self.fail_emby_service(completion.previous_state);
+                let message = error.to_string();
                 if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                    form.busy = false;
-                    form.error = error.to_string();
+                    form.end_attempt();
                     form.fields[2].clear();
                 }
+                self.flash(message, ToastSeverity::Warning);
                 None
             }
         }

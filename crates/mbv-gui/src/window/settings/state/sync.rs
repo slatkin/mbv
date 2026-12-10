@@ -9,10 +9,9 @@ use mbv_client_core::forms::FormRefusal;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
+use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{
-    SetupCard, audiobookshelf_draft, emby_draft, subsonic_draft,
-};
+use crate::window::settings::service_setup::{self, SetupCard};
 
 use super::{
     FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
@@ -25,27 +24,27 @@ impl SettingsState {
     /// section change re-anchors the sidebar cursor and moves the keyboard to
     /// the content — opening a section shows it (the spec's *Narrow window*
     /// requirement) — and the frame's answer ends a sent capture. Each setup
-    /// draft seeds from the frame's committed server URL while it is unset —
-    /// a section change resets it, so arriving at a Service page shows the
-    /// saved values. `None` closes the screen's state whole.
+    /// page's fields fill from the saved values when the page first shows, when
+    /// the screen opens, and when the frame's saved count changes, and a
+    /// committed value that arrives with no raised count backfills its empty
+    /// field while the keyboard is not in the card's form (change
+    /// `unify-service-setup-lifecycle`, design D4). `None` closes the screen's
+    /// state whole.
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
         let mut ui = self.ui;
         let Some(settings) = settings else {
-            // A closed screen resets the state whole; an already-closed one
-            // keeps its value, so the write marks no subscriber.
-            ui.with_mut(|ui| {
-                if *ui != SettingsUiState::initial() {
-                    *ui = SettingsUiState::initial();
-                }
-            });
+            // A closed screen resets the state whole. The write runs only when
+            // the state moves: every write notifies its subscribers, even one
+            // that stores an equal value, so a peek keeps an idle frame quiet.
+            if *ui.peek() != SettingsUiState::initial() {
+                ui.set(SettingsUiState::initial());
+            }
             return;
         };
-        ui.with_mut(|ui| {
-            let next = fold_frame(ui, settings);
-            if *ui != next {
-                *ui = next;
-            }
-        });
+        let next = fold_frame(&ui.peek(), settings);
+        if next != *ui.peek() {
+            ui.set(next);
+        }
     }
 
     /// Reset the interaction state whole (`state.ts`'s `resetSettingsUi`,
@@ -104,42 +103,61 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
                     | SettingsForm::AudiobookshelfSetup
                     | SettingsForm::SubsonicSetup
                     | SettingsForm::SnapcastSetup
-                    | SettingsForm::SnapcastPreferences
             )
         ) {
             next.text_field = None;
         }
         next.focus_request = None;
     }
-    if !carries_setup_draft(&settings.content) {
-        // Another page shows: no setup draft rides the screen.
-        next.emby_setup = None;
-        next.audiobookshelf_setup = None;
-        next.subsonic_setup = None;
+    let pages = setup_pages(&settings.content);
+    if pages.is_empty() {
+        // Another page shows: no setup field list rides the screen.
+        next.setup_fields.clear();
         return next;
     }
-    if next.emby_setup.is_none() {
-        next.emby_setup = Some(emby_draft(settings.content.emby_setup()));
-    }
-    // A saved username that arrives after the draft was seeded (Emby's
-    // connect reads it) fills the empty field while the keyboard is not in it.
-    if next.text_field != Some(SettingsForm::EmbySetup)
-        && let Some(draft) = &mut next.emby_setup
-        && draft.username.is_empty()
-    {
-        draft
-            .username
-            .clone_from(&settings.content.emby_setup().committed_username);
-    }
-    if next.audiobookshelf_setup.is_none() {
-        next.audiobookshelf_setup = Some(audiobookshelf_draft(
-            settings.content.audiobookshelf_setup(),
-        ));
-    }
-    if next.subsonic_setup.is_none() {
-        next.subsonic_setup = Some(subsonic_draft(settings.content.subsonic_setup()));
+    // The fill: a page that first shows and a screen that opens start from an
+    // emptied list above, and a raised saved count refills a page that stays
+    // shown. Nothing else fills the fields, so a failed Save, a Test, a
+    // cancelled confirmation, and a Play here toggle keep the typed values —
+    // except a committed value that arrives with no raised count, which
+    // backfills its empty field below.
+    for (card, saved, values) in pages {
+        if next
+            .setup_list(card)
+            .is_some_and(|list| list.saved == saved)
+        {
+            backfill_saved_fields(&mut next, card, &values);
+            continue;
+        }
+        next.fill_setup_fields(card, values, saved);
     }
     next
+}
+
+/// Backfill the fields that fill from the frame's committed values (design
+/// D4): a committed value that arrives after the fill — Emby's connect reads
+/// the account name into the record without raising the saved count — fills
+/// its field while that field is empty and the keyboard is not in the card's
+/// form, so a Save never refuses a name the client already knows. Only an
+/// empty field is filled: a typed value is the user's, and a secret never
+/// backfills because no frame carries a credential.
+fn backfill_saved_fields(next: &mut SettingsUiState, card: SetupCard, values: &[String]) {
+    if next.text_field == Some(card.form()) {
+        return;
+    }
+    for (rule, value) in service_setup::card_rules(card).iter().zip(values) {
+        if value.is_empty() || !service_setup::fills_from_saved(rule.name) {
+            continue;
+        }
+        let Some(index) = service_setup::field_index(card, rule.name) else {
+            continue;
+        };
+        if let Some(slot) = next.setup_values_mut(card).get_mut(index)
+            && slot.is_empty()
+        {
+            slot.clone_from(value);
+        }
+    }
 }
 
 /// Move the content cursor and the keyboard to the first refused field, once per
@@ -157,7 +175,10 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
         return next;
     }
     let wanted = entry_id::service_field(card, refusal.field);
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks)
+    let form_player = next
+        .setup_list(SetupCard::Snapcast)
+        .map(|list| service_setup::snapclient_player(&list.values));
+    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
         .iter()
         .position(|entry| entry_id_string(entry) == wanted)
     {
@@ -196,8 +217,8 @@ fn frame_refusal(content: &GuiSettingsContent) -> Option<(SetupCard, &FormRefusa
 
 /// Whether `content` paints a setup well, whose text field the keyboard can
 /// hold (change `per-source-settings-pages`, design D5): the Emby,
-/// Audiobookshelf, and Subsonic setup forms and the Snapcast card's two wells —
-/// its setup form and its Snapclient preferences. A page keeps the hold across
+/// Audiobookshelf, and Subsonic setup forms and the Snapcast card's one well,
+/// whose form carries the Snapclient fields too. A page keeps the hold across
 /// an arriving frame, because its painter echoes the typed values back into the
 /// frame and a dropped hold would take the keyboard out of the field
 /// mid-edit.
@@ -212,15 +233,34 @@ fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
     )
 }
 
-/// Whether `content` seeds a setup draft (change `per-source-settings-pages`,
-/// design D5): only the Emby, Audiobookshelf, and Subsonic pages carry the
-/// committed values a draft starts from, so no other page keeps one.
+/// The setup pages the frame shows, each with the count its fields refill on and
+/// the values they fill with (change `unify-service-setup-lifecycle`, design
+/// D4): the Emby, Audiobookshelf, Subsonic, and Snapcast cards, which are the
+/// pages that carry a window-held list.
 #[must_use]
-fn carries_setup_draft(content: &GuiSettingsContent) -> bool {
-    matches!(
-        content,
-        GuiSettingsContent::ServiceEmby { .. }
-            | GuiSettingsContent::ServiceAudiobookshelf { .. }
-            | GuiSettingsContent::ServiceSubsonic { .. }
-    )
+fn setup_pages(content: &GuiSettingsContent) -> Vec<(SetupCard, u64, Vec<String>)> {
+    match content {
+        GuiSettingsContent::ServiceEmby { setup, .. } => {
+            vec![connection_page(SetupCard::Emby, setup)]
+        }
+        GuiSettingsContent::ServiceAudiobookshelf { setup, .. } => {
+            vec![connection_page(SetupCard::Audiobookshelf, setup)]
+        }
+        GuiSettingsContent::ServiceSubsonic { setup, .. } => {
+            vec![connection_page(SetupCard::Subsonic, setup)]
+        }
+        GuiSettingsContent::ServiceSnapcast { snapcast } => vec![(
+            SetupCard::Snapcast,
+            snapcast.saved,
+            service_setup::snapcast_values(snapcast),
+        )],
+        _ => Vec::new(),
+    }
+}
+
+/// One connection page's setup card, its saved count, and the values its
+/// fields fill with (change `unify-service-setup-lifecycle`, design D4).
+#[must_use]
+fn connection_page(card: SetupCard, setup: &GuiSettingsSetup) -> (SetupCard, u64, Vec<String>) {
+    (card, setup.saved, service_setup::filled_values(card, setup))
 }

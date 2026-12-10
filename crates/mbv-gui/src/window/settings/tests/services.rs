@@ -1,10 +1,10 @@
 //! The Service pages' window-content state (the connection page's visible
-//! fields, `add-snapcast-service`): the draft edits the always-visible Emby
-//! form keeps, the revert and clear that answer the form's Cancel and Clear,
-//! and the footer's one act — the command Enter on a footer entry sends is the
-//! command its press sends, and an unavailable button sends nothing. The
-//! contracts of the card's own paint live beside the card; this module owns
-//! the store.
+//! fields, `add-snapcast-service`): each page's field values and the fill and
+//! keystrokes that write them (change `unify-service-setup-lifecycle`, design
+//! D2, D4), and the footer's one act — the command Enter on a footer entry
+//! sends is the command its press sends, and an unavailable button sends
+//! nothing. The contracts of the card's own paint live beside the card; this
+//! module owns the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
 use mbv_client_core::forms::FormRefusal;
@@ -15,92 +15,51 @@ use crate::bridge::frame::settings::services::{
     GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SnapcastSettingsCommand};
+use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
-use crate::window::settings::service_setup::{FooterAction, SetupCard};
+use crate::window::settings::service_setup::{
+    FooterAction, SetupCard, footer_acts, snapclient_player,
+};
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
 
 use super::{Facts, frame, press, run, settings_commands};
 
-/// The empty committed setup the removed state leaves behind.
-fn empty_setup() -> GuiSettingsSetup {
-    GuiSettingsSetup::default()
+/// A connection page's frame over `content`.
+pub(super) fn emby_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::ServiceEmby,
+        &[GuiSettingsSection::ServiceEmby],
+        content,
+    )
 }
 
-/// The committed setup at `server_url`, as a saved connection carries it.
-fn committed_setup(server_url: &str) -> GuiSettingsSetup {
+/// The Emby fields one Save or Test sends, as the window holds them.
+pub(super) fn emby_fields(state: &SettingsState) -> String {
+    format!("{:?}", state.setup_field_values(SetupCard::Emby))
+}
+
+/// Show the Emby page over `committed`, then type a username and a password
+/// into its form, as the user's keystrokes would.
+pub(super) fn show_and_type_emby(state: &SettingsState, committed: &GuiSettingsSetup) {
+    state.sync_settings_frame(Some(&emby_frame(connection_page(committed.clone()))));
+    state.edit_setup_field(SetupCard::Emby, "username", None, "typed".to_owned());
+    state.edit_setup_field(SetupCard::Emby, "password", None, "hunter2".to_owned());
+}
+
+/// A saved Emby connection: the server URL and the account name the fill seeds
+/// from, and no credential, because no frame carries one.
+pub(super) fn saved_emby() -> GuiSettingsSetup {
     GuiSettingsSetup {
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        committed_server_url: server_url.to_owned(),
+        committed_server_url: "https://emby.example.test".to_owned(),
+        committed_username: "Ada".to_owned(),
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     }
 }
 
-/// Contract (the Emby page's Clear action): Clear empties the Emby draft's
-/// every field — the state a removal leaves the committed setup in — so the
-/// form matches a removed setup and Save and Cancel grey out until the user
-/// types.
-#[test]
-fn clear_empties_the_emby_draft() {
-    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
-        state.update_emby_setup(|draft| {
-            draft.server_url = "https://emby.example.test".to_owned();
-            draft.username = "viewer".to_owned();
-            draft.password = "hunter2".to_owned();
-        });
-        state.clear_emby_setup_draft();
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&empty_setup())
-        ));
-    });
-    assert_eq!(
-        facts,
-        vec![
-            "draft=Some(EmbySetupDraft { server_url: \"\", username: \"\", password: \"\" }) dirty=false"
-                .to_owned()
-        ]
-    );
-}
-
-/// Contract (the Emby page's Cancel action): Cancel reverts the Emby draft
-/// to the committed server URL with the typed username and password cleared,
-/// and sends the core's own cancel.
-#[test]
-fn cancel_reverts_the_emby_draft_and_sends_the_core_cancel() {
-    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
-        state.update_emby_setup(|draft| {
-            draft.server_url = "https://typed.example.test".to_owned();
-            draft.password = "hunter2".to_owned();
-        });
-        state.cancel_emby_setup_form(&committed_setup("https://emby.example.test"));
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&committed_setup("https://emby.example.test"))
-        ));
-    });
-
-    assert_eq!(
-        facts,
-        vec![
-            "draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"\", password: \"\" }) dirty=false"
-                .to_owned()
-        ]
-    );
-    assert_eq!(
-        settings_commands(&rx),
-        [GuiSettingsCommand::CancelSetup {
-            service: GuiSetupService::Emby,
-        }],
-        "the core's form reverts with the draft"
-    );
-}
-
 /// The Snapcast page's content over one card, configured or not: the card
 /// carries a setup well and a footer, so the content lists both.
-fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
+pub(super) fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
     GuiSettingsContent::ServiceSnapcast {
         snapcast: Box::new(GuiSettingsSnapcast {
             state: host.map_or_else(|| "Not configured".to_owned(), |_| "Ready".to_owned()),
@@ -115,6 +74,7 @@ fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
             snapclient_soundcard: None,
             snapclient_latency_ms: None,
             tls: false,
+            saved: 0,
             setup: GuiSettingsSnapcastSetup {
                 host: host.map_or_else(String::new, str::to_owned),
                 port: host.map_or_else(String::new, |_| "1780".to_owned()),
@@ -124,6 +84,12 @@ fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
                     String::new(),
                     String::new(),
                     String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    mbv_config::Player::Pulse.as_str().to_owned(),
+                    String::new(),
                 ],
                 ..GuiSettingsSnapcastSetup::default()
             },
@@ -132,7 +98,7 @@ fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
 }
 
 /// The Snapcast page's frame over `content`.
-fn snapcast_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
+pub(super) fn snapcast_frame(content: GuiSettingsContent) -> GuiSettingsFrame {
     frame(
         GuiSettingsSection::ServiceSnapcast,
         &[GuiSettingsSection::ServiceSnapcast],
@@ -150,24 +116,28 @@ fn a_snapcast_frame_keeps_the_snapcast_hold() {
     let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
         let carried = snapcast_frame(snapcast_content(Some("music.local")));
         state.sync_settings_frame(Some(&carried));
-        state.ask_settings_field(SettingsForm::SnapcastPreferences, "snapclientHost");
+        state.ask_settings_field(SettingsForm::SnapcastSetup, "snapclientHost");
         state.sync_settings_frame(Some(&carried));
         let ui = state.ui.peek();
         facts.lock().expect("facts").push(format!(
             "holds={} asked={}",
-            ui.text_field == Some(SettingsForm::SnapcastPreferences),
+            ui.text_field == Some(SettingsForm::SnapcastSetup),
             ui.focus_request
                 .as_ref()
-                .is_some_and(|ask| ask.form == SettingsForm::SnapcastPreferences)
+                .is_some_and(|ask| ask.form == SettingsForm::SnapcastSetup)
         ));
     });
 
     assert_eq!(facts, vec!["holds=true asked=true".to_owned()]);
 }
 
-/// Put the keyboard on the content entry `id`, as a movement key would.
+/// Put the keyboard on the content entry `id`, as a movement key would. The
+/// entries resolve the Snapcast form's player from the window's own field list,
+/// as the production builder does, so the cursor's index is the one the key
+/// router walks.
 fn cursor_on(state: &SettingsState, content: &GuiSettingsContent, id: &str) {
-    let entries = settings_entries(content, &[]);
+    let form_player = snapclient_player(&state.setup_field_values(SetupCard::Snapcast));
+    let entries = settings_entries(content, &[], Some(form_player));
     let index = entries
         .iter()
         .position(|entry| entry_id_string(entry) == id)
@@ -187,12 +157,14 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     let press_id = test_id.clone();
     let (_, pressed) = run(move |state: &SettingsState, _facts: &Facts| {
         let content = snapcast_content(Some("music.local"));
-        let entries = settings_entries(&content, &[]);
+        state.sync_settings_frame(Some(&snapcast_frame(content.clone())));
+        let entries = settings_entries(&content, &[], None);
         state.press_settings_entry(&entries, &press_id, &content);
     });
     let (facts, entered) = run(move |state: &SettingsState, facts: &Facts| {
         let content = snapcast_content(Some("music.local"));
         let carried = snapcast_frame(content.clone());
+        state.sync_settings_frame(Some(&carried));
         cursor_on(state, &content, &test_id);
         press(state, facts, "enter", "Enter", &carried);
     });
@@ -206,13 +178,53 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     );
     assert_eq!(
         pressed_commands,
-        [GuiSettingsCommand::Snapcast(
-            SnapcastSettingsCommand::Test {
-                host: "music.local".to_owned(),
-                port: "1780".to_owned(),
-            }
-        )],
-        "the press sends the card's own command"
+        [GuiSettingsCommand::SetupTest {
+            service: GuiSetupService::Snapcast,
+            fields: [
+                "music.local",
+                "1780",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "pulse",
+                "",
+            ]
+            .map(|value| SetupSecret::new(value.to_owned()))
+            .to_vec(),
+        }],
+        "the press sends the card's own command, carrying every field"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *Save and Test SHALL be available
+/// whenever no attempt runs*, change `unify-service-setup-lifecycle` row 4.3):
+/// Test checks the typed fields with no saved setup behind them, so a form the
+/// user has only filled still runs.
+#[test]
+fn test_runs_with_no_saved_setup() {
+    let (_, rx) = run(|state: &SettingsState, _facts: &Facts| {
+        let content = snapcast_content(None);
+        let entries = settings_entries(&content, &[], None);
+        state.press_settings_entry(
+            &entries,
+            &entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
+            &content,
+        );
+    });
+
+    assert_eq!(
+        settings_commands(&rx),
+        [GuiSettingsCommand::SetupTest {
+            service: GuiSetupService::Snapcast,
+            fields: ["", "", "", "", "", "", "", "", "", "", ""]
+                .map(|value| SetupSecret::new(value.to_owned()))
+                .to_vec(),
+        }],
+        "no saved setup leaves Test available, so it sends the card's fields"
     );
 }
 
@@ -224,31 +236,72 @@ fn a_disabled_footer_button_refuses_activation() {
     let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
         let content = snapcast_content(None);
         let carried = snapcast_frame(content.clone());
-        let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
+        let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove);
         cursor_on(state, &content, &id);
         press(state, facts, "enter", "Enter", &carried);
-        let entries = settings_entries(&content, &[]);
+        let entries = settings_entries(&content, &[], None);
         state.press_settings_entry(&entries, &id, &content);
     });
 
     assert_eq!(facts, vec!["enter=Handled".to_owned()]);
     assert!(
         settings_commands(&rx).is_empty(),
-        "no saved setup leaves Test unavailable, so neither path sends"
+        "no saved setup leaves Remove unavailable, so neither path sends"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *Save and Test SHALL be available
+/// whenever no attempt runs*, PR 1128 review): a running Test is an attempt —
+/// the core's Test submits set the progress fact alone, never `busy` — so Save
+/// and Test both refuse while it runs, and neither Enter nor press sends.
+#[test]
+fn a_running_test_disables_save_and_test() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let mut content = snapcast_content(Some("music.local"));
+        if let GuiSettingsContent::ServiceSnapcast { snapcast } = &mut content {
+            snapcast.setup.running = Some("Testing Snapcast connection…".to_owned());
+        }
+        let carried = snapcast_frame(content.clone());
+        state.sync_settings_frame(Some(&carried));
+        let save_id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save);
+        let test_id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
+        cursor_on(state, &content, &save_id);
+        press(state, facts, "enter", "Enter", &carried);
+        let entries = settings_entries(&content, &[], None);
+        state.press_settings_entry(&entries, &test_id, &content);
+        facts.lock().expect("facts").push(format!(
+            "save={} test={} remove={}",
+            footer_acts(SetupCard::Snapcast, FooterAction::Save, &content),
+            footer_acts(SetupCard::Snapcast, FooterAction::Test, &content),
+            footer_acts(SetupCard::Snapcast, FooterAction::Remove, &content),
+        ));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "enter=Handled".to_owned(),
+            "save=false test=false remove=true".to_owned()
+        ],
+        "a running Test leaves Save and Test refusing; Remove still answers the saved setup"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "neither the Enter nor the press on a refused button sends"
     );
 }
 
 /// The entries builder's view of `content`: the ids the content cursor walks,
 /// in the order it walks them.
 fn entry_ids(content: &GuiSettingsContent) -> Vec<String> {
-    settings_entries(content, &[])
+    settings_entries(content, &[], None)
         .iter()
         .map(entry_id_string)
         .collect()
 }
 
 /// One connection page's content over `setup`.
-fn connection_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
+pub(super) fn connection_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
     GuiSettingsContent::ServiceEmby {
         state: "Ready".to_owned(),
         setup,
@@ -277,7 +330,7 @@ fn subsonic_page(setup: GuiSettingsSetup) -> GuiSettingsContent {
 fn page_setup(enabled: bool) -> GuiSettingsSetup {
     GuiSettingsSetup {
         enabled,
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
+        saved_setup: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
         ..GuiSettingsSetup::default()
     }
 }
@@ -325,20 +378,19 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Emby, "serverUrl"),
         entry_id::service_field(SetupCard::Emby, "username"),
         entry_id::service_field(SetupCard::Emby, "password"),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
+        entry_id::service_reveal(SetupCard::Emby, "password"),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
     ]
 )]
 #[case::connection_page_disabled(
     connection_page(page_setup(false)),
     vec![
         entry_id::service_toggle(GuiServiceEntry::Emby),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
     ]
 )]
 #[case::audiobookshelf_page_enabled(
@@ -347,10 +399,10 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
         entry_id::service_field(SetupCard::Audiobookshelf, "serverUrl"),
         entry_id::service_field(SetupCard::Audiobookshelf, "apiKey"),
-        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Cancel),
+        entry_id::service_reveal(SetupCard::Audiobookshelf, "apiKey"),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
     ]
 )]
 #[case::subsonic_page_enabled(
@@ -360,20 +412,20 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Subsonic, "serverUrl"),
         entry_id::service_field(SetupCard::Subsonic, "username"),
         entry_id::service_field(SetupCard::Subsonic, "password"),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
+        entry_id::service_reveal(SetupCard::Subsonic, "password"),
+        entry_id::service_field(SetupCard::Subsonic, "subsonicLayout"),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
     ]
 )]
 #[case::subsonic_page_disabled(
     subsonic_page(page_setup(false)),
     vec![
         entry_id::service_toggle(GuiServiceEntry::Subsonic),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
     ]
 )]
 #[case::feeds_page_enabled(
@@ -400,24 +452,22 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Snapcast, "snapcastKeyFile"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientHost"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientPort"),
-        entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientSoundcard"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientLatency"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientMixer"),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
     ]
 )]
 #[case::snapcast_page_disabled(
     snapcast_page(false),
     vec![
         entry_id::service_toggle(GuiServiceEntry::Snapcast),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
     ]
 )]
 fn each_page_lists_its_controls_in_paint_order(
@@ -427,68 +477,128 @@ fn each_page_lists_its_controls_in_paint_order(
     assert_eq!(entry_ids(&content), expected);
 }
 
-/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
-/// *The setup fields show the saved values*): the Emby draft seeds the saved
-/// server URL and username, and only the password stays empty — an empty
-/// password keeps the saved credential, so the draft is not dirty.
+/// Contract (change `unify-service-setup-lifecycle` row 6.2, design D2, D9;
+/// spec `subsonic-music-library` *The setup form carries the Library layout*):
+/// the Subsonic form's Library layout pick is a field of the form — Enter on its
+/// entry opens its menu on the layout the form shows, Up and Down walk the
+/// layouts, and Enter chooses one into the form's own field. The choice sends
+/// nothing: a Save is what carries it to the core.
 #[test]
-fn the_emby_draft_seeds_the_saved_username() {
-    let committed = GuiSettingsSetup {
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        ..GuiSettingsSetup::default()
-    };
-    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
-        state.sync_settings_frame(Some(&frame(
-            GuiSettingsSection::ServiceEmby,
-            &[GuiSettingsSection::ServiceEmby],
-            GuiSettingsContent::ServiceEmby {
-                state: "Ready".to_owned(),
-                setup: committed.clone(),
-            },
-        )));
-        let draft = state.ui.peek().emby_setup.clone();
-        facts.lock().expect("facts").push(format!(
-            "draft={draft:?} dirty={}",
-            state.emby_setup_dirty(&committed)
-        ));
+fn the_subsonic_layout_pick_changes_the_form_and_sends_nothing() {
+    let content = subsonic_page(GuiSettingsSetup {
+        layout: "group,album".to_owned(),
+        ..page_setup(true)
     });
+    let carried = frame(
+        GuiSettingsSection::ServiceSubsonic,
+        &[GuiSettingsSection::ServiceSubsonic],
+        content.clone(),
+    );
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&carried));
+        cursor_on(
+            state,
+            &content,
+            &entry_id::service_field(SetupCard::Subsonic, "subsonicLayout"),
+        );
+        press(state, facts, "open", "Enter", &carried);
+        let open = state
+            .ui
+            .peek()
+            .choice_menu
+            .map(|menu| (menu.field, menu.cursor));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("opened={open:?}"));
+        press(state, facts, "down", "ArrowDown", &carried);
+        press(state, facts, "choose", "Enter", &carried);
+        facts.lock().expect("facts").push(format!(
+            "{:?}",
+            state.setup_field_values(SetupCard::Subsonic)
+        ));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("closed={:?}", state.ui.peek().choice_menu));
+    });
+
     assert_eq!(
         facts,
-        vec!["draft=Some(EmbySetupDraft { server_url: \"https://emby.example.test\", username: \"Ada\", password: \"\" }) dirty=false".to_owned()],
-        "the username seeds, the password stays empty, and the page is clean"
+        vec![
+            "open=Handled".to_owned(),
+            "opened=Some((\"subsonicLayout\", 0))".to_owned(),
+            "down=Handled".to_owned(),
+            "choose=Handled".to_owned(),
+            "[\"\", \"\", \"\", \"album\"]".to_owned(),
+            "closed=None".to_owned(),
+        ],
+        "the pick opens on the layout in force, and the row chosen writes the form's field"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "a pick's choice sends nothing: the form carries it to the Save"
     );
 }
 
-/// Contract: a typed username that differs from the saved one is a change,
-/// while an untouched username is not — the dirty rule counts the field
-/// against the committed username.
+/// Contract (change `unify-service-setup-lifecycle`, design D8, spec
+/// `gui-settings-screen` *Esc in a setup field returns the keyboard to the
+/// page*): Esc in a setup field only leaves the field, so every typed value
+/// stays and the keyboard returns to the page.
 #[test]
-fn the_emby_dirty_rule_counts_a_changed_username() {
-    let committed = GuiSettingsSetup {
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        saved: crate::bridge::frame::settings::services::SavedSetup::WithCredential,
-        ..GuiSettingsSetup::default()
-    };
-    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
-        // The draft seeds from the committed server URL; only the username moves.
-        state.update_emby_setup(|draft| {
-            draft.server_url = committed.committed_server_url.clone();
-            draft.username = "someone-else".to_owned();
-        });
-        facts
-            .lock()
-            .expect("facts")
-            .push(state.emby_setup_dirty(&committed).to_string());
-        state.update_emby_setup(|draft| draft.username = "Ada".to_owned());
-        facts
-            .lock()
-            .expect("facts")
-            .push(state.emby_setup_dirty(&committed).to_string());
+fn esc_in_a_setup_field_keeps_the_typed_values() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let carried = emby_frame(connection_page(saved_emby()));
+        show_and_type_emby(state, &saved_emby());
+        state.ask_settings_field(SettingsForm::EmbySetup, "password");
+        press(state, facts, "escape", "Escape", &carried);
+        let holds = state.ui.peek().text_field.is_some();
+        facts.lock().expect("facts").push(format!("holds={holds}"));
+        facts.lock().expect("facts").push(emby_fields(state));
     });
-    assert_eq!(facts, &["true".to_owned(), "false".to_owned()]);
+    assert_eq!(
+        facts,
+        vec![
+            "escape=Handled".to_owned(),
+            "holds=false".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+        ],
+        "the keyboard leaves the field and the values stay"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "Esc in a setup field sends nothing"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle`, design D8): Esc from the
+/// content hands the keyboard to the sidebar and changes no setup field.
+#[test]
+fn esc_from_the_content_changes_no_setup_field() {
+    let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
+        let carried = emby_frame(connection_page(saved_emby()));
+        show_and_type_emby(state, &saved_emby());
+        // The content holds the keyboard, as it does once the page is chosen.
+        let mut ui = state.ui;
+        ui.with_mut(|ui| ui.pane = SettingsPane::Content);
+        press(state, facts, "escape", "Escape", &carried);
+        let pane = state.ui.peek().pane;
+        facts.lock().expect("facts").push(format!("pane={pane:?}"));
+        facts.lock().expect("facts").push(emby_fields(state));
+    });
+    assert_eq!(
+        facts,
+        vec![
+            "escape=Handled".to_owned(),
+            "pane=Sidebar".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+        ],
+        "Esc leaves the content and keeps the fields"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "Esc from the content cancels nothing"
+    );
 }
 
 /// The Emby page's content carrying the refusal its required check raised over
@@ -557,13 +667,24 @@ fn a_reported_refusal_moves_the_cursor_once() {
             &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
         );
         state.sync_settings_frame(Some(&carried));
+        // The cursor's entry, not its index: a page that grows a control moves
+        // every index below it.
+        let entries = settings_entries(&content, &[], None);
+        let cursor = state.ui.peek().content_cursor.min(entries.len() - 1);
         facts
             .lock()
             .expect("facts")
-            .push(format!("cursor={}", state.ui.peek().content_cursor));
+            .push(entry_id_string(&entries[cursor]));
     });
 
-    assert_eq!(facts, vec!["cursor=4".to_owned()]);
+    assert_eq!(
+        facts,
+        vec![entry_id::service_footer(
+            SetupCard::Emby,
+            FooterAction::Save
+        )],
+        "the repeated frame leaves the user's cursor on the button they put it on"
+    );
 }
 
 /// Contract (design D11 *Timing*): the refused field's own keystroke asks the
@@ -587,7 +708,7 @@ fn a_keystroke_clears_the_setup_refusal_only_in_the_field_it_names(
     #[case] expected: Vec<GuiSettingsCommand>,
 ) {
     let (_, rx) = run(move |state: &SettingsState, _facts: &Facts| {
-        state.edit_emby_setup(typed, Some(refused), |_draft| {});
+        state.edit_setup_field(SetupCard::Emby, typed, Some(refused), String::new());
     });
 
     assert_eq!(settings_commands(&rx), expected);

@@ -45,29 +45,39 @@ fn opening_a_destination_leaves_the_settings_screen() {
 
 /// A setup secret never reaches a log line (design D9, the spec's *A failed
 /// setup does not echo the password*): the log sites format the whole command
-/// and the GUI Client's sink is a file, so the command's `Debug` form masks the
-/// password and the API key. One `#[case]` per setup form.
+/// and the GUI Client's sink is a file, so the command's `Debug` form masks
+/// every field value — the field rules say which field is the secret, not the
+/// command. One `#[case]` per setup form.
 #[rstest]
 #[case::emby(
-    GuiSettingsCommand::EmbySetup {
-        server_url: "http://emby.test".to_owned(),
-        username: "ada".to_owned(),
-        password: crate::gui_core::gui_settings::SetupSecret::new("hunter2".to_owned()),
+    GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Emby,
+        fields: vec![
+            SetupSecret::new("http://emby.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+        ],
     },
     "hunter2"
 )]
 #[case::audiobookshelf(
-    GuiSettingsCommand::AudiobookshelfSetup {
-        server_url: "http://abs.test".to_owned(),
-        api_key: crate::gui_core::gui_settings::SetupSecret::new("abs-key-42".to_owned()),
+    GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Audiobookshelf,
+        fields: vec![
+            SetupSecret::new("http://abs.test".to_owned()),
+            SetupSecret::new("abs-key-42".to_owned()),
+        ],
     },
     "abs-key-42"
 )]
 #[case::subsonic(
-    GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://music.example.test".to_owned(),
-        username: "ada".to_owned(),
-        password: crate::gui_core::gui_settings::SetupSecret::new("hunter3".to_owned()),
+    GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://music.example.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter3".to_owned()),
+        ],
     },
     "hunter3"
 )]

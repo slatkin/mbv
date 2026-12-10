@@ -1,6 +1,6 @@
 //! The Settings screen's Snapcast page (user decision 2026-12-02; change
 //! `per-source-settings-pages`, design D5): the Service's card — its state, its
-//! Snapclient preferences, its setup form, and the form's actions — under the
+//! setup form with the Snapclient fields, and the form's actions — under the
 //! Services group's Snapcast row. The SNAPCAST LIST is its own screen, which
 //! the Snapcast tab icon's right-click opens (`settings_snapcast_list`).
 

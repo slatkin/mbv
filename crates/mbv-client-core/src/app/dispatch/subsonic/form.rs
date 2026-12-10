@@ -21,15 +21,19 @@ impl App {
 
     fn open_subsonic_setup_from(&mut self, config: &crate::app::config::Config) {
         let (server_url, username) = subsonic_committed_fields(config);
+        // The layout in force seeds the pick, so the form shows the shape the
+        // committed configuration names (change `unify-service-setup-lifecycle`,
+        // design D9).
+        let layout = forms::subsonic_layout(&config.subsonic_music.levels).to_owned();
         self.setup.subsonic_setup_form = Some(SubsonicSetupForm::fresh(
-            [server_url, username, String::new()],
+            [server_url, username, String::new(), layout],
             self.subsonic_runtime.gate.state,
         ));
     }
 
     /// Mount the Subsonic setup form unless a mounted one still holds its
-    /// fields: a running attempt, a reported failure, or a success line keeps
-    /// them, and an idle form re-seeds from `config`.
+    /// fields: a running attempt or a refusal keeps them, and an idle form
+    /// re-seeds from `config`.
     pub(in crate::app) fn ensure_subsonic_setup_form(
         &mut self,
         config: &crate::app::config::Config,
@@ -46,18 +50,15 @@ impl App {
     }
 
     /// Fill the Subsonic setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby.
-    pub fn fill_subsonic_setup_form(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-    ) {
+    /// [`Self::fill_emby_setup_form`] does for Emby. The four fields are the
+    /// form's own order: the server URL, the username, the password, and the
+    /// Library layout pick's value.
+    pub fn fill_subsonic_setup_form(&mut self, fields: [String; 4]) {
         if self.setup.subsonic_setup_form.is_none() {
             self.open_subsonic_setup();
         }
         if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-            form.fields = [server_url, username, password];
+            form.fields = fields;
         }
     }
 
@@ -69,25 +70,6 @@ impl App {
         }
     }
 
-    /// Cancel the Subsonic setup form: the fields stay mounted and revert to
-    /// the committed setup while a running validation is cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_subsonic_setup(&mut self) {
-        if let Some(form) = self.setup.subsonic_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.subsonic_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.subsonic_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        self.open_subsonic_setup_from(&config);
-    }
-
     /// Submit the Subsonic setup form (spec `subsonic-service` *Setup validates
     /// before commit*): the required check
     /// ([`crate::forms::check_required`]) refuses the first empty required
@@ -95,6 +77,10 @@ impl App {
     /// the core thread. An empty password keeps the saved credential while the
     /// committed server URL and username still name that connection, so a
     /// repair of the same account needs no password.
+    ///
+    /// The typed values reach the worker through
+    /// [`crate::forms::normalize_setup_values`], which the Test runs over its
+    /// values too, so both actions send the password exactly as typed.
     ///
     /// # Panics
     ///
@@ -107,8 +93,13 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        let username = form.fields[1].trim().to_string();
+        let values = forms::normalize_setup_values(&forms::SUBSONIC_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
+        let username = values[1].clone();
+        // The pick's value is the layout the commit writes (change
+        // `unify-service-setup-lifecycle`, design D9), so it rides the attempt
+        // with the values the server is checked against.
+        let levels = forms::subsonic_levels(&values[3]);
         // The saved credential covers the typed connection only while the
         // committed setup still names it (design D11).
         let saved_password = config
@@ -124,9 +115,7 @@ impl App {
             })
             .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
         let saved = saved_password.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::SUBSONIC_SETUP_RULES, &form.fields, saved)
-        {
+        if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
             return;
         }
@@ -134,7 +123,7 @@ impl App {
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         let password = match saved_password {
-            Some(password) if form.fields[2].trim().is_empty() => password,
+            Some(password) if forms::value_is_empty(&values[2]) => password,
             _ => std::mem::take(&mut form.fields[2]),
         };
         // The rollback target is the Service state as of this submit: the
@@ -143,16 +132,16 @@ impl App {
         let generation = self.subsonic_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: a success line an
-        // earlier Test left does not survive it.
-        form.success.clear();
-        form.error = "Validating Subsonic setup…".into();
+        // The attempt arms over the form's whole report: an earlier Test's
+        // result does not survive it and the progress text is this one's.
+        form.running = Some("Validating Subsonic setup…".into());
         let previous_state = form.previous_state;
         self.setup.subsonic_setup_rx =
             Some((self.subsonic_setup_validation)(SubsonicSetupRequest {
                 server_url,
                 username,
                 password,
+                levels,
                 generation,
                 previous_state,
             }));
@@ -162,7 +151,8 @@ impl App {
     /// Test button, task 8.3), as [`Self::test_audiobookshelf_setup`] does for
     /// Audiobookshelf: the typed values are pinged without saving them, and
     /// nothing of the committed record, the worker, or the Owner signal
-    /// changes. The result lands in the form's success or error line.
+    /// changes. The result is the one toast it raises (design D5 of
+    /// `unify-service-setup-lifecycle`).
     ///
     /// # Panics
     ///
@@ -172,8 +162,20 @@ impl App {
         let Some(form) = self.setup.subsonic_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
-        let username = username.trim().to_string();
+        let values = forms::normalize_setup_values(
+            &forms::SUBSONIC_SETUP_RULES,
+            &[
+                server_url.to_owned(),
+                username.to_owned(),
+                password.to_owned(),
+                // The Test checks the connection alone, so the layout field
+                // rides empty: it saves nothing (change
+                // `unify-service-setup-lifecycle`, design D9).
+                String::new(),
+            ],
+        );
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty password tests the saved credential against the typed
         // connection, as the keep-save does; a typed password tests the typed
@@ -192,20 +194,16 @@ impl App {
             })
             .and_then(|_| mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic));
         let saved = saved_password.is_some();
-        let typed = password.trim().to_owned();
-        let values = [server_url.clone(), username.clone(), typed.clone()];
         if let Err(refusal) = forms::check_required(&forms::SUBSONIC_SETUP_RULES, &values, saved) {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
         let password = match saved_password {
-            Some(saved) if typed.is_empty() => saved,
-            _ => typed,
+            Some(saved) if forms::value_is_empty(&values[2]) => saved,
+            _ => values[2].clone(),
         };
-        form.success.clear();
-        form.error = "Testing Subsonic connection…".into();
+        form.running = Some("Testing Subsonic connection…".into());
         self.setup.subsonic_test_rx =
             Some((self.subsonic_setup_test)(server_url, username, password));
     }

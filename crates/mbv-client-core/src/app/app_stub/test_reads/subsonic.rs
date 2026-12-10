@@ -1,15 +1,16 @@
 //! The Subsonic Service's test seams (change `add-subsonic-service`, task
-//! 8.3): the answers a setup Save and a setup Test receive, so a Client's test
-//! drives the submit, the commit, the refusal, and the Test line without
-//! opening a connection. The seams sit in their own child module so
-//! `test_reads.rs` stays within its line ceiling, as the Audiobookshelf seeds
-//! do.
+//! 8.3): the answers a setup Save, a setup Test, and the post-Ready Music
+//! folder load receive, so a Client's test drives the submit, the commit, the
+//! refusal, and the Test line without opening a connection. The seams sit in
+//! their own child module so `test_reads.rs` stays within its line ceiling, as
+//! the Audiobookshelf seeds do.
 
 use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 
 use super::super::App;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicValidatedCandidate,
+    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
+    SubsonicStartupReceiver, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
 
 /// What the next Subsonic setup Save answers: the candidate a server that
@@ -27,6 +28,7 @@ impl SetupAnswer {
         server_url: &str,
         username: &str,
         password: &str,
+        levels: Vec<String>,
     ) -> Result<SubsonicValidatedCandidate, SubsonicError> {
         match self {
             Self::Accept => SubsonicClient::new(
@@ -38,6 +40,7 @@ impl SetupAnswer {
                 setup: mbv_config::SubsonicSetup::new(server_url, username),
                 password: password.to_owned(),
                 client,
+                levels,
             }),
             Self::Reject(failure) => Err(failure.clone()),
         }
@@ -103,17 +106,6 @@ impl App {
         self.answer_subsonic_setup_for_test(SetupAnswer::Reject(SubsonicError::CredentialRejected));
     }
 
-    /// Hold the next Subsonic setup Save's answer back, as a validation that
-    /// still runs does: the form stays busy until a cancel ends it.
-    #[cfg(any(test, feature = "test"))]
-    pub fn hold_subsonic_setup_pending_for_test(&mut self) {
-        self.subsonic_setup_validation = Box::new(|_request| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            drop(tx);
-            rx
-        });
-    }
-
     /// Answer the next Subsonic setup Test with `result`, as its worker does:
     /// the form reports the outcome and nothing is saved.
     #[cfg(any(test, feature = "test"))]
@@ -129,6 +121,26 @@ impl App {
         });
     }
 
+    /// Answer the next Subsonic Music folder load with `folders`, as the worker
+    /// of a server that lists them does (design D1): every path that reaches
+    /// Ready lists the committed setup's folders after its commit, so a
+    /// committing test answers them at once instead of leaving the drain and a
+    /// real worker's failure to a race.
+    #[cfg(any(test, feature = "test"))]
+    pub fn answer_subsonic_folder_load_for_test(
+        &mut self,
+        folders: Vec<mbv_subsonic::MusicFolder>,
+    ) {
+        self.subsonic_folder_load = Box::new(move |_config, generation| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = tx.send(SubsonicStartupCompletion {
+                generation,
+                result: Ok(SubsonicWorkerStep::Listed(folders.clone())),
+            });
+            SubsonicStartupReceiver { generation, rx }
+        });
+    }
+
     /// Install the validation seam over `answer`: the closure answers the
     /// attempt's request, as the worker does.
     #[cfg(any(test, feature = "test"))]
@@ -138,7 +150,12 @@ impl App {
             let _ = tx.send(SubsonicSetupCompletion {
                 generation: request.generation,
                 previous_state: request.previous_state,
-                result: answer.result(&request.server_url, &request.username, &request.password),
+                result: answer.result(
+                    &request.server_url,
+                    &request.username,
+                    &request.password,
+                    request.levels,
+                ),
             });
             rx
         });

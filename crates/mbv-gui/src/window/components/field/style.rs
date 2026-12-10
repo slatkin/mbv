@@ -64,6 +64,26 @@ pub(super) fn field_secret_input_style() -> &'static str {
     "font-family: var(--field-secret-font-family); "
 }
 
+/// A secret field's row, which holds the input and its show/hide control: the
+/// control takes the row's trailing edge, so it sits at the input's edge
+/// whatever direction the look lays the frame (a Settings field stacks its
+/// label above the input, and every other look paints one row already).
+pub(super) fn field_secret_row_style() -> &'static str {
+    "box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-width: 0; "
+}
+
+/// The input inside a secret field's row: it takes the row's width, so the
+/// control takes the trailing edge and the typed text keeps its box.
+pub(super) fn field_secret_row_input_style() -> &'static str {
+    "flex: 1 1 auto; min-width: 0; "
+}
+
+/// The show/hide control's slot: the trailing item of the secret field's row,
+/// sized by the control itself.
+pub(super) fn field_reveal_style() -> &'static str {
+    "display: flex; align-items: center; flex: none; "
+}
+
 /// A required field's mark: the ` *` after the label, in the required mark's
 /// own ink. The mark takes no press, so a press on it reaches the field's frame
 /// and hands the input the focus.
@@ -106,7 +126,10 @@ pub(super) fn field_clear_style() -> &'static str {
 /// The empty field's hint: the placeholder over the input's text box, in the
 /// typed text's face, dimmed to the hint's own ink. It takes no press, so a
 /// press on it reaches the field's frame and hands the input the focus. A look
-/// that names its field with a label above the input paints none.
+/// that names its field with a label above the input paints none by default; it
+/// shows one where the empty field says a saved credential is kept, and its top,
+/// bottom, and height tokens then move the hint off the label and onto the
+/// input's own box (change `unify-service-setup-lifecycle`, design D6).
 pub(super) fn field_placeholder_style() -> &'static str {
     concat!(
         "position: absolute; ",
@@ -114,8 +137,9 @@ pub(super) fn field_placeholder_style() -> &'static str {
         "align-items: center; ",
         "left: var(--field-placeholder-inset); ",
         "right: 0; ",
-        "top: 0; ",
-        "bottom: 0; ",
+        "top: var(--field-placeholder-top); ",
+        "bottom: var(--field-placeholder-bottom); ",
+        "height: var(--field-placeholder-height); ",
         "overflow: hidden; ",
         "white-space: nowrap; ",
         "pointer-events: none; ",

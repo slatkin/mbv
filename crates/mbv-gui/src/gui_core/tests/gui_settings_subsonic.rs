@@ -1,12 +1,14 @@
 //! The Subsonic Service page's core half (change `add-subsonic-service`, task
 //! 8.3): the Save that commits a validated setup, the Save a server refuses,
-//! the Cancel that reverts a running attempt, and the page a disabled Subsonic
-//! paints.
+//! and the page a disabled Subsonic paints.
 //!
 //! Every test answers the setup validation through the core's own seam
-//! (`accept_subsonic_setup_for_test`, `reject_subsonic_setup_for_test`,
-//! `hold_subsonic_setup_pending_for_test`), so no request leaves the process
-//! and no test needs a server.
+//! (`accept_subsonic_setup_for_test`, `reject_subsonic_setup_for_test`), so no
+//! request leaves the process and no test needs a server. A committing test
+//! answers the post-Ready Music folder load too
+//! (`answer_subsonic_folder_load_for_test`): that step runs after the commit,
+//! and a real worker's failure landing inside the same drain would demote the
+//! Ready the commit just reported.
 
 use super::*;
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
@@ -41,11 +43,22 @@ fn the_page_save_commits_the_validated_setup() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut core = subsonic_core();
     core.app_mut().accept_subsonic_setup_for_test();
+    // The commit's own post-Ready step: answered as a server with no Music
+    // folder lists, so the drain applies a folder list instead of racing the
+    // failure of a real worker dialling `music.example.test`.
+    core.app_mut()
+        .answer_subsonic_folder_load_for_test(Vec::new());
 
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://music.example.test".to_owned(),
-        username: "ada".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
+    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://music.example.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+            // The Library layout pick's value, which the Save carries with the
+            // connection (change `unify-service-setup-lifecycle`, design D9).
+            SetupSecret::new("album".to_owned()),
+        ],
     });
     core.app_mut().drain_startup_workers();
 
@@ -59,33 +72,45 @@ fn the_page_save_commits_the_validated_setup() {
     );
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert!(setup.enabled);
-    assert!(setup.saved.configured());
-    assert!(setup.saved.credential_present());
+    assert!(setup.saved_setup.configured());
+    assert!(setup.saved_setup.credential_present());
     assert!(!setup.busy);
     assert_eq!(setup.committed_server_url, "https://music.example.test");
     assert_eq!(setup.committed_username, "ada");
 }
 
 /// Contract (spec `subsonic-service` *The password is the Service credential
-/// and never travels*): a refused Save stores nothing, reports the refusal on
-/// the form, and no frame carries the password the user typed.
+/// and never travels*): a refused Save stores nothing, reports the failure in
+/// the one toast it raises (change `unify-service-setup-lifecycle`, design D5),
+/// and no frame carries the password the user typed.
 #[test]
 fn a_refused_save_reports_the_failure_without_the_password() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut core = subsonic_core();
     core.app_mut().reject_subsonic_setup_for_test();
 
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://music.example.test".to_owned(),
-        username: "ada".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
+    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://music.example.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+            // The Library layout pick's value, which the Save carries with the
+            // connection (change `unify-service-setup-lifecycle`, design D9).
+            SetupSecret::new("album".to_owned()),
+        ],
     });
     core.app_mut().drain_startup_workers();
 
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert!(!setup.busy);
-    assert_ne!(setup.error, "", "the form says the server refused it");
-    assert!(!setup.error.contains("hunter2"));
+    assert!(
+        setup.running.is_none(),
+        "a failed Save leaves no result in the form"
+    );
+    let toast = core.app().newest_toast_text().to_owned();
+    assert_ne!(toast, "", "the toast says the server refused it");
+    assert!(!toast.contains("hunter2"));
     assert_ne!(
         core.app().service_state_label(ServiceEntry::Subsonic),
         "Ready"
@@ -109,41 +134,6 @@ fn page_text(core: &crate::gui_core::GuiCore) -> String {
     format!("{:?}", frame.content)
 }
 
-/// Contract (spec `subsonic-service` *Setup validates before commit*): Cancel
-/// abandons a running validation — the form stops reporting progress, its
-/// fields revert to the committed setup, and no setup is committed.
-#[test]
-fn cancel_reverts_a_running_attempt() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut core = subsonic_core();
-    core.app_mut().hold_subsonic_setup_pending_for_test();
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://typed.example.test".to_owned(),
-        username: "typed".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
-    });
-    assert!(
-        page_setup(&core).is_some_and(|setup| setup.busy),
-        "the Save armed a running validation"
-    );
-
-    core.apply_gui_settings_command(GuiSettingsCommand::CancelSetup {
-        service: GuiSetupService::Subsonic,
-    });
-
-    let setup = page_setup(&core).expect("the Subsonic page shows");
-    assert!(!setup.busy, "the cancelled attempt stopped reporting");
-    assert_eq!(setup.error, "", "a cancelled attempt reports no failure");
-    assert_eq!(
-        setup.committed_server_url, "",
-        "the form reverted to the committed setup"
-    );
-    assert!(
-        core.app().subsonic_setup_committed().server_url.is_empty(),
-        "a cancelled attempt commits nothing"
-    );
-}
-
 /// Contract (spec `service-enablement` *The enabled flag gates the Service
 /// page's connection settings*): a disabled Subsonic paints its page inactive
 /// — no field accepts an edit, the four actions refuse, and its Enable row
@@ -161,7 +151,7 @@ fn a_disabled_subsonic_page_offers_no_editable_field() {
     assert!(!setup.enabled, "the page paints inactive");
 
     let frame = GuiSettingsFrame::build(&core).expect("the screen stays open");
-    let entries = settings_entries(&frame.content, &[]);
+    let entries = settings_entries(&frame.content, &[], None);
     assert!(
         !entries
             .iter()

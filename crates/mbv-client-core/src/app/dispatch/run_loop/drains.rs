@@ -60,16 +60,17 @@ impl App {
     }
 
     /// Drain the setup Test worker's completion (the Service page's Test
-    /// button): the typed values checked, with the result landing in the
-    /// form's success or error line and nothing saved.
+    /// button): the typed values checked, with the result raising the one
+    /// toast it reports (design D5 of `unify-service-setup-lifecycle`) and
+    /// nothing saved.
     fn drain_audiobookshelf_test_setup_event(&mut self) -> bool {
         let Some(receiver) = self.setup.audiobookshelf_test_setup_rx.take() else {
             return false;
         };
         match receiver.try_recv() {
             Ok(completion) => {
-                crate::app::dispatch::session::services_forms::apply_setup_test_completion(
-                    &mut self.setup.audiobookshelf_setup_form,
+                self.report_setup_test(
+                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
                     "Audiobookshelf setup checks out",
                     completion.result.map_err(|error| error.to_string()),
                 );
@@ -81,6 +82,9 @@ impl App {
             }
             Err(TryRecvError::Disconnected) => {
                 self.setup.audiobookshelf_test_setup_rx = None;
+                self.end_setup_attempt(
+                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
+                );
                 true
             }
         }

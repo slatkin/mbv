@@ -4,63 +4,45 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
-use crate::app::dispatch::session::snapcast_service::{
-    SnapclientHostDraft, SnapclientLatencyDraft, SnapclientMixerDraft, SnapclientPortDraft,
-    SnapclientSoundcardDraft,
-};
 use crate::forms::FormRefusal;
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
-/// tests read them: the form's own values, its busy bit,
-/// the error it reports, and the required check's refusal. The field count is
+/// tests read them: the form's own values, its busy bit, the progress text of
+/// the attempt that runs, and the required check's refusal. The field count is
 /// the form's own (three for Emby, two for Audiobookshelf, three for
 /// Subsonic), so the type keeps each Service's shape rather than a length any
-/// caller could index past.
+/// caller could index past. No result crosses it: a Save's or Test's outcome
+/// is a toast (change `unify-service-setup-lifecycle`, design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
         fields: [String; 3],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
     Audiobookshelf {
         fields: [String; 2],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
     Subsonic {
-        fields: [String; 3],
+        fields: [String; 4],
         busy: bool,
-        error: String,
-        /// The required check's refusal, naming the field it paints under.
-        /// The form-wide `error` stays the server's answer (design D11).
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
         refusal: Option<FormRefusal>,
-        /// The success line a Test left, empty while it reports none.
-        success: String,
     },
-}
-
-impl SetupFormDraft {
-    /// The error the form reports, empty while it reports none.
-    #[must_use]
-    pub fn error(&self) -> &str {
-        match self {
-            SetupFormDraft::Emby { error, .. }
-            | SetupFormDraft::Audiobookshelf { error, .. }
-            | SetupFormDraft::Subsonic { error, .. } => error,
-        }
-    }
 }
 
 /// The Snapcast facts the GUI Settings Services section reads
@@ -92,18 +74,19 @@ pub struct SnapcastServiceRead {
 
 /// The mounted Snapcast setup form's draft, as the Settings screen reads it:
 /// field 0 is the host (a `wss://` prefix selects TLS), field 1 the port
-/// (empty means 1780, or 1788 with TLS), and fields 2–4 the CA file, the
-/// client certificate, and the client key.
+/// (empty means 1780, or 1788 with TLS), fields 2–4 the CA file, the client
+/// certificate, and the client key, and fields 5–10 the local Snapclient's
+/// host, port, soundcard, latency, and its two picks (change
+/// `unify-service-setup-lifecycle`, design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastSetupDraft {
-    pub fields: [String; 5],
+    pub fields: [String; 11],
     pub busy: bool,
-    pub error: String,
+    /// The progress text of the attempt that runs, `None` for none.
+    pub running: Option<String>,
     /// The required or format check's refusal, naming the field it paints
-    /// under. The form-wide `error` stays the server's answer (design D11).
+    /// under (design D11).
     pub refusal: Option<FormRefusal>,
-    /// The success line a Test left, empty while it reports none.
-    pub success: String,
 }
 
 /// The committed facts a Service's always-visible setup form reads (the
@@ -192,6 +175,34 @@ impl App {
             credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Subsonic),
         }
     }
+    /// How many times this run saved Emby's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4). The window has no
+    /// page load, so it refills the setup fields when this rises; a Test, a
+    /// failed Save, and a cancelled confirmation leave it where it was.
+    #[must_use]
+    pub fn emby_setup_saved_count(&self) -> u64 {
+        self.setup.emby_saved_count
+    }
+
+    /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.
+    #[must_use]
+    pub fn audiobookshelf_setup_saved_count(&self) -> u64 {
+        self.setup.audiobookshelf_saved_count
+    }
+
+    /// Subsonic's count, as [`Self::emby_setup_saved_count`] is Emby's.
+    #[must_use]
+    pub fn subsonic_setup_saved_count(&self) -> u64 {
+        self.setup.subsonic_saved_count
+    }
+
+    /// Snapcast's count, as [`Self::emby_setup_saved_count`] is Emby's. A
+    /// Play here or other Snapclient preference save leaves it where it was.
+    #[must_use]
+    pub fn snapcast_setup_saved_count(&self) -> u64 {
+        self.setup.snapcast_saved_count
+    }
+
     /// The Snapcast facts the GUI Settings Services section paints.
     ///
     /// # Panics
@@ -201,7 +212,7 @@ impl App {
     #[must_use]
     pub fn snapcast_service_read(&self) -> SnapcastServiceRead {
         let setup = self.config.lock().unwrap().snapcast_setup.clone();
-        let mut read = SnapcastServiceRead {
+        SnapcastServiceRead {
             state: self.snapcast_runtime.gate.state,
             host: setup.as_ref().map(|setup| setup.host.clone()),
             port: setup.as_ref().map(|setup| setup.port),
@@ -219,61 +230,18 @@ impl App {
                 .and_then(|setup| setup.snapclient_soundcard.clone()),
             snapclient_latency_ms: setup.as_ref().and_then(|setup| setup.snapclient_latency_ms),
             tls: setup.as_ref().is_some_and(|setup| setup.tls.is_some()),
-        };
-        // A typed-but-not-yet-durable preference paints at once
-        // (add-snapcast-service): the toggle and the fields answer the
-        // keystroke, the save and the Owner signal wait for the typing to
-        // settle. Once the save lands the record carries the same values, so
-        // the overlay dropping is invisible.
-        if let Some(pending) = &self.pending_snapcast_preference {
-            if let Some(play_here) = pending.play_here {
-                read.play_here = play_here;
-            }
-            match &pending.snapclient_host {
-                Some(SnapclientHostDraft::Clear) => read.snapclient_host = None,
-                Some(SnapclientHostDraft::Host(host)) => read.snapclient_host = Some(host.clone()),
-                None => {}
-            }
-            match pending.snapclient_port {
-                Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
-                Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
-                None => {}
-            }
-            if let Some(player) = pending.snapclient_player {
-                read.snapclient_player = player;
-            }
-            match pending.snapclient_mixer {
-                Some(SnapclientMixerDraft::Clear) => read.snapclient_mixer = None,
-                Some(SnapclientMixerDraft::Mixer(mixer)) => read.snapclient_mixer = Some(mixer),
-                None => {}
-            }
-            match &pending.snapclient_soundcard {
-                Some(SnapclientSoundcardDraft::Clear) => read.snapclient_soundcard = None,
-                Some(SnapclientSoundcardDraft::Soundcard(soundcard)) => {
-                    read.snapclient_soundcard = Some(soundcard.clone());
-                }
-                None => {}
-            }
-            match pending.snapclient_latency_ms {
-                Some(SnapclientLatencyDraft::Clear) => read.snapclient_latency_ms = None,
-                Some(SnapclientLatencyDraft::Millis(latency_ms)) => {
-                    read.snapclient_latency_ms = Some(latency_ms);
-                }
-                None => {}
-            }
         }
-        read
     }
 
     /// Whether the audio-output worker includes `snapclient` streams in its
     /// placement writes (design D3 of `local-audio-output`): the Snapcast
     /// Service is enabled and its play-here setting is on.
     ///
-    /// This reads the committed facts only. [`Self::snapcast_service_read`]
-    /// paints the pending Settings value, so a half-typed toggle would move a
-    /// live stream; the worker follows the saved facts instead. The enabled
-    /// flag is one of those facts: a disabled Service keeps its saved setup,
-    /// and a `snapclient` this machine runs for another purpose stays its own.
+    /// This reads the committed facts only: the worker follows the saved
+    /// record, so a form the user is still typing into moves no live stream.
+    /// The enabled flag is one of those facts: a disabled Service keeps its
+    /// saved setup, and a `snapclient` this machine runs for another purpose
+    /// stays its own.
     ///
     /// # Panics
     ///
@@ -298,23 +266,24 @@ impl App {
             .map(|form| SnapcastSetupDraft {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
-    /// The committed Snapcast setup as the setup form's five fields (change
-    /// `add-snapcast-wss`): the host with its `wss://` prefix for a TLS setup,
-    /// the port, and the certificate paths; all empty while no setup is saved.
-    /// A form that differs from these holds an unsaved edit.
+    /// The committed Snapcast setup as the setup form's eleven fields (change
+    /// `add-snapcast-wss`, change `unify-service-setup-lifecycle` design D10):
+    /// the host with its `wss://` prefix for a TLS setup, the port, the
+    /// certificate paths, and the local Snapclient's own values; all empty
+    /// while no setup is saved. A form that differs from these holds an
+    /// unsaved edit.
     ///
     /// # Panics
     ///
     /// Panics when the configuration lock is poisoned, as every core reader
     /// of it already does.
     #[must_use]
-    pub fn snapcast_committed_setup_fields(&self) -> [String; 5] {
+    pub fn snapcast_committed_setup_fields(&self) -> [String; 11] {
         crate::app::dispatch::session::snapcast_setup_input::setup_form_fields(
             self.config.lock().unwrap().snapcast_setup.as_ref(),
         )
@@ -335,9 +304,8 @@ impl App {
             .map(|form| SetupFormDraft::Emby {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
@@ -350,9 +318,8 @@ impl App {
             .map(|form| SetupFormDraft::Audiobookshelf {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 
@@ -365,9 +332,8 @@ impl App {
             .map(|form| SetupFormDraft::Subsonic {
                 fields: form.fields.clone(),
                 busy: form.busy,
-                error: form.error.clone(),
+                running: form.running.clone(),
                 refusal: form.refusal.clone(),
-                success: form.success.clone(),
             })
     }
 

@@ -1,6 +1,7 @@
 //! The Settings screen's interaction state and its store (the port of
 //! `state.ts`'s module-level stores): the pane and the cursors, the keyboard
-//! hold and the field it was asked for, the setup and feed drafts, and the
+//! hold and the field it was asked for, each setup page's field values, the
+//! feed draft, and the
 //! [`SettingsState`] the root provides. The store's methods live in
 //! [`super`], so a reader finds the state here and its behaviour there.
 
@@ -10,6 +11,7 @@ use mbv_client_core::forms::{FormFieldRule, FormRefusal, Requirement};
 use crate::window::channel::CoreLink;
 use crate::window::settings::pick_menu::PickMenuState;
 use crate::window::settings::pin::PinnedSettings;
+use crate::window::settings::service_setup::{self, SetupCard};
 
 /// The pane the keyboard is on — and the one Mini paints (`state.ts`'s
 /// `SettingsPane`, design D11).
@@ -31,11 +33,11 @@ pub enum SettingsForm {
     /// design D9).
     SubsonicSetup,
     Feed,
-    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels it.
+    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels
+    /// it. The local Snapclient's fields and its two picks are fields of that
+    /// form (change `unify-service-setup-lifecycle`, design D2, D10), so they
+    /// hold the keyboard through this one form.
     SnapcastSetup,
-    /// The Snapcast play-here and Snapclient fields, whose keystrokes save
-    /// their field at once: Enter and Esc send nothing.
-    SnapcastPreferences,
 }
 
 /// The field a form's well is asked for (`SettingsUiState::focus_request`):
@@ -65,67 +67,17 @@ impl FieldAsk {
     }
 }
 
-/// The Emby setup form's fields, as the user typed them (`state.ts`'s
-/// `EmbySetupDraft`, design D9). The password lives here until the submit
-/// carries it to the core; no frame brings it back.
+/// One setup page's field values (change `unify-service-setup-lifecycle`,
+/// design D2): the card the list belongs to, its values in that card's rule
+/// order, and the `saved` count the fill last saw (design D4), so a repeated
+/// frame refills nothing. A Submit sends every value and keeps the secret
+/// here: no frame carries a credential back.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmbySetupDraft {
-    pub server_url: String,
-    pub username: String,
-    pub password: String,
-}
-
-impl EmbySetupDraft {
-    /// The draft an untyped form starts from.
-    #[must_use]
-    pub fn empty() -> Self {
-        Self {
-            server_url: String::new(),
-            username: String::new(),
-            password: String::new(),
-        }
-    }
-}
-
-/// The Audiobookshelf setup form's fields (`state.ts`'s
-/// `AudiobookshelfSetupDraft`, design D9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AudiobookshelfSetupDraft {
-    pub server_url: String,
-    pub api_key: String,
-}
-
-impl AudiobookshelfSetupDraft {
-    /// The draft an untyped form starts from.
-    #[must_use]
-    pub fn empty() -> Self {
-        Self {
-            server_url: String::new(),
-            api_key: String::new(),
-        }
-    }
-}
-
-/// The Subsonic setup form's fields (change `add-subsonic-service`, design D9):
-/// the Emby form's shape, as the core's Subsonic form is. The password lives
-/// here until the submit carries it to the core; no frame brings it back.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubsonicSetupDraft {
-    pub server_url: String,
-    pub username: String,
-    pub password: String,
-}
-
-impl SubsonicSetupDraft {
-    /// The draft an untyped form starts from.
-    #[must_use]
-    pub fn empty() -> Self {
-        Self {
-            server_url: String::new(),
-            username: String::new(),
-            password: String::new(),
-        }
-    }
+pub struct SetupFields {
+    pub card: SetupCard,
+    pub values: Vec<String>,
+    /// The frame's saved count when the fill last wrote this list.
+    pub saved: u64,
 }
 
 /// The feed add or edit form's fields (`state.ts`'s `FeedFormDraft`, design
@@ -276,7 +228,7 @@ pub struct SettingsUiState {
     /// picked.
     pub keyboard: bool,
     /// The section the last frame showed: a change re-anchors the sidebar
-    /// cursor and drops the content cursor and every draft. `None` before the
+    /// cursor and drops the content cursor and every fill. `None` before the
     /// first open frame.
     pub section: Option<crate::bridge::frame::settings::GuiSettingsSection>,
     /// The binding target a capture waits on, or `None`.
@@ -296,14 +248,16 @@ pub struct SettingsUiState {
     /// while this names it, and the hold drops with it (PR 1091 review,
     /// 2026-12-03).
     pub focus_request: Option<FieldAsk>,
-    /// The Emby setup draft; `None` while the frame opens no Emby form.
-    pub emby_setup: Option<EmbySetupDraft>,
-    /// The Audiobookshelf setup draft; `None` while the frame opens no
-    /// Audiobookshelf form.
-    pub audiobookshelf_setup: Option<AudiobookshelfSetupDraft>,
-    /// The Subsonic setup draft; `None` while the frame opens no Subsonic form
-    /// (change `add-subsonic-service`, design D9).
-    pub subsonic_setup: Option<SubsonicSetupDraft>,
+    /// Each setup page's field values (change
+    /// `unify-service-setup-lifecycle`, design D2), one list per card, in that
+    /// card's rule order. Only the fill and a field's own keystroke write them
+    /// (design D4).
+    pub setup_fields: Vec<SetupFields>,
+    /// The secret fields that show their typed text now (design D6): the card
+    /// and the field's name. A field starts hidden, its own show/hide control
+    /// and its content entry flip it, and the fill drops the card's entries, so
+    /// a field returns to hidden whenever its values refill (design D4).
+    pub shown_secrets: Vec<(SetupCard, String)>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
     /// The refusal a setup form reported and the content cursor and the DOM
@@ -311,10 +265,14 @@ pub struct SettingsUiState {
     /// refusal until its field takes a keystroke, so this fact keeps the move
     /// to once per refusal; a frame that reports none clears it.
     pub focused_refusal: Option<FormRefusal>,
-    /// The open Snapclient pick menu, or `None` while both are closed (change
-    /// `snapclient-local-options`): the mixer and the player picks. A pick's
-    /// value is the frame's; only the open fact and its cursor live here.
-    pub snapclient_choice_menu: Option<ChoiceMenu>,
+    /// The open pick menu, or `None` while none is open (change
+    /// `snapclient-local-options`; change `unify-service-setup-lifecycle`,
+    /// design D2, D9 makes every pick a field of its form): the Snapclient mixer
+    /// and player picks and the Subsonic form's Library layout pick. Only one
+    /// menu is open at a time, so the screen holds one, and it reads each pick's
+    /// value from the form's own field: only the open fact and its cursor live
+    /// here.
+    pub choice_menu: Option<ChoiceMenu>,
 }
 
 impl SettingsUiState {
@@ -332,13 +290,68 @@ impl SettingsUiState {
             choice_marks: Vec::new(),
             text_field: None,
             focus_request: None,
-            emby_setup: None,
-            audiobookshelf_setup: None,
-            subsonic_setup: None,
+            setup_fields: Vec::new(),
+            shown_secrets: Vec::new(),
             feed_form: None,
             focused_refusal: None,
-            snapclient_choice_menu: None,
+            choice_menu: None,
         }
+    }
+
+    /// The fill record of one card's field list, or `None` while the fill has
+    /// not written it (design D4).
+    pub(super) fn setup_list(&self, card: SetupCard) -> Option<&SetupFields> {
+        self.setup_fields.iter().find(|list| list.card == card)
+    }
+
+    /// The index of one card's field list, inserting the empty list a card the
+    /// fill has not reached yet paints (design D2).
+    fn setup_list_index(&mut self, card: SetupCard) -> usize {
+        if let Some(index) = self.setup_fields.iter().position(|list| list.card == card) {
+            return index;
+        }
+        self.setup_fields.push(SetupFields {
+            card,
+            values: service_setup::empty_values(card),
+            saved: 0,
+        });
+        self.setup_fields.len() - 1
+    }
+
+    /// One card's field values, for the write a field's own keystroke makes
+    /// (design D2).
+    pub(super) fn setup_values_mut(&mut self, card: SetupCard) -> &mut Vec<String> {
+        let index = self.setup_list_index(card);
+        &mut self.setup_fields[index].values
+    }
+
+    /// Write one card's fill (design D4): the saved values and the saved count
+    /// they came from, so a repeated frame refills nothing, and the card's
+    /// secret fields return to hidden (design D6).
+    pub(super) fn fill_setup_fields(&mut self, card: SetupCard, values: Vec<String>, saved: u64) {
+        let index = self.setup_list_index(card);
+        self.setup_fields[index].values = values;
+        self.setup_fields[index].saved = saved;
+        self.shown_secrets.retain(|(shown, _)| *shown != card);
+    }
+
+    /// Whether the secret field `field` of `card` shows its typed text now
+    /// (change `unify-service-setup-lifecycle`, design D6).
+    pub(super) fn secret_shown(&self, card: SetupCard, field: &str) -> bool {
+        self.shown_secrets
+            .iter()
+            .any(|(shown, name)| *shown == card && name == field)
+    }
+
+    /// Flip one secret field's shown fact (design D6): the control's press and
+    /// its content entry's activation both land here.
+    pub(super) fn toggle_secret_shown(&mut self, card: SetupCard, field: &str) {
+        if self.secret_shown(card, field) {
+            self.shown_secrets
+                .retain(|(shown, name)| !(*shown == card && name == field));
+            return;
+        }
+        self.shown_secrets.push((card, field.to_owned()));
     }
 }
 

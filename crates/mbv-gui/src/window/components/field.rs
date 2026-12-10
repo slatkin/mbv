@@ -36,6 +36,7 @@ pub mod focus;
 pub mod input;
 pub mod keys;
 pub mod look;
+pub mod reveal;
 pub mod style;
 
 #[cfg(test)]

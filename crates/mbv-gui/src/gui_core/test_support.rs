@@ -665,8 +665,8 @@ pub fn stub_app_with_track_popover(chip: mbv_ui_msg::TrackChipKind) -> App {
 /// content must carry the error and the server URL and never the password.
 #[cfg(any(test, feature = "test"))]
 #[must_use]
-pub fn stub_app_with_failed_emby_setup() -> App {
-    let mut core = GuiCore::new(mbv_client_core::stub_app_with_failed_emby_setup_form());
+pub fn stub_app_with_running_emby_setup() -> App {
+    let mut core = GuiCore::new(mbv_client_core::stub_app_with_running_emby_setup_form());
     core.apply_gui_settings_overlay(&mbv_ui_model::overlay::OverlayRequest::OpenSidebar(
         mbv_ui_model::overlay::SidebarId::Settings,
     ));

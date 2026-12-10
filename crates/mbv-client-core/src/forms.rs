@@ -5,6 +5,8 @@
 //!
 //! A field is declared once, as a [`FormFieldRule`], and that one declaration
 //! drives both the required mark a page paints and the check its submit runs.
+//! Beside it sits [`normalize_setup_values`], the one normalization a Service's
+//! Save and Test both run, so the two cannot send different values.
 //! The module is public because the GUI's Feed form runs the same check: the
 //! form's draft lives in the GUI, so the rule type and the check are all the
 //! core hands it.
@@ -97,7 +99,9 @@ impl FormRefusal {
 /// Refuse the first field that is empty when it demands a value, in `rules`
 /// order — the fields' paint order. `values` holds each field's text in the
 /// same order, and `saved` says whether the form submits a saved credential
-/// that covers a [`Requirement::RequiredUnlessSaved`] field.
+/// that covers a [`Requirement::RequiredUnlessSaved`] field. A field that
+/// holds only whitespace is empty, as [`value_is_empty`] answers (change
+/// `unify-service-setup-lifecycle`, design D3).
 ///
 /// # Errors
 ///
@@ -111,10 +115,43 @@ pub fn check_required<const N: usize>(
         .iter()
         .zip(values)
         .find_map(|(rule, value)| {
-            (rule.requirement.demands(saved) && value.trim().is_empty())
+            (rule.requirement.demands(saved) && value_is_empty(value))
                 .then(|| FormRefusal::at(rule.name, format!("{} is required", rule.label)))
         })
         .map_or(Ok(()), Err)
+}
+
+/// Whether a field's value counts as empty: text that holds only whitespace is
+/// no text at all. The required check reads this answer, and so does a Submit
+/// that decides a saved credential still covers a
+/// [`Requirement::RequiredUnlessSaved`] field (change
+/// `unify-service-setup-lifecycle`, design D3).
+#[must_use]
+pub(crate) fn value_is_empty(value: &str) -> bool {
+    value.trim().is_empty()
+}
+
+/// Normalize a Service setup form's typed values for the action that sends
+/// them: the server URL and the account name are trimmed, the URL loses its
+/// trailing `/`, and the secret is kept exactly as typed (change
+/// `unify-service-setup-lifecycle`, design D3).
+///
+/// Both Save and Test run this one function over the values they send, so a
+/// password that ends in a space reaches the server with the space from either
+/// action. An empty field stays empty, so the check that follows reads the
+/// same values it refuses.
+#[must_use]
+pub(crate) fn normalize_setup_values<const N: usize>(
+    rules: &[FormFieldRule; N],
+    values: &[String; N],
+) -> [String; N] {
+    // A field's rule is its one declaration, and its name is what says which
+    // value the field holds.
+    std::array::from_fn(|index| match rules[index].name {
+        SERVER_URL_FIELD => mbv_config::normalize_server_url(&values[index]),
+        USERNAME_FIELD => values[index].trim().to_owned(),
+        _ => values[index].clone(),
+    })
 }
 
 /// Whether the committed setup still names the connection a form submits,
@@ -135,16 +172,24 @@ pub fn identity_unchanged(
     server_url: &str,
     username: &str,
 ) -> bool {
-    server_url.trim().trim_end_matches('/') == committed_server_url
+    mbv_config::normalize_server_url(server_url) == committed_server_url
         && committed_username == username.trim()
 }
+
+/// The name of the server URL field a Service setup form paints, as the
+/// normalization [`normalize_setup_values`] runs recognizes it.
+const SERVER_URL_FIELD: &str = "serverUrl";
+
+/// The name of the account name field Emby's and Subsonic's setup forms paint,
+/// which is trimmed like the server URL and never like the secret.
+const USERNAME_FIELD: &str = "username";
 
 /// The Emby setup form's fields, in paint order: the server URL, the
 /// username, and the password, which a saved credential covers while the
 /// connection is unchanged.
 pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
-    FormFieldRule::new("username", "Username", Requirement::Required),
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
+    FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
 ];
 
@@ -152,23 +197,71 @@ pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
 /// and the API key, which a saved key covers while the connection is
 /// unchanged.
 pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
     FormFieldRule::new("apiKey", "API key", Requirement::RequiredUnlessSaved),
 ];
 
 /// The Subsonic setup form's fields, in paint order: the server URL, the
-/// username, and the password, which a saved credential covers while the
-/// connection is unchanged.
-pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 3] = [
-    FormFieldRule::new("serverUrl", "Server URL", Requirement::Required),
-    FormFieldRule::new("username", "Username", Requirement::Required),
+/// username, the password, which a saved credential covers while the
+/// connection is unchanged, and the Library layout pick, whose value is the
+/// layout it shows (change `unify-service-setup-lifecycle`, design D2, D9).
+pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 4] = [
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
+    FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+    FormFieldRule::new(
+        SUBSONIC_LAYOUT_FIELD,
+        "Library layout",
+        Requirement::Optional,
+    ),
 ];
+
+/// The name of the Subsonic form's Library layout pick (change
+/// `unify-service-setup-lifecycle`, design D9): a pick is a field of the form,
+/// so the layout travels to the Save the way every other value does (design
+/// D2).
+pub const SUBSONIC_LAYOUT_FIELD: &str = "subsonicLayout";
+
+/// The layout value that names the grouped shape, `levels`
+/// `["group", "album"]`: one group per artist, then its albums.
+pub const SUBSONIC_LAYOUT_GROUPED: &str = "group,album";
+
+/// The layout value that names the album-only shape, `levels` `["album"]`,
+/// which is the default.
+pub const SUBSONIC_LAYOUT_ALBUM_ONLY: &str = "album";
+
+/// The `[subsonic.music]` levels the form's layout value names: the grouped
+/// shape for [`SUBSONIC_LAYOUT_GROUPED`], and the album-only default for every
+/// other value — the answer the configuration parser gives for a list it does
+/// not name, so a form value the parse would refuse writes the default.
+#[must_use]
+pub fn subsonic_levels(layout: &str) -> Vec<String> {
+    match layout.trim() {
+        SUBSONIC_LAYOUT_GROUPED => vec!["group".to_owned(), "album".to_owned()],
+        _ => mbv_config::SubsonicMusicSettings::default().levels,
+    }
+}
+
+/// The layout value that names `levels`, the inverse of [`subsonic_levels`]:
+/// the value the form's pick seeds from the committed layout, so the pick
+/// shows the layout in force.
+#[must_use]
+pub fn subsonic_layout(levels: &[String]) -> &'static str {
+    if matches!(levels, [group, album] if group.as_str() == "group" && album.as_str() == "album") {
+        SUBSONIC_LAYOUT_GROUPED
+    } else {
+        SUBSONIC_LAYOUT_ALBUM_ONLY
+    }
+}
 
 /// The Snapcast setup form's fields, in paint order: the host and the port
 /// (indexes 0 and 1, as `snapcast_setup_input` names them), then the three
-/// certificate paths, which only a TLS host uses.
-pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 5] = [
+/// certificate paths, which only a TLS host uses, then the local Snapclient's
+/// four values, which save with the connection in its one write (change
+/// `unify-service-setup-lifecycle`, design D10) and whose empty field clears
+/// that override, and finally its two picks, whose value is the picked choice
+/// (design D2).
+pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 11] = [
     FormFieldRule::new("snapcastHost", "Host", Requirement::Required),
     FormFieldRule::new("snapcastPort", "Port", Requirement::Required),
     FormFieldRule::new("snapcastCaFile", "CA certificate", Requirement::Optional),
@@ -178,4 +271,59 @@ pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 5] = [
         Requirement::Optional,
     ),
     FormFieldRule::new("snapcastKeyFile", "Client key", Requirement::Optional),
+    FormFieldRule::new(
+        SNAPCLIENT_HOST_FIELD,
+        "Snapclient host",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_PORT_FIELD,
+        "Snapclient port",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_SOUNDCARD_FIELD,
+        "Snapclient soundcard",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_LATENCY_FIELD,
+        "Snapclient latency",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_PLAYER_FIELD,
+        "Snapclient player",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_MIXER_FIELD,
+        "Snapclient mixer",
+        Requirement::Optional,
+    ),
 ];
+
+/// The name of the Snapcast form's Snapclient host field: the override of the
+/// host the Snapclient streams from, empty while it follows the Snapserver's.
+pub const SNAPCLIENT_HOST_FIELD: &str = "snapclientHost";
+
+/// The name of the Snapcast form's Snapclient port field: the override of the
+/// streaming port, empty while the default 1704 applies.
+pub const SNAPCLIENT_PORT_FIELD: &str = "snapclientPort";
+
+/// The name of the Snapcast form's soundcard field, which only the ALSA player
+/// applies.
+pub const SNAPCLIENT_SOUNDCARD_FIELD: &str = "snapclientSoundcard";
+
+/// The name of the Snapcast form's latency field, in milliseconds, which only
+/// the ALSA player applies.
+pub const SNAPCLIENT_LATENCY_FIELD: &str = "snapclientLatency";
+
+/// The name of the Snapcast form's player pick (change
+/// `unify-service-setup-lifecycle`, design D2): a pick is a field of the form,
+/// and its value is the player it shows.
+pub const SNAPCLIENT_PLAYER_FIELD: &str = "snapclientPlayer";
+
+/// The name of the Snapcast form's mixer pick: its value is the mixer it
+/// shows, empty while the Snapclient uses its own default mixer.
+pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";

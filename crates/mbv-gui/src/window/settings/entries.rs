@@ -8,7 +8,7 @@
 //! section components paint their own structured rows and mark the row under
 //! the cursor by resolving the same id, so the keyboard's order and the
 //! paint's order cannot drift. A section lists the controls it paints and
-//! nothing else: the Services section walks a card's well fields and its four
+//! nothing else: the Services section walks a card's well fields and its three
 //! footer buttons ([`super::service_setup`] owns both lists), never a Service
 //! action the card stopped painting (PR 1091 review, 2026-12-03).
 
@@ -20,11 +20,11 @@ use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapc
 use crate::bridge::settings::GuiChoicesKind;
 
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, Requirement, SNAPCAST_SETUP_RULES,
     SUBSONIC_SETUP_RULES,
 };
 
-use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_controls};
+use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapcast_field_names};
 use super::state::SettingsForm;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
@@ -115,7 +115,7 @@ pub mod entry_id {
         format!("service:{}:enabled", service_entry_name(entry))
     }
 
-    /// One of a setup card's four footer buttons.
+    /// One of a setup card's three footer buttons.
     #[must_use]
     pub fn service_footer(card: SetupCard, action: FooterAction) -> String {
         format!("service:{}:{}", card.wire(), action.wire())
@@ -126,6 +126,14 @@ pub mod entry_id {
     #[must_use]
     pub fn service_field(card: SetupCard, field: &str) -> String {
         format!("service:{}:field:{field}", card.wire())
+    }
+
+    /// One secret field's show/hide control (change
+    /// `unify-service-setup-lifecycle`, design D6): the entry after the field
+    /// it belongs to.
+    #[must_use]
+    pub fn service_reveal(card: SetupCard, field: &str) -> String {
+        format!("service:{}:reveal:{field}", card.wire())
     }
 
     /// The feed section's add control.
@@ -216,7 +224,7 @@ pub enum SettingsEntry {
         service: mbv_config::Service,
         enabled: bool,
     },
-    /// One of a setup card's four footer buttons: Enter sends exactly the
+    /// One of a setup card's three footer buttons: Enter sends exactly the
     /// command the button's press sends, and a button the card paints
     /// unavailable refuses it.
     ServiceFooter {
@@ -230,6 +238,15 @@ pub enum SettingsEntry {
     ServiceField {
         id: String,
         form: SettingsForm,
+        field: String,
+    },
+    /// A secret field's show/hide control (change
+    /// `unify-service-setup-lifecycle`, design D6): activating it flips the
+    /// field's shown fact, so the control has a key path. It sits after the
+    /// field it belongs to, so the cursor walks field, control, next field.
+    ServiceReveal {
+        id: String,
+        card: SetupCard,
         field: String,
     },
     /// The feed section's add control.
@@ -320,11 +337,15 @@ fn row_entries(row: &GuiSettingRow, marks: &[(String, Vec<String>)]) -> Vec<Sett
 
 /// The entries one section's content produces, in paint order
 /// (`entries.ts`'s `settingsEntries`). `marks` is the window content's held
-/// choice marks.
+/// choice marks. `snapcast_form_player` is the Snapcast form's own player pick
+/// — the value the window-held field list holds — which the Snapcast card's
+/// field list reveals the ALSA fields under; `None` reads the frame's saved
+/// player, for a caller that holds no window list (the tests).
 #[must_use]
 pub fn settings_entries(
     content: &GuiSettingsContent,
     marks: &[(String, Vec<String>)],
+    snapcast_form_player: Option<mbv_config::Player>,
 ) -> Vec<SettingsEntry> {
     match content {
         GuiSettingsContent::Rows { rows } => rows
@@ -367,7 +388,7 @@ pub fn settings_entries(
         // `per-source-settings-pages`, design D8), so its footer's buttons
         // remain — each of them painted unavailable, and stops that refuse.
         GuiSettingsContent::ServiceSnapcast { snapcast } => {
-            let rest = snapcast_card_entries(snapcast);
+            let rest = snapcast_card_entries(snapcast, snapcast_form_player);
             service_page_entries(GuiServiceEntry::Snapcast, snapcast.enabled, rest)
         }
         // A disabled Service's page paints its subscriptions read-only and no
@@ -425,7 +446,7 @@ fn service_page_entries(
 
 /// One connection page's entries (change `per-source-settings-pages`, design
 /// D6, D8): its form's fields while the Service is enabled, then its footer's
-/// four buttons. A disabled Service's page paints its values read-only, so it
+/// three buttons. A disabled Service's page paints its values read-only, so it
 /// offers no field stop, and its footer buttons are stops that refuse — the
 /// same facts its paint greys them by.
 fn connection_page_entries(
@@ -442,53 +463,66 @@ fn connection_page_entries(
 }
 
 /// The Snapcast card's entries, in the card's paint order: its setup well's
-/// fields, then its Snapclient preference controls while it has a saved
-/// setup, then its footer's four buttons. A disabled Service paints its saved
-/// connection read-only and no preference field (change
-/// `per-source-settings-pages`, design D8), so only the footer's buttons remain
-/// — each of them painted unavailable.
-fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
+/// fields — the connection's five and, while a setup is saved, the local
+/// Snapclient's (change `unify-service-setup-lifecycle`, design D10) — then its
+/// footer's three buttons. `form_player` is the form's own player pick, which
+/// the soundcard and latency fields reveal under; `None` reads the frame's
+/// saved player. A disabled Service paints its saved connection read-only and
+/// no Snapclient field (change `per-source-settings-pages`, design D8), so
+/// only the footer's buttons remain — each of them painted unavailable.
+fn snapcast_card_entries(
+    snapcast: &GuiSettingsSnapcast,
+    form_player: Option<mbv_config::Player>,
+) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let mut entries = field_entries(SetupCard::Snapcast, &SNAPCAST_SETUP_RULES);
-    if snapcast.configured() {
-        entries.extend(snapclient_entries(snapcast));
-    }
+    let player = form_player.unwrap_or(snapcast.snapclient_player);
+    let painted = snapcast_field_names(snapcast.configured(), player);
+    let rules: Vec<FormFieldRule> = SNAPCAST_SETUP_RULES
+        .iter()
+        .copied()
+        .filter(|rule| painted.contains(&rule.name))
+        .collect();
+    let mut entries = field_entries(SetupCard::Snapcast, &rules);
     entries.extend(footer_entries(SetupCard::Snapcast));
     entries
 }
 
 /// One setup well's fields as entries, in the well's paint order: the field
-/// names are the ones the well paints as `data-settings-field`.
+/// names are the ones the well paints as `data-settings-field`, and a secret
+/// field is followed by its show/hide control (change
+/// `unify-service-setup-lifecycle`, design D6).
 fn field_entries(card: SetupCard, rules: &[FormFieldRule]) -> Vec<SettingsEntry> {
     rules
         .iter()
-        .map(|rule| SettingsEntry::ServiceField {
-            id: entry_id::service_field(card, rule.name),
-            form: card.form(),
-            field: rule.name.to_owned(),
+        .flat_map(|rule| {
+            let field = SettingsEntry::ServiceField {
+                id: entry_id::service_field(card, rule.name),
+                form: card.form(),
+                field: rule.name.to_owned(),
+            };
+            let reveal = secret_rule(rule).then(|| SettingsEntry::ServiceReveal {
+                id: entry_id::service_reveal(card, rule.name),
+                card,
+                field: rule.name.to_owned(),
+            });
+            std::iter::once(field).chain(reveal)
         })
         .collect()
 }
 
-/// The Snapclient preference well's controls as entries, in the well's paint
-/// order (change `snapclient-local-options`): the list the well paints is the
-/// list the cursor walks, so the soundcard and the latency are stops only
-/// while the ALSA player paints them.
-fn snapclient_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
-    snapclient_controls(snapcast.snapclient_player)
-        .into_iter()
-        .map(|control| SettingsEntry::ServiceField {
-            id: entry_id::service_field(SetupCard::Snapcast, control.wire()),
-            form: SettingsForm::SnapcastPreferences,
-            field: control.wire().to_owned(),
-        })
-        .collect()
+/// Whether a setup rule's field holds a secret, which the well paints as a
+/// password input with a show/hide control (change
+/// `unify-service-setup-lifecycle`, design D6): the field a saved credential
+/// covers. The Snapcast form holds no such field.
+fn secret_rule(rule: &FormFieldRule) -> bool {
+    rule.requirement == Requirement::RequiredUnlessSaved
 }
 
-/// One setup card's four footer buttons as entries, in the footer's paint
-/// order.
+/// One setup card's three footer buttons as entries, in the footer's paint
+/// order: Remove at the leading edge, then Test and Save (change
+/// `unify-service-setup-lifecycle`, design D7).
 fn footer_entries(card: SetupCard) -> Vec<SettingsEntry> {
     FOOTER_ACTIONS
         .iter()

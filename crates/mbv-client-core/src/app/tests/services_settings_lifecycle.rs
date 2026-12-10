@@ -202,7 +202,7 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(password_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -226,7 +226,7 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(password_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -274,7 +274,7 @@ fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
     assert!(!form.busy);
     assert_eq!(form.refusal, Some(api_key_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -300,7 +300,7 @@ fn an_audiobookshelf_save_over_a_changed_server_refuses_the_save() {
     let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
     assert_eq!(form.refusal, Some(api_key_required()));
     assert!(
-        form.error.is_empty(),
+        form.running.is_none(),
         "the refusal is not the server's answer"
     );
 }
@@ -360,6 +360,60 @@ fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
     assert_eq!(form.refusal, Some(password_required()));
 }
 
+/// A validated Emby candidate as the setup commit's completion carries it: the
+/// client a credential exchange filled, an empty bootstrap, and the setup the
+/// form saved.
+fn validated_emby_startup() -> crate::app::dispatch::session::service_startup::Startup {
+    let mut client = mbv_emby::EmbyClient::new(crate::app::config::Config::default());
+    client.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
+        server_url: "http://127.0.0.1:1".into(),
+        user_id: "user-id".into(),
+        username: "ada".into(),
+        token: "token".into(),
+    });
+    crate::app::dispatch::session::service_startup::Startup {
+        client,
+        bootstrap: mbv_emby::EmbyBootstrap::default(),
+        setup: EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"),
+    }
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 1.3, design D1): a
+/// first-setup commit reaches Ready through the one post-Ready Emby step, and
+/// that step runs exactly once — one client mount, one Ready, one bootstrap
+/// content apply. The step's content half re-arms Home's Recently added
+/// refresh, so the count of that arming is the count of the step's runs: a
+/// commit that also did the work itself, or called the step twice, would raise
+/// it twice.
+#[test]
+fn a_first_setup_commit_runs_the_post_ready_step_once() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let generation = app.emby_runtime.begin_setup();
+    let armings_before = app.home_recent_refresh_epoch;
+
+    let content = app.apply_emby_setup_completion_without_network(
+        crate::app::dispatch::session::service_startup::SetupCompletion {
+            generation,
+            previous_state: ServiceState::NeedsAuthentication,
+            result: Ok(validated_emby_startup()),
+        },
+    );
+
+    assert!(content.is_some(), "the commit reaches Ready");
+    assert_eq!(app.emby_runtime.state, ServiceState::Ready);
+    assert!(app.emby_runtime.committed.is_some(), "one client mounted");
+    assert_eq!(
+        app.home_recent_refresh_epoch,
+        armings_before + 1,
+        "the shared step's bootstrap content ran once"
+    );
+    assert!(
+        app.ws_send_tx.is_none(),
+        "the no-network seam opened no websocket"
+    );
+}
+
 /// An attached launch marks Emby Ready from the saved credential and runs no
 /// startup worker, so the settings page's username field stayed blank (user
 /// report 2026-12-05). The account-name worker's answer fills the committed
@@ -380,4 +434,85 @@ fn an_attached_launch_fills_the_account_name_from_the_server() {
     assert!(app.drain_startup_workers().events);
 
     assert_eq!(app.emby_setup_committed().username, "ada");
+}
+
+/// Arm a validated replacement of the committed Emby setup behind its
+/// confirmation: a Save over a different server lands in
+/// `pending_emby_replacement`, as a real one does, and opens no socket. The
+/// returned action is the confirm the modal asks the user for.
+fn arm_emby_replacement(app: &mut App) -> mbv_ui_model::confirm::ConfirmAction {
+    let generation = app.emby_runtime.begin_setup();
+    let mut candidate = mbv_emby::EmbyClient::new(crate::app::config::Config::default());
+    candidate.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
+        server_url: "https://new.example".into(),
+        user_id: "new-user".into(),
+        username: "new-user".into(),
+        token: "new-token".into(),
+    });
+    let content = app.apply_emby_setup_completion_without_network(
+        crate::app::dispatch::session::service_startup::SetupCompletion {
+            generation,
+            previous_state: ServiceState::Ready,
+            result: Ok(crate::app::dispatch::session::service_startup::Startup {
+                client: candidate,
+                bootstrap: mbv_emby::EmbyBootstrap::default(),
+                setup: EmbySetup::new("https://new.example/", "new-user"),
+            }),
+        },
+    );
+    assert!(content.is_none(), "a replacement asks before it applies");
+    match app.pending_overlay.as_ref() {
+        Some(mbv_ui_model::overlay::OverlayRequest::Confirm(modal)) => modal.on_confirm.clone(),
+        _ => panic!("the replacement confirmation is missing"),
+    }
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 2.3, design D4): the
+/// window has no page load, so the core tells it when to fill the setup fields
+/// again by raising Emby's saved count. A confirmed replacement saves a setup
+/// and raises it; a cancelled confirmation saves nothing and leaves it where it
+/// was.
+#[test]
+fn a_confirmed_emby_replacement_raises_the_saved_count() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.config.lock().unwrap().emby_setup = Some(EmbySetup::new("https://old.example", "old-user"));
+    app.emby_runtime.state = ServiceState::Ready;
+    mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
+    // A saved subtitle preference keeps the confirmed path off the server it
+    // would otherwise read the preferences from.
+    app.config.lock().unwrap().subtitle_mode = "Forced".into();
+
+    let cancelled = arm_emby_replacement(&mut app);
+    app.apply_confirm_action(
+        cancelled,
+        mbv_ui_msg::KeyEvent::new(Key::Esc, KeyModifiers::NONE),
+    );
+    app.dismiss_confirm();
+    assert_eq!(
+        app.emby_setup_saved_count(),
+        0,
+        "a cancelled replacement saves nothing, so nothing refills"
+    );
+
+    let confirmed = arm_emby_replacement(&mut app);
+    app.apply_confirm_action(
+        confirmed,
+        mbv_ui_msg::KeyEvent::new(Key::Enter, KeyModifiers::NONE),
+    );
+
+    assert_eq!(
+        app.emby_setup_saved_count(),
+        1,
+        "the confirmed replacement saved a setup, so the fields refill once"
+    );
+    assert_eq!(
+        app.config
+            .lock()
+            .unwrap()
+            .emby_setup
+            .as_ref()
+            .map(|setup| setup.server_url.as_str()),
+        Some("https://new.example")
+    );
 }

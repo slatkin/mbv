@@ -31,6 +31,7 @@ use crate::window::input::KeyOutcome;
 use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::keys::route_settings_key;
+use crate::window::settings::service_setup::{SNAPCLIENT_PLAYER_FIELD, SetupCard, field_index};
 use crate::window::settings::state::{SettingsForm, SettingsState};
 
 /// What the root hands the test: the section stores and the Settings store.
@@ -259,6 +260,17 @@ fn emby_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
     )
 }
 
+/// A frame over the Subsonic page carrying its connection form's facts.
+fn subsonic_frame(setup: GuiSettingsSetup) -> GuiSettingsFrame {
+    page_frame(
+        GuiSettingsSection::ServiceSubsonic,
+        GuiSettingsContent::ServiceSubsonic {
+            state: "Not configured".to_owned(),
+            setup,
+        },
+    )
+}
+
 /// A frame over the Snapcast page carrying the Service's card facts.
 fn snapcast_frame(snapcast: GuiSettingsSnapcast) -> GuiSettingsFrame {
     page_frame(
@@ -284,6 +296,7 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         snapclient_soundcard: None,
         snapclient_latency_ms: None,
         tls: false,
+        saved: 0,
         setup: GuiSettingsSnapcastSetup {
             host: host.map_or_else(String::new, str::to_owned),
             port: host.map_or_else(String::new, |_| "1780".to_owned()),
@@ -293,10 +306,33 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
                 String::new(),
                 String::new(),
                 String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                mbv_config::Player::Pulse.as_str().to_owned(),
+                String::new(),
             ],
             ..GuiSettingsSnapcastSetup::default()
         },
     }
+}
+
+/// A Snapcast projection in `state`, with a saved setup when `host` names one
+/// and the saved player `player`, whose committed value names the same choice:
+/// the fill seeds the form's pick from the committed values, so the two facts
+/// agree as they do in a real frame.
+fn snapcast_with_player(
+    state: &str,
+    host: Option<&str>,
+    player: mbv_config::Player,
+) -> GuiSettingsSnapcast {
+    let mut card = snapcast(state, host);
+    card.snapclient_player = player;
+    let index = field_index(SetupCard::Snapcast, SNAPCLIENT_PLAYER_FIELD)
+        .expect("the form declares the player field");
+    card.setup.committed[index] = player.as_str().to_owned();
+    card
 }
 
 /// One keydown as the DOM names it.
@@ -614,3 +650,6 @@ fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
 }
 
 mod services;
+mod setup_secrets;
+mod snapcast_page;
+mod subsonic_page;

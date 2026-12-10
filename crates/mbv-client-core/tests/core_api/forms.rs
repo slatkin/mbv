@@ -52,11 +52,11 @@ fn the_check_refuses_the_first_empty_required_field(
     assert_eq!(check_required(&EMBY_SETUP_RULES, &values, saved), expected);
 }
 
-/// Contract: the Snapcast form's three certificate paths are optional, so
-/// only the host and the port are refused.
+/// Contract: the Snapcast form's three certificate paths and its six Snapclient
+/// fields are optional, so only the host and the port are refused.
 #[test]
 fn an_empty_optional_field_is_not_refused() {
-    let values = ["music.local", "1780", "", "", ""].map(str::to_owned);
+    let values = ["music.local", "1780", "", "", "", "", "", "", "", "", ""].map(str::to_owned);
     assert_eq!(
         check_required(&SNAPCAST_SETUP_RULES, &values, false),
         Ok(())

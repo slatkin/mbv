@@ -3,6 +3,7 @@ use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
 };
+use crate::app::dispatch::session::snapcast_setup_input::SnapclientValues;
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_snapcast::{SnapState, SnapcastEvent};
@@ -10,10 +11,37 @@ use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 mod preferences;
+mod snapclient;
 mod tls;
 
+/// The eleven Snapcast form fields: the connection's five (host, port, CA file,
+/// certificate, key), then the local Snapclient's six left at their defaults —
+/// an empty override and the Pulse player with no mixer.
+fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 11] {
+    [host, port, ca, cert, key, "", "", "", "", "pulse", ""].map(str::to_owned)
+}
+
+/// The Snapclient values a completion carries while they are not its subject:
+/// the Snapclient's own defaults.
+fn default_snapclient() -> SnapclientValues {
+    SnapclientValues {
+        host: None,
+        port: None,
+        player: mbv_config::Player::Pulse,
+        mixer: None,
+        soundcard: None,
+        latency_ms: None,
+    }
+}
+
 fn begin_form_setup(app: &mut App, host: &str) -> SetupGeneration {
-    app.fill_snapcast_setup_form(host.into(), mbv_config::DEFAULT_SNAPCAST_PORT.to_string());
+    app.fill_snapcast_setup_form(fields(
+        host,
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
     let generation = app.snapcast_runtime.begin_setup();
     let form = app.setup.snapcast_setup_form.as_mut().unwrap();
     form.generation = Some(generation);
@@ -42,6 +70,7 @@ fn validated(
             host: host.into(),
             port: mbv_config::DEFAULT_SNAPCAST_PORT,
             tls: None,
+            snapclient: default_snapclient(),
         }),
     }
 }
@@ -104,7 +133,10 @@ fn successful_setup_saves_and_keeps_the_submitted_values() {
         ]
     );
     assert!(!draft.busy);
-    assert_eq!(draft.error, "");
+    assert!(
+        draft.running.is_none(),
+        "the saved setup reports no progress"
+    );
     let in_memory = app.config.lock().unwrap().snapcast_setup.clone().unwrap();
     assert_eq!(in_memory.host, "music.local");
     assert_eq!(in_memory.port, mbv_config::DEFAULT_SNAPCAST_PORT);
@@ -139,37 +171,6 @@ fn the_submitted_form_closes_once_the_service_reports_ready() {
     assert!(!app.snapcast_setup_form_present());
 }
 
-/// Owns the cancel contract of a saved setup's form (the Snapcast page's
-/// always-visible forms, PR 1091 review 2026-12-03): cancel reverts the typed
-/// fields to the committed values, keeps the form mounted, and does not roll
-/// the Service back — the saved setup owns the connection by then.
-#[test]
-fn cancelling_a_saved_setups_form_reverts_its_fields_and_keeps_the_service() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = tests::make_app_stub();
-    let generation = begin_form_setup(&mut app, "music.local");
-    app.apply_snapcast_setup_completion_without_network(validated(
-        generation,
-        ServiceState::NotConfigured,
-        "music.local",
-    ));
-    // A typed value the user did not save.
-    app.fill_snapcast_setup_form("new.example".into(), "1780".into());
-
-    app.cancel_snapcast_setup();
-
-    let draft = app.snapcast_setup_draft().expect("the form stays mounted");
-    assert_eq!(
-        draft.fields[..2],
-        ["music.local".to_owned(), "1780".to_owned()],
-        "the fields carry the committed setup"
-    );
-    assert!(!draft.busy);
-    assert_eq!(draft.error, "");
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Connecting);
-    assert!(app.config.lock().unwrap().snapcast_setup.is_some());
-}
-
 /// Owns the setup-failure contract (spec `snapcast-service`, "Setup fails on
 /// an unreachable host"): the error lands in the form, the previous state is
 /// restored, and the previous setup is unchanged in memory and on disk.
@@ -192,7 +193,12 @@ fn failed_setup_keeps_the_old_one() {
     assert_eq!(persisted.host, "old.example");
     let form = app.setup.snapcast_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failure paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
 }
 
 /// Owns the durable-save-failure contract (design D3): a validated setup
@@ -222,47 +228,76 @@ fn failed_setup_save_keeps_the_running_worker() {
     assert_eq!(saved.host, "music.local");
     let form = app.setup.snapcast_setup_form.as_ref().unwrap();
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failed save paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(
+        !app.newest_toast_text().is_empty(),
+        "the toast reports the durable failure"
+    );
 }
 
-/// Owns the local-option carry-over contract (change `snapclient-local-options`,
-/// design D8, review finding F1): replacing the server rebuilds the record but
-/// keeps the per-machine snapclient options, so a new host/port never resets
-/// them. Without the carry-over a server replacement silently drops the player
-/// and the three options the user set.
+/// Owns row 7.1's one-write contract of change
+/// `unify-service-setup-lifecycle` (design D10, spec `snapcast-snapclient` "A
+/// successful Save writes the connection and the Snapclient fields"): a Save of
+/// a host and a mixer writes both in one durable save under the configuration
+/// lock, keeps the saved record's Play here preference, raises the revision
+/// once, and signals the local Owner once.
 #[test]
-fn a_replacement_save_preserves_the_local_snapclient_options() {
+fn one_save_writes_the_connection_and_the_snapclient_values() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
+    // Play here is no field of the form, so the record the Save replaces holds
+    // it.
     mbv_config::update_snapcast_setup(|committed| {
         let mut next = committed.expect("a committed record");
-        next.snapclient_player = mbv_config::Player::Alsa;
-        next.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
-        next.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".into());
-        next.snapclient_latency_ms = Some(200);
+        next.play_here = true;
         Some(next)
     })
     .unwrap();
     let generation = begin_form_setup(&mut app, "new.example");
+    let signals = record_signals(&mut app, Ok(()));
 
-    app.apply_snapcast_setup_completion_without_network(validated(
+    app.apply_snapcast_setup_completion_without_network(SnapcastSetupCompletion {
         generation,
-        ServiceState::NotConfigured,
-        "new.example",
-    ));
+        previous_state: ServiceState::NotConfigured,
+        result: Ok(SnapcastValidatedCandidate {
+            host: "new.example".into(),
+            port: mbv_config::DEFAULT_SNAPCAST_PORT,
+            tls: None,
+            snapclient: SnapclientValues {
+                host: Some("hall.local".into()),
+                port: None,
+                player: mbv_config::Player::Pulse,
+                mixer: Some(mbv_config::Mixer::Hardware),
+                soundcard: None,
+                latency_ms: None,
+            },
+        }),
+    });
 
     let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(persisted.host, "new.example");
-    assert_eq!(persisted.snapclient_player, mbv_config::Player::Alsa);
+    assert_eq!(persisted.snapclient_host.as_deref(), Some("hall.local"));
     assert_eq!(
         persisted.snapclient_mixer,
         Some(mbv_config::Mixer::Hardware)
     );
-    assert_eq!(
-        persisted.snapclient_soundcard.as_deref(),
-        Some("alsa_output.pci-0000_00_1f.3")
+    assert!(
+        persisted.play_here,
+        "the Save keeps the record's Play here preference"
     );
-    assert_eq!(persisted.snapclient_latency_ms, Some(200));
+    assert_eq!(
+        persisted.revision, 3,
+        "one durable save raised the revision once"
+    );
+    assert_eq!(signals.try_recv(), Ok(3));
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
 }
 
 /// Owns the generation guard (design D3): a completion from a superseded
@@ -273,8 +308,9 @@ fn stale_completion_is_ignored() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = begin_form_setup(&mut app, "music.local");
-    app.cancel_snapcast_setup();
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
+    // A second attempt moves the generation on, so the first attempt's
+    // completion belongs to a setup the runtime no longer runs.
+    app.snapcast_runtime.begin_setup();
 
     app.apply_snapcast_setup_completion_without_network(validated(
         generation,
@@ -282,7 +318,6 @@ fn stale_completion_is_ignored() {
         "music.local",
     ));
 
-    assert_eq!(app.snapcast_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.config.lock().unwrap().snapcast_setup.is_none());
     assert!(mbv_config::load_config().unwrap().snapcast_setup.is_none());
 }
@@ -335,20 +370,23 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     let mut app = app_with_saved_setup();
     // The form a saved setup keeps open: opened while the Service was Not
     // configured, the save succeeded, and the worker's handshake landed.
-    app.fill_snapcast_setup_form(
-        "music.local".into(),
-        mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
-    );
+    app.fill_snapcast_setup_form(fields(
+        "music.local",
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
     app.snapcast_runtime.gate.state = ServiceState::Ready;
     let (states_tx, states_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_validation = Box::new(move |_input, generation, previous_state| {
+    app.snapcast_setup_validation = Box::new(move |request| {
         states_tx
-            .send(previous_state)
+            .send(request.previous_state)
             .expect("the test holds the state receiver");
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(SnapcastSetupCompletion {
-            generation,
-            previous_state,
+            generation: request.generation,
+            previous_state: request.previous_state,
             result: Err(mbv_snapcast::SnapcastError::ConnectFailed),
         })
         .expect("the test holds the completion receiver");
@@ -364,6 +402,66 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     assert_eq!(app.snapcast_runtime.gate.state, ServiceState::Ready);
 }
 
+/// Owns the row 2.2 contract of change `unify-service-setup-lifecycle` (design
+/// D5): a Save that runs carries the progress text of the attempt in the form
+/// and no result, so the window paints the muted progress line and no result
+/// line.
+#[test]
+fn a_running_save_reports_its_progress_text() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.fill_snapcast_setup_form(fields(
+        "music.local",
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
+
+    app.submit_snapcast_setup();
+
+    let draft = app.snapcast_setup_draft().expect("the form armed");
+    assert!(draft.busy, "the Save runs");
+    assert_eq!(
+        draft.running.as_deref(),
+        Some("Validating Snapcast setup…"),
+        "the form reports the attempt's progress"
+    );
+}
+
+/// Owns the same row's failure half: a failed Test raises its one toast at the
+/// warning severity and leaves no result in the form — no error line, no
+/// progress text, and no success line (design D5).
+#[test]
+fn a_failed_test_raises_a_toast_and_leaves_no_result() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    app.snapcast_setup_test = Box::new(|_input| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(SnapcastSetupTestCompletion {
+            result: Err(mbv_snapcast::SnapcastError::ConnectFailed),
+        })
+        .expect("the test holds the completion receiver");
+        rx
+    });
+    app.ensure_services_setup_forms();
+
+    app.test_snapcast_setup("new.example", "1780");
+    app.drain_startup_workers();
+
+    let draft = app.snapcast_setup_draft().expect("the form stays");
+    assert!(!draft.busy, "the Test left no attempt armed");
+    assert!(
+        draft.running.is_none(),
+        "the form paints no result of its own"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert_eq!(
+        app.newest_toast_text(),
+        "could not connect to the Snapserver"
+    );
+}
+
 /// Owns the setup form's port-range contract (PR 1091 review, 2026-12-03):
 /// a port of 0 is rejected with the 1-65535 message — `0` parses as a u16
 /// but is not a valid port. The refusal names the port field and carries the
@@ -373,7 +471,7 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
 fn a_zero_port_is_rejected() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.fill_snapcast_setup_form(fields("music.local", "0", "", "", ""));
 
     app.submit_snapcast_setup();
 
@@ -386,7 +484,7 @@ fn a_zero_port_is_rejected() {
         ))
     );
     assert!(
-        draft.error.is_empty(),
+        draft.running.is_none(),
         "the refusal is not the server's answer"
     );
     assert!(!draft.busy);
@@ -396,7 +494,8 @@ fn a_zero_port_is_rejected() {
 /// Owns the Test contract (the Service page's Test button): a Test checks the
 /// typed host and port against the Snapserver without writing the committed
 /// record in memory or on disk, without moving the runtime, and without
-/// signalling the local Owner; its answer lands in the form's success line.
+/// signalling the local Owner; its answer is the one toast it raises (change
+/// `unify-service-setup-lifecycle`, design D5).
 #[test]
 fn a_setup_test_writes_nothing_but_the_form() {
     let _guard = TestStateDirGuard::new();
@@ -450,8 +549,9 @@ fn a_setup_test_writes_nothing_but_the_form() {
         "the Test ran with the typed values"
     );
     let draft = app.snapcast_setup_draft().expect("the form stays");
-    assert_eq!(draft.error, "");
-    assert_eq!(draft.success, "Snapcast setup checks out");
+    assert!(draft.running.is_none(), "the Test left no progress text");
+    assert_eq!(app.newest_toast_text(), "Snapcast setup checks out");
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Success);
 }
 
 /// Owns the PR 1091 review finding 3 contract (2026-12-03): a failed Save
@@ -474,7 +574,15 @@ fn failed_save_does_not_swallow_later_test_reports() {
         form.generation.is_some(),
         "the failed Save left the generation armed"
     );
-    assert_ne!(form.error, "", "the failure reported its error");
+    assert!(
+        form.running.is_none(),
+        "the failed Save left no progress text"
+    );
+    assert_eq!(
+        app.newest_toast_severity(),
+        ToastSeverity::Warning,
+        "the failure raised its toast"
+    );
 
     app.snapcast_setup_test = Box::new(|_input| {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -487,8 +595,13 @@ fn failed_save_does_not_swallow_later_test_reports() {
 
     let draft = app.snapcast_setup_draft().expect("the form stays");
     assert!(!draft.busy, "the Test completion cleared the busy flag");
-    assert_eq!(draft.success, "Snapcast setup checks out");
-    assert_eq!(draft.error, "", "the success line replaced the error");
+    assert!(draft.running.is_none(), "the form paints no result");
+    assert_eq!(app.newest_toast_text(), "Snapcast setup checks out");
+    assert_eq!(
+        app.newest_toast_severity(),
+        ToastSeverity::Success,
+        "the Test's success replaced the failure's toast"
+    );
 }
 
 /// Owns the re-adoption catch-up (add-snapcast-service): re-adopting a
@@ -571,33 +684,34 @@ fn readopting_a_worker_forgets_the_attempts_unanswered_requests() {
 /// with the refusal naming the port field (design D11).
 fn app_with_refused_port() -> App {
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form("music.local".into(), "0".into());
+    app.fill_snapcast_setup_form(fields("music.local", "0", "", "", ""));
     app.submit_snapcast_setup();
     app
 }
 
 /// Contract (change `per-source-settings-pages`, design D11 *Timing*): the
 /// refused field's own keystroke clears the Snapcast form's refusal, which lives
-/// in the core because the form does.
+/// in the core because the form does: the window sends the field's name.
 #[test]
 fn a_keystroke_in_the_refused_snapcast_field_clears_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_refused_port();
 
-    app.fill_snapcast_setup_port("1780".into());
+    app.clear_snapcast_setup_refusal("snapcastPort");
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(draft.refusal, None);
 }
 
 /// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
-/// keystroke in another Snapcast field leaves the refusal standing.
+/// keystroke in another Snapcast field leaves the refusal standing, because the
+/// clear names the refused field alone.
 #[test]
 fn a_keystroke_in_another_snapcast_field_keeps_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_refused_port();
 
-    app.fill_snapcast_setup_host("music.example".into());
+    app.clear_snapcast_setup_refusal("snapcastHost");
 
     let draft = app.snapcast_setup_draft().expect("the form stays open");
     assert_eq!(

@@ -1,128 +1,201 @@
 //! A Services card's setup form, as the paint and the content cursor both read
-//! it (PR 1091 review, 2026-12-03): the four footer buttons with their enabled
-//! facts, the fields each well paints, and the dirty rules the enabled facts
-//! read. One module owns both sides' answers, so the cursor's stops and the
-//! paint's controls cannot disagree: the card paints the buttons and fields
-//! this module lists, and the card's entries walk the same lists.
+//! it (PR 1091 review, 2026-12-03): the three footer buttons with their enabled
+//! facts, the fields each well paints, and the field lists the fill writes and
+//! the Submit sends (change `unify-service-setup-lifecycle`, design D2, D4).
+//! One module owns both sides' answers, so the cursor's stops and the paint's
+//! controls cannot disagree: the card paints the buttons and fields this module
+//! lists, and the card's entries walk the same lists.
 //!
-//! The enabled facts are the connection page's rule: Save and Cancel answer a
-//! draft that differs from the saved setup, Test and Clear answer a saved
-//! setup, and Save keeps no fact of its own while an attempt runs. A footer
+//! The enabled facts are the connection page's rule: Save and Test answer an
+//! attempt that is not running, and Remove answers a saved setup. A footer
 //! button that is not enabled is painted unavailable and refuses its
 //! activation, so a disabled control never runs its command.
+//!
+//! The picks' builders live here too (change `unify-service-setup-lifecycle`,
+//! design D9): the Snapclient mixer and player menus, and the Subsonic form's
+//! Library layout menu, so the paint and the content cursor's activation open
+//! one menu from one list.
 
 use dioxus_native::prelude::*;
 
+use mbv_client_core::forms::{
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    SUBSONIC_LAYOUT_ALBUM_ONLY, SUBSONIC_LAYOUT_FIELD, SUBSONIC_LAYOUT_GROUPED,
+    SUBSONIC_SETUP_RULES,
+};
+
 use crate::bridge::frame::settings::GuiSettingsContent;
-use crate::bridge::frame::settings::services::{GuiSettingsSetup, GuiSettingsSnapcast};
-use crate::bridge::settings::SnapcastSettingsCommand;
+use crate::bridge::frame::settings::services::{
+    GuiSettingsSetup, GuiSettingsSnapcast, GuiSetupService,
+};
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
 
 use super::entries::entry_id;
 use super::state::{
-    AudiobookshelfSetupDraft, ChoiceMenu, EmbySetupDraft, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS,
-    SettingsForm, SettingsState, SettingsUiState, SubsonicSetupDraft,
+    ChoiceMenu, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState,
 };
 
-/// The Snapclient player control's name, as the well's pick and the content
-/// cursor name it (change `snapclient-local-options`): a choice control, which
-/// Enter opens instead of typing into.
-pub const SNAPCLIENT_PLAYER_FIELD: &str = "snapclientPlayer";
+/// The field names the Snapcast form's picks answer to, re-exported from the
+/// form's rules so the well's pick and the content cursor name one field
+/// (change `unify-service-setup-lifecycle`, design D2).
+pub use mbv_client_core::forms::{SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD};
 
-/// The Snapclient mixer control's name, as the well's pick and the content
-/// cursor name it (change `snapclient-local-options`): a choice control, which
-/// Enter opens instead of typing into.
-pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";
+/// The Snapcast form's connection fields' count: the host, the port, and the
+/// three certificate paths, which come before the local Snapclient's own.
+const CONNECTION_FIELDS: usize = 5;
 
-/// One control of the Snapcast card's Snapclient preference well, in paint
-/// order (change `snapclient-local-options`): the text fields, and the two
-/// picks. The well paints these controls and the content cursor walks the same
-/// list, so the cursor visits exactly the controls the well paints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SnapclientControl {
-    Host,
-    Port,
-    Player,
-    Soundcard,
-    Latency,
-    Mixer,
-}
-
-impl SnapclientControl {
-    /// The `data-settings-field` name the well paints and the cursor walks.
-    #[must_use]
-    pub fn wire(self) -> &'static str {
-        match self {
-            Self::Host => "snapclientHost",
-            Self::Port => "snapclientPort",
-            Self::Player => SNAPCLIENT_PLAYER_FIELD,
-            Self::Soundcard => "snapclientSoundcard",
-            Self::Latency => "snapclientLatency",
-            Self::Mixer => SNAPCLIENT_MIXER_FIELD,
-        }
-    }
-}
-
-/// The Snapcast card's Snapclient preference well's controls for `player`, in
-/// paint order: the host and port overrides, the player pick, the soundcard
-/// and the local latency, then the mixer pick. The soundcard and the latency
-/// apply only under the ALSA player, so under the Pulse player they are absent
-/// from this list — not painted, and not a cursor stop. The well paints only
-/// while Snapcast has a saved setup.
+/// The Snapcast fields the card paints, in rule order, over the facts it reads
+/// (change `unify-service-setup-lifecycle`, design D10): the connection's five —
+/// the host, the port, the CA certificate, the client certificate, and the
+/// client key — then the local Snapclient's host, port, soundcard, latency,
+/// player, and mixer while a setup is saved. The soundcard and the latency apply
+/// only under the ALSA player, so under the Pulse player they are absent from
+/// this list — not painted, and not a cursor stop. `player` is the form's own
+/// player pick — the value its field holds, see [`snapclient_player`] — so
+/// picking ALSA reveals the two fields in the same Save, before any Save has
+/// written the pick. The paint and the content cursor both walk this list, so
+/// a field cannot paint without a stop.
 #[must_use]
-pub fn snapclient_controls(player: mbv_config::Player) -> Vec<SnapclientControl> {
-    let mut controls = vec![
-        SnapclientControl::Host,
-        SnapclientControl::Port,
-        SnapclientControl::Player,
-    ];
+pub fn snapcast_field_names(configured: bool, player: mbv_config::Player) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = SNAPCAST_SETUP_RULES[..CONNECTION_FIELDS]
+        .iter()
+        .map(|rule| rule.name)
+        .collect();
+    if !configured {
+        return names;
+    }
+    names.extend([
+        mbv_client_core::forms::SNAPCLIENT_HOST_FIELD,
+        mbv_client_core::forms::SNAPCLIENT_PORT_FIELD,
+    ]);
     if player == mbv_config::Player::Alsa {
-        controls.push(SnapclientControl::Soundcard);
-        controls.push(SnapclientControl::Latency);
+        names.extend([
+            mbv_client_core::forms::SNAPCLIENT_SOUNDCARD_FIELD,
+            mbv_client_core::forms::SNAPCLIENT_LATENCY_FIELD,
+        ]);
     }
-    controls.push(SnapclientControl::Mixer);
-    controls
+    names.extend([SNAPCLIENT_PLAYER_FIELD, SNAPCLIENT_MIXER_FIELD]);
+    names
 }
 
-/// The pick menu one Snapclient pick control opens: its control, the rows it
-/// offers, and the cursor on the choice it shows now.
-///
-/// `None` for a text control. The paint and the content cursor's activation
-/// both read this, so a press on the pick and Enter on its entry open the same
-/// menu.
+/// The player the form's player pick shows: the value its field holds, or the
+/// Pulse player an empty field shows — the player the Save writes for a field
+/// that names none (change `unify-service-setup-lifecycle`, design D2).
 #[must_use]
-pub fn snapclient_choice_menu(field: &str, snapcast: &GuiSettingsSnapcast) -> Option<ChoiceMenu> {
+pub fn snapclient_player(values: &[String]) -> mbv_config::Player {
+    pick_value(values, SNAPCLIENT_PLAYER_FIELD)
+        .and_then(mbv_config::Player::parse)
+        .unwrap_or_default()
+}
+
+/// The mixer the form's mixer pick shows: the value its field holds, and
+/// `None` — the Snapclient's own default mixer — for an empty field.
+#[must_use]
+pub fn snapclient_mixer(values: &[String]) -> Option<mbv_config::Mixer> {
+    pick_value(values, SNAPCLIENT_MIXER_FIELD).and_then(mbv_config::Mixer::parse)
+}
+
+/// One Snapcast form value by the field's name, or `None` for a field the
+/// card's rules do not declare.
+fn pick_value<'a>(values: &'a [String], field: &str) -> Option<&'a str> {
+    let index = field_index(SetupCard::Snapcast, field)?;
+    values.get(index).map(String::as_str)
+}
+
+/// The menu the pick `field` opens, or `None` for a field that is no pick
+/// (change `unify-service-setup-lifecycle`, design D2): its cursor rests on the
+/// choice the form's own field holds, so a press on the pick and Enter on its
+/// entry open one menu from one list.
+#[must_use]
+pub fn pick_menu(field: &str, values: &[String]) -> Option<ChoiceMenu> {
     match field {
-        SNAPCLIENT_MIXER_FIELD => Some(ChoiceMenu::new(
-            SNAPCLIENT_MIXER_FIELD,
-            &SNAPCLIENT_MIXERS,
-            Some(snapcast.snapclient_mixer),
-        )),
         SNAPCLIENT_PLAYER_FIELD => Some(ChoiceMenu::new(
             SNAPCLIENT_PLAYER_FIELD,
             &SNAPCLIENT_PLAYERS,
-            Some(snapcast.snapclient_player),
+            Some(snapclient_player(values)),
         )),
+        SNAPCLIENT_MIXER_FIELD => Some(ChoiceMenu::new(
+            SNAPCLIENT_MIXER_FIELD,
+            &SNAPCLIENT_MIXERS,
+            Some(snapclient_mixer(values)),
+        )),
+        SUBSONIC_LAYOUT_FIELD => Some(subsonic_layout_menu(values)),
         _ => None,
     }
 }
 
-/// The command the pick `field` sends for the row `cursor` names, or `None`
-/// for a text control or a cursor past the pick's rows.
+/// The form field one row of the pick `field` writes, with the card that owns
+/// it, or `None` for a field that is no pick and a cursor past its rows (design
+/// D2): a pick is a field of the form, so a choice saves nothing until the
+/// form's Save.
 #[must_use]
-pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastSettingsCommand> {
+pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
     match field {
-        SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS
-            .get(cursor)
-            .copied()
-            .map(|mixer| SnapcastSettingsCommand::SnapclientMixer { mixer }),
         SNAPCLIENT_PLAYER_FIELD => SNAPCLIENT_PLAYERS
             .get(cursor)
-            .copied()
-            .map(|player| SnapcastSettingsCommand::SnapclientPlayer { player }),
+            .map(|player| (SetupCard::Snapcast, player.as_str().to_owned())),
+        SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS.get(cursor).map(|mixer| {
+            let value = mixer.map_or_else(String::new, |mixer| mixer.as_str().to_owned());
+            (SetupCard::Snapcast, value)
+        }),
+        SUBSONIC_LAYOUT_FIELD => {
+            let layout = subsonic_layout_at(cursor)?;
+            Some((SetupCard::Subsonic, layout.to_owned()))
+        }
         _ => None,
     }
+}
+
+/// The Library layouts the Subsonic form's pick offers, in menu order (change
+/// `unify-service-setup-lifecycle`, design D9): the value the form's field
+/// holds and the label the pick paints. The grouped shape comes first because
+/// it is the one the spec names first, and a form that holds no value shows the
+/// album-only default the commit would write.
+pub const SUBSONIC_LAYOUTS: [(&str, &str); 2] = [
+    (SUBSONIC_LAYOUT_GROUPED, "Groups, then albums"),
+    (SUBSONIC_LAYOUT_ALBUM_ONLY, "Albums only"),
+];
+
+/// The layout the Subsonic form's pick shows now: the value its field holds, or
+/// the album-only default a form the fill has not reached yet paints — the
+/// value the commit writes for a field that names none.
+#[must_use]
+fn subsonic_layout_value(values: &[String]) -> &str {
+    field_index(SetupCard::Subsonic, SUBSONIC_LAYOUT_FIELD)
+        .and_then(|index| values.get(index))
+        .filter(|value| !value.is_empty())
+        .map_or(SUBSONIC_LAYOUT_ALBUM_ONLY, String::as_str)
+}
+
+/// The row the Subsonic form's Library layout pick shows now: the layout its
+/// field holds, or the first row while it names none of them.
+#[must_use]
+pub fn subsonic_layout_index(values: &[String]) -> usize {
+    subsonic_layout_menu(values).cursor
+}
+
+/// The menu the Subsonic form's Library layout pick opens (change
+/// `unify-service-setup-lifecycle`, design D9): the two layouts the spec names,
+/// with the cursor on the layout the form shows now. A pick is a field of the
+/// form (design D2), so the menu reads the field the fill wrote and carries no
+/// saved fact of its own — and the same builder serves the paint and the
+/// content cursor's activation, as the Snapclient picks' does.
+#[must_use]
+pub fn subsonic_layout_menu(values: &[String]) -> ChoiceMenu {
+    let layouts = SUBSONIC_LAYOUTS.map(|(value, _)| value);
+    ChoiceMenu::new(
+        SUBSONIC_LAYOUT_FIELD,
+        &layouts,
+        Some(subsonic_layout_value(values)),
+    )
+}
+
+/// The layout value the pick's row `index` names, or `None` for a cursor past
+/// its rows: the value one choice writes into the form's field.
+#[must_use]
+fn subsonic_layout_at(index: usize) -> Option<&'static str> {
+    SUBSONIC_LAYOUTS.get(index).map(|(value, _)| *value)
 }
 
 /// One Service page that paints the setup footer (the page's visible
@@ -159,20 +232,32 @@ impl SetupCard {
             Self::Snapcast => SettingsForm::SnapcastSetup,
         }
     }
+
+    /// The bridge Service whose `SetupSave` and `SetupTest` commands carry
+    /// this card's fields (design D2).
+    #[must_use]
+    pub fn setup_service(self) -> GuiSetupService {
+        match self {
+            Self::Emby => GuiSetupService::Emby,
+            Self::Audiobookshelf => GuiSetupService::Audiobookshelf,
+            Self::Subsonic => GuiSetupService::Subsonic,
+            Self::Snapcast => GuiSetupService::Snapcast,
+        }
+    }
 }
 
-/// One of a setup card's four footer buttons, as the paint and the cursor name
-/// it.
+/// One of a setup card's three footer buttons, as the paint and the cursor
+/// name it (change `unify-service-setup-lifecycle`, design D7: the form has no
+/// Cancel).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FooterAction {
-    /// Submits the draft.
+    /// Submits every field of the card's form.
     Save,
-    /// Reverts the draft to the committed values.
-    Cancel,
     /// Checks the typed values without saving them.
     Test,
-    /// Removes the saved setup after its confirmation.
-    Clear,
+    /// Removes the saved setup after its confirmation, leaving the fields as
+    /// they are.
+    Remove,
 }
 
 impl FooterAction {
@@ -181,22 +266,20 @@ impl FooterAction {
     pub fn wire(self) -> &'static str {
         match self {
             Self::Save => "save",
-            Self::Cancel => "cancel",
             Self::Test => "test",
-            Self::Clear => "clear",
+            Self::Remove => "remove",
         }
     }
 
-    /// The button's painted label. Save paints its progress label while the
-    /// attempt runs, as the connection page's Save does.
+    /// The button's painted label. Save paints its progress label while its
+    /// own validation runs, as the connection page's Save does.
     #[must_use]
     pub fn label(self, busy: bool) -> &'static str {
         match self {
             Self::Save if busy => "Checking…",
             Self::Save => "Save",
-            Self::Cancel => "Cancel",
             Self::Test => "Test",
-            Self::Clear => "Clear",
+            Self::Remove => "Remove server…",
         }
     }
 
@@ -205,74 +288,79 @@ impl FooterAction {
     pub fn kind(self) -> ButtonKind {
         match self {
             Self::Save => ButtonKind::Primary,
-            Self::Cancel | Self::Test => ButtonKind::Secondary,
-            Self::Clear => ButtonKind::Destructive,
+            Self::Test => ButtonKind::Secondary,
+            Self::Remove => ButtonKind::Destructive,
         }
     }
 }
 
-/// The four footer buttons a setup card paints, in paint order.
-pub const FOOTER_ACTIONS: [FooterAction; 4] = [
-    FooterAction::Save,
-    FooterAction::Cancel,
-    FooterAction::Test,
-    FooterAction::Clear,
-];
+/// The three footer buttons a setup card paints, in paint order: Remove at the
+/// footer's leading edge, apart from Test and Save at the trailing edge (change
+/// `unify-service-setup-lifecycle`, design D7). The content cursor walks this
+/// list too, so its stops are the painted controls in the painted order.
+pub const FOOTER_ACTIONS: [FooterAction; 3] =
+    [FooterAction::Remove, FooterAction::Test, FooterAction::Save];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
-/// Test and Clear), whether an attempt runs (which keeps Save from sending a
-/// second one), and whether the draft differs from the saved setup (which
-/// gates Save and Cancel).
+/// Remove), whether the Save's validation runs, and whether any attempt runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetupFacts {
     pub configured: bool,
     pub busy: bool,
-    pub dirty: bool,
+    /// Whether an attempt's progress text is up: a Save sets it with `busy`, a
+    /// Test sets it alone (the core's Test submits never set `busy`).
+    pub running: bool,
 }
 
 impl SetupFacts {
-    /// Whether one action acts on these facts.
+    /// Whether an attempt runs — a Save or a Test — which is the one fact the
+    /// spec's availability rule names: Save and Test act while no attempt runs.
+    #[must_use]
+    pub fn attempt_running(self) -> bool {
+        self.busy || self.running
+    }
+
+    /// Whether one action acts on these facts. Save and Test act while no
+    /// attempt runs — the dirty check is gone, so a Save sends whatever the
+    /// fields hold and a Test checks those fields whatever is saved (change
+    /// `unify-service-setup-lifecycle`, design D2, D7), and Remove needs a
+    /// saved setup to remove.
     #[must_use]
     pub fn enables(self, action: FooterAction) -> bool {
         match action {
-            FooterAction::Save => self.dirty && !self.busy,
-            FooterAction::Cancel => self.dirty,
-            FooterAction::Test | FooterAction::Clear => self.configured,
+            FooterAction::Save | FooterAction::Test => !self.attempt_running(),
+            FooterAction::Remove => self.configured,
         }
     }
 }
 
-/// The facts one card's footer reads, off the shown frame and the window's
-/// drafts.
+/// The facts one card's footer reads, off the shown frame. A Test's attempt
+/// rides `running` alone, so the availability rule reads both facts.
 #[must_use]
-pub fn setup_facts(
-    card: SetupCard,
-    content: &GuiSettingsContent,
-    ui: &SettingsUiState,
-) -> SetupFacts {
+pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts {
     match card {
         SetupCard::Emby => {
             let setup = content.emby_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: emby_dirty(ui, setup),
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Audiobookshelf => {
             let setup = content.audiobookshelf_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: audiobookshelf_dirty(ui, setup),
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Subsonic => {
             let setup = content.subsonic_setup();
             SetupFacts {
-                configured: setup.saved.configured(),
+                configured: setup.saved_setup.configured(),
                 busy: setup.busy,
-                dirty: subsonic_dirty(ui, setup),
+                running: setup.running.is_some(),
             }
         }
         SetupCard::Snapcast => {
@@ -280,7 +368,7 @@ pub fn setup_facts(
             SetupFacts {
                 configured: snapcast.configured(),
                 busy: snapcast.setup.busy,
-                dirty: snapcast_dirty(snapcast),
+                running: snapcast.setup.running.is_some(),
             }
         }
     }
@@ -304,13 +392,8 @@ pub fn service_enabled(card: SetupCard, content: &GuiSettingsContent) -> bool {
 /// disabled state and the cursor's activation reads before it sends. A disabled
 /// Service's actions do not act, whatever its form holds.
 #[must_use]
-pub fn footer_acts(
-    card: SetupCard,
-    action: FooterAction,
-    content: &GuiSettingsContent,
-    ui: &SettingsUiState,
-) -> bool {
-    service_enabled(card, content) && setup_facts(card, content, ui).enables(action)
+pub fn footer_acts(card: SetupCard, action: FooterAction, content: &GuiSettingsContent) -> bool {
+    service_enabled(card, content) && setup_facts(card, content).enables(action)
 }
 
 /// Mark each of a well's fields with the facts both sides read: the entry id
@@ -322,8 +405,7 @@ pub fn footer_acts(
 /// names no field here.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
-/// passes its own form and the ask never derives it from the card (the
-/// Snapcast preferences well's hold is not its card's setup form). The card
+/// passes its own form and the ask never derives it from the card. The card
 /// stays the entry-id source, because the cursor walks the painted ids. The
 /// asked fact and the input's own focus ask both read `settings`, so the ask
 /// arms here with the field's focus callback (PR 1091 review, 2026-12-03).
@@ -338,7 +420,20 @@ pub fn mark_fields(
     for field in fields {
         let name = field.rule.name;
         let id = entry_id::service_field(card, name);
-        field.cursor = cursor_id == Some(id.as_str());
+        let reveal_id = entry_id::service_reveal(card, name);
+        // A secret field also paints its show/hide control's entry (change
+        // `unify-service-setup-lifecycle`, design D6). The control stands in
+        // the field, so the field's own cursor fill marks the control's stop.
+        if let Some(reveal) = field.reveal.as_mut() {
+            field.cursor |= cursor_id == Some(reveal_id.as_str());
+            reveal.attrs.push(Attribute::new(
+                "data-settings-entry",
+                reveal_id,
+                None,
+                false,
+            ));
+        }
+        field.cursor |= cursor_id == Some(id.as_str());
         field.open = Some(ask.as_ref().is_some_and(|ask| ask.focuses(form, name)));
         let ask_settings = settings.clone();
         let ask_field = String::from(name);
@@ -351,99 +446,85 @@ pub fn mark_fields(
     }
 }
 
-/// Whether the Emby form's draft differs from the committed values (the
-/// Emby page's dirty rule): the server URL differs, the username differs
-/// from the committed one, or the password the user typed is non-empty —
-/// the committed username is stored in the setup and compared, while the
-/// committed secret is never in a frame, so a typed secret is the change.
+/// The field rules one card's window-held list follows (change
+/// `unify-service-setup-lifecycle`, design D2): they give the count, the order,
+/// and which field is the secret.
 #[must_use]
-pub fn emby_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.emby_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url
-                || draft.username != committed.committed_username
-                || !draft.password.is_empty()
-        }
-        None => false,
+fn field_rules(card: SetupCard) -> &'static [FormFieldRule] {
+    match card {
+        SetupCard::Emby => &EMBY_SETUP_RULES,
+        SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_RULES,
+        SetupCard::Subsonic => &SUBSONIC_SETUP_RULES,
+        SetupCard::Snapcast => &SNAPCAST_SETUP_RULES,
     }
 }
 
-/// Whether the Audiobookshelf form's draft differs from the committed values,
-/// as [`emby_dirty`] reads Emby's.
+/// One card's field rules, in the order its window-held list follows (design
+/// D2): the names the fill's backfill walks beside the filled values.
 #[must_use]
-pub fn audiobookshelf_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.audiobookshelf_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url || !draft.api_key.is_empty()
-        }
-        None => false,
-    }
+pub fn card_rules(card: SetupCard) -> &'static [FormFieldRule] {
+    field_rules(card)
 }
 
-/// The Subsonic form's dirty rule, as [`emby_dirty`] reads Emby's: the form is
-/// Emby's shape, a server URL, an account name, and a password.
+/// The index of `field` in a card's rule order, or `None` when no field
+/// answers to that name.
 #[must_use]
-pub fn subsonic_dirty(ui: &SettingsUiState, committed: &GuiSettingsSetup) -> bool {
-    match &ui.subsonic_setup {
-        Some(draft) => {
-            draft.server_url != committed.committed_server_url
-                || draft.username != committed.committed_username
-                || !draft.password.is_empty()
-        }
-        None => false,
-    }
+pub fn field_index(card: SetupCard, field: &str) -> Option<usize> {
+    field_rules(card).iter().position(|rule| rule.name == field)
 }
 
-/// Whether the Snapcast form's fields differ from the committed setup (the
-/// Snapcast page's dirty rule): any of the five typed fields differs from the
-/// committed setup's, where no saved setup commits empty values. The Snapcast
-/// form lives in the core, so its typed values and the committed ones ride
-/// the frame rather than a window draft; both carry a TLS host's `wss://`
-/// prefix, so a saved TLS setup is not dirty.
+/// Whether the field `name` fills from the frame's committed values (design
+/// D4): the server URL, the account name, and the Subsonic layout pick — every
+/// field but the secrets, which fill empty because no frame carries a
+/// credential. A committed value that arrives after the fill backfills its
+/// empty field (see `state::sync`).
 #[must_use]
-pub fn snapcast_dirty(snapcast: &GuiSettingsSnapcast) -> bool {
-    let setup = &snapcast.setup;
-    [
-        &setup.host,
-        &setup.port,
-        &setup.ca_file,
-        &setup.cert_file,
-        &setup.key_file,
-    ]
-    .into_iter()
-    .ne(setup.committed.iter())
+pub fn fills_from_saved(name: &str) -> bool {
+    matches!(name, "serverUrl" | "username" | SUBSONIC_LAYOUT_FIELD)
 }
 
-/// The draft a Service form starts from, with the typed username, password,
-/// and API key cleared: the empty Emby form over `server_url`.
+/// The empty field values a card the fill has not reached yet paints: one
+/// empty value per field, in rule order.
 #[must_use]
-pub fn emby_draft(committed: &GuiSettingsSetup) -> EmbySetupDraft {
-    EmbySetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        username: committed.committed_username.clone(),
-        password: String::new(),
-    }
+pub fn empty_values(card: SetupCard) -> Vec<String> {
+    vec![String::new(); field_rules(card).len()]
 }
 
-/// The empty Audiobookshelf form over the committed server URL, as
-/// [`emby_draft`] builds Emby's. The API key never seeds: an empty field
-/// keeps the saved key (change `per-source-settings-pages`).
+/// The values a connection page fills with (change
+/// `unify-service-setup-lifecycle`, design D4): the saved values in rule order,
+/// with the secret field empty. A filled secret is empty because an empty field
+/// keeps the saved credential and no frame carries one. The Snapcast card fills
+/// through [`snapcast_values`]: its frame carries all eleven committed values.
 #[must_use]
-pub fn audiobookshelf_draft(committed: &GuiSettingsSetup) -> AudiobookshelfSetupDraft {
-    AudiobookshelfSetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        api_key: String::new(),
-    }
+pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Vec<String> {
+    field_rules(card)
+        .iter()
+        .map(|rule| saved_value(rule.name, committed))
+        .collect()
 }
 
-/// The empty Subsonic form over the committed server URL and account name, as
-/// [`emby_draft`] builds Emby's (change `add-subsonic-service`, design D9). The
-/// password never seeds: an empty field keeps the saved credential.
+/// The Snapcast card's field values (change `unify-service-setup-lifecycle`,
+/// design D4, D10): the frame's committed eleven values, in
+/// [`SNAPCAST_SETUP_RULES`] order — the connection's five and the local
+/// Snapclient's six. The form has no secret, so every value fills from the
+/// saved one.
 #[must_use]
-pub fn subsonic_draft(committed: &GuiSettingsSetup) -> SubsonicSetupDraft {
-    SubsonicSetupDraft {
-        server_url: committed.committed_server_url.clone(),
-        username: committed.committed_username.clone(),
-        password: String::new(),
+pub fn snapcast_values(snapcast: &GuiSettingsSnapcast) -> Vec<String> {
+    snapcast.setup.committed.to_vec()
+}
+
+/// The saved value the field `name` fills with: the server URL and the account
+/// name come from the frame's committed values, and every other field — the
+/// secret — fills empty (design D4).
+fn saved_value(name: &str, committed: &GuiSettingsSetup) -> String {
+    match name {
+        "serverUrl" => committed.committed_server_url.clone(),
+        "username" => committed.committed_username.clone(),
+        // The Subsonic form's pick fills from the layout in force, so it shows
+        // the shape the configuration names (change
+        // `unify-service-setup-lifecycle`, design D9). A form with no pick
+        // leaves this empty.
+        SUBSONIC_LAYOUT_FIELD => committed.layout.clone(),
+        _ => String::new(),
     }
 }

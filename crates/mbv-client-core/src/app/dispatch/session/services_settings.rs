@@ -1,5 +1,7 @@
 use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::service_startup::SnapcastSetupRequest;
 use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
@@ -124,56 +126,26 @@ impl App {
     }
 
     /// Fill the Snapcast setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby: the window content sends
-    /// a form's values as one command, and the shared submit validates them.
-    pub fn fill_snapcast_setup_form(&mut self, host: String, port: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
-        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
-    }
-
-    /// Change the Snapcast setup form's host field with one field's keystroke:
-    /// only the edited field changes, so a keystroke in one field never
-    /// carries the other field's value captured at a stale render (PR 1091
-    /// review, 2026-12-03). The whole-form fill stays for a command that sets
-    /// both fields.
-    pub fn fill_snapcast_setup_host(&mut self, host: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::HOST_FIELD, host);
-    }
-
-    /// Change the Snapcast setup form's port field with one field's keystroke,
-    /// as [`Self::fill_snapcast_setup_host`] changes the host.
-    pub fn fill_snapcast_setup_port(&mut self, port: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::PORT_FIELD, port);
-    }
-
-    /// Change the Snapcast setup form's CA file field (change
-    /// `add-snapcast-wss`), as [`Self::fill_snapcast_setup_host`] changes the
-    /// host.
-    pub fn fill_snapcast_setup_ca_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::CA_FILE_FIELD, path);
-    }
-
-    /// Change the Snapcast setup form's client certificate field.
-    pub fn fill_snapcast_setup_cert_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::CERT_FILE_FIELD, path);
-    }
-
-    /// Change the Snapcast setup form's client key field.
-    pub fn fill_snapcast_setup_key_file(&mut self, path: String) {
-        self.fill_snapcast_setup_field(snapcast_setup_input::KEY_FILE_FIELD, path);
-    }
-
-    /// Change one Snapcast setup form field, opening the form while it is
-    /// closed: only that field changes, and a refusal the form holds for this
-    /// field clears with the keystroke (change `per-source-settings-pages`,
-    /// design D11 *Timing*).
-    fn fill_snapcast_setup_field(&mut self, field: usize, value: String) {
+    /// [`Self::fill_emby_setup_form`] does for Emby: the eleven values arrive in
+    /// [`forms::SNAPCAST_SETUP_RULES`] order, and the shared submit validates
+    /// them.
+    pub fn fill_snapcast_setup_form(
+        &mut self,
+        fields: [String; snapcast_setup_input::SETUP_FIELDS],
+    ) {
         if self.setup.snapcast_setup_form.is_none() {
             self.open_snapcast_setup();
         }
         if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields[field] = value;
-            form.clear_refusal_in(forms::SNAPCAST_SETUP_RULES[field].name);
+            form.fields = fields;
+        }
+    }
+
+    /// Drop the Snapcast form's refusal when it names `field`, as
+    /// [`Self::clear_emby_setup_refusal`] does for Emby.
+    pub fn clear_snapcast_setup_refusal(&mut self, field: &str) {
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.clear_refusal_in(field);
         }
     }
 
@@ -195,43 +167,22 @@ impl App {
         }
     }
 
-    /// Cancel the Snapcast setup form: the fields are always visible, so the
-    /// form stays mounted and its fields revert to the committed setup while
-    /// a running validation is cancelled.
+    /// Submit the Snapcast setup form (spec `snapcast-service`, change
+    /// `add-snapcast-wss`): the required check
+    /// ([`crate::forms::check_required`]) refuses an empty host or port first,
+    /// the form's parses
+    /// ([`snapcast_setup_input::parse_setup_form`] and
+    /// [`snapcast_setup_input::SnapclientValues::of_fields`]) refuse a bad value
+    /// with its message, and
+    /// validation runs off the core thread with a generation-guarded
+    /// completion. A resubmit while one validation runs is refused. The form
+    /// keeps the typed values through validation and connecting: only a Ready
+    /// Service closes it.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned, as
     /// every core reader of it already does.
-    pub fn cancel_snapcast_setup(&mut self) {
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.snapcast_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        // A cancelled re-setup leaves the previous worker running; re-adopt
-        // it so its events apply under the generation the cancellation left.
-        self.snapcast_runtime.readopt_worker();
-        self.setup.snapcast_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            *form = Self::snapcast_form(&config, self.snapcast_runtime.gate.state);
-        } else {
-            self.open_snapcast_setup_from(&config);
-        }
-    }
-
-    /// Submit the Snapcast setup form (spec `snapcast-service`, change
-    /// `add-snapcast-wss`): the required check
-    /// ([`crate::forms::check_required`]) refuses an empty host or port first,
-    /// the form's one parse
-    /// ([`snapcast_setup_input::parse_setup_form`]) refuses a bad value with
-    /// its message, and
-    /// validation runs off the core thread with a generation-guarded
-    /// completion. A resubmit while one validation runs is refused. The form
-    /// keeps the typed values through validation and connecting: only a Ready
-    /// Service (or an explicit cancel) closes it.
     pub fn submit_snapcast_setup(&mut self) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
@@ -248,6 +199,17 @@ impl App {
         form.clear_refusal();
         let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
             Ok(input) => input,
+            Err(refusal) => {
+                form.refuse(refusal);
+                return;
+            }
+        };
+        // The Snapclient values save with the connection (change
+        // `unify-service-setup-lifecycle`, design D10): they are the form's own
+        // submitted fields, so a port or latency that is not a valid number
+        // refuses the Save under its field.
+        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&form.fields) {
+            Ok(snapclient) => snapclient,
             Err(refusal) => {
                 form.refuse(refusal);
                 return;
@@ -270,12 +232,17 @@ impl App {
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: a success line an
-        // earlier Test left must not paint beside this attempt's outcome.
-        form.success.clear();
-        form.error = "Validating Snapcast setup…".into();
+        // The attempt arms over the form's whole report: an earlier Test's
+        // result does not survive it and the progress text is this one's.
+        form.running = Some("Validating Snapcast setup…".into());
         let previous = form.previous_state;
-        let rx = (self.snapcast_setup_validation)(input, generation, previous);
+        let request = SnapcastSetupRequest {
+            input,
+            snapclient,
+            generation,
+            previous_state: previous,
+        };
+        let rx = (self.snapcast_setup_validation)(request);
         self.setup.snapcast_setup_rx = Some(rx);
     }
 
@@ -297,46 +264,6 @@ impl App {
         ));
     }
 
-    /// Cancel the Emby setup form: the fields are always visible, so the
-    /// form stays mounted and its fields revert to the committed values while
-    /// a running validation is cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_emby_setup(&mut self) {
-        if let Some(form) = self.setup.emby_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.emby_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.emby_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        let state = self.emby_runtime.state;
-        self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
-    }
-
-    /// Cancel the Audiobookshelf setup form, as [`Self::cancel_emby_setup`]
-    /// does for Emby.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn cancel_audiobookshelf_setup(&mut self) {
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut()
-            && let Some(generation) = form.generation.take()
-        {
-            self.audiobookshelf_runtime
-                .cancel_setup(generation, form.previous_state);
-        }
-        self.setup.audiobookshelf_setup_rx = None;
-        let config = self.config.lock().unwrap().clone();
-        self.open_audiobookshelf_setup_from(&config);
-    }
-
     /// Submit the Audiobookshelf setup form: the required check
     /// ([`crate::forms::check_required`]) refuses the first empty field, then
     /// the submit either keeps the saved key or spends the typed one.
@@ -352,7 +279,9 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
+        let values =
+            forms::normalize_setup_values(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
         // An empty API key keeps the saved one, which the worker validates
         // against the typed server URL; a changed server URL is a connection
         // the saved key cannot cover, and no saved key leaves the field as the
@@ -360,7 +289,7 @@ impl App {
         let saved_key = covering_audiobookshelf_key(&config, &server_url);
         let saved = saved_key.is_some();
         if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields, saved)
+            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
             form.refuse(refusal);
             return;
@@ -368,7 +297,7 @@ impl App {
         form.clear_refusal();
         form.fields[0].clone_from(&server_url);
         let api_key = match saved_key {
-            Some(key) if form.fields[1].trim().is_empty() => key,
+            Some(key) if forms::value_is_empty(&values[1]) => key,
             _ => std::mem::take(&mut form.fields[1]),
         };
         // The rollback target is the Service state as of this submit, as the
@@ -379,9 +308,8 @@ impl App {
         form.generation = Some(generation);
         form.busy = true;
         // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's success line does not survive it.
-        form.success.clear();
-        form.error = "Validating Audiobookshelf setup…".into();
+        // submit does: an earlier Test's result does not survive it.
+        form.running = Some("Validating Audiobookshelf setup…".into());
         self.setup.audiobookshelf_setup_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
                 server_url,
@@ -395,8 +323,8 @@ impl App {
     /// Test the typed Emby setup against its Service (the Service pages'
     /// always-visible forms, add-snapcast-service): the typed values are
     /// validated without saving them, without changing the committed record,
-    /// the worker, or the Owner signal. The result lands in the form's
-    /// success or error line.
+    /// the worker, or the Owner signal. The result is the one toast it raises
+    /// (design D5 of `unify-service-setup-lifecycle`).
     ///
     /// # Panics
     ///
@@ -406,24 +334,29 @@ impl App {
         let Some(form) = self.setup.emby_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
-        let username = username.trim().to_string();
+        let values = forms::normalize_setup_values(
+            &forms::EMBY_SETUP_RULES,
+            &[
+                server_url.to_owned(),
+                username.to_owned(),
+                password.to_owned(),
+            ],
+        );
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty password tests the saved credential against the committed
         // setup, as the keep-save does; a typed password tests the typed
         // values. A saved credential cannot cover a changed connection, so the
         // check refuses an empty field over a changed identity (design D11).
         let saved = emby_credential_covers(&config, &server_url, &username);
-        let values = [server_url.clone(), username.clone(), password.to_owned()];
         if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
-        form.success.clear();
-        form.error = "Testing Emby connection…".into();
-        if password.trim().is_empty() {
+        form.running = Some("Testing Emby connection…".into());
+        if forms::value_is_empty(&values[2]) {
             // The check admitted the empty password for a saved credential.
             self.setup.emby_test_rx = Some(
                 crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
@@ -436,7 +369,7 @@ impl App {
             config,
             server_url,
             username,
-            password.to_string(),
+            values[2].clone(),
         ));
     }
 
@@ -450,27 +383,28 @@ impl App {
         let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
             return;
         };
-        let server_url = server_url.trim().trim_end_matches('/').to_string();
+        let values = forms::normalize_setup_values(
+            &forms::AUDIOBOOKSHELF_SETUP_RULES,
+            &[server_url.to_owned(), api_key.to_owned()],
+        );
+        let server_url = values[0].clone();
         let config = self.config.lock().unwrap().clone();
         // An empty API key tests the saved one against the typed server URL,
         // as the keep-save validates it.
         let saved_key = covering_audiobookshelf_key(&config, &server_url);
         let saved = saved_key.is_some();
-        let values = [server_url.clone(), api_key.trim().to_owned()];
         if let Err(refusal) =
             forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
         {
-            form.success.clear();
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
         let api_key = match saved_key {
-            Some(key) if api_key.trim().is_empty() => key,
-            _ => api_key.trim().to_string(),
+            Some(key) if forms::value_is_empty(&values[1]) => key,
+            _ => values[1].clone(),
         };
-        form.success.clear();
-        form.error = "Testing Audiobookshelf connection…".into();
+        form.running = Some("Testing Audiobookshelf connection…".into());
         self.setup.audiobookshelf_test_setup_rx =
             Some((self.audiobookshelf_setup_test)(server_url, api_key));
     }
@@ -488,7 +422,6 @@ impl App {
         let mut fields = form.fields.clone();
         host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
         port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
-        form.success.clear();
         if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
             form.refuse(refusal);
             return;
@@ -501,7 +434,7 @@ impl App {
                 return;
             }
         };
-        form.error = "Testing Snapcast connection…".into();
+        form.running = Some("Testing Snapcast connection…".into());
         self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
     }
 
@@ -516,10 +449,13 @@ impl App {
         } else {
             self.emby_runtime.state = form.previous_state;
         }
-        form.busy = false;
+        form.end_attempt();
         form.fields[2].clear();
-        form.error = "Emby setup stopped unexpectedly; check the server and retry".into();
         self.setup.emby_setup_rx = None;
+        self.flash(
+            "Emby setup stopped unexpectedly; check the server and retry".into(),
+            ToastSeverity::Warning,
+        );
     }
 
     ///
@@ -533,8 +469,9 @@ impl App {
         if form.busy {
             return;
         }
-        let server_url = form.fields[0].trim().trim_end_matches('/').to_string();
-        let username = form.fields[1].trim().to_string();
+        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &form.fields);
+        let server_url = values[0].clone();
+        let username = values[1].clone();
         // An empty password keeps the saved credential: the worker revalidates
         // it against the committed setup, so a Save the user made to rename
         // nothing (or to refresh the connection) does not demand a password
@@ -544,12 +481,12 @@ impl App {
         // required check refuses the empty password (design D11).
         let config = self.config.lock().unwrap().clone();
         let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &form.fields, saved) {
+        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
             return;
         }
         form.clear_refusal();
-        let password_kept = form.fields[2].trim().is_empty();
+        let password_kept = forms::value_is_empty(&values[2]);
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
         // The rollback target is the Service state as of this submit, as the
@@ -560,9 +497,8 @@ impl App {
         form.generation = Some(generation);
         form.busy = true;
         // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's success line does not survive it.
-        form.success.clear();
-        form.error = "Validating Emby setup…".into();
+        // submit does: an earlier Test's result does not survive it.
+        form.running = Some("Validating Emby setup…".into());
         let previous = form.previous_state;
         if password_kept {
             self.setup.emby_setup_rx = Some(

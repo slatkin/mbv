@@ -4,9 +4,12 @@
 //! and the queue state a replacement clears.
 
 use crate::app::config::TestStateDirGuard;
+use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
+    SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
+use crate::app::music::music_key;
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::{QueueItem, ServiceKind};
@@ -25,9 +28,21 @@ fn music_folder() -> MusicFolder {
     }
 }
 
-/// A candidate the server accepted: its setup, the password with it, and the
-/// client of those values. No request is sent for any of it.
+/// A candidate the server accepted under the album-only layout: its setup, the
+/// password with it, and the client of those values. No request is sent for any
+/// of it.
 fn candidate(server_url: &str, username: &str) -> SubsonicValidatedCandidate {
+    candidate_with_layout(server_url, username, vec!["album".to_owned()])
+}
+
+/// The same candidate under the Library layout `levels` names (change
+/// `unify-service-setup-lifecycle`, design D9): the layout the Save's pick
+/// carried, which the commit writes.
+fn candidate_with_layout(
+    server_url: &str,
+    username: &str,
+    levels: Vec<String>,
+) -> SubsonicValidatedCandidate {
     SubsonicValidatedCandidate {
         setup: mbv_config::SubsonicSetup::new(server_url, username),
         password: "secret".into(),
@@ -37,6 +52,7 @@ fn candidate(server_url: &str, username: &str) -> SubsonicValidatedCandidate {
             &SubsonicAuth::Password("secret".into()),
         )
         .expect("the candidate's own values build a client"),
+        levels,
     }
 }
 
@@ -82,6 +98,7 @@ fn subsonic_item(track_id: &str) -> QueueItem {
 fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
+    app.answer_subsonic_folder_load_for_test(vec![music_folder()]);
     let config = app.config.lock().unwrap().clone();
     app.ensure_subsonic_setup_form(&config);
     let generation = app.subsonic_runtime.begin_setup();
@@ -113,8 +130,8 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
 }
 
 /// Contract (the Library a commit opens): a commit carries the client but no
-/// Music folder list, so it starts the startup worker's folder listing under
-/// the generation the gate still holds, and that worker's answer stores the
+/// Music folder list, so it runs the shared post-Ready folder load under the
+/// generation the gate still holds, and that worker's answer stores the
 /// folders. Without it the list -- and the Music library with it -- stayed
 /// empty until the next launch.
 #[test]
@@ -143,15 +160,7 @@ fn a_committed_setup_starts_the_music_folder_listing() {
 
     app.apply_subsonic_startup_completion(SubsonicStartupCompletion {
         generation: listing.generation,
-        result: Ok((
-            SubsonicClient::new(
-                COMMITTING_SERVER,
-                "ada",
-                &SubsonicAuth::Password("secret".into()),
-            )
-            .expect("the committed values build a client"),
-            vec![music_folder()],
-        )),
+        result: Ok(SubsonicWorkerStep::Listed(vec![music_folder()])),
     });
 
     assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
@@ -194,9 +203,14 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         .setup
         .subsonic_setup_form
         .as_ref()
-        .expect("the form reports the failure");
+        .expect("a failed Save keeps the form");
     assert!(!form.busy);
-    assert_ne!(form.error, "");
+    assert!(
+        form.running.is_none(),
+        "the failure paints no result in the form"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
+    assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
 }
 
 /// Contract (spec `subsonic-service` *Subsonic follows the singleton Service
@@ -305,4 +319,168 @@ fn a_replacement_clears_owned_state_and_the_queue() {
         }
         _ => panic!("the replacement removes the Subsonic slot"),
     }
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 1.1, design D1): a
+/// replacement runs the one post-Ready Music folder load a first commit runs,
+/// under the committed generation and without a second credential check, so
+/// the new server's Music library fills with no restart. Its answer stores the
+/// folders, as the first commit's does.
+#[test]
+fn a_replacement_runs_the_same_music_folder_load() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, _cmd_rx) = tests::stub_app_with_queue_and_cmd_rx(0);
+    mbv_config::persist_subsonic_setup_and_secret(
+        &committed_setup("https://music.example.test", "ada"),
+        "old-secret",
+    )
+    .expect("the committed setup");
+    app.config.lock().unwrap().subsonic_setup =
+        Some(committed_setup("https://music.example.test", "ada"));
+    let generation = app.subsonic_runtime.begin_setup();
+    app.subsonic_runtime.commit_ready(
+        generation,
+        SubsonicClient::new(
+            "https://music.example.test",
+            "ada",
+            &SubsonicAuth::Password("old-secret".into()),
+        )
+        .expect("the committed values build a client"),
+    );
+    app.setup.pending_subsonic_replacement = Some(
+        crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
+            candidate: candidate(COMMITTING_SERVER, "alan"),
+            previous_state: ServiceState::Ready,
+        },
+    );
+
+    app.replace_subsonic_confirmed(generation);
+
+    let listing = app
+        .setup
+        .subsonic_startup_rx
+        .take()
+        .expect("the replacement starts the same Music folder load");
+    assert!(
+        app.subsonic_runtime.accepts(listing.generation),
+        "the gate accepts the listing the replacement issued"
+    );
+
+    app.apply_subsonic_startup_completion(SubsonicStartupCompletion {
+        generation: listing.generation,
+        result: Ok(SubsonicWorkerStep::Listed(vec![music_folder()])),
+    });
+
+    assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 6.1, design D9; spec
+/// `subsonic-music-library` *The setup form carries the Library layout*): a
+/// successful Save writes the layout its pick carried to `[subsonic.music]`,
+/// and the state the previous shape described goes with it — the folder
+/// listings and the artist levels — while the other Services' levels stay. The
+/// post-Ready folder load that follows lists into the new shape.
+#[test]
+fn a_save_with_a_new_layout_writes_it_and_clears_the_listings() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let config = app.config.lock().unwrap().clone();
+    app.ensure_subsonic_setup_form(&config);
+    let generation = app.subsonic_runtime.begin_setup();
+    let subsonic_level = music_key(ServiceKind::Subsonic, "folder-1:group-1");
+    let emby_level = music_key(ServiceKind::Emby, "album-1");
+    app.subsonic_music
+        .store_roots("folder-1".to_owned(), Vec::new());
+    app.album_artist_levels
+        .insert(subsonic_level.clone(), filled_level());
+    app.album_artist_levels
+        .insert(emby_level.clone(), filled_level());
+
+    app.apply_subsonic_setup_completion(completion(
+        generation,
+        ServiceState::NotConfigured,
+        Ok(candidate_with_layout(
+            COMMITTING_SERVER,
+            "ada",
+            vec!["group".to_owned(), "album".to_owned()],
+        )),
+    ));
+
+    let grouped = vec!["group".to_owned(), "album".to_owned()];
+    assert_eq!(app.config.lock().unwrap().subsonic_music.levels, grouped);
+    assert_eq!(
+        mbv_config::load_config()
+            .expect("the saved configuration parses")
+            .subsonic_music
+            .levels,
+        grouped,
+        "the layout outlives the process"
+    );
+    assert!(
+        !app.subsonic_music.roots_landed("folder-1"),
+        "the listing of the old shape is dropped"
+    );
+    assert!(
+        !app.album_artist_levels.contains_key(&subsonic_level),
+        "the Subsonic artist level of the old shape is dropped"
+    );
+    assert!(
+        app.album_artist_levels.contains_key(&emby_level),
+        "another Service's artist level stays"
+    );
+}
+
+/// A landed level fill, as a warm-up leaves one.
+fn filled_level() -> crate::app::state::app_struct::LevelFillState {
+    crate::app::state::app_struct::LevelFillState::Filled { orphan_risk: false }
+}
+
+/// A receiver its worker never answers: an attempt stays armed and the test
+/// reads only the values the action handed over.
+fn silent<T>() -> std::sync::mpsc::Receiver<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    drop(tx);
+    rx
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 2.1, design D3): Save
+/// and Test hand their worker the password exactly as typed, so a password
+/// that ends in a space reaches the server with the space from either action.
+/// They disagreed before the change: the Save sent the field verbatim while
+/// the Test trimmed it, so the same typed password was one credential to one
+/// action and another to the other.
+#[test]
+fn a_password_that_ends_in_a_space_is_sent_the_same_by_save_and_test() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let (saved_tx, saved_rx) = std::sync::mpsc::channel();
+    app.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
+        let _ = saved_tx.send(request.password);
+        silent()
+    });
+    let (tested_tx, tested_rx) = std::sync::mpsc::channel();
+    app.subsonic_setup_test = Box::new(
+        move |_server_url: String, _username: String, password: String| {
+            let _ = tested_tx.send(password);
+            silent()
+        },
+    );
+    app.fill_subsonic_setup_form([
+        "https://music.example.test".to_owned(),
+        "ada".to_owned(),
+        "secret ".to_owned(),
+        "album".to_owned(),
+    ]);
+
+    app.submit_subsonic_setup();
+    app.test_subsonic_setup("https://music.example.test", "ada", "secret ");
+
+    let saved = saved_rx
+        .try_recv()
+        .expect("the Save hands its password to its worker");
+    let tested = tested_rx
+        .try_recv()
+        .expect("the Test hands its password to its worker");
+    assert_eq!(saved, tested, "the two actions send one password");
+    assert_eq!(saved, "secret ", "the trailing space survives both");
 }

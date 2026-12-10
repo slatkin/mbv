@@ -43,6 +43,20 @@ pub(in crate::app) type SubsonicSetupTest = Box<
         > + Send,
 >;
 
+/// The Subsonic Music folder load seam (design D1 of `add-subsonic-service`):
+/// every path that reaches Ready hands it the committed config and the
+/// generation the gate holds, and it lists the server's Music folders off the
+/// core thread. Production builds it over
+/// `service_startup::start_subsonic_folder_load`; a test installs its own
+/// answer, so the folders a commit lists land without a request.
+pub(in crate::app) type SubsonicFolderLoad = Box<
+    dyn Fn(
+            crate::app::config::Config,
+            mbv_core::service_runtime::SetupGeneration,
+        ) -> SubsonicStartupReceiver
+        + Send,
+>;
+
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
     /// Worker for an Emby startup attempt, initial or retried.
@@ -102,6 +116,17 @@ pub(in crate::app) struct ServiceSetup {
     /// Result channel for a Snapcast setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
+    /// How many times this run saved Emby's setup or confirmed its removal
+    /// (change `unify-service-setup-lifecycle`, design D4): the window has no
+    /// page load, so it refills the setup fields when this rises. It is not
+    /// the setup revision.
+    pub(in crate::app) emby_saved_count: u64,
+    /// Audiobookshelf's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) audiobookshelf_saved_count: u64,
+    /// Subsonic's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) subsonic_saved_count: u64,
+    /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
+    pub(in crate::app) snapcast_saved_count: u64,
 }
 
 impl ServiceSetup {
@@ -132,6 +157,10 @@ impl ServiceSetup {
             snapcast_setup_form: None,
             snapcast_setup_rx: None,
             snapcast_test_rx: None,
+            emby_saved_count: 0,
+            audiobookshelf_saved_count: 0,
+            subsonic_saved_count: 0,
+            snapcast_saved_count: 0,
         }
     }
 }
