@@ -53,7 +53,7 @@ pub fn route_settings_key(
     if let Some(outcome) = kind_menu_key(key, &ui, state) {
         return outcome;
     }
-    if let Some(outcome) = snapclient_choice_menu_key(key, &ui, state) {
+    if let Some(outcome) = pick_choice_menu_key(key, &ui, state) {
         return outcome;
     }
     // (4) A focused text field takes the key.
@@ -299,23 +299,25 @@ fn kind_menu_key(key: &DomKey, ui: &SettingsUiState, state: &SettingsState) -> O
     Some(KeyOutcome::Handled)
 }
 
-/// A Snapclient pick's open menu's step (change `snapclient-local-options`,
-/// spec `snapcast-snapclient`): Esc closes the menu with no change, Enter
-/// chooses the row at the menu's cursor and sends that choice's command, Up and
-/// Down walk the rows, and any other key closes the menu and hands the key back
-/// to the rest of the router. `None` while both picks' menus are closed.
-fn snapclient_choice_menu_key(
+/// An open pick menu's step (change `snapclient-local-options`, spec
+/// `snapcast-snapclient`; change `unify-service-setup-lifecycle`, design D9 adds
+/// the Subsonic form's Library layout pick): Esc closes the menu with no
+/// change, Enter chooses the row at the menu's cursor and sends what that
+/// choice does, Up and Down walk the rows, and any other key closes the menu
+/// and hands the key back to the rest of the router. `None` while no pick's
+/// menu is open.
+fn pick_choice_menu_key(
     key: &DomKey,
     ui: &SettingsUiState,
     state: &SettingsState,
 ) -> Option<KeyOutcome> {
-    let menu = ui.snapclient_choice_menu?;
+    let menu = ui.choice_menu?;
     match menu_key(key) {
-        MenuKey::Close => state.close_snapclient_choice_menu(),
-        MenuKey::Choose => state.choose_snapclient_choice(menu.field, menu.cursor),
-        MenuKey::Move(step) => state.move_snapclient_choice_menu_cursor(step),
+        MenuKey::Close => state.close_choice_menu(),
+        MenuKey::Choose => state.choose_choice(menu.field, menu.cursor),
+        MenuKey::Move(step) => state.move_choice_menu_cursor(step),
         MenuKey::Other => {
-            state.close_snapclient_choice_menu();
+            state.close_choice_menu();
             return None;
         }
     }

@@ -12,10 +12,12 @@ use mbv_client_core::forms::{self, FormRefusal};
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
-use crate::bridge::frame::settings::services::{GuiSettingsSnapcast, GuiSetupService};
+use crate::bridge::frame::settings::services::GuiSetupService;
 use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 
-use super::{FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState, feed_name_rule};
+use super::{
+    ChoiceMenu, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState, feed_name_rule,
+};
 use crate::window::settings::service_setup::{self, FooterAction, SetupCard};
 
 impl SettingsState {
@@ -197,56 +199,59 @@ impl SettingsState {
         });
     }
 
-    /// Open the Snapclient pick `field` names on the choice it shows now, or
-    /// close it when it is open (change `snapclient-local-options`: the mixer
-    /// and the player are choices, not free text). `snapcast` is the frame's
-    /// card, so the cursor starts on the saved choice; a pick that saves none
-    /// opens on its first row, which is the default the field shows.
-    pub fn toggle_snapclient_choice_menu(
-        &self,
-        snapcast: &GuiSettingsSnapcast,
-        field: &'static str,
-    ) {
+    /// Open the pick menu `menu` names on the choice it shows now, or close the
+    /// open one (change `snapclient-local-options`: the mixer and the player
+    /// are choices, not free text; change `unify-service-setup-lifecycle`,
+    /// design D9 adds the Subsonic form's Library layout pick to the one menu).
+    /// The menu's own builder puts the cursor on the value the pick shows, and
+    /// `None` for a field that names no pick opens nothing.
+    pub fn toggle_choice_menu(&self, menu: Option<ChoiceMenu>) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_choice_menu = match ui.snapclient_choice_menu {
+            ui.choice_menu = match ui.choice_menu {
                 Some(_) => None,
-                None => service_setup::snapclient_choice_menu(field, snapcast),
+                None => menu,
             };
         });
     }
 
-    /// Close the open Snapclient pick menu with no change (Esc, a press
-    /// outside it).
-    pub fn close_snapclient_choice_menu(&self) {
+    /// Close the open pick menu with no change (Esc, a press outside it).
+    pub fn close_choice_menu(&self) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_choice_menu = None;
+            ui.choice_menu = None;
         });
     }
 
-    /// Move the open Snapclient pick menu's cursor one row, inside the list's
-    /// ends (Up and Down while the menu holds the keyboard).
-    pub fn move_snapclient_choice_menu_cursor(&self, step: isize) {
+    /// Move the open pick menu's cursor one row, inside the list's ends (Up and
+    /// Down while the menu holds the keyboard).
+    pub fn move_choice_menu_cursor(&self, step: isize) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            if let Some(menu) = &mut ui.snapclient_choice_menu {
+            if let Some(menu) = &mut ui.choice_menu {
                 let last = menu.entries.saturating_sub(1);
                 menu.cursor = menu.cursor.saturating_add_signed(step).min(last);
             }
         });
     }
 
-    /// Choose the row `cursor` names in the pick `field` names: the command
-    /// carries the choice to the core, which saves it and signals the local
-    /// Owner, and the menu closes. A cursor past the pick's rows sends nothing.
-    pub fn choose_snapclient_choice(&self, field: &'static str, cursor: usize) {
+    /// Choose the row `cursor` names in the pick `field` names. A Snapclient
+    /// pick's choice rides a command to the core, which saves it and signals the
+    /// local Owner; the Subsonic form's Library layout pick is a field of the
+    /// form (change `unify-service-setup-lifecycle`, design D2, D9), so its
+    /// choice writes that field and sends nothing. Either way the menu closes,
+    /// and a cursor past the pick's rows changes nothing.
+    pub fn choose_choice(&self, field: &'static str, cursor: usize) {
         let command = service_setup::snapclient_choice_command(field, cursor);
+        let layout = service_setup::subsonic_layout_at(cursor)
+            .filter(|_| field == forms::SUBSONIC_LAYOUT_FIELD);
         let mut ui = self.ui;
         ui.with_mut(|ui| {
-            ui.snapclient_choice_menu = None;
+            ui.choice_menu = None;
         });
-        if let Some(command) = command {
+        if let Some(layout) = layout {
+            self.edit_setup_field(SetupCard::Subsonic, field, None, layout.to_owned());
+        } else if let Some(command) = command {
             self.link.settings(GuiSettingsCommand::Snapcast(command));
         }
     }

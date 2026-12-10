@@ -207,6 +207,7 @@ static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
     busy: false,
     running: None,
     refusal: None,
+    layout: String::new(),
 };
 
 impl GuiSettingsContent {

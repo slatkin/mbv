@@ -202,13 +202,57 @@ pub const AUDIOBOOKSHELF_SETUP_RULES: [FormFieldRule; 2] = [
 ];
 
 /// The Subsonic setup form's fields, in paint order: the server URL, the
-/// username, and the password, which a saved credential covers while the
-/// connection is unchanged.
-pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 3] = [
+/// username, the password, which a saved credential covers while the
+/// connection is unchanged, and the Library layout pick, whose value is the
+/// layout it shows (change `unify-service-setup-lifecycle`, design D2, D9).
+pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 4] = [
     FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
     FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+    FormFieldRule::new(
+        SUBSONIC_LAYOUT_FIELD,
+        "Library layout",
+        Requirement::Optional,
+    ),
 ];
+
+/// The name of the Subsonic form's Library layout pick (change
+/// `unify-service-setup-lifecycle`, design D9): a pick is a field of the form,
+/// so the layout travels to the Save the way every other value does (design
+/// D2).
+pub const SUBSONIC_LAYOUT_FIELD: &str = "subsonicLayout";
+
+/// The layout value that names the grouped shape, `levels`
+/// `["group", "album"]`: one group per artist, then its albums.
+pub const SUBSONIC_LAYOUT_GROUPED: &str = "group,album";
+
+/// The layout value that names the album-only shape, `levels` `["album"]`,
+/// which is the default.
+pub const SUBSONIC_LAYOUT_ALBUM_ONLY: &str = "album";
+
+/// The `[subsonic.music]` levels the form's layout value names: the grouped
+/// shape for [`SUBSONIC_LAYOUT_GROUPED`], and the album-only default for every
+/// other value — the answer the configuration parser gives for a list it does
+/// not name, so a form value the parse would refuse writes the default.
+#[must_use]
+pub fn subsonic_levels(layout: &str) -> Vec<String> {
+    match layout.trim() {
+        SUBSONIC_LAYOUT_GROUPED => vec!["group".to_owned(), "album".to_owned()],
+        _ => vec!["album".to_owned()],
+    }
+}
+
+/// The layout value that names `levels`, the inverse of [`subsonic_levels`]:
+/// the value the form's pick seeds from the committed layout, so the pick
+/// shows the layout in force.
+#[must_use]
+pub fn subsonic_layout(levels: &[String]) -> &'static str {
+    if matches!(levels, [group, album] if group.as_str() == "group" && album.as_str() == "album") {
+        SUBSONIC_LAYOUT_GROUPED
+    } else {
+        SUBSONIC_LAYOUT_ALBUM_ONLY
+    }
+}
 
 /// The Snapcast setup form's fields, in paint order: the host and the port
 /// (indexes 0 and 1, as `snapcast_setup_input` names them), then the three

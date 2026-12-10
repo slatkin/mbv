@@ -265,10 +265,14 @@ pub struct SettingsUiState {
     /// refusal until its field takes a keystroke, so this fact keeps the move
     /// to once per refusal; a frame that reports none clears it.
     pub focused_refusal: Option<FormRefusal>,
-    /// The open Snapclient pick menu, or `None` while both are closed (change
-    /// `snapclient-local-options`): the mixer and the player picks. A pick's
-    /// value is the frame's; only the open fact and its cursor live here.
-    pub snapclient_choice_menu: Option<ChoiceMenu>,
+    /// The open pick menu, or `None` while none is open (change
+    /// `snapclient-local-options`; change `unify-service-setup-lifecycle`,
+    /// design D9 adds the Subsonic form's Library layout pick): the Snapclient
+    /// mixer and player picks, and the layout pick of one setup form. Only one
+    /// menu is open at a time, so the screen holds one. A Snapclient pick's
+    /// value is the frame's; the layout pick's is the form's field; only the
+    /// open fact and its cursor live here.
+    pub choice_menu: Option<ChoiceMenu>,
 }
 
 impl SettingsUiState {
@@ -290,7 +294,7 @@ impl SettingsUiState {
             shown_secrets: Vec::new(),
             feed_form: None,
             focused_refusal: None,
-            snapclient_choice_menu: None,
+            choice_menu: None,
         }
     }
 

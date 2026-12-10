@@ -28,8 +28,8 @@ use crate::window::components::settings_service_pages::{
 use crate::window::sections::SectionRef;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl, mark_fields,
-    snapclient_controls,
+    self, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard, SnapclientControl,
+    mark_fields, snapclient_controls,
 };
 use crate::window::settings::state::{
     SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState, snapclient_choice_index,
@@ -71,6 +71,9 @@ pub(crate) fn snapcast_card(
                 fields: snapcast_setup_fields(settings, snapcast),
                 refusal: snapcast.setup.refusal.as_ref(),
                 running: snapcast.setup.running.as_deref(),
+                // The setup form paints no pick: the Snapclient picks own their
+                // own well (change `unify-service-setup-lifecycle`, design D9).
+                pick: None,
                 cursor_id,
             },
         ))];
@@ -306,7 +309,7 @@ struct SnapclientPick {
 /// `snapcast-snapclient`): the saved choice's painted label, and the menu's
 /// entries — the saved one marked as the chosen one and the entry the open
 /// menu's cursor rests on marked as the cursor. A menu row's press runs
-/// [`SettingsState::choose_snapclient_choice`], which sends that row's command.
+/// [`SettingsState::choose_choice`], which sends that row's command.
 /// A press on the pick and the content cursor's Enter on its entry open the same
 /// menu, and the open menu's keys ride the screen router.
 fn snapclient_pick_choice(
@@ -325,7 +328,7 @@ fn snapclient_pick_choice(
     let open = settings
         .ui
         .read()
-        .snapclient_choice_menu
+        .choice_menu
         .filter(|menu| menu.field == field)
         .map(|menu| menu.cursor);
     let id = entry_id::service_field(SetupCard::Snapcast, field);
@@ -350,10 +353,11 @@ fn snapclient_pick_choice(
             cursor,
             entries,
             onpress: Callback::new(move |()| {
-                toggle.toggle_snapclient_choice_menu(&menu_snapcast, field);
+                let menu = service_setup::snapclient_choice_menu(field, &menu_snapcast);
+                toggle.toggle_choice_menu(menu);
             }),
             on_select: Callback::new(move |index: usize| {
-                choose.choose_snapclient_choice(field, index);
+                choose.choose_choice(field, index);
             }),
             on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
             attrs: vec![

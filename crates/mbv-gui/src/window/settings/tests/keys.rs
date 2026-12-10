@@ -236,7 +236,7 @@ fn walk_snapclient_pick(
     let menu = state
         .ui
         .peek()
-        .snapclient_choice_menu
+        .choice_menu
         .map(|menu| (menu.field, menu.cursor));
     facts
         .lock()
@@ -244,14 +244,14 @@ fn walk_snapclient_pick(
         .push(format!("opened={menu:?}"));
     press(state, facts, "down", "ArrowDown", carried);
     press(state, facts, "choose", "Enter", carried);
-    let open = state.ui.peek().snapclient_choice_menu;
+    let open = state.ui.peek().choice_menu;
     facts
         .lock()
         .expect("facts")
         .push(format!("chosen={open:?}"));
     press(state, facts, "reopen", "Enter", carried);
     press(state, facts, "escape", "Escape", carried);
-    let open = state.ui.peek().snapclient_choice_menu;
+    let open = state.ui.peek().choice_menu;
     facts
         .lock()
         .expect("facts")

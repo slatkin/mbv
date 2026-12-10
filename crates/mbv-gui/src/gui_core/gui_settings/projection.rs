@@ -272,6 +272,13 @@ pub struct GuiSettingsSetupProjection {
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
+    /// The Library layout in force, in the form's own value grammar
+    /// ([`mbv_client_core::forms::SUBSONIC_LAYOUT_GROUPED`] or
+    /// [`mbv_client_core::forms::SUBSONIC_LAYOUT_ALBUM_ONLY`]): the Subsonic
+    /// form's pick seeds from it (change `unify-service-setup-lifecycle`,
+    /// design D9), and the disabled page shows it. Emby's and Audiobookshelf's
+    /// forms paint no pick, so theirs is empty.
+    pub layout: String,
 }
 
 /// The Feeds section's content (design D9): the subscriptions, addressed by
@@ -429,6 +436,7 @@ impl GuiCore {
             busy: false,
             running: None,
             refusal: None,
+            layout: String::new(),
         };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
@@ -460,6 +468,7 @@ impl GuiCore {
             busy: false,
             running: None,
             refusal: None,
+            layout: String::new(),
         };
         match self.app.audiobookshelf_setup_draft() {
             Some(SetupFormDraft::Audiobookshelf {
@@ -492,6 +501,15 @@ impl GuiCore {
             busy: false,
             running: None,
             refusal: None,
+            // The committed layout, in the form's own grammar: the pick shows
+            // the shape in force until the user picks another (change
+            // `unify-service-setup-lifecycle`, design D9).
+            layout: self
+                .app
+                .with_config(|config| {
+                    mbv_client_core::forms::subsonic_layout(&config.subsonic_music.levels)
+                })
+                .to_owned(),
         };
         match self.app.subsonic_setup_draft() {
             Some(SetupFormDraft::Subsonic {

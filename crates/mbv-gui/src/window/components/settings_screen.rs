@@ -427,8 +427,9 @@ fn content_pane(frame: &GuiSettingsFrame) -> Element {
 
 /// A pointer press on the screen root (`SettingsScreen`'s
 /// `svelte:window` `pointerdown`, plus the pick menu's press-outside close):
-/// the open pick menu, the feed form's open kind menu, and the Snapclient
-/// mixer's menu close with no send, and the settings cursor hides. The pick
+/// the open pick menu — a Snapclient pick's or the Subsonic form's Library
+/// layout pick — and the feed form's open kind menu close with no send, and the
+/// settings cursor hides. The pick
 /// controls and those fields stop their presses' propagation before here, so a
 /// press that arrives is outside them.
 fn screen_press(settings: &SettingsState) {
@@ -444,8 +445,8 @@ fn screen_press(settings: &SettingsState) {
     {
         settings.close_feed_kind_menu();
     }
-    if settings.ui.peek().snapclient_choice_menu.is_some() {
-        settings.close_snapclient_choice_menu();
+    if settings.ui.peek().choice_menu.is_some() {
+        settings.close_choice_menu();
     }
     settings.hide_settings_cursor();
 }

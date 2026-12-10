@@ -73,6 +73,7 @@ impl App {
         candidate: SubsonicValidatedCandidate,
     ) {
         let setup = candidate.setup.clone();
+        let levels = candidate.levels;
         match mbv_config::persist_subsonic_setup_and_secret(&candidate.setup, &candidate.password) {
             Ok(revision) => {
                 let mut committed = setup.clone();
@@ -80,6 +81,11 @@ impl App {
                 self.config.lock().unwrap().subsonic_setup = Some(committed);
                 self.subsonic_runtime
                     .commit_ready(generation, candidate.client);
+                // The form's layout lands after the setup it belongs to and
+                // before the folders relist, so a Save that names another shape
+                // lists into it with no restart (change
+                // `unify-service-setup-lifecycle`, design D9).
+                self.commit_subsonic_layout(levels);
                 // A commit holds no folder list of its own, so the committed
                 // setup runs the shared post-Ready step at once: the answer
                 // stores the folders and starts the level warm-up, as the Emby

@@ -21,8 +21,12 @@ impl App {
 
     fn open_subsonic_setup_from(&mut self, config: &crate::app::config::Config) {
         let (server_url, username) = subsonic_committed_fields(config);
+        // The layout in force seeds the pick, so the form shows the shape the
+        // committed configuration names (change `unify-service-setup-lifecycle`,
+        // design D9).
+        let layout = forms::subsonic_layout(&config.subsonic_music.levels).to_owned();
         self.setup.subsonic_setup_form = Some(SubsonicSetupForm::fresh(
-            [server_url, username, String::new()],
+            [server_url, username, String::new(), layout],
             self.subsonic_runtime.gate.state,
         ));
     }
@@ -46,18 +50,15 @@ impl App {
     }
 
     /// Fill the Subsonic setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby.
-    pub fn fill_subsonic_setup_form(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-    ) {
+    /// [`Self::fill_emby_setup_form`] does for Emby. The four fields are the
+    /// form's own order: the server URL, the username, the password, and the
+    /// Library layout pick's value.
+    pub fn fill_subsonic_setup_form(&mut self, fields: [String; 4]) {
         if self.setup.subsonic_setup_form.is_none() {
             self.open_subsonic_setup();
         }
         if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-            form.fields = [server_url, username, password];
+            form.fields = fields;
         }
     }
 
@@ -95,6 +96,10 @@ impl App {
         let values = forms::normalize_setup_values(&forms::SUBSONIC_SETUP_RULES, &form.fields);
         let server_url = values[0].clone();
         let username = values[1].clone();
+        // The pick's value is the layout the commit writes (change
+        // `unify-service-setup-lifecycle`, design D9), so it rides the attempt
+        // with the values the server is checked against.
+        let levels = forms::subsonic_levels(&values[3]);
         // The saved credential covers the typed connection only while the
         // committed setup still names it (design D11).
         let saved_password = config
@@ -136,6 +141,7 @@ impl App {
                 server_url,
                 username,
                 password,
+                levels,
                 generation,
                 previous_state,
             }));
@@ -162,6 +168,10 @@ impl App {
                 server_url.to_owned(),
                 username.to_owned(),
                 password.to_owned(),
+                // The Test checks the connection alone, so the layout field
+                // rides empty: it saves nothing (change
+                // `unify-service-setup-lifecycle`, design D9).
+                String::new(),
             ],
         );
         let server_url = values[0].clone();

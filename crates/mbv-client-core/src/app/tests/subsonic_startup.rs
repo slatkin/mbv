@@ -161,6 +161,7 @@ fn a_refused_signal_flashes_the_restart_requirement() {
             setup: committed_setup(),
             password: "secret".into(),
             client: client(),
+            levels: vec!["album".to_owned()],
         }),
     });
 

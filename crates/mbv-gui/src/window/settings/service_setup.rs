@@ -10,11 +10,17 @@
 //! attempt that is not running, and Remove answers a saved setup. A footer
 //! button that is not enabled is painted unavailable and refuses its
 //! activation, so a disabled control never runs its command.
+//!
+//! The picks' builders live here too (change `unify-service-setup-lifecycle`,
+//! design D9): the Snapclient mixer and player menus, and the Subsonic form's
+//! Library layout menu, so the paint and the content cursor's activation open
+//! one menu from one list.
 
 use dioxus_native::prelude::*;
 
 use mbv_client_core::forms::{
     AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    SUBSONIC_LAYOUT_ALBUM_ONLY, SUBSONIC_LAYOUT_FIELD, SUBSONIC_LAYOUT_GROUPED,
     SUBSONIC_SETUP_RULES,
 };
 
@@ -129,6 +135,60 @@ pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastS
             .map(|player| SnapcastSettingsCommand::SnapclientPlayer { player }),
         _ => None,
     }
+}
+
+/// The Library layouts the Subsonic form's pick offers, in menu order (change
+/// `unify-service-setup-lifecycle`, design D9): the value the form's field
+/// holds and the label the pick paints. The grouped shape comes first because
+/// it is the one the spec names first, and a form that holds no value shows the
+/// album-only default the commit would write.
+pub const SUBSONIC_LAYOUTS: [(&str, &str); 2] = [
+    (SUBSONIC_LAYOUT_GROUPED, "Groups, then albums"),
+    (SUBSONIC_LAYOUT_ALBUM_ONLY, "Albums only"),
+];
+
+/// The layout the Subsonic form's pick shows now: the value its field holds, or
+/// the album-only default a form the fill has not reached yet paints — the
+/// value the commit writes for a field that names none.
+#[must_use]
+fn subsonic_layout_value(values: &[String]) -> &str {
+    field_index(SetupCard::Subsonic, SUBSONIC_LAYOUT_FIELD)
+        .and_then(|index| values.get(index))
+        .filter(|value| !value.is_empty())
+        .map_or(SUBSONIC_LAYOUT_ALBUM_ONLY, String::as_str)
+}
+
+/// The row the Subsonic form's Library layout pick shows now: the layout its
+/// field holds, or the first row while it names none of them.
+#[must_use]
+pub fn subsonic_layout_index(values: &[String]) -> usize {
+    let current = subsonic_layout_value(values);
+    SUBSONIC_LAYOUTS
+        .iter()
+        .position(|(value, _)| *value == current)
+        .unwrap_or(0)
+}
+
+/// The menu the Subsonic form's Library layout pick opens (change
+/// `unify-service-setup-lifecycle`, design D9): the two layouts the spec names,
+/// with the cursor on the layout the form shows now. A pick is a field of the
+/// form (design D2), so the menu reads the field the fill wrote and carries no
+/// saved fact of its own — and the same builder serves the paint and the
+/// content cursor's activation, as the Snapclient picks' does.
+#[must_use]
+pub fn subsonic_layout_menu(values: &[String]) -> ChoiceMenu {
+    ChoiceMenu {
+        field: SUBSONIC_LAYOUT_FIELD,
+        cursor: subsonic_layout_index(values),
+        entries: SUBSONIC_LAYOUTS.len(),
+    }
+}
+
+/// The layout value the pick's row `index` names, or `None` for a cursor past
+/// its rows: the value one choice writes into the form's field.
+#[must_use]
+pub fn subsonic_layout_at(index: usize) -> Option<&'static str> {
+    SUBSONIC_LAYOUTS.get(index).map(|(value, _)| *value)
 }
 
 /// One Service page that paints the setup footer (the page's visible
@@ -421,6 +481,11 @@ fn saved_value(name: &str, committed: &GuiSettingsSetup) -> String {
     match name {
         "serverUrl" => committed.committed_server_url.clone(),
         "username" => committed.committed_username.clone(),
+        // The Subsonic form's pick fills from the layout in force, so it shows
+        // the shape the configuration names (change
+        // `unify-service-setup-lifecycle`, design D9). A form with no pick
+        // leaves this empty.
+        SUBSONIC_LAYOUT_FIELD => committed.layout.clone(),
         _ => String::new(),
     }
 }

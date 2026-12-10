@@ -85,10 +85,60 @@ impl App {
         tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders = listed, "cleared the Subsonic Music catalog");
     }
 
-    /// Remove the Subsonic setup and its credential, then drop the state they
-    /// owned (spec `subsonic-service` *Subsonic follows the singleton Service
-    /// lifecycle*). A failed durable removal leaves the setup, the credential,
-    /// and every in-memory surface unchanged.
+    /// Write the Library layout a Save submitted (change
+    /// `unify-service-setup-lifecycle`, design D9; spec
+    /// `subsonic-music-library`): the form's pick value is the `levels`
+    /// `[subsonic.music]` holds, and the durable write follows the setup's own,
+    /// so the shape a Save names outlives the process. A layout that names
+    /// another shape than the committed one first drops the Music state that
+    /// describes the old shape ([`Self::clear_subsonic_listings`]), because the
+    /// rows of one shape are not the rows of the other. A failed write restores
+    /// the committed layout in memory and reports it: the setup itself landed,
+    /// so only the layout is reported.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub(in crate::app) fn commit_subsonic_layout(&mut self, levels: Vec<String>) {
+        let (previous, snapshot) = {
+            let mut config = self.config.lock().unwrap();
+            let previous = std::mem::replace(&mut config.subsonic_music.levels, levels);
+            (previous, config.clone())
+        };
+        if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            self.config.lock().unwrap().subsonic_music.levels = previous;
+            self.flash(
+                format!("Could not save the Subsonic library layout: {error}"),
+                ToastSeverity::Warning,
+            );
+            return;
+        }
+        if previous != snapshot.subsonic_music.levels {
+            self.clear_subsonic_listings();
+        }
+    }
+
+    /// Drop the Subsonic Music state a changed layout describes: the folder
+    /// listings, the album rows they filled, and the artist levels and caches
+    /// the level warm-up wrote (change `unify-service-setup-lifecycle`, design
+    /// D9). The image caches stay, because cover art does not depend on the
+    /// shape, and so do the queue and the committed client: the post-Ready step
+    /// that follows relists the folders under the new shape.
+    pub(in crate::app) fn clear_subsonic_listings(&mut self) {
+        let listed = self.subsonic_runtime.folders.len();
+        self.subsonic_music.clear();
+        self.album_artist_cache
+            .retain(|key, _| key.service != ServiceKind::Subsonic);
+        self.album_artist_levels
+            .retain(|key, _| key.service != ServiceKind::Subsonic);
+        self.pending_level_artist_warmups
+            .retain(|(library, _)| library.service != ServiceKind::Subsonic);
+        self.level_artist_warmups_in_flight
+            .retain(|key| key.service != ServiceKind::Subsonic);
+        tracing::debug!(name: "subsonic.listings.cleared", target: "subsonic", folders = listed, "cleared the Subsonic Music listings of the replaced layout");
+    }
+
     pub(in crate::app) fn remove_subsonic_confirmed(&mut self) {
         self.stop_active_service_playback(ServiceKind::Subsonic);
         if let Err(error) = mbv_config::remove_subsonic_setup_and_secret() {
@@ -133,6 +183,7 @@ impl App {
         let candidate = pending.candidate;
         let setup = candidate.setup.clone();
         let client = candidate.client;
+        let levels = candidate.levels;
         let result = mbv_config::replace_subsonic_setup_and_secret(
             &candidate.setup,
             &candidate.password,
@@ -151,6 +202,11 @@ impl App {
                 self.config.lock().unwrap().subsonic_setup = Some(committed);
                 self.subsonic_runtime
                     .commit_ready(replacement_generation, client);
+                // The Save names a layout, and the committed one may be the
+                // other shape: the write lands before the folders relist, so
+                // the listing the new setup reads has the shape the form shows
+                // (change `unify-service-setup-lifecycle`, design D9).
+                self.commit_subsonic_layout(levels);
                 // The clear dropped the old server's folder list, and the
                 // replacement holds none of its own: the shared post-Ready
                 // step lists the new server's folders now, which gives its

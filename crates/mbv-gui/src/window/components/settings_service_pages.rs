@@ -37,8 +37,7 @@
 
 use dioxus_native::prelude::*;
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal, SUBSONIC_SETUP_RULES,
-    identity_unchanged,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormRefusal, identity_unchanged,
 };
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -48,7 +47,7 @@ use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardState,
     SettingsInk, SettingsNotice, SettingsRowData, SettingsRowSlot, SettingsRowSwitch,
-    SettingsWellBlock, SettingsWellData, SettingsWellField, SettingsWellValue,
+    SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField, SettingsWellValue,
 };
 use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
@@ -62,6 +61,9 @@ use crate::window::settings::service_setup::{
 use crate::window::settings::state::SettingsState;
 
 pub(crate) mod snapcast;
+mod subsonic;
+
+use subsonic::{subsonic_layout_choice, subsonic_setup_fields};
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
@@ -176,6 +178,13 @@ fn connection_card(
                 fields,
                 refusal: setup.refusal.as_ref(),
                 running: setup.running.as_deref(),
+                // The Subsonic form carries the Library layout pick under its
+                // connection fields (change `unify-service-setup-lifecycle`,
+                // design D9).
+                pick: match card {
+                    SetupCard::Subsonic => Some(subsonic_layout_choice(settings, cursor_id)),
+                    SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Snapcast => None,
+                },
                 cursor_id,
             },
         )
@@ -367,6 +376,10 @@ pub(in crate::window::components) struct SetupWell<'a> {
     /// The progress text of the Save or Test that runs, `None` for none (design
     /// D5): the well paints it as a neutral status.
     pub running: Option<&'a str>,
+    /// The pick the form paints under its fields, `None` for a form without
+    /// one (change `unify-service-setup-lifecycle`, design D9): the Subsonic
+    /// card's Library layout pick.
+    pub pick: Option<SettingsWellChoice>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<&'a str>,
 }
@@ -393,6 +406,7 @@ pub(in crate::window::components) fn setup_well(
         mut fields,
         refusal,
         running,
+        pick,
         cursor_id,
     } = well;
     let form = card.form();
@@ -406,6 +420,12 @@ pub(in crate::window::components) fn setup_well(
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),
     )];
+    // The form's pick, under the fields it belongs to (change
+    // `unify-service-setup-lifecycle`, design D9): a pick is a field of the
+    // form, and a new choice changes only the form (design D2).
+    if let Some(pick) = pick {
+        blocks.push(SettingsWellBlock::Choice(pick));
+    }
     // The attempt's progress, under the fields it runs over: a neutral status in
     // the muted ink, which no alert role marks (change
     // `unify-service-setup-lifecycle`, design D5).
@@ -657,88 +677,6 @@ fn audiobookshelf_setup_fields(
                 SetupCard::Audiobookshelf,
                 AUDIOBOOKSHELF_SETUP_RULES[1].name,
             ),
-        ),
-    ]
-}
-
-/// The Subsonic setup form's fields, over the window's field list, in
-/// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
-/// The form is Emby's shape: a server URL, an account name, and a password. The
-/// password field fills empty: an empty field keeps the saved credential, which
-/// the field says with the saved-credential hint while it covers the connection
-/// — the fact the core's check reads (change `unify-service-setup-lifecycle`,
-/// design D2, D4, D6). `refused` is the field the form's refusal names, whose
-/// next keystroke clears it (design D11 *Timing*).
-fn subsonic_setup_fields(
-    settings: &SettingsState,
-    committed: &GuiSettingsSetup,
-    refused: Option<&'static str>,
-) -> Vec<SettingsWellField> {
-    let url_settings = settings.clone();
-    let username_settings = settings.clone();
-    let password_settings = settings.clone();
-    let values = settings.setup_field_values(SetupCard::Subsonic);
-    let server_url = field_value(&values, 0);
-    let username = field_value(&values, 1);
-    let password = field_value(&values, 2);
-    let credential_present = committed.saved_setup.credential_present();
-    let saved = credential_present
-        && identity_unchanged(
-            &committed.committed_server_url,
-            &committed.committed_username,
-            &server_url,
-            &username,
-        );
-    vec![
-        SettingsWellField::new(
-            SUBSONIC_SETUP_RULES[0],
-            "Server URL",
-            "Subsonic server URL",
-            server_url,
-            Callback::new(move |value: String| {
-                url_settings.edit_setup_field(
-                    SetupCard::Subsonic,
-                    SUBSONIC_SETUP_RULES[0].name,
-                    refused,
-                    value,
-                );
-            }),
-        )
-        .placeholder("https://music.example.com"),
-        SettingsWellField::new(
-            SUBSONIC_SETUP_RULES[1],
-            "Username",
-            "Subsonic username",
-            username,
-            Callback::new(move |value: String| {
-                username_settings.edit_setup_field(
-                    SetupCard::Subsonic,
-                    SUBSONIC_SETUP_RULES[1].name,
-                    refused,
-                    value,
-                );
-            }),
-        ),
-        SettingsWellField::new(
-            SUBSONIC_SETUP_RULES[2],
-            "Password",
-            "Subsonic password",
-            password,
-            Callback::new(move |typed: String| {
-                password_settings.edit_setup_field(
-                    SetupCard::Subsonic,
-                    SUBSONIC_SETUP_RULES[2].name,
-                    refused,
-                    typed,
-                );
-            }),
-        )
-        .secret(true)
-        .saved(saved)
-        .hint(saved_credential_hint(saved))
-        .reveal(
-            settings.secret_shown(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),
-            settings.reveal_secret(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),
         ),
     ]
 }

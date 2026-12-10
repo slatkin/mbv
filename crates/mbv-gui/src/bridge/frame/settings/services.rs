@@ -121,6 +121,11 @@ pub struct GuiSettingsSetup {
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
+    /// The Library layout in force, in the form's own value grammar: the
+    /// Subsonic form's pick seeds from it and the disabled page shows it
+    /// (change `unify-service-setup-lifecycle`, design D9). Emby's and
+    /// Audiobookshelf's forms paint no pick, so theirs is empty.
+    pub layout: String,
 }
 
 /// The Service's saved-setup fact (design D9): whether a saved setup exists
@@ -178,6 +183,7 @@ impl Default for GuiSettingsSetup {
             busy: false,
             running: None,
             refusal: None,
+            layout: String::new(),
         }
     }
 }
@@ -196,6 +202,7 @@ impl GuiSettingsSetup {
             busy: projection.busy,
             running: projection.running.clone(),
             refusal: projection.refusal.clone(),
+            layout: projection.layout.clone(),
         }
     }
 }

@@ -39,7 +39,7 @@ pub enum SetupFormDraft {
         refusal: Option<FormRefusal>,
     },
     Subsonic {
-        fields: [String; 3],
+        fields: [String; 4],
         busy: bool,
         /// The progress text of the attempt that runs, `None` for none.
         running: Option<String>,

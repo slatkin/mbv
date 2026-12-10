@@ -28,6 +28,7 @@ impl SetupAnswer {
         server_url: &str,
         username: &str,
         password: &str,
+        levels: Vec<String>,
     ) -> Result<SubsonicValidatedCandidate, SubsonicError> {
         match self {
             Self::Accept => SubsonicClient::new(
@@ -39,6 +40,7 @@ impl SetupAnswer {
                 setup: mbv_config::SubsonicSetup::new(server_url, username),
                 password: password.to_owned(),
                 client,
+                levels,
             }),
             Self::Reject(failure) => Err(failure.clone()),
         }
@@ -148,7 +150,12 @@ impl App {
             let _ = tx.send(SubsonicSetupCompletion {
                 generation: request.generation,
                 previous_state: request.previous_state,
-                result: answer.result(&request.server_url, &request.username, &request.password),
+                result: answer.result(
+                    &request.server_url,
+                    &request.username,
+                    &request.password,
+                    request.levels,
+                ),
             });
             rx
         });

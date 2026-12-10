@@ -348,6 +348,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Subsonic, "username"),
         entry_id::service_field(SetupCard::Subsonic, "password"),
         entry_id::service_reveal(SetupCard::Subsonic, "password"),
+        entry_id::service_field(SetupCard::Subsonic, "subsonicLayout"),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
@@ -425,6 +426,70 @@ fn a_page_that_first_shows_fills_the_saved_values_with_an_empty_secret() {
         facts,
         vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
         "the saved URL and username fill, and the password stays empty"
+    );
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 6.2, design D2, D9;
+/// spec `subsonic-music-library` *The setup form carries the Library layout*):
+/// the Subsonic form's Library layout pick is a field of the form — Enter on its
+/// entry opens its menu on the layout the form shows, Up and Down walk the
+/// layouts, and Enter chooses one into the form's own field. The choice sends
+/// nothing: a Save is what carries it to the core.
+#[test]
+fn the_subsonic_layout_pick_changes_the_form_and_sends_nothing() {
+    let content = subsonic_page(GuiSettingsSetup {
+        layout: "group,album".to_owned(),
+        ..page_setup(true)
+    });
+    let carried = frame(
+        GuiSettingsSection::ServiceSubsonic,
+        &[GuiSettingsSection::ServiceSubsonic],
+        content.clone(),
+    );
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&carried));
+        cursor_on(
+            state,
+            &content,
+            &entry_id::service_field(SetupCard::Subsonic, "subsonicLayout"),
+        );
+        press(state, facts, "open", "Enter", &carried);
+        let open = state
+            .ui
+            .peek()
+            .choice_menu
+            .map(|menu| (menu.field, menu.cursor));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("opened={open:?}"));
+        press(state, facts, "down", "ArrowDown", &carried);
+        press(state, facts, "choose", "Enter", &carried);
+        facts.lock().expect("facts").push(format!(
+            "{:?}",
+            state.setup_field_values(SetupCard::Subsonic)
+        ));
+        facts
+            .lock()
+            .expect("facts")
+            .push(format!("closed={:?}", state.ui.peek().choice_menu));
+    });
+
+    assert_eq!(
+        facts,
+        vec![
+            "open=Handled".to_owned(),
+            "opened=Some((\"subsonicLayout\", 0))".to_owned(),
+            "down=Handled".to_owned(),
+            "choose=Handled".to_owned(),
+            "[\"\", \"\", \"\", \"album\"]".to_owned(),
+            "closed=None".to_owned(),
+        ],
+        "the pick opens on the layout in force, and the row chosen writes the form's field"
+    );
+    assert!(
+        settings_commands(&rx).is_empty(),
+        "a pick's choice sends nothing: the form carries it to the Save"
     );
 }
 

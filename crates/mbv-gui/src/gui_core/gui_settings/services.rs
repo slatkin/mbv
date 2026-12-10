@@ -31,10 +31,11 @@ impl GuiCore {
                 self.apply_gui_settings_audiobookshelf_setup(server_url, api_key);
             }
             GuiSetupService::Subsonic => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                let Some([server_url, username, password, layout]) = setup_field_values(fields)
+                else {
                     return;
                 };
-                self.apply_gui_settings_subsonic_setup(server_url, username, password);
+                self.apply_gui_settings_subsonic_setup(server_url, username, password, layout);
             }
             GuiSetupService::Snapcast => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -67,7 +68,11 @@ impl GuiCore {
                 self.apply_gui_settings_audiobookshelf_setup_test(&server_url, &api_key);
             }
             GuiSetupService::Subsonic => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                // The Test checks the connection alone: the layout field rides
+                // the command but saves nothing (change
+                // `unify-service-setup-lifecycle`, design D9).
+                let Some([server_url, username, password, _layout]) = setup_field_values(fields)
+                else {
                     return;
                 };
                 self.apply_gui_settings_subsonic_setup_test(&server_url, &username, &password);
@@ -106,16 +111,20 @@ impl GuiCore {
     }
 
     /// The Subsonic page's Save arm (change `add-subsonic-service`, row 8.3):
-    /// fill the Subsonic setup form with the command's fields and submit it
+    /// fill the Subsonic setup form with the command's fields, in
+    /// [`SUBSONIC_SETUP_RULES`](mbv_client_core::forms::SUBSONIC_SETUP_RULES)
+    /// order — the Library layout pick included, which the commit writes
+    /// (change `unify-service-setup-lifecycle`, design D9) — and submit it
     /// through the shared validation.
     pub(super) fn apply_gui_settings_subsonic_setup(
         &mut self,
         server_url: String,
         username: String,
         password: String,
+        layout: String,
     ) {
         self.app
-            .fill_subsonic_setup_form(server_url, username, password);
+            .fill_subsonic_setup_form([server_url, username, password, layout]);
         self.app.submit_subsonic_setup();
     }
 

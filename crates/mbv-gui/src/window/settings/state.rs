@@ -30,7 +30,7 @@ use crate::window::pin::panel_settings::PanelSettingOutcome;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pin::PinnedSettings;
-use super::service_setup;
+use super::service_setup::{self, SetupCard};
 
 pub use ui::{
     Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS,
@@ -451,25 +451,20 @@ impl SettingsState {
     }
 
     /// Activate one control of a setup card's well (`state.ts`'s field entry):
-    /// a text field takes the keyboard, while a Snapclient pick — the controls
-    /// that are choices, not text fields — opens its menu on the saved choice,
-    /// as a press on the pick does (change `snapclient-local-options`).
+    /// a text field takes the keyboard, while a pick — the controls that are
+    /// choices, not text fields — opens its menu on the choice it shows, as a
+    /// press on the pick does (change `snapclient-local-options`; change
+    /// `unify-service-setup-lifecycle`, design D9 adds the Subsonic form's
+    /// Library layout pick).
     fn activate_service_field(
         &self,
         form: SettingsForm,
         field: &str,
         content: &GuiSettingsContent,
     ) {
-        if form == SettingsForm::SnapcastPreferences {
-            for pick in [
-                service_setup::SNAPCLIENT_PLAYER_FIELD,
-                service_setup::SNAPCLIENT_MIXER_FIELD,
-            ] {
-                if pick == field {
-                    self.toggle_snapclient_choice_menu(content.snapcast(), pick);
-                    return;
-                }
-            }
+        if let Some(menu) = service_field_menu(self, form, field, content) {
+            self.toggle_choice_menu(Some(menu));
+            return;
         }
         self.ask_settings_field(form, field);
     }
@@ -546,6 +541,29 @@ impl SettingsState {
             config,
         });
     }
+}
+
+/// The pick menu the well control `field` of `form` opens, or `None` for a text
+/// field: the one builder the paint and this activation both read, so a press
+/// on a pick and Enter on its entry open the same menu. The Snapclient picks
+/// carry the frame's saved choice, and the Subsonic form's Library layout pick
+/// carries the one its field holds (change `unify-service-setup-lifecycle`,
+/// design D9).
+#[must_use]
+fn service_field_menu(
+    state: &SettingsState,
+    form: SettingsForm,
+    field: &str,
+    content: &GuiSettingsContent,
+) -> Option<ChoiceMenu> {
+    if form == SettingsForm::SnapcastPreferences {
+        return service_setup::snapclient_choice_menu(field, content.snapcast());
+    }
+    let is_layout = form == SettingsForm::SubsonicSetup
+        && field == mbv_client_core::forms::SUBSONIC_LAYOUT_FIELD;
+    is_layout.then(|| {
+        service_setup::subsonic_layout_menu(&state.setup_field_values(SetupCard::Subsonic))
+    })
 }
 
 /// Whether a wire row name is a GUI Panel row: the same predicate the core's

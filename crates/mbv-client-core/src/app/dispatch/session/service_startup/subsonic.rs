@@ -14,12 +14,15 @@ use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 use std::sync::mpsc;
 
 /// The candidate a Subsonic setup validation accepted: the setup this server
-/// and account would take, the password to store with it, and the client the
-/// validation built from those values.
+/// and account would take, the password to store with it, the client the
+/// validation built from those values, and the Library layout the form's pick
+/// carried, which the commit writes (change `unify-service-setup-lifecycle`,
+/// design D9).
 pub(in crate::app) struct SubsonicValidatedCandidate {
     pub(in crate::app) setup: mbv_config::SubsonicSetup,
     pub(in crate::app) password: String,
     pub(in crate::app) client: SubsonicClient,
+    pub(in crate::app) levels: Vec<String>,
 }
 
 /// What the Subsonic worker in flight answered: the startup worker's `ping`,
@@ -59,11 +62,14 @@ pub(in crate::app) struct SubsonicSetupCompletion {
 }
 
 /// The candidate a setup submit hands the validation: the typed values, the
-/// attempt generation, and the state the attempt rolls back to.
+/// Library layout the form's pick carried (change
+/// `unify-service-setup-lifecycle`, design D9), the attempt generation, and the
+/// state the attempt rolls back to.
 pub(in crate::app) struct SubsonicSetupRequest {
     pub(in crate::app) server_url: String,
     pub(in crate::app) username: String,
     pub(in crate::app) password: String,
+    pub(in crate::app) levels: Vec<String>,
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) previous_state: ServiceState,
 }
@@ -78,6 +84,7 @@ pub(in crate::app) fn start_subsonic_setup(
         server_url,
         username,
         password,
+        levels,
         generation,
         previous_state,
     } = request;
@@ -90,6 +97,7 @@ pub(in crate::app) fn start_subsonic_setup(
                 setup,
                 password,
                 client,
+                levels,
             })
         });
         let _ = tx.send(SubsonicSetupCompletion {

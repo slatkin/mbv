@@ -130,7 +130,10 @@ pub(super) fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
     GuiSettingsSection::ServiceSubsonic,
     GuiServiceEntry::Subsonic,
     SetupCard::Subsonic,
-    &["serverUrl", "username", "password"][..],
+    // The Library layout pick is a field of the form: one stop of its own,
+    // after the connection fields it sits under (change
+    // `unify-service-setup-lifecycle`, design D9).
+    &["serverUrl", "username", "password", "subsonicLayout"][..],
     &["password"][..]
 )]
 fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order(

@@ -43,8 +43,10 @@ pub(in crate::app) type EmbySetupForm = SetupForm<3>;
 pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 
 /// The Subsonic setup form (change `add-subsonic-service`, task 8.1): field 0
-/// the server URL, field 1 the username, field 2 the password.
-pub(in crate::app) type SubsonicSetupForm = SetupForm<3>;
+/// the server URL, field 1 the username, field 2 the password, and field 3 the
+/// Library layout pick's value (change `unify-service-setup-lifecycle`, design
+/// D9).
+pub(in crate::app) type SubsonicSetupForm = SetupForm<4>;
 
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),

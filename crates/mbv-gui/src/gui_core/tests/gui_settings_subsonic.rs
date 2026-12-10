@@ -55,6 +55,9 @@ fn the_page_save_commits_the_validated_setup() {
             SetupSecret::new("https://music.example.test".to_owned()),
             SetupSecret::new("ada".to_owned()),
             SetupSecret::new("hunter2".to_owned()),
+            // The Library layout pick's value, which the Save carries with the
+            // connection (change `unify-service-setup-lifecycle`, design D9).
+            SetupSecret::new("album".to_owned()),
         ],
     });
     core.app_mut().drain_startup_workers();
@@ -92,6 +95,9 @@ fn a_refused_save_reports_the_failure_without_the_password() {
             SetupSecret::new("https://music.example.test".to_owned()),
             SetupSecret::new("ada".to_owned()),
             SetupSecret::new("hunter2".to_owned()),
+            // The Library layout pick's value, which the Save carries with the
+            // connection (change `unify-service-setup-lifecycle`, design D9).
+            SetupSecret::new("album".to_owned()),
         ],
     });
     core.app_mut().drain_startup_workers();
