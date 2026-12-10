@@ -74,7 +74,8 @@ generation still matches may apply.
 
 A success saves the setup in memory and on disk, replaces any running worker
 under a new generation, and connects. The form holds its typed values through
-the validation and the connect, and closes when the Service reports Ready.
+the validation and the connect, and shows the saved values when the Service
+reports Ready.
 
 Replacing the server keeps the per-machine Snapclient options the previous
 record carried: a new host or port never resets them.
@@ -95,7 +96,7 @@ record carried: a new host or port never resets them.
 
 ### Requirement: Setup fails on an unreachable host
 
-A failed validation lands its error in the form and restores the Service state
+A failed validation lands its error as a toast and restores the Service state
 the submit captured. The previous setup stays unchanged in memory and on disk. A
 validated setup whose durable save fails changes nothing in memory and on disk,
 and the running worker keeps reporting under the generation the failed attempt
@@ -105,7 +106,7 @@ left behind.
 
 - **GIVEN** a saved setup is Ready
 - **WHEN** a submit for another host fails its validation
-- **THEN** the form SHALL show the error
+- **THEN** a toast SHALL report the error
 - **THEN** the Service state SHALL return to Ready
 - **THEN** the saved setup SHALL stay the previous one
 
@@ -121,13 +122,13 @@ left behind.
 The Test action validates the typed host, port, and certificate fields against
 the Snapserver through the same connection a save runs. It writes no committed
 record in memory or on disk, moves no Service state, replaces no worker, and
-signals no Owner. Its answer lands in the form's success or error line.
+signals no Owner. Its answer lands as a toast.
 
 #### Scenario: A Test against a reachable Snapserver
 
 - **GIVEN** the form holds a reachable Snapserver
 - **WHEN** the user runs the Test
-- **THEN** the form SHALL report the success
+- **THEN** a toast SHALL report the success
 - **THEN** the committed setup and the Service state SHALL stay unchanged
 
 ### Requirement: The user removes Snapcast

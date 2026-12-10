@@ -120,7 +120,7 @@ pub(in crate::app) fn start_saved_credential_setup(
 /// The Emby setup Test an empty password field arms (change
 /// `per-source-settings-pages`): the saved credential is checked against the
 /// committed setup with nothing saved, as a typed Test checks the typed
-/// values. The result lands in the form's success or error line.
+/// values. The result lands as a toast.
 pub(in crate::app) fn start_emby_saved_credential_test(
     config: crate::app::config::Config,
 ) -> mpsc::Receiver<EmbySetupTestCompletion> {

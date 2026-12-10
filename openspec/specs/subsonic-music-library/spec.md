@@ -7,6 +7,7 @@ Defines how a Subsonic music folder appears and behaves as a Music library desti
 ## Related
 
 - [Subsonic Service](../../../CONTEXT.md#subsonic-service)
+- [Library layout](../../../CONTEXT.md#library-layout)
 - [Music row](../../../CONTEXT.md#music-row)
 - [Artist root](../../../CONTEXT.md#artist-root)
 - [Aggregate destination](../../../CONTEXT.md#aggregate-destination)

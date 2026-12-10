@@ -117,7 +117,7 @@ pub(in crate::app) struct SubsonicSetupTestCompletion {
 }
 
 /// Test `server_url`, `username`, and `password` with one bounded `ping` and
-/// save nothing: the answer lands in the form's success or error line. The
+/// save nothing: the answer lands as a toast. The
 /// worker always sends one completion before it exits.
 pub(in crate::app) fn start_subsonic_setup_test(
     server_url: String,

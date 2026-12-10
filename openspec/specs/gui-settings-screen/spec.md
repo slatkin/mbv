@@ -12,6 +12,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [Service](../../../CONTEXT.md#service)
 - [Remote Service](../../../CONTEXT.md#remote-service)
 - [Subsonic Service](../../../CONTEXT.md#subsonic-service)
+- [Library layout](../../../CONTEXT.md#library-layout)
 - [Snapcast Service](../../../CONTEXT.md#snapcast-service)
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Services view](../../../CONTEXT.md#services-view)
@@ -136,7 +137,7 @@ While the Settings screen is open, its status line SHALL NOT show the prefix-arm
 
 ### Requirement: The sidebar lists the sections in a fixed order
 
-The Settings sidebar SHALL list these entries in this order: the Services group heading, the four Service pages (Emby, Audiobookshelf, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
+The Settings sidebar SHALL list these entries in this order: the Services group heading, the five Service pages (Emby, Audiobookshelf, Subsonic, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
 
 #### Scenario: Selecting a section
 

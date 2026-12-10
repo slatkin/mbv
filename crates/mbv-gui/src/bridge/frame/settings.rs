@@ -4,7 +4,7 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, the four Service pages, and Keys. No variant
+//! rows, Library, the five Service pages, and Keys. No variant
 //! carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
@@ -29,7 +29,7 @@ pub struct GuiSettingsFrame {
     /// The section the window shows.
     pub section: GuiSettingsSection,
     /// The sections the sidebar lists, in order (design D3): a section whose
-    /// every row the GUI hides is absent, and the four Service pages follow
+    /// every row the GUI hides is absent, and the five Service pages follow
     /// the Services header they nest under — the header itself is not a slot;
     /// the sidebar paints it over the pages.
     pub sections: Vec<GuiSettingsSectionSlot>,
@@ -66,7 +66,7 @@ pub struct GuiSettingsSectionSlot {
     /// The section.
     pub section: GuiSettingsSection,
     /// The section this row nests under in the sidebar, `None` for a
-    /// top-level row: the four Service pages paint indented under the
+    /// top-level row: the five Service pages paint indented under the
     /// Services header (design D3).
     pub parent: Option<GuiSettingsSection>,
 }

@@ -240,7 +240,7 @@ fn the_sidebar_paints_the_cursor_on_a_service_page_child() {
 
 /// Contract (spec `gui-settings-screen` *The sidebar groups the Service pages
 /// under Services*, change `per-source-settings-pages` design D3): the Services
-/// heading paints once over the four Service pages, as a heading that takes no
+/// heading paints once over the Service pages, as a heading that takes no
 /// press and carries no cursor — it is not a section row.
 #[test]
 fn the_sidebar_paints_the_services_header_over_the_service_pages() {
@@ -279,6 +279,6 @@ fn the_sidebar_paints_the_services_header_over_the_service_pages() {
     assert_eq!(
         children.len(),
         4,
-        "the four Service pages paint indented under the heading"
+        "the Service pages the fixture lists paint indented under the heading"
     );
 }

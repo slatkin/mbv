@@ -1665,9 +1665,10 @@ and Queue-filter steps, and the Library steps do not run
    the cursor in the focused pane; Tab and Shift+Tab switch between the
    sidebar and the content; Enter opens the sidebar entry or activates
    the content row; Space activates a focused toggle or choice mark; Esc
-   walks the spec's ladder — an open edit, capture, or form cancels first,
-   then the content hands the keyboard back to the sidebar, then the
-   sidebar's Esc sends `close`.
+   walks the spec's ladder — an open edit, capture, or Feed form cancels
+   first, and a focused setup field keeps its typed values while it gives
+   up the keyboard, then the content hands the keyboard back to the
+   sidebar, then the sidebar's Esc sends `close`.
 4. Every other key goes to the core's keyboard router, so playback and
    global chords keep working behind the screen: Space on the sidebar
    plays or pauses.
@@ -1942,10 +1943,10 @@ interaction state — the sidebar cursor, the keyboard pane, each list's cursor
 and scroll, the form drafts, the capture, and the Mini pane
 ([ADR 0037](../adr/0037-gui-settings-screen-owns-its-interaction-state.md)). The
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
-sidebar lists (the four Service pages, each naming the Services heading it
+sidebar lists (the five Service pages, each naming the Services heading it
 nests under, then the other sections; the heading itself is not a slot), and
 `content`, a tagged union with `rows` (an F2 page's rows), `library`, a page
-per Service (`emby`, `audiobookshelf`, `feeds`, `snapcast`), and `keys`. Each F2 row carries
+per Service (`emby`, `audiobookshelf`, `subsonic`, `feeds`, `snapcast`), and `keys`. Each F2 row carries
 its stable setting name, its label, its kind (toggle, cycle, pick with its value list, choice list,
 action, or info), its value text, its toggle flag, and its choices once the section's
 load lands. The `info` kind is the read-only row: the Session section's
@@ -2039,7 +2040,7 @@ screens. The sidebar's
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
 measures the window width minus it. The sidebar's rows are text only — no
 icons, and no `Settings` title — and the Services group paints as a
-non-selectable heading over the four Service pages, which indent beneath it
+non-selectable heading over the five Service pages, which indent beneath it
 (the code and the domain keep Service). The content column is
 the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
 width over a 18 px gap, a mono caps section title shared by every section, and
