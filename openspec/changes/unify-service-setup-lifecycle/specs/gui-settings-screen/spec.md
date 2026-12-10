@@ -4,7 +4,7 @@
 
 ### Requirement: The setup forms behave as one form
 
-The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one set of form rules: the dirty check, Save, Test, Remove, the required check, the secret field, the progress line, and the result toasts. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
+The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one set of form rules: Save, Test, Remove, the required check, the secret field, the progress line, and the result toasts. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
 
 #### Scenario: Test and Save read the same password
 
@@ -20,19 +20,25 @@ The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one se
 
 ### Requirement: A setup form saves only with its one Save
 
-Every field and pick of a setup form SHALL change only the form until the user presses Save. One Save SHALL save all of the form's changed values. A setup form SHALL have no Cancel button.
+Every field and pick of a setup form SHALL change only the form until the user presses Save. Save SHALL send every field and check the connection with the server. A check that succeeds SHALL save every sent value, and the form SHALL then show the saved values. A check that fails SHALL save nothing, and the form SHALL keep every typed value. Save and Test SHALL be available whenever no attempt runs. A setup form SHALL have no Cancel button.
 
 #### Scenario: A pick saves nothing by itself
 
 - **GIVEN** the Snapcast page shows its saved setup
 - **WHEN** the user picks a Snapclient mixer
-- **THEN** nothing is saved and Save is available
+- **THEN** nothing is saved
 
-#### Scenario: One Save saves every changed value
+#### Scenario: One Save saves every value
 
 - **GIVEN** the user typed a Snapclient host and picked a Snapclient mixer
-- **WHEN** the user presses Save
+- **WHEN** the user presses Save and the connection check succeeds
 - **THEN** one durable save carries the new host and the new mixer
+
+#### Scenario: A failed check saves nothing
+
+- **GIVEN** the user picked a Snapclient mixer and the Snapserver does not answer
+- **WHEN** the user presses Save
+- **THEN** nothing is saved and the form still shows the picked mixer
 
 #### Scenario: No Cancel in the footer
 
@@ -41,7 +47,7 @@ Every field and pick of a setup form SHALL change only the form until the user p
 
 ### Requirement: A typed secret is kept until the attempt answers
 
-A Save or Test SHALL keep the typed password or API key in the window's draft until the attempt ends. A Save that succeeds SHALL clear it. A Save or Test that fails SHALL keep it, and Save SHALL stay available, so the user can correct one field and try again without typing the secret again.
+A Save or Test SHALL keep the typed password or API key in the form until the attempt ends. A Save that succeeds SHALL clear it. A Save or Test that fails SHALL keep it, and Save SHALL stay available, so the user can correct one field and try again without typing the secret again.
 
 #### Scenario: A failed Save keeps the password
 
@@ -57,7 +63,7 @@ A Save or Test SHALL keep the typed password or API key in the window's draft un
 
 ### Requirement: Test is available before the first Save
 
-Test SHALL be available when the form's required fields hold values, whether or not a setup is saved. A Test SHALL save nothing. Save SHALL never need a Test first.
+Test SHALL be available whether or not a setup is saved, and the required check SHALL apply to it as to Save. A Test SHALL save nothing. Save SHALL never need a Test first.
 
 #### Scenario: Testing a first setup
 
@@ -123,7 +129,7 @@ The setup form's destructive action SHALL remove the saved setup and SHALL be se
 
 ### Requirement: A secret field can show its typed text
 
-Each password or API-key field SHALL have a control that shows or hides the typed text. The control SHALL have a key path, as every Settings action does. The field SHALL start hidden and SHALL return to hidden when the form reseeds from the saved setup.
+Each password or API-key field SHALL have a control that shows or hides the typed text. The control SHALL have a key path, as every Settings action does. The field SHALL start hidden and SHALL return to hidden when the form shows the saved values again.
 
 #### Scenario: Showing the typed password
 
@@ -132,6 +138,22 @@ Each password or API-key field SHALL have a control that shows or hides the type
 - **THEN** the field shows the typed text, and a second activation hides it
 
 ## MODIFIED Requirements
+
+### Requirement: Esc closes the screen from the sidebar
+
+Esc SHALL close the Settings screen while the sidebar holds the keyboard. While the section content holds the keyboard, Esc SHALL first cancel the open edit, capture, or Feed form, or leave a focused setup field with its typed value kept, and otherwise return the keyboard to the sidebar.
+
+#### Scenario: Esc from the content returns to the sidebar
+
+- **GIVEN** the Settings screen is open, the content holds the keyboard, and no edit is open
+- **WHEN** the user presses Esc
+- **THEN** the sidebar holds the keyboard and the screen stays open
+
+#### Scenario: Esc from the sidebar closes the screen
+
+- **GIVEN** the sidebar holds the keyboard
+- **WHEN** the user presses Esc
+- **THEN** the Settings screen closes
 
 ### Requirement: Each Service has its own page under Services
 
@@ -178,7 +200,7 @@ Each connection page's fields SHALL show the saved server URL and account name. 
 
 - **GIVEN** the Subsonic page shows a saved credential
 - **WHEN** the user clicks into the password field and types a password that starts with an asterisk
-- **THEN** the draft holds exactly the typed characters
+- **THEN** the field holds exactly the typed characters
 
 #### Scenario: Saving keeps the saved credential
 

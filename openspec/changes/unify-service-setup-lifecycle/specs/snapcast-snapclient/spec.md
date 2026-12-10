@@ -4,7 +4,7 @@
 
 ### Requirement: The Snapclient settings save with the Snapcast form's Save
 
-The Snapclient host, port, soundcard, and latency fields and the player and mixer picks SHALL be fields of the Snapcast setup form. A typed change or a pick SHALL save nothing until the user presses the form's Save. A Save SHALL apply the changed fields to the committed record under the configuration lock, raise its revision when its content changes, and signal the local Owner once. The Snapclient fields SHALL show only while a setup is saved.
+The Snapclient host, port, soundcard, and latency fields and the player and mixer picks SHALL be fields of the Snapcast setup form. A typed change or a pick SHALL save nothing until the user presses the form's Save. A successful Save SHALL write the connection and Snapclient fields to the committed record in one save under the configuration lock, keep its Play here preference, raise its revision when its content changes, and signal the local Owner once. An empty Snapclient field SHALL clear its override. A port or latency that is not a valid number SHALL refuse the Save with an error under the field. The Snapclient fields SHALL show only while a setup is saved.
 
 #### Scenario: Typing a host saves nothing
 
