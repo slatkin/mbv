@@ -289,7 +289,7 @@ pub(crate) fn SnapcastView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport,
-        padding: "4px 20px 20px",
+        padding: "4px 20px 20px".to_owned(),
         on_measure,
         on_scroll,
         report_rows_in_view: false,

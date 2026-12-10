@@ -239,7 +239,7 @@ pub fn QueueView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport,
-        padding: PADDING,
+        padding: PADDING.to_owned(),
         on_measure,
         on_scroll,
         report_rows_in_view: true,

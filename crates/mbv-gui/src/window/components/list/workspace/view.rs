@@ -113,7 +113,7 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: "2px 0 0",
+        padding: "2px 0 0".to_owned(),
         on_measure,
         on_scroll,
         report_rows_in_view: false,

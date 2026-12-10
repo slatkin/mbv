@@ -38,7 +38,7 @@ use crate::window::test_fixture::{attribute_values, marked_texts, marked_values,
 
 use super::super::heights::library_heights;
 use super::super::source::LibraryListSource;
-use super::super::view::SHELL_PADDING;
+use super::super::view::scroller_padding;
 use super::{DisplayRow, display_rows, grid_heights, library_rows, tile_row_height};
 
 /// Contract (design D9, task 6.1): the measured row width sets the column count
@@ -263,7 +263,7 @@ fn tile_grid() -> Element {
         scroll,
         store,
         viewport: use_signal(ListBox::default),
-        padding: SHELL_PADDING,
+        padding: scroller_padding(false),
         on_measure: Callback::new(|_: (f32, f32)| {}),
         on_scroll: Callback::new(|_: f32| {}),
         report_rows_in_view: true,

@@ -60,7 +60,7 @@ use reveal::{use_measure_unmeasured, use_reveal_on_resize, use_scroll_mirror};
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
 /// heights, the scroll position the list's state holds, the store that position
 /// lives in, its padding, and the two DOM facts it reports back.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ViewportWiring<'a, S: ListSource> {
     /// The list the viewport paints: its identity, its capabilities, its sink,
     /// and its row facts.
@@ -78,8 +78,8 @@ pub struct ViewportWiring<'a, S: ListSource> {
     /// writes on every measure and a drop target registers with the window's
     /// drag session (gui-native-drag-and-drop design D4).
     pub viewport: Signal<ListBox>,
-    /// The scroller's padding.
-    pub padding: &'static str,
+    /// The scroller's padding, as CSS spells it.
+    pub padding: String,
     /// The measured viewport, reported to the list's scroll store: the
     /// scroller's border box as its width and height in pixels, which the
     /// rows in view, a flat list's Fact columns, and its Large row all read.
@@ -109,7 +109,7 @@ where
         notice => (None, notice),
     };
     let view = wiring.scroll;
-    let padding = wiring.padding;
+    let padding = &wiring.padding;
     let sink = wiring.source.sink();
 
     // The list's measured box, which the rows in view, a flat list's Fact

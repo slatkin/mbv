@@ -59,7 +59,7 @@ use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
 use super::rows::rail_entries;
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
-use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
+use super::view::{SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
 
 mod branch;
 pub(super) mod geometry;
@@ -395,7 +395,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: if railed { RAIL_PADDING } else { SHELL_PADDING },
+        padding: scroller_padding(railed),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
@@ -431,7 +431,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
 
     // The pinned band (design D3): the open path the viewport has scrolled past,
     // painted at the viewport's top. It is no part of the scroller, so it takes
-    // no layout space and the list's scroll range stays the rows' own.
+    // no layout space and the list's scroll range stays the rows' own. Its own
+    // insets are the scroller's padding plus the rail beside it, so a pinned row
+    // starts and ends where the same row does in the list.
+    let (inset_left, inset_right) = scroller_inset_px(railed);
     let band = pinned_band(&BandWiring {
         rows: &rows,
         layout: &cached.layout,
@@ -442,7 +445,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         store: states.store(&id),
         sender: tree.sink.sender(),
         pick,
-        rail: if railed { RAIL_WIDTH_PX } else { 0.0 },
+        inset: (
+            inset_left,
+            inset_right + if railed { RAIL_WIDTH_PX } else { 0.0 },
+        ),
     });
 
     // The base or the rail, inside the row that holds both, with the band over

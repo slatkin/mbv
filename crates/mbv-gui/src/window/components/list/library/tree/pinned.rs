@@ -211,9 +211,12 @@ pub(super) struct BandWiring<'a> {
     pub sender: RowSender,
     /// The window's pick, which fills the row it names.
     pub pick: Option<GuiRowKey>,
-    /// The rail's width, in logical pixels: the band spans the viewport's column
-    /// alone, so a letter stays pressable beside it.
-    pub rail: f32,
+    /// The band's own horizontal insets, in logical pixels: the scroller's
+    /// padding at each side, plus the rail beyond the right one. They come from
+    /// the values the scroller itself pads with, so a pinned row starts and ends
+    /// where the same row does in the list and a letter stays pressable beside
+    /// it.
+    pub inset: (f32, f32),
 }
 
 /// The band over the list's first rows (`tree-accordion-library-roots` design
@@ -280,13 +283,15 @@ pub(super) fn pinned_band(wiring: &BandWiring<'_>) -> Element {
         });
         above += height;
     }
-    let rail = wiring.rail;
+    let (left, right) = wiring.inset;
     rsx! {
         div {
             "data-tree-pinned-band": "",
             // The band is absolute over the viewport's column, below the list's
-            // own scrollbar and above the rows.
-            style: "position: absolute; top: 0; left: 0; right: {rail}px; z-index: 1; background: var(--list-row-fill);",
+            // own scrollbar and above the rows. Its left and right are the
+            // scroller's own padding plus the rail, so its rows sit exactly where
+            // the rows they stand in for sit.
+            style: "position: absolute; top: 0; left: {left}px; right: {right}px; z-index: 1; background: var(--list-row-fill);",
             onwheel: on_wheel,
             for row in band {
                 {row}

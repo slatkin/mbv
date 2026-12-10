@@ -24,7 +24,9 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{
+    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiRowKey, GuiRowRole,
+};
 use crate::bridge::intent::GuiListAct;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
@@ -124,6 +126,31 @@ fn band_frame() -> GuiListFrame {
     tree_frame(rows)
 }
 
+/// The second root the box case paints below the band fixture's rows: a depth-0
+/// row the list keeps painting while the band pins the open root above it, and
+/// therefore the row a pinned row is compared against.
+const SECOND_ROOT: &str = "Other";
+
+/// The tree the box case paints: the band fixture under a second closed root,
+/// and — when `lettered` — under a letter heading the frame's rail names, so the
+/// list paints its rail beside the rows and the band.
+fn box_frame(lettered: bool) -> GuiListFrame {
+    let mut frame = band_frame();
+    let mut rows = frame.rows.to_vec();
+    rows.push(role_row(SECOND_ROOT, GuiRowRole::Root, 0, true));
+    if lettered {
+        rows.insert(0, role_row("J", GuiRowRole::Heading, 0, false));
+        frame.letters = Some(GuiLettersFrame {
+            letters: vec![GuiLetterFrame {
+                letter: 'J',
+                first: Some(key("J")),
+            }],
+        });
+    }
+    frame.rows = rows.into();
+    frame
+}
+
 /// The mounted tree's props: the frame it paints, the node it starts open, the
 /// list states it hands back, and the core channel it sends through.
 #[derive(Clone)]
@@ -211,13 +238,18 @@ struct PaintedTree {
 
 /// The mounted tree, laid out with its scroller measured.
 fn painted_tree() -> PaintedTree {
+    painted_tree_of(band_frame())
+}
+
+/// The mounted tree over `frame`, laid out with its scroller measured.
+fn painted_tree_of(frame: GuiListFrame) -> PaintedTree {
     let handles = Rc::new(RefCell::new(None));
     let (core, received) = mpsc::channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             tree_app,
             TreeProps {
-                frame: band_frame(),
+                frame,
                 open: key(BAND_ROOT),
                 handles: Rc::clone(&handles),
                 core,
@@ -272,6 +304,23 @@ impl PaintedTree {
         attribute_values(&self.doc, ROW_ATTRIBUTE)
     }
 
+    /// The laid-out horizontal box of the first node `selector` names: its left
+    /// edge and its width, in logical pixels.
+    fn horizontal_box(&self, selector: &str) -> (f32, f32) {
+        let node = self
+            .doc
+            .inner()
+            .query_selector(selector)
+            .expect("the selector is valid")
+            .expect("the tree paints the box");
+        let rect = self
+            .doc
+            .inner()
+            .get_client_bounding_rect(node)
+            .expect("the box is laid out");
+        (f32_from_f64(rect.x), f32_from_f64(rect.width))
+    }
+
     /// One press and release on the box `selector` names.
     fn click(&mut self, selector: &str) {
         let node = self
@@ -306,6 +355,31 @@ impl PaintedTree {
             })
             .collect()
     }
+}
+
+/// Contract (design D3): a pinned row paints in the box the same row has in the
+/// list — the scroller's own horizontal padding at its left, and its right
+/// padding plus the rail at its right — so the band never jumps wider than the
+/// rows it stands in for.
+#[rstest]
+#[case::a_list_with_no_rail(false)]
+#[case::a_list_beside_the_letter_rail(true)]
+fn a_pinned_row_paints_in_its_list_row_s_box(#[case] lettered: bool) {
+    let mut tree = painted_tree_of(box_frame(lettered));
+    tree.scroll(-6.0);
+
+    let (pinned_left, pinned_width) = tree.horizontal_box("[data-tree-pinned]");
+    let (listed_left, listed_width) =
+        tree.horizontal_box(&format!("li[data-pointer-row=\"{SECOND_ROOT}\"]"));
+
+    assert!(
+        (pinned_left - listed_left).abs() < 0.5,
+        "the pinned row starts at {pinned_left}, its list row at {listed_left}"
+    );
+    assert!(
+        (pinned_width - listed_width).abs() < 0.5,
+        "the pinned row is {pinned_width} wide, its list row {listed_width}"
+    );
 }
 
 /// Contract (design D3, spec "The rows of the open path stay pinned at the top of
