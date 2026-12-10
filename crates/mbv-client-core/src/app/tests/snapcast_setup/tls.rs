@@ -32,7 +32,7 @@ fn ca_only(ca_file: &str) -> mbv_config::SnapcastTls {
     Some(ca_only("/etc/snapcast/ca.pem"))
 )]
 fn the_form_parse_reads_the_scheme_and_the_port(
-    #[case] form: [String; 5],
+    #[case] form: [String; 11],
     #[case] port: u16,
     #[case] tls: Option<mbv_config::SnapcastTls>,
 ) {
@@ -63,7 +63,7 @@ fn the_form_parse_reads_the_scheme_and_the_port(
     fields("music.local", "1780", "/etc/snapcast/ca.pem", "", ""),
     "snapcastCaFile"
 )]
-fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 5], #[case] field: &'static str) {
+fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 11], #[case] field: &'static str) {
     let refusal = parse_setup_form(&form).expect_err("the form is refused");
     assert_eq!(refusal.field, field);
 }
@@ -84,7 +84,7 @@ fn a_tls_completion_saves_tls_and_the_form_shows_it() {
             host: "music.local".into(),
             port: 1788,
             tls: Some(ca_only("/etc/snapcast/ca.pem")),
-            snapclient: SnapclientValues::of(None),
+            snapclient: default_snapclient(),
         }),
     });
 

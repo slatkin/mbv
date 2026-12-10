@@ -235,24 +235,18 @@ impl SettingsState {
         });
     }
 
-    /// Choose the row `cursor` names in the pick `field` names. A Snapclient
-    /// pick's choice rides a command to the core, which saves it and signals the
-    /// local Owner; the Subsonic form's Library layout pick is a field of the
-    /// form (change `unify-service-setup-lifecycle`, design D2, D9), so its
-    /// choice writes that field and sends nothing. Either way the menu closes,
-    /// and a cursor past the pick's rows changes nothing.
+    /// Choose the row `cursor` names in the pick `field` names. Every pick is a
+    /// field of its form (change `unify-service-setup-lifecycle`, design D2, D9):
+    /// the choice writes the card's field and sends nothing, so it saves only
+    /// when the user presses the form's Save. The menu closes either way, and a
+    /// cursor past the pick's rows changes nothing.
     pub fn choose_choice(&self, field: &'static str, cursor: usize) {
-        let command = service_setup::snapclient_choice_command(field, cursor);
-        let layout = service_setup::subsonic_layout_at(cursor)
-            .filter(|_| field == forms::SUBSONIC_LAYOUT_FIELD);
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.choice_menu = None;
         });
-        if let Some(layout) = layout {
-            self.edit_setup_field(SetupCard::Subsonic, field, None, layout.to_owned());
-        } else if let Some(command) = command {
-            self.link.settings(GuiSettingsCommand::Snapcast(command));
+        if let Some((card, value)) = service_setup::pick_choice(field, cursor) {
+            self.edit_setup_field(card, field, None, value);
         }
     }
 
@@ -351,9 +345,6 @@ impl SettingsState {
             SettingsForm::SubsonicSetup => self.submit_setup_card(SetupCard::Subsonic, content),
             SettingsForm::SnapcastSetup => self.submit_setup_card(SetupCard::Snapcast, content),
             SettingsForm::Feed => self.submit_feed_form(),
-            // The Snapclient fields save each keystroke, so Enter has nothing
-            // left to send.
-            SettingsForm::SnapcastPreferences => {}
         }
     }
 
@@ -419,8 +410,7 @@ impl SettingsState {
             SettingsForm::EmbySetup
             | SettingsForm::AudiobookshelfSetup
             | SettingsForm::SubsonicSetup
-            | SettingsForm::SnapcastSetup
-            | SettingsForm::SnapcastPreferences => self.blur_settings_field(form),
+            | SettingsForm::SnapcastSetup => self.blur_settings_field(form),
             SettingsForm::Feed => {
                 let mut ui = self.ui;
                 ui.with_mut(|state| {

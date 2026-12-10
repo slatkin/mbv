@@ -281,9 +281,11 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
 }
 
 /// The Snapcast setup form's facts: the typed host and
-/// port, the typed certificate paths, the committed setup as the same five
-/// fields (host, port, CA file, certificate, key), the attempt's progress text,
-/// and the required or format check's refusal.
+/// port, the typed certificate paths, the committed setup as the form's eleven
+/// values (the connection's five — host, port, CA file, certificate, key — and
+/// the local Snapclient's six, change `unify-service-setup-lifecycle` design
+/// D10), the attempt's progress text, and the required or format check's
+/// refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
     pub host: String,
@@ -291,7 +293,7 @@ pub struct GuiSettingsSnapcastSetup {
     pub ca_file: String,
     pub cert_file: String,
     pub key_file: String,
-    pub committed: [String; 5],
+    pub committed: [String; 11],
     pub busy: bool,
     /// The progress text of the attempt that runs, `None` for none.
     pub running: Option<String>,

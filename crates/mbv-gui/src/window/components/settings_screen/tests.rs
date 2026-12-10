@@ -305,6 +305,12 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
                 String::new(),
                 String::new(),
                 String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                mbv_config::Player::Pulse.as_str().to_owned(),
+                String::new(),
             ],
             ..GuiSettingsSnapcastSetup::default()
         },

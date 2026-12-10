@@ -104,7 +104,6 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
                     | SettingsForm::AudiobookshelfSetup
                     | SettingsForm::SubsonicSetup
                     | SettingsForm::SnapcastSetup
-                    | SettingsForm::SnapcastPreferences
             )
         ) {
             next.text_field = None;
@@ -187,8 +186,8 @@ fn frame_refusal(content: &GuiSettingsContent) -> Option<(SetupCard, &FormRefusa
 
 /// Whether `content` paints a setup well, whose text field the keyboard can
 /// hold (change `per-source-settings-pages`, design D5): the Emby,
-/// Audiobookshelf, and Subsonic setup forms and the Snapcast card's two wells —
-/// its setup form and its Snapclient preferences. A page keeps the hold across
+/// Audiobookshelf, and Subsonic setup forms and the Snapcast card's one well,
+/// whose form carries the Snapclient fields too. A page keeps the hold across
 /// an arriving frame, because its painter echoes the typed values back into the
 /// frame and a dropped hold would take the keyboard out of the field
 /// mid-edit.

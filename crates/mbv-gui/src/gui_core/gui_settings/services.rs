@@ -129,10 +129,11 @@ impl GuiCore {
     }
 
     /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
-    /// row 3.1): fill the Snapcast setup form with the command's fields, in
+    /// row 3.1, design D10): fill the Snapcast setup form with the command's
+    /// fields — the connection's and the local Snapclient's — in
     /// `SNAPCAST_SETUP_RULES` order, and submit it through the shared
     /// validation.
-    pub(super) fn apply_gui_settings_snapcast_setup(&mut self, fields: [String; 5]) {
+    pub(super) fn apply_gui_settings_snapcast_setup(&mut self, fields: [String; 11]) {
         self.app.fill_snapcast_setup_form(fields);
         self.app.submit_snapcast_setup();
     }
@@ -173,7 +174,7 @@ impl GuiCore {
     /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby: the typed
     /// certificate fields ride the form, so the Test checks the same TLS
     /// connection a Save would (change `add-snapcast-wss`).
-    pub(super) fn apply_gui_settings_snapcast_setup_test(&mut self, fields: [String; 5]) {
+    pub(super) fn apply_gui_settings_snapcast_setup_test(&mut self, fields: [String; 11]) {
         self.app.fill_snapcast_setup_form(fields.clone());
         let [host, port, ..] = fields;
         self.app.test_snapcast_setup(&host, &port);

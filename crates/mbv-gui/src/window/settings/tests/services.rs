@@ -82,6 +82,12 @@ fn snapcast_content(host: Option<&str>) -> GuiSettingsContent {
                     String::new(),
                     String::new(),
                     String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    mbv_config::Player::Pulse.as_str().to_owned(),
+                    String::new(),
                 ],
                 ..GuiSettingsSnapcastSetup::default()
             },
@@ -108,15 +114,15 @@ fn a_snapcast_frame_keeps_the_snapcast_hold() {
     let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
         let carried = snapcast_frame(snapcast_content(Some("music.local")));
         state.sync_settings_frame(Some(&carried));
-        state.ask_settings_field(SettingsForm::SnapcastPreferences, "snapclientHost");
+        state.ask_settings_field(SettingsForm::SnapcastSetup, "snapclientHost");
         state.sync_settings_frame(Some(&carried));
         let ui = state.ui.peek();
         facts.lock().expect("facts").push(format!(
             "holds={} asked={}",
-            ui.text_field == Some(SettingsForm::SnapcastPreferences),
+            ui.text_field == Some(SettingsForm::SnapcastSetup),
             ui.focus_request
                 .as_ref()
-                .is_some_and(|ask| ask.form == SettingsForm::SnapcastPreferences)
+                .is_some_and(|ask| ask.form == SettingsForm::SnapcastSetup)
         ));
     });
 
@@ -168,9 +174,21 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
         pressed_commands,
         [GuiSettingsCommand::SetupTest {
             service: GuiSetupService::Snapcast,
-            fields: ["music.local", "1780", "", "", ""]
-                .map(|value| SetupSecret::new(value.to_owned()))
-                .to_vec(),
+            fields: [
+                "music.local",
+                "1780",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "pulse",
+                "",
+            ]
+            .map(|value| SetupSecret::new(value.to_owned()))
+            .to_vec(),
         }],
         "the press sends the card's own command, carrying every field"
     );
@@ -196,7 +214,7 @@ fn test_runs_with_no_saved_setup() {
         settings_commands(&rx),
         [GuiSettingsCommand::SetupTest {
             service: GuiSetupService::Snapcast,
-            fields: ["", "", "", "", ""]
+            fields: ["", "", "", "", "", "", "", "", "", "", ""]
                 .map(|value| SetupSecret::new(value.to_owned()))
                 .to_vec(),
         }],
@@ -387,9 +405,9 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Snapcast, "snapcastKeyFile"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientHost"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientPort"),
-        entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientSoundcard"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientLatency"),
+        entry_id::service_field(SetupCard::Snapcast, "snapclientPlayer"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientMixer"),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
@@ -493,9 +511,10 @@ fn the_subsonic_layout_pick_changes_the_form_and_sends_nothing() {
     );
 }
 
-/// Contract (change `unify-service-setup-lifecycle`, design D4): the Snapcast
-/// page fills its five fields from the committed setup, in rule order. The form
-/// has no secret, so every value comes from the saved one.
+/// Contract (change `unify-service-setup-lifecycle`, design D4, D10): the
+/// Snapcast page fills its eleven fields from the committed setup, in rule
+/// order — the connection's five and the local Snapclient's six. The form has no
+/// secret, so every value comes from the saved one.
 #[test]
 fn the_snapcast_page_fills_its_saved_fields() {
     let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
@@ -508,8 +527,12 @@ fn the_snapcast_page_fills_its_saved_fields() {
 
     assert_eq!(
         facts,
-        vec!["[\"music.local\", \"1780\", \"\", \"\", \"\"]".to_owned()],
-        "the saved host and port fill, and the certificate paths stay empty"
+        vec![
+            "[\"music.local\", \"1780\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \
+             \"pulse\", \"\"]"
+                .to_owned()
+        ],
+        "the saved host and port fill, and the Snapclient fields keep their defaults"
     );
 }
 

@@ -341,15 +341,20 @@ fn the_snapcast_page_paints_the_card_while_not_configured() {
     assert_eq!(painted("[data-settings-state-pill=\"Not configured\"]"), 1);
     assert_eq!(painted("[data-settings-field=\"snapcastHost\"]"), 1);
     assert_eq!(painted("[data-settings-play-here]"), 0);
-    assert_eq!(painted("[data-settings-snapcast-preferences]"), 0);
+    assert_eq!(
+        painted("[data-settings-field=\"snapclientHost\"]"),
+        0,
+        "the Snapclient fields paint only while a setup is saved"
+    );
 }
 
 /// Contract (spec `gui-settings-screen`, the page's visible fields; change
-/// `per-source-settings-pages` design D5): the configured card paints the
-/// Snapclient preference fields — host, port, the player and mixer picks, and,
-/// under the ALSA player that applies them, the soundcard and the local
-/// latency — over its saved values; the Play here toggle is the Snapcast
-/// rows' header, not the card's.
+/// `per-source-settings-pages` design D5; change `unify-service-setup-lifecycle`
+/// design D10): the configured card paints the Snapclient fields — host, port,
+/// the player and mixer picks, and, under the ALSA player that applies them, the
+/// soundcard and the local latency — as fields of its one setup form, over its
+/// saved values; the Play here toggle is the Snapcast rows' header, not the
+/// card's.
 #[test]
 fn the_snapcast_page_paints_the_card_while_ready() {
     let mut fixture = built(GuiSettingsSection::ServiceSnapcast, GuiArrangement::Wide);
@@ -400,9 +405,9 @@ fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order()
     assert_eq!(
         painted.len(),
         13,
-        "the Enable row, the four Snapclient controls under the Pulse player, \
-         five setup fields (host, port, and the three TLS paths, \
-         add-snapcast-wss), and three buttons"
+        "the Enable row, five connection fields (host, port, and the three TLS \
+         paths, add-snapcast-wss), the four Snapclient fields the Pulse player \
+         paints (host, port, and the two picks), and three buttons"
     );
 }
 
@@ -559,9 +564,9 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
         "nothing accepts an edit"
     );
     assert_eq!(
-        painted("[data-settings-snapcast-preferences]"),
+        painted("[data-settings-field=\"snapclientHost\"]"),
         0,
-        "no preference field writes the configuration while the Service is disabled"
+        "no Snapclient field accepts an edit while the Service is disabled"
     );
 
     let (painted_ids, walked) = painted_and_walked(&fixture, &carried.content);

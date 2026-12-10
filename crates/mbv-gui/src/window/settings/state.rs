@@ -421,7 +421,7 @@ impl SettingsState {
                 }
             }
             SettingsEntry::ServiceField { form, field, .. } => {
-                self.activate_service_field(*form, field, content);
+                self.activate_service_field(*form, field);
             }
             SettingsEntry::ServiceReveal { card, field, .. } => {
                 // The control's own entry flips the field's shown fact, so the
@@ -456,13 +456,8 @@ impl SettingsState {
     /// press on the pick does (change `snapclient-local-options`; change
     /// `unify-service-setup-lifecycle`, design D9 adds the Subsonic form's
     /// Library layout pick).
-    fn activate_service_field(
-        &self,
-        form: SettingsForm,
-        field: &str,
-        content: &GuiSettingsContent,
-    ) {
-        if let Some(menu) = service_field_menu(self, form, field, content) {
+    fn activate_service_field(&self, form: SettingsForm, field: &str) {
+        if let Some(menu) = service_field_menu(self, form, field) {
             self.toggle_choice_menu(Some(menu));
             return;
         }
@@ -545,25 +540,23 @@ impl SettingsState {
 
 /// The pick menu the well control `field` of `form` opens, or `None` for a text
 /// field: the one builder the paint and this activation both read, so a press
-/// on a pick and Enter on its entry open the same menu. The Snapclient picks
-/// carry the frame's saved choice, and the Subsonic form's Library layout pick
-/// carries the one its field holds (change `unify-service-setup-lifecycle`,
-/// design D9).
+/// on a pick and Enter on its entry open the same menu. Every pick is a field of
+/// its form (change `unify-service-setup-lifecycle`, design D2, D9), so the menu
+/// reads the form's own values and carries no saved fact of its own.
 #[must_use]
 fn service_field_menu(
     state: &SettingsState,
     form: SettingsForm,
     field: &str,
-    content: &GuiSettingsContent,
 ) -> Option<ChoiceMenu> {
-    if form == SettingsForm::SnapcastPreferences {
-        return service_setup::snapclient_choice_menu(field, content.snapcast());
-    }
-    let is_layout = form == SettingsForm::SubsonicSetup
-        && field == mbv_client_core::forms::SUBSONIC_LAYOUT_FIELD;
-    is_layout.then(|| {
-        service_setup::subsonic_layout_menu(&state.setup_field_values(SetupCard::Subsonic))
-    })
+    let card = match form {
+        SettingsForm::SnapcastSetup => SetupCard::Snapcast,
+        SettingsForm::SubsonicSetup => SetupCard::Subsonic,
+        SettingsForm::EmbySetup | SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => {
+            return None;
+        }
+    };
+    service_setup::pick_menu(field, &state.setup_field_values(card))
 }
 
 /// Whether a wire row name is a GUI Panel row: the same predicate the core's

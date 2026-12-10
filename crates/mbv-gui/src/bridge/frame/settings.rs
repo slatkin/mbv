@@ -266,7 +266,7 @@ impl GuiSettingsContent {
                 ca_file: String::new(),
                 cert_file: String::new(),
                 key_file: String::new(),
-                committed: [const { String::new() }; 5],
+                committed: [const { String::new() }; 11],
                 busy: false,
                 running: None,
                 refusal: None,

@@ -11,11 +11,27 @@ use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_msg::{Key, KeyModifiers};
 
 mod preferences;
+mod snapclient;
 mod tls;
 
-/// The five Snapcast form fields: host, port, CA file, certificate, key.
-fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 5] {
-    [host, port, ca, cert, key].map(str::to_owned)
+/// The eleven Snapcast form fields: the connection's five (host, port, CA file,
+/// certificate, key), then the local Snapclient's six left at their defaults —
+/// an empty override and the Pulse player with no mixer.
+fn fields(host: &str, port: &str, ca: &str, cert: &str, key: &str) -> [String; 11] {
+    [host, port, ca, cert, key, "", "", "", "", "pulse", ""].map(str::to_owned)
+}
+
+/// The Snapclient values a completion carries while they are not its subject:
+/// the Snapclient's own defaults.
+fn default_snapclient() -> SnapclientValues {
+    SnapclientValues {
+        host: None,
+        port: None,
+        player: mbv_config::Player::Pulse,
+        mixer: None,
+        soundcard: None,
+        latency_ms: None,
+    }
 }
 
 fn begin_form_setup(app: &mut App, host: &str) -> SetupGeneration {
@@ -54,7 +70,7 @@ fn validated(
             host: host.into(),
             port: mbv_config::DEFAULT_SNAPCAST_PORT,
             tls: None,
-            snapclient: SnapclientValues::of(None),
+            snapclient: default_snapclient(),
         }),
     }
 }
@@ -282,46 +298,6 @@ fn one_save_writes_the_connection_and_the_snapclient_values() {
         signals.try_recv(),
         Err(std::sync::mpsc::TryRecvError::Empty)
     );
-}
-
-/// Owns the submitted-values contract of change `unify-service-setup-lifecycle`
-/// row 7.1 (design D10): the setup form carries no Snapclient field yet, so a
-/// Save submits the record this Client holds and the one write keeps those
-/// values as they are.
-#[test]
-fn a_save_submits_the_record_it_holds_as_the_snapclient_values() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = app_with_saved_setup();
-    {
-        let mut config = app.config.lock().unwrap();
-        let setup = config.snapcast_setup.as_mut().expect("a saved setup");
-        setup.snapclient_host = Some("hall.local".into());
-        setup.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
-    };
-    let (submitted_tx, submitted_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_validation = Box::new(move |request| {
-        submitted_tx
-            .send(request.snapclient)
-            .expect("the test holds the submitted-values receiver");
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.fill_snapcast_setup_form(fields(
-        "music.local",
-        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
-        "",
-        "",
-        "",
-    ));
-
-    app.submit_snapcast_setup();
-
-    let submitted = submitted_rx
-        .try_recv()
-        .expect("the submit handed the values to the validation");
-    assert_eq!(submitted.host.as_deref(), Some("hall.local"));
-    assert_eq!(submitted.mixer, Some(mbv_config::Mixer::Hardware));
 }
 
 /// Owns the generation guard (design D3): a completion from a superseded

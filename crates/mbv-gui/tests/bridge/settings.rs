@@ -87,44 +87,18 @@ fn the_route_devices_command_names_its_library() {
     );
 }
 
-/// The Snapclient option payloads (change `snapclient-local-options` design D7,
-/// row 5.1): each option command carries its value unchanged into the neutral
-/// form, the player and `None` (which clears an option) included.
-#[rstest::rstest]
-#[case::player(
-    SnapcastSettingsCommand::SnapclientPlayer {
-        player: mbv_config::Player::Alsa,
-    },
-    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientPlayer {
-        player: mbv_config::Player::Alsa,
-    }
-)]
-#[case::mixer(
-    SnapcastSettingsCommand::SnapclientMixer {
-        mixer: Some(mbv_config::Mixer::Hardware),
-    },
-    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientMixer {
-        mixer: Some(mbv_config::Mixer::Hardware),
-    }
-)]
-#[case::soundcard(
-    SnapcastSettingsCommand::SnapclientSoundcard {
-        soundcard: "alsa_output.hdmi".to_string(),
-    },
-    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientSoundcard {
-        soundcard: "alsa_output.hdmi".to_string(),
-    }
-)]
-#[case::latency(
-    SnapcastSettingsCommand::SnapclientLatency { latency_ms: None },
-    mbv_gui::gui_core::SnapcastSettingsCommand::SnapclientLatency { latency_ms: None }
-)]
-fn the_snapclient_option_commands_carry_their_value(
-    #[case] command: SnapcastSettingsCommand,
-    #[case] expected: mbv_gui::gui_core::SnapcastSettingsCommand,
-) {
+/// The Snapcast remove command's payload (change
+/// `unify-service-setup-lifecycle` row 7.2, design D10, spec
+/// `snapcast-snapclient`): the Snapclient fields are the setup form's, so the
+/// one Snapcast command left is the removal, which carries nothing to fetch.
+#[test]
+fn the_snapcast_remove_command_stays_neutral() {
     assert_eq!(
-        neutral(GuiSettingsCommand::Snapcast(command)),
-        Some(mbv_gui::gui_core::GuiSettingsCommand::Snapcast(expected))
+        neutral(GuiSettingsCommand::Snapcast(
+            SnapcastSettingsCommand::Remove
+        )),
+        Some(mbv_gui::gui_core::GuiSettingsCommand::Snapcast(
+            mbv_gui::gui_core::SnapcastSettingsCommand::Remove
+        ))
     );
 }

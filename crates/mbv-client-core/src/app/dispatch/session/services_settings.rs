@@ -126,10 +126,13 @@ impl App {
     }
 
     /// Fill the Snapcast setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby: the five values arrive in
+    /// [`Self::fill_emby_setup_form`] does for Emby: the eleven values arrive in
     /// [`forms::SNAPCAST_SETUP_RULES`] order, and the shared submit validates
     /// them.
-    pub fn fill_snapcast_setup_form(&mut self, fields: [String; 5]) {
+    pub fn fill_snapcast_setup_form(
+        &mut self,
+        fields: [String; snapcast_setup_input::SETUP_FIELDS],
+    ) {
         if self.setup.snapcast_setup_form.is_none() {
             self.open_snapcast_setup();
         }
@@ -167,9 +170,10 @@ impl App {
     /// Submit the Snapcast setup form (spec `snapcast-service`, change
     /// `add-snapcast-wss`): the required check
     /// ([`crate::forms::check_required`]) refuses an empty host or port first,
-    /// the form's one parse
-    /// ([`snapcast_setup_input::parse_setup_form`]) refuses a bad value with
-    /// its message, and
+    /// the form's parses
+    /// ([`snapcast_setup_input::parse_setup_form`] and
+    /// [`snapcast_setup_input::SnapclientValues::of_fields`]) refuse a bad value
+    /// with its message, and
     /// validation runs off the core thread with a generation-guarded
     /// completion. A resubmit while one validation runs is refused. The form
     /// keeps the typed values through validation and connecting: only a Ready
@@ -200,6 +204,17 @@ impl App {
                 return;
             }
         };
+        // The Snapclient values save with the connection (change
+        // `unify-service-setup-lifecycle`, design D10): they are the form's own
+        // submitted fields, so a port or latency that is not a valid number
+        // refuses the Save under its field.
+        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&form.fields) {
+            Ok(snapclient) => snapclient,
+            Err(refusal) => {
+                form.refuse(refusal);
+                return;
+            }
+        };
         for field in &mut form.fields {
             *field = field.trim().to_owned();
         }
@@ -221,14 +236,6 @@ impl App {
         // result does not survive it and the progress text is this one's.
         form.running = Some("Validating Snapcast setup…".into());
         let previous = form.previous_state;
-        // The Snapclient values save with the connection (change
-        // `unify-service-setup-lifecycle`, design D10). The form carries no
-        // Snapclient field yet, so this dispatch submits the record the Client
-        // holds: only this Client writes those values, so the write keeps them
-        // as they are.
-        let snapclient = snapcast_setup_input::SnapclientValues::of(
-            self.config.lock().unwrap().snapcast_setup.as_ref(),
-        );
         let request = SnapcastSetupRequest {
             input,
             snapclient,

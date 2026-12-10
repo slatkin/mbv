@@ -181,9 +181,9 @@ fn connection_card(
                 // The Subsonic form carries the Library layout pick under its
                 // connection fields (change `unify-service-setup-lifecycle`,
                 // design D9).
-                pick: match card {
-                    SetupCard::Subsonic => Some(subsonic_layout_choice(settings, cursor_id)),
-                    SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Snapcast => None,
+                picks: match card {
+                    SetupCard::Subsonic => vec![subsonic_layout_choice(settings, cursor_id)],
+                    SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Snapcast => Vec::new(),
                 },
                 cursor_id,
             },
@@ -376,10 +376,11 @@ pub(in crate::window::components) struct SetupWell<'a> {
     /// The progress text of the Save or Test that runs, `None` for none (design
     /// D5): the well paints it as a neutral status.
     pub running: Option<&'a str>,
-    /// The pick the form paints under its fields, `None` for a form without
-    /// one (change `unify-service-setup-lifecycle`, design D9): the Subsonic
-    /// card's Library layout pick.
-    pub pick: Option<SettingsWellChoice>,
+    /// The picks the form paints under its fields, empty for a form without
+    /// one (change `unify-service-setup-lifecycle`, design D2, D9): the
+    /// Subsonic card's Library layout pick, and the Snapcast form's player and
+    /// mixer picks.
+    pub picks: Vec<SettingsWellChoice>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<&'a str>,
 }
@@ -406,7 +407,7 @@ pub(in crate::window::components) fn setup_well(
         mut fields,
         refusal,
         running,
-        pick,
+        picks,
         cursor_id,
     } = well;
     let form = card.form();
@@ -420,12 +421,10 @@ pub(in crate::window::components) fn setup_well(
     let mut blocks: Vec<SettingsWellBlock> = vec![SettingsWellBlock::Grid(
         fields.into_iter().map(SettingsWellBlock::Field).collect(),
     )];
-    // The form's pick, under the fields it belongs to (change
-    // `unify-service-setup-lifecycle`, design D9): a pick is a field of the
-    // form, and a new choice changes only the form (design D2).
-    if let Some(pick) = pick {
-        blocks.push(SettingsWellBlock::Choice(pick));
-    }
+    // The form's picks, under the fields they belong to and in the form's rule
+    // order (change `unify-service-setup-lifecycle`, design D2, D9): a pick is a
+    // field of the form, and a new choice changes only the form.
+    blocks.extend(picks.into_iter().map(SettingsWellBlock::Choice));
     // The attempt's progress, under the fields it runs over: a neutral status in
     // the muted ink, which no alert role marks (change
     // `unify-service-setup-lifecycle`, design D5).

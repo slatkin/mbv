@@ -33,11 +33,11 @@ pub enum SettingsForm {
     /// design D9).
     SubsonicSetup,
     Feed,
-    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels it.
+    /// The Snapcast setup form, whose Enter submits it and whose Esc cancels
+    /// it. The local Snapclient's fields and its two picks are fields of that
+    /// form (change `unify-service-setup-lifecycle`, design D2, D10), so they
+    /// hold the keyboard through this one form.
     SnapcastSetup,
-    /// The Snapcast play-here and Snapclient fields, whose keystrokes save
-    /// their field at once: Enter and Esc send nothing.
-    SnapcastPreferences,
 }
 
 /// The field a form's well is asked for (`SettingsUiState::focus_request`):
@@ -267,11 +267,11 @@ pub struct SettingsUiState {
     pub focused_refusal: Option<FormRefusal>,
     /// The open pick menu, or `None` while none is open (change
     /// `snapclient-local-options`; change `unify-service-setup-lifecycle`,
-    /// design D9 adds the Subsonic form's Library layout pick): the Snapclient
-    /// mixer and player picks, and the layout pick of one setup form. Only one
-    /// menu is open at a time, so the screen holds one. A Snapclient pick's
-    /// value is the frame's; the layout pick's is the form's field; only the
-    /// open fact and its cursor live here.
+    /// design D2, D9 makes every pick a field of its form): the Snapclient mixer
+    /// and player picks and the Subsonic form's Library layout pick. Only one
+    /// menu is open at a time, so the screen holds one, and it reads each pick's
+    /// value from the form's own field: only the open fact and its cursor live
+    /// here.
     pub choice_menu: Option<ChoiceMenu>,
 }
 

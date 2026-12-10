@@ -256,8 +256,12 @@ pub fn subsonic_layout(levels: &[String]) -> &'static str {
 
 /// The Snapcast setup form's fields, in paint order: the host and the port
 /// (indexes 0 and 1, as `snapcast_setup_input` names them), then the three
-/// certificate paths, which only a TLS host uses.
-pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 5] = [
+/// certificate paths, which only a TLS host uses, then the local Snapclient's
+/// four values, which save with the connection in its one write (change
+/// `unify-service-setup-lifecycle`, design D10) and whose empty field clears
+/// that override, and finally its two picks, whose value is the picked choice
+/// (design D2).
+pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 11] = [
     FormFieldRule::new("snapcastHost", "Host", Requirement::Required),
     FormFieldRule::new("snapcastPort", "Port", Requirement::Required),
     FormFieldRule::new("snapcastCaFile", "CA certificate", Requirement::Optional),
@@ -267,4 +271,59 @@ pub const SNAPCAST_SETUP_RULES: [FormFieldRule; 5] = [
         Requirement::Optional,
     ),
     FormFieldRule::new("snapcastKeyFile", "Client key", Requirement::Optional),
+    FormFieldRule::new(
+        SNAPCLIENT_HOST_FIELD,
+        "Snapclient host",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_PORT_FIELD,
+        "Snapclient port",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_SOUNDCARD_FIELD,
+        "Snapclient soundcard",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_LATENCY_FIELD,
+        "Snapclient latency",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_PLAYER_FIELD,
+        "Snapclient player",
+        Requirement::Optional,
+    ),
+    FormFieldRule::new(
+        SNAPCLIENT_MIXER_FIELD,
+        "Snapclient mixer",
+        Requirement::Optional,
+    ),
 ];
+
+/// The name of the Snapcast form's Snapclient host field: the override of the
+/// host the Snapclient streams from, empty while it follows the Snapserver's.
+pub const SNAPCLIENT_HOST_FIELD: &str = "snapclientHost";
+
+/// The name of the Snapcast form's Snapclient port field: the override of the
+/// streaming port, empty while the default 1704 applies.
+pub const SNAPCLIENT_PORT_FIELD: &str = "snapclientPort";
+
+/// The name of the Snapcast form's soundcard field, which only the ALSA player
+/// applies.
+pub const SNAPCLIENT_SOUNDCARD_FIELD: &str = "snapclientSoundcard";
+
+/// The name of the Snapcast form's latency field, in milliseconds, which only
+/// the ALSA player applies.
+pub const SNAPCLIENT_LATENCY_FIELD: &str = "snapclientLatency";
+
+/// The name of the Snapcast form's player pick (change
+/// `unify-service-setup-lifecycle`, design D2): a pick is a field of the form,
+/// and its value is the player it shows.
+pub const SNAPCLIENT_PLAYER_FIELD: &str = "snapclientPlayer";
+
+/// The name of the Snapcast form's mixer pick: its value is the mixer it
+/// shows, empty while the Snapclient uses its own default mixer.
+pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";

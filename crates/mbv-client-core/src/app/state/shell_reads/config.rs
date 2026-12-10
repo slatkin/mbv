@@ -74,11 +74,13 @@ pub struct SnapcastServiceRead {
 
 /// The mounted Snapcast setup form's draft, as the Settings screen reads it:
 /// field 0 is the host (a `wss://` prefix selects TLS), field 1 the port
-/// (empty means 1780, or 1788 with TLS), and fields 2–4 the CA file, the
-/// client certificate, and the client key.
+/// (empty means 1780, or 1788 with TLS), fields 2–4 the CA file, the client
+/// certificate, and the client key, and fields 5–10 the local Snapclient's
+/// host, port, soundcard, latency, and its two picks (change
+/// `unify-service-setup-lifecycle`, design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapcastSetupDraft {
-    pub fields: [String; 5],
+    pub fields: [String; 11],
     pub busy: bool,
     /// The progress text of the attempt that runs, `None` for none.
     pub running: Option<String>,
@@ -269,17 +271,19 @@ impl App {
             })
     }
 
-    /// The committed Snapcast setup as the setup form's five fields (change
-    /// `add-snapcast-wss`): the host with its `wss://` prefix for a TLS setup,
-    /// the port, and the certificate paths; all empty while no setup is saved.
-    /// A form that differs from these holds an unsaved edit.
+    /// The committed Snapcast setup as the setup form's eleven fields (change
+    /// `add-snapcast-wss`, change `unify-service-setup-lifecycle` design D10):
+    /// the host with its `wss://` prefix for a TLS setup, the port, the
+    /// certificate paths, and the local Snapclient's own values; all empty
+    /// while no setup is saved. A form that differs from these holds an
+    /// unsaved edit.
     ///
     /// # Panics
     ///
     /// Panics when the configuration lock is poisoned, as every core reader
     /// of it already does.
     #[must_use]
-    pub fn snapcast_committed_setup_fields(&self) -> [String; 5] {
+    pub fn snapcast_committed_setup_fields(&self) -> [String; 11] {
         crate::app::dispatch::session::snapcast_setup_input::setup_form_fields(
             self.config.lock().unwrap().snapcast_setup.as_ref(),
         )

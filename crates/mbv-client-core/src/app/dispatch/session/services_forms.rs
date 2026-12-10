@@ -50,10 +50,12 @@ pub(in crate::app) type SubsonicSetupForm = SetupForm<4>;
 
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
-/// field 1 the port (empty means 1780, or 1788 with TLS), and fields 2–4 the
-/// CA file, the client certificate, and the client key
-/// (`snapcast_setup_input` names the indexes).
-pub(in crate::app) type SnapcastSetupForm = SetupForm<5>;
+/// field 1 the port (empty means 1780, or 1788 with TLS), fields 2–4 the CA
+/// file, the client certificate, and the client key, and fields 5–10 the local
+/// Snapclient's host, port, soundcard, latency, and its two picks (change
+/// `unify-service-setup-lifecycle`, design D10; `snapcast_setup_input` names
+/// the indexes).
+pub(in crate::app) type SnapcastSetupForm = SetupForm<11>;
 
 impl<const N: usize> SetupForm<N> {
     /// A fresh form seeded with `fields`, no attempt armed and

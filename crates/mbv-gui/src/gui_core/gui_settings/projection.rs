@@ -222,7 +222,7 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub ca_file: String,
     pub cert_file: String,
     pub key_file: String,
-    pub committed: [String; 5],
+    pub committed: [String; 11],
     pub busy: bool,
     /// The progress text of the attempt that runs, `None` for none: the form
     /// paints no result, a Save's or Test's outcome is a toast (change
@@ -388,7 +388,7 @@ impl GuiCore {
         let read = self.app.snapcast_service_read();
         let draft = self.app.snapcast_setup_draft();
         let committed = self.app.snapcast_committed_setup_fields();
-        let [host, port, ca_file, cert_file, key_file] = draft
+        let [host, port, ca_file, cert_file, key_file, ..] = draft
             .as_ref()
             .map_or_else(|| committed.clone(), |draft| draft.fields.clone());
         let setup = GuiSettingsSnapcastSetupProjection {

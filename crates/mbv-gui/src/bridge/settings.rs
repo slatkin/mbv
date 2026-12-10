@@ -117,29 +117,16 @@ pub enum GuiSettingsCommand {
 }
 
 /// One Snapcast Service command (spec `gui-settings-screen`,
-/// `add-snapcast-service`): its remove confirmation and its play-here
-/// preference with the Snapclient overrides. Its setup form submits through
+/// `add-snapcast-service`): its remove confirmation. Its setup form — the
+/// connection and the local Snapclient's fields alike — submits through
 /// [`GuiSettingsCommand::SetupSave`] and [`GuiSettingsCommand::SetupTest`]
-/// (change `unify-service-setup-lifecycle`, design D2), because the window
+/// (change `unify-service-setup-lifecycle`, design D2, D10), because the window
 /// holds its fields. The set is closed, so a new command is one variant here
 /// and its neutral translation beside it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapcastSettingsCommand {
     /// Raise the Snapcast remove confirmation.
     Remove,
-    /// Set the Snapclient host override; an empty host clears it.
-    SnapclientHost { host: String },
-    /// Set the Snapclient port override; `None` clears it.
-    SnapclientPort { port: Option<u16> },
-    /// Set the Snapclient player, the audio backend the local Snapclient
-    /// drives.
-    SnapclientPlayer { player: mbv_config::Player },
-    /// Set the Snapclient mixer; `None` clears it.
-    SnapclientMixer { mixer: Option<mbv_config::Mixer> },
-    /// Set the Snapclient soundcard; an empty field clears it.
-    SnapclientSoundcard { soundcard: String },
-    /// Set the Snapclient latency in milliseconds; `None` clears it.
-    SnapclientLatency { latency_ms: Option<u32> },
 }
 
 /// One choice-list kind the `applyChoices` command names (design D5): the
@@ -252,19 +239,5 @@ fn neutral_setup_fields(fields: Vec<String>) -> Vec<SetupSecret> {
 fn neutral_snapcast(command: SnapcastSettingsCommand) -> CoreSnapcast {
     match command {
         SnapcastSettingsCommand::Remove => CoreSnapcast::Remove,
-        SnapcastSettingsCommand::SnapclientHost { host } => CoreSnapcast::SnapclientHost { host },
-        SnapcastSettingsCommand::SnapclientPort { port } => CoreSnapcast::SnapclientPort { port },
-        SnapcastSettingsCommand::SnapclientPlayer { player } => {
-            CoreSnapcast::SnapclientPlayer { player }
-        }
-        SnapcastSettingsCommand::SnapclientMixer { mixer } => {
-            CoreSnapcast::SnapclientMixer { mixer }
-        }
-        SnapcastSettingsCommand::SnapclientSoundcard { soundcard } => {
-            CoreSnapcast::SnapclientSoundcard { soundcard }
-        }
-        SnapcastSettingsCommand::SnapclientLatency { latency_ms } => {
-            CoreSnapcast::SnapclientLatency { latency_ms }
-        }
     }
 }

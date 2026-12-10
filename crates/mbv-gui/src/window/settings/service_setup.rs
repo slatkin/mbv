@@ -28,7 +28,6 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSetupService,
 };
-use crate::bridge::settings::SnapcastSettingsCommand;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
 
@@ -37,102 +36,112 @@ use super::state::{
     ChoiceMenu, SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsState,
 };
 
-/// The Snapclient player control's name, as the well's pick and the content
-/// cursor name it (change `snapclient-local-options`): a choice control, which
-/// Enter opens instead of typing into.
-pub const SNAPCLIENT_PLAYER_FIELD: &str = "snapclientPlayer";
+/// The field names the Snapcast form's picks answer to, re-exported from the
+/// form's rules so the well's pick and the content cursor name one field
+/// (change `unify-service-setup-lifecycle`, design D2).
+pub use mbv_client_core::forms::{SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD};
 
-/// The Snapclient mixer control's name, as the well's pick and the content
-/// cursor name it (change `snapclient-local-options`): a choice control, which
-/// Enter opens instead of typing into.
-pub const SNAPCLIENT_MIXER_FIELD: &str = "snapclientMixer";
+/// The Snapcast form's connection fields' count: the host, the port, and the
+/// three certificate paths, which come before the local Snapclient's own.
+const CONNECTION_FIELDS: usize = 5;
 
-/// One control of the Snapcast card's Snapclient preference well, in paint
-/// order (change `snapclient-local-options`): the text fields, and the two
-/// picks. The well paints these controls and the content cursor walks the same
-/// list, so the cursor visits exactly the controls the well paints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SnapclientControl {
-    Host,
-    Port,
-    Player,
-    Soundcard,
-    Latency,
-    Mixer,
-}
-
-impl SnapclientControl {
-    /// The `data-settings-field` name the well paints and the cursor walks.
-    #[must_use]
-    pub fn wire(self) -> &'static str {
-        match self {
-            Self::Host => "snapclientHost",
-            Self::Port => "snapclientPort",
-            Self::Player => SNAPCLIENT_PLAYER_FIELD,
-            Self::Soundcard => "snapclientSoundcard",
-            Self::Latency => "snapclientLatency",
-            Self::Mixer => SNAPCLIENT_MIXER_FIELD,
-        }
-    }
-}
-
-/// The Snapcast card's Snapclient preference well's controls for `player`, in
-/// paint order: the host and port overrides, the player pick, the soundcard
-/// and the local latency, then the mixer pick. The soundcard and the latency
-/// apply only under the ALSA player, so under the Pulse player they are absent
-/// from this list — not painted, and not a cursor stop. The well paints only
-/// while Snapcast has a saved setup.
+/// The Snapcast fields the card paints, in rule order, over the facts it reads
+/// (change `unify-service-setup-lifecycle`, design D10): the connection's five —
+/// the host, the port, the CA certificate, the client certificate, and the
+/// client key — then the local Snapclient's host, port, soundcard, latency,
+/// player, and mixer while a setup is saved. The soundcard and the latency apply
+/// only under the ALSA player, so under the Pulse player they are absent from
+/// this list — not painted, and not a cursor stop — and `player` is the player in
+/// force, which is the saved one the frame carries: a pick the user has not saved
+/// yet reveals neither field. The paint and the content cursor both walk this
+/// list, so a field cannot paint without a stop.
 #[must_use]
-pub fn snapclient_controls(player: mbv_config::Player) -> Vec<SnapclientControl> {
-    let mut controls = vec![
-        SnapclientControl::Host,
-        SnapclientControl::Port,
-        SnapclientControl::Player,
-    ];
+pub fn snapcast_field_names(configured: bool, player: mbv_config::Player) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = SNAPCAST_SETUP_RULES[..CONNECTION_FIELDS]
+        .iter()
+        .map(|rule| rule.name)
+        .collect();
+    if !configured {
+        return names;
+    }
+    names.extend([
+        mbv_client_core::forms::SNAPCLIENT_HOST_FIELD,
+        mbv_client_core::forms::SNAPCLIENT_PORT_FIELD,
+    ]);
     if player == mbv_config::Player::Alsa {
-        controls.push(SnapclientControl::Soundcard);
-        controls.push(SnapclientControl::Latency);
+        names.extend([
+            mbv_client_core::forms::SNAPCLIENT_SOUNDCARD_FIELD,
+            mbv_client_core::forms::SNAPCLIENT_LATENCY_FIELD,
+        ]);
     }
-    controls.push(SnapclientControl::Mixer);
-    controls
+    names.extend([SNAPCLIENT_PLAYER_FIELD, SNAPCLIENT_MIXER_FIELD]);
+    names
 }
 
-/// The pick menu one Snapclient pick control opens: its control, the rows it
-/// offers, and the cursor on the choice it shows now.
-///
-/// `None` for a text control. The paint and the content cursor's activation
-/// both read this, so a press on the pick and Enter on its entry open the same
-/// menu.
+/// The player the form's player pick shows: the value its field holds, or the
+/// Pulse player an empty field shows — the player the Save writes for a field
+/// that names none (change `unify-service-setup-lifecycle`, design D2).
 #[must_use]
-pub fn snapclient_choice_menu(field: &str, snapcast: &GuiSettingsSnapcast) -> Option<ChoiceMenu> {
+pub fn snapclient_player(values: &[String]) -> mbv_config::Player {
+    pick_value(values, SNAPCLIENT_PLAYER_FIELD)
+        .and_then(mbv_config::Player::parse)
+        .unwrap_or_default()
+}
+
+/// The mixer the form's mixer pick shows: the value its field holds, and
+/// `None` — the Snapclient's own default mixer — for an empty field.
+#[must_use]
+pub fn snapclient_mixer(values: &[String]) -> Option<mbv_config::Mixer> {
+    pick_value(values, SNAPCLIENT_MIXER_FIELD).and_then(mbv_config::Mixer::parse)
+}
+
+/// One Snapcast form value by the field's name, or `None` for a field the
+/// card's rules do not declare.
+fn pick_value<'a>(values: &'a [String], field: &str) -> Option<&'a str> {
+    let index = field_index(SetupCard::Snapcast, field)?;
+    values.get(index).map(String::as_str)
+}
+
+/// The menu the pick `field` opens, or `None` for a field that is no pick
+/// (change `unify-service-setup-lifecycle`, design D2): its cursor rests on the
+/// choice the form's own field holds, so a press on the pick and Enter on its
+/// entry open one menu from one list.
+#[must_use]
+pub fn pick_menu(field: &str, values: &[String]) -> Option<ChoiceMenu> {
     match field {
-        SNAPCLIENT_MIXER_FIELD => Some(ChoiceMenu::new(
-            SNAPCLIENT_MIXER_FIELD,
-            &SNAPCLIENT_MIXERS,
-            Some(snapcast.snapclient_mixer),
-        )),
         SNAPCLIENT_PLAYER_FIELD => Some(ChoiceMenu::new(
             SNAPCLIENT_PLAYER_FIELD,
             &SNAPCLIENT_PLAYERS,
-            Some(snapcast.snapclient_player),
+            Some(snapclient_player(values)),
         )),
+        SNAPCLIENT_MIXER_FIELD => Some(ChoiceMenu::new(
+            SNAPCLIENT_MIXER_FIELD,
+            &SNAPCLIENT_MIXERS,
+            Some(snapclient_mixer(values)),
+        )),
+        SUBSONIC_LAYOUT_FIELD => Some(subsonic_layout_menu(values)),
         _ => None,
     }
 }
 
-/// The command the pick `field` sends for the row `cursor` names, or `None`
-/// for a text control or a cursor past the pick's rows.
+/// The form field one row of the pick `field` writes, with the card that owns
+/// it, or `None` for a field that is no pick and a cursor past its rows (design
+/// D2): a pick is a field of the form, so a choice saves nothing until the
+/// form's Save.
 #[must_use]
-pub fn snapclient_choice_command(field: &str, cursor: usize) -> Option<SnapcastSettingsCommand> {
+pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
     match field {
-        SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS
-            .get(cursor)
-            .copied()
-            .map(|mixer| SnapcastSettingsCommand::SnapclientMixer { mixer }),
         SNAPCLIENT_PLAYER_FIELD => SNAPCLIENT_PLAYERS
             .get(cursor)
-            .copied()
-            .map(|player| SnapcastSettingsCommand::SnapclientPlayer { player }),
+            .map(|player| (SetupCard::Snapcast, player.as_str().to_owned())),
+        SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS.get(cursor).map(|mixer| {
+            let value = mixer.map_or_else(String::new, |mixer| mixer.as_str().to_owned());
+            (SetupCard::Snapcast, value)
+        }),
+        SUBSONIC_LAYOUT_FIELD => {
+            let layout = subsonic_layout_at(cursor)?;
+            Some((SetupCard::Subsonic, layout.to_owned()))
+        }
         _ => None,
     }
 }
@@ -187,7 +196,7 @@ pub fn subsonic_layout_menu(values: &[String]) -> ChoiceMenu {
 /// The layout value the pick's row `index` names, or `None` for a cursor past
 /// its rows: the value one choice writes into the form's field.
 #[must_use]
-pub fn subsonic_layout_at(index: usize) -> Option<&'static str> {
+fn subsonic_layout_at(index: usize) -> Option<&'static str> {
     SUBSONIC_LAYOUTS.get(index).map(|(value, _)| *value)
 }
 
@@ -383,8 +392,7 @@ pub fn footer_acts(card: SetupCard, action: FooterAction, content: &GuiSettingsC
 /// names no field here.
 /// `form` is the form the well holds, which the field's ask and the well's
 /// blur must name together: a card can paint more than one well, so each well
-/// passes its own form and the ask never derives it from the card (the
-/// Snapcast preferences well's hold is not its card's setup form). The card
+/// passes its own form and the ask never derives it from the card. The card
 /// stays the entry-id source, because the cursor walks the painted ids. The
 /// asked fact and the input's own focus ask both read `settings`, so the ask
 /// arms here with the field's focus callback (PR 1091 review, 2026-12-03).
@@ -456,7 +464,7 @@ pub fn empty_values(card: SetupCard) -> Vec<String> {
 /// `unify-service-setup-lifecycle`, design D4): the saved values in rule order,
 /// with the secret field empty. A filled secret is empty because an empty field
 /// keeps the saved credential and no frame carries one. The Snapcast card fills
-/// through [`snapcast_values`]: its frame carries the committed five fields.
+/// through [`snapcast_values`]: its frame carries all eleven committed values.
 #[must_use]
 pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Vec<String> {
     field_rules(card)
@@ -466,9 +474,10 @@ pub fn filled_values(card: SetupCard, committed: &GuiSettingsSetup) -> Vec<Strin
 }
 
 /// The Snapcast card's field values (change `unify-service-setup-lifecycle`,
-/// design D4): the frame's committed five fields, in
-/// [`SNAPCAST_SETUP_RULES`] order. The form has no secret, so every value
-/// fills from the saved one.
+/// design D4, D10): the frame's committed eleven values, in
+/// [`SNAPCAST_SETUP_RULES`] order — the connection's five and the local
+/// Snapclient's six. The form has no secret, so every value fills from the
+/// saved one.
 #[must_use]
 pub fn snapcast_values(snapcast: &GuiSettingsSnapcast) -> Vec<String> {
     snapcast.setup.committed.to_vec()

@@ -24,7 +24,7 @@ use mbv_client_core::forms::{
     SUBSONIC_SETUP_RULES,
 };
 
-use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapclient_controls};
+use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapcast_field_names};
 use super::state::SettingsForm;
 
 /// The two controls a stepper row paints (design D9): the minus, then the plus.
@@ -459,19 +459,23 @@ fn connection_page_entries(
 }
 
 /// The Snapcast card's entries, in the card's paint order: its setup well's
-/// fields, then its Snapclient preference controls while it has a saved
-/// setup, then its footer's three buttons. A disabled Service paints its saved
-/// connection read-only and no preference field (change
-/// `per-source-settings-pages`, design D8), so only the footer's buttons remain
-/// — each of them painted unavailable.
+/// fields — the connection's five and, while a setup is saved, the local
+/// Snapclient's (change `unify-service-setup-lifecycle`, design D10) — then its
+/// footer's three buttons. A disabled Service paints its saved connection
+/// read-only and no Snapclient field (change `per-source-settings-pages`,
+/// design D8), so only the footer's buttons remain — each of them painted
+/// unavailable.
 fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
     if !snapcast.enabled {
         return footer_entries(SetupCard::Snapcast);
     }
-    let mut entries = field_entries(SetupCard::Snapcast, &SNAPCAST_SETUP_RULES);
-    if snapcast.configured() {
-        entries.extend(snapclient_entries(snapcast));
-    }
+    let painted = snapcast_field_names(snapcast.configured(), snapcast.snapclient_player);
+    let rules: Vec<FormFieldRule> = SNAPCAST_SETUP_RULES
+        .iter()
+        .copied()
+        .filter(|rule| painted.contains(&rule.name))
+        .collect();
+    let mut entries = field_entries(SetupCard::Snapcast, &rules);
     entries.extend(footer_entries(SetupCard::Snapcast));
     entries
 }
@@ -505,21 +509,6 @@ fn field_entries(card: SetupCard, rules: &[FormFieldRule]) -> Vec<SettingsEntry>
 /// covers. The Snapcast form holds no such field.
 fn secret_rule(rule: &FormFieldRule) -> bool {
     rule.requirement == Requirement::RequiredUnlessSaved
-}
-
-/// The Snapclient preference well's controls as entries, in the well's paint
-/// order (change `snapclient-local-options`): the list the well paints is the
-/// list the cursor walks, so the soundcard and the latency are stops only
-/// while the ALSA player paints them.
-fn snapclient_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
-    snapclient_controls(snapcast.snapclient_player)
-        .into_iter()
-        .map(|control| SettingsEntry::ServiceField {
-            id: entry_id::service_field(SetupCard::Snapcast, control.wire()),
-            form: SettingsForm::SnapcastPreferences,
-            field: control.wire().to_owned(),
-        })
-        .collect()
 }
 
 /// One setup card's three footer buttons as entries, in the footer's paint
