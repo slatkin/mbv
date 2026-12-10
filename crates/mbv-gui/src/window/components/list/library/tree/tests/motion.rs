@@ -215,7 +215,7 @@ fn a_toggle_records_the_rows_it_moves(
 
 /// Contract (change `tree-accordion-animated-toggles`): a new open or close
 /// replaces the record a running one left, so the rows it moved stop where they
-/// are and the new animation starts.
+/// are and the new animation starts, under the other collapse name.
 #[test]
 fn a_second_toggle_replaces_the_record() {
     let initial = ListState {
@@ -236,6 +236,7 @@ fn a_second_toggle_replaces_the_record() {
             grow: vec![key("Other")],
             shrink: vec![key("Show")],
             anchor: Some(140.0),
+            alternate: true,
             ..TreeMotion::default()
         }),
         "the second write left the record the first one wrote"

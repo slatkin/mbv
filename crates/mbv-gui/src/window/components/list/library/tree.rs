@@ -44,7 +44,7 @@ use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{Collapse, ViewportWiring, list_viewport};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
@@ -328,7 +328,13 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // moved this row up the painted rows, so it keeps the offset in view the
     // write measured.
     settle_anchor(&states, &id, &rows, &cached.layout, heights);
-    let collapse_shift = states.state(&id).motion.map_or(0.0, |motion| motion.shift);
+    let collapse = states
+        .state(&id)
+        .motion
+        .map_or_else(Collapse::default, |motion| Collapse {
+            shift: motion.shift,
+            alternate: motion.alternate,
+        });
     let send = Callback::new({
         let sink = tree.sink.clone();
         move |act: GuiListAct| sink.send(act)
@@ -389,7 +395,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // the padding moves no row and no scroll offset with it.
     let railed = entries.as_ref().is_some_and(|entries| !entries.is_empty());
     let wiring = ViewportWiring {
-        collapse_shift,
+        collapse,
         source: &source,
         cached: &cached,
         heights,

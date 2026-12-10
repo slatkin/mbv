@@ -57,6 +57,15 @@ mod reveal;
 
 use reveal::{use_measure_unmeasured, use_reveal_on_resize, use_scroll_mirror};
 
+/// The slide of a list's content while rows above an opened row shrink out.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Collapse {
+    /// The height the content slides down by, `0` on a list with no such rows.
+    pub shift: f32,
+    /// Which of the stylesheet's two identical animations runs.
+    pub alternate: bool,
+}
+
 /// The viewport's inputs (design D3, D11): the list it scrolls, the level's
 /// heights, the scroll position the list's state holds, the store that position
 /// lives in, its padding, and the two DOM facts it reports back.
@@ -88,9 +97,8 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub on_scroll: Callback<f32>,
     /// Whether the list reports its rows in view to the core, through its sink.
     pub report_rows_in_view: bool,
-    /// The height the content slides down by while rows above it shrink out, `0`
-    /// on a list with none.
-    pub collapse_shift: f32,
+    /// The content's slide while rows above shrink out.
+    pub collapse: Collapse,
 }
 
 /// The list's scroll shell over its rows (design D3): the list's notice line,
@@ -155,7 +163,7 @@ where
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
     // when it changes.
-    let scrolled = painted_window(rows, layout, view, wiring.heights, wiring.collapse_shift);
+    let scrolled = painted_window(rows, layout, view, wiring.heights, wiring.collapse.shift);
     let painted = &rows[scrolled.start..scrolled.end];
     let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
     let report_sink = report.then(|| sink.clone());
@@ -184,8 +192,8 @@ where
         Attribute::new(LIST_ATTRIBUTE, sink.list().to_string(), None, false),
     ];
     let on_scroll = wiring.on_scroll;
-    let shift = wiring.collapse_shift;
-    let content_attrs = collapse_attrs(shift);
+    let shift = wiring.collapse.shift;
+    let content_attrs = collapse_attrs(wiring.collapse);
 
     rsx! {
         div {
@@ -249,9 +257,10 @@ where
 
 /// The content's mark for a collapse above the opened row: the content starts
 /// `shift` up and slides down while the rows shrink (`list-collapse-shift`).
-fn collapse_attrs(shift: f32) -> Vec<Attribute> {
-    (shift > 0.0)
-        .then(|| Attribute::new("data-list-collapse", "", None, false))
+fn collapse_attrs(collapse: Collapse) -> Vec<Attribute> {
+    let name = if collapse.alternate { "b" } else { "a" };
+    (collapse.shift > 0.0)
+        .then(|| Attribute::new("data-list-collapse", name, None, false))
         .into_iter()
         .collect()
 }

@@ -91,8 +91,14 @@ fn write_toggle(
     } else {
         None
     };
-    let motion = toggle_motion(states, id, &held, &siblings, key, open)
-        .map(|motion| TreeMotion { anchor, ..motion });
+    let motion = toggle_motion(states, id, &held, &siblings, key, open).map(|motion| TreeMotion {
+        anchor,
+        alternate: held
+            .motion
+            .as_ref()
+            .is_some_and(|running| !running.alternate),
+        ..motion
+    });
     let mut after = before.clone();
     states.update(id, |state| {
         state.seed_spent = true;

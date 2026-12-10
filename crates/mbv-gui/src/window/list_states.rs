@@ -81,6 +81,10 @@ pub struct TreeMotion {
     /// rows above the opened row shrink, so the content above them moves and the
     /// opened row does not.
     pub shift: f32,
+    /// Which of the two identical collapse animations this record runs: it flips
+    /// when a write replaces a running record, because an animation restarts
+    /// only under a new name.
+    pub alternate: bool,
     /// The one-shot timer that retires the record, `None` until the moving rows
     /// first paint.
     pub timer: Option<TimerId>,

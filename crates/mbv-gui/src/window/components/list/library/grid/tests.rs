@@ -30,7 +30,7 @@ use crate::gui_core::GuiListLayout;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::{
-    ListRows, ListScroll, ViewportWiring, list_viewport,
+    Collapse, ListRows, ListScroll, ViewportWiring, list_viewport,
 };
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::ListState;
@@ -257,7 +257,7 @@ fn tile_grid() -> Element {
         None,
     );
     let wiring = ViewportWiring {
-        collapse_shift: 0.0,
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,

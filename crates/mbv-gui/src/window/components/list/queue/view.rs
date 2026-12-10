@@ -34,7 +34,9 @@ use crate::window::components::list::queue::rows::painted_rows;
 use crate::window::components::list::queue::source::{
     QueueCells, QueueSource, carried_rows, queue_row_key, send_drop,
 };
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
+use crate::window::components::list::viewport::{
+    Collapse, ViewportWiring, list_viewport, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::{
     DropAccepts, DropKind, ListBox, RowBoxes, row_boxes,
@@ -233,7 +235,7 @@ pub fn QueueView(
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
-        collapse_shift: 0.0,
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,

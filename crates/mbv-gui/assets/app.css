@@ -350,8 +350,20 @@
 	}
 }
 
-ol[data-list-collapse] {
+/* The same keyframes under a second name: a toggle during a running slide takes
+   the other name, which starts the slide again. */
+@keyframes list-collapse-shift-again {
+	from {
+		margin-top: calc(-1 * var(--list-collapse-shift));
+	}
+}
+
+ol[data-list-collapse="a"] {
 	animation: list-collapse-shift 150ms ease-out;
+}
+
+ol[data-list-collapse="b"] {
+	animation: list-collapse-shift-again 150ms ease-out;
 }
 
 li[data-row-motion] {

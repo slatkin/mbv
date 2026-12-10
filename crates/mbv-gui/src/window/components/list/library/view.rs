@@ -31,7 +31,7 @@ use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
-    RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
+    Collapse, RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
     reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
@@ -259,7 +259,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // it would never paint.
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     let wiring = ViewportWiring {
-        collapse_shift: 0.0,
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,

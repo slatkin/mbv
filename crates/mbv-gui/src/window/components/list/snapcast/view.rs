@@ -28,7 +28,9 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListDrop, GuiListIntent, GuiRowAnchor};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
+use crate::window::components::list::viewport::{
+    Collapse, ViewportWiring, list_viewport, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListBox, RowBoxes};
 use crate::window::components::list_drag::{
@@ -283,7 +285,7 @@ pub(crate) fn SnapcastView(
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
-        collapse_shift: 0.0,
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,
