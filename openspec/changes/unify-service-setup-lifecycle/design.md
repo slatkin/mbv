@@ -10,23 +10,28 @@ See proposal.md for the reasons. The state the design starts from:
 - **Status lives in error strings.** The core sets `form.error = "Validating…"`, and the page paints `error` as a destructive alert.
 - **The secret leaves the draft at send.** `submit_*_setup_form` clears the password right after it sends the command.
 - **A commit drops the core form.** `commit_subsonic_setup` sets `subsonic_setup_form = None`, so the success has no line in the form, only a toast.
+- **Only Audiobookshelf and Subsonic raise their setup revision at commit.** `next_audiobookshelf_revision` and `persist_subsonic_setup_and_secret` take `next_revision`'s answer (1 for a first setup, else one more). `EmbySetup::new` writes 1 every time and the Emby commit persists the setup as built, so an Emby repair leaves its revision at 1.
 - **Snapclient typed fields save when the typing settles.** `stage_snapcast_preference` sets `pending_snapcast_preference_at = now + PREFERENCE_SETTLE`, and the maintenance tick saves.
 - **No GUI control sets `[subsonic.music]` `levels`.**
+- **The Snapclient picks also stage.** `snapcast_set_snapclient_{player,mixer}` and `snapcast_set_play_here` stage on the same timer as the typed fields.
+- **Setup results show twice.** A commit already raises a success toast (`dispatch/subsonic/service_completion.rs`), and the form also paints its `error` and `success` strings.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
 - One post-Ready step per Service that both the launch and each commit run.
-- One form model for the three Remote Service setup forms, from the window draft to the core submit.
-- The usual password-field pattern, the status lines, Esc, and Remove, as the delta specs say.
-- A Subsonic Library layout pick, and Save and Cancel for the typed Snapclient fields.
+- One form model for the Emby, Audiobookshelf, Subsonic, and Snapcast setup forms, from the window draft to the core submit.
+- One Save for each form, no immediate save, and no Cancel button. Test is available before Save and never gates it.
+- The usual password-field pattern, a neutral progress line, result toasts, Esc, and Remove, as the delta specs say.
+- A Subsonic Library layout pick and the Snapclient settings as fields of their forms.
 
 **Non-Goals:**
 
 - Any check of whether a new URL names the same server. A URL change is always a replacement (user decision).
 - Keeping any server-derived state over a replacement or removal. User settings are kept; the `[subsonic.music]` removal bug is already fixed on `main` (`612e83a85`).
-- The Feeds form and the Snapcast setup form's own fields. They keep their current models, except that the shared status-line paint also applies to Snapcast.
+- The Feeds add form. It keeps its current model.
+- The Play here toggle. It is a playback control outside the Settings forms, so it still saves at once.
 - A ctrl protocol change. The Owner already rereads a committed setup.
 
 ## Decisions
@@ -39,7 +44,9 @@ Each Remote Service gets one `App` method that does all the work after the crede
 
 ### D2. One setup form in the window, keyed by Service
 
-The window keeps one `SetupDraft { fields: Vec<String>, seeded_from: SetupSeed }` per `SetupCard` in one map, in place of the three draft types. The field rules (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`, `SUBSONIC_SETUP_RULES`) give the field count, the order, and which field is the secret. One `dirty`, `submit`, `cancel`, `test`, and `edit` serve all three cards. The bridge carries two commands, `SetupSave { service, fields }` and `SetupTest { service, fields }`, in place of the six. The core dispatches them by `GuiSetupService` to each Service's validation.
+The window keeps one `SetupDraft { fields: Vec<String>, seeded_from: SetupSeed }` per `SetupCard` in one map, in place of the three draft types and the Snapcast form's draft. The field rules (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`, `SUBSONIC_SETUP_RULES`, and the Snapcast rules) give the field count, the order, which field is the secret, and which fields are settings (D9, D10) and not connection fields. A pick is a field whose value is the picked choice. One `dirty`, `submit`, `test`, and `edit` serve all four cards. There is no `cancel`. The bridge carries two commands, `SetupSave { service, fields }` and `SetupTest { service, fields }`, in place of the per-Service commands. The core dispatches them by `GuiSetupService` to each Service's validation.
+
+Save sends the changed parts. When a connection field changed, or no setup is saved, the connection fields go through the Service's validation, and the changed settings fields save after the commit. When only settings fields changed and a setup is saved, the settings save at once with no validation. A failed validation saves nothing, and the draft keeps every value. Test reads only the connection fields.
 
 *Alternative rejected:* a trait with one implementation per Service. The forms differ only in their field list, so data is enough, and three implementations would bring back the copies.
 
@@ -51,15 +58,15 @@ One core function normalizes the typed values for Save and Test: it trims the UR
 
 The frame's `GuiSettingsSetup` carries the committed `revision` (0 when nothing is saved). The draft records the `(configured, revision)` it was seeded from. When the shown frame's pair differs, the window reseeds the draft from the saved values, and the secret becomes empty. Results:
 
-- A successful Save raises the revision, so the draft reseeds and the secret clears.
+- A successful Save raises the revision, so the draft reseeds and the secret clears. Every Service's commit must raise it: the Emby commit sets `EmbySetup.revision` from `next_revision`'s answer, as the Audiobookshelf and Subsonic commits do. `EmbySetup::new` writes 1 every time, so without this an Emby repair leaves `(configured, revision)` unchanged and keeps the typed password in the draft, with the form still dirty.
 - A failed Save or any Test changes no revision, so the typed secret stays (spec: *A typed secret is kept until the attempt answers*).
 - A confirmed removal makes `configured` false, so the fields go empty only after the confirmation (spec: *Remove asks before it changes the form*).
 
 The submit no longer clears the secret at send. The secret still never comes back in a frame: only the window's own draft holds it.
 
-### D5. One status in the core form
+### D5. Progress in the form, results as toasts
 
-The core setup form replaces its `error` and `success` strings with `status: SetupStatus`, which is `Idle`, `Running(text)`, `Succeeded(text)`, or `Failed(text)`. A commit keeps the form with `Succeeded` and no longer sets it to `None`. The shared setup well paints `Running` in the muted ink, `Failed` in the destructive ink with the alert role, and `Succeeded` in the accent ink. The Snapcast setup form uses the same status.
+The core setup form replaces its `error` and `success` strings with `running: Option<String>`, the progress text ("Validating…", "Testing…") of the attempt that runs. The shared setup well paints it in the muted ink, never with the alert role. The success or failure of a Save or Test goes to the existing toast system (`ToastSeverity::Success` for a success, the severity the current failure paths use for a failure), and the form paints no result line. A commit may still drop the core form, because no result lives there. A required-field error still paints under its field (spec *A submit checks the required fields*); that is a refusal before a send, not a result.
 
 ### D6. The secret field
 
@@ -67,31 +74,33 @@ The core setup form replaces its `error` and `success` strings with `status: Set
 
 ### D7. The footer facts
 
-- Save: the draft is dirty and no attempt runs (unchanged).
-- Cancel: the draft is dirty (unchanged).
+- Save: the draft is dirty and no attempt runs. A Test is never needed.
 - Test: the required check would pass over the typed values (a saved credential covers an empty secret as it does for Save), and no attempt runs. A saved setup is not needed.
 - Remove: a setup is saved.
 
-Remove replaces Clear and paints at the footer's leading edge, apart from Save, Cancel, and Test at the trailing edge. It raises the existing removal confirmation and does not touch the draft (D4 empties the fields after the confirmation).
+Remove replaces Clear and paints at the footer's leading edge, apart from Test and Save at the trailing edge. It raises the existing removal confirmation and does not touch the draft (D4 empties the fields after the confirmation). Cancel goes from every setup footer.
 
 ### D8. Esc
 
-In a Remote Service setup field, Esc only blurs the field (`blur_settings_field`). `cancel_settings_form` no longer reverts the setup forms, and `settings_escape` no longer reverts a dirty setup draft: from the content it returns the keyboard to the sidebar. The draft keeps its values while the screen is open.
+In a setup field, Esc only blurs the field (`blur_settings_field`). `cancel_settings_form` no longer reverts the setup forms, and `settings_escape` no longer reverts a dirty setup draft: from the content it returns the keyboard to the sidebar. The draft keeps its values while the screen is open. With no Cancel, the window reseeds every setup draft from the saved setup when the Settings screen opens.
 
 ### D9. The Subsonic Library layout pick
 
-The Subsonic page's card gets a pick row under the setup well, built with the shared pick and menu-entry builders that the Snapclient mixer uses: "Groups, then albums" and "Albums only". The new command `SubsonicLibraryLayout { album_only: bool }` makes the core write `config.subsonic_music.levels`, save it with `save_config_settings`, and clear only the Subsonic Music listings and the artist levels, because the shape changed. The core then runs the D1 post-Ready step again, so the warm-up runs for the new shape. The image caches stay, because cover art does not depend on the shape. The GUI Library store drops its Subsonic destinations' rows, so they rebuild with the new shape. While Subsonic is disabled, the pick shows as a read-only value in the disabled view.
+The Subsonic form gets a Library layout pick under its connection fields, built with the shared pick and menu-entry builders that the Snapclient mixer uses: "Groups, then albums" and "Albums only". It is a settings field of the Subsonic draft (D2), so a pick changes only the draft and Save writes it. The core writes `config.subsonic_music.levels` and saves it through a section-scoped `[subsonic.music]` save that runs whether or not a setup is saved (a `ConfigSection` variant beside the Keys editor's, which takes the shared config lock and rewrites only that table). It is not `save_config_settings`: `write_subsonic_section` removes the setup keys and returns before `write_subsonic_music_section` when the record holds no setup, so the whole-config save would write no `levels` while the Service is enabled and Not configured. A changed layout clears only the Subsonic Music listings and the artist levels, because the shape changed, and the GUI Library store drops its Subsonic destinations' rows. When a setup is saved, the core then runs the D1 post-Ready step, so the warm-up runs for the new shape. When no setup is saved, it runs no step, so the Service state does not change. The image caches stay, because cover art does not depend on the shape. While Subsonic is disabled, the pick shows as a read-only value in the disabled view.
 
-### D10. Snapclient typed fields with Save and Cancel
+### D10. The Snapclient settings in the Snapcast form
 
-The typed Snapclient fields (host, port, soundcard, latency) become a form in the Snapclient preference well, with Save and Cancel in the well's own actions. The core keeps the staged `PendingSnapcastPreference`, but nothing saves it on a timer: `PREFERENCE_SETTLE` and `pending_snapcast_preference_at` go, and two new commands, `SnapcastSettingsCommand::SavePreferences` and `CancelPreferences`, save or drop the staged values. A save signals the Owner once, as the settle-save did. The player and mixer picks and Play here save at once, as before. Enter in a typed Snapclient field saves (in `submit_settings_form`, the `SnapcastPreferences` arm), and Esc only blurs.
+The Snapclient host, port, soundcard, and latency fields and the player and mixer picks become settings fields of the Snapcast draft (D2). They change only the draft, and the Snapcast form's Save saves them with one durable save and one Owner signal, as the settle-save did. The core loses the staging: `PendingSnapcastPreference`, `pending_snapcast_preference`, `PREFERENCE_SETTLE`, `pending_snapcast_preference_at`, `apply_pending_snapcast_preference`, and the `snapcast_set_snapclient_*` setters go. One core method takes the changed Snapclient values from the Save and calls `save_snapcast_preferences` once. `snapcast_set_play_here` calls `save_snapcast_preferences` itself, because the Play here toggle is outside the form and the timer that saved it goes. Enter in a Snapcast field saves the form (`submit_settings_form`), and Esc only blurs. The Snapclient fields still paint only while a setup is saved.
 
 ## Risks / Trade-offs
 
 - [Blitz may not repaint an input whose `type` changes] → The show/hide control test asserts the painted `type` attribute. If Blitz keeps the old face, the field paints the secret face through `data-field-secret` (the style that `field_secret_input_style` already keys on) and the type stays `password`. The user checks this in the live window.
 - [The Emby post-Ready step may already run in part on the commit path] → The task for Emby first lists what the startup completion and the commit do now, and the step holds their union once, so nothing runs twice.
-- [A failed Save now keeps a typed secret in window memory longer] → It is the window's own draft, it never goes into a frame, and the next successful Save, Cancel, or reseed clears it. The spec *Secrets never return to the window* still holds.
+- [Raising the Emby setup revision is observable] → `mbvd` already raises it per setup and passes it to `reconcile_running_owner` (`mbvd/src/main.rs`), and the local Owner rereads a changed record, so the Client raising it follows the same rule the Audiobookshelf and Subsonic commits use.
+- [A failed Save now keeps a typed secret in window memory longer] → It is the window's own draft, it never goes into a frame, and the next successful Save or reseed clears it. The spec *Secrets never return to the window* still holds.
 - [A layout change clears the Subsonic Music listings] → The listings reload from the server. The cover images stay cached.
+- [No Cancel] → A user who typed a wrong value types the saved value again, or closes and opens the Settings screen. Nothing saves until Save, so no wrong value reaches the configuration.
+- [A toast is less near the form than a line] → The progress line stays in the form, so the user sees that the attempt runs. The result is a toast, as every other result on the Settings screen is (spec *The Settings screen shows the toasts*).
 
 ## Migration Plan
 

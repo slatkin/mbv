@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: The Remote Service setup forms behave as one form
+### Requirement: The setup forms behave as one form
 
-The Emby, Audiobookshelf, and Subsonic setup forms SHALL follow one set of form rules: the dirty check, Save, Cancel, Test, Remove, the required check, the secret field, and the status lines. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
+The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one set of form rules: the dirty check, Save, Test, Remove, the required check, the secret field, the progress line, and the result toasts. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
 
 #### Scenario: Test and Save read the same password
 
@@ -17,6 +17,27 @@ The Emby, Audiobookshelf, and Subsonic setup forms SHALL follow one set of form 
 - **GIVEN** the Audiobookshelf page and the Subsonic page each hold an empty required field
 - **WHEN** the user presses Save on each page
 - **THEN** each page refuses the Save in the same way
+
+### Requirement: A setup form saves only with its one Save
+
+Every field and pick of a setup form SHALL change only the form until the user presses Save. One Save SHALL save all of the form's changed values. A setup form SHALL have no Cancel button.
+
+#### Scenario: A pick saves nothing by itself
+
+- **GIVEN** the Snapcast page shows its saved setup
+- **WHEN** the user picks a Snapclient mixer
+- **THEN** nothing is saved and Save is available
+
+#### Scenario: One Save saves every changed value
+
+- **GIVEN** the user typed a Snapclient host and picked a Snapclient mixer
+- **WHEN** the user presses Save
+- **THEN** one durable save carries the new host and the new mixer
+
+#### Scenario: No Cancel in the footer
+
+- **WHEN** the user opens the Emby page
+- **THEN** the setup form's footer shows Remove, Test, and Save, and no Cancel
 
 ### Requirement: A typed secret is kept until the attempt answers
 
@@ -36,13 +57,19 @@ A Save or Test SHALL keep the typed password or API key in the window's draft un
 
 ### Requirement: Test is available before the first Save
 
-Test SHALL be available when the form's required fields hold values, whether or not a setup is saved. A Test SHALL save nothing.
+Test SHALL be available when the form's required fields hold values, whether or not a setup is saved. A Test SHALL save nothing. Save SHALL never need a Test first.
 
 #### Scenario: Testing a first setup
 
 - **GIVEN** Subsonic is Not configured
 - **WHEN** the user types a server URL, username, and password and presses Test
-- **THEN** the page shows the test result and nothing is saved
+- **THEN** a toast shows the test result and nothing is saved
+
+#### Scenario: Save with no Test
+
+- **GIVEN** Subsonic is Not configured
+- **WHEN** the user types a server URL, username, and password and presses Save without a Test
+- **THEN** the Save runs
 
 #### Scenario: Test with an empty required field
 
@@ -50,9 +77,9 @@ Test SHALL be available when the form's required fields hold values, whether or 
 - **WHEN** the user presses Test
 - **THEN** the required check refuses the Test and sends nothing
 
-### Requirement: Setup progress and success are not errors
+### Requirement: Setup progress is neutral and results are toasts
 
-While a Save or Test runs, the form SHALL show its progress as a neutral status, never as an error. A failure SHALL show as an error. A successful Save or Test SHALL show a success status in the form.
+While a Save or Test runs, the form SHALL show its progress as a neutral status, never as an error. The success or failure of a Save or Test SHALL show as a toast, and the form SHALL show no result line.
 
 #### Scenario: A Save in progress
 
@@ -62,11 +89,16 @@ While a Save or Test runs, the form SHALL show its progress as a neutral status,
 #### Scenario: A Save that succeeds
 
 - **WHEN** a Save on the Audiobookshelf page succeeds
-- **THEN** the form shows a success status
+- **THEN** a success toast shows and the form shows no result line
+
+#### Scenario: A Save that fails
+
+- **WHEN** a Save on the Emby page fails its validation
+- **THEN** a failure toast shows and the form shows no result line
 
 ### Requirement: Esc in a setup field keeps the typed values
 
-Esc in a Remote Service setup field SHALL return the keyboard to the page and SHALL keep every typed value. Only Cancel SHALL revert the draft to the saved setup.
+Esc in a setup field SHALL return the keyboard to the page and SHALL keep every typed value. The setup forms SHALL show the saved setup again when the Settings screen opens.
 
 #### Scenario: Esc after typing
 
@@ -76,7 +108,7 @@ Esc in a Remote Service setup field SHALL return the keyboard to the page and SH
 
 ### Requirement: Remove asks before it changes the form
 
-The setup form's destructive action SHALL remove the saved setup and SHALL be separate from Save and Cancel. It SHALL leave the form's fields unchanged until the user confirms the removal. A cancelled confirmation SHALL leave the form as it was.
+The setup form's destructive action SHALL remove the saved setup and SHALL be separate from Save and Test. It SHALL leave the form's fields unchanged until the user confirms the removal. A cancelled confirmation SHALL leave the form as it was.
 
 #### Scenario: Cancelling a removal
 
@@ -103,7 +135,7 @@ Each password or API-key field SHALL have a control that shows or hides the type
 
 ### Requirement: Each Service has its own page under Services
 
-The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry the connection settings (server URL and credential form with Save, Cancel, Test, and Remove), and the Subsonic page SHALL also carry the Library layout control. The Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry the Snapcast setup, play-here preference, and Snapclient settings.
+The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry the connection settings (server URL and credential form with Save, Test, and Remove), and the Subsonic form SHALL also carry the Library layout pick. The Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry one form with the Snapcast setup and the Snapclient settings, and the play-here preference.
 
 #### Scenario: Opening the Emby page
 
@@ -116,7 +148,7 @@ The Settings screen SHALL provide one page per Service underneath the Sources gr
 
 - **GIVEN** the Settings screen shows Sources
 - **WHEN** the user selects Subsonic in the sidebar
-- **THEN** the content shows the Subsonic page with its URL, username, and password form and its Library layout control
+- **THEN** the content shows the Subsonic page with its URL, username, and password form and its Library layout pick
 - **THEN** no other Service's form is shown
 
 #### Scenario: The Feeds page manages subscriptions
