@@ -25,6 +25,31 @@ impl App {
         mbv_config::clear_service_secret_result(mbv_queue::ServiceKind::Audiobookshelf)
     }
 
+    /// The one Audiobookshelf step after the credential is known good (design
+    /// D1): open the Socket.IO connection that carries listening progress and
+    /// load the committed setup's library, both under the committed
+    /// generation. A commit carries neither a connection nor a library of its
+    /// own, so the startup completion calls this after its credential check and
+    /// every commit path calls it after `commit_ready`, with no restart and no
+    /// second credential check. The load is issued under that generation, so
+    /// the gate accepts its answer, which fills the Browse shelves.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub(in crate::app) fn start_audiobookshelf_after_ready(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+    ) {
+        self.start_audiobookshelf_socket(generation);
+        self.setup.audiobookshelf_catalog_rx = Some(
+            crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
+                self.config.lock().unwrap().clone(),
+                generation,
+            ),
+        );
+    }
+
     pub(in crate::app) fn apply_audiobookshelf_setup_completion(
         &mut self,
         completion: crate::app::dispatch::session::service_startup::AudiobookshelfSetupCompletion,
@@ -73,7 +98,12 @@ impl App {
                     self.config.lock().unwrap().audiobookshelf_setup = Some(committed);
                     self.audiobookshelf_runtime
                         .commit_ready(completion.generation, user.clone());
-                    self.start_audiobookshelf_socket(completion.generation);
+                    // A commit carries no connection and no library of its own,
+                    // so the shared post-Ready step opens the progress
+                    // connection and loads the committed server's library now:
+                    // a first setup would otherwise show no shelves and take no
+                    // progress until the next launch.
+                    self.start_audiobookshelf_after_ready(completion.generation);
                     self.setup.audiobookshelf_setup_form = None;
                     self.signal_running_local_daemon(revision);
                     self.flash(
@@ -180,7 +210,11 @@ impl App {
                 self.config.lock().unwrap().audiobookshelf_setup = Some(committed);
                 self.audiobookshelf_runtime
                     .commit_ready(replacement_generation, user.clone());
-                self.start_audiobookshelf_socket(replacement_generation);
+                // The clear dropped the old server's library, and the
+                // replacement holds none of its own: the shared post-Ready step
+                // opens the new server's progress connection and loads its
+                // library now, with no restart.
+                self.start_audiobookshelf_after_ready(replacement_generation);
                 self.signal_running_local_daemon(revision);
                 self.flash(
                     format!(

@@ -57,13 +57,7 @@ impl App {
                 };
                 self.audiobookshelf_runtime
                     .commit_ready(completion.generation, user.clone());
-                self.start_audiobookshelf_socket(completion.generation);
-                self.setup.audiobookshelf_catalog_rx = Some(
-                    crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
-                        self.config.lock().unwrap().clone(),
-                        completion.generation,
-                    ),
-                );
+                self.start_audiobookshelf_after_ready(completion.generation);
                 if matches!(
                     completion.kind,
                     crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind::Test
