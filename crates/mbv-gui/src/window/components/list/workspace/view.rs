@@ -49,7 +49,7 @@ use super::fit::WorkspaceFit;
 use super::header::workspace_header;
 use super::heights::workspace_heights;
 use super::sections::fold_sections;
-use super::source::{WorkspaceCells, WorkspaceSource};
+use super::source::{WorkspaceCells, WorkspaceSource, workspace_rows};
 
 /// The look one Workspace table paints (change `artist-page-album-sections`
 /// design D2): the `Table` of a Hero's list band, and the `Tracklist` of the
@@ -80,25 +80,23 @@ pub fn WorkspaceView(
     let states = consume_context::<ListStates>();
     let id = frame.id.clone();
     let state = states.state(&id);
-    let heights = workspace_heights();
+    let heights = workspace_heights(look);
 
     // The Tracklist look's fold (design D5): the section the list state holds
     // open decides which tracks paint, and the frame's own default while no
     // frame has seeded the state, so no frame paints a different state from the
     // one it seeds. The fold runs before the rows are built, so the heights,
     // the virtual window, the scroll extent, and the drag source see only the
-    // rows the user sees.
-    let frame = match look {
-        WorkspaceLook::Table => frame,
+    // rows the user sees. The default comes from the whole body, which the fold
+    // then narrows, so a header's press seeds the section the first frame
+    // opened (design D4).
+    let (frame, open, seed) = match look {
+        WorkspaceLook::Table => (frame, None, None),
         WorkspaceLook::Tracklist => {
-            let open = state
-                .sections
-                .clone()
-                .unwrap_or_else(|| default_section(&frame.rows));
-            GuiListFrame {
-                rows: Arc::from(fold_sections(&frame.rows, open.as_ref())),
-                ..frame
-            }
+            let seed = default_section(&frame.rows);
+            let open = state.sections.clone().unwrap_or_else(|| seed.clone());
+            let rows = Arc::from(fold_sections(&frame.rows, open.as_ref()));
+            (GuiListFrame { rows, ..frame }, open, seed)
         }
     };
 
@@ -114,15 +112,15 @@ pub fn WorkspaceView(
     let sink = ListSink::new(id.clone(), send, Callback::new(|key: GuiRowKey| key));
 
     // The painted rows and the source over them (design D6, D11): the frame's
-    // rows, with the stripes the level's painter reads. The build takes the
-    // sink, so every row carries its box in the list's table — the place a
-    // press names to arm the drag (design D3).
-    let built: Vec<ListRow<GuiRowKey, WorkspaceCells>> = frame
-        .rows
-        .iter()
-        .map(|row| ListRow::from_frame(row.clone(), WorkspaceCells::new(fit)))
-        .collect();
-    let cached = ListRows::new(built, heights, Some(&sink));
+    // rows, with the stripes the level's painter reads and, on an album header,
+    // the facts its press writes. The build takes the sink, so every row carries
+    // its box in the list's table — the place a press names to arm the drag
+    // (design D3).
+    let cached = ListRows::new(
+        workspace_rows(&frame, fit, open.as_ref(), seed.as_ref()),
+        heights,
+        Some(&sink),
+    );
     let rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]> = Arc::clone(&cached.rows);
     // The drag the rows arm (`gui-native-drag-and-drop` design D3): every table
     // the window paints is a Hero body's list band, so the level is always an

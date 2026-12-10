@@ -2,7 +2,8 @@
 //! 38): the list level whose rows are a table — the Hero's list band and the
 //! Music artist page's body. It extends LIST BASE with what only a table has:
 //! the column grid, the column header row, the playing bars in the number
-//! cell, and the `Heading` rows a grouped body paints for its album labels.
+//! cell, and the album header its expandable `Heading` rows paint
+//! ([`album_header`]).
 //!
 //! The level paints two looks ([`WorkspaceLook`], change
 //! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
@@ -27,6 +28,7 @@
 //!
 //! Nothing mounts the level yet (task 8.3 does, through HERO BASE's body).
 
+mod album_header;
 mod fit;
 mod header;
 mod heights;

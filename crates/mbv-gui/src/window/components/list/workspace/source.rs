@@ -25,7 +25,8 @@ use std::sync::Arc;
 use dioxus_native::prelude::Element;
 
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListFrame, GuiListId, GuiListNoticeFrame, GuiListRowFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
 };
 use crate::window::components::list::private;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
@@ -33,6 +34,7 @@ use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::list_drag::DragSourceSpec;
 
+use super::album_header;
 use super::fit::WorkspaceFit;
 use super::row::workspace_row;
 
@@ -44,25 +46,96 @@ pub(super) const WORKSPACE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 /// shared ones — the row's own painter replaces the shared cells, because the
 /// table's column grid is the level's look. The cells carry the table's fit
 /// (design D12), so every row paints the columns the table's measured width
-/// holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// holds, and an album header's facts (change `artist-page-album-sections`
+/// design D6), so the header's painter reads data only.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct WorkspaceCells {
     /// Which columns the table's measured width holds (design D12).
     fit: WorkspaceFit,
+    /// The album header's facts, `None` on every row that heads no section.
+    section: Option<AlbumSection>,
 }
 
 impl WorkspaceCells {
-    /// The cells of a table whose measured width holds `fit`'s columns.
+    /// The cells of one row: the columns the table's measured width holds, and
+    /// the album header's facts while the row heads a section.
     #[must_use]
-    pub(super) fn new(fit: WorkspaceFit) -> Self {
-        Self { fit }
+    pub(super) fn new(fit: WorkspaceFit, section: Option<AlbumSection>) -> Self {
+        Self { fit, section }
     }
 
     /// Which columns the table paints (design D12).
     #[must_use]
-    pub(super) fn fit(self) -> WorkspaceFit {
+    pub(super) fn fit(&self) -> WorkspaceFit {
         self.fit
     }
+
+    /// The album header's facts (design D6), `None` on a row that heads no
+    /// section.
+    #[must_use]
+    pub(super) fn section(&self) -> Option<&AlbumSection> {
+        self.section.as_ref()
+    }
+}
+
+/// One album header's facts (change `artist-page-album-sections` design D1, D4,
+/// D6): what its painter paints and what its press writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AlbumSection {
+    /// The header's position among the body's expandable headings, counted in
+    /// the frame's order (design D1): the swatch colour it paints.
+    pub(super) position: usize,
+    /// Whether the accordion holds this section open.
+    pub(super) open: bool,
+    /// The body list whose section state a press writes.
+    pub(super) id: GuiListId,
+    /// The section the body's first frame opens, which a press seeds before it
+    /// toggles, so a press closes a header the default opened.
+    pub(super) seed: Option<GuiRowKey>,
+}
+
+/// The rows of one body with the level's cells (change `artist-page-album-sections`
+/// design D5, D6): every row carries the table's fit, and each expandable
+/// heading also carries its album header's facts. The headings are counted in
+/// the frame's paint order, which the fold keeps.
+#[must_use]
+pub(super) fn workspace_rows(
+    frame: &GuiListFrame,
+    fit: WorkspaceFit,
+    open: Option<&GuiRowKey>,
+    seed: Option<&GuiRowKey>,
+) -> Vec<ListRow<GuiRowKey, WorkspaceCells>> {
+    let mut position = 0usize;
+    frame
+        .rows
+        .iter()
+        .map(|row| {
+            let section = album_section(row, &mut position, open, &frame.id, seed);
+            ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, section))
+        })
+        .collect()
+}
+
+/// One row's album header facts (design D5, D6): an expandable `Heading` row
+/// heads a section and takes the next position, and every other row heads none.
+fn album_section(
+    row: &GuiListRowFrame,
+    position: &mut usize,
+    open: Option<&GuiRowKey>,
+    id: &GuiListId,
+    seed: Option<&GuiRowKey>,
+) -> Option<AlbumSection> {
+    if row.role != GuiRowRole::Heading || !row.expandable {
+        return None;
+    }
+    let at = *position;
+    *position += 1;
+    Some(AlbumSection {
+        position: at,
+        open: open == Some(&row.key),
+        id: id.clone(),
+        seed: seed.cloned(),
+    })
 }
 
 impl private::Sealed for WorkspaceCells {}
@@ -75,7 +148,14 @@ impl RowExtra for WorkspaceCells {
 
 impl private::RowPainter for WorkspaceCells {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
-        Some(workspace_row(paint))
+        // An album header is the level's own row (change
+        // `artist-page-album-sections` design D6): a heading the shared host
+        // handed over, with the section facts its press writes. Every other row
+        // is the table's.
+        Some(match paint.row.extra.section() {
+            Some(section) => album_header::album_header(paint, section),
+            None => workspace_row(paint),
+        })
     }
 }
 
