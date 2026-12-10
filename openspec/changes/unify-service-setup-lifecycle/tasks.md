@@ -5,7 +5,7 @@
 - [x] 1.1 Subsonic: split the startup worker into the `ping` and a shared folder-list step; make `commit_subsonic_setup`, `replace_subsonic_confirmed`, and the startup completion all reach Ready through one post-Ready method (this replaces `list_subsonic_music_folders`). Verify: the existing `a_committed_setup_starts_the_music_folder_listing` test still passes, and one test shows a replacement runs the same step.
 - [x] 1.2 Audiobookshelf: move the socket start and the library load that `replace_audiobookshelf_confirmed`, the first-setup commit, and the startup completion each do into one post-Ready method, and call it from all three. Verify: one core test shows a first-setup commit starts the socket under the committed generation.
 - [x] 1.3 Emby: list what the startup completion and the commit and replacement paths (`dispatch/session/emby_service.rs`) do after Ready, put the union in one post-Ready method, and call it from each path so that nothing runs twice. Verify: one core test shows a commit runs the step once; `make test PKG=mbv-client-core` passes.
-- [ ] 1.4 Add an invariant under `docs/invariants/` that says every path to Ready runs the Service's one post-Ready step (the `765cf710f` bug as its case), and link it from the `service-management` spec's `## Related` at archive. Verify: `make docs-links` passes.
+- [x] 1.4 Add an invariant under `docs/invariants/` that says every path to Ready runs the Service's one post-Ready step (the `765cf710f` bug as its case), and link it from the `service-management` spec's `## Related` at archive. Verify: `make docs-links` passes.
 
 ## 2. The core form: values, progress, toasts, and the saved count (design D3, D4, D5)
 
