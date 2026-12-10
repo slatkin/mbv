@@ -116,7 +116,7 @@ fn frame() -> GuiListFrame {
 
 /// Contract: a rail letter's press scrolls the list to the letter's heading,
 /// so the heading rests at the top with its first row beneath it; a letter no
-/// painted row carries stays disabled.
+/// painted row carries is left out.
 #[test]
 fn a_rail_letter_press_targets_the_letter_heading() {
     let frame = frame();
@@ -133,15 +133,11 @@ fn a_rail_letter_press_targets_the_letter_heading() {
         vec![
             RailEntry {
                 letter: 'A',
-                first: Some(GuiRowKey::new("letter:A")),
+                first: GuiRowKey::new("letter:A"),
             },
             RailEntry {
                 letter: 'B',
-                first: Some(GuiRowKey::new("letter:B")),
-            },
-            RailEntry {
-                letter: 'C',
-                first: None,
+                first: GuiRowKey::new("letter:B"),
             },
         ]
     );

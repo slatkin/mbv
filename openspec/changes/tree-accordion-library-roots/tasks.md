@@ -36,7 +36,7 @@
 
 ## 6. The rail inside the open collection
 
-- [x] 6.1 Scope the rail to the open collection of the first row in view, and hide it when there is none (design D7). Verify: unit tests on the rail-scope function own: no open collection (no rail), view inside Jazz (Jazz letters only; letters without a Jazz artist disabled), view above the open collection (no rail), a tree without collection rows (rail as today).
+- [x] 6.1 (Amended after live test, see D7.) Scope the rail to the open collection of the first row in view, and hide it when there is none (design D7). Verify: unit tests on the rail-scope function own: no open collection (no rail), view inside Jazz (Jazz letters only; letters without a Jazz artist disabled), view above the open collection (no rail), a tree without collection rows (rail as today).
 
 ## 7. Remove the Music collection dropdown and restore the open collection
 

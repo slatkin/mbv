@@ -211,9 +211,9 @@ A press on a collection row SHALL pick nothing and SHALL NOT change the Hero. A 
 - **WHEN** the user right-clicks a collection row
 - **THEN** no menu opens
 
-### Requirement: The letter rail shows inside the open collection only
+### Requirement: The letter rail covers the open collection
 
-In a Music tree with collection rows, the letter rail SHALL show only while the first row in view is inside an open collection. Its letters SHALL cover only that collection's artist rows: a letter with no artist in that collection SHALL be disabled, and a press on a letter SHALL scroll the list to that collection's first artist of that letter. The rail SHALL NOT jump to a row of another collection. A Music tree with no collection rows SHALL show its rail as a name-sorted list does.
+In a Music tree with collection rows, the letter rail SHALL show while a collection is open, wherever the list is scrolled. Its letters SHALL cover only that collection's artist rows: a letter with no artist in that collection SHALL NOT show, and a press on a letter SHALL scroll the list to that collection's first artist of that letter. The rail SHALL NOT jump to a row of another collection. While a filter holds more than one collection open, the rail SHALL cover the open collection of the first row in view, else the first open one. A Music tree with no collection rows SHALL show its rail as a name-sorted list does.
 
 #### Scenario: No collection is open
 
@@ -221,11 +221,11 @@ In a Music tree with collection rows, the letter rail SHALL show only while the 
 - **WHEN** the list paints
 - **THEN** no letter rail shows
 
-#### Scenario: The view is inside an open collection
+#### Scenario: A collection is open
 
 - **GIVEN** the open collection Jazz
-- **WHEN** the list is scrolled so the first row in view is a row of Jazz
-- **THEN** the letter rail shows, and its letters with no Jazz artist are disabled
+- **WHEN** the list paints
+- **THEN** the letter rail shows only the letters that have a Jazz artist
 
 #### Scenario: A letter is pressed inside a collection
 
@@ -238,7 +238,7 @@ In a Music tree with collection rows, the letter rail SHALL show only while the 
 
 - **GIVEN** the open collection Soul, below the closed collection row Jazz
 - **WHEN** the list is scrolled to its top so the first row in view is the Jazz row
-- **THEN** no letter rail shows
+- **THEN** the letter rail shows the letters of Soul
 
 ### Requirement: Music opens with no collection open and restores the last open one
 

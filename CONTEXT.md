@@ -571,7 +571,7 @@ A *GUI Library panel* dropdown that narrows the list to one or more content sets
 _Avoid_: multi-pill, filter pill, collection pill
 
 ### Letter rail
-The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. In a *Tree list* with *Collection row*s, the rail shows only while the first row in view is inside an open collection, and its letters cover only that collection's artist rows. A press jumps the list to the first row of that letter. A letter with no rows is disabled.
+The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. In a *Tree list* with *Collection row*s, the rail shows while a collection is open, and its letters cover only that collection's artist rows. A press jumps the list to the first row of that letter. A letter with no rows is not shown.
 _Avoid_: alphabet bar, jump bar
 
 ### Library Status bar

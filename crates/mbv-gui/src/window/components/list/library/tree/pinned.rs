@@ -94,17 +94,14 @@ pub(super) fn pinned_band_height(
 }
 
 /// The painted rows the letter rail covers (`tree-accordion-library-roots`
-/// design D7): the region of the open collection the first row in view belongs
-/// to, and every painted row for a tree that paints no collection row.
+/// design D7): the region of the open collection, wherever the list is scrolled,
+/// and every painted row for a tree that paints no collection row.
 ///
-/// `None` means the list paints no rail: the frame has collection rows, and the
-/// first row in view belongs to no open one. The first row in view is the row
-/// [`pinned_chain`] starts from, and its collection is the nearest earlier-or-same
-/// row at depth 0, where a Music frame puts them (design D5) — so an open
-/// collection's own row being first in view is inside it, while a closed
-/// collection's row is inside no collection at all. A collection's region runs
-/// from its own row to the next depth-0 row, so a letter with no artist in the
-/// collection is disabled and a press stays inside it.
+/// `None` means the list paints no rail: the frame has collection rows and none
+/// is open. A filter can hold more than one open; the rail then covers the one
+/// the first row in view belongs to, else the first open one. A collection's
+/// region runs from its own row to the next depth-0 row, where a Music frame
+/// puts them (design D5), so a press stays inside it.
 pub(super) fn rail_region<'a>(
     rows: &'a [ListRow<GuiRowKey, TreeExtra>],
     open: &HashMap<GuiRowKey, bool>,
@@ -116,21 +113,18 @@ pub(super) fn rail_region<'a>(
     if !rows.iter().any(|row| row.role == GuiRowRole::Collection) {
         return Some(rows);
     }
-    let in_view = first_row_below(layout, top)?;
-    let collection = rows
-        .get(..=in_view)?
-        .iter()
-        .rposition(|row| row.depth == 0)
-        .map(|start| &rows[start..])?;
-    let row = collection.first()?;
-    if row.role != GuiRowRole::Collection || open.get(&row.key).copied() != Some(true) {
-        return None;
-    }
-    let end = collection[1..]
+    let is_open = |row: &ListRow<GuiRowKey, TreeExtra>| {
+        row.role == GuiRowRole::Collection && open.get(&row.key).copied() == Some(true)
+    };
+    let in_view = first_row_below(layout, top)
+        .and_then(|index| rows.get(..=index)?.iter().rposition(|row| row.depth == 0))
+        .filter(|&index| is_open(&rows[index]));
+    let start = in_view.or_else(|| rows.iter().position(is_open))?;
+    let end = rows[start + 1..]
         .iter()
         .position(|row| row.depth == 0)
-        .map_or(collection.len(), |offset| offset + 1);
-    Some(&collection[..end])
+        .map_or(rows.len(), |offset| start + 1 + offset);
+    Some(&rows[start..end])
 }
 
 /// The painted open ancestors of the row at `index`, innermost first: one row at

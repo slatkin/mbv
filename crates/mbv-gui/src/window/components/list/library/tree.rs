@@ -374,9 +374,8 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     });
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     // The rail's scope (`tree-accordion-library-roots` design D7): a tree that
-    // paints collection rows shows the rail only while the first row in view
-    // belongs to an open collection, and its letters cover that collection's rows
-    // alone. A tree with no collection row keeps the rail it paints today.
+    // paints collection rows shows the rail while a collection is open, and its
+    // letters cover that collection's rows alone. A tree with no collection row keeps the rail it paints today.
     let entries = rail_region(&rows, &open, &cached.layout, states.scroll(&id).scroll_top)
         .and_then(|scoped| {
             frame.letters.as_ref().map(|letters| {

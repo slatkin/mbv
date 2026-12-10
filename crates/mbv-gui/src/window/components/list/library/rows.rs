@@ -35,13 +35,13 @@ use super::fact_columns::{fit_fact_columns, row_column};
 mod tests;
 
 /// One letter of the A to Z rail (design D6): the letter and the first painted
-/// row under it, `None` while no painted row carries it.
+/// row under it. A letter no painted row carries has no entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RailEntry {
     /// The rail letter.
     pub letter: char,
     /// The first painted row under the letter.
-    pub first: Option<GuiRowKey>,
+    pub first: GuiRowKey,
 }
 
 /// Whether `name` survives the `/` filter: it contains the filter's text,
@@ -142,8 +142,8 @@ fn item_row(
 /// beneath it. In the Thumbnails layout it is the letter's first item row
 /// itself (gui-library-first-layout design D9): the item row paints inside the
 /// tile row that holds it, so the reveal scrolls to that tile row's top even
-/// where the item is not the row's first tile. A letter a filter emptied keeps
-/// its place and paints disabled.
+/// where the item is not the row's first tile. A letter with no painted row,
+/// also one a filter emptied, is left out.
 ///
 /// A list whose frame carries no rail paints none, so the caller skips this.
 /// The row type is the caller level's own: the rail reads the shared cells
@@ -190,12 +190,12 @@ pub(super) fn rail_entries<Extra>(
     letters
         .letters
         .iter()
-        .map(|entry| RailEntry {
-            letter: entry.letter,
-            first: anchors
-                .iter()
-                .find(|(held, _)| *held == entry.letter)
-                .map(|(_, key)| key.clone()),
+        .filter_map(|entry| {
+            let (letter, first) = anchors.iter().find(|(held, _)| *held == entry.letter)?;
+            Some(RailEntry {
+                letter: *letter,
+                first: first.clone(),
+            })
         })
         .collect()
 }

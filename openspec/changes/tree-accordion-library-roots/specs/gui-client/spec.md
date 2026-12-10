@@ -410,7 +410,7 @@ The artist page SHALL load the tracks of every album of the artist when the arti
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A letter with no rows SHALL be disabled. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
@@ -433,15 +433,10 @@ A Library list sorted by name SHALL show letter headings and a letter rail from 
 - **THEN** the list scrolls so that the first artist whose sort name starts with B is fully visible
 - **AND** the Hero does not change
 
-#### Scenario: A letter without rows is pressed
+#### Scenario: A letter has no rows
 
-- **WHEN** the user presses a disabled letter
-- **THEN** the list does not change
-
-#### Scenario: A Favourites view shows no rail
-
-- **WHEN** a Movies library paints its Favourites view
-- **THEN** the list shows no letter headings and no rail
+- **WHEN** no row of a name-sorted list starts with Q
+- **THEN** the rail shows no Q
 
 ### Requirement: The top bar shows the destination tabs and Search
 

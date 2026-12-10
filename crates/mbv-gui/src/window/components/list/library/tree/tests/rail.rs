@@ -151,15 +151,18 @@ fn the_open_collections_own_row_in_view_covers_its_region() {
     );
 }
 
-/// Contract (design D7, spec "The view is above the open collection"): the rail
-/// shows for the open collection alone, so a view whose first row is another,
-/// closed collection's row paints none — the closed Jazz row above open Soul.
+/// Contract (design D7, spec "The view is above the open collection"): an open
+/// collection that is not the first one keeps its rail while a closed
+/// collection's row is first in view.
 #[test]
-fn the_view_above_the_open_collection_paints_no_rail() {
+fn an_open_collection_below_a_closed_one_keeps_its_rail() {
     assert_eq!(
-        scope(&["Soul"], 0.0),
-        None,
-        "the rail showed for a collection the first row in view is above"
+        scope(&["Soul"], 0.0)
+            .unwrap_or_default()
+            .first()
+            .map(String::as_str),
+        Some("Soul"),
+        "the rail did not cover the open collection below the first row"
     );
 }
 
@@ -194,7 +197,7 @@ fn a_tree_without_collection_rows_covers_every_painted_row() {
 
 /// Contract (design D7, spec "The view is inside an open collection"): the
 /// letters cover the open collection's artists alone, so a letter without one is
-/// disabled while the others scroll to that collection's own letter headings.
+/// left out and the others scroll to that collection's own letter headings.
 #[test]
 fn the_letters_cover_the_open_collections_artists_alone() {
     assert_eq!(
@@ -202,19 +205,11 @@ fn the_letters_cover_the_open_collections_artists_alone() {
         Some(vec![
             RailEntry {
                 letter: 'A',
-                first: Some(key("letter:A")),
-            },
-            RailEntry {
-                letter: 'B',
-                first: None,
-            },
-            RailEntry {
-                letter: 'C',
-                first: None,
+                first: key("letter:A"),
             },
             RailEntry {
                 letter: 'D',
-                first: Some(key("letter:D")),
+                first: key("letter:D"),
             },
         ]),
         "the letters did not cover the open collection's artists alone"

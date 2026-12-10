@@ -302,7 +302,6 @@
 	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
 	--list-rail-letter-size: 11px; /* the rail letter's size */
 	--list-rail-letter-tone: var(--canvas-muted); /* an enabled rail letter's ink */
-	--list-rail-letter-tone-disabled: #4f5b58; /* a rail letter no row carries */
 }
 
 [data-queue-list] {

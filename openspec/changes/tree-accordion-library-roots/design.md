@@ -73,9 +73,9 @@ Row keys inside a collection gain the collection prefix (`{collection key}/artis
 
 The Music projection stops reading the checked set. It builds one artist list per collection from the loaded group albums (the grouping already settles per group, `stable-music-library-grouping`), so the projection holds `Vec<(collection, artists)>`. The load timing does not change: a Music destination asks for every collection's albums when it opens, as All does today. This keeps the filter able to match every collection. A collection whose load failed asks again when its row opens (spec scenario "A failed collection is fetched again on a press"); the existing failed-mark clear (`clear_failed_group_albums`) runs when `OpenCollection` names that collection (D10), so an open by Enter asks again too.
 
-### D7. The rail follows the first row in view
+### D7. The rail covers the open collection
 
-The tree computes the rail per render: if the frame has `Collection` rows, the rail's collection is the `Collection` ancestor of the first row in view (the same walk as D3), and only when that collection is open. `rail_entries` takes the painted rows of that collection's region only, so a letter with no artist in it is disabled and a jump stays inside it. No rail collection means no rail. A frame without `Collection` rows uses the rail as today. The frame's `letters` stays the A–Z set; the scope is the window's.
+The tree computes the rail per render: if the frame has `Collection` rows, the rail's collection is the open one, wherever the list is scrolled. A filter can hold several open; then it is the open collection of the first row in view, else the first open one. `rail_entries` takes the painted rows of that collection's region only, so a jump stays inside it. No open collection means no rail. A frame without `Collection` rows uses the rail as today. The frame's `letters` stays the A–Z set; `rail_entries` leaves out a letter with no row, on every rail.
 
 ### D8. The Music collection dropdown, Expand all, Collapse all, and the Library Status bar go
 
