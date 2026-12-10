@@ -81,10 +81,14 @@ The press is window-only. It sends no `GuiListAct`, so the core and the Owner ne
 
 *As built:* the default is stored only once it is decidable
 (`sections_decidable` in `window/list_states.rs`): a playing row is present,
-or every album heading has a track row under it, or there is only one album.
-Until then the view folds with the same default, computed from the frame
-while `sections` is still `None`. A header press stores the new fact from
-the open state the header painted (`album_header.rs`).
+or there is only one album, or the core reports every track list landed.
+The core sets that last fact on `GuiHeroBodyFrame::Tracklist` from its track
+cache (`tracks_landed`, `music_album_landed` in the Client core). An album
+whose list landed with no track counts as landed, which the frame's `tracks`
+(`None` for both "not landed" and "landed empty") cannot say. Until then the
+view folds with the same default, computed from the frame while `sections` is
+still `None`. A header press stores the new fact from the open state the
+header painted (`album_header.rs`).
 
 ### D5. The Workspace level folds closed sections before it lays out rows
 

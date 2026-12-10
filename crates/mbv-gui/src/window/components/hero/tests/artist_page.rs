@@ -101,13 +101,54 @@ fn headings_only_body() -> GuiListFrame {
     }
 }
 
+/// The body of an artist page whose first album landed with no track: its
+/// heading with no row under it, and the second album's tracks.
+fn empty_first_album_body() -> GuiListFrame {
+    GuiListFrame {
+        id: GuiListId::new(ARTIST_BODY),
+        shape: GuiListShape::Tree,
+        rows: vec![
+            album_row("First"),
+            album_row("Second"),
+            track_row("Second", 0, false),
+            track_row("Second", 1, false),
+        ]
+        .into(),
+        ..body()
+    }
+}
+
 /// The artist page's Hero: the fixture's Hero with a Tracklist body whose
-/// playing row sits in `playing`'s album.
+/// playing row sits in `playing`'s album, and every track list landed.
 fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
     GuiHeroFrame {
-        body: GuiHeroBodyFrame::Tracklist(tracklist_body(playing)),
+        body: GuiHeroBodyFrame::Tracklist {
+            list: tracklist_body(playing),
+            tracks_landed: true,
+        },
         ..hero()
     }
+}
+
+/// Contract (change `artist-page-album-sections` design D4, defect 2): an
+/// album whose track list landed with no track counts as arrived. With two
+/// albums, one of them empty, and nothing playing, the body decides its default
+/// on its first frame, so it opens no section and does not wait for a track to
+/// play.
+#[test]
+fn an_album_that_landed_empty_counts_as_arrived() {
+    let fixture = Fixture::built(GuiHeroFrame {
+        body: GuiHeroBodyFrame::Tracklist {
+            list: empty_first_album_body(),
+            tracks_landed: true,
+        },
+        ..hero()
+    });
+    assert_eq!(
+        fixture.lists.state(&GuiListId::new(ARTIST_BODY)).sections,
+        Some(None),
+        "an album that landed empty kept the body from deciding its default"
+    );
 }
 
 /// Contract (change `artist-page-album-sections` design D4, task 3.2): the
@@ -134,12 +175,15 @@ fn a_seeded_body_keeps_its_open_section_when_the_playing_row_moves() {
 }
 
 /// Contract (change `artist-page-album-sections` design D4, task 3.2): a body
-/// whose tracks arrive after its headings decides nothing while every heading
-/// carries no track row, and the frame that brings the rows opens the default.
+/// whose track lists are still loading decides nothing, and the frame that
+/// reports them landed opens the default.
 #[test]
 fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
     let mut fixture = Fixture::built(GuiHeroFrame {
-        body: GuiHeroBodyFrame::Tracklist(headings_only_body()),
+        body: GuiHeroBodyFrame::Tracklist {
+            list: headings_only_body(),
+            tracks_landed: false,
+        },
         ..hero()
     });
     let body = GuiListId::new(ARTIST_BODY);

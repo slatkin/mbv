@@ -132,7 +132,7 @@ fn keys(list: &GuiListFrame) -> Vec<&str> {
 /// The Hero's tracklist body.
 fn tracklist_body(hero: &GuiHeroFrame) -> &GuiListFrame {
     match &hero.body {
-        GuiHeroBodyFrame::Tracklist(body) => body,
+        GuiHeroBodyFrame::Tracklist { list, .. } => list,
         GuiHeroBodyFrame::Workspace(_) | GuiHeroBodyFrame::None => {
             panic!("the Music Hero paints a tracklist body")
         }

@@ -109,7 +109,7 @@ fn hero_body(section: &GuiLibrarySection) -> (Vec<GuiRowKey>, Option<GuiRowKey>)
         .hero
         .as_ref()
         .expect("the Hero paints the picked album");
-    let GuiHeroBodyFrame::Tracklist(list) = &hero.body else {
+    let GuiHeroBodyFrame::Tracklist { list, .. } = &hero.body else {
         panic!("a picked album paints its tracklist");
     };
     (

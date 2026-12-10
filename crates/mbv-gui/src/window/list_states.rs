@@ -39,7 +39,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiListRowFrame, GuiRowKey};
 use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
@@ -719,25 +719,16 @@ pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
 ///
 /// A body's tracks arrive after its headings, so a first paint can carry every
 /// heading with no track row under it — and then [`default_section`] would
-/// open the wrong section, or none. The default is decidable while a row is
-/// playing, while the body carries one album heading or none (the album page's
-/// own tracklist opens none), and while every album heading is followed by at
-/// least one track row.
+/// open the wrong section, or none. The core says whether every track list has
+/// landed (`tracks_landed`), so the window does not infer it from the rows: an
+/// album that landed with no track counts as arrived. The default is decidable
+/// while a row is playing, while the body carries one album heading or none
+/// (the album page's own tracklist opens none), and once `tracks_landed` holds.
 #[must_use]
-pub fn sections_decidable(rows: &[GuiListRowFrame]) -> bool {
+pub fn sections_decidable(rows: &[GuiListRowFrame], tracks_landed: bool) -> bool {
     if rows.iter().any(|row| row.playing) {
         return true;
     }
     let headers = rows.iter().filter(|row| row.heads_section()).count();
-    if headers < 2 {
-        return true;
-    }
-    rows.iter().enumerate().all(|(index, row)| {
-        !row.heads_section()
-            || rows
-                .iter()
-                .skip(index + 1)
-                .take_while(|next| !next.heads_section())
-                .any(|track| track.role == GuiRowRole::Leaf)
-    })
+    headers < 2 || tracks_landed
 }

@@ -51,6 +51,7 @@ fn collection(
                     number: 1,
                     duration: String::new(),
                 }]),
+                tracks_landed: true,
                 total: None,
                 track_count: Some(1),
             }],

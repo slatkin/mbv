@@ -155,7 +155,7 @@ fn hero_body(section: &GuiLibrarySection) -> &GuiListFrame {
         .hero
         .as_ref()
         .expect("the picked album paints its Hero");
-    let GuiHeroBodyFrame::Tracklist(body) = &hero.body else {
+    let GuiHeroBodyFrame::Tracklist { list: body, .. } = &hero.body else {
         panic!("the Music Hero paints its tracklist body");
     };
     body

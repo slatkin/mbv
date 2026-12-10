@@ -223,7 +223,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     let body_band = match &frame.body {
         GuiHeroBodyFrame::None => None,
         GuiHeroBodyFrame::Workspace(body_frame) => Some((body_frame, WorkspaceLook::Table)),
-        GuiHeroBodyFrame::Tracklist(body_frame) => Some((body_frame, WorkspaceLook::Tracklist)),
+        GuiHeroBodyFrame::Tracklist { list, .. } => Some((list, WorkspaceLook::Tracklist)),
     }
     .map(
         |(body_frame, look)| match body_title(&body_frame.header.heading) {

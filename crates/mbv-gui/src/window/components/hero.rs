@@ -90,16 +90,20 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     // section the user closed.
     //
     // The body's tracks arrive after its headings, so the seed waits for the
-    // frame that decides the default ([`sections_decidable`]); the effect
-    // follows the body frame rather than the item key, so the rows arriving in
-    // a later frame re-run it.
+    // frame that decides the default ([`sections_decidable`]), which the core
+    // flags once every track list has landed; the effect follows the body frame
+    // rather than the item key, so the rows arriving in a later frame re-run it.
     let lists = consume_context::<ListStates>();
     use_effect(use_reactive(&frame.body, move |body| {
-        let GuiHeroBodyFrame::Tracklist(body) = body else {
+        let GuiHeroBodyFrame::Tracklist {
+            list,
+            tracks_landed,
+        } = body
+        else {
             return;
         };
-        if sections_decidable(&body.rows) {
-            lists.seed_sections(&body.id, default_section(&body.rows));
+        if sections_decidable(&list.rows, tracks_landed) {
+            lists.seed_sections(&list.id, default_section(&list.rows));
         }
     }));
 

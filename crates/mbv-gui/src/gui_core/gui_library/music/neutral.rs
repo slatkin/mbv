@@ -199,12 +199,21 @@ fn hero_frame(
         actions: hero_actions(),
         menu: hero_menu(hero, menu),
         favourite: None,
-        body: GuiHeroBodyFrame::Tracklist(hero_body(
-            hero,
-            playing_track_id,
-            projection.track.as_deref(),
-        )),
+        body: GuiHeroBodyFrame::Tracklist {
+            list: hero_body(hero, playing_track_id, projection.track.as_deref()),
+            tracks_landed: tracks_landed(hero),
+        },
     })
+}
+
+/// Whether every track list the Hero's body paints has landed (change
+/// `artist-page-album-sections` design D4): the picked album's, or each album
+/// of the artist page's.
+fn tracks_landed(hero: &GuiMusicHero) -> bool {
+    match &hero.subject {
+        GuiMusicHeroSubject::Album(album) => album.tracks_landed,
+        GuiMusicHeroSubject::Artist(page) => page.albums.iter().all(|album| album.tracks_landed),
+    }
 }
 
 /// The picked row's name (gui-music-artist-page design D6): the album's name

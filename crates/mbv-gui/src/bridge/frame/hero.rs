@@ -164,7 +164,15 @@ pub enum GuiHeroBodyFrame {
     /// The Hero paints one Music tracklist under its section header (change
     /// `artist-page-album-sections` design D2): the album Hero's tracklist,
     /// and the artist page's albums over their tracks.
-    Tracklist(GuiListFrame),
+    Tracklist {
+        /// The body list the Hero paints.
+        list: GuiListFrame,
+        /// Whether every track list the body paints has landed, even when a
+        /// list holds no track (change `artist-page-album-sections` design D4).
+        /// `false` while a fetch is pending, so the window waits before it
+        /// opens the first section.
+        tracks_landed: bool,
+    },
 }
 
 impl GuiHeroBodyFrame {
@@ -173,7 +181,8 @@ impl GuiHeroBodyFrame {
     #[must_use]
     pub fn list(&self) -> Option<&GuiListFrame> {
         match self {
-            Self::Workspace(body) | Self::Tracklist(body) => Some(body),
+            Self::Workspace(body) => Some(body),
+            Self::Tracklist { list, .. } => Some(list),
             Self::None => None,
         }
     }
