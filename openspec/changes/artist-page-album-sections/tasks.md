@@ -28,8 +28,8 @@ Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 5. Playing mark
 
-- [ ] 5.1 Add `window/playhead/mark.rs` with `MarkPhase` (the step signal and the mount count) and its timer rule: arm `clock.after(250 ms)` while the anchor is active, not paused, and at least one mark is mounted; on each firing move the step and arm again; otherwise cancel and set `None` (D9). Provide it through context beside the playhead. Verify: `#[case]` unit tests with `RecordingClock`. Contracts: "the phase steps while playback plays and a mark is mounted" and "a pause, a stop, or the last unmount cancels the timer and rests the mark".
-- [ ] 5.2 Make `PlayingBars` mount into `MarkPhase` and paint the bar heights of the current step, and today's shape at rest (D9). Verify: a test in `workspace/tests.rs`. Contract: "the playing row's mark paints the heights of the current step and the rest shape while paused".
+- [x] 5.1 Add `window/playhead/mark.rs` with `MarkPhase` (the step signal and the mount count) and its timer rule: arm `clock.after(250 ms)` while the anchor is active, not paused, and at least one mark is mounted; on each firing move the step and arm again; otherwise cancel and set `None` (D9). Provide it through context beside the playhead. Verify: `#[case]` unit tests with `RecordingClock`. Contracts: "the phase steps while playback plays and a mark is mounted" and "a pause, a stop, or the last unmount cancels the timer and rests the mark".
+- [x] 5.2 Make `PlayingBars` mount into `MarkPhase` and paint the bar heights of the current step, and today's shape at rest (D9). Verify: a test in `workspace/tests.rs`. Contract: "the playing row's mark paints the heights of the current step and the rest shape while paused".
 
 ## 6. Docs
 
