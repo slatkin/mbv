@@ -622,7 +622,7 @@ The line of short Hero facts under the title. When the item belongs to a larger 
 _Avoid_: chip, tag, badge, fact pill (the retired name)
 
 ### Branch swatch (GUI)
-The flat colour square on a branch row of a *GUI Library panel* tree that tells it apart from its siblings. It carries no meaning and no artwork.
+The flat colour square on a branch row of a *GUI Library panel* tree that tells it apart from its siblings. The colour follows the row's position among all the branch rows under its parent, counted before any filter, so a filter does not change it. A Music album's colour also names the album on the *Artist page*: the album's *Album header* paints in the same colour. It carries no meaning and no artwork.
 _Avoid_: chip, colour chip, tag
 
 ### Leaf well (GUI)
@@ -642,8 +642,12 @@ The sole Wide arrangement for hero-bearing browse surfaces. The selected-item he
 _Avoid_: separate detail block, split, side-by-side, hero-on-side, hero-on-left, hero-on-right
 
 ### Artist page
-The *GUI Library panel*'s Music Hero state for a picked artist. A press on an artist row makes that artist the Hero's subject. The Hero then paints the artist's facts, the albums of the artist in the union's order with their cached tracklists, and Play and Enqueue actions on the albums. It is session state: the core keeps the picked artist's key per Music library for the session and saves nothing, so a restart shows an album again.
+The *GUI Library panel*'s Music Hero state for a picked artist. A press on an artist row makes that artist the Hero's subject. The Hero then paints the artist's facts, the albums of the artist in the union's order as accordion sections — each album is one section that holds its *Album header* and the album's cached tracklist — and Play and Enqueue actions on the albums. At most one section is open at a time. It is session state: the core keeps the picked artist's key per Music library for the session and saves nothing, so a restart shows an album again.
 _Avoid_: artist detail page, artist screen, artist hero
+
+### Album header
+The artist page's header for one album section. It paints the album's name, then its year, then the section's open state, in the album's *Branch swatch* colour. A press on it opens or closes its section. It is a section control, not a media-list row: it sends no list act, shows no hover controls, and takes no menu.
+_Avoid_: album label, album chip, album row
 
 ### Hero pane
 The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the left edge of the Library panel, before the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
