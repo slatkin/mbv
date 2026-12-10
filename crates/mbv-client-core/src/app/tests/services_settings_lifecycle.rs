@@ -360,6 +360,60 @@ fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
     assert_eq!(form.refusal, Some(password_required()));
 }
 
+/// A validated Emby candidate as the setup commit's completion carries it: the
+/// client a credential exchange filled, an empty bootstrap, and the setup the
+/// form saved.
+fn validated_emby_startup() -> crate::app::dispatch::session::service_startup::Startup {
+    let mut client = mbv_emby::EmbyClient::new(crate::app::config::Config::default());
+    client.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
+        server_url: "http://127.0.0.1:1".into(),
+        user_id: "user-id".into(),
+        username: "ada".into(),
+        token: "token".into(),
+    });
+    crate::app::dispatch::session::service_startup::Startup {
+        client,
+        bootstrap: mbv_emby::EmbyBootstrap::default(),
+        setup: EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"),
+    }
+}
+
+/// Contract (change `unify-service-setup-lifecycle` row 1.3, design D1): a
+/// first-setup commit reaches Ready through the one post-Ready Emby step, and
+/// that step runs exactly once — one client mount, one Ready, one bootstrap
+/// content apply. The step's content half re-arms Home's Recently added
+/// refresh, so the count of that arming is the count of the step's runs: a
+/// commit that also did the work itself, or called the step twice, would raise
+/// it twice.
+#[test]
+fn a_first_setup_commit_runs_the_post_ready_step_once() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let generation = app.emby_runtime.begin_setup();
+    let armings_before = app.home_recent_refresh_epoch;
+
+    let content = app.apply_emby_setup_completion_without_network(
+        crate::app::dispatch::session::service_startup::SetupCompletion {
+            generation,
+            previous_state: ServiceState::NeedsAuthentication,
+            result: Ok(validated_emby_startup()),
+        },
+    );
+
+    assert!(content.is_some(), "the commit reaches Ready");
+    assert_eq!(app.emby_runtime.state, ServiceState::Ready);
+    assert!(app.emby_runtime.committed.is_some(), "one client mounted");
+    assert_eq!(
+        app.home_recent_refresh_epoch,
+        armings_before + 1,
+        "the shared step's bootstrap content ran once"
+    );
+    assert!(
+        app.ws_send_tx.is_none(),
+        "the no-network seam opened no websocket"
+    );
+}
+
 /// An attached launch marks Emby Ready from the saved credential and runs no
 /// startup worker, so the settings page's username field stayed blank (user
 /// report 2026-12-05). The account-name worker's answer fills the committed

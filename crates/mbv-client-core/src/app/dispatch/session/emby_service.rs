@@ -1,6 +1,6 @@
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, LibEvent, ModelContentEvent};
-use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{QueueItem, ServiceKind};
 
 impl App {
@@ -132,19 +132,16 @@ impl App {
             return;
         }
         self.clear_emby_memory();
-        let ws_url = candidate.client.ws_url();
-        let client = std::sync::Arc::new(std::sync::Mutex::new(candidate.client));
-        let (ws_tx, ws_rx) = std::sync::mpsc::channel();
-        self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
-        self.ws_rx = ws_rx;
-        self.emby_runtime.committed = Some(client);
+        // The replacement reaches Ready through the same one post-Ready step a
+        // launch and a first setup use (design D1), with no restart and no
+        // second credential check.
+        let content = self.start_emby_after_ready(candidate.client, candidate.bootstrap, true);
         // The App-internal confirm path cannot run the shell's
         // assignment; deliver the freshly bootstrapped content through
         // lib_tx (the `clear_emby_memory` above already queued
         // `HomeContentCleared`, so the drain sees the wipe first, then this
         // full snapshot). The merge input is empty because the clear just
         // wiped the pills (task 5.3d).
-        let content = self.apply_emby_bootstrap(candidate.bootstrap);
         let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
             ModelContentEvent::HomeContentRefreshed(Box::new(content)),
         ));
@@ -155,11 +152,6 @@ impl App {
         config.password.clear();
         config.api_key.clear();
         drop(config);
-        self.emby_runtime.state = ServiceState::Ready;
-        // Warm the music group levels in the background (design D5 of
-        // `fix-music-artist-resolution-batching`); never gates startup.
-        self.spawn_music_group_warmup();
-        self.sync_subtitle_prefs_from_emby();
         self.flash("Emby replaced and ready".into(), ToastSeverity::Success);
     }
 }
