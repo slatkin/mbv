@@ -79,6 +79,13 @@ The press is window-only. It sends no `GuiListAct`, so the core and the Owner ne
 
 *Alternative: reuse `ListState.open`.* Rejected: `open` has the tree's filter rules (`filter_closed`) and cannot tell "not seeded" from "all closed".
 
+*As built:* the default is stored only once it is decidable
+(`sections_decidable` in `window/list_states.rs`): a playing row is present,
+or every album heading has a track row under it, or there is only one album.
+Until then the view folds with the same default, computed from the frame
+while `sections` is still `None`. A header press first stores the default,
+then toggles (`album_header.rs`).
+
 ### D5. The Workspace level folds closed sections before it lays out rows
 
 For a Tracklist body, a new pure function `fold_sections(rows, open)` in `workspace/sections.rs` drops each `Leaf` row that follows a closed heading, up to the next heading. The fold runs before `ListRows::new`, so the heights, the virtual window, the scroll extent, and the drag source see only the painted rows. Each heading row carries its position (D1) and its open fact in `WorkspaceCells`, so the painter reads data only.
@@ -104,6 +111,11 @@ Look, from the mockup (paint only, so no spec text):
 - `workspace/row.rs` reads the card radius and gap from those tokens, with defaults equal to today's values (6 px and 2 px) under `[data-workspace-list]`.
 - The playing row (decision Q7): the Tracklist look paints the playing mark in the number cell and nothing else. The title keeps the rest tone and weight. `title_tone` and `title_weight` take the look, so the Table look keeps its emphasis.
 - A track row keeps its number, title, and duration cells, its hover controls, its double-click play, and its played marks.
+
+*As built:* the Tracklist look also paints no hover fill and no rest fill on a
+row: `[data-workspace-tracklist]` sets `--list-row-fill: transparent` beside
+the active and striped fills, and the hover veil paints no background over the
+row or under its controls. The hover controls still show.
 
 ### D8. The Music Hero bodies use no tree part
 
