@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, HashSet};
 use mbv_config::{Config, LibraryAggregation};
 use mbv_queue::ServiceKind;
 
+use super::store::GuiGroupAlbums;
 use super::tabs::MusicDestination;
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -291,6 +292,12 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
 /// The observation takes the layout the configuration names, so the drop runs
 /// once per change and a session's first pass drops nothing: a fresh store
 /// holds no row.
+///
+/// The drop also marks the fetches it found in flight, so their landing drops
+/// the rows it carries instead of painting a row the commit cleared: a first
+/// load's `Loading` mark and a refresh's in-flight mark each name one, and the
+/// landing takes its mark (change `unify-service-setup-lifecycle`, unit review
+/// P2).
 fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
     let layout = app.with_config(|config| subsonic_layout(&config.subsonic_music.levels));
     let changed = gui
@@ -307,8 +314,22 @@ fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
         .collect();
     for member in members {
         let dest = MusicDestination::subsonic(member);
-        gui.music_albums.remove(&dest);
+        let mut in_flight: Vec<(MusicDestination, String)> = gui
+            .music_albums_refreshing
+            .iter()
+            .filter(|(key, _)| *key == dest)
+            .cloned()
+            .collect();
         gui.music_albums_refreshing.retain(|(key, _)| *key != dest);
+        if let Some(groups) = gui.music_albums.remove(&dest) {
+            in_flight.extend(
+                groups
+                    .into_iter()
+                    .filter(|(_, mark)| matches!(mark, GuiGroupAlbums::Loading))
+                    .map(|(group, _)| (dest, group)),
+            );
+        }
+        gui.music_albums_stale_landings.extend(in_flight);
     }
 }
 

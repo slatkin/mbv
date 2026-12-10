@@ -25,13 +25,18 @@ pub enum ClientEventLanding {
     Installed,
     /// A refresh failed, so the store kept the value it held.
     RefreshFailed,
+    /// A Library layout change dropped the rows this result describes while
+    /// its fetch ran, so the landing dropped them with it.
+    Stale,
 }
 
 /// Install one drained result in the Client's own stores (design D5, D8): a
 /// first load takes the same mark the event handler applied while this result
 /// crossed the shared library channel, and a refresh in flight replaces the
 /// stored value on success and keeps it on failure. Either landing removes the
-/// key from its in-flight set.
+/// key from its in-flight set. A group's landing whose rows a Library layout
+/// change cleared drops them instead, so the drop outlasts a fetch already in
+/// flight.
 pub fn install_client_event(
     gui: &mut GuiClientState,
     event: LibraryFetchEvent,
@@ -50,9 +55,17 @@ pub fn install_client_event(
                 service: library.service,
                 lib_idx,
             };
-            let refreshing = gui
-                .music_albums_refreshing
-                .remove(&(dest, group_id.clone()));
+            let key = (dest, group_id.clone());
+            // A Library layout change that ran while this fetch was in flight
+            // cleared the group's rows, so the rows describe the shape the
+            // commit cleared: the landing drops them rather than paint a row
+            // the commit cleared, and the store then holds no mark for the
+            // group, so the next frame's ensure loads it in the layout in
+            // force (change `unify-service-setup-lifecycle`, unit review P2).
+            if gui.music_albums_stale_landings.remove(&key) {
+                return ClientEventLanding::Stale;
+            }
+            let refreshing = gui.music_albums_refreshing.remove(&key);
             let mark = group_albums_mark(result);
             if refreshing && matches!(mark, GuiGroupAlbums::Failed) {
                 return ClientEventLanding::RefreshFailed;

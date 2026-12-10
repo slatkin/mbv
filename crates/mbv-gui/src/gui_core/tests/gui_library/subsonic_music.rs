@@ -617,3 +617,71 @@ fn a_layout_change_drops_the_subsonic_destinations_rows() {
         "the Emby destination at the same index keeps its rows"
     );
 }
+
+/// Contract (change `unify-service-setup-lifecycle` design D9; spec
+/// `subsonic-music-library`, *The library shows the new layout with no
+/// restart*): a group's album fetch that was in flight when the layout change
+/// dropped the destination's rows lands into nothing, so the store never paints
+/// a row the commit cleared.
+///
+/// Regression guard for the unit review P2 of 2026-12-08: the drop cleared the
+/// rows and the in-flight marks, but the landing path was unconditional, so the
+/// old shape's group list came back and stayed painted until the destination
+/// was re-navigated.
+#[test]
+fn a_layout_change_drops_an_in_flight_group_albums_landing() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_music_groups(&http);
+    app.install_subsonic_music_for_test(
+        vec![MusicFolder {
+            id: FOLDER_A.to_string(),
+            name: Some(format!("Music {FOLDER_A}")),
+        }],
+        subsonic_client(&http),
+    );
+    let subsonic = MusicDestination::subsonic(0);
+    // The first pass takes the layout in force as its observation.
+    reconcile_destinations(&mut app);
+    // The folder's first album load is in flight when the layout is saved.
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(subsonic)
+            .or_default()
+            .insert(FOLDER_A.to_string(), GuiGroupAlbums::Loading);
+    });
+
+    app.config_for_test(|config| {
+        config.subsonic_music.levels = vec!["group".to_owned(), "album".to_owned()];
+    });
+    reconcile_destinations(&mut app);
+
+    let landing = crate::gui_core::test_support::stub_gui_state(|gui| {
+        install_client_event(
+            gui,
+            mbv_client_core::state::library_fetch_events::LibraryFetchEvent::GroupAlbums {
+                lib_idx: 0,
+                library: mbv_music_model::MusicLibraryRef {
+                    service: mbv_queue::ServiceKind::Subsonic,
+                    library_id: FOLDER_A.to_string(),
+                },
+                group_id: FOLDER_A.to_string(),
+                result: Ok(vec![album("al-a", "A")]),
+            },
+        )
+    });
+
+    assert_eq!(
+        landing,
+        ClientEventLanding::Stale,
+        "the layout change made the in-flight fetch's rows stale"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .music_albums
+            .get(&subsonic)
+            .and_then(|groups| groups.get(FOLDER_A).cloned())),
+        None,
+        "the cleared group's rows do not come back"
+    );
+}

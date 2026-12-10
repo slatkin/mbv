@@ -102,6 +102,14 @@ pub struct GuiClientState {
     /// folder and an Emby library of equal indexes never share a mark (change
     /// `add-subsonic-service`, design D13).
     pub(crate) music_albums_refreshing: std::collections::HashSet<(MusicDestination, String)>,
+    /// The group album fetches a Subsonic Library layout change made stale
+    /// (change `unify-service-setup-lifecycle`, design D9), by Music
+    /// destination and group key: the change dropped the rows of the shape the
+    /// commit cleared, so the landing of a fetch that was in flight then drops
+    /// the rows it carries instead of painting them, and it takes its own key.
+    /// The drop marks only the fetches it found in flight, so a fetch started
+    /// after the change lands the layout in force.
+    pub(crate) music_albums_stale_landings: std::collections::HashSet<(MusicDestination, String)>,
     /// The album a Music destination's Hero last showed, by Music destination
     /// (change `tree-accordion-library-roots` design D9): one kept album for
     /// each destination whatever collection holds it, so opening or closing a
@@ -317,6 +325,7 @@ impl GuiClientState {
             subsonic_layout: None,
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
+            music_albums_stale_landings: std::collections::HashSet::new(),
             music_kept_albums: std::collections::HashMap::new(),
             music_launch_albums: std::collections::HashMap::new(),
             music_track_picks: std::collections::HashMap::new(),
