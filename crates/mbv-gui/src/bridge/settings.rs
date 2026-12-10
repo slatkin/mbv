@@ -48,36 +48,19 @@ pub enum GuiSettingsCommand {
     /// Load the candidate devices of `library` for the Library section's
     /// routes list.
     RouteDevices { library: String },
-    /// Fill the Emby setup form and submit it.
-    EmbySetup {
-        server_url: String,
-        username: String,
-        password: String,
+    /// Fill `service`'s setup form with every field the form holds, in the
+    /// order its field rules declare, and submit it (change
+    /// `unify-service-setup-lifecycle` design D2).
+    SetupSave {
+        service: GuiSetupService,
+        fields: Vec<String>,
     },
-    /// Fill the Audiobookshelf setup form and submit it.
-    AudiobookshelfSetup { server_url: String, api_key: String },
-    /// Fill the Subsonic setup form and submit it (change
-    /// `add-subsonic-service`, design D9).
-    SubsonicSetup {
-        server_url: String,
-        username: String,
-        password: String,
-    },
-    /// Test the typed Emby setup against the Service without saving it: the
-    /// committed record, the worker, and the Owner signal are untouched.
-    EmbySetupTest {
-        server_url: String,
-        username: String,
-        password: String,
-    },
-    /// Test the typed Audiobookshelf setup against the Service without
-    /// saving it.
-    AudiobookshelfSetupTest { server_url: String, api_key: String },
-    /// Test the typed Subsonic setup against its server without saving it.
-    SubsonicSetupTest {
-        server_url: String,
-        username: String,
-        password: String,
+    /// Test the typed setup of `service` against the Service without saving
+    /// it: the committed record, the worker, and the Owner signal are
+    /// untouched.
+    SetupTest {
+        service: GuiSetupService,
+        fields: Vec<String>,
     },
     /// Run one Service action.
     ServiceAction { action: GuiServiceActionIntent },
@@ -240,44 +223,14 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             Core::AssignRoute { library, endpoint }
         }
         GuiSettingsCommand::RouteDevices { library } => Core::RouteDevices { library },
-        GuiSettingsCommand::EmbySetup {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::Emby, server_url, username, password),
-        GuiSettingsCommand::AudiobookshelfSetup {
-            server_url,
-            api_key,
-        } => neutral_setup(
-            SetupForm::Audiobookshelf,
-            server_url,
-            String::new(),
-            api_key,
-        ),
-        GuiSettingsCommand::SubsonicSetup {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::Subsonic, server_url, username, password),
-        GuiSettingsCommand::EmbySetupTest {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::EmbyTest, server_url, username, password),
-        GuiSettingsCommand::AudiobookshelfSetupTest {
-            server_url,
-            api_key,
-        } => neutral_setup(
-            SetupForm::AudiobookshelfTest,
-            server_url,
-            String::new(),
-            api_key,
-        ),
-        GuiSettingsCommand::SubsonicSetupTest {
-            server_url,
-            username,
-            password,
-        } => neutral_setup(SetupForm::SubsonicTest, server_url, username, password),
+        GuiSettingsCommand::SetupSave { service, fields } => Core::SetupSave {
+            service: service.into(),
+            fields: neutral_setup_fields(fields),
+        },
+        GuiSettingsCommand::SetupTest { service, fields } => Core::SetupTest {
+            service: service.into(),
+            fields: neutral_setup_fields(fields),
+        },
         GuiSettingsCommand::ServiceAction { action } => Core::ServiceAction {
             action: action.into(),
         },
@@ -313,54 +266,12 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
     })
 }
 
-/// One setup form a secret-carrying command names (design D5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SetupForm {
-    Emby,
-    Audiobookshelf,
-    Subsonic,
-    EmbyTest,
-    AudiobookshelfTest,
-    SubsonicTest,
-}
-
-/// One setup form's request as a neutral command: its secret becomes a
-/// [`SetupSecret`], whose `Debug` masks it, so no log line carries a typed
-/// password or API key (design D9). `account` is empty for Audiobookshelf,
-/// whose credential is its API key.
+/// Every field value a setup command carries becomes a [`SetupSecret`], whose
+/// `Debug` masks it, so no log line carries a typed password or API key
+/// (design D9).
 #[must_use]
-fn neutral_setup(form: SetupForm, server_url: String, account: String, secret: String) -> Core {
-    let password = SetupSecret::new(secret);
-    match form {
-        SetupForm::Emby => Core::EmbySetup {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::EmbyTest => Core::EmbySetupTest {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::Audiobookshelf => Core::AudiobookshelfSetup {
-            server_url,
-            api_key: password,
-        },
-        SetupForm::AudiobookshelfTest => Core::AudiobookshelfSetupTest {
-            server_url,
-            api_key: password,
-        },
-        SetupForm::Subsonic => Core::SubsonicSetup {
-            server_url,
-            username: account,
-            password,
-        },
-        SetupForm::SubsonicTest => Core::SubsonicSetupTest {
-            server_url,
-            username: account,
-            password,
-        },
-    }
+fn neutral_setup_fields(fields: Vec<String>) -> Vec<SetupSecret> {
+    fields.into_iter().map(SetupSecret::new).collect()
 }
 
 /// Translate one Snapcast Service command into its neutral form (design D5).

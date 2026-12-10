@@ -366,10 +366,9 @@ impl SettingsState {
         let Some(draft) = draft else {
             return;
         };
-        self.link.settings(GuiSettingsCommand::EmbySetup {
-            server_url: draft.server_url,
-            username: draft.username,
-            password: draft.password,
+        self.link.settings(GuiSettingsCommand::SetupSave {
+            service: GuiSetupService::Emby,
+            fields: vec![draft.server_url, draft.username, draft.password],
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
@@ -386,9 +385,9 @@ impl SettingsState {
         let Some(draft) = draft else {
             return;
         };
-        self.link.settings(GuiSettingsCommand::AudiobookshelfSetup {
-            server_url: draft.server_url,
-            api_key: draft.api_key,
+        self.link.settings(GuiSettingsCommand::SetupSave {
+            service: GuiSetupService::Audiobookshelf,
+            fields: vec![draft.server_url, draft.api_key],
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
@@ -405,10 +404,9 @@ impl SettingsState {
         let Some(draft) = draft else {
             return;
         };
-        self.link.settings(GuiSettingsCommand::SubsonicSetup {
-            server_url: draft.server_url,
-            username: draft.username,
-            password: draft.password,
+        self.link.settings(GuiSettingsCommand::SetupSave {
+            service: GuiSetupService::Subsonic,
+            fields: vec![draft.server_url, draft.username, draft.password],
         });
         let mut ui = self.ui;
         ui.with_mut(|state| {
@@ -665,10 +663,9 @@ impl SettingsState {
                     .emby_setup
                     .clone()
                     .unwrap_or_else(EmbySetupDraft::empty);
-                GuiSettingsCommand::EmbySetupTest {
-                    server_url: draft.server_url,
-                    username: draft.username,
-                    password: draft.password,
+                GuiSettingsCommand::SetupTest {
+                    service: GuiSetupService::Emby,
+                    fields: vec![draft.server_url, draft.username, draft.password],
                 }
             }
             SetupCard::Audiobookshelf => {
@@ -678,9 +675,9 @@ impl SettingsState {
                     .audiobookshelf_setup
                     .clone()
                     .unwrap_or_else(AudiobookshelfSetupDraft::empty);
-                GuiSettingsCommand::AudiobookshelfSetupTest {
-                    server_url: draft.server_url,
-                    api_key: draft.api_key,
+                GuiSettingsCommand::SetupTest {
+                    service: GuiSetupService::Audiobookshelf,
+                    fields: vec![draft.server_url, draft.api_key],
                 }
             }
             SetupCard::Subsonic => {
@@ -690,10 +687,9 @@ impl SettingsState {
                     .subsonic_setup
                     .clone()
                     .unwrap_or_else(SubsonicSetupDraft::empty);
-                GuiSettingsCommand::SubsonicSetupTest {
-                    server_url: draft.server_url,
-                    username: draft.username,
-                    password: draft.password,
+                GuiSettingsCommand::SetupTest {
+                    service: GuiSetupService::Subsonic,
+                    fields: vec![draft.server_url, draft.username, draft.password],
                 }
             }
             SetupCard::Snapcast => {

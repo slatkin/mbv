@@ -1,14 +1,74 @@
 //! The Services section's commands (`add-gui-settings-screen` design D5, row
-//! 5.2): the two setup form submissions, the Service actions, and the setup
+//! 5.2): the two setup submissions, the Service actions, and the setup
 //! cancellations. Each one fills or clears the `App`'s own setup state and
 //! runs the shared submit, so the GUI and the TUI validate with one code path.
 
 use mbv_ui_model::settings::ServiceActionIntent;
 
-use super::GuiSetupService;
+use super::{GuiSetupService, SetupSecret};
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
+    /// Design D2's `setupSave` arm: fill the named Service's setup form with
+    /// the command's fields, in that Service's rule order, and submit it
+    /// through the shared validation.
+    pub(super) fn apply_gui_settings_setup_save(
+        &mut self,
+        service: GuiSetupService,
+        fields: Vec<SetupSecret>,
+    ) {
+        match service {
+            GuiSetupService::Emby => {
+                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_emby_setup(server_url, username, password);
+            }
+            GuiSetupService::Audiobookshelf => {
+                let Some([server_url, api_key]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_audiobookshelf_setup(server_url, api_key);
+            }
+            GuiSetupService::Subsonic => {
+                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_subsonic_setup(server_url, username, password);
+            }
+        }
+    }
+
+    /// Design D2's `setupTest` arm: check the named Service's typed setup
+    /// against the Service and save nothing, as
+    /// [`Self::apply_gui_settings_setup_save`] does for the Save.
+    pub(super) fn apply_gui_settings_setup_test(
+        &mut self,
+        service: GuiSetupService,
+        fields: Vec<SetupSecret>,
+    ) {
+        match service {
+            GuiSetupService::Emby => {
+                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_emby_setup_test(&server_url, &username, &password);
+            }
+            GuiSetupService::Audiobookshelf => {
+                let Some([server_url, api_key]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_audiobookshelf_setup_test(&server_url, &api_key);
+            }
+            GuiSetupService::Subsonic => {
+                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                    return;
+                };
+                self.apply_gui_settings_subsonic_setup_test(&server_url, &username, &password);
+            }
+        }
+    }
+
     /// Row 5.2's `embySetup` arm: fill the Emby setup form with the command's
     /// fields and submit it through the shared validation.
     pub(super) fn apply_gui_settings_emby_setup(
@@ -113,4 +173,17 @@ impl GuiCore {
             GuiSetupService::Subsonic => self.app.clear_subsonic_setup_refusal(field),
         }
     }
+}
+
+/// A setup command's field values, in the order its Service's rules declare,
+/// or `None` when the command carries another count: the window always sends
+/// every field, so a command that carries the wrong count names no Service
+/// form this build paints and changes nothing.
+fn setup_field_values<const N: usize>(fields: Vec<SetupSecret>) -> Option<[String; N]> {
+    fields
+        .into_iter()
+        .map(|field| field.expose().to_owned())
+        .collect::<Vec<String>>()
+        .try_into()
+        .ok()
 }

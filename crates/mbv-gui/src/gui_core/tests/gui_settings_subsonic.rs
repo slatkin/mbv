@@ -42,10 +42,13 @@ fn the_page_save_commits_the_validated_setup() {
     let mut core = subsonic_core();
     core.app_mut().accept_subsonic_setup_for_test();
 
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://music.example.test".to_owned(),
-        username: "ada".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
+    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://music.example.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+        ],
     });
     core.app_mut().drain_startup_workers();
 
@@ -76,10 +79,13 @@ fn a_refused_save_reports_the_failure_without_the_password() {
     let mut core = subsonic_core();
     core.app_mut().reject_subsonic_setup_for_test();
 
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://music.example.test".to_owned(),
-        username: "ada".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
+    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://music.example.test".to_owned()),
+            SetupSecret::new("ada".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+        ],
     });
     core.app_mut().drain_startup_workers();
 
@@ -123,10 +129,13 @@ fn cancel_reverts_a_running_attempt() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut core = subsonic_core();
     core.app_mut().hold_subsonic_setup_pending_for_test();
-    core.apply_gui_settings_command(GuiSettingsCommand::SubsonicSetup {
-        server_url: "https://typed.example.test".to_owned(),
-        username: "typed".to_owned(),
-        password: SetupSecret::new("hunter2".to_owned()),
+    core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
+        service: GuiSetupService::Subsonic,
+        fields: vec![
+            SetupSecret::new("https://typed.example.test".to_owned()),
+            SetupSecret::new("typed".to_owned()),
+            SetupSecret::new("hunter2".to_owned()),
+        ],
     });
     assert!(
         page_setup(&core).is_some_and(|setup| setup.busy),

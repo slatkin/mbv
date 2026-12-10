@@ -31,21 +31,23 @@ pub enum GuiSetupService {
 /// echo the password*).
 const REDACTED: &str = "<redacted>";
 
-/// A setup secret as a command carries it (design D9). `Debug` prints the
-/// masking text, so the command's derived `Debug` never shows a password or an
-/// API key, and a future secret-carrying field cannot forget the mask the way
-/// a hand-written `Debug` arm could.
+/// One value of a setup form's field list, as a command carries it (design D2,
+/// D9). The field rules say which field is the secret, not the command, so
+/// `Debug` prints the masking text for every value: the command's derived
+/// `Debug`, and so every `?command` log line, never shows a typed password or
+/// API key, and a field added to a form cannot forget the mask the way a
+/// hand-written `Debug` arm could.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SetupSecret(String);
 
 impl SetupSecret {
-    /// Wrap the secret the window content typed.
+    /// Wrap one field value the window content sent.
     #[must_use]
-    pub fn new(secret: String) -> Self {
-        Self(secret)
+    pub fn new(value: String) -> Self {
+        Self(value)
     }
 
-    /// The typed secret, for the setup submit that carries it.
+    /// The typed value, for the setup submit that carries it.
     #[must_use]
     pub(crate) fn expose(&self) -> &str {
         &self.0
@@ -99,44 +101,19 @@ pub enum GuiSettingsCommand {
     /// Load the candidate devices of `library` for the Library section's
     /// routes list (row 5.1, design D9).
     RouteDevices { library: String },
-    /// Fill the Emby setup form and submit it (row 5.2).
-    EmbySetup {
-        server_url: String,
-        username: String,
-        password: SetupSecret,
+    /// Fill `service`'s setup form with every field the form holds, in the
+    /// order its field rules declare, and submit it (row 5.2, change
+    /// `unify-service-setup-lifecycle` design D2).
+    SetupSave {
+        service: GuiSetupService,
+        fields: Vec<SetupSecret>,
     },
-    /// Fill the Audiobookshelf setup form and submit it (row 5.2).
-    AudiobookshelfSetup {
-        server_url: String,
-        api_key: SetupSecret,
-    },
-    /// Fill the Subsonic setup form and submit it (change
-    /// `add-subsonic-service`, row 8.3).
-    SubsonicSetup {
-        server_url: String,
-        username: String,
-        password: SetupSecret,
-    },
-    /// Test the typed Emby setup against the Service without saving it (the
-    /// page's Test button): the committed record, the worker, and the
+    /// Test the typed setup of `service` against the Service without saving it
+    /// (the page's Test button): the committed record, the worker, and the
     /// Owner signal are untouched.
-    EmbySetupTest {
-        server_url: String,
-        username: String,
-        password: SetupSecret,
-    },
-    /// Test the typed Audiobookshelf setup against the Service without
-    /// saving it, as [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
-    AudiobookshelfSetupTest {
-        server_url: String,
-        api_key: SetupSecret,
-    },
-    /// Test the typed Subsonic setup against its server without saving it, as
-    /// [`GuiSettingsCommand::EmbySetupTest`] does for Emby.
-    SubsonicSetupTest {
-        server_url: String,
-        username: String,
-        password: SetupSecret,
+    SetupTest {
+        service: GuiSetupService,
+        fields: Vec<SetupSecret>,
     },
     /// Run one Service action (row 5.2).
     ServiceAction { action: ServiceActionIntent },
@@ -247,47 +224,12 @@ impl GuiCore {
             GuiSettingsCommand::RouteDevices { library } => {
                 self.apply_gui_settings_route_devices(&library);
             }
-            GuiSettingsCommand::EmbySetup {
-                server_url,
-                username,
-                password,
-            } => self.apply_gui_settings_emby_setup(
-                server_url,
-                username,
-                password.expose().to_string(),
-            ),
-            GuiSettingsCommand::AudiobookshelfSetup {
-                server_url,
-                api_key,
-            } => self
-                .apply_gui_settings_audiobookshelf_setup(server_url, api_key.expose().to_string()),
-            GuiSettingsCommand::SubsonicSetup {
-                server_url,
-                username,
-                password,
-            } => self.apply_gui_settings_subsonic_setup(
-                server_url,
-                username,
-                password.expose().to_string(),
-            ),
-            GuiSettingsCommand::EmbySetupTest {
-                server_url,
-                username,
-                password,
-            } => self.apply_gui_settings_emby_setup_test(&server_url, &username, password.expose()),
-            GuiSettingsCommand::AudiobookshelfSetupTest {
-                server_url,
-                api_key,
-            } => self.apply_gui_settings_audiobookshelf_setup_test(&server_url, api_key.expose()),
-            GuiSettingsCommand::SubsonicSetupTest {
-                server_url,
-                username,
-                password,
-            } => self.apply_gui_settings_subsonic_setup_test(
-                &server_url,
-                &username,
-                password.expose(),
-            ),
+            GuiSettingsCommand::SetupSave { service, fields } => {
+                self.apply_gui_settings_setup_save(service, fields);
+            }
+            GuiSettingsCommand::SetupTest { service, fields } => {
+                self.apply_gui_settings_setup_test(service, fields);
+            }
             GuiSettingsCommand::ServiceAction { action } => {
                 self.apply_gui_settings_service_action(action);
             }
