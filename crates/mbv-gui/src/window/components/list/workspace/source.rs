@@ -37,6 +37,7 @@ use crate::window::components::list_drag::DragSourceSpec;
 use super::album_header;
 use super::fit::WorkspaceFit;
 use super::row::workspace_row;
+use super::view::WorkspaceLook;
 
 /// The mechanics a Workspace table turns on: the playing row's active fill
 /// over its whole width (design D4).
@@ -46,28 +47,42 @@ pub(super) const WORKSPACE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 /// shared ones — the row's own painter replaces the shared cells, because the
 /// table's column grid is the level's look. The cells carry the table's fit
 /// (design D12), so every row paints the columns the table's measured width
-/// holds, and an album header's facts (change `artist-page-album-sections`
-/// design D6), so the header's painter reads data only.
+/// holds, the level's look, so the painter knows which table it is painting
+/// (change `artist-page-album-sections` design D2), and an album header's facts
+/// (design D6), so the header's painter reads data only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct WorkspaceCells {
     /// Which columns the table's measured width holds (design D12).
     fit: WorkspaceFit,
+    /// The table the row belongs to (design D2).
+    look: WorkspaceLook,
     /// The album header's facts, `None` on every row that heads no section.
     section: Option<AlbumSection>,
 }
 
 impl WorkspaceCells {
-    /// The cells of one row: the columns the table's measured width holds, and
-    /// the album header's facts while the row heads a section.
+    /// The cells of one row: the columns the table's measured width holds, the
+    /// table the row belongs to, and the album header's facts while the row
+    /// heads a section.
     #[must_use]
-    pub(super) fn new(fit: WorkspaceFit, section: Option<AlbumSection>) -> Self {
-        Self { fit, section }
+    pub(super) fn new(
+        fit: WorkspaceFit,
+        look: WorkspaceLook,
+        section: Option<AlbumSection>,
+    ) -> Self {
+        Self { fit, look, section }
     }
 
     /// Which columns the table paints (design D12).
     #[must_use]
     pub(super) fn fit(&self) -> WorkspaceFit {
         self.fit
+    }
+
+    /// The table the row belongs to (design D2).
+    #[must_use]
+    pub(super) fn look(&self) -> WorkspaceLook {
+        self.look
     }
 
     /// The album header's facts (design D6), `None` on a row that heads no
@@ -95,13 +110,14 @@ pub(super) struct AlbumSection {
 }
 
 /// The rows of one body with the level's cells (change `artist-page-album-sections`
-/// design D5, D6): every row carries the table's fit, and each expandable
-/// heading also carries its album header's facts. The headings are counted in
-/// the frame's paint order, which the fold keeps.
+/// design D5, D6): every row carries the table's fit and its look, and each
+/// expandable heading also carries its album header's facts. The headings are
+/// counted in the frame's paint order, which the fold keeps.
 #[must_use]
 pub(super) fn workspace_rows(
     frame: &GuiListFrame,
     fit: WorkspaceFit,
+    look: WorkspaceLook,
     open: Option<&GuiRowKey>,
     seed: Option<&GuiRowKey>,
 ) -> Vec<ListRow<GuiRowKey, WorkspaceCells>> {
@@ -111,7 +127,7 @@ pub(super) fn workspace_rows(
         .iter()
         .map(|row| {
             let section = album_section(row, &mut position, open, &frame.id, seed);
-            ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, section))
+            ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section))
         })
         .collect()
 }

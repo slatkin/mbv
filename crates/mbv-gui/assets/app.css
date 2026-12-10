@@ -388,6 +388,31 @@ li[data-row-motion="leave"] {
 [data-workspace-list] {
 	--list-row-fill-active: var(--canvas-playing-row);
 	--list-row-fill-striped: var(--canvas-list-stripe);
+	--workspace-card-radius: 6px; /* the row card's corner */
+	--workspace-card-gap: 2px; /* the pane between two row cards, which the row's height holds */
+}
+
+/* The Music artist page's body (change `artist-page-album-sections` design D2):
+   a Tracklist row is plain — the number, the title, and the duration, with no
+   card, no stripe, and no playing fill, because the playing mark in the number
+   cell alone names the row, and its title keeps the rest look (`row.rs`). The
+   body also paints no column header row (`header.rs`), so no rule above the
+   rows needs a card's padding. The marker sits beside the list's own values
+   because the two looks differ in these values only. */
+[data-workspace-tracklist] {
+	--list-row-fill: transparent;
+	--list-row-fill-active: transparent;
+	--list-row-fill-striped: transparent;
+	--workspace-card-radius: 0;
+	--workspace-card-gap: 0px;
+}
+
+/* A hovered Tracklist row paints no veil of its own either, over the row or
+   under its controls: the pointer's controls still show over its trailing end,
+   and the row under them stays as plain as its neighbours. */
+[data-workspace-tracklist] .row-hover-row:hover .row-hover-face,
+[data-workspace-tracklist] .row-hover-row:hover .row-hover-actions {
+	background-image: none !important;
 }
 
 /* The control's look tokens (gui-component-architecture design D10): one name

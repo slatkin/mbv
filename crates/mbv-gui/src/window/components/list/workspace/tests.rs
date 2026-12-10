@@ -34,9 +34,9 @@ use super::fit::WorkspaceFit;
 use super::sections::fold_sections;
 use super::source::WorkspaceCells;
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
+    GuiHomeRowStateFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::clock::{Clock, RecordingClock};
@@ -51,6 +51,7 @@ use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::theme::canvas_var;
 
 /// The list the fixture paints.
 const LIST: &str = "workspace-list";
@@ -171,8 +172,26 @@ fn table_row(
 fn data_row() -> ListRow<GuiRowKey, WorkspaceCells> {
     ListRow::from_frame(
         table_row(ROW, GuiRowRole::Leaf, "Pilot", Vec::new()),
-        WorkspaceCells::new(WorkspaceFit::Whole, None),
+        WorkspaceCells::new(WorkspaceFit::Whole, WorkspaceLook::Table, None),
     )
+}
+
+/// A row the playhead is on: the row's play state and its playing fact, as the
+/// frame carries them on a now-playing track.
+fn playing_row(key: &str, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        play: Some(GuiHomeRowStateFrame::Active { progress: None }),
+        playing: true,
+        ..table_row(key, role, title, Vec::new())
+    }
+}
+
+/// The fixture's playing body: the one track row the playhead is on.
+fn playing_body() -> GuiListFrame {
+    GuiListFrame {
+        rows: Arc::from([playing_row(TRACK, GuiRowRole::Leaf, "Pilot")]),
+        ..body()
+    }
 }
 
 /// The body's header: the frame's title line, which neither fixture's tests
@@ -699,4 +718,56 @@ fn an_audiobooks_chapter_row_that_offers_no_enqueue_arms_none() {
     table.settle();
 
     assert_no_drag(&table, "a row that offers no Enqueue arms no drag");
+}
+
+/// Contract (change `artist-page-album-sections` design D2): the Tracklist look
+/// names no columns over its rows, while the Table look still paints them.
+#[rstest]
+#[case::tracklist(WorkspaceLook::Tracklist, 0)]
+#[case::table(WorkspaceLook::Table, 1)]
+fn the_tracklist_look_paints_no_column_header_row(
+    #[case] look: WorkspaceLook,
+    #[case] columns: usize,
+) {
+    let table = painted_table(tracklist_body(&[(ALBUM, Some("2013"))]), look);
+
+    assert_eq!(
+        table.all("[data-workspace-columns]").len(),
+        columns,
+        "the {look:?} look painted the wrong column header rows"
+    );
+}
+
+/// Contract (change `artist-page-album-sections` design D2): the playing mark in
+/// the number cell alone names a playing row of the Tracklist look, whose title
+/// keeps the rest look, while a Table row keeps its emphasised title.
+#[rstest]
+#[case::tracklist(WorkspaceLook::Tracklist, "text", 400.0)]
+#[case::table(WorkspaceLook::Table, "heading", 600.0)]
+fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
+    #[case] look: WorkspaceLook,
+    #[case] tone: &str,
+    #[case] weight: f32,
+) {
+    let table = painted_table(playing_body(), look);
+
+    assert_eq!(
+        table
+            .all("[data-list-playing] [data-list-number] .playing-bars")
+            .len(),
+        1,
+        "the playing row paints no playing mark in its number cell"
+    );
+    let titles = values(&table, "[data-list-title]", "style");
+    assert_eq!(titles.len(), 1, "the body paints one title");
+    assert!(
+        titles[0].contains(&format!("color: {};", canvas_var(tone))),
+        "the playing row's title paints no {tone} tone: {}",
+        titles[0]
+    );
+    assert!(
+        titles[0].contains(&format!("font-weight: {weight};")),
+        "the playing row's title paints no {weight} weight: {}",
+        titles[0]
+    );
 }

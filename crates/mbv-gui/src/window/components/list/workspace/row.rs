@@ -16,6 +16,11 @@
 //! duration — that the controls hide together. No colour, size, or radius is
 //! named outside a token or a part constant.
 //!
+//! The `Table` look is that card, and the `Tracklist` look is the same grid
+//! flat (change `artist-page-album-sections` design D2): no card, no stripe, no
+//! playing fill, and a playing row's title in the rest look, so the bars mark
+//! in its number cell alone names the row.
+//!
 //! The grid follows the table's fit (design D12): a Hero pane too narrow for
 //! every column drops the resume run first and the duration next, and keeps the
 //! number and the title. The fit is the level's own, carried on the row's
@@ -36,11 +41,15 @@ use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::source::WorkspaceCells;
+use super::view::WorkspaceLook;
 
-/// The card's height and the gap above it, in logical pixels: the level's row
-/// height holds both, and the card paints the gap as its own top margin so the
-/// rounded cards read apart, as the former table's `ol` gap did.
-const CARD_GAP_PX: f32 = 2.0;
+/// The card's own tokens (change `artist-page-album-sections` design D2): the
+/// corner the level paints and the gap it leaves above the card. The level's row
+/// height holds the gap, so the card paints the row's height minus it, as the
+/// former table's `ol` gap did. A Hero's list band reads today's card; the
+/// artist page's tracklist flattens it to none, at its root.
+const CARD_RADIUS: &str = "--workspace-card-radius";
+const CARD_GAP: &str = "--workspace-card-gap";
 
 /// The title line's font size, in CSS pixels, painted and measured: one step
 /// below the Library tree's [`TREE_ROW_FONT_PX`] (user request 2026-12-09), so
@@ -62,10 +71,14 @@ fn playing_mark() -> Element {
 /// A row's title tone: the playing row's own heading tone — the bars mark in
 /// the number cell, which no carried state changes — otherwise the tone
 /// [`RowPlay`] derives from the row's carried state, or the text tone on a row
-/// that carries none.
+/// that carries none. A `Tracklist` row's playing mark alone names the row (change
+/// `artist-page-album-sections` design D2), so its title keeps the rest tone.
 fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
     if row.row.playing {
-        return canvas_var("heading");
+        return match row.row.extra.look() {
+            WorkspaceLook::Table => canvas_var("heading"),
+            WorkspaceLook::Tracklist => canvas_var("text"),
+        };
     }
     match row.row.play.as_ref() {
         Some(state) => RowPlay::of_row(state).title_tone().to_owned(),
@@ -75,10 +88,14 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
 
 /// A row's title weight: the playing row's 600, otherwise the weight
 /// [`RowPlay`] derives from the row's carried state; a row that carries no
-/// state keeps 400.
+/// state keeps 400. A `Tracklist` row keeps the rest weight while it plays
+/// (change `artist-page-album-sections` design D2).
 fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
     if row.row.playing {
-        return 600.0;
+        return match row.row.extra.look() {
+            WorkspaceLook::Table => 600.0,
+            WorkspaceLook::Tracklist => 400.0,
+        };
     }
     match row.row.play.as_ref() {
         Some(state) => RowPlay::of_row(state).title_weight(),
@@ -260,14 +277,15 @@ fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 }
 
 /// One row of the table: the grid over the card, the resume run, and the row's
-/// own hooks. The card paints the 2 px gap above itself inside the row's
-/// height, so the painted rows read apart as the former table's did.
+/// own hooks. The card paints the gap above itself as its own top margin and
+/// takes it off the row's height, so the painted rows read apart as the former
+/// table's did; the level's tokens decide how much of each a look paints.
 pub(super) fn workspace_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let fill = row_fill(paint.state, false);
     let fit = paint.row.extra.fit();
-    let card_height = paint.height - CARD_GAP_PX;
+    let height = paint.height;
     let row_style = format!(
-        "{} height: {card_height}px; margin-top: {CARD_GAP_PX}px; padding: 8px 12px; border-radius: 6px; overflow: hidden; background: var(--row-fill); {}",
+        "{} height: calc({height}px - var({CARD_GAP})); margin-top: var({CARD_GAP}); padding: 8px 12px; border-radius: var({CARD_RADIUS}); overflow: hidden; background: var(--row-fill); {}",
         fit.grid(),
         row_host_style(&fill, 0.0)
     );
@@ -292,6 +310,28 @@ pub(super) fn workspace_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                     "data-list-progress": "",
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CARD_GAP, CARD_RADIUS};
+
+    /// The stylesheet the app loads, read so a token the row paints with must
+    /// exist there.
+    const APP_CSS: &str = include_str!("../../../../../assets/app.css");
+
+    /// Contract (change `artist-page-album-sections` design D2): every token the
+    /// row names is a property `assets/app.css` defines, so the painter cannot
+    /// name a token that compiles and paints nothing.
+    #[test]
+    fn every_token_names_a_stylesheet_property() {
+        for token in [CARD_RADIUS, CARD_GAP] {
+            assert!(
+                APP_CSS.contains(&format!("{token}:")),
+                "{token} is not a property in app.css"
+            );
         }
     }
 }

@@ -69,6 +69,20 @@ pub enum WorkspaceLook {
 /// own rule separates the band from the rows.
 const TOKENS: &str = "--list-frame-divider: 0; --list-heading-padding: 12px 8px 8px; --list-heading-family: var(--font-mono); --list-heading-size: 12px; --list-heading-weight: 400; --list-heading-spacing: 0.08em; --list-heading-transform: none; --list-heading-tone: var(--canvas-type-label);";
 
+/// The root marker a `Tracklist` body paints (design D2): the stylesheet
+/// flattens the table's cards and stops its plays-and-stripes fills at it, so a
+/// Music tracklist's rows are a plain number, title, and duration under the one
+/// mark the playing row carries. A Hero's list band paints no marker and keeps
+/// the table's look.
+fn look_attr(look: WorkspaceLook) -> Vec<Attribute> {
+    match look {
+        WorkspaceLook::Table => Vec::new(),
+        WorkspaceLook::Tracklist => {
+            vec![Attribute::new("data-workspace-tracklist", "", None, false)]
+        }
+    }
+}
+
 /// One Workspace table (design D1, D4): the header band, the rows over the
 /// base's viewport, and no band of its own beyond them.
 #[component]
@@ -117,7 +131,7 @@ pub fn WorkspaceView(
     // its box in the list's table — the place a press names to arm the drag
     // (design D3).
     let cached = ListRows::new(
-        workspace_rows(&frame, fit, open.as_ref(), seed.as_ref()),
+        workspace_rows(&frame, fit, look, open.as_ref(), seed.as_ref()),
         heights,
         Some(&sink),
     );
@@ -175,7 +189,8 @@ pub fn WorkspaceView(
             style: "{TOKENS}",
             "data-workspace-list": "",
             onresize: width_resize(width),
-            {workspace_header(&frame, &state, &states, fit, header_send)}
+            ..look_attr(look),
+            {workspace_header(&frame, &state, &states, fit, look, header_send)}
             {list_viewport(&wiring)}
         }
     }
