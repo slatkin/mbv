@@ -9,9 +9,9 @@
 
 ## 2. The core form: values, progress, toasts, and the saved count (design D3, D4, D5)
 
-- [ ] 2.1 Add one value-normalizing function for setup values (trim URL and username, drop the URL's trailing `/`, never trim the secret; a whitespace-only secret counts as empty in `forms::check_required`) and call it from each Service's Save and Test. Verify: a test shows Test and Save of a password that ends in a space send the same value.
-- [ ] 2.2 Replace the core setup form's `error` and `success` strings with `running: Option<String>`, set it at Save and Test start, and clear it when the attempt ends. Send each Save and Test success and failure to the existing toast system, and paint no result in the form. Carry `running` in `GuiSettingsSetup`. Verify: a core test shows a running Save reports its progress text, and one shows a failed Test raises a toast and leaves no result in the form.
-- [ ] 2.3 Add the `saved` count of design D4 to `GuiSettingsSetup` and `GuiSettingsSnapcast`, and raise it at each successful Save (first setup, repair, replacement) and each confirmed removal. Verify: a core test shows a confirmed Emby replacement raises it, and a Play here toggle does not.
+- [x] 2.1 Add one value-normalizing function for setup values (trim URL and username, drop the URL's trailing `/`, never trim the secret; a whitespace-only secret counts as empty in `forms::check_required`) and call it from each Service's Save and Test. Verify: a test shows Test and Save of a password that ends in a space send the same value.
+- [x] 2.2 Replace the core setup form's `error` and `success` strings with `running: Option<String>`, set it at Save and Test start, and clear it when the attempt ends. Send each Save and Test success and failure to the existing toast system, and paint no result in the form. Carry `running` in `GuiSettingsSetup`. Verify: a core test shows a running Save reports its progress text, and one shows a failed Test raises a toast and leaves no result in the form.
+- [x] 2.3 Add the `saved` count of design D4 to `GuiSettingsSetup` and `GuiSettingsSnapcast`, and raise it at each successful Save (first setup, repair, replacement) and each confirmed removal. Verify: a core test shows a confirmed Emby replacement raises it, and a Play here toggle does not.
 
 ## 3. The bridge commands (design D2)
 
