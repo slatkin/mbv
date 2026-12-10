@@ -136,7 +136,11 @@ fn every_declared_action_is_rebindable_and_exclusions_stay_out() {
             "action `{}` must be rebindable",
             action.id
         );
-        assert_ne!(action.default_chords, [] as [&str; 0]);
+        assert!(
+            !action.default_chords.is_empty() || UNBOUND_BY_DEFAULT.contains(&action.id),
+            "action `{}` declares no default chord and is not listed in UNBOUND_BY_DEFAULT",
+            action.id
+        );
         assert_ne!(action.id, "");
         assert_ne!(action.policy, "");
     }
@@ -307,7 +311,7 @@ const EXPECTED_DEFAULTS: &[(&str, &[&str])] = &[
     ("previous_track", &["Shift+P"]),
     ("volume_down", &["-"]),
     ("volume_up", &["+", "="]),
-    ("toggle_mute", &["m"]),
+    ("toggle_mute", &[]),
     ("cycle_audio", &["#"]),
     ("cycle_subtitle", &["z"]),
     ("open_idle_feed_link", &["o"]),

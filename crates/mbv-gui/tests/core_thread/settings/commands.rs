@@ -307,6 +307,8 @@ fn a_capture_to_another_actions_default_is_refused_naming_that_action() {
     send_settings(
         &mut test,
         mbv_gui::gui_core::GuiSettingsCommand::KeysCapture {
+            // `toggle_mute` declares no default chord (a stray `m` muted the
+            // shown owner), so the refused capture leaves it unbound.
             target: "toggle_mute".to_string(),
             // `stop`'s declared default chord.
             key: KeyEvent::new(Key::Char('S'), KeyModifiers::SHIFT),
@@ -316,8 +318,8 @@ fn a_capture_to_another_actions_default_is_refused_naming_that_action() {
     let frame = newest_frame(&mut test);
     assert_eq!(
         key_row_chords(&frame, "toggle_mute"),
-        vec!["m".to_string()],
-        "the refused edit left the binding as it was"
+        Vec::<String>::new(),
+        "the refused edit bound nothing"
     );
     let mbv_gui::bridge::frame::settings::GuiSettingsContent::Keys { refusal, .. } =
         settings_content(&frame)

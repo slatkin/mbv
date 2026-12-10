@@ -169,6 +169,12 @@ impl KeybindAction {
 /// hard binding (`Ctrl+q` already triggers quit in the daemon-lost overlay).
 pub const RESERVED_CHORDS: &[&str] = &["Ctrl+q"];
 
+/// The actions that declare no default chord on purpose: each one's command is
+/// reachable from a Client control, so a bare key would only be an accidental
+/// trigger. The declaration tests read this list, so an action that loses its
+/// chord by accident still fails them.
+pub const UNBOUND_BY_DEFAULT: &[&str] = &["toggle_mute"];
+
 /// The declared action table: the router-owned global actions plus the 12
 /// split transport actions, grouped by section.
 pub const KEYBIND_ACTIONS: &[KeybindAction] = &[
@@ -514,7 +520,13 @@ pub const KEYBIND_ACTIONS: &[KeybindAction] = &[
     KeybindAction {
         id: "toggle_mute",
         section: KeySection::Playback,
-        default_chords: &["m"],
+        // Deliberately unbound by default: a bare `m` was hit by accident
+        // while reading a list, and mbv carries the mute it set into the next
+        // play, which silenced a remote owner with no visible cause. The
+        // Speaker control is the mute surface; a user who wants a key rebinds
+        // this action. `UNBOUND_BY_DEFAULT` records the choice for the
+        // declaration tests.
+        default_chords: &[],
         gate: KeyGate::Playback,
         policy: "playback",
         rebindable: true,

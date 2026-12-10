@@ -282,24 +282,22 @@ fn clear_queue_is_gated_when_context_menu_is_open() {
     );
 }
 
-/// The Speaker control's keys (`local-audio-output` design D8, spec "Every
-/// Speaker control action has key and pointer paths"): the dropdown is the
-/// Client's blocking overlay, and the mute binding still resolves as a router
-/// command while it is open, so its mute row and the mute key take one path.
-/// The same binding also resolves on a plain snapshot with the dropdown
-/// closed: the gate keeps the keys under the old `PlaybackUngated` condition,
-/// so closing the dropdown never kills them (review regression of PR 1097).
+/// The mute key is unbound by default (user-reported: a stray `m` muted the
+/// shown owner, and mbv carried that mute into the next play, silencing a
+/// remote owner with no visible cause). The action stays declared and
+/// rebindable, and the Speaker dropdown keeps its own `m` row rule in the GUI,
+/// so the router must resolve no mute command for it.
 #[test]
-fn the_mute_binding_resolves_with_the_dropdown_closed_and_open() {
+fn the_mute_key_is_unbound_by_default() {
     let closed = snapshot();
     let mut dropdown = snapshot();
     dropdown.overlays.focus = OverlayFocus::SpeakerDropdown;
 
     for snap in [&closed, &dropdown] {
-        assert_eq!(
+        assert_ne!(
             route(neutral_key(Key::Char('m'), KeyModifiers::NONE), snap),
             crate::app::input::router::RouterOutcome::Command(PlaybackIntent::ToggleMute.into()),
-            "`m` must resolve as the mute command with the dropdown closed and open"
+            "`m` must not reach the mute command"
         );
     }
 }

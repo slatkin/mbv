@@ -16,7 +16,7 @@ pub use config::{Keybinds, KeybindsError, RawKeybinds, RawSection, SectionBindin
 #[doc(inline)]
 pub use registry::{
     ActionScope, KEY_SECTIONS, KEYBIND_ACTIONS, KeyGate, KeySection, KeybindAction,
-    RESERVED_CHORDS, action_by_id,
+    RESERVED_CHORDS, UNBOUND_BY_DEFAULT, action_by_id,
 };
 
 #[cfg(test)]
