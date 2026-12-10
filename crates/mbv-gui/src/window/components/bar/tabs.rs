@@ -71,7 +71,7 @@ pub struct BarTabsProps {
 /// uppercased as the strip paints it. Every tab measures the same way, so a
 /// change of the current tab never moves the window.
 fn tab_width(tab: &BarTab) -> f32 {
-    let style = TextStyle::mono(14.0, 600.0).tracking(0.08);
+    let style = TextStyle::mono(14.0, 400.0).tracking(0.14);
     text_width(&tab.label.to_uppercase(), &style) + TAB_CHROME
 }
 
