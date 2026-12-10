@@ -103,8 +103,8 @@ impl App {
     /// Best-effort and silent: a failed group listing names no groups, so it
     /// is a no-op, and browsing proceeds through the settle/fallback path. A
     /// result the replaced setup outlived lands nothing. A runtime with no
-    /// folder list yet (a setup committed before a startup listed the folders)
-    /// warms nothing up.
+    /// folder list yet warms nothing up: the setup commit or the startup that
+    /// lists the folders calls this again once they arrive.
     pub(in crate::app) fn spawn_subsonic_music_group_warmup(&mut self) {
         if self.subsonic_runtime.gate.state != ServiceState::Ready {
             return;

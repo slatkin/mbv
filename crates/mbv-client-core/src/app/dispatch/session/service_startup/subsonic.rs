@@ -156,8 +156,10 @@ pub(in crate::app) fn subsonic_client(
 
 /// The startup worker (change `add-subsonic-service`, task 8.2): `ping`, then
 /// `getMusicFolders`, after the first frame, so a launch that no Client waits
-/// on still lists the folders a Subsonic Music library needs. The worker
-/// always sends one completion before it exits; the drain generation-gates it.
+/// on still lists the folders a Subsonic Music library needs. A committed
+/// setup starts the same worker at once, so a setup save lists its folders
+/// without a restart. The worker always sends one completion before it exits;
+/// the drain generation-gates it.
 pub(in crate::app) fn start_subsonic_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,

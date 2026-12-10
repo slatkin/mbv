@@ -5,12 +5,16 @@
 
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicValidatedCandidate,
+    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::{QueueItem, ServiceKind};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
+
+/// The server a committing test names. A closed loopback port, so the folder
+/// listing a commit starts fails at once instead of reaching a server.
+const COMMITTING_SERVER: &str = "http://127.0.0.1:1";
 
 /// The Music folder a startup would have listed, so a replacement has held
 /// state to drop.
@@ -90,7 +94,7 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     tx.send(completion(
         generation,
         ServiceState::NotConfigured,
-        Ok(candidate("https://music.example.test", "ada")),
+        Ok(candidate(COMMITTING_SERVER, "ada")),
     ))
     .expect("the drain holds the receiver");
 
@@ -99,13 +103,58 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(
         app.config.lock().unwrap().subsonic_setup,
-        Some(committed_setup("https://music.example.test", "ada"))
+        Some(committed_setup(COMMITTING_SERVER, "ada"))
     );
     assert_eq!(
         mbv_config::load_service_secret(ServiceKind::Subsonic),
         Some("secret".into())
     );
     assert!(app.setup.subsonic_setup_form.is_none());
+}
+
+/// Contract (the Library a commit opens): a commit carries the client but no
+/// Music folder list, so it starts the startup worker's folder listing under
+/// the generation the gate still holds, and that worker's answer stores the
+/// folders. Without it the list -- and the Music library with it -- stayed
+/// empty until the next launch.
+#[test]
+fn a_committed_setup_starts_the_music_folder_listing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = tests::make_app_stub();
+    let config = app.config.lock().unwrap().clone();
+    app.ensure_subsonic_setup_form(&config);
+    let generation = app.subsonic_runtime.begin_setup();
+
+    app.apply_subsonic_setup_completion(completion(
+        generation,
+        ServiceState::NotConfigured,
+        Ok(candidate(COMMITTING_SERVER, "ada")),
+    ));
+
+    let listing = app
+        .setup
+        .subsonic_startup_rx
+        .take()
+        .expect("the commit starts the Music folder listing");
+    assert!(
+        app.subsonic_runtime.accepts(listing.generation),
+        "the gate accepts the listing the commit issued"
+    );
+
+    app.apply_subsonic_startup_completion(SubsonicStartupCompletion {
+        generation: listing.generation,
+        result: Ok((
+            SubsonicClient::new(
+                COMMITTING_SERVER,
+                "ada",
+                &SubsonicAuth::Password("secret".into()),
+            )
+            .expect("the committed values build a client"),
+            vec![music_folder()],
+        )),
+    });
+
+    assert_eq!(app.subsonic_runtime.folders, vec![music_folder()]);
 }
 
 /// Contract (spec `subsonic-service` *Setup validates before commit*, scenario
@@ -217,7 +266,7 @@ fn a_replacement_clears_owned_state_and_the_queue() {
     app.subsonic_runtime.folders.push(music_folder());
     app.setup.pending_subsonic_replacement = Some(
         crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
-            candidate: candidate("https://other.example.test", "alan"),
+            candidate: candidate(COMMITTING_SERVER, "alan"),
             previous_state: ServiceState::Ready,
         },
     );
@@ -240,7 +289,7 @@ fn a_replacement_clears_owned_state_and_the_queue() {
         .subsonic_setup
         .clone()
         .expect("the replacement commits");
-    assert_eq!(committed.server_url, "https://other.example.test");
+    assert_eq!(committed.server_url, COMMITTING_SERVER);
     assert_eq!(committed.username, "alan");
     assert_eq!(committed.revision, 2);
     assert_eq!(

@@ -20,6 +20,22 @@ use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 
 impl App {
+    /// List the committed setup's Music folders through the startup worker the
+    /// Enable toggle runs, so a commit needs no restart: a commit carries no
+    /// folder list of its own, and a Music library shows nothing without one.
+    /// The worker is issued under the committed generation, so the gate accepts
+    /// its answer: [`Self::apply_subsonic_startup_completion`] stores the
+    /// folders and starts the Music warm-up.
+    pub(in crate::app) fn list_subsonic_music_folders(&mut self) {
+        let config = self.config.lock().unwrap().clone();
+        let generation = self.subsonic_runtime.generation();
+        self.setup.subsonic_startup_rx = Some(
+            crate::app::dispatch::session::service_startup::start_subsonic_startup(
+                config, generation,
+            ),
+        );
+    }
+
     /// Tell this machine's running Local Owner to reread its Subsonic setup.
     /// `0` reports a removal, so the Owner drops the context it held. The
     /// signal reaches only an Owner that advertised `subsonic-queue` (spec
@@ -131,10 +147,11 @@ impl App {
                 self.config.lock().unwrap().subsonic_setup = Some(committed);
                 self.subsonic_runtime
                     .commit_ready(replacement_generation, client);
-                // The replacement is Ready: its level warm-up starts from the
-                // folder list the runtime holds. That list is empty until a
-                // startup lists the new server's folders.
-                self.spawn_subsonic_music_group_warmup();
+                // The clear dropped the old server's folder list, and the
+                // replacement holds none of its own: listing the new server's
+                // folders now is what gives its Music library a destination and
+                // starts the level warm-up, with no restart.
+                self.list_subsonic_music_folders();
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

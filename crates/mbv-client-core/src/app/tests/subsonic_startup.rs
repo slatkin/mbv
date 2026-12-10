@@ -19,15 +19,17 @@ fn music_folder() -> MusicFolder {
     }
 }
 
-/// The committed setup a launch starts from.
+/// The committed setup a launch starts from. The URL is a closed loopback
+/// port, so a folder listing a commit starts fails at once instead of reaching
+/// a server.
 fn committed_setup() -> mbv_config::SubsonicSetup {
-    mbv_config::SubsonicSetup::new("https://music.example.test", "ada")
+    mbv_config::SubsonicSetup::new("http://127.0.0.1:1", "ada")
 }
 
 /// The client the startup worker would have built from that setup.
 fn client() -> SubsonicClient {
     SubsonicClient::new(
-        "https://music.example.test",
+        "http://127.0.0.1:1",
         "ada",
         &SubsonicAuth::Password("secret".into()),
     )
