@@ -8,7 +8,7 @@
 //! section components paint their own structured rows and mark the row under
 //! the cursor by resolving the same id, so the keyboard's order and the
 //! paint's order cannot drift. A section lists the controls it paints and
-//! nothing else: the Services section walks a card's well fields and its four
+//! nothing else: the Services section walks a card's well fields and its three
 //! footer buttons ([`super::service_setup`] owns both lists), never a Service
 //! action the card stopped painting (PR 1091 review, 2026-12-03).
 
@@ -115,7 +115,7 @@ pub mod entry_id {
         format!("service:{}:enabled", service_entry_name(entry))
     }
 
-    /// One of a setup card's four footer buttons.
+    /// One of a setup card's three footer buttons.
     #[must_use]
     pub fn service_footer(card: SetupCard, action: FooterAction) -> String {
         format!("service:{}:{}", card.wire(), action.wire())
@@ -224,7 +224,7 @@ pub enum SettingsEntry {
         service: mbv_config::Service,
         enabled: bool,
     },
-    /// One of a setup card's four footer buttons: Enter sends exactly the
+    /// One of a setup card's three footer buttons: Enter sends exactly the
     /// command the button's press sends, and a button the card paints
     /// unavailable refuses it.
     ServiceFooter {
@@ -442,7 +442,7 @@ fn service_page_entries(
 
 /// One connection page's entries (change `per-source-settings-pages`, design
 /// D6, D8): its form's fields while the Service is enabled, then its footer's
-/// four buttons. A disabled Service's page paints its values read-only, so it
+/// three buttons. A disabled Service's page paints its values read-only, so it
 /// offers no field stop, and its footer buttons are stops that refuse — the
 /// same facts its paint greys them by.
 fn connection_page_entries(
@@ -460,7 +460,7 @@ fn connection_page_entries(
 
 /// The Snapcast card's entries, in the card's paint order: its setup well's
 /// fields, then its Snapclient preference controls while it has a saved
-/// setup, then its footer's four buttons. A disabled Service paints its saved
+/// setup, then its footer's three buttons. A disabled Service paints its saved
 /// connection read-only and no preference field (change
 /// `per-source-settings-pages`, design D8), so only the footer's buttons remain
 /// — each of them painted unavailable.
@@ -522,8 +522,9 @@ fn snapclient_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
         .collect()
 }
 
-/// One setup card's four footer buttons as entries, in the footer's paint
-/// order.
+/// One setup card's three footer buttons as entries, in the footer's paint
+/// order: Remove at the leading edge, then Test and Save (change
+/// `unify-service-setup-lifecycle`, design D7).
 fn footer_entries(card: SetupCard) -> Vec<SettingsEntry> {
     FOOTER_ACTIONS
         .iter()

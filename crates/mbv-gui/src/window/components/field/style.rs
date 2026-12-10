@@ -126,7 +126,10 @@ pub(super) fn field_clear_style() -> &'static str {
 /// The empty field's hint: the placeholder over the input's text box, in the
 /// typed text's face, dimmed to the hint's own ink. It takes no press, so a
 /// press on it reaches the field's frame and hands the input the focus. A look
-/// that names its field with a label above the input paints none.
+/// that names its field with a label above the input paints none by default; it
+/// shows one where the empty field says a saved credential is kept, and its top,
+/// bottom, and height tokens then move the hint off the label and onto the
+/// input's own box (change `unify-service-setup-lifecycle`, design D6).
 pub(super) fn field_placeholder_style() -> &'static str {
     concat!(
         "position: absolute; ",
@@ -134,8 +137,9 @@ pub(super) fn field_placeholder_style() -> &'static str {
         "align-items: center; ",
         "left: var(--field-placeholder-inset); ",
         "right: 0; ",
-        "top: 0; ",
-        "bottom: 0; ",
+        "top: var(--field-placeholder-top); ",
+        "bottom: var(--field-placeholder-bottom); ",
+        "height: var(--field-placeholder-height); ",
         "overflow: hidden; ",
         "white-space: nowrap; ",
         "pointer-events: none; ",

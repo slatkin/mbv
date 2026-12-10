@@ -12,7 +12,7 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::SetupCard;
 
-use super::services::{ancestor_with, field_name_in};
+use super::services::{ancestor_with, field_name_in, marked_fields};
 use super::{Fixture, built, emby_frame};
 
 /// The `attr` the input of the field named `name` paints.
@@ -90,6 +90,12 @@ fn a_saved_credential_paints_an_empty_field_with_its_hint() {
         Some("Saved – leave empty to keep"),
         "the field says that an empty field keeps the saved credential"
     );
+    assert_eq!(
+        marked_fields(&fixture, "data-field-saved"),
+        ["password"],
+        "the settings look shows the hint over the field a credential covers, \
+         which its label alone would hide"
+    );
 
     fixture.doc.vdom.in_runtime(move || {
         state.edit_setup_field(
@@ -110,6 +116,11 @@ fn a_saved_credential_paints_an_empty_field_with_its_hint() {
         field_hint(&fixture, "password").as_deref(),
         Some("Password"),
         "the changed connection paints the label's hint, not the saved-credential one"
+    );
+    assert_eq!(
+        marked_fields(&fixture, "data-field-saved"),
+        Vec::<String>::new(),
+        "the changed connection shows no saved-credential hint"
     );
 }
 

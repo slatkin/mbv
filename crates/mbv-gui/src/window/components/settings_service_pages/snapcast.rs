@@ -1,7 +1,7 @@
 //! The Snapcast Service's page card (spec `gui-settings-screen`,
 //! `add-snapcast-service`, change `per-source-settings-pages` design D10): the
 //! one Service card, painted with its Enable row, its Snapclient fields, its
-//! always-visible setup form, and the form's four footer actions. The card is
+//! always-visible setup form, and the form's three footer actions. The card is
 //! SETTINGS ROW data built here, while the parent owns the pane and the card
 //! itself.
 //!
@@ -47,7 +47,7 @@ use setup::snapcast_setup_fields;
 /// preference fields (the host and port overrides and the player and mixer
 /// picks, plus the soundcard and the local latency that the ALSA player alone
 /// applies), whose empty fields name the values they default to. Its footer
-/// carries the form's four actions.
+/// carries the form's three actions.
 ///
 /// A disabled Service's card paints its saved connection read-only over the
 /// line that names the Enable row where the Service turns back on, and no
@@ -70,6 +70,7 @@ pub(crate) fn snapcast_card(
                 card: SetupCard::Snapcast,
                 fields: snapcast_setup_fields(settings, snapcast),
                 refusal: snapcast.setup.refusal.as_ref(),
+                running: snapcast.setup.running.as_deref(),
                 cursor_id,
             },
         ))];

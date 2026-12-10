@@ -1,5 +1,5 @@
 //! A Services card's setup form, as the paint and the content cursor both read
-//! it (PR 1091 review, 2026-12-03): the four footer buttons with their enabled
+//! it (PR 1091 review, 2026-12-03): the three footer buttons with their enabled
 //! facts, the fields each well paints, and the field lists the fill writes and
 //! the Submit sends (change `unify-service-setup-lifecycle`, design D2, D4).
 //! One module owns both sides' answers, so the cursor's stops and the paint's
@@ -227,9 +227,12 @@ impl FooterAction {
     }
 }
 
-/// The three footer buttons a setup card paints, in paint order.
+/// The three footer buttons a setup card paints, in paint order: Remove at the
+/// footer's leading edge, apart from Test and Save at the trailing edge (change
+/// `unify-service-setup-lifecycle`, design D7). The content cursor walks this
+/// list too, so its stops are the painted controls in the painted order.
 pub const FOOTER_ACTIONS: [FooterAction; 3] =
-    [FooterAction::Save, FooterAction::Test, FooterAction::Remove];
+    [FooterAction::Remove, FooterAction::Test, FooterAction::Save];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
 /// Remove) and whether an attempt runs (which gates Save and Test).

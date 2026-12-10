@@ -407,12 +407,20 @@ impl SettingsWellBlock {
 
 /// One field of the well: FIELD BASE under its label, with the show/hide
 /// control a secret field carries (change `unify-service-setup-lifecycle`,
-/// design D6).
+/// design D6). A field a saved credential covers marks its frame, so the
+/// stylesheet shows the saved-credential hint the Settings look hides: the
+/// field stays empty and the hint says an empty field keeps the credential.
 fn paint_field(field: SettingsWellField) -> Element {
     let required = field.required();
+    let attrs = if field.saved {
+        vec![Attribute::new("data-field-saved", "", None, false)]
+    } else {
+        Vec::new()
+    };
     rsx! {
         Field {
             look: FieldLook::Settings,
+            attrs: attrs,
             label: Some(field.label),
             aria_label: field.aria_label,
             placeholder: field.placeholder,

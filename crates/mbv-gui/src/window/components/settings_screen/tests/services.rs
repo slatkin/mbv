@@ -103,7 +103,7 @@ pub(super) fn field_name_in(
 
 /// The fields that paint `marker`, in paint order: each mark sits inside the
 /// frame of the field it belongs to, so the field's own input names it.
-fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
+pub(super) fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
     let dom = fixture.doc.inner();
     dom.query_selector_all(&format!("[{marker}]"))
         .expect("the selector is valid")
@@ -713,5 +713,84 @@ fn a_refusal_paints_under_the_field_it_names() {
         line.as_deref(),
         Some("Username is required"),
         "the refused field paints the refusal's message"
+    );
+}
+
+/// Contract (spec `gui-settings-screen` *A Save in progress* — "the form shows
+/// a neutral progress status and no error", change
+/// `unify-service-setup-lifecycle` design D5): a Save that runs paints its
+/// progress under the form's fields in the muted ink, and the form paints no
+/// alert row.
+#[test]
+fn a_running_save_paints_a_neutral_status_and_no_alert() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup {
+        busy: true,
+        running: Some("Validating…".to_owned()),
+        ..GuiSettingsSetup::default()
+    });
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let dom = fixture.doc.inner();
+
+    assert_eq!(
+        dom.query_selector_all("[data-settings-alert]")
+            .expect("the selector is valid")
+            .len(),
+        0,
+        "a running Save paints no alert"
+    );
+    let progress = dom
+        .query_selector("[data-settings-setup=\"emby\"] [data-settings-setup-running]")
+        .expect("the selector is valid")
+        .and_then(|node| dom.get_node(node));
+    let progress = progress.expect("the well paints the attempt's progress");
+    assert_eq!(
+        progress.text_content(),
+        "Validating…",
+        "the well paints the attempt's own progress text"
+    );
+    let style = progress.attr("style".into()).unwrap_or_default();
+    assert!(
+        style.contains("--canvas-muted"),
+        "the progress paints in the muted ink"
+    );
+    assert!(
+        !style.contains("--canvas-destructive"),
+        "the progress paints no destructive ink"
+    );
+}
+
+/// Contract (spec `gui-settings-screen`, change `unify-service-setup-lifecycle`
+/// design D7): the setup footer paints Remove at the leading edge, apart from
+/// Test and Save at the trailing edge, and no Cancel — Remove's label names the
+/// setup it removes.
+#[test]
+fn the_setup_footer_paints_remove_leading_apart_from_test_and_save() {
+    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
+    let carried = emby_frame(GuiSettingsSetup {
+        saved_setup: SavedSetup::WithCredential,
+        ..GuiSettingsSetup::default()
+    });
+    fixture.set_frame(carried.clone());
+    fixture.sync_frame(&carried);
+    let dom = fixture.doc.inner();
+
+    let footer = dom
+        .query_selector("[data-settings-card-footer]")
+        .expect("the selector is valid")
+        .and_then(|node| dom.get_node(node))
+        .expect("the card paints its footer");
+    let labels: Vec<String> = footer
+        .children
+        .iter()
+        .filter_map(|child| dom.get_node(*child))
+        .map(blitz_dom::Node::text_content)
+        .collect();
+
+    assert_eq!(
+        labels,
+        ["Remove server…", "Test", "Save"],
+        "Remove leads, and Test and Save follow at the trailing edge"
     );
 }
