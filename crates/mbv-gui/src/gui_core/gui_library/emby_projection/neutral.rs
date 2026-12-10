@@ -212,6 +212,7 @@ fn list_frame(
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 

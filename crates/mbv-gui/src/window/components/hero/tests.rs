@@ -84,6 +84,7 @@ fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
         rows: Vec::new().into(),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

@@ -203,6 +203,7 @@ fn list_frame(projection: &GuiFeedsProjection, layout: Option<GuiListLayout>) ->
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 
@@ -297,6 +298,7 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
         rows: Arc::from(rows),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

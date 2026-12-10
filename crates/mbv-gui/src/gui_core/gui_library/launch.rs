@@ -39,9 +39,9 @@ use crate::gui_core::GuiCore;
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
     /// design D7): the active destination, the selected collections of each
-    /// destination — the kept album, for Music — each destination's list sort,
-    /// and each flat list's List layout. Read at orderly exit only; nothing
-    /// writes it while the window is open.
+    /// destination — the open collection and the kept album, for Music — each
+    /// destination's list sort, and each flat list's List layout. Read at
+    /// orderly exit only; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         GuiLaunchState {
@@ -292,16 +292,24 @@ impl GuiCore {
     }
 
     /// Apply one saved Music entry (change `tree-accordion-library-roots`
-    /// design D9): the launch file's Music entry keeps its shape, and its picks
-    /// carry the destination's kept album. The user's own choice wins, as it
-    /// does for every dropdown: a destination whose session already keeps an
-    /// album is left alone. Task 7.3 restores the entry's `group_ids` as the
-    /// open collection.
+    /// design D9, D10): the launch file's Music entry keeps its shape, its one
+    /// `group_ids` key names the collection to open, and its picks name the
+    /// album the destination keeps. The user's own choice wins, as it does for
+    /// every dropdown: a destination whose session already keeps a collection or
+    /// an album is left alone.
     fn restore_music_entry(&mut self, dest: MusicDestination, entry: &GuiDestinationCollections) {
+        if !self.gui.music_open_collections.contains_key(&dest) {
+            super::store::restore_music_open_collection(
+                &self.app,
+                &mut self.gui,
+                dest,
+                &entry.group_ids,
+            );
+        }
         if self.gui.music_kept_albums.contains_key(&dest) {
             return;
         }
-        super::store::restore_music_picks(&self.app, &mut self.gui, dest, &entry.picks);
+        super::store::restore_music_picks(&mut self.gui, dest, &entry.picks);
     }
 
     /// The identity of the active destination (design D9), as the saved file
@@ -352,7 +360,7 @@ impl GuiCore {
     /// catalog order: one entry per destination whose choice the session holds,
     /// so a destination the session never touched saves nothing and opens on
     /// All. Every dropdown reads its own site's stored set and picks, and a
-    /// Music destination reads its kept album (change
+    /// Music destination reads its open collection and its kept album (change
     /// `tree-accordion-library-roots` design D9), so the destinations share one
     /// save path. The file keeps the list shape, and each entry holds the
     /// checked ids (an empty list is All), so the saved file is stable.
@@ -399,22 +407,28 @@ impl GuiCore {
     }
 
     /// A Music destination's saved entry (change `tree-accordion-library-roots`
-    /// design D9): the album its Hero keeps, as the entry's one pick under the
-    /// collection that holds it. A destination the session keeps no album for
-    /// writes nothing, so it opens on the first album of the first collection.
-    /// The entry's `group_ids` carry the open collection (task 7.3).
+    /// design D9): the collection the tree left open, as the entry's one key, and
+    /// the album its Hero keeps, as the entry's one pick under the collection
+    /// that holds it. A destination the session holds neither for writes nothing,
+    /// so it opens on the first album of the first collection with every
+    /// collection closed; a destination the session only restored writes both
+    /// back, so a session that never opens Music erases neither.
     fn gui_launch_music_entry(
         &self,
         dest: MusicDestination,
         destination: TabIdentity,
     ) -> Option<GuiDestinationCollections> {
-        let pick = super::store::saved_music_pick(&self.app, &self.gui, dest)?;
+        let open = self.gui.music_open_collections.get(&dest).cloned();
+        let pick = super::store::saved_music_pick(&self.app, &self.gui, dest);
+        if open.is_none() && pick.is_none() {
+            return None;
+        }
         Some(GuiDestinationCollections {
             destination,
             target: GuiLaunchCollectionTarget::Music,
-            group_ids: Vec::new(),
+            group_ids: open.into_iter().collect(),
             order: None,
-            picks: vec![pick],
+            picks: pick.into_iter().collect(),
         })
     }
 

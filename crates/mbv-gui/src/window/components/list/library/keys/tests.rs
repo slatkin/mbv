@@ -114,6 +114,7 @@ fn section(with_row: bool) -> GuiLibrarySection {
             rows: rows.into(),
             letters: None,
             notice: None,
+            open_seed: None,
         },
         hero: None,
         tabs: Vec::new(),

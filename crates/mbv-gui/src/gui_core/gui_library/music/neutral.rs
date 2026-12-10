@@ -38,6 +38,7 @@
 //! | each track's `number` | the row's number cell |
 //! | each track's `duration` | the row's trailing segment, typed as a time |
 //! | the tree itself | `shape: Tree`, and `expandable` on the collection, artist, and album rows |
+//! | `open_collection` | the list's `open_seed`: the collection row the window opens one time |
 //! | the hover controls | `Play`, `Enqueue`, and `Shuffle` with a toggle on an artist and an album, and `Play` and `Enqueue` on a track; an artist the Service does not resolve offers the toggle alone |
 //!
 //! [`GuiMusicHero`] → [`GuiHeroFrame`]:
@@ -81,7 +82,7 @@ use crate::gui_core::{
 };
 use mbv_queue::ServiceKind;
 
-use super::super::music::{album_row_id, artist_row_id};
+use super::super::music::{album_row_id, artist_row_id, collection_row_id};
 
 /// The tree's own rows: the collection rows and the artist tree each holds.
 mod tree;
@@ -166,6 +167,12 @@ fn list_frame(
         rows: Arc::from(tree::list_rows(&projection.collection_artists)),
         letters: Some(tree::list_letters(&projection.collection_artists)),
         notice: list_notice(projection),
+        // The collection the user left open, which the window opens one time
+        // (change `tree-accordion-library-roots` design D10).
+        open_seed: projection
+            .open_collection
+            .as_deref()
+            .map(|collection| GuiRowKey::new(collection_row_id(collection))),
     }
 }
 
@@ -427,6 +434,7 @@ fn hero_body(
             ),
             letters: None,
             notice: None,
+            open_seed: None,
         },
         GuiMusicHeroSubject::Artist(page) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", artist_row_id(&page.artist_key))),
@@ -438,6 +446,7 @@ fn hero_body(
             rows: Arc::from(artist_page_rows(page, playing)),
             letters: None,
             notice: None,
+            open_seed: None,
         },
     }
 }

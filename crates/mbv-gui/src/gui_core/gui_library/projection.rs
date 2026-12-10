@@ -196,6 +196,12 @@ pub struct GuiMusicProjection {
     /// Hero's tracklist fills that row once its tracks are available. `None`
     /// for an artist page, and for an album no landing armed a track of.
     pub track: Option<String>,
+    /// The collection the core keeps open for the destination, as the frame's
+    /// open seed (change `tree-accordion-library-roots` design D9, D10): the
+    /// collection the launch entry saved while the destination still lists it.
+    /// `None` on the album-only shape, which paints no collection row, and for
+    /// a saved collection the destination has dropped.
+    pub open_collection: Option<String>,
 }
 
 /// One destination's per-collection artist lists, with the collections whose
@@ -205,6 +211,10 @@ struct GuiMusicLists {
     collections: Vec<GuiMusicCollection>,
     failed: Vec<String>,
     loading: bool,
+    /// The collection row the frame seeds open (change
+    /// `tree-accordion-library-roots` design D9, D10), once the destination
+    /// still lists the collection the core keeps open.
+    open_collection: Option<String>,
 }
 
 impl GuiCore {
@@ -269,6 +279,7 @@ pub(in crate::gui_core::gui_library) fn music_projection(
         hero,
         selected,
         track,
+        open_collection: lists.open_collection,
     };
     warm_music_hero_neighbours(app, dest, &projection);
     projection
@@ -337,7 +348,29 @@ fn music_collection_artists(
             GuiGroupAlbums::Loading => lists.loading = true,
         }
     }
+    lists.open_collection = open_collection(gui, dest, named, &sources);
     lists
+}
+
+/// The collection the core keeps open for `dest`, as the frame's open seed
+/// (change `tree-accordion-library-roots` design D9, D10): the kept key while
+/// the destination paints collection rows and still lists that collection. The
+/// album-only shape paints no collection row, and a key no source holds names no
+/// row, so neither seeds anything.
+fn open_collection(
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    named: bool,
+    sources: &[MusicSource],
+) -> Option<String> {
+    if !named {
+        return None;
+    }
+    let kept = gui.music_open_collections.get(&dest)?;
+    sources
+        .iter()
+        .any(|source| source.key == *kept)
+        .then(|| kept.clone())
 }
 
 /// Whether the destination paints collection rows (design D5): an aggregate's

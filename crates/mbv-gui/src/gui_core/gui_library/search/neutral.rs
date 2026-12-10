@@ -76,6 +76,7 @@ pub(crate) fn list_frame(projection: &GuiSearchProjection) -> GuiListFrame {
         rows: Arc::from(projection.rows.iter().map(result_row).collect::<Vec<_>>()),
         letters: None,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 

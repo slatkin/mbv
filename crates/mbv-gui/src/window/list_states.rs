@@ -97,6 +97,12 @@ pub struct ListState {
     /// open fact is the window's, keyed by the list the Hero paints for, as
     /// the old Library store keyed the item menu.
     pub hero_menu: bool,
+    /// Whether the list's open seed is spent (change
+    /// `tree-accordion-library-roots` design D10): the frame's seed opens the
+    /// core's saved collection one time, and an open or close of the user's own
+    /// spends it first, so an older frame cannot reopen a collection the user
+    /// closed.
+    pub seed_spent: bool,
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
@@ -503,6 +509,27 @@ impl ListStates {
             state.open.retain(|held| held != key);
             if open {
                 state.open.push(key.clone());
+            }
+        });
+    }
+
+    /// Open the node the frame seeds, one time (change
+    /// `tree-accordion-library-roots` design D10): the core's saved collection
+    /// opens in the list the first frame that carries it paints, and no frame
+    /// after that one does — an older frame, and a second destination visit,
+    /// cannot reopen a collection the user closed. A seed on a list whose user
+    /// already opened or closed a node spends nothing.
+    pub fn apply_open_seed(&self, id: &GuiListId, seed: Option<&GuiRowKey>) {
+        let Some(seed) = seed else {
+            return;
+        };
+        self.write(id, |state| {
+            if state.seed_spent {
+                return;
+            }
+            state.seed_spent = true;
+            if !state.open.contains(seed) {
+                state.open.push(seed.clone());
             }
         });
     }

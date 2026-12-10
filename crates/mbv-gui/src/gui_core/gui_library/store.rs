@@ -5,7 +5,8 @@
 //! intent (add-subsonic-service design D2), which lands its neutral rows in the
 //! store rather than in `nav_stack`, so the TUI's navigation state and fetches
 //! do not change. No collection set narrows anything: every collection paints
-//! and loads, and the launch file's Music entry carries the kept album alone.
+//! and loads, and the launch file's Music entry carries the open collection and
+//! the kept album alone.
 
 use mbv_config::GuiGroupPick;
 use mbv_music_model::MusicAlbum;
@@ -191,16 +192,21 @@ pub(crate) fn open_music_collection(
 
 /// The album the destination's Hero shows, under the collection that holds it,
 /// as the launch file's one Music pick (change `tree-accordion-library-roots`
-/// design D9). `None` while the destination keeps no album. The collection is
-/// the one whose loaded list holds the album, so the entry names a collection
-/// the destination still lists; an album no loaded list names falls under the
-/// first collection, and a destination with no collection at all saves none.
+/// design D9). The album is the one the Hero keeps, and the one the entry's
+/// picks left while the session picked none. `None` while the destination keeps
+/// no album. The collection is the one whose loaded list holds the album, so the
+/// entry names a collection the destination still lists; an album no loaded list
+/// names falls under the first collection, and a destination with no collection
+/// at all saves none.
 pub(super) fn saved_music_pick(
     app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
 ) -> Option<GuiGroupPick> {
-    let album_id = gui.music_kept_albums.get(&dest)?;
+    let album_id = gui
+        .music_kept_albums
+        .get(&dest)
+        .or_else(|| gui.music_launch_albums.get(&dest)?.first())?;
     let sources = super::projection::music_source_keys(app, dest);
     let group_id = sources
         .iter()
@@ -222,66 +228,50 @@ fn holds_album(gui: &GuiClientState, store: MusicDestination, key: &str, album_i
     )
 }
 
-/// Install one saved Music entry's kept album (change
-/// `tree-accordion-library-roots` design D9): the first saved pick whose
-/// collection the destination still lists. No album list has landed when the
-/// restore runs, so the collection is what an entry can be checked against; the
-/// Hero falls back to the first album of the first collection when the kept
-/// album is gone.
-pub(super) fn restore_music_picks(
+/// Install one saved Music entry's open collection (change
+/// `tree-accordion-library-roots` design D9, D10): the entry's one key while the
+/// destination still lists it, and nothing for zero or several keys — an older
+/// file's checked set opened no collection, so it opens none now. A destination
+/// whose collection list has not landed names no key stale, so the key stays and
+/// the frame's seed opens its row once the collection paints.
+pub(super) fn restore_music_open_collection(
     app: &App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    group_ids: &[String],
+) {
+    let [collection] = group_ids else {
+        return;
+    };
+    if music_collection_gone(app, dest, collection) {
+        return;
+    }
+    gui.music_open_collections.insert(dest, collection.clone());
+}
+
+/// Whether the destination has dropped `collection` (change
+/// `tree-accordion-library-roots` design D9): the collections its catalog lists,
+/// or `false` while the catalog lists none, so a key a resting destination has
+/// not named yet is not called gone.
+fn music_collection_gone(app: &App, dest: MusicDestination, collection: &str) -> bool {
+    let sources = super::projection::music_source_keys(app, dest);
+    !sources.is_empty() && !sources.iter().any(|(_, key)| key == collection)
+}
+
+/// Install one saved Music entry's picks as the Hero's candidates (change
+/// `tree-accordion-library-roots` design D9): the entry's albums in file order.
+/// No album list has landed when the restore runs, so the picks are kept whole
+/// and the projection takes the first album a collection still lists, then the
+/// first album of the first collection. The picks' collections do not gate them:
+/// an older entry's second pick still names the album the Hero showed.
+pub(super) fn restore_music_picks(
     gui: &mut GuiClientState,
     dest: MusicDestination,
     picks: &[GuiGroupPick],
 ) {
-    let present = music_collection_present(app, dest);
-    let Some(pick) = picks.iter().find(|pick| match &present {
-        Some(present) => present(&pick.group_id),
-        // A catalog that has not landed names no pick stale.
-        None => true,
-    }) else {
+    if picks.is_empty() {
         return;
-    };
-    gui.music_kept_albums.insert(dest, pick.album_id.clone());
-}
-
-/// The collections the destination's catalog holds (design D9): the keys a
-/// saved pick is checked against, or `None` while no catalog has landed, since
-/// the list is what would name a key stale. A single library's keys are its
-/// groups, an aggregate destination's are its member libraries' ids.
-fn music_collection_present(app: &App, dest: MusicDestination) -> Option<impl Fn(&str) -> bool> {
-    let keys: Vec<String> = if super::aggregate::music_aggregate_members(app, dest).is_some() {
-        super::aggregate::music_members(app, dest)
-            .into_iter()
-            .filter_map(|member| match member.service {
-                ServiceKind::Emby => app.emby_library_id(member.lib_idx).map(str::to_string),
-                ServiceKind::Subsonic => app
-                    .subsonic_music_folder_id(member.lib_idx)
-                    .map(str::to_string),
-                ServiceKind::Audiobookshelf => None,
-            })
-            .collect()
-    } else {
-        match dest.service {
-            ServiceKind::Emby => {
-                let level = super::launch::destinations::music_group_level(app, dest.lib_idx)?;
-                if level.loading {
-                    return None;
-                }
-                level.items.iter().map(|group| group.id.clone()).collect()
-            }
-            // A Subsonic folder's groups are its own listing, which answers
-            // nothing until it lands.
-            ServiceKind::Subsonic => {
-                let library = dest.library_ref(app)?;
-                let groups = app.music_groups(&library);
-                if groups.is_empty() {
-                    return None;
-                }
-                groups.into_iter().map(|group| group.id).collect()
-            }
-            ServiceKind::Audiobookshelf => return None,
-        }
-    };
-    Some(move |key: &str| keys.iter().any(|present| present == key))
+    }
+    let albums = picks.iter().map(|pick| pick.album_id.clone()).collect();
+    gui.music_launch_albums.insert(dest, albums);
 }

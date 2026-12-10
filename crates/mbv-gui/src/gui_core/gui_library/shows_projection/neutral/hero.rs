@@ -129,6 +129,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
             kind: GuiListNoticeKind::Loading,
             text: EPISODES_LOADING_TEXT.to_owned(),
         }),
+        open_seed: None,
     })
 }
 

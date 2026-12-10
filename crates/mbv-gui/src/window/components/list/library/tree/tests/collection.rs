@@ -233,3 +233,80 @@ fn a_toggle_under_the_filter_reports_nothing() {
         "the filtered toggle reported a collection"
     );
 }
+
+/// Contract (change `tree-accordion-library-roots` design D10, spec "The GUI
+/// Client SHALL restore the open collection at start"): the frame's seed opens
+/// the collection the launch entry saved, so the destination opens with the row
+/// the user left open rather than with every collection closed.
+#[test]
+fn a_frames_open_seed_opens_the_saved_collection() {
+    let mut frame = collection_frame();
+    frame.open_seed = Some(key("Jazz"));
+    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&opened);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let _link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *opened.borrow(),
+        vec![key("Jazz")],
+        "the seed opened no collection"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10, spec "A
+/// collection the user closed SHALL stay closed"): the seed applies one time,
+/// so the frame that still carries it cannot reopen the collection the user
+/// closed — the close is the destination's, and it outlives the stale frame.
+#[test]
+fn a_collection_the_user_closed_stays_closed() {
+    let mut frame = collection_frame();
+    frame.open_seed = Some(key("Jazz"));
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let closed = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&closed);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            let opened = states.state(&id);
+            publish_key_facts(&states, &frame, &opened);
+            key_activate(&states, &id, &key("Jazz"), &frame, &link);
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *closed.borrow(),
+        Vec::new(),
+        "an older frame reopened the collection the user closed"
+    );
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::OpenCollection(None)],
+        "the close reported no open collection"
+    );
+}

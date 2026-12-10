@@ -199,6 +199,7 @@ fn body() -> GuiListFrame {
         ]),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

@@ -438,6 +438,15 @@ pub trait GuiStateSeams {
     /// `tree-accordion-library-roots` design D9).
     fn gui_music_kept_album_for_test(&self, lib_idx: usize) -> Option<String>;
 
+    /// The collection the destination's Music tree left open (change
+    /// `tree-accordion-library-roots` design D9, D10).
+    fn gui_music_open_collection_for_test(&self, lib_idx: usize) -> Option<String>;
+
+    /// The albums the destination's Music launch entry named, most preferred
+    /// first (change `tree-accordion-library-roots` design D9): what the
+    /// restore installed, which the Hero resolves through its collections.
+    fn gui_music_saved_albums_for_test(&self, lib_idx: usize) -> Option<Vec<String>>;
+
     /// The row the GUI Library's Hero shows for the plain Emby library
     /// `lib_idx` (add-gui-library-panel row 8.1).
     fn gui_emby_picked_row_for_test(&self, lib_idx: usize) -> Option<String>;
@@ -510,6 +519,22 @@ impl GuiStateSeams for App {
     fn gui_music_kept_album_for_test(&self, lib_idx: usize) -> Option<String> {
         gui(self, |gui| {
             gui.music_kept_albums
+                .get(&MusicDestination::emby(lib_idx))
+                .cloned()
+        })
+    }
+
+    fn gui_music_open_collection_for_test(&self, lib_idx: usize) -> Option<String> {
+        gui(self, |gui| {
+            gui.music_open_collections
+                .get(&MusicDestination::emby(lib_idx))
+                .cloned()
+        })
+    }
+
+    fn gui_music_saved_albums_for_test(&self, lib_idx: usize) -> Option<Vec<String>> {
+        gui(self, |gui| {
+            gui.music_launch_albums
                 .get(&MusicDestination::emby(lib_idx))
                 .cloned()
         })

@@ -102,6 +102,14 @@ pub struct GuiClientState {
     /// first album of the first collection when the library no longer holds
     /// it, and the launch file saves it as the destination's one pick.
     pub(crate) music_kept_albums: std::collections::HashMap<MusicDestination, String>,
+    /// The albums the launch file's Music picks named, most preferred first, by
+    /// Music destination (change `tree-accordion-library-roots` design D9): the
+    /// restore keeps the entry's picks before any album list has landed, and
+    /// the Hero takes the first one its collections still hold, so an older
+    /// entry whose first album is gone still shows the album it named next. A
+    /// pick of the user's own clears the destination's entry from this map, so
+    /// the fallback stays the launch file's.
+    pub(crate) music_launch_albums: std::collections::HashMap<MusicDestination, Vec<String>>,
     /// The track a "Go to Library" landing selects in an album's tracklist, by
     /// Music destination and album id (change `add-subsonic-service`, design
     /// D13). The album id keys the pick, so a landing on one album never
@@ -276,6 +284,7 @@ impl GuiClientState {
             self.emby_library_sets.remove(&lib_idx);
         }
         self.music_kept_albums.remove(&dest);
+        self.music_launch_albums.remove(&dest);
         self.music_track_picks.retain(|(key, _), _| *key != dest);
         self.music_artist_pages.retain(|key, _| *key != dest);
         self.music_open_collections.retain(|key, _| *key != dest);
@@ -285,6 +294,7 @@ impl GuiClientState {
     pub(crate) fn clear_all_destination_selections(&mut self) {
         self.emby_library_sets.clear();
         self.music_kept_albums.clear();
+        self.music_launch_albums.clear();
         self.music_track_picks.clear();
         self.music_artist_pages.clear();
         self.music_open_collections.clear();
@@ -300,6 +310,7 @@ impl GuiClientState {
             music_albums: std::collections::HashMap::new(),
             music_albums_refreshing: std::collections::HashSet::new(),
             music_kept_albums: std::collections::HashMap::new(),
+            music_launch_albums: std::collections::HashMap::new(),
             music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
             music_open_collections: std::collections::HashMap::new(),

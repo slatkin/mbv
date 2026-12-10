@@ -101,10 +101,12 @@ pub(super) fn music_hero(
 }
 
 /// The album the Hero shows (change `tree-accordion-library-roots` design D9):
-/// the destination's one kept album while the collections list it, and the
-/// first album of the first collection otherwise, so opening or closing a
-/// collection never moves the Hero and a kept album the library lost falls
-/// back to a real album. `None` while no collection lists an album.
+/// the destination's one kept album while the collections list it, then the
+/// first album the launch entry's picks named that a collection still lists, so
+/// an older entry whose first album is gone shows the album it named next. The
+/// first album of the first collection is the fallback, so opening or closing a
+/// collection never moves the Hero and an album the library lost falls back to a
+/// real album. `None` while no collection lists an album.
 fn kept_album_id(
     gui: &GuiClientState,
     dest: MusicDestination,
@@ -122,6 +124,13 @@ fn kept_album_id(
         && holds(kept.as_str())
     {
         return Some(kept.clone());
+    }
+    if let Some(saved) = gui
+        .music_launch_albums
+        .get(&dest)
+        .and_then(|albums| albums.iter().find(|album| holds(album)))
+    {
+        return Some(saved.clone());
     }
     collections.first().and_then(first_album)
 }

@@ -141,6 +141,7 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
         rows: Arc::from(home_rows(&projection.rows)),
         letters: None,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 

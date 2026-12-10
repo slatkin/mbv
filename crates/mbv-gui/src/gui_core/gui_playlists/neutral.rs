@@ -125,6 +125,7 @@ pub(crate) fn list_frame(projection: &GuiPlaylistsProjection) -> GuiListFrame {
         rows: Arc::from(list_rows(projection)),
         letters: None,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 

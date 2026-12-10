@@ -99,6 +99,7 @@ fn list_frame(
         ),
         letters: None,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 

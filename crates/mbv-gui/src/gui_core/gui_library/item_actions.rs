@@ -241,7 +241,9 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
 /// Make `item_id` the destination's kept album (change
 /// `tree-accordion-library-roots` design D9): one album for each Music
 /// destination, whatever collection holds it. The pick ends the destination's
-/// artist page first, also when the pick itself is unchanged.
+/// artist page first, also when the pick itself is unchanged, and it drops the
+/// launch entry's picks, so a kept album the library loses falls back to the
+/// first album of the first collection rather than to an older entry's.
 fn pick_music_album(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -249,6 +251,7 @@ fn pick_music_album(
     item_id: String,
 ) {
     gui.music_artist_pages.remove(&dest);
+    gui.music_launch_albums.remove(&dest);
     if gui.music_kept_albums.get(&dest) == Some(&item_id) {
         return;
     }

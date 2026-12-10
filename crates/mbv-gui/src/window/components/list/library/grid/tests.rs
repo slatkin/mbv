@@ -224,6 +224,7 @@ fn tile_frame() -> GuiListFrame {
         ]),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

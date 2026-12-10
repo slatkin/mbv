@@ -136,6 +136,7 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
         rows: rows.into(),
         letters: None,
         notice: None,
+        open_seed: None,
     };
     (frame, open)
 }

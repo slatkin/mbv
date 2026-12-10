@@ -208,9 +208,11 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
 /// Install the landed album as the Music destination's kept album (change
 /// `tree-accordion-library-roots` design D9). The artist page ends first, as it
 /// does on an album press, so the page cannot hide the album the navigation
-/// landed on.
+/// landed on, and the launch entry's picks stop naming the Hero's album: the
+/// session's own pick is what it shows.
 fn install_navigated_album(gui: &mut GuiClientState, dest: MusicDestination, album_id: String) {
     gui.music_artist_pages.remove(&dest);
+    gui.music_launch_albums.remove(&dest);
     gui.music_kept_albums.insert(dest, album_id);
 }
 

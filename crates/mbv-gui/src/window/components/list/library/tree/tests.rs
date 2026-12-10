@@ -150,6 +150,7 @@ fn tree_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
         rows: rows.into(),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

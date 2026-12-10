@@ -93,31 +93,20 @@ fn a_saved_pin_survives_an_orderly_exit_without_a_pin_command() {
     assert!(saved.pinned, "the held pin was saved at exit");
 }
 
-/// The start restore opens the saved destination and keeps its saved album: the
-/// entry names Hip-Hop, Soul, and a collection the library no longer has, and
-/// its pick names a Hip-Hop album the destination holds (change
-/// `tree-accordion-library-roots` design D9).
+/// The start restore opens the saved destination and keeps the collection its
+/// one key names, with the album its pick names (change
+/// `tree-accordion-library-roots` design D9): the entry's single key is
+/// Hip-Hop, which the library still holds.
 #[test]
-fn a_restored_location_keeps_the_saved_album() {
+fn a_restored_location_opens_the_saved_collection() {
     let _guard = TestStateDirGuard::new();
-    save_gui_launch_state(&GuiLaunchState {
-        version: GUI_LAUNCH_STATE_VERSION,
-        destination: library_identity(MUSIC_LIBRARY.0),
-        collections: vec![GuiDestinationCollections {
-            destination: library_identity(MUSIC_LIBRARY.0),
-            target: GuiLaunchCollectionTarget::Music,
-            group_ids: vec!["grp-hiphop".into(), "grp-gone".into()],
-            order: None,
-            picks: vec![GuiGroupPick {
-                group_id: "grp-hiphop".into(),
-                album_id: "alb-ill".into(),
-            }],
+    save_gui_launch_state(&music_location(
+        &["grp-hiphop"],
+        &[GuiGroupPick {
+            group_id: "grp-hiphop".into(),
+            album_id: "alb-ill".into(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
-        sorts: Vec::new(),
-        layouts: Vec::new(),
-        pinned: false,
-    })
+    ))
     .unwrap();
 
     let mut test = core_with_seeded_catalog(seed_music);
@@ -127,45 +116,86 @@ fn a_restored_location_keeps_the_saved_album() {
         TabSelection::library(ServiceKind::Emby, 0)
     );
     assert_eq!(
-        test.core.app_mut().gui_music_kept_album_for_test(0),
-        Some("alb-ill".to_string()),
-        "the saved pick is the destination's kept album"
+        test.core.app_mut().gui_music_open_collection_for_test(0),
+        Some("grp-hiphop".to_string()),
+        "the saved key is the destination's open collection"
     );
 }
 
-/// A saved pick whose collection the destination lost is not restored, so the
-/// Hero falls back to the first album of the first collection (spec "Music
-/// keeps its last picked album", "The kept album is gone").
+/// An older entry's checked set holds several keys, so it opens no collection
+/// (change `tree-accordion-library-roots` design D9, spec "A Music destination
+/// with no saved open collection SHALL open with every collection row closed"),
+/// and the entry's album still restores: the Hero takes the saved album whatever
+/// the keys say.
 #[test]
-fn a_restored_album_whose_collection_is_gone_is_not_kept() {
+fn an_old_two_key_entry_restores_no_open_collection() {
     let _guard = TestStateDirGuard::new();
-    save_gui_launch_state(&GuiLaunchState {
-        version: GUI_LAUNCH_STATE_VERSION,
-        destination: library_identity(MUSIC_LIBRARY.0),
-        collections: vec![GuiDestinationCollections {
-            destination: library_identity(MUSIC_LIBRARY.0),
-            target: GuiLaunchCollectionTarget::Music,
-            group_ids: vec!["grp-gone".into()],
-            order: None,
-            picks: vec![GuiGroupPick {
-                group_id: "grp-gone".into(),
-                album_id: "alb-gone".into(),
-            }],
+    save_gui_launch_state(&music_location(
+        &["grp-hiphop", "grp-gone"],
+        &[GuiGroupPick {
+            group_id: "grp-hiphop".into(),
+            album_id: "alb-ill".into(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
-        sorts: Vec::new(),
-        layouts: Vec::new(),
-        pinned: false,
-    })
+    ))
     .unwrap();
 
     let mut test = core_with_seeded_catalog(seed_music);
 
     assert_eq!(
-        test.core.app_mut().gui_music_kept_album_for_test(0),
+        test.core.app_mut().gui_music_open_collection_for_test(0),
         None,
-        "a pick the destination no longer holds keeps no album"
+        "several saved keys open nothing"
     );
+    assert_eq!(
+        test.core.app_mut().gui_music_saved_albums_for_test(0),
+        Some(vec!["alb-ill".to_string()]),
+        "the saved album survives the launch"
+    );
+}
+
+/// A saved key the destination no longer holds restores no collection (change
+/// `tree-accordion-library-roots` design D9, spec "A saved collection that the
+/// destination no longer holds SHALL restore none"), so the destination opens
+/// with every collection row closed.
+#[test]
+fn a_restored_collection_key_the_library_lost_opens_nothing() {
+    let _guard = TestStateDirGuard::new();
+    save_gui_launch_state(&music_location(
+        &["grp-gone"],
+        &[GuiGroupPick {
+            group_id: "grp-gone".into(),
+            album_id: "alb-gone".into(),
+        }],
+    ))
+    .unwrap();
+
+    let mut test = core_with_seeded_catalog(seed_music);
+
+    assert_eq!(
+        test.core.app_mut().gui_music_open_collection_for_test(0),
+        None,
+        "a key the library no longer holds opens no collection"
+    );
+}
+
+/// A saved Music location: the destination's identity, and one entry whose keys
+/// and picks name the collections and albums the launch file carries.
+fn music_location(keys: &[&str], picks: &[GuiGroupPick]) -> GuiLaunchState {
+    GuiLaunchState {
+        version: GUI_LAUNCH_STATE_VERSION,
+        destination: library_identity(MUSIC_LIBRARY.0),
+        collections: vec![GuiDestinationCollections {
+            destination: library_identity(MUSIC_LIBRARY.0),
+            target: GuiLaunchCollectionTarget::Music,
+            group_ids: keys.iter().map(ToString::to_string).collect(),
+            order: None,
+            picks: picks.to_vec(),
+        }],
+        shows_view: mbv_config::GuiLaunchShowsView::All,
+        sorts: Vec::new(),
+        layouts: Vec::new(),
+        pinned: false,
+    }
 }
 
 /// Every start opens on Home, whatever destination the saved location holds;

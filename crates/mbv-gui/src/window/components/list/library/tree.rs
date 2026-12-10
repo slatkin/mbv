@@ -316,7 +316,9 @@ fn open_collection(collections: &[GuiRowKey], open: &[GuiRowKey]) -> Option<GuiR
 /// The write reports the collection the open set holds afterwards when it
 /// changed (change `tree-accordion-library-roots` design D10). A toggle under a
 /// narrowing filter never touches the open set, so a temporary open of a
-/// collection is reported to no one.
+/// collection is reported to no one. Every write spends the frame's open seed,
+/// so the seed opens the saved collection only while the user has not opened or
+/// closed a node of their own.
 fn write_toggle(
     states: &ListStates,
     id: &GuiListId,
@@ -340,6 +342,7 @@ fn write_toggle(
     };
     let mut after = before.clone();
     states.update(id, |state| {
+        state.seed_spent = true;
         if let Some(offset_in_view) = anchor {
             state.pending_anchor = Some((key.clone(), offset_in_view));
         }
@@ -559,6 +562,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
+    // The frame's open seed (change `tree-accordion-library-roots` design D10):
+    // the core's saved collection opens one time, and the user's own open or
+    // close spends the seed, so an older frame cannot reopen what they closed.
+    states.apply_open_seed(&id, frame.open_seed.as_ref());
     let state = states.state(&id);
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();

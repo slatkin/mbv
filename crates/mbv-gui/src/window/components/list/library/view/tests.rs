@@ -104,6 +104,7 @@ fn frame() -> GuiListFrame {
         ]),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

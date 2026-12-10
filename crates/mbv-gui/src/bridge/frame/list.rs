@@ -640,4 +640,9 @@ pub struct GuiListFrame {
     pub letters: Option<GuiLettersFrame>,
     /// The list's one notice, `None` while the list paints no line.
     pub notice: Option<GuiListNoticeFrame>,
+    /// The row the core keeps open in this list, which the window opens one
+    /// time (change `tree-accordion-library-roots` design D10): the Music
+    /// tree's saved collection, so a destination opens with the collection the
+    /// user left open. `None` on every other list.
+    pub open_seed: Option<GuiRowKey>,
 }

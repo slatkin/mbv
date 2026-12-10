@@ -94,6 +94,7 @@ fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
         rows: Arc::from(Vec::new()),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

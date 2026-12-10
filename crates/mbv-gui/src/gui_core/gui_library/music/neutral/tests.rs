@@ -7,9 +7,10 @@
 //! so no Service, fetch, or `App` runs.
 
 use super::tree::list_rows;
-use crate::bridge::frame::list::{GuiListRowFrame, GuiRowRole};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::{
-    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, GuiRowArt, GuiRowMediaKind,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicProjection, GuiMusicTrack,
+    GuiRowArt, GuiRowMediaKind, MusicDestination,
 };
 use mbv_music_model::MusicAlbum;
 use mbv_queue::ServiceKind;
@@ -186,6 +187,36 @@ fn an_album_only_library_paints_no_collection_row() {
             (GuiRowRole::Leaf, "track:trk-1".to_owned(), 2),
         ],
         "the artist tree paints at the top level, with no collection row"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10): the list frame
+/// carries the collection the core keeps open as its open seed, keyed the way
+/// the collection row is, so the window opens that exact row one time.
+#[test]
+fn the_frame_seeds_the_open_collection_row() {
+    let projection = GuiMusicProjection {
+        loading: false,
+        failure: None,
+        collection_artists: vec![collection(
+            "grp-soul",
+            "Soul",
+            "De La Soul",
+            "alb-3ft",
+            "trk-2",
+        )],
+        hero: None,
+        selected: None,
+        track: None,
+        open_collection: Some("grp-soul".to_owned()),
+    };
+
+    let frame = super::list_frame(MusicDestination::emby(0), &projection, None);
+
+    assert_eq!(
+        frame.open_seed,
+        Some(GuiRowKey::new("collection:grp-soul")),
+        "the frame seeds no collection row"
     );
 }
 
