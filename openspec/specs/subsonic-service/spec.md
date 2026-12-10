@@ -19,6 +19,8 @@ Defines the Subsonic Service: how it is set up and validated, how it authenticat
 - [service-enablement](../service-enablement/spec.md)
 - [service-management](../service-management/spec.md)
 - [service-independent-startup](../service-independent-startup/spec.md)
+- [subsonic-music-library](../subsonic-music-library/spec.md)
+- [43 Every path to Ready runs the one post-Ready step](../../../docs/invariants/43-every-path-to-ready-runs-the-one-post-ready-step.md)
 
 ## Requirements
 
@@ -73,7 +75,7 @@ mbv SHALL store the Subsonic password only in the Subsonic Service secret file w
 - **THEN** the frame carries the error and the server URL, and no password
 
 ### Requirement: Subsonic follows the singleton Service lifecycle
-mbv SHALL repair, replace, and remove Subsonic through the Service lifecycle of the other Remote Services. A committed setup SHALL carry a persisted revision, initially 1 and raised once for each successful setup, repair, or replacement. Replacement with a different server and removal SHALL clear state owned by the previous setup and SHALL keep the state of other Services and Feeds. Removal SHALL drop only the setup's server URL, username, and revision, and SHALL keep the `[subsonic.music]` settings, which belong to the user and outlive any one setup.
+mbv SHALL repair, replace, and remove Subsonic through the Remote Service lifecycle. A committed setup SHALL carry a persisted revision, initially 1 and raised once for each successful setup, repair, or replacement, and SHALL list the Music folders through the step a launch runs. Replacement and removal SHALL clear state owned by the previous setup and keep other Services' state. Removal SHALL drop only the server URL, username, and revision, and SHALL keep the user's `[subsonic.music]` settings.
 
 #### Scenario: Repair keeps owned state
 - **WHEN** the user submits a new password for the configured server
@@ -86,6 +88,10 @@ mbv SHALL repair, replace, and remove Subsonic through the Service lifecycle of 
 #### Scenario: Replacement clears owned state
 - **WHEN** the user commits a different server
 - **THEN** every Subsonic queue item and Music cache of the previous setup is removed and other Services are unchanged
+
+#### Scenario: A commit lists the Music folders
+- **WHEN** a Subsonic setup commits
+- **THEN** mbv lists the server's Music folders and the Music libraries appear with no restart
 
 #### Scenario: A late completion is ignored
 - **WHEN** a setup or startup request completes after a newer setup attempt began

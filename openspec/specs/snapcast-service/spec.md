@@ -116,19 +116,6 @@ left behind.
 - **WHEN** the validation fails
 - **THEN** the Service state SHALL return to the state captured at that submit
 
-### Requirement: A cancelled setup keeps the previous worker
-
-Cancelling the form stops a running validation and its attempt, keeps the
-previous worker, re-adopts its events, and reverts the fields to the committed
-values.
-
-#### Scenario: Cancel during validation
-
-- **GIVEN** a validation runs for a new host
-- **WHEN** the user cancels the form
-- **THEN** the running worker SHALL keep reporting
-- **THEN** the fields SHALL hold the committed values again
-
 ### Requirement: The setup form's Test checks the connection without saving
 
 The Test action validates the typed host, port, and certificate fields against
