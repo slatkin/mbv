@@ -46,8 +46,8 @@
 
 ## 8. Docs
 
-- [ ] 8.1 Update `CONTEXT.md`: remove *Library Status bar*; narrow *Collection dropdown* to the non-Music destinations; update *Letter rail*, *Tree list*, *Artist root*, *Member library*, and *GUI Library panel*; add *Collection row* and *Pinned row* as `###` terms. Verify: `make docs-links` passes.
-- [ ] 8.2 Update `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md` for the accordion write, the pinned band (and why not sticky), the collection row role, the rail scope, and the removed bar. Verify: `make docs-links` passes.
+- [x] 8.1 Update `CONTEXT.md`: remove *Library Status bar*; narrow *Collection dropdown* to the non-Music destinations; update *Letter rail*, *Tree list*, *Artist root*, *Member library*, and *GUI Library panel*; add *Collection row* and *Pinned row* as `###` terms. Verify: `make docs-links` passes.
+- [x] 8.2 Update `docs/architecture/gui-client.md` and `crates/mbv-gui/AGENTS.md` for the accordion write, the pinned band (and why not sticky), the collection row role, the rail scope, and the removed bar. Verify: `make docs-links` passes.
 - [ ] 8.3 Run `make format`, `make checks`, `make test`, and `make check-code-file-lines`; split any file the change pushed past 800 lines along its responsibility seams. Verify: all four pass.
 
 ## Workflow follow-up
