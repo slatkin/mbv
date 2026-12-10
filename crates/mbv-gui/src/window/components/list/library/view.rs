@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -86,9 +86,12 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     let heights = library_heights(frame);
     let rows: f32 = frame.rows.iter().map(|row| heights.height(row.role)).sum();
+    // A load's spinner sits over the rows, so it adds height only to a list
+    // with no row to sit over.
     let notice = frame
         .notice
         .as_ref()
+        .filter(|notice| notice.kind != GuiListNoticeKind::Loading || frame.rows.is_empty())
         .map_or(0.0, |_| super::super::notice::NOTICE_HEIGHT_PX);
     notice + rows + 2.0 * SHELL_PADDING_PX
 }

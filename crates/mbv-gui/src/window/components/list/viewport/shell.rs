@@ -31,10 +31,11 @@
 use dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::list::GuiListNoticeKind;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
-use crate::window::components::list::notice::list_notice;
+use crate::window::components::list::notice::{list_notice, loading_overlay};
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::drop_line::{
@@ -102,7 +103,11 @@ where
     let mut mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let rows: &[ListRow<S::Key, S::Extra>] = &wiring.cached.rows;
     let layout = &wiring.cached.layout;
-    let notice = wiring.source.notice().cloned();
+    // A load paints over the rows; every other notice is a line above them.
+    let (loading, notice) = match wiring.source.notice().cloned() {
+        Some(notice) if notice.kind == GuiListNoticeKind::Loading => (Some(notice), None),
+        notice => (None, notice),
+    };
     let view = wiring.scroll;
     let padding = wiring.padding;
     let sink = wiring.source.sink();
@@ -228,6 +233,9 @@ where
                     }
                 }
                 {list_scrollbar(total, view, wiring.store, &sink.list().to_string())}
+                if let Some(loading) = loading {
+                    {loading_overlay(&loading)}
+                }
             }
         }
     }
