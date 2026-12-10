@@ -652,14 +652,17 @@ button[data-control] {
    44 px box, the Settings cog and the Pin control in a 34 px one. The Queue
    header's controls are
    the header's own 32 px squares on the queue's `--ef-*` palette, with its
-   raised pointer fill. The bar that holds them sets `--hover-veil:
-   transparent`, so the shared veil never washes these pairs. */
+   raised pointer fill. The Queue header's bar sets `--hover-veil:
+   transparent`, so the shared veil never washes its pairs. The top bar's
+   controls keep the shared veil, and every one rounds it 6 px (user request
+   2026-12-10): the routes, the tabs, and the trail icons share one hover
+   look. */
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"] {
 	--control-width: 44px;
 	--control-height: 44px;
 	--control-padding: 0;
-	--control-radius: 0;
+	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
@@ -730,7 +733,7 @@ button[data-control] {
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: 56px;
 	--control-padding: 0 12px;
-	--control-radius: 0;
+	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
