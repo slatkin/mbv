@@ -26,10 +26,10 @@
 
 ## 5. The page paint (design D5, D6, D7)
 
-- [ ] 5.1 Remove `SAVED_CREDENTIAL_MASK`, `secret_shown`, and `secret_typed`; a secret field over a saved credential paints an empty value with the saved-credential placeholder. Verify: a painted-structure test shows the empty value and the placeholder.
-- [ ] 5.2 Add the show/hide control to the FIELD BASE for secret fields (Lucide `eye` / `eye-off`, window state for each field, reset when the fields fill) as a content-cursor entry after its field. Run `make gui-css` if you add classes. Verify: a painted-structure test shows the input `type` changes when the control is activated.
-- [ ] 5.3 Paint the `running` progress text in the shared setup well in the muted ink, with no alert role, for all four setup forms. Remove the form's error and success lines. Verify: a painted-structure test shows a running Save paints no alert.
-- [ ] 5.4 Paint Remove at the footer's leading edge, apart from Test and Save, paint no Cancel, and walk the cursor entries in the painted order. Verify: the settings-screen footer test shows the new order and label.
+- [x] 5.1 Remove `SAVED_CREDENTIAL_MASK`, `secret_shown`, and `secret_typed`; a secret field over a saved credential paints an empty value with the saved-credential placeholder. Verify: a painted-structure test shows the empty value and the placeholder.
+- [x] 5.2 Add the show/hide control to the FIELD BASE for secret fields (Lucide `eye` / `eye-off`, window state for each field, reset when the fields fill) as a content-cursor entry after its field. Run `make gui-css` if you add classes. Verify: a painted-structure test shows the input `type` changes when the control is activated.
+- [x] 5.3 Paint the `running` progress text in the shared setup well in the muted ink, with no alert role, for all four setup forms. Remove the form's error and success lines. Verify: a painted-structure test shows a running Save paints no alert.
+- [x] 5.4 Paint Remove at the footer's leading edge, apart from Test and Save, paint no Cancel, and walk the cursor entries in the painted order. Verify: the settings-screen footer test shows the new order and label.
 
 ## 6. Subsonic Library layout (design D9)
 
