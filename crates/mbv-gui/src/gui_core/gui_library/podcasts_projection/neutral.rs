@@ -213,6 +213,7 @@ fn hero_frame(hero: &GuiPodcastsHero) -> GuiHeroFrame {
         title: hero.title.clone(),
         // The Podcasts Hero is already at the episode's place.
         title_link: false,
+        title_caps: false,
         // The show's name leads the line when the episode belongs to one.
         meta: hero_meta(hero.parent.as_deref(), false, &hero.facts),
         rows: fact_rows(&hero.facts),

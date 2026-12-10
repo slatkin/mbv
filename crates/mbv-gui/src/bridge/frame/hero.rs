@@ -23,6 +23,10 @@ pub struct GuiHeroFrame {
     /// navigates to the item. True only when the item has a place and no
     /// larger unit took the meta band's place entry (design D6).
     pub title_link: bool,
+    /// Whether the title paints in capitals (user request 2026-12-10): the
+    /// window transforms the painted text, and the title string keeps the
+    /// item's own case. True only on the artist page's Hero.
+    pub title_caps: bool,
     /// The meta band's entries, in paint order: the item's own short facts,
     /// then the larger unit's name.
     pub meta: Vec<GuiHeroMetaFrame>,

@@ -288,6 +288,10 @@ fn a_picked_album_with_cached_tracks_yields_the_hero_facts_and_tracklist() {
         !frame.title_link,
         "an album sits inside its artist, so its title opens nothing"
     );
+    assert!(
+        !frame.title_caps,
+        "the album Hero's title keeps the album's own case (user request 2026-12-10)"
+    );
     assert_eq!(
         meta_text(&frame.meta),
         ["Beastie Boys", "1986", "2 tracks", "8:43"],

@@ -110,6 +110,7 @@ fn hero() -> GuiHeroFrame {
     GuiHeroFrame {
         title: "The Show".to_owned(),
         title_link: false,
+        title_caps: false,
         meta: vec![fact("2024")],
         rows: vec![GuiHeroFactRowFrame {
             label: GuiHeroFactLabelFrame::Director,
@@ -408,6 +409,46 @@ fn the_hero_paints_its_parts_in_one_stack() {
         scroll_style[0].contains("overflow-y: auto"),
         "the body's parts do not scroll: {:?}",
         scroll_style[0]
+    );
+}
+
+/// Contract (user request 2026-12-10): a Hero whose frame asks for capitals
+/// paints its title in capitals, and every other Hero's title keeps the item's
+/// case — the artist page's Hero alone sets the fact. The transform is the
+/// paint's: the title's string keeps the item's own case, so a screen reader
+/// or a copy reads the name as the item names it.
+#[test]
+fn only_a_frame_that_asks_paints_its_title_in_capitals() {
+    let title_attr = library_attr("hero", "title");
+
+    let fixture = Fixture::built(hero());
+    let plain = marked_values(&fixture.doc, title_attr, "style");
+    assert_eq!(plain.len(), 1, "the Hero painted no one title");
+    assert!(
+        !plain[0].contains("text-transform"),
+        "a Hero whose frame asks no capitals painted them: {:?}",
+        plain[0]
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, title_attr),
+        ["The Show"],
+        "the title's string lost the item's case"
+    );
+
+    let mut caps_frame = hero();
+    caps_frame.title_caps = true;
+    let caps = Fixture::built(caps_frame);
+    let upper = marked_values(&caps.doc, title_attr, "style");
+    assert_eq!(upper.len(), 1, "the Hero painted no one title");
+    assert!(
+        upper[0].contains("text-transform: uppercase"),
+        "a frame that asked for capitals painted none: {:?}",
+        upper[0]
+    );
+    assert_eq!(
+        marked_texts(&caps.doc, title_attr),
+        ["The Show"],
+        "the caps title's string lost the item's case"
     );
 }
 

@@ -220,6 +220,7 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
         title: hero.title.clone(),
         // The Audiobooks Hero is already at the book's place.
         title_link: false,
+        title_caps: false,
         // A book is its own largest unit, so no unit name leads the line and
         // its own short facts alone ride it.
         meta: hero_meta(None, false, &hero.facts),

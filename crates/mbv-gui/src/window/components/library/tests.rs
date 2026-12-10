@@ -71,6 +71,7 @@ fn hero() -> GuiHeroFrame {
     GuiHeroFrame {
         title: "The Show".to_owned(),
         title_link: false,
+        title_caps: false,
         meta: Vec::new(),
         rows: Vec::new(),
         art_shape: GuiArtShapeFrame::Landscape,

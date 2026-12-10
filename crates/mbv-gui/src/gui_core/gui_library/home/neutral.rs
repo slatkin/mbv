@@ -321,6 +321,7 @@ fn hero_bands(hero: &GuiHomeHero) -> GuiHeroFrame {
         // The item's place in its library opens from the larger unit's name
         // while it has one (user request 2026-11-29), its own title otherwise.
         title_link: parent.is_none() && hero.library_target.is_some(),
+        title_caps: false,
         meta: hero_meta(parent, hero.library_target.is_some(), &hero.facts),
         rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),

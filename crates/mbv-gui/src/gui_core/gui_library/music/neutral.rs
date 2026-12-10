@@ -190,6 +190,9 @@ fn hero_frame(
         title: picked_name(hero),
         // The Music Hero names no library place, so no title is a link.
         title_link: false,
+        // The artist page's Hero alone paints its title in capitals (user
+        // request 2026-12-10): the album Hero's title keeps the item's case.
+        title_caps: matches!(hero.subject, GuiMusicHeroSubject::Artist(_)),
         meta: hero_meta(hero),
         rows: Vec::new(),
         art_shape: GuiArtShapeFrame::Square,

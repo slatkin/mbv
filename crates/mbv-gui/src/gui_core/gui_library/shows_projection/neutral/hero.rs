@@ -34,6 +34,7 @@ pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame
         title: hero.title.clone(),
         // A Shows Hero is already at the series' place.
         title_link: false,
+        title_caps: false,
         meta: shows_meta(hero, projection.workspace_loading),
         rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),

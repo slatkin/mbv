@@ -151,11 +151,24 @@ const STACK_GAP: f32 = 18.0;
 /// The title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08) is the
 /// app's heading face, weight, and tracking ([`HEADING_STYLE`]) over the
 /// canvas heading tone, at the top bar's tab size. The title is no longer
-/// upper case.
-fn title_line(attr: &'static str, title: &str, link: bool, send: Callback<GuiHeroAct>) -> Element {
+/// upper case, but a frame whose `title_caps` is set paints it in capitals
+/// (user request 2026-12-10): the transform is the paint's, so the title's
+/// string keeps the item's own case.
+fn title_line(
+    attr: &'static str,
+    title: &str,
+    link: bool,
+    caps: bool,
+    send: Callback<GuiHeroAct>,
+) -> Element {
     let attrs = vec![Attribute::new(own(attr, "title"), "", None, false)];
+    let caps_style = if caps {
+        " text-transform: uppercase;"
+    } else {
+        ""
+    };
     let style = format!(
-        "margin: 0; {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px;"
+        "margin: 0;{caps_style} {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px;"
     );
     if link {
         rsx! {
@@ -268,7 +281,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                     placeholder: art_placeholder,
                 }
                 if !frame.title.is_empty() {
-                    { title_line(attr, &frame.title, frame.title_link, send) }
+                    { title_line(attr, &frame.title, frame.title_link, frame.title_caps, send) }
                 }
             }
             // The scrolling body: the meta line down through the body band,

@@ -163,6 +163,7 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             title: hero.title.clone(),
             // The Feeds Hero is already at the entry's place.
             title_link: false,
+            title_caps: false,
             // The feed's name leads the line when the entry belongs to one.
             meta: hero_meta(parent_name(hero), false, &hero.facts),
             rows: fact_rows(&hero.facts),

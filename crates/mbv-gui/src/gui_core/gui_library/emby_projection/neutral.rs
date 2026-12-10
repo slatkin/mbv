@@ -457,6 +457,7 @@ pub(in crate::gui_core::gui_library) fn emby_hero_frame(hero: &GuiEmbyHero) -> G
         title: hero.title.clone(),
         // A library's own Hero is already at the item's place.
         title_link: false,
+        title_caps: false,
         meta: hero_meta(None, false, &hero.facts),
         rows: fact_rows(&hero.facts),
         art_shape: GuiArtShapeFrame::from(hero.art_shape),

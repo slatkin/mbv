@@ -346,6 +346,14 @@ fn the_artist_page_body_is_a_tracklist_of_album_headers() {
     )
     .expect("the Music destination paints its section");
     let hero = section.hero.expect("the artist pick shows the artist page");
+    assert!(
+        hero.title_caps,
+        "the artist page's Hero alone paints its title in capitals (user request 2026-12-10)"
+    );
+    assert_eq!(
+        hero.title, "Beastie Boys",
+        "the title string keeps the artist's own case: the capitals are the paint's"
+    );
     let GuiHeroBodyFrame::Tracklist { list: body, .. } = &hero.body else {
         panic!("the Music Hero paints a tracklist body");
     };
