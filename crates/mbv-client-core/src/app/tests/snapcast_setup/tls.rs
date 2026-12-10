@@ -84,6 +84,7 @@ fn a_tls_completion_saves_tls_and_the_form_shows_it() {
             host: "music.local".into(),
             port: 1788,
             tls: Some(ca_only("/etc/snapcast/ca.pem")),
+            snapclient: SnapclientValues::of(None),
         }),
     });
 

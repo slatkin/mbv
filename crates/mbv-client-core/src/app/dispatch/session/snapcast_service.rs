@@ -1,138 +1,16 @@
 //! The Snapcast Service's setup completion and removal (`add-snapcast-service`
-//! design D3/D7). Validation runs off the core thread
-//! (`service_startup::start_snapcast_validation`); this module applies its
-//! generation-guarded completion: a success saves the setup, replaces any
-//! running worker, and connects; a failure keeps the previous setup and
-//! runtime untouched and reports the error in the form. Removal clears only
-//! Snapcast, as the `snapcast-service` spec requires.
-
-use std::time::{Duration, Instant};
+//! design D3/D7), and the one preference that is no field of its setup form
+//! (change `unify-service-setup-lifecycle`, design D10). Validation runs off
+//! the core thread (`service_startup::start_snapcast_validation`); this module
+//! applies its generation-guarded completion: a success saves the setup,
+//! replaces any running worker, and connects; a failure keeps the previous
+//! setup and runtime untouched and reports the error in the form. Removal
+//! clears only Snapcast, as the `snapcast-service` spec requires.
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SnapcastSetupCompletion;
 use mbv_core::service_runtime::ServiceState;
-
-/// How long a typed Snapcast preference waits for the typing to settle
-/// before its one durable save and Owner signal. Each later keystroke pushes
-/// the deadline forward, so a burst of keystrokes settles once — the same
-/// settle window the other settings saves use.
-const PREFERENCE_SETTLE: Duration = Duration::from_millis(500);
-
-/// The Snapcast preferences typed in the Settings fields but not yet durable.
-/// Each field holds its typed value while the user touched it, `None` while
-/// they touched nothing, so one burst across several fields settles into one
-/// save that changes only the touched fields.
-///
-/// The painted surface reads the typed values at once
-/// (`snapcast_service_read`); the durable save and the Owner signal wait for
-/// the typing to settle, so typing `music.local` restarts the local Snapclient
-/// once, not per keystroke.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(in crate::app) struct PendingSnapcastPreference {
-    /// The typed play-here flip.
-    pub(in crate::app) play_here: Option<bool>,
-    /// The typed Snapclient host override, when the user touched the field.
-    pub(in crate::app) snapclient_host: Option<SnapclientHostDraft>,
-    /// The typed Snapclient port override, when the user touched the field.
-    pub(in crate::app) snapclient_port: Option<SnapclientPortDraft>,
-    /// The typed Snapclient player, when the user touched the pick. The player
-    /// is always known, so the draft is the value itself.
-    pub(in crate::app) snapclient_player: Option<mbv_config::Player>,
-    /// The typed Snapclient mixer, when the user touched the field.
-    pub(in crate::app) snapclient_mixer: Option<SnapclientMixerDraft>,
-    /// The typed Snapclient soundcard, when the user touched the field.
-    pub(in crate::app) snapclient_soundcard: Option<SnapclientSoundcardDraft>,
-    /// The typed Snapclient latency, when the user touched the field.
-    pub(in crate::app) snapclient_latency_ms: Option<SnapclientLatencyDraft>,
-}
-
-/// The Snapclient host override one touched field names: the host the local
-/// Snapclient connects to, or clearing it so the Snapclient connects to the
-/// server's own host (the default the form shows).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::app) enum SnapclientHostDraft {
-    Clear,
-    Host(String),
-}
-
-/// The Snapclient port override one touched field names: the port the local
-/// Snapclient connects to, or clearing it so the default streaming port 1704
-/// applies.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::app) enum SnapclientPortDraft {
-    Clear,
-    Port(u16),
-}
-
-/// The Snapclient mixer one touched field names: the mixer the local
-/// Snapclient drives, or clearing it so the Snapclient's built-in default
-/// applies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum SnapclientMixerDraft {
-    Clear,
-    Mixer(mbv_config::Mixer),
-}
-
-/// The Snapclient soundcard one touched field names: the audio output device
-/// the local Snapclient opens, or clearing it so the Snapclient opens its
-/// default device.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::app) enum SnapclientSoundcardDraft {
-    Clear,
-    Soundcard(String),
-}
-
-/// The local device latency one touched field names: the latency in
-/// milliseconds the local Snapclient applies, or clearing it so the
-/// Snapclient's default applies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum SnapclientLatencyDraft {
-    Clear,
-    Millis(u32),
-}
-
-impl PendingSnapcastPreference {
-    /// Change `setup`'s touched fields, and only them: every untouched field
-    /// keeps the committed record's value.
-    fn apply_to(&self, setup: &mut mbv_config::SnapcastSetup) {
-        if let Some(play_here) = self.play_here {
-            setup.play_here = play_here;
-        }
-        match &self.snapclient_host {
-            Some(SnapclientHostDraft::Clear) => setup.snapclient_host = None,
-            Some(SnapclientHostDraft::Host(host)) => setup.snapclient_host = Some(host.clone()),
-            None => {}
-        }
-        match self.snapclient_port {
-            Some(SnapclientPortDraft::Clear) => setup.snapclient_port = None,
-            Some(SnapclientPortDraft::Port(port)) => setup.snapclient_port = Some(port),
-            None => {}
-        }
-        if let Some(player) = self.snapclient_player {
-            setup.snapclient_player = player;
-        }
-        match self.snapclient_mixer {
-            Some(SnapclientMixerDraft::Clear) => setup.snapclient_mixer = None,
-            Some(SnapclientMixerDraft::Mixer(mixer)) => setup.snapclient_mixer = Some(mixer),
-            None => {}
-        }
-        match &self.snapclient_soundcard {
-            Some(SnapclientSoundcardDraft::Clear) => setup.snapclient_soundcard = None,
-            Some(SnapclientSoundcardDraft::Soundcard(soundcard)) => {
-                setup.snapclient_soundcard = Some(soundcard.clone());
-            }
-            None => {}
-        }
-        match self.snapclient_latency_ms {
-            Some(SnapclientLatencyDraft::Clear) => setup.snapclient_latency_ms = None,
-            Some(SnapclientLatencyDraft::Millis(latency_ms)) => {
-                setup.snapclient_latency_ms = Some(latency_ms);
-            }
-            None => {}
-        }
-    }
-}
 
 impl App {
     /// Signal the local Owner to reread its committed Snapclient setup, as
@@ -149,38 +27,42 @@ impl App {
         }
     }
 
-    /// Save the settled pending Snapcast preferences through the durable
-    /// boundary and signal the local Owner with the persisted revision. The
-    /// save runs as one serialized update: the committed record on disk is
-    /// read under the Snapcast save lock and the touched fields apply to
-    /// it, not to the Client's cached copy and not to a copy read before
-    /// the lock — a preference the user did not touch keeps the file's
-    /// value, and a play-here flip the Tray makes while the fields type
-    /// lands on top of this save instead of being reverted by it.
+    /// Save the Play here preference through the durable boundary and signal
+    /// the local Owner with the persisted revision. It is the one setting that
+    /// is no field of the Snapcast setup form (change
+    /// `unify-service-setup-lifecycle`, design D10), so it saves at once: one
+    /// durable save under the Snapcast save lock and one Owner signal.
     ///
-    /// The preferences are per-machine and meaningless without a saved
-    /// setup, so a missing setup is a no-op. A durable update failure —
-    /// the read or the write — changes nothing in memory and flashes the
-    /// error.
-    fn save_snapcast_preferences(&mut self, pending: &PendingSnapcastPreference) {
-        match mbv_config::update_snapcast_setup(|committed| match committed {
-            None => None,
-            Some(mut setup) => {
-                pending.apply_to(&mut setup);
-                Some(setup)
-            }
+    /// The save runs as one serialized update: the committed record on disk is
+    /// read under the lock and the flip applies to it, not to the Client's
+    /// cached copy and not to a copy read before the lock — so a change the
+    /// Tray daemon makes to the record between this Client's last read and this
+    /// save lands on top of it instead of being reverted.
+    ///
+    /// The preference is per-machine and meaningless without a saved setup, so
+    /// a missing record is a no-op. A durable update failure — the read or the
+    /// write — changes nothing in memory and flashes the error.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    pub fn snapcast_set_play_here(&mut self, play_here: bool) {
+        match mbv_config::update_snapcast_setup(|committed| {
+            let mut setup = committed?;
+            setup.play_here = play_here;
+            Some(setup)
         }) {
             Ok(None) => {
                 // The committed record is gone — the setup was removed
-                // elsewhere in this Client while the typed preference
-                // waited to settle (the Tray daemon only toggles play-here;
-                // it never removes the record): drop the typed preference
-                // and refresh memory instead of resurrecting the setup. The
-                // record's absence is the honest runtime state too: as the
-                // confirmed removal does, stop the worker and drop the held
-                // server state, so the Services row does not show a Ready
-                // Service beside a missing setup. No signal is due from
-                // this save: it wrote nothing to signal.
+                // elsewhere in this Client while the toggle waited (the Tray
+                // daemon only toggles play-here; it never removes the record),
+                // or none was ever saved: refresh memory instead of
+                // resurrecting the setup. The record's absence is the honest
+                // runtime state too: as the confirmed removal does, stop the
+                // worker and drop the held server state, so the Services row
+                // does not show a Ready Service beside a missing setup. No
+                // signal is due from this save: it wrote nothing to signal.
                 self.config.lock().unwrap().snapcast_setup = None;
                 self.snapcast_runtime.remove_setup();
             }
@@ -203,37 +85,6 @@ impl App {
                     ToastSeverity::Error,
                 );
             }
-        }
-    }
-
-    /// Stage one Snapcast preference the user typed: the painted surface
-    /// reads it at once and the durable save waits for the typing to settle
-    /// (`run_periodic_maintenance`). A burst across several fields stages
-    /// all of them and settles once. Preferences are meaningless without a
-    /// saved setup, so a missing setup stages nothing.
-    fn stage_snapcast_preference(&mut self, stage: impl FnOnce(&mut PendingSnapcastPreference)) {
-        if self.config.lock().unwrap().snapcast_setup.is_none() {
-            return;
-        }
-        let pending = self
-            .pending_snapcast_preference
-            .get_or_insert_with(PendingSnapcastPreference::default);
-        stage(pending);
-        self.pending_snapcast_preference_at = Some(Instant::now() + PREFERENCE_SETTLE);
-    }
-
-    /// Apply the pending Snapcast preference once the typing settled: the
-    /// periodic maintenance runs this each tick.
-    pub(in crate::app) fn apply_pending_snapcast_preference(&mut self) {
-        let Some(at) = self.pending_snapcast_preference_at else {
-            return;
-        };
-        if Instant::now() < at {
-            return;
-        }
-        self.pending_snapcast_preference_at = None;
-        if let Some(pending) = self.pending_snapcast_preference.take() {
-            self.save_snapcast_preferences(&pending);
         }
     }
 
@@ -264,84 +115,6 @@ impl App {
         }
     }
 
-    /// The `play_here` preference: whether this machine's local Owner runs
-    /// its Snapclient into the saved server. Saving it raises the setup's
-    /// revision and signals the local Owner.
-    pub fn snapcast_set_play_here(&mut self, play_here: bool) {
-        self.stage_snapcast_preference(|pending| pending.play_here = Some(play_here));
-    }
-
-    /// The Snapclient host override: the host the local Snapclient connects
-    /// to. An empty or whitespace field clears the override, so the
-    /// Snapclient connects to the server's own host (the default the form
-    /// shows).
-    pub fn snapcast_set_snapclient_host(&mut self, host: &str) {
-        let host = host.trim().to_string();
-        let draft = if host.is_empty() {
-            SnapclientHostDraft::Clear
-        } else {
-            SnapclientHostDraft::Host(host)
-        };
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_host = Some(draft);
-        });
-    }
-
-    /// The Snapclient port override. `None` clears it, so the Snapclient
-    /// connects to the default streaming port 1704 (the default the form
-    /// shows).
-    pub fn snapcast_set_snapclient_port(&mut self, port: Option<u16>) {
-        let draft = port.map_or(SnapclientPortDraft::Clear, SnapclientPortDraft::Port);
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_port = Some(draft);
-        });
-    }
-
-    /// The Snapclient player: the audio backend the local Snapclient drives.
-    /// The soundcard and the latency apply only under `Player::Alsa`; their
-    /// saved values stay in the record, so switching back re-applies them.
-    pub fn snapcast_set_snapclient_player(&mut self, player: mbv_config::Player) {
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_player = Some(player);
-        });
-    }
-
-    /// The Snapclient mixer. `None` clears it, so the local Snapclient uses
-    /// its built-in default mixer.
-    pub fn snapcast_set_snapclient_mixer(&mut self, mixer: Option<mbv_config::Mixer>) {
-        let draft = mixer.map_or(SnapclientMixerDraft::Clear, SnapclientMixerDraft::Mixer);
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_mixer = Some(draft);
-        });
-    }
-
-    /// The Snapclient soundcard: the audio output device the local
-    /// Snapclient opens. An empty or whitespace field clears the option, so
-    /// the Snapclient opens its default device.
-    pub fn snapcast_set_snapclient_soundcard(&mut self, soundcard: &str) {
-        let soundcard = soundcard.trim().to_string();
-        let draft = if soundcard.is_empty() {
-            SnapclientSoundcardDraft::Clear
-        } else {
-            SnapclientSoundcardDraft::Soundcard(soundcard)
-        };
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_soundcard = Some(draft);
-        });
-    }
-
-    /// The local device latency in milliseconds. `None` clears it, so the
-    /// Snapclient applies its default latency.
-    pub fn snapcast_set_snapclient_latency_ms(&mut self, latency_ms: Option<u32>) {
-        let draft = latency_ms.map_or(
-            SnapclientLatencyDraft::Clear,
-            SnapclientLatencyDraft::Millis,
-        );
-        self.stage_snapcast_preference(move |pending| {
-            pending.snapclient_latency_ms = Some(draft);
-        });
-    }
-
     pub(in crate::app) fn apply_snapcast_setup_completion(
         &mut self,
         completion: SnapcastSetupCompletion,
@@ -370,17 +143,19 @@ impl App {
         }
         match completion.result {
             Ok(candidate) => {
-                // A replacement keeps the local Snapclient preferences
-                // (play-here, the Snapclient endpoint overrides, and the
-                // Snapclient player, mixer, soundcard and latency): they are
-                // per-machine settings, not facts of the server being
-                // replaced. The carry-over reads the committed on-disk
-                // record under the save lock, not the Client's cache and
-                // not a copy read before the lock: a play-here flip the
-                // Tray daemon writes to disk between this Client's last
-                // read and this save lands on top of it instead of being
-                // reverted (the same serialized shape the preference save
-                // uses).
+                // One durable save writes the connection and the Snapclient
+                // values the submit carried with it (change
+                // `unify-service-setup-lifecycle`, design D10): the Snapclient
+                // host, port, player, mixer, soundcard, and latency are the
+                // local Snapclient's own settings, and the setup save is the
+                // one write that lands them with the server they serve. Play
+                // here alone is no field of the form, so the record keeps it: a
+                // Save never turns this machine's Snapclient off or on. The
+                // carry-over reads the committed on-disk record under the save
+                // lock, not the Client's cache and not a copy read before the
+                // lock: a play-here flip the Tray daemon writes to disk between
+                // this Client's last read and this save lands on top of it
+                // instead of being reverted.
                 let saved = match mbv_config::update_snapcast_setup(|committed| {
                     let mut setup = mbv_config::SnapcastSetup::new(&candidate.host);
                     setup.port = candidate.port;
@@ -388,14 +163,9 @@ impl App {
                     // from the validated form, never from the replaced
                     // record (change `add-snapcast-wss`, design D3).
                     setup.tls = candidate.tls;
+                    candidate.snapclient.apply_to(&mut setup);
                     if let Some(existing) = committed {
                         setup.play_here = existing.play_here;
-                        setup.snapclient_host = existing.snapclient_host;
-                        setup.snapclient_port = existing.snapclient_port;
-                        setup.snapclient_player = existing.snapclient_player;
-                        setup.snapclient_mixer = existing.snapclient_mixer;
-                        setup.snapclient_soundcard = existing.snapclient_soundcard;
-                        setup.snapclient_latency_ms = existing.snapclient_latency_ms;
                     }
                     Some(setup)
                 }) {
@@ -451,8 +221,9 @@ impl App {
                 // The Save landed, so the window refills the fields it typed
                 // into (design D4).
                 self.setup.snapcast_saved_count += 1;
-                // A replacement re-applies the per-machine Snapclient
-                // preferences on the local Owner (add-snapcast-service 5.5).
+                // The one Owner signal carries the revision the save raised,
+                // so the local Owner re-applies the saved setup and its
+                // Snapclient values (add-snapcast-service 5.5).
                 self.signal_snapclient_setup(revision);
                 self.flash(
                     "Snapcast setup saved; connecting".into(),

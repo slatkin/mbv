@@ -130,7 +130,7 @@ fn apply_app_stub_defaults(app: &mut App) {
     // test that drives a submit installs its own stub, so every other
     // stubbed submit arms no attempt and never opens a real connection to
     // the host a form names.
-    app.snapcast_setup_validation = Box::new(|_input, _generation, _previous_state| {
+    app.snapcast_setup_validation = Box::new(|_request| {
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
         rx

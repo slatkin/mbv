@@ -1,6 +1,7 @@
 use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::service_startup::SnapcastSetupRequest;
 use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
@@ -173,6 +174,11 @@ impl App {
     /// completion. A resubmit while one validation runs is refused. The form
     /// keeps the typed values through validation and connecting: only a Ready
     /// Service closes it.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
     pub fn submit_snapcast_setup(&mut self) {
         let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
             return;
@@ -215,7 +221,21 @@ impl App {
         // result does not survive it and the progress text is this one's.
         form.running = Some("Validating Snapcast setup…".into());
         let previous = form.previous_state;
-        let rx = (self.snapcast_setup_validation)(input, generation, previous);
+        // The Snapclient values save with the connection (change
+        // `unify-service-setup-lifecycle`, design D10). The form carries no
+        // Snapclient field yet, so this dispatch submits the record the Client
+        // holds: only this Client writes those values, so the write keeps them
+        // as they are.
+        let snapclient = snapcast_setup_input::SnapclientValues::of(
+            self.config.lock().unwrap().snapcast_setup.as_ref(),
+        );
+        let request = SnapcastSetupRequest {
+            input,
+            snapclient,
+            generation,
+            previous_state: previous,
+        };
+        let rx = (self.snapcast_setup_validation)(request);
         self.setup.snapcast_setup_rx = Some(rx);
     }
 

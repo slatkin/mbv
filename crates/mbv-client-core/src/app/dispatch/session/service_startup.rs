@@ -28,7 +28,9 @@ pub(in crate::app) use self::emby::{
     start, start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
     start_saved_credential_setup, start_setup, startup_status,
 };
-pub(in crate::app) use self::snapcast::{start_snapcast_setup_test, start_snapcast_validation};
+pub(in crate::app) use self::snapcast::{
+    SnapcastSetupRequest, start_snapcast_setup_test, start_snapcast_validation,
+};
 pub(in crate::app) use self::subsonic::{
     SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicSetupRequest,
     SubsonicSetupTestCompletion, SubsonicStartupCompletion, SubsonicStartupReceiver,

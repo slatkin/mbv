@@ -3,6 +3,7 @@ use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
 };
+use crate::app::dispatch::session::snapcast_setup_input::SnapclientValues;
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_snapcast::{SnapState, SnapcastEvent};
@@ -53,6 +54,7 @@ fn validated(
             host: host.into(),
             port: mbv_config::DEFAULT_SNAPCAST_PORT,
             tls: None,
+            snapclient: SnapclientValues::of(None),
         }),
     }
 }
@@ -221,44 +223,105 @@ fn failed_setup_save_keeps_the_running_worker() {
     );
 }
 
-/// Owns the local-option carry-over contract (change `snapclient-local-options`,
-/// design D8, review finding F1): replacing the server rebuilds the record but
-/// keeps the per-machine snapclient options, so a new host/port never resets
-/// them. Without the carry-over a server replacement silently drops the player
-/// and the three options the user set.
+/// Owns row 7.1's one-write contract of change
+/// `unify-service-setup-lifecycle` (design D10, spec `snapcast-snapclient` "A
+/// successful Save writes the connection and the Snapclient fields"): a Save of
+/// a host and a mixer writes both in one durable save under the configuration
+/// lock, keeps the saved record's Play here preference, raises the revision
+/// once, and signals the local Owner once.
 #[test]
-fn a_replacement_save_preserves_the_local_snapclient_options() {
+fn one_save_writes_the_connection_and_the_snapclient_values() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
+    // Play here is no field of the form, so the record the Save replaces holds
+    // it.
     mbv_config::update_snapcast_setup(|committed| {
         let mut next = committed.expect("a committed record");
-        next.snapclient_player = mbv_config::Player::Alsa;
-        next.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
-        next.snapclient_soundcard = Some("alsa_output.pci-0000_00_1f.3".into());
-        next.snapclient_latency_ms = Some(200);
+        next.play_here = true;
         Some(next)
     })
     .unwrap();
     let generation = begin_form_setup(&mut app, "new.example");
+    let signals = record_signals(&mut app, Ok(()));
 
-    app.apply_snapcast_setup_completion_without_network(validated(
+    app.apply_snapcast_setup_completion_without_network(SnapcastSetupCompletion {
         generation,
-        ServiceState::NotConfigured,
-        "new.example",
-    ));
+        previous_state: ServiceState::NotConfigured,
+        result: Ok(SnapcastValidatedCandidate {
+            host: "new.example".into(),
+            port: mbv_config::DEFAULT_SNAPCAST_PORT,
+            tls: None,
+            snapclient: SnapclientValues {
+                host: Some("hall.local".into()),
+                port: None,
+                player: mbv_config::Player::Pulse,
+                mixer: Some(mbv_config::Mixer::Hardware),
+                soundcard: None,
+                latency_ms: None,
+            },
+        }),
+    });
 
     let persisted = mbv_config::load_config().unwrap().snapcast_setup.unwrap();
     assert_eq!(persisted.host, "new.example");
-    assert_eq!(persisted.snapclient_player, mbv_config::Player::Alsa);
+    assert_eq!(persisted.snapclient_host.as_deref(), Some("hall.local"));
     assert_eq!(
         persisted.snapclient_mixer,
         Some(mbv_config::Mixer::Hardware)
     );
-    assert_eq!(
-        persisted.snapclient_soundcard.as_deref(),
-        Some("alsa_output.pci-0000_00_1f.3")
+    assert!(
+        persisted.play_here,
+        "the Save keeps the record's Play here preference"
     );
-    assert_eq!(persisted.snapclient_latency_ms, Some(200));
+    assert_eq!(
+        persisted.revision, 3,
+        "one durable save raised the revision once"
+    );
+    assert_eq!(signals.try_recv(), Ok(3));
+    assert_eq!(
+        signals.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
+}
+
+/// Owns the submitted-values contract of change `unify-service-setup-lifecycle`
+/// row 7.1 (design D10): the setup form carries no Snapclient field yet, so a
+/// Save submits the record this Client holds and the one write keeps those
+/// values as they are.
+#[test]
+fn a_save_submits_the_record_it_holds_as_the_snapclient_values() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_saved_setup();
+    {
+        let mut config = app.config.lock().unwrap();
+        let setup = config.snapcast_setup.as_mut().expect("a saved setup");
+        setup.snapclient_host = Some("hall.local".into());
+        setup.snapclient_mixer = Some(mbv_config::Mixer::Hardware);
+    };
+    let (submitted_tx, submitted_rx) = std::sync::mpsc::channel();
+    app.snapcast_setup_validation = Box::new(move |request| {
+        submitted_tx
+            .send(request.snapclient)
+            .expect("the test holds the submitted-values receiver");
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        rx
+    });
+    app.fill_snapcast_setup_form(fields(
+        "music.local",
+        &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
+        "",
+        "",
+        "",
+    ));
+
+    app.submit_snapcast_setup();
+
+    let submitted = submitted_rx
+        .try_recv()
+        .expect("the submit handed the values to the validation");
+    assert_eq!(submitted.host.as_deref(), Some("hall.local"));
+    assert_eq!(submitted.mixer, Some(mbv_config::Mixer::Hardware));
 }
 
 /// Owns the generation guard (design D3): a completion from a superseded
@@ -340,14 +403,14 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     ));
     app.snapcast_runtime.gate.state = ServiceState::Ready;
     let (states_tx, states_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_validation = Box::new(move |_input, generation, previous_state| {
+    app.snapcast_setup_validation = Box::new(move |request| {
         states_tx
-            .send(previous_state)
+            .send(request.previous_state)
             .expect("the test holds the state receiver");
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(SnapcastSetupCompletion {
-            generation,
-            previous_state,
+            generation: request.generation,
+            previous_state: request.previous_state,
             result: Err(mbv_snapcast::SnapcastError::ConnectFailed),
         })
         .expect("the test holds the completion receiver");

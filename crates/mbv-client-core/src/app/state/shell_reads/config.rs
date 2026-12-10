@@ -4,10 +4,6 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
-use crate::app::dispatch::session::snapcast_service::{
-    SnapclientHostDraft, SnapclientLatencyDraft, SnapclientMixerDraft, SnapclientPortDraft,
-    SnapclientSoundcardDraft,
-};
 use crate::forms::FormRefusal;
 use mbv_ui_model::settings::SettingsDestination;
 
@@ -214,7 +210,7 @@ impl App {
     #[must_use]
     pub fn snapcast_service_read(&self) -> SnapcastServiceRead {
         let setup = self.config.lock().unwrap().snapcast_setup.clone();
-        let mut read = SnapcastServiceRead {
+        SnapcastServiceRead {
             state: self.snapcast_runtime.gate.state,
             host: setup.as_ref().map(|setup| setup.host.clone()),
             port: setup.as_ref().map(|setup| setup.port),
@@ -232,61 +228,18 @@ impl App {
                 .and_then(|setup| setup.snapclient_soundcard.clone()),
             snapclient_latency_ms: setup.as_ref().and_then(|setup| setup.snapclient_latency_ms),
             tls: setup.as_ref().is_some_and(|setup| setup.tls.is_some()),
-        };
-        // A typed-but-not-yet-durable preference paints at once
-        // (add-snapcast-service): the toggle and the fields answer the
-        // keystroke, the save and the Owner signal wait for the typing to
-        // settle. Once the save lands the record carries the same values, so
-        // the overlay dropping is invisible.
-        if let Some(pending) = &self.pending_snapcast_preference {
-            if let Some(play_here) = pending.play_here {
-                read.play_here = play_here;
-            }
-            match &pending.snapclient_host {
-                Some(SnapclientHostDraft::Clear) => read.snapclient_host = None,
-                Some(SnapclientHostDraft::Host(host)) => read.snapclient_host = Some(host.clone()),
-                None => {}
-            }
-            match pending.snapclient_port {
-                Some(SnapclientPortDraft::Clear) => read.snapclient_port = None,
-                Some(SnapclientPortDraft::Port(port)) => read.snapclient_port = Some(port),
-                None => {}
-            }
-            if let Some(player) = pending.snapclient_player {
-                read.snapclient_player = player;
-            }
-            match pending.snapclient_mixer {
-                Some(SnapclientMixerDraft::Clear) => read.snapclient_mixer = None,
-                Some(SnapclientMixerDraft::Mixer(mixer)) => read.snapclient_mixer = Some(mixer),
-                None => {}
-            }
-            match &pending.snapclient_soundcard {
-                Some(SnapclientSoundcardDraft::Clear) => read.snapclient_soundcard = None,
-                Some(SnapclientSoundcardDraft::Soundcard(soundcard)) => {
-                    read.snapclient_soundcard = Some(soundcard.clone());
-                }
-                None => {}
-            }
-            match pending.snapclient_latency_ms {
-                Some(SnapclientLatencyDraft::Clear) => read.snapclient_latency_ms = None,
-                Some(SnapclientLatencyDraft::Millis(latency_ms)) => {
-                    read.snapclient_latency_ms = Some(latency_ms);
-                }
-                None => {}
-            }
         }
-        read
     }
 
     /// Whether the audio-output worker includes `snapclient` streams in its
     /// placement writes (design D3 of `local-audio-output`): the Snapcast
     /// Service is enabled and its play-here setting is on.
     ///
-    /// This reads the committed facts only. [`Self::snapcast_service_read`]
-    /// paints the pending Settings value, so a half-typed toggle would move a
-    /// live stream; the worker follows the saved facts instead. The enabled
-    /// flag is one of those facts: a disabled Service keeps its saved setup,
-    /// and a `snapclient` this machine runs for another purpose stays its own.
+    /// This reads the committed facts only: the worker follows the saved
+    /// record, so a form the user is still typing into moves no live stream.
+    /// The enabled flag is one of those facts: a disabled Service keeps its
+    /// saved setup, and a `snapclient` this machine runs for another purpose
+    /// stays its own.
     ///
     /// # Panics
     ///

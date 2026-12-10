@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use mbv_config::{SnapcastClientCert, SnapcastSetup, SnapcastTls};
+use mbv_config::{Mixer, Player, SnapcastClientCert, SnapcastSetup, SnapcastTls};
 
 use crate::forms::{FormRefusal, SNAPCAST_SETUP_RULES};
 
@@ -39,6 +39,58 @@ impl SnapcastSetupInput {
     /// The endpoint the validation connects to.
     pub(in crate::app) fn endpoint(&self) -> mbv_snapcast::Endpoint {
         endpoint(&self.host, self.port, self.tls.as_ref())
+    }
+}
+
+/// The local Snapclient's per-machine values a setup submit carries beside the
+/// Snapserver connection (change `unify-service-setup-lifecycle`, design D10):
+/// the Snapclient host, port, player, mixer, soundcard, and latency save with
+/// the setup in its one write. An absent value is the Snapclient's own default,
+/// so an empty field clears that override.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) struct SnapclientValues {
+    pub(in crate::app) host: Option<String>,
+    pub(in crate::app) port: Option<u16>,
+    pub(in crate::app) player: Player,
+    pub(in crate::app) mixer: Option<Mixer>,
+    pub(in crate::app) soundcard: Option<String>,
+    pub(in crate::app) latency_ms: Option<u32>,
+}
+
+impl SnapclientValues {
+    /// The values `setup` holds, or the Snapclient's own defaults while no
+    /// setup is saved.
+    pub(in crate::app) fn of(setup: Option<&SnapcastSetup>) -> Self {
+        match setup {
+            None => Self {
+                host: None,
+                port: None,
+                player: Player::Pulse,
+                mixer: None,
+                soundcard: None,
+                latency_ms: None,
+            },
+            Some(setup) => Self {
+                host: setup.snapclient_host.clone(),
+                port: setup.snapclient_port,
+                player: setup.snapclient_player,
+                mixer: setup.snapclient_mixer,
+                soundcard: setup.snapclient_soundcard.clone(),
+                latency_ms: setup.snapclient_latency_ms,
+            },
+        }
+    }
+
+    /// Write these values into `setup`: the save owns all six, so an absent
+    /// value clears its override, and the connection and play-here stay as the
+    /// caller set them.
+    pub(in crate::app) fn apply_to(&self, setup: &mut SnapcastSetup) {
+        setup.snapclient_host.clone_from(&self.host);
+        setup.snapclient_port = self.port;
+        setup.snapclient_player = self.player;
+        setup.snapclient_mixer = self.mixer;
+        setup.snapclient_soundcard.clone_from(&self.soundcard);
+        setup.snapclient_latency_ms = self.latency_ms;
     }
 }
 

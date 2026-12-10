@@ -171,7 +171,6 @@ impl App {
 mod tests {
     use super::{AudioOutputHandle, AudioOutputStartFn};
     use crate::app::App;
-    use crate::app::dispatch::session::snapcast_service::PendingSnapcastPreference;
     use mbv_audio_output::{
         AudioOutputCommand, AudioOutputError, AudioOutputSnapshot, OutputDevice,
     };
@@ -365,29 +364,6 @@ mod tests {
             sent(&commands),
             vec![AudioOutputCommand::SetSnapclientMatch(false)]
         );
-    }
-
-    #[test]
-    fn a_pending_settings_edit_never_moves_a_stream() {
-        let (mut app, _starts, commands) = app_with_stub_worker(false);
-        committed_play_here(&mut app, false);
-        app.pending_snapcast_preference = Some(PendingSnapcastPreference {
-            play_here: Some(true),
-            snapclient_host: None,
-            snapclient_port: None,
-            snapclient_player: None,
-            snapclient_mixer: None,
-            snapclient_soundcard: None,
-            snapclient_latency_ms: None,
-        });
-
-        app.sync_audio_output();
-
-        assert_eq!(
-            sent(&commands),
-            vec![AudioOutputCommand::SetSnapclientMatch(false)]
-        );
-        assert!(app.snapcast_service_read().play_here);
     }
 
     /// Spec `local-audio-output` "Choosing a device moves mbv's audio

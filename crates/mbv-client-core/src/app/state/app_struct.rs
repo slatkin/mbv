@@ -1,6 +1,5 @@
 use super::panel_targets::PanelTarget;
 use crate::app::QueueDeferrals;
-use crate::app::dispatch::session::snapcast_service::PendingSnapcastPreference;
 use crate::app::infra::audio_output::{AudioOutputHandle, AudioOutputStartFn};
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
@@ -380,13 +379,6 @@ pub struct App {
     pub(in crate::app) active_image_font_size: (u16, u16),
     pub(in crate::app) settings_destination: SettingsDestination,
     pub(in crate::app) settings_save_at: Option<Instant>,
-    /// The Snapcast preferences typed in the Settings fields but not yet
-    /// durable (`add-snapcast-service`): the painted surface reads them at
-    /// once, the save and the Owner signal wait for the typing to settle.
-    pub(in crate::app) pending_snapcast_preference: Option<PendingSnapcastPreference>,
-    /// The instant the pending Snapcast preference saves. A later keystroke
-    /// pushes it forward, so a burst settles once.
-    pub(in crate::app) pending_snapcast_preference_at: Option<Instant>,
     /// The Settings feeds-management popup's background add-feed channel,
     /// its in-flight add marker, and its attempt-id counter
     /// (add-gui-settings-screen design D7): the piece of the Feeds-manage
@@ -740,7 +732,8 @@ pub struct App {
     /// the core thread, and a test answers them without a request.
     pub(in crate::app) subsonic_folder_load: crate::app::state::service_setup::SubsonicFolderLoad,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
-    /// calls this with the parsed form (host, port, and TLS), the attempt
+    /// calls this with the parsed form, the Snapclient values saved with it
+    /// (change `unify-service-setup-lifecycle`, design D10), the attempt
     /// generation, and the rollback target the submit captured, and it
     /// validates the connection off the core
     /// thread. Production builds it over
@@ -748,9 +741,7 @@ pub struct App {
     /// stub, so no test opens a real connection to the host a form names.
     pub(in crate::app) snapcast_setup_validation: Box<
         dyn Fn(
-                crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
-                mbv_core::service_runtime::SetupGeneration,
-                mbv_core::service_runtime::ServiceState,
+                crate::app::dispatch::session::service_startup::SnapcastSetupRequest,
             ) -> std::sync::mpsc::Receiver<
                 crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
             > + Send,
