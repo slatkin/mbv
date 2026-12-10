@@ -7,9 +7,9 @@
 //! `move-playback-header-into-queue-footer`). One list and one Hero mount from
 //! the neutral section the core mints (design D6): the list through LIBRARY
 //! LIST's FLAT or the TREE level, by the frame's own shape, and the Hero
-//! through HERO BASE, from the section's Hero frame. Nothing closes the column
-//! under the list: the list reaches the column's floor
-//! (`tree-accordion-library-roots` design D8).
+//! through HERO BASE, from the section's Hero frame. No bar closes the column
+//! under the list (`tree-accordion-library-roots` design D8): the list ends a
+//! clear gap above the column's floor.
 //!
 //! The collection dropdown is not a panel region (gui-collection-dropdown design
 //! D6a): it rides the list header's title line, so the panel paints nothing
@@ -42,7 +42,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
-use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
+use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX, LIST_FLOOR_GAP_PX};
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
@@ -321,12 +321,12 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 // painted by the level its frame's shape names. It takes the
                 // width the Hero pane leaves, and the whole Library column
                 // while no Hero paints beside it (design D1). Nothing mounts
-                // under it: the list runs to the column's floor
-                // (`tree-accordion-library-roots` design D8).
+                // under it (`tree-accordion-library-roots` design D8): the
+                // region keeps a clear gap above the column's floor.
                 div {
                     "data-library-region": "list",
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
-                    style: "background: var(--canvas-library-panel);",
+                    style: "background: var(--canvas-library-panel); padding-bottom: {LIST_FLOOR_GAP_PX}px;",
                     if let Some(section) = list_frame.as_ref() {
                         { list_painter(section) }
                     }

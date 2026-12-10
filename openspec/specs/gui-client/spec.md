@@ -1737,13 +1737,13 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 ### Requirement: The Library column shows no bottom bar
 
-The Library column SHALL show no bar under its list in any destination: no location, no key hints, and no prefix state.
+The Library column SHALL show no bar under its list in any destination: no location, no key hints, and no prefix state. A Library list and the Playlists list SHALL end a clear gap above the window's bottom edge.
 
 #### Scenario: Music shows no bottom bar
 
 - **GIVEN** Music is active with an album picked
 - **WHEN** the Library column paints
-- **THEN** the list reaches the bottom of the column, and no bar shows under it
+- **THEN** the list ends a small gap above the bottom of the column, and no bar shows in the gap
 
 ### Requirement: Artwork comes from the core's image cache
 
