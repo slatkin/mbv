@@ -157,10 +157,10 @@ fn a_failed_subsonic_secret_write_restores_the_setup() {
     );
 }
 
-/// Contract: removal takes the whole `[subsonic]` table — its Music settings
-/// included — and the secret, and leaves the other Services' state alone.
+/// Contract: removal drops the setup keys and the secret, and leaves the other
+/// Services' state alone.
 #[test]
-fn subsonic_removal_removes_its_table_and_secret_only() {
+fn subsonic_removal_drops_the_setup_and_secret_only() {
     let _guard = TestStateDirGuard::new();
     std::fs::write(
         config_path(),
@@ -176,11 +176,7 @@ fn subsonic_removal_removes_its_table_and_secret_only() {
     let saved = crate::parse_config(&text).unwrap();
     assert!(
         saved.subsonic_setup.is_none(),
-        "the table rolled out:\n{text}"
-    );
-    assert!(
-        !text.contains("subsonic"),
-        "no Subsonic key remains:\n{text}"
+        "the setup keys rolled out:\n{text}"
     );
     assert!(text.contains("emby.example") && text.contains("[feeds]"));
     assert_eq!(load_service_secret(ServiceKind::Subsonic), None);
@@ -188,4 +184,28 @@ fn subsonic_removal_removes_its_table_and_secret_only() {
         load_service_secret(ServiceKind::Emby).as_deref(),
         Some("emby-secret")
     );
+}
+
+/// Contract: a removal keeps `[subsonic.music]` — the levels and aggregation a
+/// user set on purpose — so the next setup presents the library in the same
+/// shape.
+///
+/// Regression: the removal used to take the whole `[subsonic]` table, so after
+/// a Remove and a new setup the Music library fell back to the album-only
+/// layout and every album showed under `Unknown Artist`.
+#[test]
+fn a_subsonic_removal_keeps_the_music_settings() {
+    let _guard = TestStateDirGuard::new();
+    std::fs::write(
+        config_path(),
+        "[subsonic]\nurl = \"https://music.example.test\"\nusername = \"alice\"\n[subsonic.music]\nlevels = [\"group\", \"album\"]\naggregate_libraries = false\n",
+    )
+    .unwrap();
+
+    remove_subsonic_setup_and_secret().unwrap();
+
+    let saved = crate::parse_config(&std::fs::read_to_string(config_path()).unwrap()).unwrap();
+    assert!(saved.subsonic_setup.is_none(), "the setup is gone");
+    assert_eq!(saved.subsonic_music.levels, ["group", "album"]);
+    assert!(!saved.subsonic_music.aggregate_libraries);
 }

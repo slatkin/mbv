@@ -1,8 +1,8 @@
 //! The `[subsonic]` save path (change `add-subsonic-service`, design D8): a
 //! settings save writes the setup and its music settings, a default music
-//! section writes no table, and a save without a setup takes the whole table
-//! out. The save helper is `cfg(test)`-only, so these stay beside it; the parse
-//! contract is in `tests/config/subsonic.rs`.
+//! section writes no table, and a save without a setup drops the setup keys
+//! and keeps the music table. The save helper is `cfg(test)`-only, so these
+//! stay beside it; the parse contract is in `tests/config/subsonic.rs`.
 
 use crate::{Config, SubsonicMusicSettings, SubsonicSetup};
 
@@ -60,20 +60,22 @@ fn the_music_defaults_write_no_table() {
     assert_eq!(reloaded.subsonic_music, SubsonicMusicSettings::default());
 }
 
-/// Contract: a save without a setup removes the whole `[subsonic]` table,
-/// music settings included, and keeps no other Service's table.
+/// Contract: a save without a setup drops the setup keys and keeps
+/// `[subsonic.music]`, whose settings belong to the user and outlive the setup
+/// they were entered with.
 #[test]
-fn a_save_without_a_setup_removes_the_table() {
+fn a_save_without_a_setup_keeps_the_music_table() {
     let scratch = crate::TestTempDir::new();
     let path = scratch.join("config.toml");
     crate::save_config_settings_at(&subsonic_config(), &path).unwrap();
     crate::save_config_settings_at(&Config::default(), &path).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
-    let saved: toml::Value = toml::from_str(&text).unwrap();
+    let saved = crate::parse_config(&text).unwrap();
     assert!(
-        saved.get("subsonic").is_none(),
-        "the removed setup takes its table:\n{text}"
+        saved.subsonic_setup.is_none(),
+        "the setup keys rolled out:\n{text}"
     );
-    assert!(crate::parse_config(&text).unwrap().subsonic_setup.is_none());
+    assert_eq!(saved.subsonic_music.levels, ["group", "album"]);
+    assert!(!saved.subsonic_music.aggregate_libraries);
 }

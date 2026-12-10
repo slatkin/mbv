@@ -57,7 +57,9 @@ where
 
 /// The unlocked body of a Service's transactional setup removal. The caller
 /// holds the shared config lock, as [`save_setup_unlocked_at`]'s caller does.
-/// The whole `[<section_name>]` table goes, its own subsections with it.
+/// The whole `[<section_name>]` table goes, any key it carried with it. A
+/// Service whose table holds settings of its own removes them through
+/// [`clear_setup_keys_unlocked_at`] instead.
 pub(super) fn clear_setup_unlocked_at(
     config: &std::path::Path,
     section_name: &str,
@@ -70,6 +72,37 @@ pub(super) fn clear_setup_unlocked_at(
         ConfigError::lifecycle(format!("update {}: root is not a table", config.display()))
     })?;
     table.remove(section_name);
+    write_doc_at(config, &doc)
+}
+
+/// The unlocked body of a Service's transactional setup removal for a Service
+/// whose table also carries settings the user chose: only the named setup
+/// `keys` go, every other key and sub-table stays, and the table itself goes
+/// only when nothing is left in it. Subsonic's `[subsonic.music]` settings
+/// outlive the setup they were entered with, so a removal keeps them.
+pub(super) fn clear_setup_keys_unlocked_at(
+    config: &std::path::Path,
+    section_name: &str,
+    keys: &[&str],
+) -> Result<(), ConfigError> {
+    let Some(mut doc) = read_config_doc_if_present(config)? else {
+        // Nothing to remove: a missing file stays a no-op.
+        return Ok(());
+    };
+    let table = doc.as_table_mut().ok_or_else(|| {
+        ConfigError::lifecycle(format!("update {}: root is not a table", config.display()))
+    })?;
+    let Some(section) = table.remove(section_name) else {
+        return Ok(());
+    };
+    if let toml::Value::Table(mut section) = section {
+        for key in keys {
+            section.remove(*key);
+        }
+        if !section.is_empty() {
+            table.insert(section_name.to_string(), toml::Value::Table(section));
+        }
+    }
     write_doc_at(config, &doc)
 }
 

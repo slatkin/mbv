@@ -73,11 +73,15 @@ mbv SHALL store the Subsonic password only in the Subsonic Service secret file w
 - **THEN** the frame carries the error and the server URL, and no password
 
 ### Requirement: Subsonic follows the singleton Service lifecycle
-mbv SHALL repair, replace, and remove Subsonic through the Service lifecycle of the other Remote Services. A committed setup SHALL carry a persisted revision, initially 1 and raised once for each successful setup, repair, or replacement. Replacement with a different server and removal SHALL clear state owned by the previous setup and SHALL keep the state of other Services and Feeds.
+mbv SHALL repair, replace, and remove Subsonic through the Service lifecycle of the other Remote Services. A committed setup SHALL carry a persisted revision, initially 1 and raised once for each successful setup, repair, or replacement. Replacement with a different server and removal SHALL clear state owned by the previous setup and SHALL keep the state of other Services and Feeds. Removal SHALL drop only the setup's server URL, username, and revision, and SHALL keep the `[subsonic.music]` settings, which belong to the user and outlive any one setup.
 
 #### Scenario: Repair keeps owned state
 - **WHEN** the user submits a new password for the configured server
 - **THEN** the credential is replaced and Subsonic-owned state, such as queued Subsonic items, is kept
+
+#### Scenario: Removal keeps the Music settings
+- **WHEN** the user removes Subsonic and then commits a setup
+- **THEN** the Music libraries use the `[subsonic.music]` levels and aggregation the configuration already held
 
 #### Scenario: Replacement clears owned state
 - **WHEN** the user commits a different server

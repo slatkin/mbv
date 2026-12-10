@@ -8,10 +8,15 @@ use super::{
     ConfigError, ServiceKind, SubsonicSetup, clear_service_secret_result, config_path,
     parse_config, save_service_secret_at,
     service_lifecycle::{
-        clear_setup_unlocked_at, next_revision, save_setup_unlocked_at, transaction_at,
+        clear_setup_keys_unlocked_at, next_revision, save_setup_unlocked_at, transaction_at,
     },
     service_secret_path,
 };
+
+/// The keys a committed Subsonic setup owns in `[subsonic]`. A removal and a
+/// settings save without a setup drop exactly these, so `[subsonic.music]`,
+/// which holds the user's own library settings, survives both.
+pub(crate) const SUBSONIC_SETUP_KEYS: [&str; 3] = ["url", "username", "revision"];
 
 /// The unlocked setup save the transaction in [`subsonic_transaction`] calls
 /// while it holds the lock. Only the setup's own keys are written:
@@ -43,11 +48,12 @@ pub(super) fn save_subsonic_setup_unlocked_at(
     )
 }
 
-/// The unlocked setup removal, called under the same lock. The whole
-/// `[subsonic]` table goes, `[subsonic.music]` with it: those settings
-/// describe a library that no stored setup can reach.
+/// The unlocked setup removal, called under the same lock. Only the setup keys
+/// go: `[subsonic.music]` holds the user's levels and aggregation, which the
+/// next setup reads again. Dropping them made a re-setup fall back to the
+/// album-only layout under `Unknown Artist`.
 pub(super) fn clear_subsonic_setup_unlocked_at(path: &std::path::Path) -> Result<(), ConfigError> {
-    clear_setup_unlocked_at(path, "subsonic")
+    clear_setup_keys_unlocked_at(path, "subsonic", &SUBSONIC_SETUP_KEYS)
 }
 
 pub(super) fn subsonic_transaction<F>(operation: F) -> Result<(), ConfigError>
