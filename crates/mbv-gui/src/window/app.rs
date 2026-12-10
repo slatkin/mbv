@@ -42,6 +42,7 @@ use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
 use crate::window::pin::state::{PinState, pinned_columns};
+use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
@@ -205,6 +206,15 @@ pub fn App() -> Element {
     let times: Arc<dyn Times> = Arc::new(SystemTimes::new());
     let playhead = use_hook(move || Playhead::new(Arc::clone(&playhead_clock), times));
     provide_context(playhead.clone());
+    // The playing mark's steps (change `artist-page-album-sections` design D9):
+    // one phase beside the playhead, over the same clock. Its rule reads the
+    // playhead's anchor, so a stamp that pauses or stops playback rests the
+    // mark; the root's effect re-evaluates it and consumes the step timer.
+    let mark_clock = Arc::clone(&clock);
+    let mark_anchor = playhead.anchor;
+    let mark = use_hook(move || MarkPhase::new(mark_clock, mark_anchor));
+    provide_context(mark.clone());
+    use_step_rule(mark);
     let reporter = use_layout_reporter();
     provide_context(reporter);
     let widths_store =

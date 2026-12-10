@@ -771,3 +771,5 @@ fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
         titles[0]
     );
 }
+
+mod mark;

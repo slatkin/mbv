@@ -375,5 +375,8 @@ fn local_date(unix_secs: i64) -> Option<time::Date> {
         .map(|at| at.to_offset(local_offset()).date())
 }
 
+/// The playing mark's steps (D9 of `artist-page-album-sections`): the phase the
+/// mounted marks paint, read from this playhead's anchor.
+pub(crate) mod mark;
 #[cfg(test)]
 mod tests;
