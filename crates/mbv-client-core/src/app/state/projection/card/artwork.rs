@@ -81,8 +81,10 @@ impl TitleLogGate {
 /// plays shares its cache entry).
 pub(in crate::app) fn card_image_types(item: &EmbyItem) -> &'static [&'static str] {
     match item.item_type.as_str() {
-        "MusicAlbum" => MUSIC_ALBUM_IMAGE_TYPES,
-        "Audio" => &["Primary"],
+        // A track shares the album chain: its own `Primary` when it declares
+        // one, and the child-audio lookup when its address is an album
+        // container that holds no image (`EmbyItem::artwork_item_id`).
+        "MusicAlbum" | "Audio" => MUSIC_ALBUM_IMAGE_TYPES,
         "Movie" => &["Backdrop", "Primary"],
         // Every other non-music kind fetches its own images poster-first:
         // `Primary` is the item's own still (an episode's still lives on the

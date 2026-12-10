@@ -181,19 +181,25 @@ fn emby_item_should_resume_uses_its_saved_position() {
     assert!(item.should_resume());
 }
 
-/// The art address rule a user-reported bug fixed: Emby answers a track's own
-/// `Images/Primary` with HTTP 500 when the track carries no image of its own,
-/// while the album it names serves the cover, so a track addresses its album.
+/// The art address rule two user-reported bugs fixed, from opposite ends: Emby
+/// answers a track's own `Images/Primary` with HTTP 500 when the track carries
+/// no image of its own, so such a track addresses its album; and a track that
+/// does declare one owns its art, so it keeps addressing itself. A track whose
+/// album container holds no art is covered by the chain's child lookup, not by
+/// this rule.
 #[rstest]
-#[case::track_addresses_its_album("Audio", "album-1", "album-1")]
-#[case::track_with_no_album_addresses_itself("Audio", "", "id")]
-#[case::album_addresses_itself("MusicAlbum", "", "id")]
+#[case::track_without_own_art_addresses_its_album("Audio", "", "album-1", "album-1")]
+#[case::track_with_own_art_addresses_itself("Audio", "track-tag", "album-1", "id")]
+#[case::track_with_no_album_addresses_itself("Audio", "", "", "id")]
+#[case::album_addresses_itself("MusicAlbum", "", "", "id")]
 fn emby_item_artwork_item_id_cases(
     #[case] item_type: &str,
+    #[case] primary_tag: &str,
     #[case] album_id: &str,
     #[case] expected: &str,
 ) {
     let mut item = item("In the Wee Small Hours", item_type);
+    item.image_tags.primary = primary_tag.into();
     item.album_id = album_id.into();
     assert_eq!(item.artwork_item_id(), expected);
 }
@@ -203,9 +209,9 @@ fn emby_item_artwork_tags_follow_the_address() {
     let mut track = item("In the Wee Small Hours", "Audio");
     track.album_id = "album-1".into();
     track.image_tags.primary = "track-tag".into();
-    assert_eq!(track.artwork_tags(), EmbyImageTags::default());
-    track.album_id.clear();
     assert_eq!(track.artwork_tags().primary, "track-tag");
+    track.image_tags.primary.clear();
+    assert_eq!(track.artwork_tags(), EmbyImageTags::default());
 }
 
 #[test]

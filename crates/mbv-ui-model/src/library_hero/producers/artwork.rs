@@ -194,9 +194,9 @@ pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<Ar
 }
 
 /// Music's image chain and cache key (design D5): albums use the shared album
-/// chain under the album's `{id}:P` key; a track addresses the album its art
-/// lives on ([`EmbyItem::artwork_item_id`]) with the `Primary` chain, under that
-/// same `{id}:P` key — the queue-card convention. A track that names no album
+/// chain under the album's `{id}:P` key; a track addresses the item its art
+/// lives on ([`EmbyItem::artwork_item_id`]) with that same chain, under the
+/// album's key — the queue-card convention. A track that names no album
 /// addresses itself.
 fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
     if item.item_type == "MusicAlbum" {
@@ -206,7 +206,10 @@ fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
     (!item_id.is_empty()).then(|| ArtworkSource::Emby {
         item_id: item_id.to_owned(),
         series_id: String::new(),
-        image_types: vec!["Primary".into()],
+        image_types: MUSIC_ALBUM_IMAGE_TYPES
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         cache_key: format!("{item_id}:P"),
     })
 }

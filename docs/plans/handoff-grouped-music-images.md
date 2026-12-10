@@ -87,8 +87,9 @@ rather than adding one.
 not set to an instance of an object`) for an Audio item without an image of its
 own, so the `AudioChild` chain's child step fails and an album with a cover in
 the Emby client painted the placeholder. `GET /Items/{album}/Images/Primary`
-answers `200 image/jpeg`. The chain is now album-`Primary`-first with the
-`AudioChild` lookup as fallback, and every art surface addresses a track's album
-rather than the track (`EmbyItem::artwork_item_id`, invariant 41). The two
-remaining risks above still stand; risk 1 is why the disk cache is only written
-from bytes a fetch actually read.
+answers `200 image/jpeg`. The chain is now `Primary`-then-`AudioChild`, and
+every art surface addresses the item that holds the art: the item itself when
+it declares `ImageTags.Primary`, else the album a track names
+(`EmbyItem::artwork_item_id`, invariant 41). The two remaining risks above still
+stand; risk 1 is why the disk cache is only written from bytes a fetch actually
+read.
