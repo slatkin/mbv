@@ -2527,6 +2527,6 @@ the playing track's album, else the body's only album, else no section. The
 store writes the default once it is decidable — a playing row is present, or
 every album heading has a track row under it, or the body holds only one
 album — because the tracks arrive after the headings. Until then the body
-folds with the same default. A press on a header first stores the default,
-then toggles. The press stays in the window: the core and the Owner never see
-it.
+folds with the same default. A press on a header stores that section as the
+open one, or no section when the header already shows open. The press stays in
+the window: the core and the Owner never see it.

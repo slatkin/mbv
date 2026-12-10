@@ -405,14 +405,9 @@ li[data-row-motion="leave"] {
 	--list-row-fill-striped: transparent;
 	--workspace-card-radius: 0;
 	--workspace-card-gap: 0px;
-}
-
-/* A hovered Tracklist row paints no veil of its own either, over the row or
-   under its controls: the pointer's controls still show over its trailing end,
-   and the row under them stays as plain as its neighbours. */
-[data-workspace-tracklist] .row-hover-row:hover .row-hover-face,
-[data-workspace-tracklist] .row-hover-row:hover .row-hover-actions {
-	background-image: none !important;
+	/* A hovered row paints no veil either, over the row or under its controls.
+	   The controls' own `--hover-veil` stays. */
+	--row-hover-veil: transparent;
 }
 
 /* The control's look tokens (gui-component-architecture design D10): one name
@@ -2743,8 +2738,8 @@ button:disabled {
 .row-hover-row:hover .row-hover-face,
 .row-hover-row:hover .row-hover-actions {
 	background-image: linear-gradient(
-		var(--hover-veil, var(--canvas-hover-veil)),
-		var(--hover-veil, var(--canvas-hover-veil))
+		var(--row-hover-veil, var(--hover-veil, var(--canvas-hover-veil))),
+		var(--row-hover-veil, var(--hover-veil, var(--canvas-hover-veil)))
 	) !important;
 }
 

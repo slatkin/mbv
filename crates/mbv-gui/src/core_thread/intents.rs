@@ -38,7 +38,6 @@ use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::context_menu::ContextMenuTargets;
 use mbv_ui_msg::{Msg, QueueInsertAt, QueueRequest, ShellRequest};
 
-use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_slot};
@@ -281,12 +280,11 @@ fn paints_hero_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
     if section.list.id == *list {
         return true;
     }
-    match section.hero.as_ref().map(|hero| &hero.body) {
-        Some(GuiHeroBodyFrame::Workspace(body) | GuiHeroBodyFrame::Tracklist(body)) => {
-            body.id == *list
-        }
-        Some(GuiHeroBodyFrame::None) | None => false,
-    }
+    section
+        .hero
+        .as_ref()
+        .and_then(|hero| hero.body.list())
+        .is_some_and(|body| body.id == *list)
 }
 
 #[cfg(test)]

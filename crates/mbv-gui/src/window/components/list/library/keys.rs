@@ -158,11 +158,7 @@ pub fn route_library_list_key(
 /// The Hero's body list (task 8.3): the shown Hero's body, or `None` while the
 /// Hero paints none.
 fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
-    match &section.hero.as_ref()?.body {
-        crate::bridge::frame::hero::GuiHeroBodyFrame::Workspace(body)
-        | crate::bridge::frame::hero::GuiHeroBodyFrame::Tracklist(body) => Some(body),
-        crate::bridge::frame::hero::GuiHeroBodyFrame::None => None,
-    }
+    section.hero.as_ref()?.body.list()
 }
 
 /// Route one key over the Hero's body (design D7, task 8.3): Enter

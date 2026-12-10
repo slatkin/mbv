@@ -598,20 +598,11 @@ impl ListStates {
         });
     }
 
-    /// Open one album section, or close the open one (change
+    /// Open one album section, or close every section with `None` (change
     /// `artist-page-album-sections` design D4): the accordion keeps at most one
-    /// section open, so a press on another header replaces the open one, and a
-    /// press on the open header closes it — the state then holds `Some(None)`,
-    /// which a seed never reopens.
-    pub fn toggle_section(&self, id: &GuiListId, key: &GuiRowKey) {
-        self.write(id, |state| {
-            let open = state.sections.clone().flatten();
-            state.sections = Some(if open.as_ref() == Some(key) {
-                None
-            } else {
-                Some(key.clone())
-            });
-        });
+    /// section open. A close stores `Some(None)`, which a seed never reopens.
+    pub fn set_section(&self, id: &GuiListId, open: Option<GuiRowKey>) {
+        self.write(id, |state| state.sections = Some(open));
     }
 
     /// Seed the album section a Tracklist body opens (change
@@ -702,13 +693,6 @@ impl ListStates {
     }
 }
 
-/// Whether `row` heads an album section: an expandable `Heading` row, which is
-/// the album header a Music artist page's body builds for one album (change
-/// `artist-page-album-sections` design D3).
-fn is_album(row: &GuiListRowFrame) -> bool {
-    row.role == GuiRowRole::Heading && row.expandable
-}
-
 /// The album section a Tracklist body opens first (change
 /// `artist-page-album-sections` design D4): the heading of the album the
 /// playing row belongs to, else the body's only album heading, else `None`.
@@ -717,11 +701,11 @@ fn is_album(row: &GuiListRowFrame) -> bool {
 #[must_use]
 pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
     if let Some(index) = rows.iter().position(|row| row.playing)
-        && let Some(album) = rows[..index].iter().rev().find(|row| is_album(row))
+        && let Some(album) = rows[..index].iter().rev().find(|row| row.heads_section())
     {
         return Some(album.key.clone());
     }
-    let mut albums = rows.iter().filter(|row| is_album(row));
+    let mut albums = rows.iter().filter(|row| row.heads_section());
     let only = albums.next();
     if albums.next().is_some() {
         return None;
@@ -744,16 +728,16 @@ pub fn sections_decidable(rows: &[GuiListRowFrame]) -> bool {
     if rows.iter().any(|row| row.playing) {
         return true;
     }
-    let headers = rows.iter().filter(|row| is_album(row)).count();
+    let headers = rows.iter().filter(|row| row.heads_section()).count();
     if headers < 2 {
         return true;
     }
     rows.iter().enumerate().all(|(index, row)| {
-        !is_album(row)
+        !row.heads_section()
             || rows
                 .iter()
                 .skip(index + 1)
-                .take_while(|next| !is_album(next))
+                .take_while(|next| !next.heads_section())
                 .any(|track| track.role == GuiRowRole::Leaf)
     })
 }

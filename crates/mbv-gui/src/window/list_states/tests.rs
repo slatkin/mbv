@@ -265,26 +265,6 @@ fn the_default_section_opens_the_playing_album_else_the_only_one(
     );
 }
 
-/// Contract (change `artist-page-album-sections` design D4): a toggle opens one
-/// section and closes the open one, and a press on the open section closes it.
-#[rstest]
-#[case::nothing_open(Sections::Unseeded, "B", Sections::Open("B".to_owned()))]
-#[case::another_section(
-    Sections::Open("A".to_owned()),
-    "B",
-    Sections::Open("B".to_owned())
-)]
-#[case::the_open_section(Sections::Open("A".to_owned()), "A", Sections::Closed)]
-fn a_toggle_opens_one_section_and_closes_the_open_one(
-    #[case] before: Sections,
-    #[case] press: &str,
-    #[case] after: Sections,
-) {
-    let press = GuiRowKey::new(press);
-    let held = section_case(before, move |states, id| states.toggle_section(id, &press));
-    assert_eq!(held, after, "the toggle left the wrong section open");
-}
-
 /// Contract (change `artist-page-album-sections` design D4): the first frame's
 /// default opens the section, and a state that already holds a section fact
 /// keeps it — a closed section stays closed under a later seed.

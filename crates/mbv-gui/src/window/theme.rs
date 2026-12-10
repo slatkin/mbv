@@ -10,6 +10,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::theme::{GuiChrome, GuiRole, GuiTheme};
 use crate::window::sections::Sections;
+use crate::window::truncate::TextStyle;
 
 /// The CSS custom property a role colour writes to (D6): the `mbv` prefix
 /// plus the role's camelCase wire name, such as `--mbv-textPrimary`. The
@@ -43,6 +44,13 @@ pub fn canvas_var(name: &str) -> String {
 /// one face, one weight, and one tracking.
 pub const HEADING_STYLE: &str =
     "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
+
+/// [`HEADING_STYLE`] at `size` CSS pixels, as the measure a truncated heading
+/// reads. Keep the two in step.
+#[must_use]
+pub fn heading_text_style(size: f32) -> TextStyle {
+    TextStyle::mono(size, 500.0).tracking(0.14)
+}
 
 /// The Queue column's `--ef-*` palette names (design D1 of
 /// `gui-queue-panel-redesign`): the Everforest Dark Hard values the redesign's

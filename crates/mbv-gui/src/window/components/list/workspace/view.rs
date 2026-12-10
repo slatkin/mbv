@@ -3,7 +3,8 @@
 //!
 //! The view paints one of the level's two looks ([`WorkspaceLook`], change
 //! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
-//! and the `Tracklist` of the Music artist page's body. A Tracklist body folds
+//! and the `Tracklist` of a Music Hero's body (the album page's tracks, or the
+//! artist page's albums over their tracks). A Tracklist body folds
 //! each closed album section's tracks away before the base builds a row, so the
 //! layout, the scroll range, and the drag source name only the rows the user
 //! sees (design D5).
@@ -52,22 +53,22 @@ use super::sections::fold_sections;
 use super::source::{WorkspaceCells, WorkspaceSource, workspace_rows};
 
 /// The look one Workspace table paints (change `artist-page-album-sections`
-/// design D2): the `Table` of a Hero's list band, and the `Tracklist` of the
-/// Music artist page's body, whose rows are album sections.
+/// design D2): the `Table` of a Hero's list band, and the `Tracklist` of a
+/// Music Hero's body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceLook {
     /// A Hero's list band: every row of the frame paints, under the column
     /// header row.
     Table,
-    /// The artist page's body: an expandable heading opens and closes the
-    /// tracks under it, and the view folds the closed sections away.
+    /// A Music Hero's body: an expandable heading (the artist page's albums)
+    /// opens and closes the tracks under it, and the view folds the closed
+    /// sections away.
     Tracklist,
 }
 
-/// The level's look tokens (design D10): the heading values the artist page's
-/// album labels paint, and the frame divider's `0` — the column header row's
-/// own rule separates the band from the rows.
-const TOKENS: &str = "--list-frame-divider: 0; --list-heading-padding: 12px 8px 8px; --list-heading-family: var(--font-mono); --list-heading-size: 12px; --list-heading-weight: 400; --list-heading-spacing: 0.08em; --list-heading-transform: none; --list-heading-tone: var(--canvas-type-label);";
+/// The level's look tokens (design D10): the frame divider's `0` — the column
+/// header row's own rule separates the band from the rows.
+const TOKENS: &str = "--list-frame-divider: 0;";
 
 /// The root marker a `Tracklist` body paints (design D2): the stylesheet
 /// flattens the table's cards and stops its plays-and-stripes fills at it, so a
@@ -94,7 +95,7 @@ pub fn WorkspaceView(
     let states = consume_context::<ListStates>();
     let id = frame.id.clone();
     let state = states.state(&id);
-    let heights = workspace_heights(look);
+    let heights = workspace_heights();
 
     // The Tracklist look's fold (design D5): the section the list state holds
     // open decides which tracks paint, and the frame's own default while no
@@ -102,15 +103,16 @@ pub fn WorkspaceView(
     // one it seeds. The fold runs before the rows are built, so the heights,
     // the virtual window, the scroll extent, and the drag source see only the
     // rows the user sees. The default comes from the whole body, which the fold
-    // then narrows, so a header's press seeds the section the first frame
-    // opened (design D4).
-    let (frame, open, seed) = match look {
-        WorkspaceLook::Table => (frame, None, None),
+    // then narrows (design D4).
+    let (frame, open) = match look {
+        WorkspaceLook::Table => (frame, None),
         WorkspaceLook::Tracklist => {
-            let seed = default_section(&frame.rows);
-            let open = state.sections.clone().unwrap_or_else(|| seed.clone());
+            let open = state
+                .sections
+                .clone()
+                .unwrap_or_else(|| default_section(&frame.rows));
             let rows = Arc::from(fold_sections(&frame.rows, open.as_ref()));
-            (GuiListFrame { rows, ..frame }, open, seed)
+            (GuiListFrame { rows, ..frame }, open)
         }
     };
 
@@ -131,7 +133,7 @@ pub fn WorkspaceView(
     // its box in the list's table — the place a press names to arm the drag
     // (design D3).
     let cached = ListRows::new(
-        workspace_rows(&frame, fit, look, open.as_ref(), seed.as_ref()),
+        workspace_rows(&frame, fit, look, open.as_ref()),
         heights,
         Some(&sink),
     );

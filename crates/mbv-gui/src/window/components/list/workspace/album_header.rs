@@ -13,8 +13,8 @@
 //! Blitz paints no `text-overflow`.
 //!
 //! The header is a button, and its press is the window's alone (design D4): it
-//! seeds the body's section state with the frame's default and then toggles the
-//! pressed section, so a press closes a header the default opened. It sends no
+//! stores the pressed section as the open one, or no section while the header
+//! paints open — also while the default opened it. It sends no
 //! `GuiListAct`, so the core and the Owner never see it. It is no drag source,
 //! paints no hover control, and opens no menu: the level paints its own header
 //! instead of the shared row body.
@@ -31,8 +31,8 @@ use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
-use crate::window::theme::{HEADING_STYLE, canvas_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::theme::{HEADING_STYLE, canvas_var, heading_text_style};
+use crate::window::truncate::Truncate;
 
 use super::source::{AlbumSection, WorkspaceCells};
 
@@ -78,12 +78,8 @@ pub(super) fn album_header(
         "height: 100%; gap: {HEADER_GAP_PX}px; padding: 0 {HEADER_PADDING_PX}px; background: none; border: 0; text-align: left; cursor: pointer;"
     );
     let id = section.id.clone();
-    let seed = section.seed.clone();
-    let key = paint.row.key.clone();
-    let press = move |_: MouseEvent| {
-        states.seed_sections(&id, seed.clone());
-        states.toggle_section(&id, &key);
-    };
+    let next = (!section.open).then(|| paint.row.key.clone());
+    let press = move |_: MouseEvent| states.set_section(&id, next.clone());
     rsx! {
         div {
             class: "flex",
@@ -100,7 +96,7 @@ pub(super) fn album_header(
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1".to_owned(),
                     css: title_style,
-                    style: TextStyle::mono(HEADER_FONT_PX, 500.0).tracking(0.14),
+                    style: heading_text_style(HEADER_FONT_PX),
                     attrs: vec![Attribute::new(
                         "data-list-heading",
                         cells.title.clone(),

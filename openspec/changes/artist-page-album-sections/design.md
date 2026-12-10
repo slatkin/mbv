@@ -70,7 +70,7 @@ pub sections: Option<Option<GuiRowKey>>,
 The accordion (decision Q1) keeps at most one section open, so the open set is an `Option<GuiRowKey>`.
 
 - **Seed** (decisions Q5 and the brief): when a Tracklist body with expandable headings first paints and `sections` is `None`, `HeroView`'s item effect stores the default: the heading of the album that holds the playing track, if the body has it; else the only heading of a one-album body; else none. The first paint computes the same default, so no frame shows a different state.
-- **Toggle** (`ListStates::toggle_section(id, key)`): a press on the open section's header stores `Some(None)`. A press on another header stores `Some(Some(key))`, which closes the section that was open.
+- **Toggle** (`ListStates::set_section(id, open)`): a press on the open section's header stores `Some(None)`. A press on another header stores `Some(Some(key))`, which closes the section that was open.
 - **Lifetime** (decision Q2): the list map keeps each id's state for the session and never prunes it, so returning to an artist shows its sections as the user left them. A track change does not touch the stored state. A restart starts with an empty map.
 
 The playing album comes from the body frame: the album heading above the row whose `playing` is true.
@@ -83,8 +83,8 @@ The press is window-only. It sends no `GuiListAct`, so the core and the Owner ne
 (`sections_decidable` in `window/list_states.rs`): a playing row is present,
 or every album heading has a track row under it, or there is only one album.
 Until then the view folds with the same default, computed from the frame
-while `sections` is still `None`. A header press first stores the default,
-then toggles (`album_header.rs`).
+while `sections` is still `None`. A header press stores the new fact from
+the open state the header painted (`album_header.rs`).
 
 ### D5. The Workspace level folds closed sections before it lays out rows
 
@@ -92,7 +92,7 @@ For a Tracklist body, a new pure function `fold_sections(rows, open)` in `worksp
 
 ### D6. The album header is the Workspace level's own painter
 
-A new `workspace/album_header.rs` paints an expandable heading. The shared host gives an expandable `Heading` row to the level's `paint_row` hook. A non-expandable heading keeps the base heading painter. The header is a `button` whose press calls `toggle_section`. It is not a drag source, it paints no hover controls, and it opens no row menu.
+A new `workspace/album_header.rs` paints an expandable heading. The shared host gives an expandable `Heading` row to the level's `paint_row` hook. A non-expandable heading keeps the base heading painter. The header is a `button` whose press calls `set_section`. It is not a drag source, it paints no hover controls, and it opens no row menu.
 
 Look, from the mockup (paint only, so no spec text):
 

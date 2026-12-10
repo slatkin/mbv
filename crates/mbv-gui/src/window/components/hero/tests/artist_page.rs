@@ -1,9 +1,8 @@
 //! The artist page's album sections under the Hero's body (change
 //! `artist-page-album-sections` design D4, task 3.2): the section the body
-//! opens on its first frame, the body whose tracks have not all arrived, and
-//! the header press's toggle. The parts' looks and the fold are the
-//! stylesheet's and the view's work, so no test opens a window, sleeps, or
-//! reaches the core.
+//! opens on its first frame, and the body whose tracks have not all arrived.
+//! The parts' looks and the fold are the stylesheet's and the view's work, so
+//! no test opens a window, sleeps, or reaches the core.
 
 use super::*;
 
@@ -156,25 +155,5 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
         fixture.lists.state(&body).sections,
         Some(Some(album_key("Second"))),
         "the arriving track rows did not open the playing track's album"
-    );
-}
-
-/// Contract (change `artist-page-album-sections` design D4): the header
-/// press's act is `ListStates::toggle_section` against the body list's own id
-/// and the pressed heading's key, so a press on the section the seed opened
-/// closes it — the store then holds `Some(None)`, which no seed reopens.
-#[test]
-fn a_press_on_the_seeded_open_header_closes_it() {
-    let mut fixture = Fixture::built(artist_page(Some(0)));
-    let lists = fixture.lists.clone();
-    let pressed = album_key("First");
-    fixture.in_runtime(move || {
-        lists.toggle_section(&GuiListId::new(ARTIST_BODY), &pressed);
-    });
-
-    assert_eq!(
-        fixture.lists.state(&GuiListId::new(ARTIST_BODY)).sections,
-        Some(None),
-        "a press on the open album header did not close its section"
     );
 }

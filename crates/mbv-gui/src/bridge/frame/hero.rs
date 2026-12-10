@@ -167,6 +167,18 @@ pub enum GuiHeroBodyFrame {
     Tracklist(GuiListFrame),
 }
 
+impl GuiHeroBodyFrame {
+    /// The list the body paints, whichever look it takes; `None` while the
+    /// Hero paints no body band.
+    #[must_use]
+    pub fn list(&self) -> Option<&GuiListFrame> {
+        match self {
+            Self::Workspace(body) | Self::Tracklist(body) => Some(body),
+            Self::None => None,
+        }
+    }
+}
+
 /// One labelled Hero fact row (design D1): the window paints the label word
 /// from the label enum, and the value through its typed segments.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -27,7 +27,7 @@ use crate::window::clock::{Clock, FiredTimers, TimerId};
 const STEP_MS: u64 = 250;
 
 /// How many steps the phase walks before it wraps.
-const STEPS: u8 = 4;
+pub(in crate::window) const STEPS: u8 = 4;
 
 /// The mark's phase (D9): the step signal, the count of mounted marks that
 /// decides whether it moves, and the timer that moves it. Provided as context

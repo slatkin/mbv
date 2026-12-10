@@ -7,9 +7,9 @@
 //! runs before the level builds its rows, so the heights, the virtual window,
 //! the scroll extent, and the drag source see only the rows the user sees.
 //!
-//! A heading that opens nothing — the Audiobooks chapter band, the flat table's
-//! letter heading — closes none of the rows under it, and a body with no heading
-//! at all keeps every row, as the album page's own tracklist does.
+//! A heading that opens nothing closes none of the rows under it, and a body
+//! with no heading at all keeps every row, as the album page's own tracklist
+//! does.
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
 
@@ -26,7 +26,7 @@ pub(super) fn fold_sections(
     // first heading belong to no section, so they paint.
     let mut shown = true;
     for row in rows {
-        if row.role == GuiRowRole::Heading && row.expandable {
+        if row.heads_section() {
             shown = open == Some(&row.key);
         }
         if shown || row.role != GuiRowRole::Leaf {

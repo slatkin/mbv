@@ -104,9 +104,6 @@ pub(super) struct AlbumSection {
     pub(super) open: bool,
     /// The body list whose section state a press writes.
     pub(super) id: GuiListId,
-    /// The section the body's first frame opens, which a press seeds before it
-    /// toggles, so a press closes a header the default opened.
-    pub(super) seed: Option<GuiRowKey>,
 }
 
 /// The rows of one body with the level's cells (change `artist-page-album-sections`
@@ -119,14 +116,13 @@ pub(super) fn workspace_rows(
     fit: WorkspaceFit,
     look: WorkspaceLook,
     open: Option<&GuiRowKey>,
-    seed: Option<&GuiRowKey>,
 ) -> Vec<ListRow<GuiRowKey, WorkspaceCells>> {
     let mut position = 0usize;
     frame
         .rows
         .iter()
         .map(|row| {
-            let section = album_section(row, &mut position, open, &frame.id, seed);
+            let section = album_section(row, &mut position, open, &frame.id);
             ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section))
         })
         .collect()
@@ -139,9 +135,8 @@ fn album_section(
     position: &mut usize,
     open: Option<&GuiRowKey>,
     id: &GuiListId,
-    seed: Option<&GuiRowKey>,
 ) -> Option<AlbumSection> {
-    if row.role != GuiRowRole::Heading || !row.expandable {
+    if !row.heads_section() {
         return None;
     }
     let at = *position;
@@ -150,7 +145,6 @@ fn album_section(
         position: at,
         open: open == Some(&row.key),
         id: id.clone(),
-        seed: seed.cloned(),
     })
 }
 

@@ -27,7 +27,7 @@
 use dioxus_native::prelude::*;
 use std::fmt::Write as _;
 
-use crate::window::playhead::mark::{MarkPhase, use_mounted_mark};
+use crate::window::playhead::mark::{MarkPhase, STEPS, use_mounted_mark};
 
 /// The props the former call sites pass: the icon's size in CSS pixels
 /// (Lucide's default 24) and extra classes merged into the svg's `class`.
@@ -554,8 +554,8 @@ const REST_BARS: Bars = [("7.2", "16.8"), ("0", "24"), ("12", "12")];
 /// `artist-page-album-sections` design D9): the same three heights one place
 /// round, so the mark reads as its own three bars at other lengths. Every bar
 /// hangs from the box's floor, so a bar grows and shrinks in place.
-const STEP_BARS: [Bars; 4] = [
-    [("7.2", "16.8"), ("0", "24"), ("12", "12")],
+const STEP_BARS: [Bars; STEPS as usize] = [
+    REST_BARS,
     [("0", "24"), ("12", "12"), ("7.2", "16.8")],
     [("12", "12"), ("7.2", "16.8"), ("0", "24")],
     [("0", "24"), ("7.2", "16.8"), ("12", "12")],

@@ -677,6 +677,26 @@ fn a_press_on_an_album_header_toggles_its_section_and_sends_no_act() {
     );
 }
 
+/// Contract (change `artist-page-album-sections` design D4): a press on a closed
+/// album header opens its section.
+#[test]
+fn a_press_on_a_closed_album_header_opens_its_section() {
+    let mut table = painted_table(
+        tracklist_body(&[(ALBUM, Some("2013")), (NEXT_ALBUM, None)]),
+        WorkspaceLook::Tracklist,
+    );
+    let header = table.centre("[data-list-row=\"heading\"]", 1);
+
+    table.click(header);
+    table.settle();
+
+    assert_eq!(
+        table.sections.state(&list_id()).sections,
+        Some(Some(GuiRowKey::new(NEXT_ALBUM))),
+        "the press did not open the pressed section"
+    );
+}
+
 /// Contract (change `artist-page-album-sections` design D1, D6): an album header
 /// paints its title in the swatch colour of its position among the body's album
 /// headings, so two adjacent headers are told apart.

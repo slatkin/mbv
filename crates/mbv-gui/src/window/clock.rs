@@ -122,12 +122,11 @@ impl FiredTimers {
     /// Whether `timer` fired, and remove it: the armed surface consumes its
     /// own id, so the router cannot grow.
     pub fn take(&mut self, timer: TimerId) -> bool {
-        let mut timers = self.timers.cloned();
-        let Some(index) = timers.iter().position(|armed| *armed == timer) else {
+        let found = self.timers.read().iter().position(|armed| *armed == timer);
+        let Some(index) = found else {
             return false;
         };
-        timers.remove(index);
-        self.timers.set(timers);
+        self.timers.write().remove(index);
         true
     }
 }
