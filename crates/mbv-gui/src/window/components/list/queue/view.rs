@@ -233,6 +233,7 @@ pub fn QueueView(
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
+        collapse_shift: 0.0,
         source: &source,
         cached: &cached,
         heights,

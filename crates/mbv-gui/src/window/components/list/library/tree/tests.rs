@@ -30,6 +30,7 @@ use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::{Collections, collections, parent_index};
 use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
+use crate::window::components::list::RowMotion;
 
 mod collection;
 mod motion;
@@ -644,12 +645,14 @@ fn offset_in_view(list: &ListRows<GuiRowKey, TreeExtra>, key: &GuiRowKey, scroll
 const SCROLL: f32 = 100.0;
 
 /// What the anchor test reads back: the row's offset in the view before the
-/// open, the offset it holds after the settle, and the scroll offset written.
-type AnchorAnswer = Rc<RefCell<Option<(f32, f32, f32)>>>;
+/// open, the offset it holds after the settle, the scroll offset written, the
+/// content's collapse shift, and the height of the rows shrinking out.
+type AnchorAnswer = Rc<RefCell<Option<(f32, f32, f32, f32, f32)>>>;
 
 /// Contract (design D2, spec "the opened node's row stays at the same place in
 /// the list's view"): an open that closes a sibling above the row scrolls the
-/// list by the closed rows' height, so the row keeps its offset in the view.
+/// list by the closed rows' height, so the row keeps its offset in the view,
+/// and the content slides back over that height while those rows shrink.
 #[test]
 fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
     let frame = accordion_frame();
@@ -680,23 +683,38 @@ fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
                 GuiListAct::Toggle(key("Season two"), true),
             ));
             let after = painted_list(&frame, &states.state(&id));
-            settle_anchor(&states, &id, &after.rows, &after.layout);
+            settle_anchor(
+                &states,
+                &id,
+                &after.rows,
+                &after.layout,
+                library_heights(&frame),
+            );
             let settled = states.scroll(&id).scroll_top;
             assert!(
                 states.state(&id).pending_anchor.is_none(),
                 "the settle left the anchor pending"
             );
+            let heights = library_heights(&frame);
+            let leaving = after
+                .rows
+                .iter()
+                .filter(|row| row.motion == RowMotion::Leave)
+                .map(|row| heights.of(row))
+                .sum();
             *captured.borrow_mut() = Some((
                 viewed,
                 offset_in_view(&after, &key("Season two"), settled),
                 settled,
+                states.state(&id).motion.map_or(0.0, |motion| motion.shift),
+                leaving,
             ));
             rsx! {}
         },
         (frame, captured),
     );
     vdom.rebuild_in_place();
-    let (viewed, kept, settled) = answer.borrow().expect("the anchor test ran");
+    let (viewed, kept, settled, shift, leaving) = answer.borrow().expect("the anchor test ran");
     assert!(
         (kept - viewed).abs() < 0.01,
         "the opened row moved in the view: {viewed} became {kept}"
@@ -704,5 +722,9 @@ fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
     assert!(
         settled < SCROLL,
         "the sibling the open closed did not move the list"
+    );
+    assert!(
+        leaving > 0.0 && (shift - leaving).abs() < 0.01,
+        "the rows closing above would move the opened row: {shift} for {leaving}"
     );
 }

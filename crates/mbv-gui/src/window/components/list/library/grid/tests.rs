@@ -257,6 +257,7 @@ fn tile_grid() -> Element {
         None,
     );
     let wiring = ViewportWiring {
+        collapse_shift: 0.0,
         source: &source,
         cached: &cached,
         heights,

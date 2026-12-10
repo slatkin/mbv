@@ -165,7 +165,7 @@ fn motion_after(
 }
 
 /// Contract (change `tree-accordion-animated-toggles`): an open grows the row it
-/// reveals and shrinks the open siblings the tree painted below it, and a close
+/// reveals and shrinks the open siblings the tree painted, and a close
 /// shrinks the row's own children.
 #[rstest]
 #[case::an_open_below_the_sibling(
@@ -174,7 +174,8 @@ fn motion_after(
     TreeMotion {
         grow: vec![key("Season")],
         shrink: vec![key("Season two")],
-        timer: None,
+        anchor: Some(56.0),
+        ..TreeMotion::default()
     },
 )]
 #[case::an_open_above_the_sibling(
@@ -182,8 +183,9 @@ fn motion_after(
     GuiListAct::Toggle(key("Season two"), true),
     TreeMotion {
         grow: vec![key("Season two")],
-        shrink: Vec::new(),
-        timer: None,
+        shrink: vec![key("Season")],
+        anchor: Some(140.0),
+        ..TreeMotion::default()
     },
 )]
 #[case::a_close(
@@ -192,7 +194,7 @@ fn motion_after(
     TreeMotion {
         grow: Vec::new(),
         shrink: vec![key("Season")],
-        timer: None,
+        ..TreeMotion::default()
     },
 )]
 fn a_toggle_records_the_rows_it_moves(
@@ -232,8 +234,9 @@ fn a_second_toggle_replaces_the_record() {
         motion,
         Some(TreeMotion {
             grow: vec![key("Other")],
-            shrink: Vec::new(),
-            timer: None,
+            shrink: vec![key("Show")],
+            anchor: Some(140.0),
+            ..TreeMotion::default()
         }),
         "the second write left the record the first one wrote"
     );
@@ -258,7 +261,7 @@ fn only_the_rows_a_growing_node_revealed_are_marked_enter() {
         motion: Some(TreeMotion {
             grow: vec![key("Season")],
             shrink: Vec::new(),
-            timer: None,
+            ..TreeMotion::default()
         }),
         ..ListState::default()
     };
@@ -285,7 +288,7 @@ fn a_closed_nodes_children_paint_leave_and_carry_no_open_fact() {
         motion: Some(TreeMotion {
             grow: Vec::new(),
             shrink: vec![key("Season")],
-            timer: None,
+            ..TreeMotion::default()
         }),
         ..ListState::default()
     };

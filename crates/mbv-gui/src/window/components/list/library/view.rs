@@ -259,6 +259,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // it would never paint.
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     let wiring = ViewportWiring {
+        collapse_shift: 0.0,
         source: &source,
         cached: &cached,
         heights,

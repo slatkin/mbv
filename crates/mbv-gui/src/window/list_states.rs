@@ -72,10 +72,15 @@ pub struct TreeMotion {
     /// The keys whose children the write revealed: they grow from no height.
     pub grow: Vec<GuiRowKey>,
     /// The keys the write closed: their children shrink to no height. An open
-    /// names only the siblings below the row it opened, because the scroll
-    /// anchor keeps the opened row still while the siblings above it close at
-    /// once.
+    /// names the open siblings of the row it opened.
     pub shrink: Vec<GuiRowKey>,
+    /// The opened row's offset in view at the write: the most of a closing
+    /// sibling above it that the user can see, so only that much of it animates.
+    pub anchor: Option<f32>,
+    /// The height the list's content moves up by and slides back from while the
+    /// rows above the opened row shrink, so the content above them moves and the
+    /// opened row does not.
+    pub shift: f32,
     /// The one-shot timer that retires the record, `None` until the moving rows
     /// first paint.
     pub timer: Option<TimerId>,

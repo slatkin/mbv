@@ -229,11 +229,14 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 if pending_spacer.is_some() || pending_heading.is_some() {
                     close_run(&mut rows, &mut run);
                 }
-                if let Some(spacer) = pending_spacer.take() {
-                    rows.push(ListRow::from_frame(spacer, TreeExtra::None));
-                }
-                if let Some(heading) = pending_heading.take() {
-                    rows.push(ListRow::from_frame(heading, TreeExtra::None));
+                // A heading or spacer moves with the row it comes before.
+                for above in [pending_spacer.take(), pending_heading.take()]
+                    .into_iter()
+                    .flatten()
+                {
+                    let mut above = ListRow::from_frame(above, TreeExtra::None);
+                    above.motion = inherited;
+                    rows.push(above);
                 }
                 let extra = item_extra(row, &mut rows, &mut run, &mut run_depth, &mut sibling);
                 // A row that is shrinking out is no fact of the list's: the

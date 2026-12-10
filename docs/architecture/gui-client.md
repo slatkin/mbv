@@ -2405,10 +2405,14 @@ An open or close animates the rows it moves, so an expansion registers as a
 change and not as a jump: 150 ms, ease-out, the child rows growing from no
 height and fading in and the closed node's rows shrinking and fading out while
 the rows below slide. The write records the keys in the list state's
-`motion: Option<TreeMotion>`: an open grows the row it reveals and shrinks the
-open siblings the tree painted *below* it, because the scroll anchor already
-keeps the opened row still while a sibling above closes at once; a close
-shrinks its own node. The row build marks every row under a grow key `Enter`
+`motion: Option<TreeMotion>`: an open grows the row it reveals and shrinks its
+open siblings; a close shrinks its own node. Rows that shrink above the opened
+row would carry it down by their height, so the anchor settle records that
+height as the record's `shift`, and the shell starts the scroll content that far
+up and slides it back (`list-collapse-shift`, the same span and curve), which
+keeps the opened row still. Only the shrinking rows nearest the opened row, as
+far as its offset in view, stay painted. Headings and spacers move with the row
+they come before. The row build marks every row under a grow key `Enter`
 and every row under a shrink key `Leave` — a closed node's rows still paint
 while they shrink, which the plain open chain would drop at once — and the
 shell puts `data-row-motion="enter|leave"` on the row's `li`, which the

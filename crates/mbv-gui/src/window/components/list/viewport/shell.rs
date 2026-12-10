@@ -88,6 +88,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub on_scroll: Callback<f32>,
     /// Whether the list reports its rows in view to the core, through its sink.
     pub report_rows_in_view: bool,
+    /// The height the content slides down by while rows above it shrink out, `0`
+    /// on a list with none.
+    pub collapse_shift: f32,
 }
 
 /// The list's scroll shell over its rows (design D3): the list's notice line,
@@ -152,7 +155,7 @@ where
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
     // when it changes.
-    let scrolled = painted_window(rows, layout, view, wiring.heights);
+    let scrolled = painted_window(rows, layout, view, wiring.heights, wiring.collapse_shift);
     let painted = &rows[scrolled.start..scrolled.end];
     let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
     let report_sink = report.then(|| sink.clone());
@@ -181,6 +184,8 @@ where
         Attribute::new(LIST_ATTRIBUTE, sink.list().to_string(), None, false),
     ];
     let on_scroll = wiring.on_scroll;
+    let shift = wiring.collapse_shift;
+    let content_attrs = collapse_attrs(shift);
 
     rsx! {
         div {
@@ -211,8 +216,9 @@ where
                     // the cursor reveal when the content changes height under a
                     // viewport that did not resize (design D5).
                     ol {
-                        style: "position: relative; list-style: none; margin: 0; padding: 0;",
+                        style: "position: relative; list-style: none; margin: 0; padding: 0; --list-collapse-shift: {shift}px;",
                         onresize: content_resize,
+                        ..content_attrs,
                         li {
                             style: "height: {above}px;",
                             "aria-hidden": "true",
@@ -241,6 +247,15 @@ where
     }
 }
 
+/// The content's mark for a collapse above the opened row: the content starts
+/// `shift` up and slides down while the rows shrink (`list-collapse-shift`).
+fn collapse_attrs(shift: f32) -> Vec<Attribute> {
+    (shift > 0.0)
+        .then(|| Attribute::new("data-list-collapse", "", None, false))
+        .into_iter()
+        .collect()
+}
+
 /// The rows the shell paints (design D3; change
 /// `tree-accordion-animated-toggles`): the window over the list, pushed on by the
 /// rows a running animation slides below it. A row that moves grows from the top
@@ -253,8 +268,17 @@ fn painted_window<Key, Extra>(
     layout: &RowLayout,
     view: ListScroll,
     heights: RowHeights,
+    shift: f32,
 ) -> ListWindow {
-    let window = layout.window(view.scroll_top, view.viewport_height);
+    // The content a collapse above slides into view is painted too.
+    let window = layout.window(
+        view.scroll_top - shift,
+        if view.viewport_height > 0.0 {
+            view.viewport_height + shift
+        } else {
+            0.0
+        },
+    );
     let moving = rows[window.start..window.end]
         .iter()
         .filter(|row| row.motion.moves())

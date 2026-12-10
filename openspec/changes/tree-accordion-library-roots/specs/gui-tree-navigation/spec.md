@@ -270,12 +270,18 @@ A Music destination with no saved open collection SHALL open with every collecti
 
 ### Requirement: A tree node opens and closes with a short animation
 
-In every GUI tree list, the child rows of a node that the user opens or closes SHALL grow and fade in, or shrink and fade out, in 150 ms with an ease-out. An open sibling below the opened node SHALL shrink at the same time, and an open sibling above it SHALL close at once. Pinned rows SHALL NOT animate. A change of the filter text, a restored open collection, and a Playlists refresh SHALL NOT animate.
+In every GUI tree list, the child rows of a node that the user opens or closes SHALL grow and fade in, or shrink and fade out, in 150 ms with an ease-out. An open sibling of the opened node, above it or below it, SHALL shrink at the same time. While a sibling above shrinks, the row of the opened node SHALL NOT move, and the rows above the sibling SHALL slide down. The letter headings among moving rows SHALL move with them. Pinned rows SHALL NOT animate. A change of the filter text, a restored open collection, and a Playlists refresh SHALL NOT animate.
 
 #### Scenario: A node is opened
 
 - **WHEN** the user opens a closed tree node
 - **THEN** its child rows grow to their full height and fade in, and the row of the node does not move
+
+#### Scenario: An open node above is closed by an open
+
+- **GIVEN** the artist Coltrane is open and the artist row Davis, below its albums, is in view
+- **WHEN** the user opens Davis
+- **THEN** the Coltrane albums shrink and fade out while the Davis albums grow, and the Davis row does not move
 
 ### Requirement: A collection row shows its album count
 

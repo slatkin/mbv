@@ -184,6 +184,9 @@ fn build(
     // keys, so a key's index still names its span.
     let leaving = leaving_keys(&rows);
     let keys = painted_keys(&rows);
+    if let Some(motion) = state.motion.as_ref() {
+        trim_leaving_above(&mut rows, motion, heights);
+    }
     let layout = if leaving.is_empty() {
         None
     } else {
@@ -212,6 +215,36 @@ fn build(
         parents,
         sink,
     }
+}
+
+/// Drop the rows shrinking out above the opened row that the user cannot see:
+/// only the ones nearest it, as far as its offset in view, animate. A closed
+/// sibling can hold hundreds of rows.
+pub(super) fn trim_leaving_above(
+    rows: &mut Vec<ListRow<GuiRowKey, TreeExtra>>,
+    motion: &TreeMotion,
+    heights: RowHeights,
+) {
+    let Some(anchor) = motion.anchor else {
+        return;
+    };
+    let Some(opened) = rows.iter().position(|row| motion.grow.contains(&row.key)) else {
+        return;
+    };
+    let mut covered = 0.0;
+    let mut start = opened;
+    while start > 0 && covered < anchor {
+        start -= 1;
+        if rows[start].motion == RowMotion::Leave {
+            covered += heights.of(&rows[start]);
+        }
+    }
+    let mut index = 0;
+    rows.retain(|row| {
+        let hidden = index < start && row.motion == RowMotion::Leave;
+        index += 1;
+        !hidden
+    });
 }
 
 /// The keys of the rows one revision shrinks out, in paint order.

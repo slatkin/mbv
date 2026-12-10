@@ -15,8 +15,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
-use crate::window::components::list::viewport::{RowLayout, reset_scroll_top};
-use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list::viewport::{RowHeights, RowLayout, reset_scroll_top};
+use crate::window::components::list::{ListRow, ListSink, RowMotion};
 use crate::window::list_states::{ListState, ListStates, RenameDraft, TreeMotion};
 
 use super::rows::{Collections, Parents, collections};
@@ -60,9 +60,7 @@ fn open_collection(collections: &[GuiRowKey], open: &[GuiRowKey]) -> Option<GuiR
 ///
 /// The write also records the rows it moves (change
 /// `tree-accordion-animated-toggles`): an open grows the children the row
-/// reveals, and shrinks the open siblings below it, whose rows the anchor does
-/// not hold — a sibling above closes at once, because the anchor keeps the
-/// opened row still while it goes. A close shrinks its node's children, and the
+/// reveals and shrinks its open siblings, above it or below it. A close shrinks its node's children, and the
 /// chevron and `aria-expanded` follow the write at once. A write that changes
 /// nothing records nothing, so a key the row already answers moves no row.
 ///
@@ -93,7 +91,8 @@ fn write_toggle(
     } else {
         None
     };
-    let motion = toggle_motion(states, id, &held, &siblings, key, open);
+    let motion = toggle_motion(states, id, &held, &siblings, key, open)
+        .map(|motion| TreeMotion { anchor, ..motion });
     let mut after = before.clone();
     states.update(id, |state| {
         state.seed_spent = true;
@@ -128,9 +127,9 @@ fn write_toggle(
 }
 
 /// The rows one toggle moves (change `tree-accordion-animated-toggles`): an open
-/// grows the row it reveals, and shrinks the open siblings the tree painted
-/// below it; a close shrinks the row's own children. `None` on a toggle that
-/// opens a row already open, which moves nothing.
+/// grows the row it reveals, and shrinks the open siblings the tree painted; a
+/// close shrinks the row's own children. `None` on a toggle that opens a row
+/// already open, which moves nothing.
 fn toggle_motion(
     states: &ListStates,
     id: &GuiListId,
@@ -141,9 +140,8 @@ fn toggle_motion(
 ) -> Option<TreeMotion> {
     if !open {
         return Some(TreeMotion {
-            grow: Vec::new(),
             shrink: vec![key.clone()],
-            timer: None,
+            ..TreeMotion::default()
         });
     }
     if states.painted_open(id, key) == Some(true) {
@@ -151,36 +149,14 @@ fn toggle_motion(
     }
     Some(TreeMotion {
         grow: vec![key.clone()],
-        shrink: siblings_below(states, id, held, siblings, key),
-        timer: None,
+        shrink: siblings
+            .iter()
+            .filter(|sibling| held.open.contains(sibling))
+            .filter(|sibling| states.painted_top(id, sibling).is_some())
+            .cloned()
+            .collect(),
+        ..TreeMotion::default()
     })
-}
-
-/// The open siblings a row's open shrinks, in the order the parent index names
-/// them (change `tree-accordion-animated-toggles`): the ones the tree painted
-/// below the row it opens. A sibling above closes at once, because the scroll
-/// anchor keeps the opened row still while it goes; a sibling no longer painted
-/// is nobody's row to move.
-fn siblings_below(
-    states: &ListStates,
-    id: &GuiListId,
-    held: &ListState,
-    siblings: &[GuiRowKey],
-    key: &GuiRowKey,
-) -> Vec<GuiRowKey> {
-    let Some(top) = states.painted_top(id, key) else {
-        return Vec::new();
-    };
-    siblings
-        .iter()
-        .filter(|sibling| held.open.contains(sibling))
-        .filter(|sibling| {
-            states
-                .painted_top(id, sibling)
-                .is_some_and(|below| below > top)
-        })
-        .cloned()
-        .collect()
 }
 
 /// The one-shot scroll anchor's other half (design D2): after the write rebuilt
@@ -188,21 +164,37 @@ fn siblings_below(
 /// offset in view the write measured, held inside the new rows' range. The write
 /// clears the anchor, so a later render settles nothing; `reset_scroll_top` and
 /// `reveal` stay the only other scroll an act moves.
+///
+/// Rows shrinking out above the opened row would carry it down by their height,
+/// so the record takes the part of that height the opened row does not itself
+/// travel as its `shift`, which the list slides back from over the same span.
 pub(in crate::window::components::list::library) fn settle_anchor(
     states: &ListStates,
     id: &GuiListId,
     rows: &[ListRow<GuiRowKey, TreeExtra>],
     layout: &RowLayout,
+    heights: RowHeights,
 ) {
     let Some((key, offset_in_view)) = states.state(id).pending_anchor else {
         return;
     };
-    if let Some((top, _)) = rows
-        .iter()
-        .position(|row| row.key == key)
-        .and_then(|index| layout.span(index))
+    if let Some(index) = rows.iter().position(|row| row.key == key)
+        && let Some((top, _)) = layout.span(index)
     {
         states.set_scroll(id, layout.total(), top - offset_in_view);
+        let leaving: f32 = rows[..index]
+            .iter()
+            .filter(|row| row.motion == RowMotion::Leave)
+            .map(|row| heights.of(row))
+            .sum();
+        if leaving > 0.0 {
+            let travel = offset_in_view - (top - states.scroll(id).scroll_top);
+            states.update(id, |state| {
+                if let Some(motion) = state.motion.as_mut() {
+                    motion.shift = (leaving - travel).max(0.0);
+                }
+            });
+        }
     }
     states.set_pending_anchor(id, None);
 }

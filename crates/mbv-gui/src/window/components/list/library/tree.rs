@@ -327,7 +327,8 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // The accordion's one shot (design D2): an open that closed a sibling above
     // moved this row up the painted rows, so it keeps the offset in view the
     // write measured.
-    settle_anchor(&states, &id, &rows, &cached.layout);
+    settle_anchor(&states, &id, &rows, &cached.layout, heights);
+    let collapse_shift = states.state(&id).motion.map_or(0.0, |motion| motion.shift);
     let send = Callback::new({
         let sink = tree.sink.clone();
         move |act: GuiListAct| sink.send(act)
@@ -388,6 +389,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // the padding moves no row and no scroll offset with it.
     let railed = entries.as_ref().is_some_and(|entries| !entries.is_empty());
     let wiring = ViewportWiring {
+        collapse_shift,
         source: &source,
         cached: &cached,
         heights,

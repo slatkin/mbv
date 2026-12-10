@@ -342,6 +342,18 @@
 	}
 }
 
+/* Rows that shrink above an opened row: the content starts their height up and
+   slides back on the same span and curve, so the opened row does not move. */
+@keyframes list-collapse-shift {
+	from {
+		margin-top: calc(-1 * var(--list-collapse-shift));
+	}
+}
+
+ol[data-list-collapse] {
+	animation: list-collapse-shift 150ms ease-out;
+}
+
 li[data-row-motion] {
 	overflow: hidden;
 }
