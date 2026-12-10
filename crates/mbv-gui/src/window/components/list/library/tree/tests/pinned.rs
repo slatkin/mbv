@@ -92,14 +92,14 @@ fn chain(open: &[&str], top: f32) -> Vec<String> {
         .collect()
 }
 
-/// Contract (design D3, spec "The rows of the open path stay pinned at the top of
+/// Contract (design D3, spec "The headers of a tree list stay pinned at the top" of
 /// a tree list"): the band holds the open ancestors of the row in view, from the
 /// outermost down, and a node whose last row the viewport scrolled past leaves it.
 #[rstest]
 #[case::no_open_node_in_view(&[], 50.0, vec![])]
 #[case::one_open_root_scrolled_past(&["Show"], 25.0, vec!["Show"])]
 #[case::a_root_and_a_branch_scrolled_past(&["Show", "Season"], 45.0, vec!["Show", "Season"])]
-#[case::the_open_nodes_own_row_in_view(&["Show"], 5.0, vec![])]
+#[case::the_open_nodes_own_row_reaches_the_top(&["Show"], 5.0, vec!["Show"])]
 #[case::scrolled_past_a_nodes_last_row(&["Show", "Season"], 85.0, vec!["Show"])]
 fn the_pinned_chain_holds_the_open_ancestors_of_the_row_in_view(
     #[case] open: &[&str],
@@ -109,6 +109,50 @@ fn the_pinned_chain_holds_the_open_ancestors_of_the_row_in_view(
     assert_eq!(
         chain(open, top),
         expected,
+        "the band held the wrong rows for the top edge {top}"
+    );
+}
+
+/// The headers fixture, in paint order at twenty pixels a row: an open root, the
+/// letter A over a closed artist and an open one with its leaf, and the letter B
+/// over a closed artist.
+fn lettered_rows() -> Vec<ListRow<GuiRowKey, TreeExtra>> {
+    [
+        ("Jazz", GuiRowRole::Root, 0, true),
+        ("A", GuiRowRole::Heading, 1, false),
+        ("Abbey", GuiRowRole::Root, 1, true),
+        ("Alice", GuiRowRole::Root, 1, true),
+        ("album", GuiRowRole::Leaf, 2, false),
+        ("B", GuiRowRole::Heading, 1, false),
+        ("Bill", GuiRowRole::Root, 1, true),
+    ]
+    .into_iter()
+    .map(|(name, role, depth, expandable)| {
+        ListRow::from_frame(role_row(name, role, depth, expandable), TreeExtra::None)
+    })
+    .collect()
+}
+
+/// Contract (spec "The headers of a tree list stay pinned at the top"): a letter
+/// heading and an open node's row stick as soon as they reach the pinned rows
+/// above them, and a letter gives its place to the next one.
+#[rstest]
+#[case::the_letter_reaches_the_root(5.0, vec!["Jazz", "A"])]
+#[case::an_open_node_reaches_the_letter(25.0, vec!["Jazz", "A", "Alice"])]
+#[case::the_next_letter_takes_over(85.0, vec!["Jazz", "B"])]
+fn the_pinned_chain_holds_letter_headings_and_open_nodes(
+    #[case] top: f32,
+    #[case] expected: Vec<&str>,
+) {
+    let rows = lettered_rows();
+    let layout = RowLayout::new(&rows, RowHeights::uniform(BAND_ROW_HEIGHT));
+    let open = HashMap::from([(key("Jazz"), true), (key("Alice"), true)]);
+    let pinned: Vec<&str> = pinned_chain(&rows, &open, &layout, top)
+        .into_iter()
+        .map(|index| rows[index].key.as_str())
+        .collect();
+    assert_eq!(
+        pinned, expected,
         "the band held the wrong rows for the top edge {top}"
     );
 }
@@ -382,7 +426,7 @@ fn a_pinned_row_paints_in_its_list_row_s_box(#[case] lettered: bool) {
     );
 }
 
-/// Contract (design D3, spec "The rows of the open path stay pinned at the top of
+/// Contract (design D3, spec "The headers of a tree list stay pinned at the top" of
 /// a tree list"): a tree the user scrolled past an open root's own row pins that
 /// row at the top of the list. Contract (change
 /// `tree-accordion-animated-toggles`): the rows the open record grew paint their

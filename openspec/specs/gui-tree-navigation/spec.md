@@ -100,9 +100,15 @@ When a node opens and that closes a sibling above it, the list SHALL scroll so t
 - **WHEN** the user double-clicks Davis
 - **THEN** Coltrane closes, Davis opens, and the Davis row stays in the middle of the view
 
-### Requirement: The rows of the open path stay pinned at the top of a tree list
+### Requirement: The headers of a tree list stay pinned at the top
 
-While the first row in view of a tree list is inside an open node whose own row is above the view, that node's row SHALL show pinned at the top of the list, as the list shows the row. The pinned rows of nested open nodes SHALL stack from the outermost node down. A pinned row SHALL go when the list scrolls past the node's last row. Pinned rows SHALL NOT change the list's scroll range.
+The headers of a tree list are its letter headings and the rows of its open nodes. When a scroll brings a header to the top of the list, or to the bottom of the rows already pinned there, that header SHALL show pinned at that place, as the list shows it, so it never goes out of sight under a pinned row. Pinned headers SHALL stack from the outermost down, with the letter heading of a level above that level's node. A pinned header SHALL go when the list scrolls past the last row under it. Pinned rows SHALL NOT change the list's scroll range. A pinned letter heading SHALL take no press.
+
+#### Scenario: A letter heading pins under its collection
+
+- **GIVEN** the Jazz row is pinned
+- **WHEN** the scroll brings the letter heading B to the bottom of the Jazz row
+- **THEN** the heading B shows pinned under the Jazz row
 
 #### Scenario: A scrolled collection pins its row
 
