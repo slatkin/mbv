@@ -313,6 +313,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Emby, "serverUrl"),
         entry_id::service_field(SetupCard::Emby, "username"),
         entry_id::service_field(SetupCard::Emby, "password"),
+        entry_id::service_reveal(SetupCard::Emby, "password"),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
@@ -333,6 +334,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_toggle(GuiServiceEntry::Audiobookshelf),
         entry_id::service_field(SetupCard::Audiobookshelf, "serverUrl"),
         entry_id::service_field(SetupCard::Audiobookshelf, "apiKey"),
+        entry_id::service_reveal(SetupCard::Audiobookshelf, "apiKey"),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Test),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Remove),
@@ -345,6 +347,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Subsonic, "serverUrl"),
         entry_id::service_field(SetupCard::Subsonic, "username"),
         entry_id::service_field(SetupCard::Subsonic, "password"),
+        entry_id::service_reveal(SetupCard::Subsonic, "password"),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
@@ -610,13 +613,24 @@ fn a_reported_refusal_moves_the_cursor_once() {
             &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
         );
         state.sync_settings_frame(Some(&carried));
+        // The cursor's entry, not its index: a page that grows a control moves
+        // every index below it.
+        let entries = settings_entries(&content, &[]);
+        let cursor = state.ui.peek().content_cursor.min(entries.len() - 1);
         facts
             .lock()
             .expect("facts")
-            .push(format!("cursor={}", state.ui.peek().content_cursor));
+            .push(entry_id_string(&entries[cursor]));
     });
 
-    assert_eq!(facts, vec!["cursor=4".to_owned()]);
+    assert_eq!(
+        facts,
+        vec![entry_id::service_footer(
+            SetupCard::Emby,
+            FooterAction::Save
+        )],
+        "the repeated frame leaves the user's cursor on the button they put it on"
+    );
 }
 
 /// Contract (design D11 *Timing*): the refused field's own keystroke asks the

@@ -20,7 +20,7 @@ use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapc
 use crate::bridge::settings::GuiChoicesKind;
 
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, Requirement, SNAPCAST_SETUP_RULES,
     SUBSONIC_SETUP_RULES,
 };
 
@@ -128,6 +128,14 @@ pub mod entry_id {
         format!("service:{}:field:{field}", card.wire())
     }
 
+    /// One secret field's show/hide control (change
+    /// `unify-service-setup-lifecycle`, design D6): the entry after the field
+    /// it belongs to.
+    #[must_use]
+    pub fn service_reveal(card: SetupCard, field: &str) -> String {
+        format!("service:{}:reveal:{field}", card.wire())
+    }
+
     /// The feed section's add control.
     #[must_use]
     pub fn feed_add() -> String {
@@ -230,6 +238,15 @@ pub enum SettingsEntry {
     ServiceField {
         id: String,
         form: SettingsForm,
+        field: String,
+    },
+    /// A secret field's show/hide control (change
+    /// `unify-service-setup-lifecycle`, design D6): activating it flips the
+    /// field's shown fact, so the control has a key path. It sits after the
+    /// field it belongs to, so the cursor walks field, control, next field.
+    ServiceReveal {
+        id: String,
+        card: SetupCard,
         field: String,
     },
     /// The feed section's add control.
@@ -460,16 +477,34 @@ fn snapcast_card_entries(snapcast: &GuiSettingsSnapcast) -> Vec<SettingsEntry> {
 }
 
 /// One setup well's fields as entries, in the well's paint order: the field
-/// names are the ones the well paints as `data-settings-field`.
+/// names are the ones the well paints as `data-settings-field`, and a secret
+/// field is followed by its show/hide control (change
+/// `unify-service-setup-lifecycle`, design D6).
 fn field_entries(card: SetupCard, rules: &[FormFieldRule]) -> Vec<SettingsEntry> {
     rules
         .iter()
-        .map(|rule| SettingsEntry::ServiceField {
-            id: entry_id::service_field(card, rule.name),
-            form: card.form(),
-            field: rule.name.to_owned(),
+        .flat_map(|rule| {
+            let field = SettingsEntry::ServiceField {
+                id: entry_id::service_field(card, rule.name),
+                form: card.form(),
+                field: rule.name.to_owned(),
+            };
+            let reveal = secret_rule(rule).then(|| SettingsEntry::ServiceReveal {
+                id: entry_id::service_reveal(card, rule.name),
+                card,
+                field: rule.name.to_owned(),
+            });
+            std::iter::once(field).chain(reveal)
         })
         .collect()
+}
+
+/// Whether a setup rule's field holds a secret, which the well paints as a
+/// password input with a show/hide control (change
+/// `unify-service-setup-lifecycle`, design D6): the field a saved credential
+/// covers. The Snapcast form holds no such field.
+fn secret_rule(rule: &FormFieldRule) -> bool {
+    rule.requirement == Requirement::RequiredUnlessSaved
 }
 
 /// The Snapclient preference well's controls as entries, in the well's paint

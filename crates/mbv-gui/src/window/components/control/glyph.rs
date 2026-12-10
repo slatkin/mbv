@@ -21,10 +21,10 @@ use crate::gui_core::GuiListLayout;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
     ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft,
-    ChevronsRight, Clock, ClosedCaption, House, Keyboard, LayoutGrid, LayoutList, Library, List,
-    ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play, Plus, RefreshCcw,
-    RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle, SkipBack,
-    SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
+    ChevronsRight, Clock, ClosedCaption, Eye, EyeOff, House, Keyboard, LayoutGrid, LayoutList,
+    Library, List, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play, Plus,
+    RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
+    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -73,6 +73,11 @@ pub enum ControlGlyph {
     SaveOff,
     /// A field's clear control.
     Close,
+    /// A secret field's show control, while its text is masked (change
+    /// `unify-service-setup-lifecycle`, design D6).
+    Eye,
+    /// A secret field's hide control, while its text shows.
+    EyeOff,
     /// A filled Play.
     Play,
     /// A Shuffle.
@@ -135,6 +140,8 @@ impl ControlGlyph {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },
+            Self::Eye => rsx! { Eye { size, stroke_width: stroke, class } },
+            Self::EyeOff => rsx! { EyeOff { size, stroke_width: stroke, class } },
             // A Play in this window is the filled triangle: its body takes the
             // control's ink and its stroke adds nothing.
             Self::Play => rsx! {

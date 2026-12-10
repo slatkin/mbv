@@ -93,6 +93,7 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
+        | SettingsEntry::ServiceReveal { id, .. }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -421,6 +422,12 @@ impl SettingsState {
             }
             SettingsEntry::ServiceField { form, field, .. } => {
                 self.activate_service_field(*form, field, content);
+            }
+            SettingsEntry::ServiceReveal { card, field, .. } => {
+                // The control's own entry flips the field's shown fact, so the
+                // keyboard reaches what the pointer's press does (design D6 of
+                // `unify-service-setup-lifecycle`).
+                self.toggle_secret_shown(*card, field);
             }
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),

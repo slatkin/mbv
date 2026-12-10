@@ -336,7 +336,20 @@ pub fn mark_fields(
     for field in fields {
         let name = field.rule.name;
         let id = entry_id::service_field(card, name);
-        field.cursor = cursor_id == Some(id.as_str());
+        let reveal_id = entry_id::service_reveal(card, name);
+        // A secret field also paints its show/hide control's entry (change
+        // `unify-service-setup-lifecycle`, design D6). The control stands in
+        // the field, so the field's own cursor fill marks the control's stop.
+        if let Some(reveal) = field.reveal.as_mut() {
+            field.cursor |= cursor_id == Some(reveal_id.as_str());
+            reveal.attrs.push(Attribute::new(
+                "data-settings-entry",
+                reveal_id,
+                None,
+                false,
+            ));
+        }
+        field.cursor |= cursor_id == Some(id.as_str());
         field.open = Some(ask.as_ref().is_some_and(|ask| ask.focuses(form, name)));
         let ask_settings = settings.clone();
         let ask_field = String::from(name);

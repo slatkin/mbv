@@ -24,7 +24,10 @@
 //! `SettingsState::run_service_footer`. The password and API-key fields are
 //! password inputs whose value rides the submit and stays in the window's own
 //! field, so a secret the user typed never returns in a frame (the spec's
-//! *Secrets never return*, change `unify-service-setup-lifecycle` design D2).
+//! *Secrets never return*, change `unify-service-setup-lifecycle` design D2). A
+//! saved credential paints as an empty field with the saved-credential hint,
+//! and each secret field carries a show/hide control at its input's trailing
+//! edge (design D6).
 //!
 //! The form host owns the keyboard hold's focus facts: its `focusin` arms the
 //! hold (`focusSettingsField`) and its `focusout` drops it
@@ -468,34 +471,16 @@ fn disabled_setup_values(setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
     values
 }
 
-/// The value a saved credential's field shows while nothing is typed. The
-/// field is a password input, so it paints as hidden dots. The draft stays
-/// empty, and an empty draft keeps the saved credential at Save (change
-/// `per-source-settings-pages`).
-const SAVED_CREDENTIAL_MASK: &str = "********";
+/// The hint a secret field paints over a saved credential (change
+/// `unify-service-setup-lifecycle`, design D6): the field stays empty, and an
+/// empty field keeps the credential the Service already holds.
+const SAVED_CREDENTIAL_HINT: &str = "Saved – leave empty to keep";
 
-/// The text a secret field shows: the mask while a saved credential covers the
-/// connection and nothing is typed, else the typed text — so a field over a
-/// changed connection paints empty beside its required mark, the two facts the
-/// form's check reads.
-fn secret_shown(typed: &str, covers: bool) -> String {
-    if typed.is_empty() && covers {
-        SAVED_CREDENTIAL_MASK.to_owned()
-    } else {
-        typed.to_owned()
-    }
-}
-
-/// The typed text an input event leaves in the draft: the mask is not typed
-/// text, so an edit of the mask keeps only what the user added.
-fn secret_typed(input: String) -> String {
-    if SAVED_CREDENTIAL_MASK.starts_with(&input) {
-        return String::new();
-    }
-    match input.strip_prefix(SAVED_CREDENTIAL_MASK) {
-        Some(rest) => rest.to_owned(),
-        None => input,
-    }
+/// The hint a secret field paints, where a saved credential covers the
+/// connection: the field over a changed connection paints the label's own hint
+/// instead, beside the required mark the same fact drives.
+fn saved_credential_hint(saved: bool) -> Option<String> {
+    saved.then(|| SAVED_CREDENTIAL_HINT.to_owned())
 }
 
 /// The field a form's refusal names, or `None` while the form reports none: the
@@ -507,12 +492,12 @@ fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
 
 /// The Emby setup form's fields, over the window's field list, in
 /// [`EMBY_SETUP_RULES`] order. The password field fills empty: an empty field
-/// keeps the saved credential, which the field shows as the mask while it covers
-/// the connection, and which covers the field's requirement only while the
-/// fields still name the committed connection — the fact the core's check reads
-/// (change `unify-service-setup-lifecycle`, design D2, D4). `refused` is the
-/// field the form's refusal names, whose next keystroke clears it (design D11
-/// *Timing*).
+/// keeps the saved credential, which the field says with the saved-credential
+/// hint while it covers the connection, and which covers the field's
+/// requirement only while the fields still name the committed connection — the
+/// fact the core's check reads (change `unify-service-setup-lifecycle`, design
+/// D2, D4, D6). `refused` is the field the form's refusal names, whose next
+/// keystroke clears it (design D11 *Timing*).
 fn emby_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -567,29 +552,34 @@ fn emby_setup_fields(
             EMBY_SETUP_RULES[2],
             "Password",
             "Emby password",
-            secret_shown(&password, saved),
+            password,
             Callback::new(move |typed: String| {
                 password_settings.edit_setup_field(
                     SetupCard::Emby,
                     EMBY_SETUP_RULES[2].name,
                     refused,
-                    secret_typed(typed),
+                    typed,
                 );
             }),
         )
         .secret(true)
-        .saved(saved),
+        .saved(saved)
+        .hint(saved_credential_hint(saved))
+        .reveal(
+            settings.secret_shown(SetupCard::Emby, EMBY_SETUP_RULES[2].name),
+            settings.reveal_secret(SetupCard::Emby, EMBY_SETUP_RULES[2].name),
+        ),
     ]
 }
 
 /// The Audiobookshelf setup form's fields, over the window's field list, in
 /// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field fills empty: an empty
-/// field keeps the saved key, which the field shows as the mask while it covers
-/// the connection, and which covers the field's requirement only while the
-/// fields still name the committed server — the fact the core's check reads
-/// (change `unify-service-setup-lifecycle`, design D2, D4). `refused` is the
-/// field the form's refusal names, whose next keystroke clears it (design D11
-/// *Timing*).
+/// field keeps the saved key, which the field says with the saved-credential
+/// hint while it covers the connection, and which covers the field's
+/// requirement only while the fields still name the committed server — the fact
+/// the core's check reads (change `unify-service-setup-lifecycle`, design D2,
+/// D4, D6). `refused` is the field the form's refusal names, whose next
+/// keystroke clears it (design D11 *Timing*).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -623,18 +613,29 @@ fn audiobookshelf_setup_fields(
             AUDIOBOOKSHELF_SETUP_RULES[1],
             "API key",
             "Audiobookshelf API key",
-            secret_shown(&api_key, saved),
+            api_key,
             Callback::new(move |typed: String| {
                 key_settings.edit_setup_field(
                     SetupCard::Audiobookshelf,
                     AUDIOBOOKSHELF_SETUP_RULES[1].name,
                     refused,
-                    secret_typed(typed),
+                    typed,
                 );
             }),
         )
         .secret(true)
-        .saved(saved),
+        .saved(saved)
+        .hint(saved_credential_hint(saved))
+        .reveal(
+            settings.secret_shown(
+                SetupCard::Audiobookshelf,
+                AUDIOBOOKSHELF_SETUP_RULES[1].name,
+            ),
+            settings.reveal_secret(
+                SetupCard::Audiobookshelf,
+                AUDIOBOOKSHELF_SETUP_RULES[1].name,
+            ),
+        ),
     ]
 }
 
@@ -642,10 +643,10 @@ fn audiobookshelf_setup_fields(
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
 /// The form is Emby's shape: a server URL, an account name, and a password. The
 /// password field fills empty: an empty field keeps the saved credential, which
-/// the field shows as the mask while it covers the connection — the fact the
-/// core's check reads (change `unify-service-setup-lifecycle`, design D2, D4).
-/// `refused` is the field the form's refusal names, whose next keystroke clears
-/// it (design D11 *Timing*).
+/// the field says with the saved-credential hint while it covers the connection
+/// — the fact the core's check reads (change `unify-service-setup-lifecycle`,
+/// design D2, D4, D6). `refused` is the field the form's refusal names, whose
+/// next keystroke clears it (design D11 *Timing*).
 fn subsonic_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -700,18 +701,23 @@ fn subsonic_setup_fields(
             SUBSONIC_SETUP_RULES[2],
             "Password",
             "Subsonic password",
-            secret_shown(&password, saved),
+            password,
             Callback::new(move |typed: String| {
                 password_settings.edit_setup_field(
                     SetupCard::Subsonic,
                     SUBSONIC_SETUP_RULES[2].name,
                     refused,
-                    secret_typed(typed),
+                    typed,
                 );
             }),
         )
         .secret(true)
-        .saved(saved),
+        .saved(saved)
+        .hint(saved_credential_hint(saved))
+        .reveal(
+            settings.secret_shown(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),
+            settings.reveal_secret(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),
+        ),
     ]
 }
 

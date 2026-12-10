@@ -16,7 +16,7 @@ use dioxus_native::prelude::*;
 use mbv_client_core::forms::{FormFieldRule, FormRefusal};
 
 use crate::window::components::control::pick_button::PickLook;
-use crate::window::components::field::input::Field;
+use crate::window::components::field::input::{Field, SecretReveal};
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::settings_row::card::{SettingsActionData, SettingsNotice};
 use crate::window::components::settings_row::row::{SettingsInk, SettingsRowPick};
@@ -76,8 +76,8 @@ impl SettingsWellText {
 }
 
 /// One field of a form: the field's rule, the label above the input, the
-/// input's accessible name, its placeholder, its secret fact, and the draft's
-/// value and write.
+/// input's accessible name, its placeholder, its secret fact with the show/hide
+/// control's facts, and the draft's value and write.
 ///
 /// The rule (change `per-source-settings-pages`, design D11) is the field's one
 /// declaration: its name is the field's `data-settings-field` name, and its
@@ -95,6 +95,10 @@ pub struct SettingsWellField {
     pub placeholder: Option<String>,
     /// Whether the input holds a secret.
     pub secret: bool,
+    /// The show/hide control a secret field paints (change
+    /// `unify-service-setup-lifecycle`, design D6): whether the field shows its
+    /// typed text now, the press that flips it, and the control's own markers.
+    pub reveal: Option<SecretReveal>,
     /// Whether a saved credential covers a
     /// `RequiredUnlessSaved` rule, so the field paints no mark
     /// while it does (spec `gui-settings-screen`).
@@ -145,6 +149,7 @@ impl SettingsWellField {
             aria_label: aria_label.into(),
             placeholder: None,
             secret: false,
+            reveal: None,
             saved: false,
             error: None,
             value: value.into(),
@@ -184,6 +189,27 @@ impl SettingsWellField {
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// The text an empty field shows, where the consumer names one only for one
+    /// fact: a secret field over a saved credential says that the empty field
+    /// keeps the credential (change `unify-service-setup-lifecycle`, design D6).
+    #[must_use]
+    pub fn hint(mut self, placeholder: Option<String>) -> Self {
+        self.placeholder = placeholder;
+        self
+    }
+
+    /// Whether the field shows its typed text now, and the show/hide control's
+    /// press (change `unify-service-setup-lifecycle`, design D6).
+    #[must_use]
+    pub fn reveal(mut self, shown: bool, onpress: Callback<()>) -> Self {
+        self.reveal = Some(SecretReveal {
+            shown,
+            onpress,
+            attrs: Vec::new(),
+        });
         self
     }
 
@@ -313,27 +339,7 @@ impl SettingsWellBlock {
                     }
                 }
             }
-            Self::Field(field) => {
-                let required = field.required();
-                rsx! {
-                    Field {
-                        look: FieldLook::Settings,
-                        label: Some(field.label),
-                        aria_label: field.aria_label,
-                        placeholder: field.placeholder,
-                        secret: field.secret,
-                        required: required,
-                        error: field.error,
-                        value: field.value,
-                        open: field.open,
-                        cursor: field.cursor,
-                        input_attrs: field.input_attrs,
-                        on_input: field.on_input,
-                        on_focus: field.on_focus,
-                        on_mounted: field.on_mounted,
-                    }
-                }
-            }
+            Self::Field(field) => paint_field(field),
             Self::Grid(blocks) => {
                 let grid = style::well_grid_style();
                 rsx! {
@@ -395,6 +401,32 @@ impl SettingsWellBlock {
                     }
                 }
             }
+        }
+    }
+}
+
+/// One field of the well: FIELD BASE under its label, with the show/hide
+/// control a secret field carries (change `unify-service-setup-lifecycle`,
+/// design D6).
+fn paint_field(field: SettingsWellField) -> Element {
+    let required = field.required();
+    rsx! {
+        Field {
+            look: FieldLook::Settings,
+            label: Some(field.label),
+            aria_label: field.aria_label,
+            placeholder: field.placeholder,
+            secret: field.secret,
+            reveal: field.reveal,
+            required: required,
+            error: field.error,
+            value: field.value,
+            open: field.open,
+            cursor: field.cursor,
+            input_attrs: field.input_attrs,
+            on_input: field.on_input,
+            on_focus: field.on_focus,
+            on_mounted: field.on_mounted,
         }
     }
 }

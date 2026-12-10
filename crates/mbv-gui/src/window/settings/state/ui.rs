@@ -253,6 +253,11 @@ pub struct SettingsUiState {
     /// card's rule order. Only the fill and a field's own keystroke write them
     /// (design D4).
     pub setup_fields: Vec<SetupFields>,
+    /// The secret fields that show their typed text now (design D6): the card
+    /// and the field's name. A field starts hidden, its own show/hide control
+    /// and its content entry flip it, and the fill drops the card's entries, so
+    /// a field returns to hidden whenever its values refill (design D4).
+    pub shown_secrets: Vec<(SetupCard, String)>,
     /// The feed add or edit draft; `None` while no feed form is open.
     pub feed_form: Option<FeedFormDraft>,
     /// The refusal a setup form reported and the content cursor and the DOM
@@ -282,6 +287,7 @@ impl SettingsUiState {
             text_field: None,
             focus_request: None,
             setup_fields: Vec::new(),
+            shown_secrets: Vec::new(),
             feed_form: None,
             focused_refusal: None,
             snapclient_choice_menu: None,
@@ -316,11 +322,32 @@ impl SettingsUiState {
     }
 
     /// Write one card's fill (design D4): the saved values and the saved count
-    /// they came from, so a repeated frame refills nothing.
+    /// they came from, so a repeated frame refills nothing, and the card's
+    /// secret fields return to hidden (design D6).
     pub(super) fn fill_setup_fields(&mut self, card: SetupCard, values: Vec<String>, saved: u64) {
         let index = self.setup_list_index(card);
         self.setup_fields[index].values = values;
         self.setup_fields[index].saved = saved;
+        self.shown_secrets.retain(|(shown, _)| *shown != card);
+    }
+
+    /// Whether the secret field `field` of `card` shows its typed text now
+    /// (change `unify-service-setup-lifecycle`, design D6).
+    pub(super) fn secret_shown(&self, card: SetupCard, field: &str) -> bool {
+        self.shown_secrets
+            .iter()
+            .any(|(shown, name)| *shown == card && name == field)
+    }
+
+    /// Flip one secret field's shown fact (design D6): the control's press and
+    /// its content entry's activation both land here.
+    pub(super) fn toggle_secret_shown(&mut self, card: SetupCard, field: &str) {
+        if self.secret_shown(card, field) {
+            self.shown_secrets
+                .retain(|(shown, name)| !(*shown == card && name == field));
+            return;
+        }
+        self.shown_secrets.push((card, field.to_owned()));
     }
 }
 

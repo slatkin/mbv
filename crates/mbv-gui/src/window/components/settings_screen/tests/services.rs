@@ -69,7 +69,7 @@ fn painted_and_walked(
 }
 
 /// The nearest node at or above `id` that carries `attr`.
-fn ancestor_with(
+pub(super) fn ancestor_with(
     dom: &blitz_dom::BaseDocument,
     id: blitz_dom::NodeId,
     attr: &str,
@@ -86,7 +86,10 @@ fn ancestor_with(
 }
 
 /// The `data-settings-field` name of the input inside the frame `id`.
-fn field_name_in(dom: &blitz_dom::BaseDocument, id: blitz_dom::NodeId) -> Option<String> {
+pub(super) fn field_name_in(
+    dom: &blitz_dom::BaseDocument,
+    id: blitz_dom::NodeId,
+) -> Option<String> {
     let mut stack = dom.get_node(id)?.children.to_vec();
     while let Some(node_id) = stack.pop() {
         let node = dom.get_node(node_id)?;
@@ -115,24 +118,27 @@ fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
 /// the controls the page paints, in paint order — the Enable row first, then
 /// the form's fields and its footer buttons.
 #[rstest]
-#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..])]
+#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..], &["password"][..])]
 #[case::audiobookshelf(
     GuiSettingsSection::ServiceAudiobookshelf,
     GuiServiceEntry::Audiobookshelf,
     SetupCard::Audiobookshelf,
-    &["serverUrl", "apiKey"][..]
+    &["serverUrl", "apiKey"][..],
+    &["apiKey"][..]
 )]
 #[case::subsonic(
     GuiSettingsSection::ServiceSubsonic,
     GuiServiceEntry::Subsonic,
     SetupCard::Subsonic,
-    &["serverUrl", "username", "password"][..]
+    &["serverUrl", "username", "password"][..],
+    &["password"][..]
 )]
 fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order(
     #[case] section: GuiSettingsSection,
     #[case] entry: GuiServiceEntry,
     #[case] card: SetupCard,
     #[case] fields: &[&str],
+    #[case] secrets: &[&str],
 ) {
     let mut fixture = built(section, GuiArrangement::Wide);
     let carried = connection_frame(section, GuiSettingsSetup::default());
@@ -146,11 +152,13 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
         "the cursor's stops are the painted controls, in paint order"
     );
     let mut expected = vec![entry_id::service_toggle(entry)];
-    expected.extend(
-        fields
-            .iter()
-            .map(|field| entry_id::service_field(card, field)),
-    );
+    for field in fields {
+        expected.push(entry_id::service_field(card, field));
+        // A secret field's show/hide control is the stop after its field.
+        if secrets.contains(field) {
+            expected.push(entry_id::service_reveal(card, field));
+        }
+    }
     for action in FOOTER_ACTIONS {
         expected.push(entry_id::service_footer(card, action));
     }
@@ -570,48 +578,6 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
     );
 }
 
-/// Contract (change `per-source-settings-pages`, spec `gui-settings-screen`
-/// *The setup fields show the saved values*): a saved credential's field
-/// holds a value while nothing is typed, and an unsaved one holds none.
-#[test]
-fn a_saved_credential_field_holds_a_value() {
-    use crate::bridge::frame::settings::services::{GuiSettingsSetup, SavedSetup};
-
-    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
-    let saved = GuiSettingsSetup {
-        saved_setup: SavedSetup::WithCredential,
-        committed_server_url: "https://emby.example.test".to_owned(),
-        committed_username: "Ada".to_owned(),
-        ..GuiSettingsSetup::default()
-    };
-    let carried = emby_frame(saved);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-
-    let value = |fixture: &Fixture| {
-        let dom = fixture.doc.inner();
-        dom.query_selector("[data-settings-field=\"password\"]")
-            .expect("the selector is valid")
-            .and_then(|node| dom.get_node(node))
-            .and_then(|node| node.attr("value".into()).map(str::to_owned))
-            .unwrap_or_default()
-    };
-    assert!(
-        !value(&fixture).is_empty(),
-        "a saved credential's field holds a value"
-    );
-
-    let unsaved = GuiSettingsSetup {
-        saved_setup: SavedSetup::None,
-        committed_server_url: "https://emby.example.test".to_owned(),
-        ..GuiSettingsSetup::default()
-    };
-    let carried = emby_frame(unsaved);
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    assert!(value(&fixture).is_empty(), "no saved credential, no value");
-}
-
 /// Contract (spec `gui-settings-screen` *Required fields are marked*, change
 /// `per-source-settings-pages` design D11): each connection page marks the
 /// fields its Service's rules require, and a credential field that a saved
@@ -748,49 +714,4 @@ fn a_refusal_paints_under_the_field_it_names() {
         Some("Username is required"),
         "the refused field paints the refusal's message"
     );
-}
-
-/// The painted value of the one input named `name`.
-fn field_value(fixture: &Fixture, name: &str) -> String {
-    let dom = fixture.doc.inner();
-    let inputs = dom
-        .query_selector_all(&format!("[data-settings-field=\"{name}\"]"))
-        .expect("the selector is valid");
-    assert_eq!(inputs.len(), 1, "the page paints the field once");
-    dom.get_node(inputs[0])
-        .and_then(|node| node.attr("value".into()))
-        .map(str::to_owned)
-        .unwrap_or_default()
-}
-
-/// Contract (change `per-source-settings-pages`, design D11): the credential
-/// field paints the saved-credential mask only while that credential covers the
-/// connection the draft names, so a changed connection paints an empty field
-/// beside the required mark the same fact drives.
-#[rstest]
-#[case::the_saved_connection("https://emby.example", "ada", "********")]
-#[case::a_changed_server("https://emby.example:8920", "ada", "")]
-#[case::a_changed_account("https://emby.example", "grace", "")]
-fn the_credential_mask_follows_the_covering_fact(
-    #[case] typed_url: &'static str,
-    #[case] typed_name: &'static str,
-    #[case] shown: &'static str,
-) {
-    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
-    let carried = emby_frame(GuiSettingsSetup {
-        saved_setup: SavedSetup::WithCredential,
-        committed_server_url: "https://emby.example".to_owned(),
-        committed_username: "ada".to_owned(),
-        ..GuiSettingsSetup::default()
-    });
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let state = fixture.state.clone();
-    fixture.doc.vdom.in_runtime(move || {
-        state.edit_setup_field(SetupCard::Emby, "serverUrl", None, typed_url.to_owned());
-        state.edit_setup_field(SetupCard::Emby, "username", None, typed_name.to_owned());
-    });
-    fixture.poll_until_idle();
-
-    assert_eq!(field_value(&fixture, "password"), shown);
 }

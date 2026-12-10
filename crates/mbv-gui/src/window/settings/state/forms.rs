@@ -263,6 +263,30 @@ impl SettingsState {
         )
     }
 
+    /// Whether the secret field `field` of `card` shows its typed text now
+    /// (change `unify-service-setup-lifecycle`, design D6): the fact the field
+    /// paints its input's type and face from. The read subscribes, so the flip
+    /// below repaints the field.
+    #[must_use]
+    pub fn secret_shown(&self, card: SetupCard, field: &str) -> bool {
+        self.ui.read().secret_shown(card, field)
+    }
+
+    /// Flip one secret field's shown fact (design D6): the field's show/hide
+    /// control and its content entry both land here, so the pointer and the
+    /// keyboard flip the one fact.
+    pub fn toggle_secret_shown(&self, card: SetupCard, field: &str) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.toggle_secret_shown(card, field));
+    }
+
+    /// One secret field's show/hide press, for its well's paint (design D6).
+    #[must_use]
+    pub fn reveal_secret(&self, card: SetupCard, field: &'static str) -> Callback<()> {
+        let settings = self.clone();
+        Callback::new(move |()| settings.toggle_secret_shown(card, field))
+    }
+
     /// A setup field's own keystroke (design D2): the value lands in the card's
     /// list, and a refusal the shown frame holds for that same field clears
     /// (design D11 *Timing*). The fill and a keystroke are the only writers, so
