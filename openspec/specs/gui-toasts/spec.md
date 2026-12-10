@@ -7,7 +7,8 @@ How the GUI Client presents toasts: as cards that float over the window, apart f
 ## Related
 
 - [GUI Client](../../../CONTEXT.md#gui-client)
-- [Library Status bar](../../../CONTEXT.md#library-status-bar)
+- [Library panel](../../../CONTEXT.md#library-panel)
+- [Library list](../../../CONTEXT.md#library-list)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [toast-notification-semantics](../toast-notification-semantics/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
@@ -23,7 +24,7 @@ The GUI Client SHALL show each presented toast as a card that floats at the bott
 - **GIVEN** the Library panel and the Queue column show
 - **WHEN** a toast is presented
 - **THEN** a card shows the toast at the bottom-right of the window, over the Queue column
-- **AND** the Library Status bar and the footer line do not move or change
+- **AND** the Library list and the footer line do not move or change
 
 #### Scenario: A toast arrives while the Settings screen shows
 

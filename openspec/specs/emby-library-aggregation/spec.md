@@ -8,12 +8,14 @@ Lets the GUI Client present several Emby libraries of one collection type as one
 - [Aggregate destination](../../../CONTEXT.md#aggregate-destination)
 - [Member library](../../../CONTEXT.md#member-library)
 - [Collection dropdown](../../../CONTEXT.md#collection-dropdown)
+- [Collection row](../../../CONTEXT.md#collection-row)
 - [Letter rail](../../../CONTEXT.md#letter-rail)
 - [List sort](../../../CONTEXT.md#list-sort)
 - [TV content mode](../../../CONTEXT.md#tv-content-mode)
 - [Tab selection](../../../CONTEXT.md#tab-selection)
 - [Library route](../../../CONTEXT.md#library-route)
 - [Library position](../../../CONTEXT.md#library-position)
+- [GUI Client](../../../CONTEXT.md#gui-client)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
 - [service-library-config](../service-library-config/spec.md)
@@ -84,14 +86,14 @@ An aggregate destination SHALL have one tab in the GUI, labelled with the type's
 - **THEN** the order is Movies, the Music destination, TV shows
 
 ### Requirement: Member libraries are the selector
-Inside an aggregate destination, the member libraries SHALL take the role of the destination's groups. The Collection dropdown SHALL list the member libraries and its selection SHALL be All or a set of checked libraries. The letter rail, the list sort and the TV content modes SHALL stay as they are in a single library and apply to the union. Selecting libraries SHALL narrow the list to the union of their content. An aggregate destination SHALL NOT offer a second grouping level from the config.
+Member libraries SHALL take the role of an aggregate destination's groups. In Music each SHALL be a collection row of the tree, with no dropdown. Elsewhere the Collection dropdown SHALL list them, with All or a set of checked libraries, and the list SHALL be the union of their content. The letter rail, the list sort and the TV content modes SHALL stay as in a single library and apply to the union. An aggregate destination SHALL NOT offer a second grouping level from the config.
 
 #### Scenario: Dropdown lists libraries
-- **WHEN** the user opens the Collection dropdown in a Music destination of three libraries
-- **THEN** it lists those three libraries and All
+- **WHEN** the Music list of a Music destination of three libraries paints
+- **THEN** it shows one collection row for each of those three libraries, and no Collection dropdown and no All row
 
 #### Scenario: A checked set narrows the list
-- **WHEN** the user checks two of three member libraries
+- **WHEN** the user checks two of three member libraries in a non-Music aggregate destination
 - **THEN** the list shows the union of those two libraries' content
 
 ### Requirement: The library replaces the group level
