@@ -68,6 +68,10 @@ pub struct GuiMusicCollection {
     pub name: String,
     /// The collection's artists in artist sort-name order.
     pub artists: Vec<GuiMusicArtist>,
+    /// Whether the collection's albums have landed. A collection still loading
+    /// and one that failed carry no artist, so the collection row reads this to
+    /// tell them from a loaded collection that holds no album.
+    pub loaded: bool,
 }
 
 /// One album row of the Music list, and the Hero's picked album (design D5).
@@ -326,17 +330,17 @@ fn music_collection_artists(
             .music_albums
             .get(&source.store)
             .and_then(|groups| groups.get(&source.key));
-        let rows = match state {
+        let (rows, loaded) = match state {
             Some(GuiGroupAlbums::Loaded(albums)) => {
-                music_artists(app, layout, dest, &artists, albums)
+                (music_artists(app, layout, dest, &artists, albums), true)
             }
             Some(GuiGroupAlbums::Failed) => {
                 lists.failed.push(source.label.clone());
-                Vec::new()
+                (Vec::new(), false)
             }
             Some(GuiGroupAlbums::Loading) | None => {
                 lists.loading = true;
-                Vec::new()
+                (Vec::new(), false)
             }
         };
         // A collection row comes from the catalog, so it is listed at once and
@@ -350,6 +354,7 @@ fn music_collection_artists(
             key,
             name,
             artists: rows,
+            loaded,
         });
     }
     lists.open_collection = open_collection(gui, dest, named, &sources);

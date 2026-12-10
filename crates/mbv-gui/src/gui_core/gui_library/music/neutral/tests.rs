@@ -56,6 +56,7 @@ fn collection(
             art: GuiRowArt::NoSource,
             media: GuiRowMediaKind::Audio,
         }],
+        loaded: true,
     }
 }
 
@@ -165,6 +166,40 @@ fn a_grouped_single_library_paints_one_collection_row_per_group() {
         .map(|row| row.cells.title.as_str())
         .collect();
     assert_eq!(titles, ["Hip-Hop", "Soul"], "each row titles its group");
+}
+
+/// Contract (design D5, spec "A collection row SHALL show the albums it holds
+/// right aligned"): the collection row paints its album count in the row's
+/// trailing cell — `1 album` in the singular, `0 albums` for a loaded collection
+/// that holds none — and paints none while its albums have not landed, so a
+/// collection still loading never reads as an empty one.
+#[test]
+fn a_collection_row_paints_the_albums_it_holds() {
+    let one = collection("grp-soul", "Soul", "De La Soul", "alb-3ft", "trk-2");
+    let empty = GuiMusicCollection {
+        artists: Vec::new(),
+        ..one.clone()
+    };
+    let loading = GuiMusicCollection {
+        loaded: false,
+        ..one.clone()
+    };
+
+    let counts: Vec<Option<String>> = list_rows(&[one, empty, loading])
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Collection)
+        .map(|row| row.cells.trailing.as_ref().map(|cell| cell.text.clone()))
+        .collect();
+
+    assert_eq!(
+        counts,
+        [
+            Some("1 album".to_owned()),
+            Some("0 albums".to_owned()),
+            None
+        ],
+        "the collection rows showed the wrong album counts"
+    );
 }
 
 /// Contract (design D5): a destination with no collections — the album-only

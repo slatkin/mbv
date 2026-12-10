@@ -12,8 +12,9 @@ use super::{
 };
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
 };
 use crate::gui_core::gui_library::neutral_common::letter_heading;
 use mbv_ui_model::music_grouping::ArtistKey;
@@ -41,8 +42,11 @@ pub(super) fn list_rows(collections: &[GuiMusicCollection]) -> Vec<GuiListRowFra
 }
 
 /// One collection row (design D5): the list's `Collection` row, which opens its
-/// own artist tree. It titles the collection, carries no art, and offers no
-/// control but its toggle.
+/// own artist tree. It titles the collection, carries no art, offers no control
+/// but its toggle, and shows the albums it holds in the row's trailing cell,
+/// which the painter right-aligns. A collection still loading, or one that
+/// failed, paints no count: it carries no artist either, so the cell is what
+/// tells it from a loaded collection that holds no album.
 fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(collection_row_id(&collection.key)),
@@ -53,7 +57,10 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
             title: collection.name.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: None,
+            trailing: collection.loaded.then(|| GuiMetaSegmentFrame {
+                text: album_count(collection),
+                kind: GuiMetaKindFrame::Count,
+            }),
         },
         columns: Vec::new(),
         description: None,
@@ -66,6 +73,21 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: true,
         },
+    }
+}
+
+/// The albums a collection holds, as its row paints them: `32 albums`, in the
+/// singular when the count is one. Every album of the collection lands under one
+/// of its artist rows, so the count is the artists' albums.
+fn album_count(collection: &GuiMusicCollection) -> String {
+    let albums: usize = collection
+        .artists
+        .iter()
+        .map(|artist| artist.albums.len())
+        .sum();
+    match albums {
+        1 => "1 album".to_owned(),
+        count => format!("{count} albums"),
     }
 }
 
