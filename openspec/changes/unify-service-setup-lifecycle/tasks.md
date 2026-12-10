@@ -38,8 +38,8 @@
 
 ## 7. The Snapclient settings in the Snapcast form (design D10)
 
-- [ ] 7.1 Write the Snapclient values with the connection values in `apply_snapcast_setup_completion_inner`, keeping only `play_here` from the committed record. Remove the staging items and setters that design D10 names, and make `snapcast_set_play_here` save at once. Verify: a core test shows one Save of a host and a mixer makes one durable save and one Owner signal, and one shows Play here saves at once.
-- [ ] 7.2 Make the Snapclient host, port, soundcard, and latency fields and the player and mixer picks fields of the Snapcast form, and refuse a port or latency that is not a valid number under its field. Verify: a window test shows a mixer pick sends nothing.
+- [x] 7.1 Write the Snapclient values with the connection values in `apply_snapcast_setup_completion_inner`, keeping only `play_here` from the committed record. Remove the staging items and setters that design D10 names, and make `snapcast_set_play_here` save at once. Verify: a core test shows one Save of a host and a mixer makes one durable save and one Owner signal, and one shows Play here saves at once.
+- [x] 7.2 Make the Snapclient host, port, soundcard, and latency fields and the player and mixer picks fields of the Snapcast form, and refuse a port or latency that is not a valid number under its field. Verify: a window test shows a mixer pick sends nothing.
 
 ## 8. Integration
 
