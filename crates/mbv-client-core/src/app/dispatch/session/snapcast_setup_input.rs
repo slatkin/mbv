@@ -181,18 +181,17 @@ fn split_scheme(field: &str) -> Result<(String, bool), FormRefusal> {
     Ok((text.to_owned(), false))
 }
 
+/// A TCP port from 1 to 65535, or `None` for text that names none.
+fn port_number(text: &str) -> Option<u16> {
+    text.parse::<u16>().ok().filter(|port| *port >= 1)
+}
+
 fn parse_port(field: &str) -> Result<u16, FormRefusal> {
     let text = field.trim();
     if text.is_empty() {
         return Err(refuse(PORT_FIELD, "Port is required"));
     }
-    match text.parse::<u16>() {
-        Ok(port @ 1..) => Ok(port),
-        _ => Err(refuse(
-            PORT_FIELD,
-            "Port must be a number between 1 and 65535",
-        )),
-    }
+    port_number(text).ok_or_else(|| refuse(PORT_FIELD, "Port must be a number between 1 and 65535"))
 }
 
 /// An optional certificate path: empty is absent, and a relative path is
@@ -224,13 +223,12 @@ fn parse_snapclient_port(field: &str) -> Result<Option<u16>, FormRefusal> {
     if text.is_empty() {
         return Ok(None);
     }
-    match text.parse::<u16>() {
-        Ok(port @ 1..) => Ok(Some(port)),
-        _ => Err(refuse(
+    port_number(text).map(Some).ok_or_else(|| {
+        refuse(
             SNAPCLIENT_PORT_FIELD,
             "Snapclient port must be a number between 1 and 65535",
-        )),
-    }
+        )
+    })
 }
 
 /// The Snapclient's local latency: empty keeps the default, and text that

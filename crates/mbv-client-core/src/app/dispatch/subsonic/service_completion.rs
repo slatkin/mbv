@@ -53,8 +53,7 @@ impl App {
                 self.subsonic_runtime
                     .complete(completion.generation, completion.previous_state);
                 if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
+                    form.end_attempt();
                 }
                 self.flash(error.to_string(), ToastSeverity::Warning);
             }
@@ -109,8 +108,7 @@ impl App {
             Err(error) => {
                 self.subsonic_runtime.complete(generation, previous_state);
                 if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
+                    form.end_attempt();
                 }
                 self.flash(
                     format!("Could not save Subsonic setup: {error}"),

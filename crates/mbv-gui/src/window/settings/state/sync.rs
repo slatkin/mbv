@@ -31,21 +31,18 @@ impl SettingsState {
     pub fn sync_settings_frame(&self, settings: Option<&GuiSettingsFrame>) {
         let mut ui = self.ui;
         let Some(settings) = settings else {
-            // A closed screen resets the state whole; an already-closed one
-            // keeps its value, so the write marks no subscriber.
-            ui.with_mut(|ui| {
-                if *ui != SettingsUiState::initial() {
-                    *ui = SettingsUiState::initial();
-                }
-            });
+            // A closed screen resets the state whole. The write runs only when
+            // the state moves: every write notifies its subscribers, even one
+            // that stores an equal value, so a peek keeps an idle frame quiet.
+            if *ui.peek() != SettingsUiState::initial() {
+                ui.set(SettingsUiState::initial());
+            }
             return;
         };
-        ui.with_mut(|ui| {
-            let next = fold_frame(ui, settings);
-            if *ui != next {
-                *ui = next;
-            }
-        });
+        let next = fold_frame(&ui.peek(), settings);
+        if next != *ui.peek() {
+            ui.set(next);
+        }
     }
 
     /// Reset the interaction state whole (`state.ts`'s `resetSettingsUi`,

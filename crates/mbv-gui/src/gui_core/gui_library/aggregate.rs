@@ -302,9 +302,8 @@ fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
     let layout = app.with_config(|config| subsonic_layout(&config.subsonic_music.levels));
     let changed = gui
         .subsonic_layout
-        .as_deref()
         .is_some_and(|previous| previous != layout);
-    gui.subsonic_layout = Some(layout.to_owned());
+    gui.subsonic_layout = Some(layout);
     if !changed {
         return;
     }

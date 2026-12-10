@@ -449,8 +449,7 @@ impl App {
         } else {
             self.emby_runtime.state = form.previous_state;
         }
-        form.busy = false;
-        form.running = None;
+        form.end_attempt();
         form.fields[2].clear();
         self.setup.emby_setup_rx = None;
         self.flash(

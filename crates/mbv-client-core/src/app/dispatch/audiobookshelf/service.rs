@@ -120,8 +120,7 @@ impl App {
                     self.audiobookshelf_runtime
                         .complete(completion.generation, completion.previous_state);
                     if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-                        form.busy = false;
-                        form.running = None;
+                        form.end_attempt();
                     }
                     self.flash(
                         "Could not save Audiobookshelf setup".into(),
@@ -133,8 +132,7 @@ impl App {
                 self.audiobookshelf_runtime
                     .complete(completion.generation, completion.previous_state);
                 if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
+                    form.end_attempt();
                 }
                 self.flash(error.to_string(), ToastSeverity::Warning);
             }

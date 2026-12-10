@@ -21,13 +21,13 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::settings::services::GuiServiceEntry;
 use crate::bridge::frame::settings::services::GuiSettingsSnapcast;
 use crate::window::components::settings_row::{
-    SettingsCardBlock, SettingsCardData, SettingsRowPick, SettingsWellChoice, pick_entries,
+    SettingsCardBlock, SettingsCardData, SettingsWellChoice,
 };
 use crate::window::components::settings_service_pages::{
-    ServiceCard, SetupWell, disabled_value, disabled_well, form_actions, service_card, setup_well,
+    ServiceCard, SetupPick, SetupWell, disabled_value, disabled_well, form_actions, service_card,
+    setup_pick_choice, setup_well,
 };
 use crate::window::sections::SectionRef;
-use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     self, SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
 };
@@ -58,8 +58,8 @@ pub(crate) fn snapcast_card(
 ) -> SettingsCardData {
     let snapcast = frame.content.snapcast();
     let enabled = snapcast.enabled;
-    let values = settings.setup_field_values(SetupCard::Snapcast);
     let body = if enabled {
+        let values = settings.setup_field_values(SetupCard::Snapcast);
         vec![SettingsCardBlock::Well(setup_well(
             settings,
             SetupWell {
@@ -134,83 +134,6 @@ const SNAPCLIENT_PLAYER_HELP: &str =
 const SNAPCLIENT_MIXER_HELP: &str =
     "A hardware mixer needs the sound card's volume control, or the server volume does nothing.";
 
-/// One pick of the Snapcast form: its `data-settings-field` name, its caption and
-/// help line, the menu's entry labels in menu order, and the row the form's
-/// field shows.
-struct SnapclientPick {
-    field: &'static str,
-    caption: &'static str,
-    help: Option<&'static str>,
-    labels: Vec<String>,
-    chosen: usize,
-}
-
-/// One pick of the Snapcast form (spec `snapcast-snapclient`): the shown
-/// choice's painted label, and the menu's entries — the shown one marked as the
-/// chosen one and the entry the open menu's cursor rests on marked as the
-/// cursor. A menu row's press runs [`SettingsState::choose_choice`], which
-/// writes that row's value into the form's field and sends nothing (change
-/// `unify-service-setup-lifecycle`, design D2). A press on the pick and the
-/// content cursor's Enter on its entry open the same menu, and the open menu's
-/// keys ride the screen router.
-fn snapclient_pick_choice(
-    settings: &SettingsState,
-    values: &[String],
-    pick: SnapclientPick,
-    cursor_id: Option<&str>,
-) -> SettingsWellChoice {
-    let SnapclientPick {
-        field,
-        caption,
-        help,
-        labels,
-        chosen,
-    } = pick;
-    let open = settings
-        .ui
-        .read()
-        .choice_menu
-        .filter(|menu| menu.field == field)
-        .map(|menu| menu.cursor);
-    let id = entry_id::service_field(SetupCard::Snapcast, field);
-    // A pick is a well control that is not a text field, so it reads its own
-    // cursor fact here, as `mark_fields` does for the fields.
-    let cursor = cursor_id == Some(id.as_str());
-    let toggle = settings.clone();
-    let choose = settings.clone();
-    let inside = settings.clone();
-    let press_values = values.to_vec();
-    let value = labels.get(chosen).cloned().unwrap_or_default();
-    let entries = pick_entries(labels, Some(chosen), open);
-    SettingsWellChoice {
-        caption: caption.to_owned(),
-        help: help.map(str::to_owned),
-        pick: SettingsRowPick {
-            setting: field.to_owned(),
-            label: caption.to_owned(),
-            value,
-            menu_label: caption.to_owned(),
-            expanded: open.is_some(),
-            cursor,
-            entries,
-            onpress: Callback::new(move |()| {
-                let menu = service_setup::pick_menu(field, &press_values);
-                toggle.toggle_choice_menu(menu);
-            }),
-            on_select: Callback::new(move |index: usize| {
-                choose.choose_choice(field, index);
-            }),
-            on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
-            attrs: vec![
-                Attribute::new("data-settings-field", field, None, false),
-                // A pick is a control that is not a text field, so it marks its
-                // own content-cursor stop (change `snapclient-local-options`).
-                Attribute::new("data-settings-entry", id, None, false),
-            ],
-        },
-    }
-}
-
 /// The Snapclient player pick: the two backends in [`SNAPCLIENT_PLAYERS`] order,
 /// with the one the form's field holds — Pulse while it names none — marked.
 fn snapclient_player_choice(
@@ -218,10 +141,10 @@ fn snapclient_player_choice(
     values: &[String],
     cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
-    snapclient_pick_choice(
+    setup_pick_choice(
         settings,
-        values,
-        SnapclientPick {
+        SetupCard::Snapcast,
+        SetupPick {
             field: SNAPCLIENT_PLAYER_FIELD,
             caption: "Snapclient player",
             help: Some(SNAPCLIENT_PLAYER_HELP),
@@ -242,10 +165,10 @@ fn snapclient_mixer_choice(
     values: &[String],
     cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
-    snapclient_pick_choice(
+    setup_pick_choice(
         settings,
-        values,
-        SnapclientPick {
+        SetupCard::Snapcast,
+        SetupPick {
             field: SNAPCLIENT_MIXER_FIELD,
             caption: "Snapclient mixer",
             help: Some(SNAPCLIENT_MIXER_HELP),

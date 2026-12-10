@@ -280,8 +280,7 @@ impl App {
                     self.emby_runtime.state = completion.previous_state;
                     let message = error.to_string();
                     if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                        form.busy = false;
-                        form.running = None;
+                        form.end_attempt();
                         form.fields[2].clear();
                     }
                     self.flash(message, ToastSeverity::Warning);
@@ -317,8 +316,7 @@ impl App {
                 self.fail_emby_service(completion.previous_state);
                 let message = error.to_string();
                 if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
+                    form.end_attempt();
                     form.fields[2].clear();
                 }
                 self.flash(message, ToastSeverity::Warning);

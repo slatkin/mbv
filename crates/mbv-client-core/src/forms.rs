@@ -148,7 +148,7 @@ pub(crate) fn normalize_setup_values<const N: usize>(
     // A field's rule is its one declaration, and its name is what says which
     // value the field holds.
     std::array::from_fn(|index| match rules[index].name {
-        SERVER_URL_FIELD => values[index].trim().trim_end_matches('/').to_owned(),
+        SERVER_URL_FIELD => mbv_config::normalize_server_url(&values[index]),
         USERNAME_FIELD => values[index].trim().to_owned(),
         _ => values[index].clone(),
     })
@@ -172,7 +172,7 @@ pub fn identity_unchanged(
     server_url: &str,
     username: &str,
 ) -> bool {
-    server_url.trim().trim_end_matches('/') == committed_server_url
+    mbv_config::normalize_server_url(server_url) == committed_server_url
         && committed_username == username.trim()
 }
 
@@ -238,7 +238,7 @@ pub const SUBSONIC_LAYOUT_ALBUM_ONLY: &str = "album";
 pub fn subsonic_levels(layout: &str) -> Vec<String> {
     match layout.trim() {
         SUBSONIC_LAYOUT_GROUPED => vec!["group".to_owned(), "album".to_owned()],
-        _ => vec!["album".to_owned()],
+        _ => mbv_config::SubsonicMusicSettings::default().levels,
     }
 }
 

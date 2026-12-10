@@ -10,15 +10,12 @@ use mbv_client_core::forms::{SUBSONIC_LAYOUT_FIELD, SUBSONIC_SETUP_RULES, identi
 
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::window::components::settings_row::{
-    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, SettingsWellField, pick_entries,
+    SettingsWellBlock, SettingsWellChoice, SettingsWellField,
 };
-use crate::window::settings::entries::entry_id;
-use crate::window::settings::service_setup::{
-    SUBSONIC_LAYOUTS, SetupCard, subsonic_layout_index, subsonic_layout_menu,
-};
+use crate::window::settings::service_setup::{SUBSONIC_LAYOUTS, SetupCard, subsonic_layout_index};
 use crate::window::settings::state::SettingsState;
 
-use super::{disabled_value, field_value, saved_credential_hint};
+use super::{SetupPick, disabled_value, field_value, saved_credential_hint, setup_pick_choice};
 
 /// The Subsonic setup form's fields, over the window's field list, in
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
@@ -114,55 +111,21 @@ pub(in crate::window::components) fn subsonic_layout_choice(
     cursor_id: Option<&str>,
 ) -> SettingsWellChoice {
     let values = settings.setup_field_values(SetupCard::Subsonic);
-    let chosen = subsonic_layout_index(&values);
-    let open = settings
-        .ui
-        .read()
-        .choice_menu
-        .filter(|menu| menu.field == SUBSONIC_LAYOUT_FIELD)
-        .map(|menu| menu.cursor);
-    let id = entry_id::service_field(SetupCard::Subsonic, SUBSONIC_LAYOUT_FIELD);
-    // A pick is a well control that is not a text field, so it reads its own
-    // cursor fact here, as `mark_fields` does for the fields.
-    let cursor = cursor_id == Some(id.as_str());
-    let toggle = settings.clone();
-    let choose = settings.clone();
-    let inside = settings.clone();
-    let value = SUBSONIC_LAYOUTS
-        .get(chosen)
-        .map_or_else(String::new, |(_, label)| (*label).to_owned());
-    SettingsWellChoice {
-        caption: SUBSONIC_LAYOUT_CAPTION.to_owned(),
-        help: Some(SUBSONIC_LAYOUT_HELP.to_owned()),
-        pick: SettingsRowPick {
-            setting: SUBSONIC_LAYOUT_FIELD.to_owned(),
-            label: SUBSONIC_LAYOUT_CAPTION.to_owned(),
-            value,
-            menu_label: SUBSONIC_LAYOUT_CAPTION.to_owned(),
-            expanded: open.is_some(),
-            cursor,
-            entries: pick_entries(
-                SUBSONIC_LAYOUTS
-                    .iter()
-                    .map(|(_, label)| (*label).to_owned())
-                    .collect::<Vec<String>>(),
-                Some(chosen),
-                open,
-            ),
-            onpress: Callback::new(move |()| {
-                let menu = subsonic_layout_menu(&toggle.setup_field_values(SetupCard::Subsonic));
-                toggle.toggle_choice_menu(Some(menu));
-            }),
-            on_select: Callback::new(move |index: usize| {
-                choose.choose_choice(SUBSONIC_LAYOUT_FIELD, index);
-            }),
-            on_inside: Callback::new(move |()| inside.hide_settings_cursor()),
-            attrs: vec![
-                Attribute::new("data-settings-field", SUBSONIC_LAYOUT_FIELD, None, false),
-                Attribute::new("data-settings-entry", id, None, false),
-            ],
+    setup_pick_choice(
+        settings,
+        SetupCard::Subsonic,
+        SetupPick {
+            field: SUBSONIC_LAYOUT_FIELD,
+            caption: SUBSONIC_LAYOUT_CAPTION,
+            help: Some(SUBSONIC_LAYOUT_HELP),
+            labels: SUBSONIC_LAYOUTS
+                .iter()
+                .map(|(_, label)| (*label).to_owned())
+                .collect(),
+            chosen: subsonic_layout_index(&values),
         },
-    }
+        cursor_id,
+    )
 }
 
 /// The Library layout a disabled Subsonic page shows as a read-only value

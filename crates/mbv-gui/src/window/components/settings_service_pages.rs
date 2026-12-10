@@ -60,9 +60,11 @@ use crate::window::settings::service_setup::{
 };
 use crate::window::settings::state::SettingsState;
 
+mod pick;
 pub(crate) mod snapcast;
 mod subsonic;
 
+use pick::{SetupPick, setup_pick_choice};
 use subsonic::{subsonic_layout_choice, subsonic_layout_readout, subsonic_setup_fields};
 
 /// The line a disabled Service paints over its read-only values (design D8).

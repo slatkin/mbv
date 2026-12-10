@@ -171,11 +171,7 @@ fn subsonic_layout_value(values: &[String]) -> &str {
 /// field holds, or the first row while it names none of them.
 #[must_use]
 pub fn subsonic_layout_index(values: &[String]) -> usize {
-    let current = subsonic_layout_value(values);
-    SUBSONIC_LAYOUTS
-        .iter()
-        .position(|(value, _)| *value == current)
-        .unwrap_or(0)
+    subsonic_layout_menu(values).cursor
 }
 
 /// The menu the Subsonic form's Library layout pick opens (change
@@ -186,11 +182,12 @@ pub fn subsonic_layout_index(values: &[String]) -> usize {
 /// content cursor's activation, as the Snapclient picks' does.
 #[must_use]
 pub fn subsonic_layout_menu(values: &[String]) -> ChoiceMenu {
-    ChoiceMenu {
-        field: SUBSONIC_LAYOUT_FIELD,
-        cursor: subsonic_layout_index(values),
-        entries: SUBSONIC_LAYOUTS.len(),
-    }
+    let layouts = SUBSONIC_LAYOUTS.map(|(value, _)| value);
+    ChoiceMenu::new(
+        SUBSONIC_LAYOUT_FIELD,
+        &layouts,
+        Some(subsonic_layout_value(values)),
+    )
 }
 
 /// The layout value the pick's row `index` names, or `None` for a cursor past

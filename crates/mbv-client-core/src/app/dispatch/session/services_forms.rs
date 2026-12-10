@@ -92,6 +92,13 @@ impl<const N: usize> SetupForm<N> {
         FormRefusal::clear_in(&mut self.refusal, field);
     }
 
+    /// End the form's attempt on its progress: the form stops busy and shows no
+    /// running text. The fields and the refusal stay as they are.
+    pub(in crate::app) fn end_attempt(&mut self) {
+        self.busy = false;
+        self.running = None;
+    }
+
     /// Whether a mounted form keeps its fields against a re-seed: a running
     /// validation or Test, an armed attempt, a saved setup it keeps open, or a
     /// refusal it still reports. A result no longer holds the fields: a Save's
@@ -229,8 +236,7 @@ pub(in crate::app) fn setup_worker_disconnect_report<const N: usize>(
         .as_ref()
         .map_or(ServiceState::NotConfigured, |form| form.previous_state);
     if let Some(form) = form.as_mut() {
-        form.busy = false;
-        form.running = None;
+        form.end_attempt();
     }
     let outcome = SetupOutcome::warning(format!("{service} setup stopped unexpectedly; retry"));
     (previous, outcome)

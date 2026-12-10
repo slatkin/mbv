@@ -179,16 +179,7 @@ impl App {
                 let persisted = match saved {
                     Ok(persisted) => persisted,
                     Err(error) => {
-                        self.snapcast_runtime.gate.state = completion.previous_state;
-                        // The worker was never stopped, so it is re-adopted
-                        // under the generation the failed attempt left
-                        // behind, as the validation failure does.
-                        self.snapcast_runtime.readopt_worker();
-                        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-                            form.busy = false;
-                            form.running = None;
-                        }
-                        self.flash(error, ToastSeverity::Warning);
+                        self.restore_snapcast_setup_attempt(completion.previous_state, error);
                         return;
                     }
                 };
@@ -208,8 +199,7 @@ impl App {
                 // was watching out of the fields (live-test defect,
                 // 2026-12-02).
                 if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
+                    form.end_attempt();
                     // The saved setup owns the connection now, so the form
                     // stops carrying an attempt: a later worker disconnect
                     // restores the state this submit captured rather than
@@ -236,15 +226,22 @@ impl App {
                 // the worker was never stopped and the saved record untouched.
                 // The still-running worker is re-adopted under the generation
                 // the failed attempt left behind, so its events apply again.
-                self.snapcast_runtime.gate.state = completion.previous_state;
-                self.snapcast_runtime.readopt_worker();
-                if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-                    form.busy = false;
-                    form.running = None;
-                }
-                self.flash(error.to_string(), ToastSeverity::Warning);
+                self.restore_snapcast_setup_attempt(completion.previous_state, error.to_string());
             }
         }
+    }
+
+    /// Undo a failed Snapcast setup attempt: the runtime returns to the state the
+    /// attempt started from, the form stops running, and the failure is flashed.
+    /// The worker was never stopped, so it is re-adopted under the generation the
+    /// failed attempt left behind, as the validation failure does.
+    fn restore_snapcast_setup_attempt(&mut self, previous_state: ServiceState, error: String) {
+        self.snapcast_runtime.gate.state = previous_state;
+        self.snapcast_runtime.readopt_worker();
+        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
+            form.end_attempt();
+        }
+        self.flash(error, ToastSeverity::Warning);
     }
 
     /// Close the setup form a saved setup keeps open once the Service reports
@@ -275,8 +272,7 @@ impl App {
             self.snapcast_runtime.gate.state = form.previous_state;
         }
         self.snapcast_runtime.readopt_worker();
-        form.busy = false;
-        form.running = None;
+        form.end_attempt();
         self.setup.snapcast_setup_rx = None;
         self.flash(
             "Snapcast setup stopped unexpectedly; check the server and retry".into(),

@@ -88,7 +88,7 @@ pub struct GuiClientState {
     /// layout the configuration names against it: a changed layout dropped the
     /// rows of the shape the commit cleared, so the destinations' album lists go
     /// once and only then.
-    pub(crate) subsonic_layout: Option<String>,
+    pub(crate) subsonic_layout: Option<&'static str>,
     /// The music library's album-list state, by Music destination, then by
     /// group key.
     pub(crate) music_albums: std::collections::HashMap<
