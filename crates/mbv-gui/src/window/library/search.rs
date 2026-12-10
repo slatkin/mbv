@@ -248,15 +248,18 @@ impl LibraryState {
     /// The query send the debounce armed (D10): the timer the clock passed
     /// consumes its own id, and one settled query sends one command — the
     /// field's text as the state holds it now, not the text the keystroke
-    /// scheduled.
-    pub fn on_search_timer(&self, timer: TimerId) {
+    /// scheduled. Returns whether the timer was the debounce's own, so the
+    /// drain keeps it out of `FiredTimers`.
+    #[must_use]
+    pub fn on_search_timer(&self, timer: TimerId) -> bool {
         if *self.search_send.peek() != Some(timer) {
-            return;
+            return false;
         }
         let mut send = self.search_send;
         send.set(None);
         let query = self.search.peek().query.clone();
         self.link.library(GuiLibraryCommand::SearchQuery { query });
+        true
     }
 }
 
