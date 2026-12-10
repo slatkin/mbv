@@ -4,7 +4,11 @@
 //!
 //! Every test answers the setup validation through the core's own seam
 //! (`accept_subsonic_setup_for_test`, `reject_subsonic_setup_for_test`), so no
-//! request leaves the process and no test needs a server.
+//! request leaves the process and no test needs a server. A committing test
+//! answers the post-Ready Music folder load too
+//! (`answer_subsonic_folder_load_for_test`): that step runs after the commit,
+//! and a real worker's failure landing inside the same drain would demote the
+//! Ready the commit just reported.
 
 use super::*;
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
@@ -39,6 +43,11 @@ fn the_page_save_commits_the_validated_setup() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut core = subsonic_core();
     core.app_mut().accept_subsonic_setup_for_test();
+    // The commit's own post-Ready step: answered as a server with no Music
+    // folder lists, so the drain applies a folder list instead of racing the
+    // failure of a real worker dialling `music.example.test`.
+    core.app_mut()
+        .answer_subsonic_folder_load_for_test(Vec::new());
 
     core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
         service: GuiSetupService::Subsonic,

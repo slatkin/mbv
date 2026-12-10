@@ -81,6 +81,9 @@ impl App {
             subsonic_setup_test: Box::new(
                 crate::app::dispatch::session::service_startup::start_subsonic_setup_test,
             ),
+            subsonic_folder_load: Box::new(
+                crate::app::dispatch::session::service_startup::start_subsonic_folder_load,
+            ),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),

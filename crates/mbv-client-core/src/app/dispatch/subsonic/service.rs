@@ -28,15 +28,13 @@ impl App {
     /// after `commit_ready` under the committed generation, with no restart.
     /// The load is issued under that generation, so the gate accepts its
     /// answer: [`Self::apply_subsonic_startup_completion`] stores the folders
-    /// and starts the Music warm-up.
+    /// and starts the Music warm-up. The step itself is the seam
+    /// [`SubsonicFolderLoad`](crate::app::state::service_setup::SubsonicFolderLoad),
+    /// so a test answers it without a request.
     pub(in crate::app) fn load_subsonic_music_folders(&mut self) {
         let config = self.config.lock().unwrap().clone();
         let generation = self.subsonic_runtime.generation();
-        self.setup.subsonic_startup_rx = Some(
-            crate::app::dispatch::session::service_startup::start_subsonic_folder_load(
-                config, generation,
-            ),
-        );
+        self.setup.subsonic_startup_rx = Some((self.subsonic_folder_load)(config, generation));
     }
 
     /// Tell this machine's running Local Owner to reread its Subsonic setup.

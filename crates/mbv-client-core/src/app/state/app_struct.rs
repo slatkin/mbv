@@ -734,6 +734,11 @@ pub struct App {
     /// The Subsonic setup Test seam (the Service page's Test button), as
     /// [`App::emby_setup_test`] is for Emby.
     pub(in crate::app) subsonic_setup_test: crate::app::state::service_setup::SubsonicSetupTest,
+    /// The Subsonic Music folder load seam (design D1 of
+    /// `add-subsonic-service`), whose shape is [`SubsonicFolderLoad`]: every
+    /// path that reaches Ready lists the committed setup's Music folders off
+    /// the core thread, and a test answers them without a request.
+    pub(in crate::app) subsonic_folder_load: crate::app::state::service_setup::SubsonicFolderLoad,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
     /// calls this with the parsed form (host, port, and TLS), the attempt
     /// generation, and the rollback target the submit captured, and it

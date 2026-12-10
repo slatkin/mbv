@@ -43,6 +43,20 @@ pub(in crate::app) type SubsonicSetupTest = Box<
         > + Send,
 >;
 
+/// The Subsonic Music folder load seam (design D1 of `add-subsonic-service`):
+/// every path that reaches Ready hands it the committed config and the
+/// generation the gate holds, and it lists the server's Music folders off the
+/// core thread. Production builds it over
+/// `service_startup::start_subsonic_folder_load`; a test installs its own
+/// answer, so the folders a commit lists land without a request.
+pub(in crate::app) type SubsonicFolderLoad = Box<
+    dyn Fn(
+            crate::app::config::Config,
+            mbv_core::service_runtime::SetupGeneration,
+        ) -> SubsonicStartupReceiver
+        + Send,
+>;
+
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
     /// Worker for an Emby startup attempt, initial or retried.
