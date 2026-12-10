@@ -1,14 +1,17 @@
-//! Tests of the GUI Music projection's Hero, per-group picks, and neighbour
-//! warm window (add-gui-library-panel design D13 and D5; gui-collection-dropdown
-//! "Each Music group keeps its last picked album"): a group with no pick
-//! heroes its first album, each pill reopens on its own pick, the pick's
-//! neighbours warm once navigation is idle, the Hero carries the album's
-//! facts and tracklist, and a widening selection carries no album the Hero
-//! never showed. The tests sit in their own child module of `gui_library` so
-//! that file stays within its line ceiling.
+//! Tests of the GUI Music projection's Hero and neighbour warm window
+//! (add-gui-library-panel design D13 and D5; change
+//! `tree-accordion-library-roots` "Music keeps its last picked album"): a
+//! destination with no kept album heroes the first collection's first album, a
+//! kept album survives every collection open and close, a kept album the
+//! destination lost falls back, the pick's neighbours warm once navigation is
+//! idle, and the Hero carries the album's facts and tracklist. The tests sit in
+//! their own child module of `gui_library` so that file stays within its line
+//! ceiling.
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::GuiListAct;
 use mbv_ui_model::music_grouping::ArtistKey;
 use rstest::rstest;
 
@@ -55,10 +58,10 @@ fn hero_album(hero: &GuiMusicHero) -> &GuiMusicAlbum {
     }
 }
 
-/// A group with no pick heroes its first album in list order, so the Hero is
-/// never blank while the group's albums are loaded (design D13).
+/// A destination that keeps no album heroes the first collection's first album,
+/// so the Hero is never blank while the albums are loaded (design D13, D9).
 #[test]
-fn a_group_with_no_pick_heroes_its_first_album() {
+fn no_kept_album_heroes_the_first_collections_first_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![
@@ -67,43 +70,52 @@ fn a_group_with_no_pick_heroes_its_first_album() {
         ],
         Vec::new(),
     );
-    let first = gui_music_projection(&mut app, 0).artists[0].albums[0]
+    let first = first_artist(&gui_music_projection(&mut app, 0)).albums[0]
         .album_id
         .clone();
 
     assert_eq!(hero_album_id(&mut app), Some(first));
 }
 
-/// Each pill keeps its own last picked album: a pick on one group survives a
-/// switch to another, and reselecting the group reopens on the pick, while the
-/// other group with no pick heroes its first album (design D13).
+/// Opening another collection keeps the Hero (spec "Music keeps its last picked
+/// album", "Another collection opens"): the destination keeps one album, so the
+/// tree's open report moves the open collection and leaves the Hero alone. The
+/// core keeps one open collection for the destination, so the report closes
+/// Hip-Hop as Soul opens (change `tree-accordion-library-roots` design D10).
 #[test]
-fn each_pill_reopens_on_its_own_last_pick() {
+fn opening_another_collection_keeps_the_hero() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
-        vec![
-            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
-            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 1989),
-        ],
-        vec![stored_album(
-            "alb-3ft",
-            "3 Feet High and Rising",
-            "De La Soul",
-            1989,
-        )],
+        vec![stored_album("alb-zeb", "Zebra Album", "Zebra", 1990)],
+        vec![stored_album("alb-aar", "Aardvark Album", "Aardvark", 1989)],
     );
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::ShowDetail {
-            item_id: "alb-paul".into(),
+            item_id: "alb-aar".into(),
         },
     );
 
-    select_group(&mut app, SOUL);
-    assert_eq!(hero_album_id(&mut app), Some("alb-3ft".to_string()));
+    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new(format!("collection:{SOUL}"))));
+    with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&open);
+    });
 
-    select_group(&mut app, HIPHOP);
-    assert_eq!(hero_album_id(&mut app), Some("alb-paul".to_string()));
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|state| {
+            state
+                .music_open_collections
+                .get(&MusicDestination::emby(0))
+                .cloned()
+        }),
+        Some(SOUL.to_string()),
+        "the tree's report is the destination's open collection"
+    );
+    assert_eq!(
+        hero_album_id(&mut app),
+        Some("alb-aar".to_string()),
+        "the Hero still shows the album it kept"
+    );
 }
 
 /// A stub `App` whose Music store holds `albums` and whose Emby runtime holds
@@ -234,8 +246,7 @@ fn a_picked_album_with_cached_tracks_yields_the_hero_facts_and_tracklist() {
         .expect("the picked album has a Hero");
 
     assert_eq!(hero.artist, "Beastie Boys");
-    assert_eq!(hero.collections, ["Hip-Hop"]);
-    assert_eq!(hero.album_count, 2, "the artist's albums in the union");
+    assert_eq!(hero.album_count, 2, "the artist's albums in its collection");
     let album = hero_album(&hero);
     assert_eq!(album.year, "1986");
     assert_eq!(album.name, "Licensed to Ill");
@@ -321,12 +332,11 @@ fn the_artist_total_waits_for_every_albums_tracklist() {
     );
 }
 
-/// A second checked group keeps the Hero (gui-collection-dropdown "Each Music
-/// group keeps its last picked album"): the pick the one checked group kept
-/// carries into the session's union pick on the selection change, so the Hero
-/// still shows Paul's Boutique while the union holds it.
+/// A kept album under another collection keeps the Hero (spec "Music keeps its
+/// last picked album"): one album for each destination, whatever collection
+/// holds it, so a pick inside Hip-Hop still shows while Soul's list paints.
 #[test]
-fn a_second_group_keeps_the_hero() {
+fn a_kept_album_under_another_collection_keeps_the_hero() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![stored_album(
@@ -349,110 +359,33 @@ fn a_second_group_keeps_the_hero() {
         },
     );
 
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        install_library_collection(
-            &mut app,
-            gui,
-            MusicDestination::emby(0),
-            GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
-        );
-    });
-
     assert_eq!(
         hero_album_id(&mut app),
         Some("alb-paul".to_string()),
-        "the Hero keeps its album while the union holds it"
+        "the Hero keeps the album its own collection did not paint"
     );
 }
 
-/// A pick under the one effectively-checked group is the kept per-group pick
-/// (gui-collection-dropdown "Each Music group keeps its last picked album",
-/// review P2): the pick rule reads the effective set the projection paints,
-/// so a stored set the catalog trimmed to one group still saves the pick to
-/// `library_picks`, which the launch file persists — never to the
-/// session-only union pick.
+/// A kept album the destination no longer lists falls back to the first album of
+/// the first collection (spec "Music keeps its last picked album", "The kept
+/// album is gone"): a pick whose album left the library resolves to a real
+/// album in catalog order, never to a blank Hero.
 #[test]
-fn a_pick_under_the_effectively_single_group_is_kept() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = app_with_stored_groups(
-        vec![stored_album(
-            "alb-paul",
-            "Paul's Boutique",
-            "Beastie Boys",
-            1989,
-        )],
-        Vec::new(),
-    );
-    // The catalog refresh dropped Soul while the stored set still checks
-    // both groups: the effective selection is one group.
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack[0]
-            .items
-            .retain(|group| group.id == HIPHOP);
-    });
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_groups.insert(
-            MusicDestination::emby(0),
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
-            },
-        );
-    });
-
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::ShowDetail {
-            item_id: "alb-paul".into(),
-        },
-    );
-
-    assert_eq!(
-        app.gui_library_pick_for_test(0, HIPHOP),
-        Some("alb-paul".to_string()),
-        "the pick lands in the kept per-group pick"
-    );
-    assert!(
-        !crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .music_union_picks
-            .contains_key(&MusicDestination::emby(0))),
-        "the session-only union pick stays empty"
-    );
-}
-
-/// A widening carry seeds no album the Hero never showed (design D11,
-/// review P2): with All selected and no union pick, checking more groups
-/// carries nothing, so resolution falls through to the union's first album
-/// in artist order — never to a list-order first album of one group.
-#[test]
-fn a_widening_carry_seeds_no_album_the_hero_never_showed() {
+fn a_kept_album_the_destination_lost_falls_back_to_the_first_collection() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![stored_album("alb-zeb", "Zebra Album", "Zebra", 1990)],
         vec![stored_album("alb-aar", "Aardvark Album", "Aardvark", 1989)],
     );
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_groups.remove(&MusicDestination::emby(0));
+        gui.music_kept_albums
+            .insert(MusicDestination::emby(0), "alb-gone".to_string());
     });
 
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        install_library_collection(
-            &mut app,
-            gui,
-            MusicDestination::emby(0),
-            GuiCollectionSet::Checked(vec![HIPHOP.to_string(), SOUL.to_string()]),
-        );
-    });
-
-    assert!(
-        !crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .music_union_picks
-            .contains_key(&MusicDestination::emby(0))),
-        "no union pick is seeded from a list-order first album"
-    );
     assert_eq!(
         hero_album_id(&mut app),
-        Some("alb-aar".to_string()),
-        "the union's first album in artist order is the Hero"
+        Some("alb-zeb".to_string()),
+        "the first collection's first album is the Hero"
     );
 }
 
@@ -506,11 +439,11 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
     let projection = gui_music_projection(&mut app, 0);
 
     assert_eq!(
-        projection.artists[0].art,
+        first_artist(&projection).art,
         GuiRowArt::NoSource,
-        "a union row the Service names no artist id for has no source"
+        "an artist row the Service names no artist id for has no source"
     );
-    assert_eq!(projection.artists[0].media, GuiRowMediaKind::Audio);
+    assert_eq!(first_artist(&projection).media, GuiRowMediaKind::Audio);
     assert_eq!(
         music_artist_row_art(&app, None, &ArtistKey::Service("artist-1".into())),
         GuiRowArt::Image {
@@ -531,11 +464,11 @@ fn an_artist_row_shows_a_services_image_only_when_the_service_names_it() {
 enum PagePick {
     /// No pick: `music_artist_pages` stays empty.
     None,
-    /// The union artist's own key, read from the projection so the case never
+    /// The shared artist's own key, read from the projection so the case never
     /// names the key kind the grouping rule derives.
-    UnionArtist,
-    /// A key the union does not hold.
-    OutsideUnion,
+    InCollections,
+    /// A key no collection holds.
+    OutsideCollections,
 }
 
 /// The Hero subject a case expects, with the facts the resolution rule owns.
@@ -543,7 +476,7 @@ enum PagePick {
 enum Subject {
     /// The `Album` subject, by the album's Service id.
     Album(&'static str),
-    /// The `Artist` page: its albums in the union's order, and its year span.
+    /// The `Artist` page: its albums in the collection's order, and its year span.
     ArtistPage {
         albums: &'static [&'static str],
         years: Option<(&'static str, &'static str)>,
@@ -552,19 +485,23 @@ enum Subject {
 
 /// Seed the case's page pick in the GUI state the projection reads.
 fn seed_page_pick(app: &mut App, page_pick: PagePick) {
-    let key = match page_pick {
+    let projection = gui_music_projection(app, 0);
+    let pick = match page_pick {
         PagePick::None => return,
-        PagePick::UnionArtist => gui_music_projection(app, 0).artists[0].artist_key.clone(),
-        PagePick::OutsideUnion => ArtistKey::Fallback("No Such Artist".into()),
+        PagePick::InCollections => first_artist_pick(&projection),
+        PagePick::OutsideCollections => GuiMusicArtistPagePick {
+            collection: first_artist_pick(&projection).collection,
+            artist_key: ArtistKey::Fallback("No Such Artist".into()),
+        },
     };
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_artist_pages
-            .insert(MusicDestination::emby(0), key);
+            .insert(MusicDestination::emby(0), pick);
     });
 }
 
 /// Assert the Hero's subject against the case's expectation: the album by id,
-/// or the artist page with its albums in the union's order and its year span.
+/// or the artist page with its albums in the collection's order and its year span.
 fn assert_subject(hero: &GuiMusicHero, expected: Subject) {
     match (&expected, &hero.subject) {
         (Subject::Album(album_id), GuiMusicHeroSubject::Album(album)) => {
@@ -578,7 +515,7 @@ fn assert_subject(hero: &GuiMusicHero, expected: Subject) {
                 .collect();
             assert_eq!(
                 ids, *albums,
-                "the page holds the artist's albums in the union's order"
+                "the page holds the artist's albums in its collection's order"
             );
             let years = years.map(|(first, last)| (first.to_string(), last.to_string()));
             assert_eq!(page.years, years, "the first and last release year");
@@ -608,30 +545,34 @@ fn subject_meta_lead(subject: Subject) -> &'static str {
 }
 
 /// The Hero subject's resolution rule (gui-music-artist-page design D1, D8):
-/// no page pick heroes the album; a page pick for an artist the union holds
-/// heroes the artist page with the artist's albums in the union's order and
-/// the year span; a page pick for an artist the union does not hold heroes
-/// the album — the union test is the one rule that drops the page, the spec's
+/// no page pick heroes the album; a page pick for an artist its collection holds
+/// heroes the artist page with the artist's albums in that collection's order
+/// and the year span; a page pick for an artist no collection holds heroes the
+/// album — that test is the one rule that drops the page, the spec's
 /// "A selection that drops the artist"; and an album pick after a page pick
 /// heroes that album with the page entry gone, the spec's "An album row ends
 /// the artist page".
 #[rstest]
 #[case::no_page_pick(PagePick::None, None, Subject::Album("alb-ill"))]
-#[case::page_pick_the_union_holds(
-    PagePick::UnionArtist,
+#[case::page_pick_the_collection_holds(
+    PagePick::InCollections,
     None,
     Subject::ArtistPage {
         albums: &["alb-ill", "alb-paul"],
         years: Some(("1986", "1989")),
     },
 )]
-#[case::page_pick_the_union_drops(PagePick::OutsideUnion, None, Subject::Album("alb-ill"))]
+#[case::page_pick_no_collection_holds(
+    PagePick::OutsideCollections,
+    None,
+    Subject::Album("alb-ill")
+)]
 #[case::an_album_pick_ends_the_page(
-    PagePick::UnionArtist,
+    PagePick::InCollections,
     Some("alb-paul"),
     Subject::Album("alb-paul")
 )]
-fn the_hero_subject_resolves_the_page_pick_against_the_union(
+fn the_hero_subject_resolves_the_page_pick_against_the_collections(
     #[case] page_pick: PagePick,
     #[case] then_pick: Option<&str>,
     #[case] expected: Subject,

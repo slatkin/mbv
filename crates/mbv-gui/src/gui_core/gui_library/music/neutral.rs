@@ -1,13 +1,14 @@
 //! The Music destination's neutral frames (design D6 and D5 of
 //! `gui-component-architecture`): the artist tree as one [`GuiListFrame`] and
-//! the picked subject's Hero as one [`GuiHeroFrame`], beside the Status bar's
-//! location line. The window paints these frames and sends a `GuiListAct` or a
-//! `GuiHeroAct` back (design D7); this module resolves each act to the command
-//! the destination runs today.
+//! the picked subject's Hero as one [`GuiHeroFrame`]. The window paints these
+//! frames and sends a `GuiListAct` or a `GuiHeroAct` back (design D7); this
+//! module resolves each act to the command the destination runs today.
 //!
-//! The tree frame holds every row the union carries. The window's open nodes
-//! and its filter text pick the rows it paints (design D11), so the frame
-//! carries no open state and no filtered subset.
+//! The tree frame holds every row the projection carries. The window's open
+//! nodes and its filter text pick the rows it paints (design D11), so the frame
+//! carries no open state and no filtered subset. The tree's rows are
+//! [`tree`]'s own; the Hero's frames and the row cells both halves share are
+//! this module's.
 //!
 //! ## The projection's facts, and the neutral field each one goes to
 //!
@@ -16,26 +17,28 @@
 //! | projection fact | neutral field |
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `music:{service}:{lib_idx}`; the index and the Service are the destination's |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's trigger label, the checkbox its entries paint, the filter row that narrows them, the All row, and every collection with its checked flag) |
 //! | `loading` | the list's one notice, `Loading`, while no failure line outranks it |
 //! | `failure` | the notice, `Failed`, with the line's own text: the highest priority |
-//! | an empty `artists` | the notice, `Empty`, with `No artists` |
-//! | each artist's `sort_letter` | a `Heading` row above the first artist of the letter (key `letter:{letter}`), and the rail's entry |
-//! | each artist's `artist_key` | the row's key, in the shared `artist_row_id` encoding |
+//! | `collection_artists` with every list empty | the notice, `Empty`, with `No artists` |
+//! | each collection's `key` and `name` | a `Collection` row at the list's top level (key `collection:{key}`, title the name, expandable, no art, no actions but the toggle), and, for a list whose key is empty, no row at all |
+//! | each collection's `artists` | the collection's own artist rows one depth deeper, at the list's top level for the empty key |
+//! | each artist's `sort_letter` | a `Heading` row above the first artist of the letter (key `{collection}/letter:{letter}`), and the rail's entry |
+//! | each artist's `artist_key` | the row's key, in the shared `artist_row_id` encoding inside its collection |
 //! | each artist's `name` | the row's title cell |
-//! | each artist's `albums` | `Branch` rows at depth one |
+//! | each artist's `albums` | `Branch` rows under the artist row |
 //! | each artist's `art` | the row's `art` thumb, with the image's fit and, while the row holds no image, its loading state |
 //! | each artist's `media` | the thumb frame's media kind, which the thumb paints in place of a missing image |
-//! | each album's `album_id` | the row's key, in the shared `album_row_id` encoding |
+//! | each album's `album_id` | the row's key, in the shared `album_row_id` encoding inside its collection |
 //! | each album's `name` | the row's title cell |
 //! | each album's `year` | the row's subtitle, empty while the Service holds none |
-//! | each album's `tracks` | `Leaf` rows at depth two |
+//! | each album's `tracks` | `Leaf` rows under the album row |
 //! | each album's `total` | the row's typed facts, the track count and total time, empty until the tracklist lands; the Hero's pills carry it too |
-//! | each track's `track_id` | the row's key, `track:{track_id}` |
+//! | each track's `track_id` | the row's key, `track:{track_id}` inside its collection |
 //! | each track's `name` | the row's title cell |
 //! | each track's `number` | the row's number cell |
 //! | each track's `duration` | the row's trailing segment, typed as a time |
-//! | the tree itself | `shape: Tree`, and `expandable` on the artist and album rows |
+//! | the tree itself | `shape: Tree`, and `expandable` on the collection, artist, and album rows |
+//! | `open_collection` | the list's `open_seed`: the collection row the window opens one time |
 //! | the hover controls | `Play`, `Enqueue`, and `Shuffle` with a toggle on an artist and an album, and `Play` and `Enqueue` on a track; an artist the Service does not resolve offers the toggle alone |
 //!
 //! [`GuiMusicHero`] → [`GuiHeroFrame`]:
@@ -49,7 +52,6 @@
 //! | the album's `year` | the album Hero's next meta entry, typed as a date |
 //! | the album's track count and total time | the album Hero's remaining meta entries |
 //! | `hero.album_count`, the artist page's year span, and `hero.artist_tracks` | the artist page's meta entries, in that order |
-//! | `hero.collections` | none: the Library's Status bar carries the selected collections |
 //! | the subject's albums and tracks | the body's `Workspace` list: the album's tracklist for an album subject, and one `Heading` row per album over its `Leaf` rows for an artist page |
 //! | the picked item's artwork | the Hero's `art`, in the square shape |
 //! | the playing track's id | `playing` on the body row whose track id it names: the playing Workspace row keeps its own mark |
@@ -57,46 +59,38 @@
 //! | the action row | `Play`, `Shuffle`, and `Enqueue`, as `GuiHeroActionFrame`s with stable ids |
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast, the overview, and the favourite heart | none on Music: empty, `None`, and `None` |
-//!
-//! The location line is the destination's tab label, the selected collections,
-//! and the picked subject's name (design D10).
 
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame, GuiHeroMetaFrame,
 };
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
-};
+use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFilterFrame, GuiListFrame,
-    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListNoticeFrame, GuiListNoticeKind,
-    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-    GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::letter_heading;
 use crate::gui_core::{
-    GuiCollections, GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
-    GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
-    MusicDestination, MusicRowTarget,
+    GuiCore, GuiLibraryMenuItem, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
+    GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
+    GuiMusicTrackTotal, MusicDestination, MusicRowTarget,
 };
 use mbv_queue::ServiceKind;
-use mbv_ui_model::music_grouping::ArtistKey;
 
-use super::super::music::{album_row_id, artist_row_id, track_row_id};
-use crate::bridge::frame::library::collections::collections_choice;
+use super::super::music::{album_row_id, artist_row_id, collection_row_id};
 
-/// The choice id the Music header's collection dropdown carries (design D7):
-/// the `Choose` act names it, and the core resolves it to the Music library's
-/// own selector.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
+/// The tree's own rows: the collection rows and the artist tree each holds.
+mod tree;
 
-/// The word the empty Music list paints: the union's groups landed holding no
+#[cfg(test)]
+mod tests;
+
+/// The word the empty Music list paints: the collections landed holding no
 /// artist.
 const EMPTY_LIST_TEXT: &str = "No artists";
 
@@ -120,9 +114,8 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The Music destination's section frames (design D6, D5): the artist tree,
-/// the picked subject's Hero, and the Status bar's location segments. The
-/// section's chrome (the tabs, the current tab, and the Home fact) is the
+/// The Music destination's section frames (design D6, D5): the artist tree and
+/// the picked subject's Hero. The section's chrome (the tabs, the current tab, and the Home fact) is the
 /// Library's, not one destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
@@ -156,12 +149,11 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     }
 }
 
-/// The Music list's neutral frame (design D6): the union's artist tree with
-/// its letter headings and rail, the header facts, and the one notice.
+/// The Music list's neutral frame (design D6): the collections' artist trees
+/// with their letter headings and rail, the header facts, and the one notice.
 fn list_frame(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -171,10 +163,16 @@ fn list_frame(
         id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(dest.service, &projection.collections, label)),
-        rows: Arc::from(list_rows(&projection.artists)),
-        letters: Some(list_letters(&projection.artists)),
+        header: Box::new(list_header(dest.service, label)),
+        rows: Arc::from(tree::list_rows(&projection.collection_artists)),
+        letters: Some(tree::list_letters(&projection.collection_artists)),
         notice: list_notice(projection),
+        // The collection the user left open, which the window opens one time
+        // (change `tree-accordion-library-roots` design D10).
+        open_seed: projection
+            .open_collection
+            .as_deref()
+            .map(|collection| GuiRowKey::new(collection_row_id(collection))),
     }
 }
 
@@ -209,24 +207,9 @@ fn hero_frame(
     })
 }
 
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the selected collection names in selector order, and the picked
-/// subject's name — the album's title, or the artist's name while the Hero
-/// shows the artist page (the `gui-client` spec's words).
-fn location(projection: &GuiMusicProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    segments.extend(projection.collections.selected_names());
-    if let Some(hero) = projection.hero.as_ref() {
-        segments.push(picked_name(hero));
-    }
-    segments
-}
-
 /// The picked row's name (gui-music-artist-page design D6): the album's name
 /// for an album subject, the artist's name for an artist page, so a reader
-/// never matches on the subject. The location line ends with it, and it is
-/// the Hero's title (design D3).
+/// never matches on the subject. It is the Hero's title (design D3).
 fn picked_name(hero: &GuiMusicHero) -> String {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album.name.clone(),
@@ -234,29 +217,23 @@ fn picked_name(hero: &GuiMusicHero) -> String {
     }
 }
 
-/// The list header's facts (design D6): the owning Service's mark, the
-/// collection dropdown, the refresh control, a tree list's Expand all and
-/// Collapse all controls, and the `/` filter field, whose placeholder names the
-/// selection the filter narrows. Music sorts by name, so it carries no sort
-/// control.
-fn list_header(
-    service: ServiceKind,
-    collections: &GuiCollections,
-    label: Option<&str>,
-) -> GuiListHeaderFrame {
+/// The list header's facts (design D6): the owning Service's mark, the refresh
+/// control, and the `/` filter field, whose placeholder names the destination
+/// the filter narrows. Music carries no collection dropdown (change
+/// `tree-accordion-library-roots` design D8) and sorts by name, so it carries
+/// no choice and no sort control.
+fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: heading_mark(service_mark(service), label),
         sort: None,
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),
-        choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
+        choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
-            placeholder: filter_placeholder(collections),
+            placeholder: filter_placeholder(label),
             label: "Filter artists".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: true,
-        collapse_all: true,
     }
 }
 
@@ -274,17 +251,18 @@ fn service_mark(service: ServiceKind) -> GuiServiceMarkFrame {
     }
 }
 
-/// The filter field's placeholder (design D6): the selection's names, as the
-/// canvas words it, and `All` while the selection is the whole library.
-fn filter_placeholder(collections: &GuiCollections) -> String {
-    match collections.selected_names().as_slice() {
-        [] => "Filter All".to_owned(),
-        names => format!("Filter {}", names.join(" + ")),
-    }
+/// The filter field's placeholder (change `tree-accordion-library-roots` design
+/// D8): the destination's own label, the name the filter narrows, because the
+/// checked set's names went with the collection dropdown.
+fn filter_placeholder(label: Option<&str>) -> String {
+    label.map_or_else(
+        || "Filter artists".to_owned(),
+        |label| format!("Filter {label}"),
+    )
 }
 
 /// The one notice the list paints (design D6): the failure line while one
-/// holds, else the load line, else the empty line while the union holds no
+/// holds, else the load line, else the empty line while no collection lists an
 /// artist.
 fn list_notice(projection: &GuiMusicProjection) -> Option<GuiListNoticeFrame> {
     if let Some(failure) = &projection.failure {
@@ -299,129 +277,14 @@ fn list_notice(projection: &GuiMusicProjection) -> Option<GuiListNoticeFrame> {
             text: "Loading…".to_owned(),
         });
     }
-    projection.artists.is_empty().then(|| GuiListNoticeFrame {
-        kind: GuiListNoticeKind::Empty,
-        text: EMPTY_LIST_TEXT.to_owned(),
-    })
-}
-
-/// The artist tree's rows in paint order (design D6): the letter heading above
-/// the first artist of each letter, then the artist, then its albums, then
-/// each open album's tracks. The window's open nodes pick the rows it paints.
-fn list_rows(artists: &[GuiMusicArtist]) -> Vec<GuiListRowFrame> {
-    let mut rows = Vec::new();
-    let mut heading: Option<char> = None;
-    for artist in artists {
-        if heading != Some(artist.sort_letter) {
-            heading = Some(artist.sort_letter);
-            rows.push(heading_row(artist.sort_letter));
-        }
-        rows.push(artist_row(artist));
-        for album in &artist.albums {
-            rows.push(album_row(album));
-            rows.extend(album.tracks.iter().flatten().map(tree_track_row));
-        }
-    }
-    rows
-}
-
-/// One letter heading of the tree: a `Heading` row that paints no press.
-fn heading_row(letter: char) -> GuiListRowFrame {
-    letter_heading(format!("letter:{letter}"), letter)
-}
-
-/// One artist row: the tree's top-level row, which opens to show its albums
-/// and carries its art thumb.
-fn artist_row(artist: &GuiMusicArtist) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(artist_row_id(&artist.artist_key)),
-        role: GuiRowRole::Root,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: artist.name.clone(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&artist.art),
-            GuiRowMediaKindFrame::from(artist.media),
-        )),
-        expandable: true,
-        hover_actions: GuiRowActionsFrame {
-            actions: artist_hover_actions(&artist.artist_key),
-            toggle: true,
-        },
-    }
-}
-
-/// The hover controls an artist row offers (design D3, D7): the row's own
-/// Service item's play, enqueue, and shuffle, plus its open control. An artist
-/// the Service does not resolve names no item, so it offers the open control
-/// alone.
-fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
-    match key {
-        ArtistKey::Service(_) => vec![
-            GuiRowActionId::Play,
-            GuiRowActionId::Enqueue,
-            GuiRowActionId::Shuffle,
-        ],
-        ArtistKey::Fallback(_) => Vec::new(),
-    }
-}
-
-/// One album row: a tree parent at depth one, whose year paints the subtitle
-/// cell and whose press picks the album. Its facts carry the track count and
-/// total time once the album's tracklist lands.
-fn album_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(album_row_id(&album.album_id)),
-        role: GuiRowRole::Branch,
-        depth: 1,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: album.name.clone(),
-            subtitle: (!album.year.is_empty()).then(|| album.year.clone()),
-            facts: album
-                .total
-                .as_ref()
-                .map_or_else(Vec::new, track_total_segments),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: true,
-        hover_actions: GuiRowActionsFrame {
-            actions: vec![
-                GuiRowActionId::Play,
-                GuiRowActionId::Enqueue,
-                GuiRowActionId::Shuffle,
-            ],
-            toggle: true,
-        },
-    }
-}
-
-/// One track row of the tree: a leaf at depth two, whose key is the track
-/// row's own `track:{track_id}` encoding. The tree paints no playing mark, so
-/// its rows are never the playing row.
-fn tree_track_row(track: &GuiMusicTrack) -> GuiListRowFrame {
-    track_row(
-        GuiRowKey::new(track_row_id(&track.track_id)),
-        2,
-        track,
-        false,
-    )
+    projection
+        .collection_artists
+        .iter()
+        .all(|collection| collection.artists.is_empty())
+        .then(|| GuiListNoticeFrame {
+            kind: GuiListNoticeKind::Empty,
+            text: EMPTY_LIST_TEXT.to_owned(),
+        })
 }
 
 /// One track row of a Workspace body: a leaf whose key is the track's own
@@ -468,23 +331,6 @@ fn track_row(
     }
 }
 
-/// The rail over the union (design D6): A to Z, each letter anchored on the
-/// first artist row under it. A letter no artist carries paints disabled.
-fn list_letters(artists: &[GuiMusicArtist]) -> GuiLettersFrame {
-    GuiLettersFrame {
-        letters: GUI_RAIL_LETTERS
-            .iter()
-            .map(|letter| GuiLetterFrame {
-                letter: *letter,
-                first: artists
-                    .iter()
-                    .find(|artist| artist.sort_letter == *letter)
-                    .map(|artist| GuiRowKey::new(artist_row_id(&artist.artist_key))),
-            })
-            .collect(),
-    }
-}
-
 /// The Hero's meta line (design D3, D6): the larger unit's name first, then
 /// the picked item's own short facts. An album belongs to its artist, so the
 /// artist leads and the album's year, track count, and total time follow; the
@@ -519,7 +365,7 @@ fn album_meta(hero: &GuiMusicHero, album: &GuiMusicAlbum) -> Vec<GuiHeroMetaFram
 }
 
 /// The artist page's meta line (design D3, D6): the artist's album count in
-/// the union, the span of the artist's release years, and the track count and
+/// its collection, the span of the artist's release years, and the track count and
 /// total time once every album of the artist has loaded its tracks.
 fn artist_page_meta(hero: &GuiMusicHero, page: &GuiMusicArtistPage) -> Vec<GuiHeroMetaFrame> {
     let mut meta = vec![album_count_meta(hero.album_count)];
@@ -588,6 +434,7 @@ fn hero_body(
             ),
             letters: None,
             notice: None,
+            open_seed: None,
         },
         GuiMusicHeroSubject::Artist(page) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", artist_row_id(&page.artist_key))),
@@ -599,6 +446,7 @@ fn hero_body(
             rows: Arc::from(artist_page_rows(page, playing)),
             letters: None,
             notice: None,
+            open_seed: None,
         },
     }
 }
@@ -616,8 +464,6 @@ fn workspace_header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

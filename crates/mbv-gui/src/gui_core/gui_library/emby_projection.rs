@@ -180,10 +180,10 @@ pub struct GuiEmbyProjection {
     /// date order; `None` in plain mode, whose rail replaces the collection
     /// selector.
     pub collections: Option<GuiCollections>,
-    /// The selected collection's name the Library Status bar's location
-    /// reads (design D10), as the Shows projection carries its mode's name:
-    /// the selection's name in the feed-group mode, and nothing in plain
-    /// mode, whose list is the whole library.
+    /// The selected collection's names the list's filter placeholder reads
+    /// (design D10), as the Shows projection carries its mode's name: the
+    /// selection's name in the feed-group mode, and nothing in plain mode,
+    /// whose list is the whole library.
     pub collection_names: Vec<String>,
     /// Whether the library is a feed-view library in the feed-group mode
     /// (`feed_view_libraries`): the mode the selector, the row order, and the
@@ -698,7 +698,7 @@ fn gather_feed_target<'a>(
     false
 }
 
-/// The checked collection names the Library Status bar's location reads
+/// The checked collection names the list's filter placeholder reads
 /// (design D2, D6): `All`, or the checked folders' names in press order, with
 /// a folder the listing no longer names falling back to its stable id.
 fn feed_collection_names(set: &GuiCollectionSet, folders: &[(&str, &str)]) -> Vec<String> {

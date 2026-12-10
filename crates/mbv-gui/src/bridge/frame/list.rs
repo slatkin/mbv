@@ -125,6 +125,11 @@ pub enum GuiRowRole {
     Branch,
     /// A tree row with no children, and a flat list's ordinary item row.
     Leaf,
+    /// A tree list's top-level row over one collection's own tree — a Music
+    /// collection — which opens and closes and offers nothing else
+    /// (`tree-accordion-library-roots` design D5): no art, no menu, no drag,
+    /// and no control but its toggle.
+    Collection,
     /// A grouped body's letter or section heading: it paints no press.
     Heading,
     /// The gap between two sections of a flat list, such as Home's: it paints
@@ -341,8 +346,8 @@ pub enum GuiFactColumn {
 }
 
 /// One list's header facts (design D6): the heading, the flat list's sort
-/// control, its List layout, its Fact columns, the dropdowns as choice data, the
-/// refresh control, and the tree list's Expand all and Collapse all controls.
+/// control, its List layout, its Fact columns, the dropdowns as choice data, and
+/// the refresh control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListHeaderFrame {
     /// What the heading line paints at its left end.
@@ -368,10 +373,6 @@ pub struct GuiListHeaderFrame {
     /// Whether the header paints its refresh control, and whether its glyph
     /// spins.
     pub refresh: GuiListRefreshFrame,
-    /// Whether the header paints its Expand all control: a tree list only.
-    pub expand_all: bool,
-    /// Whether the header paints its Collapse all control: a tree list only.
-    pub collapse_all: bool,
 }
 
 /// What a list header's refresh control paints (design D6;
@@ -639,4 +640,9 @@ pub struct GuiListFrame {
     pub letters: Option<GuiLettersFrame>,
     /// The list's one notice, `None` while the list paints no line.
     pub notice: Option<GuiListNoticeFrame>,
+    /// The row the core keeps open in this list, which the window opens one
+    /// time (change `tree-accordion-library-roots` design D10): the Music
+    /// tree's saved collection, so a destination opens with the collection the
+    /// user left open. `None` on every other list.
+    pub open_seed: Option<GuiRowKey>,
 }

@@ -1,0 +1,267 @@
+//! The Music list's tree rows (design D5, D6, D7 of `gui-component-architecture`;
+//! change `tree-accordion-library-roots` design D5): one `Collection` row per
+//! collection over that collection's own artist tree one depth deeper, and the
+//! plain artist tree at the list's top level for a destination with no
+//! collections. Every inner row key carries its collection's prefix, because one
+//! artist can show under two collections.
+
+use super::super::{album_row_id, artist_row_id, collection_row_id, in_collection, track_row_id};
+use super::{
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, track_row,
+    track_total_segments,
+};
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
+use crate::bridge::frame::list::{
+    GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole,
+};
+use crate::gui_core::gui_library::neutral_common::letter_heading;
+use mbv_ui_model::music_grouping::ArtistKey;
+
+/// The artist tree's rows in paint order (design D5, D6): one `Collection` row
+/// per collection, then that collection's artists one depth deeper — the letter
+/// heading above the first artist of each letter, the artist, its albums, and
+/// each open album's tracks — or, for a destination with no collections, the
+/// one artist tree at the list's top level. The window's open nodes pick the
+/// rows it paints.
+pub(super) fn list_rows(collections: &[GuiMusicCollection]) -> Vec<GuiListRowFrame> {
+    let mut rows = Vec::new();
+    for collection in collections {
+        let depth = if collection.key.is_empty() {
+            // A destination with no collections — the album-only shape — paints
+            // its artist tree at the top level (design D5).
+            0
+        } else {
+            rows.push(collection_row(collection));
+            1
+        };
+        artist_tree_rows(&mut rows, &collection.key, depth, &collection.artists);
+    }
+    rows
+}
+
+/// One collection row (design D5): the list's `Collection` row, which opens its
+/// own artist tree. It titles the collection, carries no art, offers no control
+/// but its toggle, and shows the albums it holds in the row's trailing cell,
+/// which the painter right-aligns. A collection still loading, or one that
+/// failed, paints no count: it carries no artist either, so the cell is what
+/// tells it from a loaded collection that holds no album.
+fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(collection_row_id(&collection.key)),
+        role: GuiRowRole::Collection,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: collection.name.clone(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: collection.loaded.then(|| GuiMetaSegmentFrame {
+                text: album_count(collection),
+                kind: GuiMetaKindFrame::Count,
+            }),
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: true,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: true,
+        },
+    }
+}
+
+/// The albums a collection holds, as its row paints them: `32 albums`, in the
+/// singular when the count is one. Every album of the collection lands under one
+/// of its artist rows, so the count is the artists' albums.
+fn album_count(collection: &GuiMusicCollection) -> String {
+    let albums: usize = collection
+        .artists
+        .iter()
+        .map(|artist| artist.albums.len())
+        .sum();
+    match albums {
+        1 => "1 album".to_owned(),
+        count => format!("{count} albums"),
+    }
+}
+
+/// One collection's artist tree at `depth` (design D5, D6): the letter heading
+/// above the first artist of each letter, then the artist, then its albums, then
+/// each open album's tracks. Every key carries the collection's prefix, so an
+/// artist that shows under two collections paints two distinct rows.
+fn artist_tree_rows(
+    rows: &mut Vec<GuiListRowFrame>,
+    collection_key: &str,
+    depth: usize,
+    artists: &[GuiMusicArtist],
+) {
+    let mut heading: Option<char> = None;
+    for artist in artists {
+        if heading != Some(artist.sort_letter) {
+            heading = Some(artist.sort_letter);
+            rows.push(heading_row(collection_key, depth, artist.sort_letter));
+        }
+        rows.push(artist_row(collection_key, depth, artist));
+        for album in &artist.albums {
+            rows.push(album_row(collection_key, depth, album));
+            rows.extend(
+                album
+                    .tracks
+                    .iter()
+                    .flatten()
+                    .map(|track| tree_track_row(collection_key, depth, track)),
+            );
+        }
+    }
+}
+
+/// One letter heading of the tree: a `Heading` row that paints no press.
+fn heading_row(collection_key: &str, depth: usize, letter: char) -> GuiListRowFrame {
+    let mut row = letter_heading(
+        in_collection(collection_key, &format!("letter:{letter}")),
+        letter,
+    );
+    row.depth = depth;
+    row
+}
+
+/// One artist row: the tree's artist row of `depth`, which opens to show its
+/// albums and carries its art thumb.
+fn artist_row(collection_key: &str, depth: usize, artist: &GuiMusicArtist) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(in_collection(
+            collection_key,
+            &artist_row_id(&artist.artist_key),
+        )),
+        role: GuiRowRole::Root,
+        depth,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: artist.name.clone(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(
+            &GuiRowArtFrame::from(&artist.art),
+            GuiRowMediaKindFrame::from(artist.media),
+        )),
+        expandable: true,
+        hover_actions: GuiRowActionsFrame {
+            actions: artist_hover_actions(&artist.artist_key),
+            toggle: true,
+        },
+    }
+}
+
+/// The hover controls an artist row offers (design D3, D7): the row's own
+/// Service item's play, enqueue, and shuffle, plus its open control. An artist
+/// the Service does not resolve names no item, so it offers the open control
+/// alone.
+fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
+    match key {
+        ArtistKey::Service(_) => vec![
+            GuiRowActionId::Play,
+            GuiRowActionId::Enqueue,
+            GuiRowActionId::Shuffle,
+        ],
+        ArtistKey::Fallback(_) => Vec::new(),
+    }
+}
+
+/// One album row: a tree parent one depth under its artist, whose year paints
+/// the subtitle cell and whose press picks the album. Its facts carry the track
+/// count and total time once the album's tracklist lands.
+fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(in_collection(
+            collection_key,
+            &album_row_id(&album.album_id),
+        )),
+        role: GuiRowRole::Branch,
+        depth: depth + 1,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: album.name.clone(),
+            subtitle: (!album.year.is_empty()).then(|| album.year.clone()),
+            facts: album
+                .total
+                .as_ref()
+                .map_or_else(Vec::new, track_total_segments),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: true,
+        hover_actions: GuiRowActionsFrame {
+            actions: vec![
+                GuiRowActionId::Play,
+                GuiRowActionId::Enqueue,
+                GuiRowActionId::Shuffle,
+            ],
+            toggle: true,
+        },
+    }
+}
+
+/// One track row of the tree: a leaf two depths under its artist, whose key is
+/// the track row's own `track:{track_id}` encoding inside its collection. The
+/// tree paints no playing mark, so its rows are never the playing row.
+fn tree_track_row(collection_key: &str, depth: usize, track: &GuiMusicTrack) -> GuiListRowFrame {
+    track_row(
+        GuiRowKey::new(in_collection(
+            collection_key,
+            &track_row_id(&track.track_id),
+        )),
+        depth + 2,
+        track,
+        false,
+    )
+}
+
+/// The rail over every collection (design D5, D6): A to Z, each letter anchored
+/// on the first artist row under it, across the collections in catalog order. A
+/// letter no artist carries paints disabled.
+pub(super) fn list_letters(collections: &[GuiMusicCollection]) -> GuiLettersFrame {
+    GuiLettersFrame {
+        letters: GUI_RAIL_LETTERS
+            .iter()
+            .map(|letter| GuiLetterFrame {
+                letter: *letter,
+                first: first_artist_row(collections, *letter),
+            })
+            .collect(),
+    }
+}
+
+/// The key of the first artist row of `letter`, across the collections in
+/// catalog order. `None` while no collection lists such an artist.
+fn first_artist_row(collections: &[GuiMusicCollection], letter: char) -> Option<GuiRowKey> {
+    collections.iter().find_map(|collection| {
+        collection
+            .artists
+            .iter()
+            .find(|artist| artist.sort_letter == letter)
+            .map(|artist| {
+                GuiRowKey::new(in_collection(
+                    &collection.key,
+                    &artist_row_id(&artist.artist_key),
+                ))
+            })
+    })
+}

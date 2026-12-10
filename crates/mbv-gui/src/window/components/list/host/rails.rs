@@ -57,29 +57,46 @@ pub(in crate::window::components::list) fn subtree_facts<Key, Extra>(
     }
 }
 
-/// The rail one row paints (design D1, D2): a top-level row paints the open rail
+/// The rail one row paints (design D1, D2): a root-like row paints the open rail
 /// while it shows children; a `Branch`, a leaf strip, and a `Field` row under an
 /// open parent paint the group rail. A row that is in no open subtree — a closed
-/// top-level row, and a draft field under a closed parent — paints none.
+/// top-level row, and a draft field row under a closed parent — paints none.
 pub(in crate::window::components::list) fn row_rails(
     role: GuiRowRole,
     depth: usize,
     shows_children: bool,
 ) -> Element {
-    let tone = if depth == 0 {
-        if !shows_children {
-            return rsx! {};
-        }
-        RailTone::Open
-    } else if role == GuiRowRole::Field && !shows_children {
-        // A draft field's rail is its parent's pass-through, and it crosses
-        // only while the parent shows children — the rename of a closed parent
-        // paints no rail, as it never painted a guide.
-        return rsx! {};
-    } else {
-        RailTone::Group
-    };
-    rsx! {
-        TreeRail { tone }
+    match rail_tone(role, depth, shows_children) {
+        Some(tone) => rsx! {
+            TreeRail { tone }
+        },
+        None => rsx! {},
     }
+}
+
+/// The tone a row's rail paints, `None` on a row that paints none (design D1,
+/// D2). The tone follows the row's role rather than its depth, because a Music
+/// collection row puts the artist roots one depth down and they stay the roots
+/// (`tree-accordion-library-roots` design D5): a `Root` and a `Collection` paint
+/// the bright open rail while they show children, whatever depth they sit at,
+/// and every row of their subtrees paints the muted group rail. A draft field
+/// row's rail is its parent's pass-through, and it crosses only while the parent
+/// shows children.
+pub(in crate::window::components::list) fn rail_tone(
+    role: GuiRowRole,
+    depth: usize,
+    shows_children: bool,
+) -> Option<RailTone> {
+    if matches!(role, GuiRowRole::Root | GuiRowRole::Collection) {
+        return shows_children.then_some(RailTone::Open);
+    }
+    // A depth-0 row that is no root of a group — a flat list's row — paints no
+    // rail at all.
+    if depth == 0 {
+        return None;
+    }
+    if role == GuiRowRole::Field && !shows_children {
+        return None;
+    }
+    Some(RailTone::Group)
 }

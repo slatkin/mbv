@@ -406,7 +406,7 @@ fn a_playlist_play_on_an_empty_queue_closes_the_screen() {
     );
 }
 
-/// The reset returns the GUI to Home with no kept collection, expands the
+/// The reset returns the GUI to Home with no kept album, expands the
 /// panel, leaves the queue's slots alone, rises the reset counter, and deletes
 /// the saved launch location (design D10, the spec's *Reset returns to
 /// Home*).
@@ -416,7 +416,8 @@ fn a_reset_returns_to_home_and_clears_the_launch_location() {
     let mut app = stub_app_with_queue(2);
     app.set_client_capabilities_for_test(transport_client_capabilities());
     app.seed_gui_music_library_tab_for_test();
-    app.seed_gui_library_groups_for_test(0, "grp-soul");
+    app.seed_gui_music_albums_for_test(0, "grp-soul", &[("alb-3ft", "3 Feet High")]);
+    app.pick_gui_album_for_test(0, "alb-3ft");
     mbv_config::save_gui_launch_state(&mbv_config::first_launch())
         .expect("the saved launch location is written");
     // A fresh `App` carries epoch 0, and the panel section reaches the window
@@ -456,8 +457,8 @@ fn a_reset_returns_to_home_and_clears_the_launch_location() {
         "the Library shows Home"
     );
     assert!(
-        app.gui_library_groups_for_test(0).is_none(),
-        "no kept collection survives the reset"
+        app.gui_music_kept_album_for_test(0).is_none(),
+        "no kept album survives the reset"
     );
     let toggles = test.core.gui_panel_toggles_for_test();
     assert!(

@@ -28,7 +28,7 @@
 //! | a landed list holding no row | the notice, `Empty` with `No entries` |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the view dropdown and the tree controls (Feeds paints none) | no view `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the view dropdown (Feeds paints none) | no view `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -133,13 +133,10 @@ const TEXTS: NoticeTexts = NoticeTexts {
 };
 
 /// The Feeds destination's section frames (design D6, D5): the selection's
-/// entry list, the selected entry's Hero with its entries body, and the Status
-/// bar's location segments. The section's chrome is the Library's, not one
+/// entry list and the selected entry's Hero with its entries body. The
+/// section's chrome is the Library's, not one
 /// destination's, so the caller fills it.
-pub(in crate::gui_core::gui_library) fn section(
-    core: &mut GuiCore,
-    label: Option<&str>,
-) -> GuiLibrarySection {
+pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrarySection {
     let projection = core.gui_feeds_projection();
     let list = list_frame(
         &projection,
@@ -147,7 +144,6 @@ pub(in crate::gui_core::gui_library) fn section(
     );
     GuiLibrarySection {
         hero: hero_frame(&projection),
-        location: location(&projection, label),
         list,
         tabs: Vec::new(),
         current_tab: None,
@@ -207,23 +203,8 @@ fn list_frame(projection: &GuiFeedsProjection, layout: Option<GuiListLayout>) ->
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
-}
-
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the checked subscription names, and the selected entry's title.
-fn location(projection: &GuiFeedsProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    segments.extend(projection.list.collections.selected_names());
-    let selected = projection.list.selected.as_deref();
-    if let Some(title) = selected
-        .and_then(|selected| projection.list.rows.iter().find(|row| row.id == selected))
-        .map(|row| row.title.clone())
-    {
-        segments.push(title);
-    }
-    segments
 }
 
 /// The list header's facts (design D6): the Feed mark the checked set decides,
@@ -248,8 +229,6 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
             label: "Filter entries".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -315,12 +294,11 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from(rows),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

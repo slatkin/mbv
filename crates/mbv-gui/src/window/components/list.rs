@@ -65,7 +65,8 @@ pub use caps::{ListCap, ListCaps};
 pub use library::{LibraryListView, LibraryTreeView};
 pub use queue::QueueView;
 pub use row::{
-    ListRow, RowExtra, RowFill, RowState, TileBox, painted_state, role_name, role_takes_press,
+    ListRow, RowExtra, RowFill, RowMotion, RowState, TileBox, painted_state, role_name,
+    role_offers_actions, role_takes_press,
 };
 pub use sink::ListSink;
 pub(crate) use snapcast::{SnapcastView, menu_row_keys, rename_start, snapcast_list_id};

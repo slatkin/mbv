@@ -118,7 +118,7 @@ pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
-pub use self::music::MusicRowTarget;
+pub use self::music::{GuiMusicArtistPagePick, MusicRowTarget};
 
 use self::podcasts::GuiPodcastsCollectionSite;
 
@@ -132,8 +132,8 @@ pub use self::podcasts_projection::{
 #[cfg(test)]
 pub(crate) use self::projection::music_artist_row_art;
 pub use self::projection::{
-    GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero, GuiMusicHeroSubject,
-    GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicCollection, GuiMusicHero,
+    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal,
 };
 pub(crate) use self::request::GuiSectionRequest;
 pub(crate) use self::rows_in_view::queue_in_view_row_fetches;
@@ -159,9 +159,6 @@ pub use self::shows_projection::{
     GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace,
 };
 pub(crate) use self::store::GuiGroupAlbums;
-use self::store::GuiMusicCollectionSite;
-#[cfg(test)]
-pub(crate) use self::store::install_library_collection;
 pub use self::tabs::{GuiDestinationKind, GuiLibraryTab, GuiLibraryTabs, MusicDestination};
 #[cfg(test)]
 pub(crate) use self::tabs::{

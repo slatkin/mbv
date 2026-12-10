@@ -1,9 +1,9 @@
 //! The GUI Library's one collection-command path (gui-collection-dropdown
 //! design D5): the destination-neutral op and rejection vocabulary, the
 //! per-destination site trait, and the shared apply and selector build the
-//! four destinations' sites plug into. The sites live beside their
-//! destination's store and side effects (`store.rs`, `podcasts.rs`,
-//! `feeds.rs`, `emby.rs`); this module holds what they share.
+//! dropdowns' sites plug into. The sites live beside their destination's store
+//! and side effects (`podcasts.rs`, `feeds.rs`, `emby.rs`,
+//! `emby_aggregate.rs`); this module holds what they share.
 
 use std::borrow::Cow;
 
@@ -12,7 +12,7 @@ use mbv_config::GuiGroupPick;
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiMusicCollectionSite, GuiPodcastsCollectionSite,
+    GuiPodcastsCollectionSite,
 };
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -52,8 +52,10 @@ pub(in crate::gui_core::gui_library) enum CollectionRejection {
 
 /// One collection destination's command site (gui-collection-dropdown design
 /// D5): the destination's own reject, staleness, catalog, and install steps
-/// the one shared collection path calls. The Music, Podcasts, Feeds, and Emby
-/// feed-group sites live beside their destination's store and side effects.
+/// the one shared collection path calls. The Podcasts, Feeds, and Emby
+/// feed-group sites live beside their destination's store and side effects. A
+/// Music destination paints no dropdown and keeps no set (change
+/// `tree-accordion-library-roots` design D8, D9), so it has no site.
 pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The noun the destination's selector reads (design D6).
     fn noun(&self) -> GuiCollectionNoun;
@@ -149,7 +151,7 @@ impl GuiCore {
 /// Apply one collection command for `target` over the `App` the GUI core owns
 /// (gui-collection-dropdown design D5): the one shared path — reject, stale
 /// check, toggle/All over the effective set, and the destination's own install
-/// — that the four destinations' sites plug into, so the toggle and All steps
+/// — that the dropdowns' sites plug into, so the toggle and All steps
 /// cannot drift. The match names each destination's site; everything else is
 /// shared.
 pub(in crate::gui_core::gui_library) fn apply_collection(
@@ -159,9 +161,6 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
     op: CollectionOp,
 ) {
     match target {
-        GuiCollectionTarget::Music(dest) => {
-            apply_collection_at(app, gui, &GuiMusicCollectionSite(*dest), op);
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             apply_collection_at(app, gui, &GuiPodcastsCollectionSite(*lib_idx), op);
         }
@@ -229,9 +228,6 @@ pub(in crate::gui_core::gui_library) fn collections(
     target: GuiCollectionTarget,
 ) -> GuiCollections {
     match &target {
-        GuiCollectionTarget::Music(dest) => {
-            site_collections(app, gui, &GuiMusicCollectionSite(*dest), target)
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             site_collections(app, gui, &GuiPodcastsCollectionSite(*lib_idx), target)
         }

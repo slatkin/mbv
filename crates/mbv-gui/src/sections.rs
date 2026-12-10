@@ -202,9 +202,8 @@ pub struct SectionLedger {
     /// its tooltip names the device before any press.
     speaker: Slot<GuiSpeakerControl>,
     toasts: Slot<GuiToasts>,
-    /// The Library section (design D6): the shown list and Hero, the
-    /// destination tabs, and the Status bar's location. One gated Library pass
-    /// builds it with `row_menu`.
+    /// The Library section (design D6): the shown list and Hero, and the
+    /// destination tabs. One gated Library pass builds it with `row_menu`.
     library: Slot<Option<GuiLibrarySection>>,
     /// The `rowMenu` section: the right-click item menu.
     row_menu: Slot<Option<GuiLibraryRowMenuFrame>>,

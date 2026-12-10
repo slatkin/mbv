@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -31,7 +31,7 @@ use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
 use crate::window::components::list::viewport::{
-    RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
+    Collapse, RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
     reset_scroll_top, use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
@@ -43,30 +43,41 @@ use crate::window::sections::SectionRef;
 #[cfg(test)]
 mod tests;
 
-/// The scroller's padding inside a list that paints a rail, and inside one that
-/// paints none: a rail list keeps its rows off the rail's edge alone, and a list
-/// with no rail keeps them off both.
-pub(super) const RAIL_PADDING: &str = "8px 0 8px 8px";
-pub(super) const SHELL_PADDING: &str = "8px 8px 8px 8px";
-
-/// The shell's padding, in logical pixels, at each of its sides: the value
-/// [`SHELL_PADDING`] spells in CSS, in the one place a reader can add it up.
+/// The shell's padding, in logical pixels, at each of its sides: the value the
+/// scroller's padding spells in CSS, in the one place a reader can add it up.
 pub(super) const SHELL_PADDING_PX: f32 = 8.0;
+
+/// The scroller's horizontal padding, in logical pixels, at each side: the left
+/// edge every row starts from and the right edge it ends before. A rail list
+/// keeps its rows off the rail's edge alone — the rail is painted outside the
+/// scroller, so its right side takes none — and a list with no rail keeps them
+/// off both. The scroller's own padding, the row width its rows are fitted to,
+/// and the pinned band over its top all read this one fact, so a pinned row
+/// cannot drift from the row it stands in for.
+#[must_use]
+pub(super) fn scroller_inset_px(lettered: bool) -> (f32, f32) {
+    let right = if lettered { 0.0 } else { SHELL_PADDING_PX };
+    (SHELL_PADDING_PX, right)
+}
+
+/// The scroller's padding as CSS spells it, from [`scroller_inset_px`]: the
+/// shell's padding above and below the rows, and its horizontal insets at each
+/// side.
+#[must_use]
+pub(super) fn scroller_padding(lettered: bool) -> String {
+    let (left, right) = scroller_inset_px(lettered);
+    let vertical = SHELL_PADDING_PX;
+    format!("{vertical}px {right}px {vertical}px {left}px")
+}
 
 /// The row width a list's scroller leaves, in logical pixels, from the width
 /// the shell measured: the scroller's own horizontal padding comes off, because
 /// the row inside it spends no padding of its own for the fit to reserve
-/// (gui-library-first-layout design D8). A rail list pads its rows off the rail
-/// edge alone — the rail is painted outside the scroller, so its right side
-/// takes none — and a list with no rail pads both sides.
+/// (gui-library-first-layout design D8).
 #[must_use]
 pub(super) fn row_width(measured: f32, lettered: bool) -> f32 {
-    let horizontal = if lettered {
-        SHELL_PADDING_PX
-    } else {
-        2.0 * SHELL_PADDING_PX
-    };
-    (measured - horizontal).max(0.0)
+    let (left, right) = scroller_inset_px(lettered);
+    (measured - left - right).max(0.0)
 }
 
 /// The section-heading look a list whose frame carries no rail paints: the
@@ -86,9 +97,12 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     let heights = library_heights(frame);
     let rows: f32 = frame.rows.iter().map(|row| heights.height(row.role)).sum();
+    // A load's spinner sits over the rows, so it adds height only to a list
+    // with no row to sit over.
     let notice = frame
         .notice
         .as_ref()
+        .filter(|notice| notice.kind != GuiListNoticeKind::Loading || frame.rows.is_empty())
         .map_or(0.0, |_| super::super::notice::NOTICE_HEIGHT_PX);
     notice + rows + 2.0 * SHELL_PADDING_PX
 }
@@ -193,7 +207,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         &id,
         PaintedLayout {
             layout: cached.layout.clone(),
+            keys: None,
             open: None,
+            parents: None,
         },
     );
     // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
@@ -243,17 +259,14 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // it would never paint.
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
     let wiring = ViewportWiring {
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: if lettered {
-            RAIL_PADDING
-        } else {
-            SHELL_PADDING
-        },
+        padding: scroller_padding(lettered),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
@@ -268,7 +281,8 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let jump_rows = Arc::clone(&rows);
     let jump_layout = cached.layout.clone();
     let jump = use_callback(move |key: GuiRowKey| {
-        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
+        // A flat list pins no band above its rows.
+        jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key, 0.0);
     });
     let rail = frame.letters.as_ref().map(|letters| {
         let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());

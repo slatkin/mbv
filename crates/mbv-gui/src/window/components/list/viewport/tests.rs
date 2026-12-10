@@ -14,7 +14,7 @@ use crate::bridge::frame::list::{
 use super::RowHeights;
 use super::scroll::{ListScroll, layout_change_scroll_top, measure_scroll_top};
 use super::window::{ListWindow, RowLayout, in_view_span, remap_scroll_top};
-use crate::window::components::list::{ListRow, TileBox};
+use crate::window::components::list::{ListRow, RowMotion, TileBox};
 
 /// The height every row of a fixture list paints at.
 const ROW_HEIGHT: f32 = 20.0;
@@ -97,6 +97,45 @@ fn spacers(layout: &RowLayout, window: ListWindow) -> (f32, f32) {
         layout.top(window.start),
         layout.total() - layout.top(window.end),
     )
+}
+
+/// Contract (change `tree-accordion-animated-toggles`): a row a tree shrinks out
+/// takes no layout height, so the list's total, the rows below it, and the
+/// scroll range read the state the animation ends in.
+#[test]
+fn a_row_shrinking_out_takes_no_layout_height() {
+    let mut rows = rows(3);
+    rows[1].motion = RowMotion::Leave;
+
+    let layout = RowLayout::new(&rows, RowHeights::uniform(ROW_HEIGHT));
+
+    assert_eq!(layout.total(), 2.0 * ROW_HEIGHT);
+    assert_eq!(
+        spans(&layout, 3),
+        vec![
+            (0.0, ROW_HEIGHT),
+            (ROW_HEIGHT, 0.0),
+            (ROW_HEIGHT, ROW_HEIGHT)
+        ]
+    );
+}
+
+/// Contract (change `tree-accordion-animated-toggles`): the shell paints the
+/// rows a moving row slides below the window, by the height it has not reached
+/// yet, and the spacer below gives exactly those rows back.
+#[test]
+fn the_window_paints_the_rows_a_moving_row_slides_below_it() {
+    let layout = layout(40);
+    let window = ListWindow { start: 0, end: 5 };
+
+    let extended = layout.extended_below(window, 7.5 * ROW_HEIGHT);
+
+    assert_eq!(extended, ListWindow { start: 0, end: 13 });
+    assert_eq!(
+        spacers(&layout, extended),
+        (0.0, 27.0 * ROW_HEIGHT),
+        "the rows painted below the window did not come out of the spacer"
+    );
 }
 
 #[test]

@@ -1,0 +1,313 @@
+//! Headless tests of TREE's collection rows (`tree-accordion-library-roots`
+//! design D5): the artist roots one depth under a collection stay the roots of
+//! their own group, a filter keeps every collection it matches through, and a
+//! closed collection paints no letter heading. The frames are the walk's own
+//! input, so no test paints a list, opens a window, or waits.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc;
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
+use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::viewport::ListRows;
+use crate::window::list_states::{ListState, ListStates, PaintedLayout};
+
+use super::super::super::heights::library_heights;
+use super::super::paint::{TreePaint, painted};
+use super::super::rows::collections;
+use super::super::rows::parent_index;
+use super::super::{TreeExtra, intent_sink, key_activate};
+use super::{key, painted_siblings, painted_wells, role_row, tree_frame};
+
+/// A Music destination's tree (`tree-accordion-library-roots` design D5): two
+/// collections, each over one letter heading, one artist root, that artist's
+/// album, and the album's two tracks.
+fn collection_frame() -> GuiListFrame {
+    tree_frame(vec![
+        role_row("Jazz", GuiRowRole::Collection, 0, true),
+        role_row("A", GuiRowRole::Heading, 1, false),
+        role_row("Alice", GuiRowRole::Root, 1, true),
+        role_row("Blue", GuiRowRole::Branch, 2, true),
+        role_row("Blue 1", GuiRowRole::Leaf, 3, false),
+        role_row("Blue 2", GuiRowRole::Leaf, 3, false),
+        role_row("Soul", GuiRowRole::Collection, 0, true),
+        role_row("B", GuiRowRole::Heading, 1, false),
+        role_row("Bob", GuiRowRole::Root, 1, true),
+        role_row("Gold", GuiRowRole::Branch, 2, true),
+        role_row("Gold 1", GuiRowRole::Leaf, 3, false),
+    ])
+}
+
+/// The painted rows' titles, in paint order.
+fn painted_titles(paint: &TreePaint) -> Vec<String> {
+    paint
+        .rows
+        .iter()
+        .map(|row| row.cells.title.clone())
+        .collect()
+}
+
+/// The extra facts of the painted row `key`.
+fn painted_extra(paint: &TreePaint, key: &GuiRowKey) -> TreeExtra {
+    paint
+        .rows
+        .iter()
+        .find(|row| &row.key == key)
+        .map(|row| row.extra.clone())
+        .expect("the tree paints the row")
+}
+
+/// Contract (design D5, spec "The artist rows of an open Music collection SHALL
+/// be the roots"): the tree's facts key by role and not by depth, so the artist
+/// rows under an open collection are the roots of their own group — their album
+/// takes the first swatch and their tracks paint one well — while the collection
+/// row above them carries neither fact.
+#[test]
+fn a_collections_artist_roots_get_the_root_group_and_tray() {
+    let state = ListState {
+        open: vec![key("Jazz"), key("Alice"), key("Blue")],
+        ..ListState::default()
+    };
+    let paint = painted(&collection_frame(), &state);
+    assert_eq!(
+        painted_siblings(&paint),
+        vec![("Blue".to_owned(), 0)],
+        "the artist under an open collection did not restart its group's swatches"
+    );
+    assert_eq!(
+        painted_extra(&paint, &key("Jazz")),
+        TreeExtra::None,
+        "the collection row carried a swatch or a well"
+    );
+    assert_eq!(
+        painted_wells(&paint),
+        vec![WellEdge::First, WellEdge::Last],
+        "the artist's tracks painted no well of their own"
+    );
+}
+
+/// Contract (design D5, spec "A filter match under a closed collection opens
+/// it"): the filter keeps every collection it matches through, so a match under
+/// a collection the user never opened still paints.
+#[test]
+fn a_filter_match_under_a_closed_collection_opens_it() {
+    let state = ListState {
+        filter: "Blue 2".to_owned(),
+        ..ListState::default()
+    };
+    let paint = painted(&collection_frame(), &state);
+    assert_eq!(
+        paint.open.get(&key("Jazz")),
+        Some(&true),
+        "the filter left the closed collection shut"
+    );
+    assert!(
+        painted_titles(&paint).contains(&"Blue 2".to_owned()),
+        "the matching track did not paint under its collection"
+    );
+}
+
+/// Contract (design D5): a collection row drops a pending letter heading, so the
+/// last letter of a closed collection never paints above the next collection
+/// row.
+#[test]
+fn closed_collections_paint_no_letter_heading() {
+    let paint = painted(&collection_frame(), &ListState::default());
+    assert_eq!(
+        painted_titles(&paint),
+        vec!["Jazz".to_owned(), "Soul".to_owned()],
+        "a closed collection's letter heading painted above the next collection row"
+    );
+}
+
+/// The acts the core link received, in the order the tree sent them.
+fn sent_acts(rx: &mpsc::Receiver<CoreInput>) -> Vec<GuiListAct> {
+    let mut acts = Vec::new();
+    while let Ok(input) = rx.try_recv() {
+        if let CoreInput::List(intent) = input {
+            acts.push(intent.act);
+        }
+    }
+    acts
+}
+
+/// Publish the painted facts a tree's key writes read (design D1, D4): the row
+/// layout, the painted keys, the painted open facts, and the parent index of
+/// `frame` at `state`.
+fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state: &ListState) {
+    let paint = painted(frame, state);
+    let cached = ListRows::new(paint.rows, library_heights(frame), None);
+    states.publish_painted(
+        &frame.id,
+        PaintedLayout {
+            layout: cached.layout.clone(),
+            keys: Some(cached.rows.iter().map(|row| row.key.clone()).collect()),
+            open: Some(Arc::new(paint.open)),
+            parents: Some(parent_index(frame)),
+        },
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10, task 5.7): an
+/// Enter open of a collection row reports the collection it leaves open, so the
+/// core keeps the open collection and asks a failed one again. Enter is the key
+/// path, so the report leaves the level's own write rather than the sink.
+#[test]
+fn an_enter_open_reports_the_collection() {
+    let frame = collection_frame();
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&opened);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            publish_key_facts(&states, &frame, &ListState::default());
+            key_activate(&states, &id, &key("Jazz"), &frame, &link);
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *opened.borrow(),
+        vec![key("Jazz")],
+        "Enter opened no collection row"
+    );
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::OpenCollection(Some(key("Jazz")))],
+        "the Enter open reported no collection"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10): a toggle under a
+/// narrowing filter opens the node in the filter's closed set and leaves the
+/// window's open set alone, so no collection is reported — a temporary filter
+/// open is never saved.
+#[test]
+fn a_toggle_under_the_filter_reports_nothing() {
+    let frame = collection_frame();
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame): (mpsc::Sender<CoreInput>, GuiListFrame)| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            let sink = intent_sink(
+                CoreLink::clone(&link),
+                id.clone(),
+                states.clone(),
+                parent_index(&frame),
+                collections(&frame),
+            );
+            states.update(&id, |state| state.filter = "Blue 2".to_owned());
+            sink.call(GuiListIntent::new(
+                id.clone(),
+                GuiListAct::Toggle(key("Jazz"), true),
+            ));
+            assert!(
+                states.state(&id).open.is_empty(),
+                "a filtered toggle wrote the open set"
+            );
+            rsx! {}
+        },
+        (tx, frame),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::Toggle(key("Jazz"), true)],
+        "the filtered toggle reported a collection"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10, spec "The GUI
+/// Client SHALL restore the open collection at start"): the frame's seed opens
+/// the collection the launch entry saved, so the destination opens with the row
+/// the user left open rather than with every collection closed.
+#[test]
+fn a_frames_open_seed_opens_the_saved_collection() {
+    let mut frame = collection_frame();
+    frame.open_seed = Some(key("Jazz"));
+    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&opened);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let _link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *opened.borrow(),
+        vec![key("Jazz")],
+        "the seed opened no collection"
+    );
+}
+
+/// Contract (change `tree-accordion-library-roots` design D10, spec "A
+/// collection the user closed SHALL stay closed"): the seed applies one time,
+/// so the frame that still carries it cannot reopen the collection the user
+/// closed — the close is the destination's, and it outlives the stale frame.
+#[test]
+fn a_collection_the_user_closed_stays_closed() {
+    let mut frame = collection_frame();
+    frame.open_seed = Some(key("Jazz"));
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let closed = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&closed);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (
+            mpsc::Sender<CoreInput>,
+            GuiListFrame,
+            Rc<RefCell<Vec<GuiRowKey>>>,
+        )| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            let opened = states.state(&id);
+            publish_key_facts(&states, &frame, &opened);
+            key_activate(&states, &id, &key("Jazz"), &frame, &link);
+            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            *captured.borrow_mut() = states.state(&id).open;
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    assert_eq!(
+        *closed.borrow(),
+        Vec::new(),
+        "an older frame reopened the collection the user closed"
+    );
+    assert_eq!(
+        sent_acts(&rx),
+        vec![GuiListAct::OpenCollection(None)],
+        "the close reported no open collection"
+    );
+}

@@ -4,9 +4,8 @@
 //! The heading line is BAR BASE's `list-header` look. Its title slot carries
 //! the frame's heading — a Service mark or Home's text title — and its trailing
 //! slots carry the control group: the refresh control, the List layout switch,
-//! the tree list's Expand all and Collapse all controls, the dropdowns, and the
-//! sort control. The frame decides which of them paint (design D6), so a flat
-//! list paints no tree control and a list with no sort paints none.
+//! the dropdowns, and the sort control. The frame decides which of them paint
+//! (design D6), so a list with no sort paints none.
 //!
 //! Every control sends a [`GuiListAct`] for this list (design D7): the header
 //! controls as [`GuiListAct::Header`], and a dropdown entry as
@@ -102,8 +101,6 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
         || !header.choices.is_empty()
         || header.filter.is_some()
         || header.refresh.paints()
-        || header.expand_all
-        || header.collapse_all
 }
 
 /// The heading's slot (design D6): a Service mark, or Home's text title.
@@ -138,8 +135,7 @@ fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
 }
 
 /// The trailing control group (design D6): the refresh control, the List layout
-/// switch, the tree controls, the dropdowns in the frame's order, and the sort
-/// control.
+/// switch, the dropdowns in the frame's order, and the sort control.
 fn trail_slots(
     header: &GuiListHeaderFrame,
     state: &ListState,
@@ -169,24 +165,6 @@ fn trail_slots(
     if let Some(layout) = header.layout {
         trail.push(layout_control(layout, send));
     }
-    if header.expand_all {
-        trail.push(tree_control(
-            ControlGlyph::ExpandAll,
-            "Expand all",
-            "data-library-expand-all",
-            GuiListHeaderAct::ExpandAll,
-            send,
-        ));
-    }
-    if header.collapse_all {
-        trail.push(tree_control(
-            ControlGlyph::CollapseAll,
-            "Collapse all",
-            "data-library-collapse-all",
-            GuiListHeaderAct::CollapseAll,
-            send,
-        ));
-    }
     for choice in &header.choices {
         trail.push(BarSlot::Menu(BarMenu::new(choice_dropdown(
             choice, state, id, states, send,
@@ -196,29 +174,6 @@ fn trail_slots(
         trail.push(sort_control(sort, send));
     }
     trail
-}
-
-/// One tree control (design D6): a press sends its header act.
-fn tree_control(
-    glyph: ControlGlyph,
-    label: &'static str,
-    hook: &'static str,
-    act: GuiListHeaderAct,
-    send: Callback<GuiListAct>,
-) -> BarSlot {
-    BarSlot::Icon(BarIcon {
-        glyph,
-        label: label.to_owned(),
-        title: Some(label.to_owned()),
-        look: IconButtonLook::Header,
-        tone: IconButtonTone::Look,
-        spin: false,
-        disabled: false,
-        onpress: Some(Callback::new(move |()| {
-            send.call(GuiListAct::Header(act));
-        })),
-        attrs: vec![Attribute::new(hook, "", None, false)],
-    })
 }
 
 /// One dropdown (design D6, D7): the frame's entries as MENU data, with the

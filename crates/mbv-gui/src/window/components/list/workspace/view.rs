@@ -30,7 +30,9 @@ use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
 use crate::bridge::intent::GuiListAct;
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
-use crate::window::components::list::viewport::{ListRows, ViewportWiring, list_viewport};
+use crate::window::components::list::viewport::{
+    Collapse, ListRows, ViewportWiring, list_viewport,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::layout::width_resize;
@@ -107,13 +109,14 @@ pub fn WorkspaceView(frame: GuiListFrame, send: Callback<GuiListIntent>) -> Elem
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: "2px 0 0",
+        padding: "2px 0 0".to_owned(),
         on_measure,
         on_scroll,
         report_rows_in_view: false,

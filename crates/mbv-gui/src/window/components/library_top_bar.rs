@@ -23,20 +23,19 @@
 //! icons stay beside it.
 //!
 //! The Search control sits at the bar's right end, before the Settings
-//! control (user request 2026-11-19): the route out of the Library Status
-//! bar. It paints a Search icon at rest, and the field inline in the bar once
-//! a press or `Ctrl+K` expands it (user request 2026-11-30). It paints on every
-//! screen but the Settings screen: the screen's key router takes every key, so
-//! a field mounted there could not be walked, and `Ctrl+K` keeps its core
-//! effect. The Connect-to-Snapserver shortcut sits just left of the Settings
-//! control in every arrangement (user decision 2026-12-02): its press flips
-//! the Connect-to-Snapserver toggle, its tone marks the toggle's state, and
-//! Snapcast without a saved setup leaves it disabled. The Pin control sits at
-//! the bar's trailing edge while it shows,
-//! with the Settings control just inside it (user request 2026-11-30); the
-//! Pin press sends the re-dock request, and a Settings press opens the
-//! Settings screen at Services while it is closed, so the pointer has its own
-//! way into the screen and the same control back out of it.
+//! control (user request 2026-11-19). It paints a Search icon at rest, and the
+//! field inline in the bar once a press or `Ctrl+K` expands it (user request
+//! 2026-11-30). It paints on every screen but the Settings screen: the screen's
+//! key router takes every key, so a field mounted there could not be walked, and
+//! `Ctrl+K` keeps its core effect. The Connect-to-Snapserver shortcut sits just
+//! left of the Settings control in every arrangement (user decision 2026-12-02):
+//! its press flips the Connect-to-Snapserver toggle, its tone marks the toggle's
+//! state, and Snapcast without a saved setup leaves it disabled. The Pin control
+//! sits at the bar's trailing edge while it shows, with the Settings control
+//! just inside it (user request 2026-11-30); the Pin press sends the re-dock
+//! request, and a Settings press opens the Settings screen at Services while it
+//! is closed, so the pointer has its own way into the screen and the same
+//! control back out of it.
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
 //! routes and the Snapcast shortcut are icon controls, the tab strip is the

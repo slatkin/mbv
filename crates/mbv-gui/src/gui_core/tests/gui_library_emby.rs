@@ -401,7 +401,7 @@ fn two_checked_feed_folders_fetch_in_turn_and_merge_newest_first() {
     assert_eq!(
         projection.collection_names,
         ["Channel 1", "Channel 2"],
-        "the location names the checked folders"
+        "the filter placeholder names the checked folders"
     );
 }
 

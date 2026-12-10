@@ -63,6 +63,24 @@ handshake refuses an Owner with a different build id.
   the data selection, the Queue's active row, marks, prefix mode, folds, and the
   open menu. Never reimplement a core interaction rule here, and never hold a
   second copy of a value the core owns.
+- The tree level owns the accordion write: an open in `write_toggle` closes
+  the key's open siblings, `list/library/tree/pinned.rs` derives the pinned
+  band from the cached rows, and the band paints as an overlay at the top of
+  the viewport's box — never `position: sticky`, which Blitz parses but never
+  offsets, and never a layout-space band, which would move the scroll range.
+  A Music destination paints one `Collection` role row per collection at
+  depth 0 and its artist tree one depth deeper under it.
+- The same write records the rows a toggle moves in the list state's
+  `motion: Option<TreeMotion>` (`list/library/tree/motion.rs`): the row build
+  marks them `Enter` or `Leave` on `ListRow`, the shell puts
+  `data-row-motion` on the row's `li`, and `assets/app.css`'s
+  `tree-row-enter` / `tree-row-leave` keyframes run 150 ms. Blitz reports no
+  `animationend`, so the marks are retired by a one-shot timer from the window
+  `Clock`, armed when the moving rows first paint; a new write replaces the
+  record and cancels the timer, a rail jump clears it. A `Leave` row is laid
+  out at no height and is no published key, parent, or open fact. Retire the
+  marks, never add per-frame Rust, and keep a non-user open (the frame's open
+  seed, the Playlists Refresh) moving no row.
 - A surface the GUI does not present stays absent: no stub, no placeholder.
   The design canvas is the reference.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image

@@ -54,7 +54,10 @@ impl RowHeights {
     #[must_use]
     pub fn height(self, role: GuiRowRole) -> f32 {
         match role {
-            GuiRowRole::Root => self.root,
+            // A collection row is a tree list's top-level row
+            // (`tree-accordion-library-roots` design D5), so it paints the
+            // height the level gives its top-level rows.
+            GuiRowRole::Root | GuiRowRole::Collection => self.root,
             GuiRowRole::Branch => self.branch,
             GuiRowRole::Leaf => self.leaf,
             GuiRowRole::Heading => self.heading,

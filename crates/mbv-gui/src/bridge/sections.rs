@@ -68,9 +68,8 @@ pub struct GuiSectionBatch {
     /// The live toasts the window paints as floating cards, oldest first
     /// (design D6 of `gui-floating-toasts`).
     pub toasts: Option<GuiSection<GuiToasts>>,
-    /// The Library section: the shown list's frame, the shown Hero, the
-    /// destination tabs, and the Status bar's location, `null` while no
-    /// destination presents one.
+    /// The Library section: the shown list's frame, the shown Hero, and the
+    /// destination tabs, `null` while no destination presents one.
     pub library: Option<GuiSection<Option<GuiLibrarySection>>>,
     /// The right-click item menu the window last opened, `null` while no
     /// destination is active or no row has named an item.

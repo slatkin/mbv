@@ -58,6 +58,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Reorder(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
@@ -135,15 +136,13 @@ fn row_action(
 }
 
 /// The header's presses (design D7): Refresh reloads Home in place, and Home
-/// carries no sort control and no tree control, so those acts run nothing.
+/// carries no sort control, so that act runs nothing.
 fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
-            None
-        }
+        GuiListHeaderAct::Sort(_) => None,
     }
 }
 

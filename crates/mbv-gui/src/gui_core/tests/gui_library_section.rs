@@ -96,12 +96,6 @@ fn destinations_app() -> App {
     album.artist = "Beastie Boys".to_string();
     app.seed_music_levels_for_test(&["group", "album"]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_groups.insert(
-            MusicDestination::emby(0),
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![GROUP.to_string()]),
-            },
-        );
         gui.music_albums
             .entry(MusicDestination::emby(0))
             .or_default()

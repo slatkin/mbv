@@ -12,7 +12,6 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 #[cfg(test)]
 use crate::gui_core::gui_library::client_events::install_client_event;
-use crate::gui_core::gui_library::{GuiCollectionSelection, GuiCollectionSet};
 use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums, MusicDestination};
 use mbv_client_core::App;
 use mbv_client_core::handoff_app;
@@ -431,24 +430,22 @@ pub trait GuiStateSeams {
         albums: &[(&str, &str)],
     );
 
-    /// The Grouped Music library's first checked group id
-    /// (add-gui-library-panel design D5; gui-collection-dropdown design D1):
-    /// `None` while All is selected or no entry is stored.
-    fn gui_library_groups_for_test(&self, lib_idx: usize) -> Option<String>;
-
-    /// Seed the GUI Music selection with the single checked group `group_id`
-    /// for `lib_idx`, as a landed set-collections command would
-    /// (add-gui-library-panel): a command test pins the selection before its
-    /// first step, so the launch restore's own application skips it and the
-    /// test's mock answers serve the test's commands alone.
-    fn seed_gui_library_groups_for_test(&mut self, lib_idx: usize, group_id: &str);
-
     /// The album ids the GUI Music store loaded for `group_id`; `None` while
     /// the group is loading or after its fetch failed (design D5).
     fn gui_group_album_ids_for_test(&self, lib_idx: usize, group_id: &str) -> Option<Vec<String>>;
 
-    /// The album a collection group's pill last showed (design D13).
-    fn gui_library_pick_for_test(&self, lib_idx: usize, group_id: &str) -> Option<String>;
+    /// The album the destination's Music Hero keeps (change
+    /// `tree-accordion-library-roots` design D9).
+    fn gui_music_kept_album_for_test(&self, lib_idx: usize) -> Option<String>;
+
+    /// The collection the destination's Music tree left open (change
+    /// `tree-accordion-library-roots` design D9, D10).
+    fn gui_music_open_collection_for_test(&self, lib_idx: usize) -> Option<String>;
+
+    /// The albums the destination's Music launch entry named, most preferred
+    /// first (change `tree-accordion-library-roots` design D9): what the
+    /// restore installed, which the Hero resolves through its collections.
+    fn gui_music_saved_albums_for_test(&self, lib_idx: usize) -> Option<Vec<String>>;
 
     /// The row the GUI Library's Hero shows for the plain Emby library
     /// `lib_idx` (add-gui-library-panel row 8.1).
@@ -472,10 +469,9 @@ pub trait GuiStateSeams {
     /// library `lib_idx` (add-gui-library-panel row 9.1).
     fn gui_abs_picked_book_for_test(&self, lib_idx: usize) -> Option<String>;
 
-    /// Record `album_id` as the pick of `group_id` in `lib_idx`, as the album
-    /// pick command does: the selected group's Hero shows the pick while the
-    /// group's union holds it.
-    fn pick_gui_album_for_test(&mut self, lib_idx: usize, group_id: &str, album_id: &str);
+    /// Record `album_id` as the kept album of `lib_idx`, as the album pick
+    /// command does (change `tree-accordion-library-roots` design D9).
+    fn pick_gui_album_for_test(&mut self, lib_idx: usize, album_id: &str);
 }
 
 impl GuiStateSeams for App {
@@ -505,30 +501,6 @@ impl GuiStateSeams for App {
         });
     }
 
-    fn gui_library_groups_for_test(&self, lib_idx: usize) -> Option<String> {
-        gui(self, |gui| {
-            match gui
-                .library_groups
-                .get(&MusicDestination::emby(lib_idx))
-                .map(|stored| &stored.set)
-            {
-                Some(GuiCollectionSet::Checked(keys)) => keys.first().cloned(),
-                Some(GuiCollectionSet::All) | None => None,
-            }
-        })
-    }
-
-    fn seed_gui_library_groups_for_test(&mut self, lib_idx: usize, group_id: &str) {
-        gui(self, |gui| {
-            gui.library_groups.insert(
-                MusicDestination::emby(lib_idx),
-                GuiCollectionSelection {
-                    set: GuiCollectionSet::Checked(vec![group_id.to_string()]),
-                },
-            );
-        });
-    }
-
     fn gui_group_album_ids_for_test(&self, lib_idx: usize, group_id: &str) -> Option<Vec<String>> {
         gui(self, |gui| {
             match gui
@@ -544,10 +516,26 @@ impl GuiStateSeams for App {
         })
     }
 
-    fn gui_library_pick_for_test(&self, lib_idx: usize, group_id: &str) -> Option<String> {
+    fn gui_music_kept_album_for_test(&self, lib_idx: usize) -> Option<String> {
         gui(self, |gui| {
-            gui.library_picks
-                .get(&(MusicDestination::emby(lib_idx), group_id.to_string()))
+            gui.music_kept_albums
+                .get(&MusicDestination::emby(lib_idx))
+                .cloned()
+        })
+    }
+
+    fn gui_music_open_collection_for_test(&self, lib_idx: usize) -> Option<String> {
+        gui(self, |gui| {
+            gui.music_open_collections
+                .get(&MusicDestination::emby(lib_idx))
+                .cloned()
+        })
+    }
+
+    fn gui_music_saved_albums_for_test(&self, lib_idx: usize) -> Option<Vec<String>> {
+        gui(self, |gui| {
+            gui.music_launch_albums
+                .get(&MusicDestination::emby(lib_idx))
                 .cloned()
         })
     }
@@ -588,12 +576,10 @@ impl GuiStateSeams for App {
         })
     }
 
-    fn pick_gui_album_for_test(&mut self, lib_idx: usize, group_id: &str, album_id: &str) {
+    fn pick_gui_album_for_test(&mut self, lib_idx: usize, album_id: &str) {
         gui(self, |gui| {
-            gui.library_picks.insert(
-                (MusicDestination::emby(lib_idx), group_id.to_string()),
-                album_id.to_string(),
-            );
+            gui.music_kept_albums
+                .insert(MusicDestination::emby(lib_idx), album_id.to_string());
         });
     }
 }

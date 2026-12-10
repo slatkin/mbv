@@ -181,8 +181,6 @@ fn body() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from([
             table_row(LABEL, GuiRowRole::Heading, "Chapter One", Vec::new()),
@@ -201,6 +199,7 @@ fn body() -> GuiListFrame {
         ]),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

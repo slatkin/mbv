@@ -20,7 +20,7 @@
 //! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}:{view}`; the index itself is the core's |
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
 //! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, every root folder with its checked flag, and the Favourites entry that selects the Favourites view), present exactly in the feed-group mode, whose header paints no other dropdown |
-//! | `collection_names` | no neutral field: the Library Status bar's location reads it, not the list |
+//! | `collection_names` | no neutral field: the filter field's placeholder names the checked collections, not the list |
 //! | `feed_group` | no neutral field: the rows' own subtitles, Fact columns, and letters carry the mode's difference |
 //! | `view` | the id's view segment, and — in the plain mode alone, whose header carries no collection selector — the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
 //! | `loading` | the list's one notice, `Loading` |
@@ -164,8 +164,7 @@ const TEXTS: NoticeTexts = NoticeTexts {
 };
 
 /// The plain Emby destination's section frames (design D6, D5): the active
-/// list, the selected row's Hero, and the Status bar's location segments. The
-/// Favourites view paints the shared Favourites list, so this function forwards
+/// list and the selected row's Hero. The Favourites view paints the shared Favourites list, so this function forwards
 /// to that projection. The section's chrome is the Library's, not one
 /// destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
@@ -192,7 +191,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     })
 }
 
@@ -214,35 +212,8 @@ fn list_frame(
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
-}
-
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the selected collections in the feed-group mode, and the selected
-/// row's title. A plain library paints no collection segment, whose list is the
-/// whole library.
-fn location(projection: &GuiEmbyProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    if projection.feed_group {
-        segments.extend(projection.collection_names.iter().cloned());
-    }
-    if let Some(title) = selected_title(projection) {
-        segments.push(title);
-    }
-    segments
-}
-
-/// The selected row's title (design D10): the title of the row the core
-/// selected, which is the row the Hero shows. A selection that names no carried
-/// row leaves the segment out.
-fn selected_title(projection: &GuiEmbyProjection) -> Option<String> {
-    let selected = projection.selected.as_deref()?;
-    projection
-        .rows
-        .iter()
-        .find(|row| row.id == selected)
-        .map(|row| row.title.clone())
 }
 
 /// The list header's facts (design D6): the Emby mark, the mode's one dropdown
@@ -271,8 +242,6 @@ fn list_header(
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

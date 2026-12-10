@@ -23,14 +23,19 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListDrop};
+use crate::window::components::list::row::role_offers_actions;
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::{DragKind, DragSourceSpec};
 
 /// Whether `row` arms an `Enqueue` drag (design D3): it is a row rather than a
-/// Thumbnails tile, and its hover controls offer Enqueue.
+/// Thumbnails tile, its role arms a drag at all, and its hover controls offer
+/// Enqueue. A collection row arms none (design D5, spec "A collection row ...
+/// SHALL start no drag").
 #[must_use]
 fn arms_enqueue<Extra>(row: &ListRow<GuiRowKey, Extra>) -> bool {
-    row.tile.is_none() && row.hover_actions.actions.contains(&GuiRowActionId::Enqueue)
+    row.tile.is_none()
+        && role_offers_actions(row.role)
+        && row.hover_actions.actions.contains(&GuiRowActionId::Enqueue)
 }
 
 /// The rows an `Enqueue` drag starting on `pressed` carries (design D3): the

@@ -40,10 +40,8 @@ use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
 ///
 /// `None` while the act runs no core command: the act names no entry row (a
 /// letter heading, or a key a repaint no longer holds), the row offers no such
-/// control (Shuffle on an entry), the header carries no control the act names
-/// (Expand all and Collapse all on a flat list), or the act names a choice id
-/// the destination paints no dropdown for. Feeds does not accept `Toggle` or
-/// `Rename` at all.
+/// control (Shuffle on an entry), or the act names a choice id the destination
+/// paints no dropdown for. Feeds does not accept `Toggle` or `Rename` at all.
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
     act: &GuiListAct,
@@ -65,6 +63,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
@@ -138,8 +137,7 @@ fn row_action(
 
 /// The header's presses (design D7): Sort sets the entry list's sort through the
 /// target its control carries, and Refresh reloads the destination in place —
-/// the flat list names no album id. Expand all and Collapse all change only the
-/// window's open nodes, which a flat list does not have.
+/// the flat list names no album id.
 fn header(list: &GuiFeedsProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Sort(sort) => {
@@ -154,7 +152,6 @@ fn header(list: &GuiFeedsProjection, act: GuiListHeaderAct) -> Option<GuiLibrary
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
-        GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => None,
     }
 }
 
@@ -237,6 +234,7 @@ fn body_act(list: &GuiFeedsProjection, act: &GuiListAct) -> Option<GuiLibraryCom
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,

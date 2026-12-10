@@ -38,6 +38,7 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiRowKey};
+use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{
     ListMove, ListScroll, RowLayout, clamp_scroll_top_to, initial_list_scroll, measure_scroll_top,
@@ -55,6 +56,38 @@ pub struct RenameDraft {
     pub key: GuiRowKey,
     /// The draft text the field paints.
     pub draft: String,
+}
+
+/// The rows one open or close moves, and the timer that retires them (change
+/// `tree-accordion-animated-toggles`): the tree's row build marks the children
+/// of each `grow` key `Enter` and the children of each `shrink` key `Leave`, and
+/// the tree's own hook arms `timer` when those rows first paint, so a child load
+/// that lands late still animates for its full span. On the timer's fire the
+/// record clears and the tree rebuilds without marks.
+///
+/// A new write replaces the record, so a running animation stops at once: the
+/// rows it shrank are no longer painted, and the new record's rows start.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TreeMotion {
+    /// The keys whose children the write revealed: they grow from no height.
+    pub grow: Vec<GuiRowKey>,
+    /// The keys the write closed: their children shrink to no height. An open
+    /// names the open siblings of the row it opened.
+    pub shrink: Vec<GuiRowKey>,
+    /// The opened row's offset in view at the write: the most of a closing
+    /// sibling above it that the user can see, so only that much of it animates.
+    pub anchor: Option<f32>,
+    /// The height the list's content moves up by and slides back from while the
+    /// rows above the opened row shrink, so the content above them moves and the
+    /// opened row does not.
+    pub shift: f32,
+    /// Which of the two identical collapse animations this record runs: it flips
+    /// when a write replaces a running record, because an animation restarts
+    /// only under a new name.
+    pub alternate: bool,
+    /// The one-shot timer that retires the record, `None` until the moving rows
+    /// first paint.
+    pub timer: Option<TimerId>,
 }
 
 /// One list instance's interaction state (design D11), the scroll position
@@ -87,22 +120,49 @@ pub struct ListState {
     pub choice_filter: String,
     /// The rename draft, `None` while no row is being renamed.
     pub rename: Option<RenameDraft>,
+    /// The row whose offset in the view the next render restores, and that
+    /// offset (design D2 of `tree-accordion-library-roots`): an open that closes
+    /// a sibling above the row moves it up the painted rows, so the tree reads
+    /// its offset in view before the write and the render scrolls it back. The
+    /// render clears it, so one write scrolls once.
+    pub pending_anchor: Option<(GuiRowKey, f32)>,
+    /// The rows the last open or close moves, and the timer that retires them
+    /// (change `tree-accordion-animated-toggles`), `None` while no animation
+    /// runs. The tree's writes set it, its row build marks the rows, and its
+    /// hook clears it when the timer fires.
+    pub motion: Option<TreeMotion>,
     /// Whether the list's Hero's More-actions menu paints (design D11): the
     /// open fact is the window's, keyed by the list the Hero paints for, as
     /// the old Library store keyed the item menu.
     pub hero_menu: bool,
+    /// Whether the list's open seed is spent (change
+    /// `tree-accordion-library-roots` design D10): the frame's seed opens the
+    /// core's saved collection one time, and an open or close of the user's own
+    /// spends it first, so an older frame cannot reopen a collection the user
+    /// closed.
+    pub seed_spent: bool,
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
-/// it paints, and a tree's painted open facts. The key router measures against
-/// these without building a row, so a movement key costs one store read and
-/// O(log n) geometry.
+/// it paints, a tree's painted row keys, a tree's painted open facts, and a
+/// tree's parent index. The key
+/// router measures against these without building a row, so a movement key costs
+/// one store read and O(log n) geometry, and a toggle reads the index the tree
+/// last built rather than walking the frame.
 #[derive(Debug, Clone)]
 pub struct PaintedLayout {
     /// The painted rows' layout, as the view built it.
     pub layout: RowLayout,
+    /// The tree's painted row keys, in paint order, `None` on a flat list: the
+    /// keys name the layout's spans, so a row's painted top is one span read
+    /// and the accordion's anchor measures the opened row without a walk
+    /// (design D2 of `tree-accordion-library-roots`).
+    pub keys: Option<Arc<[GuiRowKey]>>,
     /// The tree's painted open facts, `None` on a flat list.
     pub open: Option<Arc<HashMap<GuiRowKey, bool>>>,
+    /// The tree's parent index (design D1): each expandable row key and its
+    /// parent key, `None` on a flat list.
+    pub parents: Option<Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>>,
 }
 
 /// One list's entry in the map: its live scroll store, its painted facts, and
@@ -363,6 +423,62 @@ impl ListStates {
         held.as_ref()?.open.as_ref()?.get(key).copied()
     }
 
+    /// The parent index the tree last published (design D1), `None` while the
+    /// list published none: the expandable rows a toggle may write, and each
+    /// one's parent.
+    #[must_use]
+    pub fn painted_parents(
+        &self,
+        id: &GuiListId,
+    ) -> Option<Arc<HashMap<GuiRowKey, Option<GuiRowKey>>>> {
+        let painted = self.signals(id).1;
+        let held = painted.peek();
+        held.as_ref()?.parents.clone()
+    }
+
+    /// The offset in the list's view of the row `key` last painted at (design
+    /// D2 of `tree-accordion-library-roots`): the row's top less the scroll
+    /// offset the store holds now. `None` while the list published no rows, or
+    /// while its painted rows hold no such key.
+    #[must_use]
+    pub fn anchor_offset_in_view(&self, id: &GuiListId, key: &GuiRowKey) -> Option<f32> {
+        Some(self.painted_top(id, key)? - self.scroll(id).scroll_top)
+    }
+
+    /// The top edge of the row `key` last painted at, from the list's first row
+    /// (design D3): the row's span in the layout the view published, which names
+    /// the rows a key can reach. `None` while the list published no such key —
+    /// a row a filter hides, a row a tree is shrinking out, or a list that has
+    /// published nothing yet.
+    #[must_use]
+    pub fn painted_top(&self, id: &GuiListId, key: &GuiRowKey) -> Option<f32> {
+        let painted = self.signals(id).1;
+        let held = painted.peek();
+        held.as_ref().and_then(|painted| {
+            let keys = painted.keys.as_ref()?;
+            keys.iter()
+                .position(|candidate| candidate == key)
+                .and_then(|index| painted.layout.span(index))
+                .map(|(top, _)| top)
+        })
+    }
+
+    /// Record the row whose offset in the view the next render restores, and
+    /// that offset, or clear it with `None` (design D2 of
+    /// `tree-accordion-library-roots`). The tree's render clears the anchor it
+    /// settles, so one open scrolls once.
+    pub fn set_pending_anchor(&self, id: &GuiListId, anchor: Option<(GuiRowKey, f32)>) {
+        self.write(id, |state| state.pending_anchor = anchor);
+    }
+
+    /// Record the rows the last open or close moves, or clear the record with
+    /// `None` (change `tree-accordion-animated-toggles`). The tree's writes set
+    /// it, its row build marks the rows from it, its hook arms the timer the
+    /// record carries, and its hook and its rail jump clear it.
+    pub fn set_motion(&self, id: &GuiListId, motion: Option<TreeMotion>) {
+        self.write(id, |state| state.motion = motion);
+    }
+
     /// Scroll a list by one movement key against the rows it last painted
     /// (design D3): a no-op while none is published, because nothing is visible
     /// to scroll, else one [`scroll_step`] over the published layout, written
@@ -410,19 +526,25 @@ impl ListStates {
     /// rail press leaves, clamped inside the list's range, so a letter near the
     /// end of the list rests as high as the range allows. A key no row carries
     /// leaves the offset as it is.
+    ///
+    /// `band` is the height a tree pins at the viewport's top (design D3 of
+    /// `tree-accordion-library-roots`): the offset rises by it, so the target
+    /// lands below the band rather than under it. A flat list pins nothing and
+    /// passes zero.
     pub fn reveal<Key: PartialEq, Extra>(
         &self,
         id: &GuiListId,
         rows: &[ListRow<Key, Extra>],
         layout: &RowLayout,
         key: &Key,
+        band: f32,
     ) {
         let held = self.scroll(id);
         let top = rows
             .iter()
             .position(|row| &row.key == key)
             .and_then(|index| layout.span(index))
-            .map_or(held.scroll_top, |(top, _)| top);
+            .map_or(held.scroll_top, |(top, _)| top - band);
         let settled = ListScroll {
             scroll_top: clamp_scroll_top_to(layout.total(), top, held.viewport_height),
             viewport_height: held.viewport_height,
@@ -442,6 +564,27 @@ impl ListStates {
             state.open.retain(|held| held != key);
             if open {
                 state.open.push(key.clone());
+            }
+        });
+    }
+
+    /// Open the node the frame seeds, one time (change
+    /// `tree-accordion-library-roots` design D10): the core's saved collection
+    /// opens in the list the first frame that carries it paints, and no frame
+    /// after that one does — an older frame, and a second destination visit,
+    /// cannot reopen a collection the user closed. A seed on a list whose user
+    /// already opened or closed a node spends nothing.
+    pub fn apply_open_seed(&self, id: &GuiListId, seed: Option<&GuiRowKey>) {
+        let Some(seed) = seed else {
+            return;
+        };
+        self.write(id, |state| {
+            if state.seed_spent {
+                return;
+            }
+            state.seed_spent = true;
+            if !state.open.contains(seed) {
+                state.open.push(seed.clone());
             }
         });
     }

@@ -2,9 +2,8 @@
 //! `queue-footer` look, `gui-component-architecture` task 4.12): one 40 px
 //! band at the queue column's bottom, with the canvas's top border and side
 //! padding, that merges what the TUI paints as the queue footer's status
-//! pills and the Status bar's prefix row — the playback target and the
-//! collapse control, the queue source, the dirty mark, the prefix-armed
-//! state, and the shown queue's totals.
+//! pills and the Status bar's row — the playback target and the collapse
+//! control, the queue source, the dirty mark, and the shown queue's totals.
 //!
 //! The left group leads with the collapse control that the player panel's
 //! header used to paint (`move-playback-header-into-queue-footer` D1, D2),
@@ -23,12 +22,6 @@
 //! never fire is a lie in the layout report. (The TUI's pill opens its
 //! Playlists overlay.)
 //!
-//! The centre carries the armed prefix badge and nothing else. The badge is
-//! the same `PREFIX` badge the TUI's status row paints, and it paints for as
-//! long as prefix mode stays armed: the line shows no toast, so no arrival
-//! drops it. The centre is empty while prefix mode is not armed, as the canvas
-//! draws it.
-//!
 //! The right group is the queue's times (gui-named-queues task 8.5, design
 //! D9): the marked rows' total beside the shown queue's total, so a reader
 //! compares what a marked selection would play against the whole queue. The
@@ -37,11 +30,9 @@
 //! neither sum. The footer carries no Player-owner label and no liveness dot:
 //! the shown queue's owner reads from the playback target in the Queue header.
 //!
-//! The armed prefix is one fact, and it paints once a frame (design D10):
-//! while the Library panel shows, its Library Status bar paints it, so this
-//! line paints none and the band under the Library column owns it. While the
-//! Library panel does not show, this line paints it as the TUI's status row
-//! does. Toasts show as floating cards over the window, never in this line.
+//! The line paints no armed-mode badge: no GUI surface shows that state
+//! (`tree-accordion-library-roots` design D8), and the mode stays a fact of the
+//! core. Toasts show as floating cards over the window, never in this line.
 //!
 //! The band paints the canvas's type over the queue column's floor (mono
 //! 12 px, the 1 px `--ef-bg3` top border and the `--ef-bg0` fill design D2 and
@@ -62,11 +53,10 @@ use dioxus_native::prelude::*;
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
 use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::bar::{
-    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarPill, BarSlot, BarText,
+    Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarSlot, BarText,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
-use crate::window::components::control::pill::{PillKind, PillTone};
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
 use crate::window::time::format_duration_short;
@@ -74,10 +64,8 @@ use crate::window::time::format_duration_short;
 /// The props of the Queue footer (the `QueueFooter` props).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct QueueFooterProps {
-    /// Whether the Library panel shows beside this one: the Library Status
-    /// bar owns the armed prefix then, so the footer line does not paint it.
-    /// The collapse control paints only then: a queue-only window does not
-    /// collapse.
+    /// Whether the Library panel shows beside this one: the collapse control
+    /// paints then, and a queue-only window does not collapse.
     #[props(default)]
     pub library_visible: bool,
     /// Whether the window is pinned (gui-pin-window design D7 *Rail*): the
@@ -110,10 +98,6 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
 
     let footer = sections.footer.cloned();
     let summary = sections.summary.cloned();
-    let status = sections.status.cloned();
-    // Whether this line paints the armed prefix badge: prefix mode is armed,
-    // and the Library panel does not show (design D10).
-    let prefix = !props.library_visible && status.prefix_armed;
     // The queue's total, then the marked rows' total while rows are marked:
     // the marked one first, so a reader meets the selection beside the whole
     // queue (design D9).
@@ -209,13 +193,10 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         )]),
     ));
 
-    let title = prefix
-        .then(|| BarSlot::Pill(BarPill::new("PREFIX", PillKind::Label).tone(PillTone::Accent)));
     rsx! {
         Bar {
             look: BarLook::QueueFooter,
             lead: vec![BarSlot::Group(BarGroup::new(left, BarGap::Md))],
-            title,
             trail: vec![BarSlot::Group(BarGroup::new(right, BarGap::Lg))],
             attrs: vec![
                 Attribute::new("data-footer-line", "", None, false),

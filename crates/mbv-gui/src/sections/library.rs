@@ -16,7 +16,7 @@ use crate::gui_core::GuiCore;
 #[derive(Debug, Default)]
 pub(crate) struct LibraryPass {
     /// The neutral Library section's value: the shown destination's list and
-    /// Hero frames, the destination tabs, and the Status bar's location.
+    /// Hero frames, and the destination tabs.
     pub(crate) neutral: Option<GuiLibrarySection>,
     /// The `rowMenu` section's value.
     pub(crate) row_menu: Option<GuiLibraryRowMenuFrame>,

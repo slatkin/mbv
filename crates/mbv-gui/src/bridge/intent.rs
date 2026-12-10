@@ -63,6 +63,12 @@ pub enum GuiListAct {
     /// A press on the row's open control or a double-click on a tree parent,
     /// with the state the window wants.
     Toggle(GuiRowKey, bool),
+    /// The collection a tree's write left open, or `None` while it left none
+    /// (change `tree-accordion-library-roots` design D10): the tree sends it
+    /// when a write changes which collection row is in its open set, so the
+    /// open state the window owns reaches the core that saves it. A
+    /// destination with no collection rows ignores it.
+    OpenCollection(Option<GuiRowKey>),
     /// A right press on the row: it opens the row's context menu.
     Menu(GuiRowKey),
     /// A press on one of the row's hover actions.
@@ -119,18 +125,13 @@ pub struct GuiListDrop {
     pub anchor: GuiRowAnchor,
 }
 
-/// One list header act (design D7): the flat list's sort, the refresh, and the
-/// tree list's Expand all and Collapse all.
+/// One list header act (design D7): the flat list's sort, and the refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiListHeaderAct {
     /// Set the list's sort to the carried choice.
     Sort(GuiListSort),
     /// Reload the destination's own content in place.
     Refresh,
-    /// Open every parent row at the tree's top level.
-    ExpandAll,
-    /// Close every open row at every level.
-    CollapseAll,
 }
 
 /// One Hero act (design D7): the Hero's list instance and the act itself.

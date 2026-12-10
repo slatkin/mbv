@@ -20,12 +20,11 @@ use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::gui_core::GuiListLayout;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::{
-    ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-    ChevronsDownUp, ChevronsLeft, ChevronsRight, ChevronsUpDown, Clock, ClosedCaption, House,
-    Keyboard, LayoutGrid, LayoutList, Library, List, ListOrdered, ListVideo, Monitor, MonitorPlay,
-    Pause, Pin, PinOff, Play, Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search,
-    Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X,
-    Zap,
+    ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft,
+    ChevronsRight, Clock, ClosedCaption, House, Keyboard, LayoutGrid, LayoutList, Library, List,
+    ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play, Plus, RefreshCcw,
+    RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle, SkipBack,
+    SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -72,10 +71,6 @@ pub enum ControlGlyph {
     SaveOn,
     /// A saved playlist's unsaved-changes mark.
     SaveOff,
-    /// The tree's Expand all.
-    ExpandAll,
-    /// The tree's Collapse all.
-    CollapseAll,
     /// A field's clear control.
     Close,
     /// A filled Play.
@@ -139,8 +134,6 @@ impl ControlGlyph {
             Self::RefreshTargets => {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
-            Self::ExpandAll => rsx! { ChevronsUpDown { size, stroke_width: stroke, class } },
-            Self::CollapseAll => rsx! { ChevronsDownUp { size, stroke_width: stroke, class } },
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },
             // A Play in this window is the filled triangle: its body takes the
             // control's ink and its stroke adds nothing.

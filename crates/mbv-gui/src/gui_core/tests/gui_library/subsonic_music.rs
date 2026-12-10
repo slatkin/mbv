@@ -93,8 +93,9 @@ fn seed_group_albums(
 /// destination paints, whatever Service's lists they came from.
 fn projected_album_ids(projection: &crate::gui_core::GuiMusicProjection) -> Vec<String> {
     projection
-        .artists
+        .collection_artists
         .iter()
+        .flat_map(|collection| collection.artists.iter())
         .flat_map(|artist| artist.albums.iter())
         .map(|album| album.album_id.clone())
         .collect()
@@ -373,10 +374,8 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
             vec![album("al-a", "A"), album("al-b", "B")],
         );
     });
-    let artist_key = gui_music_projection_at(&mut app, dest).artists[0]
-        .artist_key
-        .clone();
-    apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, artist_key });
+    let pick = first_artist_pick(&gui_music_projection_at(&mut app, dest));
+    apply_gui_library_command(&mut app, GuiLibraryCommand::ShowArtist { dest, pick });
 
     apply_gui_library_command(
         &mut app,
@@ -396,6 +395,34 @@ fn a_subsonic_album_pick_replaces_the_artist_page() {
     );
 }
 
+/// Contract (change `tree-accordion-library-roots` design D5): the album-only
+/// shape's one group is the folder itself, so the folder's destination names no
+/// collection — its artist tree paints at the list's top level, with no
+/// collection row and no key prefix.
+#[test]
+fn an_album_only_folder_names_no_collection() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        seed_group_albums(gui, dest, FOLDER_A, vec![album("al-a", "A")]);
+    });
+
+    let projection = gui_music_projection_at(&mut app, dest);
+
+    let collections: Vec<(&str, &str)> = projection
+        .collection_artists
+        .iter()
+        .map(|collection| (collection.key.as_str(), collection.name.as_str()))
+        .collect();
+    assert_eq!(
+        collections,
+        [("", "")],
+        "the album-only shape carries one unnamed artist list"
+    );
+}
+
 /// The group ids a folder's own destination resolves its shape to: the folder
 /// itself in the album-only shape, its `getIndexes` groups in the group shape.
 fn shape_group_ids(app: &App, folder_id: &str) -> Vec<String> {
@@ -406,16 +433,6 @@ fn shape_group_ids(app: &App, folder_id: &str) -> Vec<String> {
     .into_iter()
     .map(|group| group.id)
     .collect()
-}
-
-/// The group keys the collection selector paints for `dest`.
-fn painted_group_keys(app: &mut App, dest: MusicDestination) -> Vec<String> {
-    gui_music_projection_at(app, dest)
-        .collections
-        .entries
-        .into_iter()
-        .map(|entry| entry.key)
-        .collect()
 }
 
 /// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
@@ -489,11 +506,6 @@ fn a_folder_that_leaves_an_aggregate_keeps_the_configured_shape() {
         vec!["al-1".to_string(), "al-2".to_string()],
         "the surviving folder resolves its configured group shape again"
     );
-    assert_eq!(
-        painted_group_keys(&mut app, MusicDestination::subsonic(0)),
-        vec!["al-1".to_string(), "al-2".to_string()],
-        "the surviving folder's destination paints the group shape"
-    );
 }
 
 /// Run the frame path's one destination reconcile over the stub `App` and the
@@ -507,14 +519,14 @@ fn reconcile_destinations(app: &mut App) {
 /// Contract (spec `subsonic-music-library`, *Subsonic music folders aggregate
 /// on their own*; change `add-subsonic-service` design D13): the reconcile
 /// clears only the Service whose mapping changed, so an Emby Music destination
-/// and a Subsonic folder at equal indexes keep their own selection state.
+/// and a Subsonic folder at equal indexes keep their own kept album.
 ///
 /// Regression guard for the PR 1100 review finding of 2026-12-07: the clear
 /// took a bare library index across both Services, so a Subsonic membership
 /// change reset the Emby destination at the same index — index 0 in nearly
 /// every install.
 #[test]
-fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
+fn a_subsonic_membership_change_keeps_an_emby_kept_album() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = app_with_music_groups(&http);
@@ -534,18 +546,9 @@ fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
     let emby = MusicDestination::emby(0);
     let subsonic = MusicDestination::subsonic(0);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_groups.insert(
-            emby,
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![HIPHOP.to_string()]),
-            },
-        );
-        gui.library_groups.insert(
-            subsonic,
-            GuiCollectionSelection {
-                set: GuiCollectionSet::Checked(vec![FOLDER_A.to_string()]),
-            },
-        );
+        gui.music_kept_albums.insert(emby, "alb-ill".to_string());
+        gui.music_kept_albums
+            .insert(subsonic, "alb-folder-a".to_string());
     });
     // The first pass takes the two-folder aggregate as its observation.
     reconcile_destinations(&mut app);
@@ -555,17 +558,17 @@ fn a_subsonic_membership_change_keeps_an_emby_group_selection() {
 
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_groups
+            .music_kept_albums
             .get(&emby)
-            .map(|selection| selection.set.clone())),
-        Some(GuiCollectionSet::Checked(vec![HIPHOP.to_string()])),
-        "the Emby destination at the same index keeps its group selection"
+            .cloned()),
+        Some("alb-ill".to_string()),
+        "the Emby destination at the same index keeps its kept album"
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .library_groups
+            .music_kept_albums
             .get(&subsonic)
-            .map(|selection| selection.set.clone())),
+            .cloned()),
         None,
         "the Subsonic destination whose membership changed is cleared"
     );

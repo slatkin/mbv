@@ -1,4 +1,4 @@
-//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 56 icons the window
+//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 54 icons the window
 //! paints, as inline `svg` components over the child elements of
 //! `@lucide/svelte` 1.70.0. Lucide is ISC-licensed; the notice is
 //! `assets/vendor/lucide-ISC.txt`.
@@ -196,12 +196,6 @@ lucide_icons! {
         path { d: "m9 18 6-6-6-6" }
     }
 
-    /// The Lucide `chevrons-down-up` icon: the tree lists' Collapse all.
-    ChevronsDownUp("chevrons-down-up") {
-        path { d: "m7 20 5-5 5 5" }
-        path { d: "m7 4 5 5 5-5" }
-    }
-
     /// The Lucide `chevrons-left` icon.
     ChevronsLeft("chevrons-left") {
         path { d: "m11 17-5-5 5-5" }
@@ -212,12 +206,6 @@ lucide_icons! {
     ChevronsRight("chevrons-right") {
         path { d: "m6 17 5-5-5-5" }
         path { d: "m13 17 5-5-5-5" }
-    }
-
-    /// The Lucide `chevrons-up-down` icon: the tree lists' Expand all.
-    ChevronsUpDown("chevrons-up-down") {
-        path { d: "m7 15 5 5 5-5" }
-        path { d: "m7 9 5-5 5 5" }
     }
 
     /// The Lucide `clock` icon.

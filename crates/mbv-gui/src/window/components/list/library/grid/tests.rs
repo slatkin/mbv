@@ -30,7 +30,7 @@ use crate::gui_core::GuiListLayout;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::ListSink;
 use crate::window::components::list::viewport::{
-    ListRows, ListScroll, ViewportWiring, list_viewport,
+    Collapse, ListRows, ListScroll, ViewportWiring, list_viewport,
 };
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::ListState;
@@ -38,7 +38,7 @@ use crate::window::test_fixture::{attribute_values, marked_texts, marked_values,
 
 use super::super::heights::library_heights;
 use super::super::source::LibraryListSource;
-use super::super::view::SHELL_PADDING;
+use super::super::view::scroller_padding;
 use super::{DisplayRow, display_rows, grid_heights, library_rows, tile_row_height};
 
 /// Contract (design D9, task 6.1): the measured row width sets the column count
@@ -207,8 +207,6 @@ fn tile_frame() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from([
             tile_item(
@@ -226,6 +224,7 @@ fn tile_frame() -> GuiListFrame {
         ]),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 
@@ -258,13 +257,14 @@ fn tile_grid() -> Element {
         None,
     );
     let wiring = ViewportWiring {
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,
         scroll,
         store,
         viewport: use_signal(ListBox::default),
-        padding: SHELL_PADDING,
+        padding: scroller_padding(false),
         on_measure: Callback::new(|_: (f32, f32)| {}),
         on_scroll: Callback::new(|_: f32| {}),
         report_rows_in_view: true,

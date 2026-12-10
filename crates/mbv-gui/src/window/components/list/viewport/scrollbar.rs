@@ -17,12 +17,11 @@
 //! captures the pointer on the track, so the motion and the release reach the
 //! track wherever the pointer goes, outside the window included.
 
-use dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::theme::GuiRole;
 use crate::window::components::list::viewport::scroll::{
-    ListScroll, clamp_scroll_top_to, set_scroll_top,
+    ListScroll, set_scroll_top, wheel_scroll_top,
 };
 use crate::window::input::{capture_pointer, f32_from_f64, primary_pointer};
 use crate::window::pointer_target::LIST_ATTRIBUTE;
@@ -42,10 +41,6 @@ const THUMB_RADIUS_PX: f32 = 4.0;
 /// The thumb's least length, in logical pixels: a list long enough to make the
 /// proportional thumb shorter than this keeps a grabbable thumb instead.
 const THUMB_MIN_PX: f32 = 32.0;
-
-/// The content pixels one wheel line scrolls, matching Blitz's own wheel rule,
-/// so a wheel over the scrollbar moves the list as far as a wheel over a row.
-const WHEEL_LINE_PX: f64 = 20.0;
 
 /// The scrollbar's geometry over one list, in logical pixels: the viewport
 /// height the track spans, the content beyond it, and the thumb's length and
@@ -209,16 +204,7 @@ pub(super) fn list_scrollbar(
     // scroll box under the pointer. The list scrolls by the same distance a
     // wheel over its rows does, held inside its range.
     let on_wheel = move |event: WheelEvent| {
-        let dy = match event.data().delta() {
-            WheelDelta::Pixels(delta) => delta.y,
-            WheelDelta::Lines(delta) => delta.y * WHEEL_LINE_PX,
-            WheelDelta::Pages(delta) => delta.y * f64::from(geometry.track),
-        };
-        let scroll_top = store.peek().scroll_top + f32_from_f64(dy);
-        set_scroll_top(
-            store,
-            clamp_scroll_top_to(total, scroll_top, view.viewport_height),
-        );
+        set_scroll_top(store, wheel_scroll_top(total, view, event.data().delta()));
     };
 
     let on_release = move |_: PointerEvent| {
@@ -235,7 +221,10 @@ pub(super) fn list_scrollbar(
     rsx! {
         div {
             "data-list-scrollbar": "",
-            style: "position: absolute; top: 0; right: var(--list-scrollbar-inset, 0px); bottom: 0; width: {TRACK_WIDTH_PX}px;",
+            // The track's `z-index` is above the list's pinned band, so the band
+            // never covers the thumb or takes its press (`tree-accordion-library-roots`
+            // design D3).
+            style: "position: absolute; top: 0; right: var(--list-scrollbar-inset, 0px); bottom: 0; width: {TRACK_WIDTH_PX}px; z-index: 2;",
             onmounted: move |event: Event<MountedData>| {
                 let mut mounted = mounted;
                 mounted.set(Some(event));

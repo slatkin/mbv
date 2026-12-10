@@ -28,7 +28,7 @@
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the view dropdown and the tree controls (Podcasts paints none) | no view `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the view dropdown (Podcasts paints none) | no view `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -123,8 +123,7 @@ const TEXTS: NoticeTexts = NoticeTexts {
 };
 
 /// The Podcasts destination's section frames (design D6, D5): the selection's
-/// episode list, the selected episode's Hero, and the Status bar's location
-/// segments. The section's chrome is the Library's, not one destination's, so
+/// episode list and the selected episode's Hero. The section's chrome is the Library's, not one destination's, so
 /// the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
@@ -139,7 +138,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     }
 }
 
@@ -171,23 +169,8 @@ fn list_frame(
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
-}
-
-/// The Status bar's location segments (design D10): the destination's tab
-/// label, the checked show names, and the selected episode's title.
-fn location(projection: &GuiPodcastsProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    segments.extend(projection.collections.selected_names());
-    let selected = projection.selected.as_deref();
-    if let Some(title) = selected
-        .and_then(|selected| projection.rows.iter().find(|row| row.id == selected))
-        .map(|row| row.title.clone())
-    {
-        segments.push(title);
-    }
-    segments
 }
 
 /// The list header's facts (design D6): the Audiobookshelf mark, the show
@@ -211,8 +194,6 @@ fn list_header(
             label: "Filter episodes".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

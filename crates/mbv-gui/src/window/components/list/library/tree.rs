@@ -1,10 +1,9 @@
 //! TREE (`gui-component-architecture` design D1, D2, D4, D6, D7, D10, D11):
 //! the Library list level whose rows open and close. It extends LIBRARY LIST
 //! with what only a tree has: the expansion state machine over the window's
-//! list state, the Expand all and Collapse all header presses, the child load
-//! an open asks the core for (a `Toggle` intent, which each destination's
-//! resolve maps to its own load), and the rename draft's `Field` row over
-//! FIELD BASE.
+//! list state, the child load an open asks the core for (a `Toggle` intent,
+//! which each destination's resolve maps to its own load), and the rename
+//! draft's `Field` row over FIELD BASE.
 //!
 //! The frame carries every row the projection minted, in paint order, with
 //! each row's depth. The level paints the rows whose ancestors are open,
@@ -16,10 +15,20 @@
 //!
 //! The state machine's values are the window's list map (design D11), keyed by
 //! the list's [`GuiListId`] and each node's key, and a destination change mints
-//! a new id, so a tree starts closed. The machine's rules are the level's:
-//! [`write_toggle`], [`write_expand_all`], and [`write_collapse_all`] below.
+//! a new id, so a tree starts closed. The machine's one rule is the level's:
+//! [`write_toggle`] below — an open closes the key's siblings, so every level is
+//! an accordion (design D1), and the open path names them through the parent
+//! index the row build makes from the frame's rows. The open also measures the
+//! row's offset in the view before the write, and the render that follows
+//! restores it ([`settle_anchor`]), so a sibling closing above the row leaves
+//! the row where the user saw it (design D2).
 //! The row build carries each painted row's open fact, so the base's rails,
 //! its `aria-expanded`, and its hover toggle paint what the machine decided.
+//! A write that changes which collection row is open reports that collection to
+//! the core (`GuiListAct::OpenCollection`, change `tree-accordion-library-roots`
+//! design D10), so the core keeps the open collection and asks a failed one
+//! again; no other write reports one, and a toggle under the filter reports
+//! nothing because it leaves the open set alone.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -29,37 +38,43 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::bridge::intent::GuiListAct;
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, reset_scroll_top};
+use crate::window::components::list::viewport::{Collapse, ViewportWiring, list_viewport};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
 };
 use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::components::list_drag::resolve::ListBox;
-use crate::window::list_states::{ListStates, PaintedLayout, RenameDraft};
+use crate::window::list_states::{ListStates, PaintedLayout};
 use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
 use super::heights::library_heights;
-use super::rail::LibraryLetterRail;
+use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
 use super::rows::rail_entries;
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
-use super::view::{RAIL_PADDING, SECTION_HEADING_TOKENS, SHELL_PADDING};
+use super::view::{SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
 
 mod branch;
 pub(super) mod geometry;
 mod leaf;
+mod motion;
 mod paint;
+mod pinned;
 mod rows;
+mod write;
 
+use motion::{moving, use_tree_motion};
 use paint::painted;
+use pinned::{BandWiring, pinned_band, pinned_band_height, rail_region};
 use rows::use_tree_rows;
+pub(super) use write::{intent_sink, key_activate, key_toggle, rename_cells, settle_anchor};
 
 #[cfg(test)]
 mod tests;
@@ -145,6 +160,7 @@ impl crate::window::components::list::private::RowPainter for TreeExtra {
             GuiRowRole::Branch => Some(branch::branch(paint)),
             GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
             GuiRowRole::Root
+            | GuiRowRole::Collection
             | GuiRowRole::Leaf
             | GuiRowRole::Heading
             | GuiRowRole::Spacer
@@ -261,199 +277,10 @@ fn narrowing(filter: &str) -> bool {
     !filter.trim().is_empty()
 }
 
-/// One toggle's write (the machine): under a narrowing filter the write names
-/// the filter's closed set, whose nodes stay shut while the filter opens their
-/// matches; outside a filter it names the open set.
-fn write_toggle(states: &ListStates, id: &GuiListId, key: &GuiRowKey, open: bool) {
-    let filter_narrowing = narrowing(&states.state(id).filter);
-    states.update(id, |state| {
-        if filter_narrowing {
-            state.filter_closed.retain(|held| held != key);
-            if !open {
-                state.filter_closed.push(key.clone());
-            }
-        } else {
-            state.open.retain(|held| held != key);
-            if open {
-                state.open.push(key.clone());
-            }
-        }
-    });
-}
-
-/// Expand all's write (the machine): every painted top-level parent row opens,
-/// and its key leaves the filter's closed set, so the row stays open after the
-/// filter clears. A nested parent's open state stays as it was, so the press
-/// opens no album and no season.
-fn write_expand_all(states: &ListStates, id: &GuiListId, tops: &[GuiRowKey]) {
-    states.update(id, |state| {
-        for key in tops {
-            state.open.retain(|held| held != key);
-            state.open.push(key.clone());
-            state.filter_closed.retain(|held| held != key);
-        }
-    });
-}
-
-/// Collapse all's write (the machine): every open row closes at every level.
-/// While the filter narrows the rows, the painted parent rows also enter the
-/// filter's closed set, so the rows the filter opened stay shut after it
-/// clears.
-fn write_collapse_all(states: &ListStates, id: &GuiListId, parents: &[GuiRowKey]) {
-    let filter_narrowing = narrowing(&states.state(id).filter);
-    states.update(id, |state| {
-        state.open.clear();
-        if filter_narrowing {
-            for key in parents {
-                if !state.filter_closed.contains(key) {
-                    state.filter_closed.push(key.clone());
-                }
-            }
-        }
-    });
-}
-
-/// The toggle the shared key map records (design D4, D7): the map's Right and
-/// Left keys name the open state a row's key takes, and the level records the
-/// write for a tree's frame. Only an expandable row the frame still holds
-/// opens or closes.
-pub(super) fn key_toggle(
-    frame: &GuiListFrame,
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-    open: bool,
-) {
-    if !frame
-        .rows
-        .iter()
-        .any(|row| &row.key == key && row.expandable)
-    {
-        return;
-    }
-    write_toggle(states, id, key, open);
-}
-
-/// The toggle Enter records (design D4, D7): Enter over an expandable painted
-/// row flips it, the way the row's double-click does — the flip is the row's
-/// painted open fact inverted, the same fact the chevron's press inverts. Only
-/// an expandable row the frame still holds flips, and the `Activate` act the
-/// map sends still goes to the core, whose resolve owns the destination's
-/// behaviour (a parent's resolve runs none, so the flip is the whole answer;
-/// a Playlists playlist's resolve opens or collapses the core's one open
-/// node, whose frame lands and the screen's mirror follows).
-pub(super) fn key_activate(
-    frame: &GuiListFrame,
-    states: &ListStates,
-    id: &GuiListId,
-    key: &GuiRowKey,
-) {
-    if !frame
-        .rows
-        .iter()
-        .any(|row| &row.key == key && row.expandable)
-    {
-        return;
-    }
-    let open = states.painted_open(id, key).is_some_and(|open| open);
-    write_toggle(states, id, key, !open);
-}
-
-/// The tree's own half of its acts (design D7): the write each act does to the
-/// window's list state before the core sees it. A press picks the row; a
-/// toggle records the open state of an expandable painted row; Expand all and
-/// Collapse all write the machine; a sort returns the list to its first row.
-/// Every act still goes to the core, whose resolve owns the destination's
-/// behaviour.
-fn write_act(
-    act: &GuiListAct,
-    states: &ListStates,
-    id: &GuiListId,
-    expandable: &[GuiRowKey],
-    tops: &[GuiRowKey],
-) {
-    match act {
-        GuiListAct::Press(key) => states.select(id, Some(key.clone())),
-        GuiListAct::Toggle(key, open) => {
-            if expandable.contains(key) {
-                write_toggle(states, id, key, *open);
-            }
-        }
-        GuiListAct::Header(GuiListHeaderAct::ExpandAll) => write_expand_all(states, id, tops),
-        GuiListAct::Header(GuiListHeaderAct::CollapseAll) => {
-            write_collapse_all(states, id, expandable);
-        }
-        GuiListAct::Header(GuiListHeaderAct::Sort(_)) => reset_scroll_top(states.store(id)),
-        _ => {}
-    }
-}
-
-/// The rename draft's cells (design D11): the field row the draft names paints
-/// the input, and its writes keep the draft in the window's list state. The
-/// commit sends the `Rename` act and closes the draft; a cancel closes it and
-/// sends nothing.
-pub(super) fn rename_cells(
-    rows: &mut [ListRow<GuiRowKey, TreeExtra>],
-    draft: &RenameDraft,
-    states: &ListStates,
-    id: &GuiListId,
-    sink: &ListSink<GuiRowKey>,
-) {
-    for row in rows {
-        if row.role != GuiRowRole::Field || row.key != draft.key {
-            continue;
-        }
-        let input_key = row.key.clone();
-        let input_states = states.clone();
-        let input_id = id.clone();
-        let commit_key = row.key.clone();
-        let commit_sink = sink.clone();
-        let commit_states = states.clone();
-        let commit_id = id.clone();
-        let cancel_states = states.clone();
-        let cancel_id = id.clone();
-        let draft_text = draft.draft.clone();
-        row.extra = TreeExtra::Rename {
-            draft: draft_text.clone(),
-            on_input: Callback::new(move |text: String| {
-                input_states.set_rename(
-                    &input_id,
-                    Some(RenameDraft {
-                        key: input_key.clone(),
-                        draft: text,
-                    }),
-                );
-            }),
-            on_commit: Callback::new(move |()| {
-                commit_sink.send(GuiListAct::Rename(commit_key.clone(), draft_text.clone()));
-                commit_states.set_rename(&commit_id, None);
-            }),
-            on_cancel: Callback::new(move |()| {
-                cancel_states.set_rename(&cancel_id, None);
-            }),
-        };
-    }
-}
-
-/// The tree's acts (design D7): every act writes the tree's own half into the
-/// window's list state, then goes to the core, whose resolve owns the
-/// destination's behaviour.
-pub(super) fn intent_sink(
-    link: CoreLink,
-    id: GuiListId,
-    states: ListStates,
-    expandable: Vec<GuiRowKey>,
-    tops: Vec<GuiRowKey>,
-) -> Callback<GuiListIntent> {
-    Callback::new(move |intent: GuiListIntent| {
-        write_act(&intent.act, &states, &id, &expandable, &tops);
-        link.list(intent);
-    })
-}
-
-/// One tree Library destination's list (design D1, D4): the header band with
-/// its Expand all and Collapse all presses, the rows over native scroll, and
-/// the letter rail where the frame carries one. The list reads its carried
+/// One tree Library destination's list (design D1, D4): the header band, the
+/// rows over native scroll, and the letter rail where the frame carries one and
+/// the open collection the viewport's first row belongs to scopes it
+/// (`tree-accordion-library-roots` design D7). The list reads its carried
 /// frame through the section handle, so a panel repaint never deep-clones the
 /// frame's rows for it.
 ///
@@ -466,16 +293,20 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
+    // The frame's open seed (change `tree-accordion-library-roots` design D10):
+    // the core's saved collection opens one time, and the user's own open or
+    // close spends the seed, so an older frame cannot reopen what they closed.
+    states.apply_open_seed(&id, frame.open_seed.as_ref());
     let state = states.state(&id);
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
 
     // The painted rows and the machine's inputs (design D4, D6, D11): the
     // tree's row hook builds them once per revision of the frame, the filter,
-    // the open nodes, the filter's closed set, and the rename draft, so a
-    // scroll tick rebuilds none of them. The published facts are what the
-    // window's movement keys and Enter measure against, so no key press walks
-    // the frame.
+    // the open nodes, the filter's closed set, the rename draft, and the motion
+    // record, so a scroll tick rebuilds none of them. The published facts are
+    // what the window's movement keys and Enter measure against, so no key press
+    // walks the frame.
     let tree = use_tree_rows(&section, &state, heights, &link, &states);
     let cached = tree.cached.clone();
     let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
@@ -483,10 +314,27 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     states.publish_painted(
         &id,
         PaintedLayout {
-            layout: cached.layout.clone(),
+            layout: tree.layout.clone(),
+            keys: Some(Arc::clone(&tree.keys)),
             open: Some(Arc::clone(&open)),
+            parents: Some(Arc::clone(&tree.parents)),
         },
     );
+    // The open and close animation (change `tree-accordion-animated-toggles`):
+    // the rows a write moved carry their mark on the `li`, and its one shot
+    // retires them once the stylesheet's keyframes have run.
+    use_tree_motion(&states, &id, moving(&rows));
+    // The accordion's one shot (design D2): an open that closed a sibling above
+    // moved this row up the painted rows, so it keeps the offset in view the
+    // write measured.
+    settle_anchor(&states, &id, &rows, &cached.layout, heights);
+    let collapse = states
+        .state(&id)
+        .motion
+        .map_or_else(Collapse::default, |motion| Collapse {
+            shift: motion.shift,
+            alternate: motion.alternate,
+        });
     let send = Callback::new({
         let sink = tree.sink.clone();
         move |act: GuiListAct| sink.send(act)
@@ -496,13 +344,14 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // panel's flag decides whether this tree is a source at all, so the
     // Playlists screen paints the same level and arms none.
     let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
+    let pick = painted_pick(frame, &state);
     let source = TreeSource::new(
         id.clone(),
         Arc::clone(&rows),
         frame.notice.clone(),
-        painted_pick(frame, &state),
+        pick.clone(),
         lettered,
-        open,
+        Arc::clone(&open),
         tree.sink.clone(),
         drag_source,
     );
@@ -531,18 +380,29 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let reports_art = frame.rows.iter().any(|row| row.art.is_some());
+    // The rail's scope (`tree-accordion-library-roots` design D7): a tree that
+    // paints collection rows shows the rail while a collection is open, and its
+    // letters cover that collection's rows alone. A tree with no collection row keeps the rail it paints today.
+    let entries = rail_region(&rows, &open, &cached.layout, states.scroll(&id).scroll_top)
+        .and_then(|scoped| {
+            frame.letters.as_ref().map(|letters| {
+                rail_entries(scoped, letters, frame.header.layout.unwrap_or_default())
+            })
+        });
+    // Whether the rail paints: the scroller's padding and the band's span follow
+    // this fact rather than the frame's letters, so the rows keep a rail's edge
+    // only while the rail is beside them. The tree's rows are laid out by role, so
+    // the padding moves no row and no scroll offset with it.
+    let railed = entries.as_ref().is_some_and(|entries| !entries.is_empty());
     let wiring = ViewportWiring {
+        collapse,
         source: &source,
         cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: if lettered {
-            RAIL_PADDING
-        } else {
-            SHELL_PADDING
-        },
+        padding: scroller_padding(railed),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
@@ -550,33 +410,63 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
 
     // The rail (design D6): a name-sorted tree's letters, each anchored on its
     // first painted row; a press scrolls that row into view.
-    let rail = frame.letters.as_ref().map(|letters| {
-        let entries = rail_entries(&rows, letters, frame.header.layout.unwrap_or_default());
+    let rail = entries.map(|entries| {
         let jump_states = states.clone();
         let jump_id = id.clone();
         let jump_rows = Arc::clone(&rows);
         let jump_layout = cached.layout.clone();
+        let jump_open = Arc::clone(&open);
         let jump = Callback::new(move |key: GuiRowKey| {
-            jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key);
+            // A jump stops a running open or close first (change
+            // `tree-accordion-animated-toggles`): the rows it would move are the
+            // rows the jump scrolls past, and a moving row would carry the target
+            // out of the offset the jump writes.
+            jump_states.set_motion(&jump_id, None);
+            // The band covers the viewport's first rows (design D3), so the jump
+            // asks for the offset above the height it covers there and its target
+            // lands below it.
+            let band = pinned_band_height(&jump_rows, &jump_open, &jump_layout, &key);
+            jump_states.reveal(&jump_id, &jump_rows, &jump_layout, &key, band);
         });
-        (!entries.is_empty()).then(|| {
-            rsx! {
-                LibraryLetterRail {
-                    letters: entries,
-                    jump,
-                }
+        rsx! {
+            LibraryLetterRail {
+                letters: entries,
+                jump,
             }
-        })
+        }
     });
-    let rail = rail.flatten();
 
-    // The base or the rail, inside the row that holds both.
+    // The pinned band (design D3): the open path the viewport has scrolled past,
+    // painted at the viewport's top. It is no part of the scroller, so it takes
+    // no layout space and the list's scroll range stays the rows' own. Its own
+    // insets are the scroller's padding plus the rail beside it, so a pinned row
+    // starts and ends where the same row does in the list.
+    let (inset_left, inset_right) = scroller_inset_px(railed);
+    let band = pinned_band(&BandWiring {
+        rows: &rows,
+        layout: &cached.layout,
+        open: open.as_ref(),
+        heights,
+        scroll: states.scroll(&id),
+        total,
+        store: states.store(&id),
+        sender: tree.sink.sender(),
+        pick,
+        inset: (
+            inset_left,
+            inset_right + if railed { RAIL_WIDTH_PX } else { 0.0 },
+        ),
+    });
+
+    // The base or the rail, inside the row that holds both, with the band over
+    // the viewport's column.
     let shell = rsx! {
         div {
             class: "flex min-h-0 flex-1",
-            style: "overflow: hidden;",
+            style: "position: relative; overflow: hidden;",
             {list_viewport(&wiring)}
             {rail}
+            {band}
         }
     };
 

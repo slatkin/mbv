@@ -164,6 +164,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Header(..)
         | GuiListAct::Layout(..)
         | GuiListAct::Choose(..)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(..)
         // The Queue is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,

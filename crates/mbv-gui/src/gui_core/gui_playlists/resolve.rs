@@ -16,9 +16,8 @@
 //! The acts the window runs itself resolve to `None`: the pick a `Press` sets,
 //! the row menu a `Menu` opens and the position it paints at, and the screen's
 //! own `Toggle` and `Close` are the screen's window state (design D11). The
-//! list is a tree of playlists, so it paints no sort control, no dropdown, and
-//! no Expand all or Collapse all, and the rows-in-view report belongs to LIST
-//! BASE (design D3).
+//! list is a tree of playlists, so it paints no sort control and no dropdown,
+//! and the rows-in-view report belongs to LIST BASE (design D3).
 
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
@@ -70,6 +69,7 @@ pub(super) fn resolve(
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         // The screen is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
@@ -207,13 +207,11 @@ fn item_action(playlist: &str, item_id: &str, action: MusicTreeAction) -> GuiPla
 
 /// The header's presses: Refresh reloads the saved list in place — the screen's
 /// header names no playlist, so the command's id is `None`. The list paints no
-/// sort control and no tree control, so those acts run nothing.
+/// sort control, so that act runs nothing.
 fn header(act: GuiListHeaderAct) -> Option<GuiPlaylistsCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiPlaylistsCommand::Refresh { id: None }),
-        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
-            None
-        }
+        GuiListHeaderAct::Sort(_) => None,
     }
 }
 

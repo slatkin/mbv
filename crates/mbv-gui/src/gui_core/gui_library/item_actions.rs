@@ -15,7 +15,6 @@ use mbv_emby_model::EmbyItem;
 use mbv_music_model::MusicAlbum;
 use mbv_queue::{FeedEntry, ServiceKind};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use mbv_ui_model::music_grouping::ArtistKey;
 use mbv_ui_model::ui_util::is_playable;
 
 #[cfg(test)]
@@ -25,8 +24,7 @@ pub(in crate::gui_core::gui_library) use self::music::{
     enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
 };
 use super::GuiGroupAlbums;
-use super::collection::GuiCollectionSet;
-use super::music::MusicRowTarget;
+use super::music::{GuiMusicArtistPagePick, MusicRowTarget};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
 use super::tabs::MusicDestination;
@@ -120,11 +118,17 @@ impl GuiCore {
     /// D2): the page pick replaces any earlier entry of the destination, the
     /// artist page's album track loads start through the Service's own load,
     /// and navigation is stamped as an album pick stamps it, so the pick move
-    /// warms no neighbour art. A key the union does not hold still stores: the
-    /// union test in the projection is the one rule that drops the page, and
-    /// its album list then loads nothing.
-    pub(super) fn show_gui_artist_page(&mut self, dest: MusicDestination, artist_key: ArtistKey) {
-        self.gui.music_artist_pages.insert(dest, artist_key);
+    /// warms no neighbour art. The pick names the collection whose artist list
+    /// paints the row (change `tree-accordion-library-roots` design D5), so the
+    /// page loads only that collection's albums. An artist the collection does
+    /// not hold still stores: the projection test is the one rule that drops the
+    /// page, and its album list then loads nothing.
+    pub(super) fn show_gui_artist_page(
+        &mut self,
+        dest: MusicDestination,
+        pick: GuiMusicArtistPagePick,
+    ) {
+        self.gui.music_artist_pages.insert(dest, pick);
         let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
         load_music_album_tracks(&mut self.app, dest, album_ids);
         self.app.stamp_navigation();
@@ -234,10 +238,12 @@ fn show_library_detail(app: &mut App, gui: &mut GuiClientState, item_id: &str) {
     pick_music_album(app, gui, dest, item_id);
 }
 
-/// Make `item_id` the destination's picked album (gui-collection-dropdown
-/// design D11): one checked group's kept pick, or the session's union pick
-/// while All or several groups are checked. The pick ends the destination's
-/// artist page first, also when the pick itself is unchanged.
+/// Make `item_id` the destination's kept album (change
+/// `tree-accordion-library-roots` design D9): one album for each Music
+/// destination, whatever collection holds it. The pick ends the destination's
+/// artist page first, also when the pick itself is unchanged, and it drops the
+/// launch entry's picks, so a kept album the library loses falls back to the
+/// first album of the first collection rather than to an older entry's.
 fn pick_music_album(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -245,22 +251,11 @@ fn pick_music_album(
     item_id: String,
 ) {
     gui.music_artist_pages.remove(&dest);
-    let single_group = match super::projection::effective_music_set(app, gui, dest).as_ref() {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => Some(keys[0].clone()),
-        _ => None,
-    };
-    if let Some(group_id) = single_group {
-        let key = (dest, group_id);
-        if gui.library_picks.get(&key) == Some(&item_id) {
-            return;
-        }
-        gui.library_picks.insert(key, item_id);
-    } else {
-        if gui.music_union_picks.get(&dest) == Some(&item_id) {
-            return;
-        }
-        gui.music_union_picks.insert(dest, item_id);
+    gui.music_launch_albums.remove(&dest);
+    if gui.music_kept_albums.get(&dest) == Some(&item_id) {
+        return;
     }
+    gui.music_kept_albums.insert(dest, item_id);
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();

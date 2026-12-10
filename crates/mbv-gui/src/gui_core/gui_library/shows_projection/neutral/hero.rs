@@ -129,6 +129,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
             kind: GuiListNoticeKind::Loading,
             text: EPISODES_LOADING_TEXT.to_owned(),
         }),
+        open_seed: None,
     })
 }
 
@@ -155,8 +156,6 @@ fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
         choices: vec![seasons_choice(workspace)],
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 

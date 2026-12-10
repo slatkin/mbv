@@ -26,7 +26,7 @@
 //! | a landed list holding no row | the notice, `Empty` with `No audiobooks` |
 //! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
 //! | the header's Refresh control | the header's `refresh` |
-//! | the collection selector, the view dropdown, the tree controls (Audiobooks paints none) | no `GuiChoiceFrame`, no Expand all and Collapse all |
+//! | the collection selector, the view dropdown (Audiobooks paints none) | no `GuiChoiceFrame` |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //! | the list's filter text | no neutral field: it is window list state (design D11) |
 //!
@@ -164,9 +164,8 @@ const TEXTS: NoticeTexts = NoticeTexts {
 /// The word the Hero's body paints while the book's detail has not landed.
 const CHAPTERS_LOADING_TEXT: &str = "Loading chapters…";
 
-/// The Audiobooks destination's section frames (design D6, D5): the book list,
-/// the selected book's Hero, and the Status bar's location segments. The
-/// section's chrome is the Library's, not one destination's, so the caller
+/// The Audiobooks destination's section frames (design D6, D5): the book list
+/// and the selected book's Hero. The section's chrome is the Library's, not one destination's, so the caller
 /// fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
@@ -181,7 +180,6 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: location(&projection, label),
     }
 }
 
@@ -208,6 +206,7 @@ fn list_frame(
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
+        open_seed: None,
     }
 }
 
@@ -237,21 +236,6 @@ fn hero_frame(projection: &GuiAudiobooksProjection) -> Option<GuiHeroFrame> {
     })
 }
 
-/// The Status bar's location segments (design D10): the destination's tab
-/// label and the selected book's title.
-fn location(projection: &GuiAudiobooksProjection, label: Option<&str>) -> Vec<String> {
-    let mut segments = Vec::new();
-    segments.extend(label.map(ToOwned::to_owned));
-    let selected = projection.selected.as_deref();
-    if let Some(title) = selected
-        .and_then(|selected| projection.rows.iter().find(|row| row.id == selected))
-        .map(|row| row.title.clone())
-    {
-        segments.push(title);
-    }
-    segments
-}
-
 /// The list header's facts (design D6): the Audiobookshelf mark, the book
 /// library's sort control, the refresh control, and the `/` filter field, which
 /// names the books it narrows. Audiobooks has no collection selector, no view
@@ -272,8 +256,6 @@ fn list_header(
             label: "Filter books".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -386,8 +368,6 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Arc::from(rows),
         letters: None,
@@ -395,6 +375,7 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             kind: GuiListNoticeKind::Loading,
             text: CHAPTERS_LOADING_TEXT.to_owned(),
         }),
+        open_seed: None,
     })
 }
 

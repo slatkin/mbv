@@ -302,7 +302,6 @@
 	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
 	--list-rail-letter-size: 11px; /* the rail letter's size */
 	--list-rail-letter-tone: var(--canvas-muted); /* an enabled rail letter's ink */
-	--list-rail-letter-tone-disabled: #4f5b58; /* a rail letter no row carries */
 }
 
 [data-queue-list] {
@@ -320,6 +319,63 @@
 [data-list-carried] [data-ordinal],
 [data-list-carried] [data-duration] {
 	color: var(--list-row-carried);
+}
+
+/* A tree row an open or close moves (change `tree-accordion-animated-toggles`):
+   a row a node the user just opened revealed grows from no height and fades in,
+   and a row of a node that just closed shrinks and fades out. The keyframe's
+   other end is the element's own computed value, so the row's inline height is
+   what it grows to and what it shrinks from, and the row the write opened does
+   not move. Blitz runs the animation when the row mounts; the tree retires the
+   mark 150 ms later, in step with these spans. */
+@keyframes tree-row-enter {
+	from {
+		height: 0;
+		opacity: 0;
+	}
+}
+
+@keyframes tree-row-leave {
+	to {
+		height: 0;
+		opacity: 0;
+	}
+}
+
+/* Rows that shrink above an opened row: the content starts their height up and
+   slides back on the same span and curve, so the opened row does not move. */
+@keyframes list-collapse-shift {
+	from {
+		margin-top: calc(-1 * var(--list-collapse-shift));
+	}
+}
+
+/* The same keyframes under a second name: a toggle during a running slide takes
+   the other name, which starts the slide again. */
+@keyframes list-collapse-shift-again {
+	from {
+		margin-top: calc(-1 * var(--list-collapse-shift));
+	}
+}
+
+ol[data-list-collapse="a"] {
+	animation: list-collapse-shift 150ms ease-out;
+}
+
+ol[data-list-collapse="b"] {
+	animation: list-collapse-shift-again 150ms ease-out;
+}
+
+li[data-row-motion] {
+	overflow: hidden;
+}
+
+li[data-row-motion="enter"] {
+	animation: tree-row-enter 150ms ease-out;
+}
+
+li[data-row-motion="leave"] {
+	animation: tree-row-leave 150ms ease-out forwards;
 }
 
 /* Every row of the group an Onto drag hovers paints the drop-target ring
@@ -1333,23 +1389,6 @@ button[data-control] {
 	--bar-border-bottom: 1px solid var(--ef-bg3);
 	--hover-veil: transparent;
 	margin-inline: calc(var(--mbv-cell-col) * -2);
-}
-
-/* The Library Status bar: the canvas's mono band under the Library column. */
-[data-bar="library-status"] {
-	--bar-height: 40px;
-	--bar-fill: var(--canvas-library-panel);
-	--bar-border-top: 1px solid var(--canvas-border);
-	--bar-font-family: var(--font-mono);
-	--bar-font-size: 13px;
-	--bar-ink: var(--canvas-muted);
-	--bar-lead-gap: 12px;
-	--bar-trail-gap: 12px;
-}
-
-[data-bar="library-status"] > [data-bar-lead],
-[data-bar="library-status"] > [data-bar-trail] {
-	overflow: hidden;
 }
 
 /* The Settings screen's status line: the canvas's smaller status band. */

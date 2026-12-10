@@ -110,18 +110,16 @@ fn section(with_row: bool) -> GuiLibrarySection {
                 choices: Vec::new(),
                 filter: None,
                 refresh: GuiListRefreshFrame::None,
-                expand_all: false,
-                collapse_all: false,
             }),
             rows: rows.into(),
             letters: None,
             notice: None,
+            open_seed: None,
         },
         hero: None,
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: Vec::new(),
     }
 }
 
@@ -290,7 +288,9 @@ fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAc
                 &id,
                 PaintedLayout {
                     layout: layout.clone(),
+                    keys: None,
                     open: None,
+                    parents: None,
                 },
             );
             states.measure(&id, &rows, &layout, None, ROW_WIDTH, VIEWPORT_HEIGHT);

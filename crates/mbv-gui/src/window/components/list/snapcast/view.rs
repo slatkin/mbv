@@ -28,7 +28,9 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::{GuiListAct, GuiListDrop, GuiListIntent, GuiRowAnchor};
-use crate::window::components::list::viewport::{ViewportWiring, list_viewport, use_list_rows};
+use crate::window::components::list::viewport::{
+    Collapse, ViewportWiring, list_viewport, use_list_rows,
+};
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::{DropAccepts, DropKind, ListBox, RowBoxes};
 use crate::window::components::list_drag::{
@@ -155,6 +157,7 @@ pub(crate) fn SnapcastView(
         | GuiListAct::Choose(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::OpenCollection(_)
         | GuiListAct::Layout(_)
         | GuiListAct::Header(_)
         // The screen is no source of a cross-list drop.
@@ -282,13 +285,14 @@ pub(crate) fn SnapcastView(
         scroll_states.set_scroll(&scroll_id, total, top);
     });
     let wiring = ViewportWiring {
+        collapse: Collapse::default(),
         source: &source,
         cached: &cached,
         heights,
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport,
-        padding: "4px 20px 20px",
+        padding: "4px 20px 20px".to_owned(),
         on_measure,
         on_scroll,
         report_rows_in_view: false,

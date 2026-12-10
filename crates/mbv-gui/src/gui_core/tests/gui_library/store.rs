@@ -1,14 +1,31 @@
 //! The Music group store's fetch lifecycle (add-gui-library-panel design D5,
-//! rows 3.2 and 3.3; gui-list-header-buttons design D8; gui-collection-dropdown
-//! design D5): a selected group's albums land in the store outside `nav_stack`,
-//! a loaded group is not fetched again, one failing group keeps the other
-//! groups' albums, a refetch keeps the albums it holds until the landing, and a
-//! failure retries only on a selection change.
+//! rows 3.2 and 3.3; gui-list-header-buttons design D8; change
+//! `tree-accordion-library-roots` design D6): a collection's albums land in the
+//! store outside `nav_stack`, a loaded collection is not fetched again, one
+//! failing collection keeps the other collections' albums, a refetch keeps the
+//! albums it holds until the landing, and a failure retries only when its
+//! collection row opens.
 
 use super::*;
+use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::intent::GuiListAct;
+
+/// Start one collection's album fetch over the store the tests keep beside
+/// `app`: the destination's own open pass takes the same call for each
+/// collection it has not loaded.
+fn fetch_group(app: &mut App, group_id: &str) {
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        crate::gui_core::gui_library::store::fetch_group_albums(
+            app,
+            state,
+            MusicDestination::emby(0),
+            group_id,
+        );
+    });
+}
 
 #[test]
-fn selecting_a_group_lands_its_albums_in_the_store_without_touching_the_nav_stack() {
+fn fetching_a_group_lands_its_albums_in_the_store_without_touching_the_nav_stack() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond(200, ALBUMS);
@@ -19,13 +36,13 @@ fn selecting_a_group_lands_its_albums_in_the_store_without_touching_the_nav_stac
         .map(|level| level.parent_id.clone())
         .collect();
 
-    select_group(&mut app, HIPHOP);
+    fetch_group(&mut app, HIPHOP);
     land_one_group(&mut app);
 
     assert_eq!(
         app.gui_group_album_ids_for_test(0, HIPHOP),
         Some(vec!["alb-ill".to_string(), "alb-paul".to_string()]),
-        "the selected group's whole album list lands in the store"
+        "the fetched collection's whole album list lands in the store"
     );
     let stack_after: Vec<String> = app.libs_for_test()[0]
         .nav_stack
@@ -36,25 +53,25 @@ fn selecting_a_group_lands_its_albums_in_the_store_without_touching_the_nav_stac
 }
 
 #[test]
-fn reselecting_a_loaded_group_starts_no_fetch() {
+fn refetching_a_loaded_group_starts_no_fetch() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond(200, ALBUMS);
     http.respond(200, ALBUMS);
     let mut app = app_with_music_groups(&http);
 
-    select_group(&mut app, HIPHOP);
+    fetch_group(&mut app, HIPHOP);
     land_one_group(&mut app);
-    select_group(&mut app, SOUL);
+    fetch_group(&mut app, SOUL);
     land_one_group(&mut app);
     let requests = http.request_count();
 
-    select_group(&mut app, HIPHOP);
+    fetch_group(&mut app, HIPHOP);
 
     assert_eq!(http.request_count(), requests, "a loaded group: no fetch");
     assert!(
         app.try_recv_lib_event().is_none(),
-        "a loaded group's reselect lands no event"
+        "a loaded group's second fetch lands no event"
     );
 }
 
@@ -64,11 +81,11 @@ fn one_failing_group_keeps_the_other_groups_albums() {
     let http = MockHttp::new();
     http.respond(200, ALBUMS);
     let mut app = app_with_music_groups(&http);
-    select_group(&mut app, HIPHOP);
+    fetch_group(&mut app, HIPHOP);
     land_one_group(&mut app);
 
     http.fail(ErrorKind::ConnectionRefused);
-    select_group(&mut app, SOUL);
+    fetch_group(&mut app, SOUL);
     land_one_group(&mut app);
 
     assert_eq!(
@@ -210,71 +227,56 @@ fn a_second_refetch_of_a_loaded_group_starts_nothing() {
     );
 }
 
-/// A failed group's album list refetches when the user presses All
-/// (gui-collection-dropdown design D5): a selection change is the one refetch
-/// trigger, so the All press drops the failed marks of the selection's groups
-/// and the ensure step starts their fetches again, one at a time.
+/// A failed group's album list refetches when its collection row opens
+/// (change `tree-accordion-library-roots` design D6, D10): the open-collection
+/// report clears the failed group's mark through the group refetch, so its
+/// fetch starts again, and a second report of the same row asks nothing more.
 #[test]
-fn pressing_all_refetches_a_failed_group() {
+fn opening_a_failed_collection_refetches_its_group() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.fail(ErrorKind::ConnectionRefused);
     let mut app = app_with_music_groups(&http);
-    select_group(&mut app, HIPHOP);
-    land_one_group(&mut app);
-    assert_eq!(
-        app.gui_group_album_ids_for_test(0, HIPHOP),
-        None,
-        "the failed group holds no album list"
-    );
-
+    // The other group is loaded, so the open's own refetch is the one fetch the
+    // destination starts.
+    app.seed_gui_music_albums_for_test(0, SOUL, &[("alb-3ft", "3 Feet High and Rising")]);
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        state
+            .music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(HIPHOP.to_string(), GuiGroupAlbums::Failed);
+    });
     http.respond(200, ALBUMS);
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::CollectionAll {
-            target: GuiCollectionTarget::Music(MusicDestination::emby(0)),
-        },
-    );
+    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new(format!("collection:{HIPHOP}"))));
+
+    with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&open);
+        core.resolve_library_list(&open);
+    });
     land_one_group(&mut app);
 
     assert_eq!(
         app.gui_group_album_ids_for_test(0, HIPHOP),
         Some(vec!["alb-ill".to_string(), "alb-paul".to_string()]),
-        "the All press refetched the failed group"
+        "the open refetched the failed group"
     );
-
-    // The rest of All's groups fetch one at a time on later frames, and the
-    // union holds every group's albums once their fetches land.
-    http.respond(200, SOUL_ALBUMS);
-    crate::gui_core::test_support::ensure_gui_destination(
-        &mut app,
-        GuiDestinationKind::Music {
-            dest: MusicDestination::emby(0),
-        },
-    );
-    land_one_group(&mut app);
-    let projection = gui_music_projection(&mut app, 0);
     assert_eq!(
-        app.gui_group_album_ids_for_test(0, SOUL),
-        Some(vec!["alb-3ft".to_string()]),
-        "All fetched the group the failed selection had not started"
-    );
-    assert!(
-        projection.failure.is_none(),
-        "the refetch cleared the failure line"
+        http.request_count(),
+        1,
+        "the second open of the same collection asked again"
     );
 }
 
-/// A frame's ensure never refetches a failed group (gui-collection-dropdown
-/// design D5): a hard failure retries only on a selection change, so a paint
-/// never re-issues the fetch.
+/// A frame's ensure never refetches a failed collection (gui-collection-dropdown
+/// design D5): a hard failure retries only on a user's own ask, so a paint never
+/// re-issues the fetch.
 #[test]
 fn an_ensure_call_does_not_refetch_a_failed_group() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.fail(ErrorKind::ConnectionRefused);
     let mut app = app_with_music_groups(&http);
-    select_group(&mut app, HIPHOP);
+    fetch_group(&mut app, HIPHOP);
     land_one_group(&mut app);
 
     crate::gui_core::test_support::ensure_gui_destination(

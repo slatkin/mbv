@@ -53,8 +53,6 @@ fn mark_header(mark: GuiServiceMarkFrame) -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -83,8 +81,6 @@ fn full_header() -> GuiListHeaderFrame {
         }],
         filter: None,
         refresh: GuiListRefreshFrame::Idle,
-        expand_all: false,
-        collapse_all: false,
     }
 }
 
@@ -98,6 +94,7 @@ fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
         rows: Arc::from(Vec::new()),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

@@ -171,12 +171,14 @@ pub enum GuiLibraryCommand {
         album_ids: Vec<String>,
     },
     /// Show the artist's page in the Hero (gui-music-artist-page design D1):
-    /// `lib_idx` is the Music library whose row was pressed, and `artist_key`
-    /// is the artist row's stable identity. The page pick replaces any earlier
-    /// one and starts the page's album track loads.
+    /// `dest` is the Music destination whose row was pressed, and `pick` names
+    /// the collection whose artist list paints the row and the artist row's
+    /// stable identity there (change `tree-accordion-library-roots` design D5).
+    /// The page pick replaces any earlier one and starts the page's album track
+    /// loads.
     ShowArtist {
         dest: MusicDestination,
-        artist_key: mbv_ui_model::music_grouping::ArtistKey,
+        pick: super::music::GuiMusicArtistPagePick,
     },
     /// Play the artist whose albums are `album_ids` (gui-music-artist-page
     /// design D2): the artist page's Play control, through the blocking album

@@ -80,12 +80,11 @@ fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: false,
-            collapse_all: false,
         }),
         rows: Vec::new().into(),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 

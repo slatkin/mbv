@@ -333,7 +333,6 @@ pub struct SettingsScreenProps {
 pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
     let sections = consume_context::<Sections>();
     let settings = consume_context::<SettingsState>();
-    let status = sections.status.cloned();
     let Some(view) = settings_section_view(&sections, &settings) else {
         return rsx! {};
     };
@@ -406,7 +405,7 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                     }
                 }
             }
-            SettingsStatusBar { status, section: label, mini }
+            SettingsStatusBar { section: label, mini }
         }
     }
 }

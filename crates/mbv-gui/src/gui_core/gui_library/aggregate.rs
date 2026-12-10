@@ -156,26 +156,21 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
 /// kept, and an aggregate opened normally (the lead's tab) never collapses its
 /// selection.
 ///
-/// Every aggregate destination has a member selector (design D3, D4): a
-/// Grouped Music destination installs through its group store, and a
-/// non-Music aggregate installs through its member-library site.
+/// A Grouped Music destination checks nothing: every collection paints and
+/// loads (change `tree-accordion-library-roots` design D6), and the
+/// navigation's own album becomes the destination's kept album beside this
+/// step (that change's design D9).
 pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, member: usize) {
     let Some(lead) = destination_of(app, member).filter(|lead| *lead != member) else {
         return;
     };
+    if app.is_grouped_music_library(lead) {
+        return;
+    }
     let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {
         return;
     };
-    if app.is_grouped_music_library(lead) {
-        super::store::install_library_collection(
-            app,
-            gui,
-            super::MusicDestination::emby(lead),
-            super::collection::GuiCollectionSet::Checked(vec![member_id]),
-        );
-    } else {
-        super::emby_aggregate::install_checked_member(app, gui, lead, member_id);
-    }
+    super::emby_aggregate::install_checked_member(app, gui, lead, member_id);
 }
 
 /// Reconcile the destinations the catalog maps now against the member sets
@@ -184,8 +179,8 @@ pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, me
 /// observation takes the current mapping. The frame path calls it once per
 /// pass, so a runtime settings edit or a home-fetch catalog rebuild that
 /// changed an aggregate's members reverts the destination to its single
-/// library without a manual refresh, and no lead-keyed member selector, pick,
-/// union pick, or artist page leaks into the reverted destination.
+/// library without a manual refresh, and no lead-keyed member selector, kept
+/// album, or artist page leaks into the reverted destination.
 ///
 /// The comparison is by member set, never by tab position: an aggregate and
 /// its single-library form share the lead's position, so only the members
@@ -437,25 +432,4 @@ pub(crate) fn music_destination_of(app: &App, dest: MusicDestination) -> MusicDe
         }
         ServiceKind::Audiobookshelf => dest,
     }
-}
-
-/// The member folders' library ids and display names of the Subsonic
-/// destination at `lead`, in the server's order (design D13): the member
-/// selector's entries. A folder id is the member's library id, so one key
-/// serves the store, the selection, and the route.
-#[must_use]
-pub(crate) fn subsonic_member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
-    subsonic_destinations(app)
-        .into_iter()
-        .find(|destination| destination.lead == lead)
-        .map_or_else(Vec::new, |destination| {
-            destination
-                .members
-                .iter()
-                .filter_map(|member| {
-                    let id = app.subsonic_music_folder_id(*member)?;
-                    Some((id.to_string(), subsonic_folder_label(app, *member)))
-                })
-                .collect()
-        })
 }

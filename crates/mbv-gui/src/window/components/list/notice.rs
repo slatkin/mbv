@@ -1,14 +1,17 @@
-//! LIST BASE's notice line (design D3, D6): the load line, the failure line, or
-//! the empty line one list paints above its rows. The list frame carries one
+//! LIST BASE's notice (design D3, D6): the load spinner, the failure line, or
+//! the empty line of one list. The list frame carries one
 //! [`GuiListNoticeFrame`], and the base paints it in the one look every
 //! destination uses, so the three kinds cannot drift between lists.
 //!
-//! The look is the Library list's: a 36 px line at the muted tone, with the
-//! line's kind in `data-list-notice`.
+//! The failure and empty lines are a 36 px line above the rows at the muted
+//! tone. A load is a spinner over the middle of the list: it takes no layout
+//! space, so the rows do not move when it starts or ends. Both carry the kind in
+//! `data-list-notice`.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
+use crate::window::icons::LoaderCircle;
 
 /// The notice line's height, in logical pixels. The level that sizes a card to
 /// a list's content reads it (the Search results dropdown, task 6.4c).
@@ -19,6 +22,27 @@ const NOTICE_PADDING_PX: f32 = 16.0;
 
 /// The notice line's font size, in CSS pixels.
 const NOTICE_FONT_PX: f32 = 14.0;
+
+/// The load spinner's edge, in logical pixels: the dialog wait's size.
+const SPINNER_PX: u16 = 20;
+
+/// One list's load spinner, centred over the list's rows. Its box is the
+/// spinner's own, so the rows around it keep the pointer and the wheel.
+pub(super) fn loading_overlay(notice: &GuiListNoticeFrame) -> Element {
+    let offset = f32::from(SPINNER_PX) / 2.0;
+    rsx! {
+        div {
+            style: "position: absolute; left: 50%; top: 50%; width: {SPINNER_PX}px; height: {SPINNER_PX}px; margin: -{offset}px 0 0 -{offset}px;",
+            "data-list-notice": "{kind_name(notice.kind)}",
+            "aria-label": "{notice.text}",
+            LoaderCircle {
+                size: SPINNER_PX,
+                class: "animate-spin",
+                color: "var(--canvas-muted)".to_owned(),
+            }
+        }
+    }
+}
 
 /// One list's notice line.
 pub(super) fn list_notice(notice: &GuiListNoticeFrame) -> Element {

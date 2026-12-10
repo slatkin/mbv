@@ -153,8 +153,8 @@ fn the_undated_row_is_last_in_oldest_order() {
     );
 }
 
-/// All names itself (design D6): the location and the Music Hero header read
-/// `All` whatever the catalog holds.
+/// All names itself (design D6): the Music Hero header and the filter
+/// placeholder read `All` whatever the catalog holds.
 #[test]
 fn selected_names_names_all() {
     let collections = GuiCollections::new(
@@ -167,8 +167,8 @@ fn selected_names_names_all() {
 }
 
 /// A checked set names its checked collections' display names in catalog
-/// order (design D6): the one fact the Status bar's middle segment and the
-/// Music Hero header read, whatever press order the set keeps.
+/// order (design D6): the one fact the Music Hero header and the filter
+/// placeholder read, whatever press order the set keeps.
 #[test]
 fn selected_names_names_the_checked_collections_in_catalog_order() {
     let collections = GuiCollections::new(

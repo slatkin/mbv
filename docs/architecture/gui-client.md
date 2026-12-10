@@ -315,7 +315,7 @@ Queue playback projection (`playback`, `GuiQueuePlayback`), the scrubber's
 hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 (`footer`, `GuiQueueFooter`), the Status bar projection (`status`,
 `GuiStatusBar`), the Library section (`library`, the active destination's list
-and Hero frames, the destination tabs, and the Status bar's location; *The
+and Hero frames, the destination tabs; *The
 Library section* names it), the open item menu (`rowMenu`), the Search field's
 section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
 (`playlists`, `Option<GuiListFrame>`), the Snapcast rows' frame
@@ -1186,7 +1186,7 @@ height with a muted `ChevronsRight` glyph — the inverse of the collapsed rail'
 `ChevronsLeft` expand control. After it follow the autosave indicator (while
 save-on-consume is on for a saved playlist), the queue's source text with no
 leading icon, and the dirty mark beside the source it describes; its centre
-carries the armed `PREFIX` badge; and its right group carries the shown queue's
+carries no badge and its right group carries the shown queue's
 totals — the marked rows' total, named `Sel`, while rows are marked, beside the
 queue total, each with a `+` while its sum carries an unknown runtime. The
 filter narrows no total. The footer names no Player owner and paints no
@@ -1212,16 +1212,11 @@ section ([`gui-toasts`](../../openspec/specs/gui-toasts/spec.md)), painted by `s
 the bottom-right of the window, over every panel, the Settings screen, and
 the modal overlays, with no layout change and no pointer input. The line is
 no press target: the source text paints and no control on it acts (the GUI
-presents no playlists surface, and the GUI paints no volume or mute pill). While the Library panel shows, the Library Status bar paints the
-same armed state (`move-playback-header-`
-`into-queue-footer` D9): the armed prefix paints at its
-left edge and the location stays flush right; it paints no toast. The bar
-paints no key hints. The location names the destination, `All` or the checked
-collections' names, and the picked item, joined by the canvas's separator.
-No Search field paints here (user request 2026-11-19): the top bar's Search
-control paints it at the window's top edge in every screen but Settings, so
-the field and its `Ctrl+K` arm are not bound to the Library panel or its
-status bar.
+presents no playlists surface, and the GUI paints no volume or mute pill). The
+Library column paints no status bar: the footer line is the window's only one.
+The armed state names no location. The location that names the destination,
+`All` or the checked collections' names, and the picked item is the header's
+collection dropdown.
 
 ## The Library panel
 
@@ -1299,16 +1294,12 @@ the move, so a resize never hides the selection and never pulls the list
 back to a row the user had scrolled away. The list header paints its heading
 line — the destination's Service mark, or Home's text title alone, and one
 trailing control group — on that line (gui-list-header-buttons design D1).
-The group holds, in order, the refresh icon button, then the Expand all and
-Collapse all buttons while the list passes tree actions (Music always; Shows
-in its All view), then the dropdown or selection label where one applies,
-then the sort control where one applies; the buttons share one 28 px
+The group holds, in order, the refresh icon button, then the dropdown or
+selection label where one applies, then the sort control where one applies;
+the refresh and the sort control share one 28 px
 icon-button part with a per-instance label, and the Playlists screen's
-refresh paints the same part (design D2). A press on Expand all opens every
-painted top-level parent row — every artist in Music, every series in
-Shows — and Collapse all closes every open parent row; both change only the
-window's open-node state and send no command (design D4). Music,
-Podcasts, Feeds, an Emby feed-group library, and a non-Music aggregate
+refresh paints the same part (design D2). Podcasts, Feeds, an Emby feed-group
+library, and a non-Music aggregate
 destination paint their collection dropdown on the header line, over the
 shared `LibraryDropdown` presentation — an aggregate's collections are its
 member libraries (change `aggregate-libraries` design D4), and an aggregated
@@ -1346,7 +1337,7 @@ menu repeated the buttons and offered nothing new.
 
 The collection dropdown is one component for every destination that has
 collections (gui-collection-dropdown design D6; change `aggregate-libraries`
-design D4): Music, Podcasts, Feeds, an Emby library in feed-group mode, and a
+design D4): Podcasts, Feeds, an Emby library in feed-group mode, and a
 non-Music aggregate destination paint it — the aggregate's member libraries
 are its collections, as an aggregated Subsonic Music destination's member
 folders are (change `add-subsonic-service` design D13) — and no other
@@ -1379,8 +1370,8 @@ the core owns the checked set it paints back.
 The core mints one neutral Library section per paint (design D6). The section
 carries the active destination's one `GuiListFrame`
 (`src/bridge/frame/list.rs`) and one `GuiHeroFrame`
-(`src/bridge/frame/hero.rs`), the top bar's destination tabs, and the Status
-bar's location. The list frame names its list with a `GuiListId`, keys every
+(`src/bridge/frame/hero.rs`), the top bar's destination tabs. The list frame
+names its list with a `GuiListId`, keys every
 row with a `GuiRowKey`, paints its rows by row role, and carries its header
 with its choices and its notices. The Hero frame carries the shown item's
 Hero. The window mounts one LIBRARY LIST (the FLAT or the TREE level) and one
@@ -2217,7 +2208,7 @@ meta line starts with the artist, then the album's year, track count, and total
 time. The artist page's carries the artist's album count, the span of its
 release years, and its track count and total time once every album's tracks
 have loaded. Neither shows the selected collections: those facts stay in the
-Library Status bar.
+header's collection dropdown.
 
 The cast is the Emby people that are not directors, in Emby's order
 (`hero_cast_emby`), by name only. A director shows in the director fact row
@@ -2280,7 +2271,7 @@ row height through `RowHeights::of`, so the facts reach the scroll, the
 reveal, and the reorder boxes with the paint.
 
 `flat()` paints the top-level row of every destination (`gui-delineated-rows`
-design D1, D2): Home, the Emby lists, the Music artist rows, the Shows series
+design D1, D2): Home, the Emby lists, the Music collection rows, the Shows series
 rows, the New and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
 list's rows at depth 0. The row is 56 px high with square corners, an 8 px
 inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
@@ -2293,7 +2284,7 @@ fill, with rounded corners, and a row with
 no image paints the media kind's `EighthNotes` or `MonitorPlay` icon on
 `--canvas-muted`. The row's resume percent paints in 3 px along the box's
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
-paints a progress run under itself. A top-level tree node — a Music artist row
+paints a progress run under itself. A top-level tree node — a Music collection row
 or a Shows series row — also names its open state (`gui-tree-double-click`
 design D1 to D3). A press on a tree parent row picks it and opens or closes
 nothing; its double-click opens the row when it is closed and closes it when
@@ -2398,3 +2389,86 @@ change value (`row:{item_id}:{type}:{tag}`, and
 `row:abs:{server_hash}:{library_item_id}:{updated_at}`), the cache keeps its own
 512-entry row LRU, and row fetches take at most 4 of the 6 fetch slots, so a
 Hero fetch always has one.
+
+### The tree's accordion, pinned band, and collection rows
+
+One accordion write owns every way a tree node opens: a double-click, the
+hover Expand/collapse control, and the keys all call `write_toggle` in the
+tree level. An open write removes the key's open siblings — outside a filter
+from the open set, under a filter into `filter_closed` — and the tree holds a
+one-shot scroll anchor, `pending_anchor`, that keeps the opened row at the
+place in the view where the user saw it. The sibling index the write reads is
+the parent index the frame build computes once per revision: for each
+expandable row key, its nearest earlier row with a smaller depth.
+
+An open or close animates the rows it moves, so an expansion registers as a
+change and not as a jump: 150 ms, ease-out, the child rows growing from no
+height and fading in and the closed node's rows shrinking and fading out while
+the rows below slide. The write records the keys in the list state's
+`motion: Option<TreeMotion>`: an open grows the row it reveals and shrinks its
+open siblings; a close shrinks its own node. Rows that shrink above the opened
+row would carry it down by their height, so the anchor settle records that
+height as the record's `shift`, and the shell starts the scroll content that far
+up and slides it back (`list-collapse-shift`, the same span and curve), which
+keeps the opened row still. Only the shrinking rows nearest the opened row, as
+far as its offset in view, stay painted. Headings and spacers move with the row
+they come before. The row build marks every row under a grow key `Enter`
+and every row under a shrink key `Leave` — a closed node's rows still paint
+while they shrink, which the plain open chain would drop at once — and the
+shell puts `data-row-motion="enter|leave"` on the row's `li`, which the
+stylesheet's `tree-row-enter` and `tree-row-leave` keyframes animate. A
+`Leave` row takes no layout height and is no published key, parent, or open
+fact, so the window, the spacers, the scroll range, the anchor, the rail, the
+drag, and the pinned band all read the state the animation ends in.
+
+Blitz runs a keyframe when the node mounts and reports no `animationend`, so
+the mark is retired by a one-shot timer from the window's `Clock`, the route
+`ArtImage` takes for its retry: no per-frame Rust runs. The timer starts when
+the rows the record moves first paint, so a child load the core answers late
+still animates for its full span, and on its fire the tree clears the record
+and rebuilds the rows without marks. A new write replaces the record and
+cancels the old timer, which is what makes a new open or close stop the
+running one: rows it shrank go at once. A rail jump stops the record before it
+scrolls. Only the user's own writes animate: the frame's open seed and the
+Playlists screen's Refresh open move no row, a filter's typing animates
+nothing, and a pinned row paints the final state. While a row moves, the shell
+paints the rows below the window too, as many as the height the moving row has
+not reached, so the strip they slide over shows rows and not background.
+
+The pinned band is an overlay, not a scroll position. The tree level's shell
+is `position: relative`, and the band paints absolutely at the top of the
+viewport's box over the rows. It takes no layout space, so the scroll range
+does not change. `position: sticky` is no alternative: Blitz parses `sticky`
+and applies no sticky offset, so a sticky box lays out as `relative`, and in
+a virtual list the row of an open node leaves the DOM once it scrolls out of
+the window — the list has nothing to pin. `pinned_chain`
+(`list/library/tree/pinned.rs`) walks the cached painted rows instead: the
+chain is the open ancestors of the first row in view whose own top is above
+the scroll offset plus the band's height so far. Each pinned row paints
+through the same row painter as its list row, wrapped in a press target only:
+a press sends `Toggle(key, false)` — the same act a hover-control close
+sends — and picks nothing. The band arms no hover controls, no drag, and no
+context menu, so a right-click over it resolves to no target, and it handles
+the wheel itself: Blitz sends a wheel event only up the DOM ancestors, and
+the band is outside the scroll container, so it moves the scroll store by the
+same distance the scrollbar track does.
+
+The band adds its height to the target offset of a `reveal` and of a rail
+jump, so a target lands below the band and never under it.
+
+The collection rows carry the `Collection` role at depth 0. The tree painter
+treats one as an item row for the filter and the open chain, resets the
+swatch, well, and sibling counts on it. A collection row has no painter of
+its own: it paints through the same flat row painter as a top-level `Root`
+row, with the same box, divider, title style, and open rail, and with no art.
+The artist roots inside an open collection keep their own join and tray. A `Collection` row drops a pending letter `Heading` before
+it paints, so the last letter of a closed collection never paints above the
+next collection row.
+
+The Music projection reports the open collection to the core through the
+`GuiListAct::OpenCollection` act, which the tree sends when a write changes
+which collection is open. A toggle under the filter changes no open state, so
+it reports nothing. The Music list frame carries the open collection back as
+its `open_seed`, and the window adds the seed to the list's open set only
+while the user has made no open or close in that list, so an older frame
+never reopens a collection the user closed.

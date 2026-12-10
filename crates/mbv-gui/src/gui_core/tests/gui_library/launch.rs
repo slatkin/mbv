@@ -1,10 +1,13 @@
 //! The GUI launch file's tests: one save and restart round trip per
 //! collection dropdown, each destination's list sort and List layout, and the
-//! stale-id fallback to All.
+//! stale-id fallback to All. The Music entry's own tests live in the `music`
+//! child module, because the destination paints no dropdown.
 
 use super::*;
 use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
+
+mod music;
 
 const FEED_A: &str = "https://example.test/a";
 const FEED_B: &str = "https://example.test/b";
@@ -22,12 +25,6 @@ fn folder_item(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
 /// behind the install, so the test observes the launch path alone.
 fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
     match target {
-        GuiCollectionTarget::Music(_) => {
-            let http = MockHttp::new();
-            let mut app = app_with_music_groups(&http);
-            app.disconnect_emby_client_for_test();
-            app
-        }
         GuiCollectionTarget::Podcasts(_) => {
             let mut app = make_app_stub();
             app.seed_gui_abs_libraries_for_test();
@@ -86,9 +83,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(dest) => {
-            state.library_groups.insert(*dest, selection);
-        }
         GuiCollectionTarget::Podcasts(lib_idx) => {
             state.podcast_libs.entry(*lib_idx).or_default().selection = selection;
         }
@@ -108,12 +102,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Music(dest) => state
-            .library_groups
-            .get(dest)
-            .expect("the set was restored")
-            .set
-            .clone(),
         GuiCollectionTarget::Podcasts(lib_idx) => state
             .podcast_libs
             .get(lib_idx)
@@ -145,13 +133,10 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 
 /// Every collection dropdown's checked set, in saved order, and its list sort,
 /// survive a save and a restart (bug fix: only Music used to persist;
-/// gui-flat-list-sort design D10).
+/// gui-flat-list-sort design D10). Music's own entry is the `music` child
+/// module's, because the destination paints no dropdown (change
+/// `tree-accordion-library-roots` design D8).
 #[rstest]
-#[case::music(
-    GuiCollectionTarget::Music(MusicDestination::emby(0)),
-    &[SOUL, HIPHOP],
-    None
-)]
 #[case::podcasts(
     GuiCollectionTarget::Podcasts(1),
     &["show-a", "show-b"],
@@ -250,58 +235,6 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
     );
 }
 
-/// A saved entry of a resting destination installs (gui-collection-dropdown
-/// design D13): a Music library the session has not opened holds no group
-/// list, so the restore must not wait for a catalog the resting tab never
-/// loads — the saved groups install as saved, and the per-frame effective read
-/// drops a group the landed catalog no longer holds.
-#[test]
-fn a_saved_resting_music_set_installs_without_a_group_list() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    app.seed_music_levels_for_test(&["group", "album"]);
-    let mut library = make_item("Music", "CollectionFolder");
-    library.id = LIB_ID.into();
-    library.collection_type = "music".into();
-    app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    let destination = saved_music_identity();
-    let state = mbv_config::GuiLaunchState {
-        version: mbv_config::GUI_LAUNCH_STATE_VERSION,
-        destination: destination.clone(),
-        collections: vec![mbv_config::GuiDestinationCollections {
-            destination: destination.clone(),
-            target: mbv_config::GuiLaunchCollectionTarget::Music,
-            group_ids: vec![SOUL.to_string()],
-            order: None,
-            picks: Vec::new(),
-        }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
-        sorts: Vec::new(),
-        layouts: Vec::new(),
-        pinned: false,
-    };
-
-    assert!(
-        crate::gui_core::test_support::restore_launch_collections(&mut app, &state, &destination),
-        "a resting destination's entry needs no retry"
-    );
-
-    let stored = crate::gui_core::test_support::stub_gui_state(|state| {
-        state
-            .library_groups
-            .get(&MusicDestination::emby(0))
-            .expect("the saved resting set installs with no group list to retain against")
-            .set
-            .clone()
-    });
-    assert_eq!(
-        stored.checked_keys(),
-        [SOUL.to_string()].as_slice(),
-        "the saved group installs as saved"
-    );
-}
-
 /// A tab switch between the opened destination and a saved entry whose
 /// destination catalog can still land abandons the restore (design D9): the
 /// Podcasts entry waits while the Audiobookshelf catalog is still connecting,
@@ -352,46 +285,6 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         !crate::gui_core::test_support::stub_gui_state(|state| state.podcast_libs.contains_key(&1)),
         "the saved show never installs under the destination the user moved to"
     );
-}
-
-/// A saved group the library no longer holds falls back to All
-/// (gui-collection-dropdown "The collection selection persists per
-/// destination", scenario "A saved collection no longer exists").
-#[test]
-fn a_saved_group_no_longer_held_restores_as_all() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    let mut app = app_with_music_groups(&http);
-    let destination = saved_music_identity();
-    let state = mbv_config::GuiLaunchState {
-        version: mbv_config::GUI_LAUNCH_STATE_VERSION,
-        destination: destination.clone(),
-        collections: vec![mbv_config::GuiDestinationCollections {
-            destination: destination.clone(),
-            target: mbv_config::GuiLaunchCollectionTarget::Music,
-            group_ids: vec!["grp-gone".to_string()],
-            order: None,
-            picks: Vec::new(),
-        }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
-        sorts: Vec::new(),
-        layouts: Vec::new(),
-        pinned: false,
-    };
-
-    assert!(crate::gui_core::test_support::restore_launch_collections(
-        &mut app,
-        &state,
-        &destination
-    ));
-
-    assert!(
-        !crate::gui_core::test_support::stub_gui_state(|state| state
-            .library_groups
-            .contains_key(&MusicDestination::emby(0))),
-        "the vanished group restores as All: no entry is stored"
-    );
-    assert!(app.try_recv_lib_event().is_none(), "All fetches nothing");
 }
 
 /// A stub `App` whose catalog holds two Movies libraries, as a fresh start

@@ -132,12 +132,11 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            expand_all: true,
-            collapse_all: true,
         }),
         rows: rows.into(),
         letters: None,
         notice: None,
+        open_seed: None,
     };
     (frame, open)
 }
@@ -150,7 +149,6 @@ fn section(frame: GuiListFrame) -> GuiLibrarySection {
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        location: Vec::new(),
     }
 }
 
@@ -221,7 +219,9 @@ fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
                 &props.id,
                 PaintedLayout {
                     layout: props.layout,
+                    keys: None,
                     open: None,
+                    parents: None,
                 },
             );
             *props.captured.borrow_mut() = Some((states, link));

@@ -5,8 +5,8 @@
 //! hover paths send today, so no destination behaviour moves into the window.
 //!
 //! The acts the window runs itself resolve to `None`: the open nodes of a
-//! `Toggle` or a parent row's `Activate`, the Expand all and Collapse all
-//! presses, and the row menu's position stay window list state (design D11).
+//! `Toggle` or a parent row's `Activate`, and the row menu's position stay
+//! window list state (design D11).
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play, Shuffle, and
 //! Enqueue follow the picked subject — the album branch acts on the album, and
@@ -16,22 +16,24 @@
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
-use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicHero,
-    GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack, MusicDestination, MusicRowTarget,
-    artist_rows_in_view_id,
+    GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
+    GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
+    MusicDestination, MusicRowTarget, artist_rows_in_view_id,
 };
 
-use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
-use super::{album_row_id, artist_row_id};
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
+use super::{
+    GuiMusicArtistPagePick, album_row_id, artist_row_id, collection_of_row_key, row_in_collection,
+};
 use mbv_ui_msg::QueueInsertAt;
 
 /// One row of the Music tree that a list act addresses.
 enum MusicListRow<'a> {
-    /// A top-level artist row, which picks the artist page.
+    /// An artist row of one collection, which picks that collection's page.
     Artist(&'a GuiMusicArtist),
     /// An album row, which picks the album.
     Album(&'a GuiMusicAlbum),
@@ -45,9 +47,9 @@ enum MusicListRow<'a> {
 /// The command a Music list act runs today (design D7, task 3.1).
 ///
 /// `None` while the act runs no core command: the window owns that half of the
-/// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the
-/// Expand all and Collapse all presses, the row menu's position), the act names
-/// no row of the projected union (a letter heading, or a key a repaint no longer
+/// act (the open nodes a `Toggle` or a parent row's `Activate` flips, the row
+/// menu's position), the act names no row of the projection (a letter
+/// heading, or a key a repaint no longer
 /// holds), the row offers no such control, or Music does not accept the act
 /// at all (`Rename`).
 pub(in crate::gui_core::gui_library) fn resolve(
@@ -57,19 +59,21 @@ pub(in crate::gui_core::gui_library) fn resolve(
 ) -> Option<GuiLibraryCommand> {
     let projection = core.gui_music_projection(dest);
     match act {
+        GuiListAct::OpenCollection(key) => open_collection(core, dest, key.as_ref()),
         GuiListAct::Press(key) => press(dest, &projection, key),
         GuiListAct::Activate(key) => activate(dest, &projection, key),
         GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
         GuiListAct::Menu(key) => menu(dest, &projection, key),
         GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
-        GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(&projection, keys)),
         // Music paints a tree, which offers no List layout (design D7), so its
-        // layout switch's act names no list. It also carries no rename draft,
-        // and its rows never reorder.
-        GuiListAct::Layout(_)
+        // layout switch's act names no list. It carries no header choice either
+        // (change `tree-accordion-library-roots` design D8), so no `Choose` act
+        // resolves; it also carries no rename draft, and its rows never reorder.
+        GuiListAct::Choose(..)
+        | GuiListAct::Layout(_)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
@@ -112,21 +116,40 @@ fn rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> GuiLibra
     }
 }
 
-/// The artist row the key names, or `None` for a nested row, a heading, or a
-/// key a repaint no longer holds.
+/// The artist row the key names, inside the collection the key carries (change
+/// `tree-accordion-library-roots` design D5), or `None` for a nested row, a
+/// heading, a collection row, or a key a repaint no longer holds.
 fn artist_row<'a>(
     projection: &'a GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<&'a GuiMusicArtist> {
-    projection
+    let (collection, artist_id) = row_in_collection(key.as_str());
+    collection_of(projection, collection)?
         .artists
         .iter()
-        .find(|artist| artist_row_id(&artist.artist_key) == key.as_str())
+        .find(|artist| artist_row_id(&artist.artist_key) == artist_id)
+}
+
+/// The open-collection report (change `tree-accordion-library-roots` design
+/// D10): the tree sends it when a write changes which collection row is open, so
+/// the core keeps the collection and asks a failed one again (design D6). The
+/// report runs no projection command — the open state is the window's, and the
+/// act names no row to pick — so nothing the list shows changes with it.
+fn open_collection(
+    core: &mut GuiCore,
+    dest: MusicDestination,
+    key: Option<&GuiRowKey>,
+) -> Option<GuiLibraryCommand> {
+    let collection = key.and_then(|key| collection_of_row_key(key.as_str()));
+    super::super::store::open_music_collection(&mut core.app, &mut core.gui, dest, collection);
+    None
 }
 
 /// A press picks the row (gui-music-artist-page design D6): an artist row picks
-/// the artist page, and an album or track row picks its album — a track's pick
-/// is its album.
+/// the artist page inside its own collection (change
+/// `tree-accordion-library-roots` design D5), and an album or track row picks
+/// its album — a track's pick is its album. A collection row picks nothing: it
+/// opens its artist tree and leaves the Hero alone.
 fn press(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -135,7 +158,10 @@ fn press(
     match list_row(projection, key)? {
         MusicListRow::Artist(artist) => Some(GuiLibraryCommand::ShowArtist {
             dest,
-            artist_key: artist.artist_key.clone(),
+            pick: GuiMusicArtistPagePick {
+                collection: row_in_collection(key.as_str()).0.to_owned(),
+                artist_key: artist.artist_key.clone(),
+            },
         }),
         MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
             Some(show_album(dest, &album.album_id))
@@ -235,7 +261,7 @@ fn toggle(
 
 /// The context menu's press: the core builds the row's entries, and the window
 /// keeps the position it paints the menu at. A letter heading, and an artist row
-/// whose union holds no album, names no Music target and opens no menu.
+/// whose collection holds no album, names no Music target and opens no menu.
 fn menu(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -248,7 +274,8 @@ fn menu(
 
 /// The Music target a row names (add-subsonic-service design D3): an album, a
 /// track of one, or the albums an artist row groups. A letter heading, and an
-/// artist row whose union holds no album, names no target, so the row offers no
+/// artist row whose collection holds no album, names no target, so the row
+/// offers no
 /// menu, play, enqueue, or shuffle.
 fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
     match row {
@@ -302,46 +329,33 @@ fn row_action(
 
 /// The header's presses (design D7): Refresh reloads the destination in place
 /// and the open album rows it names reload their tracks. Music carries no sort
-/// control, and Expand all and Collapse all change only the window's open
-/// nodes, so they run no core command.
+/// control, so it runs no core command.
 fn header(act: GuiListHeaderAct, open_albums_in_view: Vec<String>) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: open_albums_in_view,
         }),
-        GuiListHeaderAct::Sort(_) | GuiListHeaderAct::ExpandAll | GuiListHeaderAct::CollapseAll => {
-            None
-        }
+        GuiListHeaderAct::Sort(_) => None,
     }
 }
 
-/// A header dropdown's press (design D7): Music's one dropdown is the
-/// collection selector, whose All row selects All and whose other rows toggle
-/// their collection. A choice id the destination carries no control for runs
-/// nothing.
-fn choose(
-    projection: &GuiMusicProjection,
-    id: &GuiChoiceId,
-    key: &GuiChoiceKey,
-) -> Option<GuiLibraryCommand> {
-    (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| projection.collections.pressed(key.as_str()))
-}
-
-/// The row a key names in the tree (design D6): the key encodings the
-/// projection mints, matched through the same functions. A key the projected
-/// union does not hold — a letter heading, or a row a repaint no longer carries
-/// — names no row.
+/// The row a key names in the tree (design D6; change
+/// `tree-accordion-library-roots` design D5): the collection the key's prefix
+/// carries, and inside it the key encodings the projection mints, matched
+/// through the same functions. A key the projection does not hold — a letter
+/// heading, a collection row, or a row a repaint no longer carries — names no
+/// row.
 fn list_row<'a>(projection: &'a GuiMusicProjection, key: &GuiRowKey) -> Option<MusicListRow<'a>> {
-    let key = key.as_str();
-    for artist in &projection.artists {
-        if artist_row_id(&artist.artist_key) == key {
+    let (collection_key, row_id) = row_in_collection(key.as_str());
+    for artist in &collection_of(projection, collection_key)?.artists {
+        if artist_row_id(&artist.artist_key) == row_id {
             return Some(MusicListRow::Artist(artist));
         }
         for album in &artist.albums {
-            if album_row_id(&album.album_id) == key {
+            if album_row_id(&album.album_id) == row_id {
                 return Some(MusicListRow::Album(album));
             }
-            if let Some(track_id) = key.strip_prefix("track:")
+            if let Some(track_id) = row_id.strip_prefix("track:")
                 && let Some(track) = album
                     .tracks
                     .iter()
@@ -353,6 +367,22 @@ fn list_row<'a>(projection: &'a GuiMusicProjection, key: &GuiRowKey) -> Option<M
         }
     }
     None
+}
+
+/// The collection `collection_key` names (change `tree-accordion-library-roots`
+/// design D5): the destination's collection with that key, or `None` when it
+/// holds none — a key minted before the collection left the catalog, and a
+/// collection row's own key, which is no collection's row key. A destination
+/// with no collection rows keys its one list by the empty key, so its plain row
+/// keys read here too.
+fn collection_of<'a>(
+    projection: &'a GuiMusicProjection,
+    collection_key: &str,
+) -> Option<&'a GuiMusicCollection> {
+    projection
+        .collection_artists
+        .iter()
+        .find(|collection| collection.key == collection_key)
 }
 
 /// The command a Music Hero act runs today (design D7, task 3.6).
@@ -511,6 +541,7 @@ fn body_act(
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::OpenCollection(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }

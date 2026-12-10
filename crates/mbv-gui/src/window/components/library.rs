@@ -7,8 +7,9 @@
 //! `move-playback-header-into-queue-footer`). One list and one Hero mount from
 //! the neutral section the core mints (design D6): the list through LIBRARY
 //! LIST's FLAT or the TREE level, by the frame's own shape, and the Hero
-//! through HERO BASE, from the section's Hero frame. The
-//! Status bar closes the column under both.
+//! through HERO BASE, from the section's Hero frame. Nothing closes the column
+//! under the list: the list reaches the column's floor
+//! (`tree-accordion-library-roots` design D8).
 //!
 //! The collection dropdown is not a panel region (gui-collection-dropdown design
 //! D6a): it rides the list header's title line, so the panel paints nothing
@@ -47,7 +48,6 @@ use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
-use crate::window::components::library_status_bar::LibraryStatusBar;
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
@@ -164,11 +164,9 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let lists = consume_context::<ListStates>();
     let widths_store = consume_context::<PanelWidthsStore>();
 
-    // The sections the composite reads (design D8): the destination tabs and
-    // the Status bar's facts; and the neutral Library section, whose list and
-    // Hero frames drive the mounts (design D6); and the right-click item menu
-    // the window last opened.
-    let status = library.sections.status.cloned();
+    // The sections the composite reads (design D8): the right-click item menu
+    // the window last opened, and the neutral Library section, whose list and
+    // Hero frames drive the mounts (design D6).
     let menu = library.sections.row_menu.cloned();
     // The neutral Library section (design D6): the shown list and Hero frames.
     let neutral = library.sections.library.cloned();
@@ -322,20 +320,15 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 // The list region: the neutral section's one list (design D6),
                 // painted by the level its frame's shape names. It takes the
                 // width the Hero pane leaves, and the whole Library column
-                // while no Hero paints beside it (design D1). The Library
-                // Status bar closes this column only (user request
-                // 2026-12-08): the Hero pane's own footer is its floor, so
-                // the two bands never stack in the column.
+                // while no Hero paints beside it (design D1). Nothing mounts
+                // under it: the list runs to the column's floor
+                // (`tree-accordion-library-roots` design D8).
                 div {
                     "data-library-region": "list",
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
                     style: "background: var(--canvas-library-panel);",
                     if let Some(section) = list_frame.as_ref() {
                         { list_painter(section) }
-                    }
-                    LibraryStatusBar {
-                        section: neutral.clone(),
-                        status,
                     }
                 }
                 if overlay_open {

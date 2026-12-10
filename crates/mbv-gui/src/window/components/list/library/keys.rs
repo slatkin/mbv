@@ -31,7 +31,10 @@
 //!
 //! The tree's open fact is the TREE level's write (task 7.1): this map sends
 //! the Toggle act — and, for a tree's frame, lets the level's machine record
-//! the state through [`tree::key_toggle`] — so the level owns opening.
+//! the state through [`tree::key_toggle`] — so the level owns opening. The
+//! level's write also reports the collection it leaves open to the core (change
+//! `tree-accordion-library-roots` design D10), which is why the two tree writes
+//! take the core link and the frame's collection rows.
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -130,7 +133,7 @@ pub fn route_library_list_key(
         // answer.
         "Enter" => row.map(|row| {
             if frame.shape == GuiListShape::Tree {
-                tree::key_activate(frame, states, id, &row);
+                tree::key_activate(states, id, &row, frame, link);
             }
             GuiListAct::Activate(row)
         }),
@@ -141,7 +144,7 @@ pub fn route_library_list_key(
         "ArrowRight" | "ArrowLeft" => row.map(|row| {
             let open = key.key == "ArrowRight";
             if frame.shape == GuiListShape::Tree {
-                tree::key_toggle(frame, states, id, &row, open);
+                tree::key_toggle(states, id, &row, open, frame, link);
             }
             GuiListAct::Toggle(row, open)
         }),

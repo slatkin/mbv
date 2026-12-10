@@ -48,9 +48,7 @@ pub struct PanelProps {
     /// The panel container's measured painted size (design D10), as `App`
     /// measures and reports it.
     pub container: LayoutSize,
-    /// Whether the Library panel shows beside this one (design D10): the
-    /// Library Status bar owns the armed prefix and live toast then, so the
-    /// queue footer line paints neither.
+    /// Whether the Library panel shows beside this one (design D10).
     #[props(default)]
     pub library_visible: bool,
     /// Whether the window is pinned (gui-pin-window design D7 *Rail*). A pinned

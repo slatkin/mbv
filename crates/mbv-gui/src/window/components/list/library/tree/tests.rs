@@ -1,12 +1,14 @@
-//! Headless tests of TREE's contract (`gui-component-architecture` design D7,
-//! D11): a toggle opens the row it names and sends the `Toggle` act keyed by
-//! that row's identity, Collapse all closes every open level, and the rename
+//! Headless tests of TREE's contract (`gui-component-architecture` design D1,
+//! D7, D11): a toggle opens the row it names and sends the `Toggle` act keyed by
+//! that row's identity, an open closes the key's siblings, and the rename
 //! draft's `Field` row commits the `Rename` act keyed by its row. The open set
 //! and the draft are the window's list state, so no test paints a list, opens
 //! a window, or waits.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
@@ -16,15 +18,24 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink};
-use crate::window::list_states::{ListState, ListStates, RenameDraft};
+use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
 
+use super::super::heights::library_heights;
 use super::paint::{TreePaint, painted, subtree_kept};
-use super::{TreeExtra, intent_sink, rename_cells, write_act};
+use super::rows::{Collections, collections, parent_index};
+use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
+use crate::window::components::list::RowMotion;
+
+mod collection;
+mod motion;
+mod pinned;
+mod rail;
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -128,8 +139,6 @@ fn header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        expand_all: true,
-        collapse_all: true,
     }
 }
 
@@ -143,6 +152,7 @@ fn tree_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
         rows: rows.into(),
         letters: None,
         notice: None,
+        open_seed: None,
     }
 }
 
@@ -247,6 +257,74 @@ fn commit_of(row: &ListRow<GuiRowKey, TreeExtra>) -> Callback<()> {
     *on_commit
 }
 
+/// A three-depth tree: one root holding two branches, the first of them holding a
+/// branch of its own, and a second root.
+fn accordion_frame() -> GuiListFrame {
+    tree_frame(vec![
+        role_row("Show", GuiRowRole::Root, 0, true),
+        role_row("Season", GuiRowRole::Branch, 1, true),
+        role_row("Disc", GuiRowRole::Branch, 2, true),
+        role_row("Season two", GuiRowRole::Branch, 1, true),
+        role_row("Other", GuiRowRole::Root, 0, true),
+    ])
+}
+
+/// The Playlists screen's tree: two saved playlists, each holding one item.
+fn playlists_frame() -> GuiListFrame {
+    tree_frame(vec![
+        role_row("playlist-a", GuiRowRole::Root, 0, true),
+        role_row("item-a", GuiRowRole::Leaf, 1, false),
+        role_row("playlist-b", GuiRowRole::Root, 0, true),
+        role_row("item-b", GuiRowRole::Leaf, 1, false),
+    ])
+}
+
+/// One accordion fixture: the tree the sink writes for, the state before the
+/// acts, the acts, and the answer the sink's writes leave.
+#[derive(Clone)]
+struct ToggleCase {
+    frame: GuiListFrame,
+    initial: ListState,
+    acts: Vec<GuiListAct>,
+    answer: Rc<RefCell<ListState>>,
+}
+
+/// The window state the tree's sink leaves after `acts`, applied over `initial`:
+/// the tree's own half of the acts, without the core.
+fn toggled(frame: &GuiListFrame, initial: ListState, acts: &[GuiListAct]) -> ListState {
+    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let case = ToggleCase {
+        frame: frame.clone(),
+        initial,
+        acts: acts.to_vec(),
+        answer: Rc::new(RefCell::new(ListState::default())),
+    };
+    let answer = Rc::clone(&case.answer);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, case): (mpsc::Sender<CoreInput>, ToggleCase)| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = case.frame.id.clone();
+            let sink = intent_sink(
+                CoreLink::clone(&link),
+                id.clone(),
+                states.clone(),
+                parent_index(&case.frame),
+                collections(&case.frame),
+            );
+            states.update(&id, |state| *state = case.initial);
+            for act in case.acts {
+                sink.call(GuiListIntent::new(id.clone(), act));
+            }
+            *case.answer.borrow_mut() = states.state(&id);
+            rsx! {}
+        },
+        (tx, case),
+    );
+    vdom.rebuild_in_place();
+    answer.borrow().clone()
+}
+
 /// Contract (design D7): a toggle opens the row it names and sends the
 /// `Toggle` act for that row's identity.
 #[test]
@@ -263,8 +341,11 @@ fn a_toggle_opens_its_row_and_sends_its_act() {
                 CoreLink::clone(&link),
                 id.clone(),
                 states.clone(),
-                vec![key(TOP), key(NESTED)],
-                vec![key(TOP)],
+                Arc::new(HashMap::from([
+                    (key(TOP), None),
+                    (key(NESTED), Some(key(TOP))),
+                ])),
+                Collections::default(),
             );
             sink.call(GuiListIntent::new(
                 id.clone(),
@@ -286,32 +367,6 @@ fn a_toggle_opens_its_row_and_sends_its_act() {
         Some(GuiListAct::Toggle(key(NESTED), true)),
         "the toggle sent the wrong act"
     );
-}
-
-/// Contract (design D7): Collapse all closes every open level of the tree.
-#[test]
-fn collapse_all_closes_every_open_level() {
-    let open = Rc::new(RefCell::new(Vec::new()));
-    let captured = Rc::clone(&open);
-    let mut vdom = VirtualDom::new_with_props(
-        |captured: Rc<RefCell<Vec<GuiRowKey>>>| {
-            let states = use_hook(ListStates::new);
-            let id = list_id();
-            states.update(&id, |state| state.open = vec![key(TOP), key(NESTED)]);
-            write_act(
-                &GuiListAct::Header(GuiListHeaderAct::CollapseAll),
-                &states,
-                &id,
-                &[key(TOP), key(NESTED)],
-                &[key(TOP)],
-            );
-            *captured.borrow_mut() = states.state(&id).open;
-            rsx! {}
-        },
-        captured,
-    );
-    vdom.rebuild_in_place();
-    assert!(open.borrow().is_empty(), "collapse all left a level open");
 }
 
 /// Contract (design D6): the subtree scan keeps a parent whose descendant
@@ -449,4 +504,227 @@ fn the_field_row_commit_sends_rename_for_its_row() {
         "the field row committed the wrong act"
     );
     assert!(closed.get(), "the commit left the draft open");
+}
+
+/// The parents of `frame`'s expandable rows, as each row's own key and its
+/// parent's, in the frame's order.
+fn parents(frame: &GuiListFrame) -> Vec<(String, Option<String>)> {
+    let index = parent_index(frame);
+    frame
+        .rows
+        .iter()
+        .filter(|row| row.expandable)
+        .map(|row| {
+            let parent = index
+                .get(&row.key)
+                .cloned()
+                .flatten()
+                .map(|parent| parent.as_str().to_owned());
+            (row.key.as_str().to_owned(), parent)
+        })
+        .collect()
+}
+
+/// Contract (design D1): the parent index names each expandable row's nearest
+/// earlier row at a smaller depth, and no parent for a depth-0 row.
+#[test]
+fn the_parent_index_names_each_rows_parent() {
+    assert_eq!(
+        parents(&accordion_frame()),
+        vec![
+            ("Show".to_owned(), None),
+            ("Season".to_owned(), Some("Show".to_owned())),
+            ("Disc".to_owned(), Some("Season".to_owned())),
+            ("Season two".to_owned(), Some("Show".to_owned())),
+            ("Other".to_owned(), None),
+        ],
+        "the parent index named the wrong parent"
+    );
+}
+
+/// Contract (design D1): an open closes the key's open siblings under the same
+/// parent, and their descendants keep their entries, so a sibling reopens with
+/// its children as they were.
+#[test]
+fn an_open_closes_open_siblings_and_keeps_their_descendants() {
+    let state = toggled(
+        &accordion_frame(),
+        ListState {
+            open: vec![key("Season"), key("Disc")],
+            ..ListState::default()
+        },
+        &[GuiListAct::Toggle(key("Season two"), true)],
+    );
+    assert_eq!(
+        state.open,
+        vec![key("Disc"), key("Season two")],
+        "the open did not close the sibling alone"
+    );
+}
+
+/// Contract (design D1): an open under a narrowing filter shuts the siblings the
+/// filter opened, so only the node the user opened stays open.
+#[test]
+fn an_open_under_a_filter_shuts_the_filter_opened_siblings() {
+    let state = toggled(
+        &accordion_frame(),
+        ListState {
+            filter: "e".to_owned(),
+            ..ListState::default()
+        },
+        &[GuiListAct::Toggle(key("Season two"), true)],
+    );
+    assert_eq!(
+        state.filter_closed,
+        vec![key("Season")],
+        "the open left a filter-opened sibling open"
+    );
+    assert!(
+        !state.filter_closed.contains(&key("Season two")),
+        "the open closed the row it opened"
+    );
+    assert!(
+        state.open.is_empty(),
+        "an open under a filter wrote the open set"
+    );
+}
+
+/// Contract (design D1, spec "In every GUI tree list ... a node that opens
+/// closes every open sibling"): the Playlists tree keeps one playlist open, so
+/// the window's open set agrees with the core's one open playlist.
+#[test]
+fn a_second_playlist_open_leaves_one_open_key() {
+    let state = toggled(
+        &playlists_frame(),
+        ListState::default(),
+        &[
+            GuiListAct::Toggle(key("playlist-a"), true),
+            GuiListAct::Toggle(key("playlist-b"), true),
+        ],
+    );
+    assert_eq!(
+        state.open,
+        vec![key("playlist-b")],
+        "the second playlist open left two open keys"
+    );
+}
+
+/// The painted rows and layout the tree builds for `frame` at `state`.
+fn painted_list(frame: &GuiListFrame, state: &ListState) -> ListRows<GuiRowKey, TreeExtra> {
+    ListRows::new(painted(frame, state).rows, library_heights(frame), None)
+}
+
+/// Publish `list` as the tree's painted facts (design D2, D3): the layout and
+/// the keys that name its spans.
+fn publish_facts(states: &ListStates, list: &ListRows<GuiRowKey, TreeExtra>) {
+    let keys: Arc<[GuiRowKey]> = list.rows.iter().map(|row| row.key.clone()).collect();
+    states.publish_painted(
+        &list_id(),
+        PaintedLayout {
+            layout: list.layout.clone(),
+            keys: Some(keys),
+            open: None,
+            parents: None,
+        },
+    );
+}
+
+/// The offset in `list`'s view of the row `key`, at `scroll_top`.
+fn offset_in_view(list: &ListRows<GuiRowKey, TreeExtra>, key: &GuiRowKey, scroll_top: f32) -> f32 {
+    let index = list
+        .rows
+        .iter()
+        .position(|row| &row.key == key)
+        .expect("the tree paints the row");
+    let (top, _) = list.layout.span(index).expect("the tree laid the row out");
+    top - scroll_top
+}
+
+/// The scroll offset the anchor test starts from: midway down the fixture, so
+/// the opened row sits below the sibling its open closes.
+const SCROLL: f32 = 100.0;
+
+/// What the anchor test reads back: the row's offset in the view before the
+/// open, the offset it holds after the settle, the scroll offset written, the
+/// content's collapse shift, and the height of the rows shrinking out.
+type AnchorAnswer = Rc<RefCell<Option<(f32, f32, f32, f32, f32)>>>;
+
+/// Contract (design D2, spec "the opened node's row stays at the same place in
+/// the list's view"): an open that closes a sibling above the row scrolls the
+/// list by the closed rows' height, so the row keeps its offset in the view,
+/// and the content slides back over that height while those rows shrink.
+#[test]
+fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
+    let frame = accordion_frame();
+    let answer: AnchorAnswer = Rc::new(RefCell::new(None));
+    let captured = Rc::clone(&answer);
+    let mut vdom = VirtualDom::new_with_props(
+        |(frame, captured): (GuiListFrame, AnchorAnswer)| {
+            let (tx, _rx) = mpsc::channel::<CoreInput>();
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            let sink = intent_sink(
+                CoreLink::clone(&link),
+                id.clone(),
+                states.clone(),
+                parent_index(&frame),
+                collections(&frame),
+            );
+            states.update(&id, |state| {
+                state.open = vec![key("Show"), key("Season"), key("Disc")];
+            });
+            let before = painted_list(&frame, &states.state(&id));
+            publish_facts(&states, &before);
+            states.set_scroll(&id, before.layout.total(), SCROLL);
+            let viewed = offset_in_view(&before, &key("Season two"), SCROLL);
+            sink.call(GuiListIntent::new(
+                id.clone(),
+                GuiListAct::Toggle(key("Season two"), true),
+            ));
+            let after = painted_list(&frame, &states.state(&id));
+            settle_anchor(
+                &states,
+                &id,
+                &after.rows,
+                &after.layout,
+                library_heights(&frame),
+            );
+            let settled = states.scroll(&id).scroll_top;
+            assert!(
+                states.state(&id).pending_anchor.is_none(),
+                "the settle left the anchor pending"
+            );
+            let heights = library_heights(&frame);
+            let leaving = after
+                .rows
+                .iter()
+                .filter(|row| row.motion == RowMotion::Leave)
+                .map(|row| heights.of(row))
+                .sum();
+            *captured.borrow_mut() = Some((
+                viewed,
+                offset_in_view(&after, &key("Season two"), settled),
+                settled,
+                states.state(&id).motion.map_or(0.0, |motion| motion.shift),
+                leaving,
+            ));
+            rsx! {}
+        },
+        (frame, captured),
+    );
+    vdom.rebuild_in_place();
+    let (viewed, kept, settled, shift, leaving) = answer.borrow().expect("the anchor test ran");
+    assert!(
+        (kept - viewed).abs() < 0.01,
+        "the opened row moved in the view: {viewed} became {kept}"
+    );
+    assert!(
+        settled < SCROLL,
+        "the sibling the open closed did not move the list"
+    );
+    assert!(
+        leaving > 0.0 && (shift - leaving).abs() < 0.01,
+        "the rows closing above would move the opened row: {shift} for {leaving}"
+    );
 }
