@@ -43,7 +43,7 @@
 
 ## 8. Integration
 
-- [ ] 8.1 Run `make format`, `make checks`, `make test`, and `make docs-links`, and fix every failure. Update `docs/architecture/gui-client.md` where it describes the setup forms. Verify: all gates pass.
+- [x] 8.1 Run `make format`, `make checks`, `make test`, and `make docs-links`, and fix every failure. Update `docs/architecture/gui-client.md` where it describes the setup forms. Verify: all gates pass.
 
 ## Workflow follow-up
 
