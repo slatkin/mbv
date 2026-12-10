@@ -7,10 +7,10 @@
 //! artist page's headers are the Workspace level's own look. The header paints
 //! one line — the album's name, its year while the Service names one, and the
 //! state mark — over a rule that takes the album's swatch colour while the
-//! section is open. The name paints on the app's heading face ([`HEADING_STYLE`])
-//! in the colour of its position among the body's headings (design D1), and a
-//! long name truncates with the shared ellipsis instead of overflowing, because
-//! Blitz paints no `text-overflow`.
+//! section is open. The name paints on the app's body face (`--font-sans`) at
+//! the heading weight, in the colour of its position among the body's headings
+//! (design D1), and a long name truncates with the shared ellipsis instead of
+//! overflowing, because Blitz paints no `text-overflow`.
 //!
 //! The header is a button, and its press is the window's alone (design D4): it
 //! stores the pressed section as the open one, or no section while the header
@@ -31,14 +31,15 @@ use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
-use crate::window::theme::{HEADING_STYLE, canvas_var, heading_text_style};
+use crate::window::theme::{album_header_text_style, canvas_var};
 use crate::window::truncate::Truncate;
 
 use super::source::{AlbumSection, WorkspaceCells};
 
-/// The header line's font size, in CSS pixels: the name, the year, and the
-/// state mark all read at it (design D6).
-const HEADER_FONT_PX: f32 = 12.0;
+/// The header line's font size, in CSS pixels: the name and the year read at
+/// it, one step above the track rows' titles (design D6, user request
+/// 2026-12-10).
+const HEADER_FONT_PX: f32 = 13.0;
 
 /// The state mark's size, in CSS pixels (design D6).
 const HEADER_MARK_PX: u16 = 12;
@@ -49,6 +50,13 @@ const HEADER_PADDING_PX: f32 = 12.0;
 
 /// The gap between the name, the year, and the state mark, in logical pixels.
 const HEADER_GAP_PX: f32 = 8.0;
+
+/// The name's face and weight (design D6): the app's body face
+/// ([`--font-sans`]) at the heading weight, with no letter spacing — a track
+/// row's title carries none either. The measure a truncated name reads is
+/// [`theme::album_header_text_style`](crate::window::theme::album_header_text_style)
+/// — keep the two in step.
+const ALBUM_TITLE_STYLE: &str = "font-family: var(--font-sans); font-weight: 500;";
 
 /// The header's one line (design D6): the album's name in the colour of its
 /// position, its year while the Service names one, and the chevron its open
@@ -71,7 +79,8 @@ pub(super) fn album_header(
         "font-size: {HEADER_FONT_PX}px; color: {};",
         canvas_var("muted")
     );
-    let title_style = format!("font-size: {HEADER_FONT_PX}px; color: {swatch}; {HEADING_STYLE}");
+    let title_style =
+        format!("font-size: {HEADER_FONT_PX}px; color: {swatch}; {ALBUM_TITLE_STYLE}");
     let row_style =
         format!("height: 100%; box-sizing: border-box; border-bottom: 1px solid {rule};");
     let button_style = format!(
@@ -96,7 +105,7 @@ pub(super) fn album_header(
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1".to_owned(),
                     css: title_style,
-                    style: heading_text_style(HEADER_FONT_PX),
+                    style: album_header_text_style(HEADER_FONT_PX),
                     attrs: vec![Attribute::new(
                         "data-list-heading",
                         cells.title.clone(),
@@ -106,7 +115,7 @@ pub(super) fn album_header(
                 }
                 if let Some(year) = year {
                     span {
-                        class: "flex-none font-mono",
+                        class: "flex-none",
                         style: "{year_style}",
                         "{year}"
                     }

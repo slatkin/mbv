@@ -39,17 +39,17 @@ pub fn canvas_var(name: &str) -> String {
 /// The app's heading face, weight, and tracking (change
 /// `artist-page-album-sections` design D2): the mono face at weight 500 with
 /// 0.14em tracking, 100 above the weight the top bar's tabs and the Settings
-/// section title keep. A heading painter builds its own style around it — the
-/// Hero's title, and an artist page's album header — so every heading shares
-/// one face, one weight, and one tracking.
+/// section title keep. The Hero's title builds its style around it.
 pub const HEADING_STYLE: &str =
     "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
 
-/// [`HEADING_STYLE`] at `size` CSS pixels, as the measure a truncated heading
-/// reads. Keep the two in step.
+/// The artist page's album header's name measure (change
+/// `artist-page-album-sections` design D6): the app's body face at the heading
+/// weight, as [`TextStyle`] — the measure a truncated name reads. Keep it in
+/// step with the painted `ALBUM_TITLE_STYLE` in `workspace/album_header.rs`.
 #[must_use]
-pub fn heading_text_style(size: f32) -> TextStyle {
-    TextStyle::mono(size, 500.0).tracking(0.14)
+pub fn album_header_text_style(size: f32) -> TextStyle {
+    TextStyle::sans(size, 500.0)
 }
 
 /// The Queue column's `--ef-*` palette names (design D1 of

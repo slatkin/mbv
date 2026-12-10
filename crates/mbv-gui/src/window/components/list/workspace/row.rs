@@ -34,7 +34,6 @@ use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
-use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::components::typed_text::TypedText;
 use crate::window::icons::PlayingBars;
 use crate::window::theme::canvas_var;
@@ -51,11 +50,10 @@ use super::view::WorkspaceLook;
 const CARD_RADIUS: &str = "--workspace-card-radius";
 const CARD_GAP: &str = "--workspace-card-gap";
 
-/// The title line's font size, in CSS pixels, painted and measured: one step
-/// below the Library tree's [`TREE_ROW_FONT_PX`] (user request 2026-12-09), so
-/// a Hero's table band reads lighter than the tree rows beside it. The mono
-/// number and duration cells keep their own 12 px.
-const WORKSPACE_ROW_FONT_PX: f32 = TREE_ROW_FONT_PX - 1.0;
+/// The title line's font size, in CSS pixels, painted and measured (user
+/// request 2026-12-10): the mono number and duration cells' own size, so one
+/// row reads at one size. The Library tree's rows keep their 14 px.
+const WORKSPACE_ROW_FONT_PX: f32 = 12.0;
 
 /// The playing mark the playing row paints in its number cell: twelve pixels,
 /// in the accent.

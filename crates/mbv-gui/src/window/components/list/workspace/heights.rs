@@ -7,7 +7,7 @@
 use crate::window::components::list::viewport::RowHeights;
 
 /// A data row's height, in logical pixels: the card's 8 px padding over and
-/// under its 13 px title line (`row::WORKSPACE_ROW_FONT_PX`).
+/// under its title line (`row::WORKSPACE_ROW_FONT_PX`).
 const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 
 /// An album header's height, in logical pixels: the

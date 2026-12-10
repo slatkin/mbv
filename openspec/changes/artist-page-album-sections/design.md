@@ -104,8 +104,8 @@ A new `workspace/album_header.rs` paints an expandable heading. The shared host 
 Look, from the mockup (paint only, so no spec text):
 
 - One line: the title, then the year, then the state mark.
-- Title: the Hero title's face (mono, weight 500, tracking 0.14em) at 12 px, in `swatch_var(position)`. The face, weight, and tracking move from `hero/frame.rs::HERO_HEADING_STYLE` to one shared constant in `window/theme.rs`, which both read. A long title truncates with `…` on one line through the `Truncate` part (decision Q6).
-- Year: mono 12 px in `--canvas-muted`. It does not shrink.
+- Title: the app's body face (`--font-sans`, IBM Plex Sans) at weight 500, at 13 px — one step above the track rows' 12 px titles (user request 2026-12-10) — in `swatch_var(position)`. The weight keeps the heading face's value (`window/theme.rs`); the face is the window's main font, and no letter spacing — a track row's title carries none either. A long title truncates with `…` on one line through the `Truncate` part (decision Q6).
+- Year: sans 13 px in `--canvas-muted`, the name's face. It does not shrink.
 - State mark: `ChevronRight` while closed, `ChevronDown` while open (from `window/icons`), 12 px, in `--canvas-muted`. It does not shrink.
 - Rule: a 1 px bottom border, `swatch_var(position)` while open and `--canvas-border` while closed.
 - Row height: 28 px, the mockup's pitch between closed headers.
