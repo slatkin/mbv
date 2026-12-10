@@ -126,7 +126,11 @@ impl Measure {
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-        builder.push_default(StyleProperty::LetterSpacing(style.letter_spacing));
+        // Parley takes letter spacing in pixels, so the em value scales by the
+        // font size here, as the CSS `letter-spacing: <em>` does.
+        builder.push_default(StyleProperty::LetterSpacing(
+            style.letter_spacing * style.size,
+        ));
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         layout.width()
@@ -208,6 +212,9 @@ pub fn fit_text(text: &str, style: &TextStyle, width: f64) -> String {
         None => ELLIPSIS.to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The `Truncate` component (D12): the port of a text box whose the former client markup
 /// carries the `truncate` class. It renders the box with the call site's
