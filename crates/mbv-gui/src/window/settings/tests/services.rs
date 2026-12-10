@@ -176,6 +176,34 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     );
 }
 
+/// Contract (spec `gui-settings-screen` *Save and Test SHALL be available
+/// whenever no attempt runs*, change `unify-service-setup-lifecycle` row 4.3):
+/// Test checks the typed fields with no saved setup behind them, so a form the
+/// user has only filled still runs.
+#[test]
+fn test_runs_with_no_saved_setup() {
+    let (_, rx) = run(|state: &SettingsState, _facts: &Facts| {
+        let content = snapcast_content(None);
+        let entries = settings_entries(&content, &[]);
+        state.press_settings_entry(
+            &entries,
+            &entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
+            &content,
+        );
+    });
+
+    assert_eq!(
+        settings_commands(&rx),
+        [GuiSettingsCommand::SetupTest {
+            service: GuiSetupService::Snapcast,
+            fields: ["", "", "", "", ""]
+                .map(|value| SetupSecret::new(value.to_owned()))
+                .to_vec(),
+        }],
+        "no saved setup leaves Test available, so it sends the card's fields"
+    );
+}
+
 /// Contract (the Services footer's disabled state, PR 1091 review): a button
 /// the card paints unavailable refuses activation, so Enter sends nothing —
 /// and a press on it sends nothing either.
@@ -184,7 +212,7 @@ fn a_disabled_footer_button_refuses_activation() {
     let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
         let content = snapcast_content(None);
         let carried = snapcast_frame(content.clone());
-        let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
+        let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove);
         cursor_on(state, &content, &id);
         press(state, facts, "enter", "Enter", &carried);
         let entries = settings_entries(&content, &[]);
@@ -194,7 +222,7 @@ fn a_disabled_footer_button_refuses_activation() {
     assert_eq!(facts, vec!["enter=Handled".to_owned()]);
     assert!(
         settings_commands(&rx).is_empty(),
-        "no saved setup leaves Test unavailable, so neither path sends"
+        "no saved setup leaves Remove unavailable, so neither path sends"
     );
 }
 
@@ -286,9 +314,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Emby, "username"),
         entry_id::service_field(SetupCard::Emby, "password"),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
     ]
 )]
 #[case::connection_page_disabled(
@@ -296,9 +323,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
     vec![
         entry_id::service_toggle(GuiServiceEntry::Emby),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Emby, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
     ]
 )]
 #[case::audiobookshelf_page_enabled(
@@ -308,9 +334,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Audiobookshelf, "serverUrl"),
         entry_id::service_field(SetupCard::Audiobookshelf, "apiKey"),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Audiobookshelf, FooterAction::Remove),
     ]
 )]
 #[case::subsonic_page_enabled(
@@ -321,9 +346,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Subsonic, "username"),
         entry_id::service_field(SetupCard::Subsonic, "password"),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
     ]
 )]
 #[case::subsonic_page_disabled(
@@ -331,9 +355,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
     vec![
         entry_id::service_toggle(GuiServiceEntry::Subsonic),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Subsonic, FooterAction::Remove),
     ]
 )]
 #[case::feeds_page_enabled(
@@ -365,9 +388,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Snapcast, "snapclientLatency"),
         entry_id::service_field(SetupCard::Snapcast, "snapclientMixer"),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove),
     ]
 )]
 #[case::snapcast_page_disabled(
@@ -375,9 +397,8 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
     vec![
         entry_id::service_toggle(GuiServiceEntry::Snapcast),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Save),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Cancel),
         entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
-        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Clear),
+        entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove),
     ]
 )]
 fn each_page_lists_its_controls_in_paint_order(

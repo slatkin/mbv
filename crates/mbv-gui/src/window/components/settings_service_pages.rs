@@ -4,13 +4,13 @@
 //! header carries that Service's Enable toggle and its
 //! connection settings. The page paints one card, [`service_card`], with its
 //! Enable row, its setup well — the server URL and the credential fields it
-//! edits — and the form's four actions, Save, Cancel, Test, and Clear. All
+//! edits — and the form's three actions, Test, Save, and Remove. All
 //! these Service pages paint that one card (design D10), so a page differs in
 //! its data and never in its shape.
 //!
 //! A disabled Service's page paints its settings inactive (design D8): the
 //! saved values read as read-only boxes over a line that names the Enable row
-//! where the Service turns back on, and the four actions are painted
+//! where the Service turns back on, and the three actions are painted
 //! unavailable and refuse their activation. A disabled Service accepts no edit
 //! and no submission, and its saved setup is untouched; its Enable row stays
 //! live, so the keyboard's cursor reaches it and Enter turns the Service back
@@ -145,7 +145,7 @@ fn connection_form(
 }
 
 /// One connection page's card: its Enable row, its well — the form's fields, or
-/// the read-only values a disabled Service paints — and the form's four
+/// the read-only values a disabled Service paints — and the form's three
 /// actions.
 fn connection_card(
     settings: &SettingsState,
@@ -722,13 +722,13 @@ fn field_value(values: &[String], index: usize) -> String {
     values.get(index).cloned().unwrap_or_default()
 }
 
-/// The setup form's four actions: Save submits every field, Cancel leaves the
-/// fields as they are (the button goes with row 4.3), Test checks the typed
-/// values against the Service without saving them, and Clear removes the saved
-/// setup after its confirmation. Save greys out while an attempt runs, Test and
-/// Clear grey out while no setup is saved, and every action greys out while the
-/// Service is disabled (change `unify-service-setup-lifecycle`, design D7). Save
-/// keeps its progress label and disabled state while the validation runs.
+/// The setup form's three actions: Save submits every field, Test checks the
+/// typed values against the Service without saving them, and Remove removes the
+/// saved setup after its confirmation. Save and Test grey out while an attempt
+/// runs, Remove greys out while no setup is saved, and every action greys out
+/// while the Service is disabled (change `unify-service-setup-lifecycle`,
+/// design D7). Save keeps its progress label and disabled state while the
+/// validation runs.
 ///
 /// The button set and its enabled facts are `service_setup`'s, the same ones
 /// the content cursor's entries read, and each button's press runs the act

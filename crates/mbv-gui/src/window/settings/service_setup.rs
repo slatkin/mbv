@@ -7,7 +7,7 @@
 //! lists, and the card's entries walk the same lists.
 //!
 //! The enabled facts are the connection page's rule: Save and Test answer an
-//! attempt that is not running, and Clear answers a saved setup. A footer
+//! attempt that is not running, and Remove answers a saved setup. A footer
 //! button that is not enabled is painted unavailable and refuses its
 //! activation, so a disabled control never runs its command.
 
@@ -179,19 +179,18 @@ impl SetupCard {
     }
 }
 
-/// One of a setup card's four footer buttons, as the paint and the cursor name
-/// it.
+/// One of a setup card's three footer buttons, as the paint and the cursor
+/// name it (change `unify-service-setup-lifecycle`, design D7: the form has no
+/// Cancel).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FooterAction {
     /// Submits every field of the card's form.
     Save,
-    /// Leaves the fields as they are, and goes from every footer with row 4.3
-    /// (change `unify-service-setup-lifecycle`, design D7).
-    Cancel,
     /// Checks the typed values without saving them.
     Test,
-    /// Removes the saved setup after its confirmation.
-    Clear,
+    /// Removes the saved setup after its confirmation, leaving the fields as
+    /// they are.
+    Remove,
 }
 
 impl FooterAction {
@@ -200,9 +199,8 @@ impl FooterAction {
     pub fn wire(self) -> &'static str {
         match self {
             Self::Save => "save",
-            Self::Cancel => "cancel",
             Self::Test => "test",
-            Self::Clear => "clear",
+            Self::Remove => "remove",
         }
     }
 
@@ -213,9 +211,8 @@ impl FooterAction {
         match self {
             Self::Save if busy => "Checking…",
             Self::Save => "Save",
-            Self::Cancel => "Cancel",
             Self::Test => "Test",
-            Self::Clear => "Clear",
+            Self::Remove => "Remove server…",
         }
     }
 
@@ -224,23 +221,18 @@ impl FooterAction {
     pub fn kind(self) -> ButtonKind {
         match self {
             Self::Save => ButtonKind::Primary,
-            Self::Cancel | Self::Test => ButtonKind::Secondary,
-            Self::Clear => ButtonKind::Destructive,
+            Self::Test => ButtonKind::Secondary,
+            Self::Remove => ButtonKind::Destructive,
         }
     }
 }
 
-/// The four footer buttons a setup card paints, in paint order.
-pub const FOOTER_ACTIONS: [FooterAction; 4] = [
-    FooterAction::Save,
-    FooterAction::Cancel,
-    FooterAction::Test,
-    FooterAction::Clear,
-];
+/// The three footer buttons a setup card paints, in paint order.
+pub const FOOTER_ACTIONS: [FooterAction; 3] =
+    [FooterAction::Save, FooterAction::Test, FooterAction::Remove];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
-/// Test and Clear) and whether an attempt runs (which keeps Save from sending
-/// a second one).
+/// Remove) and whether an attempt runs (which gates Save and Test).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetupFacts {
     pub configured: bool,
@@ -248,17 +240,16 @@ pub struct SetupFacts {
 }
 
 impl SetupFacts {
-    /// Whether one action acts on these facts. Save acts while no attempt runs
-    /// — the dirty check is gone, so a Save sends whatever the fields hold
-    /// (change `unify-service-setup-lifecycle`, design D2), and Test and Clear
-    /// need a saved setup. Cancel leaves the fields as they are and goes with
-    /// row 4.3, so it acts on nothing.
+    /// Whether one action acts on these facts. Save and Test act while no
+    /// attempt runs — the dirty check is gone, so a Save sends whatever the
+    /// fields hold and a Test checks those fields whatever is saved (change
+    /// `unify-service-setup-lifecycle`, design D2, D7), and Remove needs a
+    /// saved setup to remove.
     #[must_use]
     pub fn enables(self, action: FooterAction) -> bool {
         match action {
-            FooterAction::Save => !self.busy,
-            FooterAction::Test | FooterAction::Clear => self.configured,
-            FooterAction::Cancel => false,
+            FooterAction::Save | FooterAction::Test => !self.busy,
+            FooterAction::Remove => self.configured,
         }
     }
 }

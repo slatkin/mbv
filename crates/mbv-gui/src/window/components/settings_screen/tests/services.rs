@@ -160,7 +160,7 @@ fn the_connection_page_cursor_visits_exactly_the_painted_controls_in_paint_order
 /// Contract (spec `gui-settings-screen` *Each Service's page toggles its
 /// enablement*, change `per-source-settings-pages` design D6): each connection
 /// page paints its own Service's form — the Enable row, the server URL field,
-/// the credential field, and the four actions — and the other Service's form
+/// the credential field, and the three actions — and the other Service's form
 /// not at all.
 #[rstest]
 #[case::emby(GuiSettingsSection::ServiceEmby, "emby", "username", "audiobookshelf")]
@@ -200,7 +200,7 @@ fn a_connection_page_paints_its_own_form(
     assert_eq!(
         painted("[data-settings-entry=\"service:".to_owned() + card + ":save\"]"),
         1,
-        "the page paints its form's four actions"
+        "the page paints its form's three actions"
     );
     assert_eq!(
         painted("[data-settings-switch]".to_owned()),
@@ -388,10 +388,10 @@ fn the_snapcast_page_cursor_visits_exactly_the_painted_controls_in_paint_order()
     );
     assert_eq!(
         painted.len(),
-        14,
+        13,
         "the Enable row, the four Snapclient controls under the Pulse player, \
          five setup fields (host, port, and the three TLS paths, \
-         add-snapcast-wss), and four buttons"
+         add-snapcast-wss), and three buttons"
     );
 }
 
@@ -515,7 +515,7 @@ fn a_disabled_feeds_page_paints_its_subscriptions_read_only() {
 /// page's connection settings*, change `per-source-settings-pages` design D8): a
 /// disabled Snapcast page paints its saved host and port read-only, paints no
 /// Snapclient preference field — a keystroke in one writes the configuration —
-/// and walks its Enable row and the footer's four buttons, the buttons each
+/// and walks its Enable row and the footer's three buttons, the buttons each
 /// unavailable.
 #[test]
 fn a_disabled_snapcast_page_paints_its_settings_inactive() {
@@ -560,8 +560,8 @@ fn a_disabled_snapcast_page_paints_its_settings_inactive() {
     );
     assert_eq!(
         painted_ids.len(),
-        5,
-        "the Enable row and the form's four buttons, the buttons painted unavailable"
+        4,
+        "the Enable row and the form's three buttons, the buttons painted unavailable"
     );
     assert_eq!(
         painted_ids[0],

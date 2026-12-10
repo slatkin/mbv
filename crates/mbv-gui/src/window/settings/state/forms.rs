@@ -402,17 +402,14 @@ impl SettingsState {
         }
     }
 
-    /// Run one Services card's footer button (`service_setup`'s four
+    /// Run one Services card's footer button (`service_setup`'s three
     /// actions): the one act a button's press and the content cursor's Enter
     /// both call, so the two paths cannot send different commands.
     pub fn run_service_footer(&self, card: SetupCard, action: FooterAction) {
         match action {
             FooterAction::Save => self.save_service_footer(card),
-            // The fields keep every typed value, so no card cancels anything
-            // (design D4, D7): the button goes with row 4.3.
-            FooterAction::Cancel => {}
             FooterAction::Test => self.test_service_footer(card),
-            FooterAction::Clear => self.clear_service_footer(card),
+            FooterAction::Remove => self.remove_service_footer(card),
         }
     }
 
@@ -430,11 +427,11 @@ impl SettingsState {
         });
     }
 
-    /// The footer's Clear: the removal raises its confirmation, whose answer
+    /// The footer's Remove: the removal raises its confirmation, whose answer
     /// removes the committed record and raises the saved count — the fill that
     /// follows is what empties the fields (design D4), so a cancelled
     /// confirmation keeps them.
-    fn clear_service_footer(&self, card: SetupCard) {
+    fn remove_service_footer(&self, card: SetupCard) {
         match card {
             SetupCard::Emby => self.run_service_action(GuiServiceActionIntent::RemoveEmby),
             SetupCard::Audiobookshelf => {
