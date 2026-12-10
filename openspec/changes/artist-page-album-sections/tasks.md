@@ -4,8 +4,8 @@ Design decisions D1 to D9 and the decisions Q1 to Q10 are in `design.md`.
 
 ## 1. Shared colour source
 
-- [ ] 1.1 Create `crates/mbv-gui/src/window/swatch.rs` and move `SWATCH_TOKENS`, `swatch_index`, `swatch_var`, and their tests (`swatch_var_wraps_from_blue`, the swatch half of `every_token_names_a_stylesheet_property`) there from `window/components/tree_rail.rs` (D1). Register the module in `window.rs`. Point `tree/branch.rs` at `crate::window::swatch`. `tree_rail.rs` keeps the rail and its own token test. Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass, and the moved tests run from the new module.
-- [ ] 1.2 Compute each branch row's position among all the branch rows under its parent in the frame, once per frame revision in `tree/rows.rs`'s cached build, and make `tree/paint.rs::item_extra` set `TreeExtra::Item.sibling` from it (D1). Verify: change `a_branch_sibling_counts_the_painted_branches_under_its_root` in `tree/tests.rs` to the new contract, "a branch's swatch position counts the frame's branch rows under its root and a filter does not change it", and rename it to match.
+- [x] 1.1 Create `crates/mbv-gui/src/window/swatch.rs` and move `SWATCH_TOKENS`, `swatch_index`, `swatch_var`, and their tests (`swatch_var_wraps_from_blue`, the swatch half of `every_token_names_a_stylesheet_property`) there from `window/components/tree_rail.rs` (D1). Register the module in `window.rs`. Point `tree/branch.rs` at `crate::window::swatch`. `tree_rail.rs` keeps the rail and its own token test. Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass, and the moved tests run from the new module.
+- [x] 1.2 Compute each branch row's position among all the branch rows under its parent in the frame, once per frame revision in `tree/rows.rs`'s cached build, and make `tree/paint.rs::item_extra` set `TreeExtra::Item.sibling` from it (D1). Verify: change `a_branch_sibling_counts_the_painted_branches_under_its_root` in `tree/tests.rs` to the new contract, "a branch's swatch position counts the frame's branch rows under its root and a filter does not change it", and rename it to match.
 
 ## 2. Frame types and core
 
