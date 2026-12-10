@@ -45,6 +45,8 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [Collection dropdown](../../../CONTEXT.md#collection-dropdown)
+- [Collection row](../../../CONTEXT.md#collection-row)
+- [Pinned row](../../../CONTEXT.md#pinned-row)
 - [Selector row](../../../CONTEXT.md#selector-row)
 - [Letter rail](../../../CONTEXT.md#letter-rail)
 - [Library Status bar](../../../CONTEXT.md#library-status-bar)
@@ -52,6 +54,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [List sort](../../../CONTEXT.md#list-sort)
 - [List layout](../../../CONTEXT.md#list-layout)
 - [Library list](../../../CONTEXT.md#library-list)
+- [Tree list](../../../CONTEXT.md#tree-list)
 - [Hero meta line](../../../CONTEXT.md#hero-meta-line)
 - [Branch swatch (GUI)](../../../CONTEXT.md#branch-swatch-gui)
 - [Artist page](../../../CONTEXT.md#artist-page)
@@ -72,6 +75,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [gui-queue-chooser](../gui-queue-chooser/spec.md)
 - [gui-settings-screen](../gui-settings-screen/spec.md)
 - [gui-toasts](../gui-toasts/spec.md)
+- [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-row-artwork](../library-row-artwork/spec.md)
 - [23 A freely scrolled viewport re-anchors only through the origin-carrying operation vocabulary](../../../docs/invariants/23-viewport-re-anchor.md)
@@ -169,7 +173,7 @@ The GUI Client SHALL NOT start, embed, or control mpv directly. It SHALL send pl
 
 ### Requirement: The first GUI slice presents the player panel of the design canvas
 
-The GUI Client SHALL present one player panel whose content, arrangement, and states follow the design canvas. The TUI layout SHALL NOT be the reference. The window SHALL show the top bar as one global header across the full window width, above the Library panel and the Queue column, in every arrangement; the Settings screen SHALL show no global header. The panel SHALL show no header row above its artwork: the artwork SHALL be the panel's topmost content, directly under the global header. The footer line SHALL show the playback-target chooser and the collapse control at its left edge. The GUI Client SHALL paint no now-playing status word on any surface. The footer line SHALL show the prefix-armed state while the Library panel does not show; while the Library panel shows, the Library Status bar shows it. No status line SHALL show toasts: they show as floating cards (`gui-toasts`). The footer line SHALL show the total time of the shown queue and, while rows are marked, the total time of the marked rows. A surface, or a Library destination, that the GUI Client does not yet present SHALL be absent, with no stub and no placeholder: the top bar carries only the destination tabs that the GUI Client presents, and the Library Status bar carries the Search field only once Search is presented.
+The GUI Client SHALL present one player panel whose content, arrangement, and states follow the design canvas. The TUI layout SHALL NOT be the reference. The window SHALL show the top bar as one global header across the full window width, above the Library panel and the Queue column, in every arrangement; the Settings screen SHALL show no global header. The panel SHALL show no header row above its artwork: the artwork SHALL be the panel's topmost content, directly under the global header. The footer line SHALL show the playback-target chooser and the collapse control at its left edge. The GUI Client SHALL paint no now-playing status word on any surface. No GUI surface SHALL show the prefix-armed state. No status line SHALL show toasts: they show as floating cards (`gui-toasts`). The footer line SHALL show the total time of the shown queue and, while rows are marked, the total time of the marked rows. A surface, or a Library destination, that the GUI Client does not yet present SHALL be absent, with no stub and no placeholder: the top bar carries only the destination tabs that the GUI Client presents, and the Search control only once Search is presented.
 
 #### Scenario: The queue has slots
 
@@ -184,18 +188,18 @@ The GUI Client SHALL present one player panel whose content, arrangement, and st
 #### Scenario: The Status bar projection holds a toast
 
 - **WHEN** a toast is presented
-- **THEN** the GUI Client shows it as a floating card, and neither the footer line nor the Library Status bar shows it
+- **THEN** the GUI Client shows it as a floating card, and the footer line does not show it
 
 #### Scenario: The prefix is armed while a toast shows
 
 - **GIVEN** a toast shows
-- **WHEN** the user arms prefix mode while the Library panel does not show
-- **THEN** the footer line shows the armed state
+- **WHEN** the user arms prefix mode
+- **THEN** the toast card stays, and the footer line does not show the armed state
 
 #### Scenario: The prefix is armed
 
 - **WHEN** the user arms prefix mode
-- **THEN** the Library Status bar shows the armed state while the Library panel shows, and otherwise the footer line shows it
+- **THEN** no surface shows the armed state, and the next chord resolves in the prefix namespace
 
 #### Scenario: The queue is empty
 
@@ -226,7 +230,7 @@ The GUI Client SHALL present one player panel whose content, arrangement, and st
 - **WHEN** the expanded panel paints the footer line
 - **THEN** the left line shows the playback-target chooser and the collapse control, then the queue's existing source text — the playlist text the frame carries — without a leading icon, the right line shows the shown queue's total time, and the line uses the canvas footer's type and border
 - **AND** the footer shows no Player-owner label and no liveness dot
-- **AND** the prefix, autosave, and dirty states still paint in the footer line when they are active and the Library panel does not show
+- **AND** the autosave and dirty states still paint in the footer line when they are active and the Library panel does not show
 
 #### Scenario: The footer's target chooser opens above the band
 
@@ -388,7 +392,8 @@ For every action that the player panel and the Status bar present, each key chor
 #### Scenario: Prefix mode
 
 - **WHEN** the user arms prefix mode in the GUI Client
-- **THEN** the footer line shows the armed state and the next chord resolves in the prefix namespace, as in the TUI Client
+- **THEN** the next chord resolves in the prefix namespace, as in the TUI Client
+- **AND** no GUI surface shows the armed state
 
 ### Requirement: Keys go to the pointer target
 
@@ -959,12 +964,12 @@ No Library list, Hero tracklist, or Workspace table SHALL have a keyboard cursor
 
 ### Requirement: A collection dropdown selects the collections
 
-Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per collection: a Music group, a Podcast show, a Feeds subscription, or an Emby folder. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
+Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per collection: a Podcast show, a Feeds subscription, or an Emby folder. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
 
 #### Scenario: Collections per destination
 
 - **WHEN** a destination with collections paints its list
-- **THEN** the dropdown offers All and the Music groups, the Podcast shows, the Feeds subscriptions, or the folders of an Emby library in feed-group mode
+- **THEN** the dropdown offers All and the Podcast shows, the Feeds subscriptions, or the folders of an Emby library in feed-group mode
 
 #### Scenario: A destination without collections
 
@@ -975,13 +980,13 @@ Music, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show o
 #### Scenario: Music paints no view dropdown
 
 - **WHEN** a Grouped Music destination paints its list
-- **THEN** no view dropdown shows and the collection dropdown is the only dropdown in the header
+- **THEN** no collection dropdown and no view dropdown show in the header
 
 #### Scenario: Two collections are checked
 
-- **GIVEN** Hip-Hop and Soul are checked in Music, and one artist has albums in both
+- **GIVEN** Tifo Football and Off Menu are checked in Feeds, and one entry is in both
 - **WHEN** the list paints
-- **THEN** the list shows the artists of Hip-Hop and Soul sorted as one list, and that artist shows one time
+- **THEN** the list shows the entries of Tifo Football and Off Menu sorted as one list, and that entry shows one time
 
 #### Scenario: Space over the trigger plays or pauses
 
@@ -1219,17 +1224,17 @@ The selection SHALL be All or a non-empty set of checked collections, never both
 
 #### Scenario: A failed collection is fetched again on a press
 
-- **GIVEN** a Music group whose albums failed to load
-- **WHEN** the user presses All
-- **THEN** the group's albums are requested again and the list shows every group's albums once they load
+- **GIVEN** a Music collection whose albums failed to load
+- **WHEN** the user opens its collection row
+- **THEN** the collection's albums are requested again and its artist rows show once they load
 - **AND** a repaint alone does not request them again
 
 #### Scenario: A checked collection no longer exists
 
-- **GIVEN** Soul and Jazz are checked, and the library no longer has Soul
+- **GIVEN** Tifo Football and Off Menu are checked, and Feeds no longer has Tifo Football
 - **WHEN** the list paints
-- **THEN** only Jazz is checked
-- **AND** when the library has none of the checked collections, All is selected
+- **THEN** only Off Menu is checked
+- **AND** when Feeds has none of the checked collections, All is selected
 
 ### Requirement: The dropdown trigger names the selection
 
@@ -1270,25 +1275,25 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Music groups, Podcast shows, Feeds subscriptions, or Emby feed-group folders. An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry.
 
 #### Scenario: The user changes destination and returns
 
-- **GIVEN** Soul and Jazz are checked in Music
-- **WHEN** the user opens another destination and then Music again
-- **THEN** Soul and Jazz are still checked
+- **GIVEN** Tifo Football and Off Menu are checked in Feeds
+- **WHEN** the user opens another destination and then Feeds again
+- **THEN** Tifo Football and Off Menu are still checked
 
 #### Scenario: The GUI starts again
 
-- **GIVEN** the GUI Client quit with Soul and Jazz checked in Music
+- **GIVEN** the GUI Client quit with Tifo Football and Off Menu checked in Feeds
 - **WHEN** the GUI Client starts again
-- **THEN** Music opens with Soul and Jazz checked
+- **THEN** Feeds opens with Tifo Football and Off Menu checked
 
 #### Scenario: A saved collection no longer exists
 
-- **GIVEN** the GUI Client quit with only Soul checked, and the library no longer has Soul
+- **GIVEN** the GUI Client quit with only Tifo Football checked, and Feeds no longer has Tifo Football
 - **WHEN** the GUI Client starts again
-- **THEN** Music opens on All
+- **THEN** Feeds opens on All
 
 #### Scenario: Non-Music selections survive a restart
 
@@ -1304,9 +1309,9 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 #### Scenario: An old launch entry loads as Music
 
-- **GIVEN** the GUI Client quit with Soul and Jazz saved as Music groups before launch entries named a collection target
-- **WHEN** the GUI Client starts again
-- **THEN** Music opens with Soul and Jazz checked
+- **GIVEN** the GUI Client quit with only Soul saved as a Music group before launch entries named a collection target
+- **WHEN** the GUI Client starts again and the user opens Music
+- **THEN** the Soul collection row shows open
 
 #### Scenario: A destination with no saved selection starts on All
 
@@ -1326,27 +1331,27 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 - **WHEN** the GUI Client starts again
 - **THEN** Shows opens on All
 
-### Requirement: Each Music group keeps its last picked album
+### Requirement: Music keeps its last picked album
 
-Each Music group SHALL keep the album its Hero last showed while it was the only checked group, across a restart too. An artist page SHALL NOT replace the kept album: the group keeps the album last shown before the artist page, and a restart shows that album. When the selection becomes one group, the Hero SHALL show its kept album, else its first album. For All or several groups, the Hero SHALL keep its album while the union holds it, else show the union's first album. The Hero SHALL never be blank while the albums are loaded.
+Each Music destination SHALL keep the album its Hero last showed, across a restart too. An artist page SHALL NOT replace the kept album. Opening or closing a collection SHALL NOT change the Hero. When the Hero's album is no longer in the destination, the Hero SHALL show the first album of the first collection. The Hero SHALL never be blank while the albums are loaded.
 
-#### Scenario: A group reopens on its own album
+#### Scenario: Another collection opens
 
-- **GIVEN** the user picked Paul's Boutique with only Hip-Hop checked, and then checked only Soul
-- **WHEN** the user checks only Hip-Hop again
-- **THEN** the Hero shows Paul's Boutique
-
-#### Scenario: A second group keeps the Hero
-
-- **GIVEN** only Hip-Hop is checked and the Hero shows Paul's Boutique
-- **WHEN** the user also checks Soul
+- **GIVEN** the Hero shows Paul's Boutique from Hip-Hop
+- **WHEN** the user opens Soul and Hip-Hop closes
 - **THEN** the Hero still shows Paul's Boutique
 
-#### Scenario: The kept albums survive a restart
+#### Scenario: The kept album survives a restart
 
-- **GIVEN** the GUI Client quit with Paul's Boutique kept under Hip-Hop and only Hip-Hop checked
-- **WHEN** the GUI Client starts again
-- **THEN** Music opens with Hip-Hop checked, and the Hero shows Paul's Boutique
+- **GIVEN** the GUI Client quit while the Music Hero showed Paul's Boutique
+- **WHEN** the GUI Client starts again and the user opens Music
+- **THEN** the Hero shows Paul's Boutique
+
+#### Scenario: The kept album is gone
+
+- **GIVEN** the Hero kept an album that the library no longer holds
+- **WHEN** the user opens Music
+- **THEN** the Hero shows the first album of the first collection
 
 ### Requirement: Shows selects one view
 
@@ -1461,7 +1466,7 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 
 ### Requirement: The GUI Client keeps its own launch location
 
-At orderly exit the GUI Client SHALL save its launch location: the selected collection of each Grouped Music destination and the other per-destination selections it keeps. It SHALL save no Panel focus. At start it SHALL restore each destination's saved selection; a destination with no saved selection SHALL open on its first group. Every start SHALL open on Home, whatever destination the GUI Client was on at exit; the saved destination SHALL change nothing, and a destination the user has not opened SHALL still hold its restored selection when the user opens it. A launch location saved before this change SHALL still load, and its saved Panel focus SHALL change nothing. The GUI Client SHALL NOT read or write the TUI launch state, and SHALL NOT save its launch location while the window is open.
+At orderly exit the GUI Client SHALL save its launch location: the open collection of each Grouped Music destination, the album the Music Hero last showed in each, and the other per-destination selections it keeps. It SHALL save no Panel focus. At start it SHALL restore each destination's saved selection; a Music destination with no saved open collection SHALL open with every collection closed. Every start SHALL open on Home, whatever destination the GUI Client was on at exit; the saved destination SHALL change nothing, and a destination the user has not opened SHALL still hold its restored selection when the user opens it. A launch location saved before this change SHALL still load, and its saved Panel focus SHALL change nothing. The GUI Client SHALL NOT read or write the TUI launch state, and SHALL NOT save its launch location while the window is open.
 
 #### Scenario: The GUI and the TUI exit in turn
 
@@ -1473,17 +1478,17 @@ At orderly exit the GUI Client SHALL save its launch location: the selected coll
 
 - **GIVEN** a launch location that an earlier GUI Client saved on Music with Queue focus
 - **WHEN** the GUI Client starts
-- **THEN** it opens on Home, Music still holds its saved collection, and no panel shows as focused
+- **THEN** it opens on Home, Music still holds its saved open collection, and no panel shows as focused
 
 #### Scenario: A saved selection waits behind Home
 
-- **GIVEN** the GUI Client exited on Shows after the user chose a Music collection
+- **GIVEN** the GUI Client exited on Shows after the user opened a Music collection
 - **WHEN** the GUI Client starts and the user opens Music
-- **THEN** Home was the first page shown, and Music opens on the saved collection
+- **THEN** Home was the first page shown, and Music opens with that collection open
 
 ### Requirement: The Music list is the canvas tree
 
-The Music list SHALL show the artists of the selected collection as a tree of artist rows, album rows, and track rows, with a letter heading above the first artist of each letter. A press on an artist row SHALL pick the artist and the Hero SHALL show its artist page, as the requirement "A picked Music artist shows an artist page" states. A press on an album row SHALL pick the album. Neither press SHALL open or close its row. A double-click on an artist or album row SHALL open or close it, as every GUI tree parent row does. A press on a track row SHALL pick its album. A double-click on a track row SHALL play that track as the Enter play does.
+The Music list SHALL show the artists of each open collection as a tree of artist rows, album rows, and track rows, with a letter heading above the first artist of each letter, under that collection's row (`gui-tree-navigation`). A press on an artist row SHALL pick the artist and the Hero SHALL show its artist page, as the requirement "A picked Music artist shows an artist page" states. A press on an album row SHALL pick the album. Neither press SHALL open or close its row. A double-click on an artist or album row SHALL open or close it, as every GUI tree parent row does. A press on a track row SHALL pick its album. A double-click on a track row SHALL play that track as the Enter play does.
 
 #### Scenario: A track is double-clicked
 
@@ -1523,14 +1528,14 @@ The Music list SHALL show the artists of the selected collection as a tree of ar
 
 #### Scenario: The list is loading or empty
 
-- **WHEN** the selected collection is loading or holds no artists
+- **WHEN** the destination's collections are loading or hold no artists
 - **THEN** the list paints a loading state or an empty text
 
 ### Requirement: A picked Music artist shows an artist page
 
 A press on a Music artist row SHALL pick the artist, and the Hero SHALL show the artist page for it. The press SHALL NOT open or close the row. The artist page SHALL paint in the Hero's stacked column: the artist's artwork, the artist name as its title, and a meta line with the artist's album count, the span of the artist's release years, and the artist's track count and total time once every album of the artist has loaded its tracks. Its actions SHALL be Play, Shuffle, and Enqueue. Its list band SHALL show the artist's tracks grouped by album, in the order of the albums in the list and then in disc and track order, with one label for each album that shows the album's name and release year. The artist page SHALL offer no More actions control.
 
-Play, Shuffle, and Enqueue SHALL act on the whole artist: every album of the artist that the list holds, in the list's album order. The artist page's Shuffle SHALL therefore play the whole artist, unlike the album Hero's Shuffle, which plays its one album. A double-click on a track row of the page, its hover Play control, or Enter while the pointer rests on it SHALL replace the queue and start playback from that track through the rest of the tracks that the page shows, in the page's order, and it SHALL NOT stop at the end of the track's album. A track row's hover Enqueue control SHALL append only that track. A press on a track row, and a press on an album label, SHALL change nothing.
+Play, Shuffle, and Enqueue SHALL act on the whole artist: every album of the artist that the list holds under the artist row's collection, in the list's album order. The artist page's Shuffle SHALL therefore play the whole artist, unlike the album Hero's Shuffle, which plays its one album. A double-click on a track row of the page, its hover Play control, or Enter while the pointer rests on it SHALL replace the queue and start playback from that track through the rest of the tracks that the page shows, in the page's order, and it SHALL NOT stop at the end of the track's album. A track row's hover Enqueue control SHALL append only that track. A press on a track row, and a press on an album label, SHALL change nothing.
 
 The artist page SHALL load the tracks of every album of the artist when the artist is picked, and SHALL show each album's group as its tracks arrive. An album whose tracks have not loaded SHALL show its label and no rows, and SHALL NOT be part of a played sequence. The artist's row SHALL stay marked in the list while the Hero shows its page. A press on an album row or a track row of the list SHALL end the artist page and show that album. The artist page SHALL NOT be saved in the launch location.
 
@@ -1589,21 +1594,21 @@ The artist page SHALL load the tracks of every album of the artist when the arti
 
 #### Scenario: A selection that drops the artist
 
-- **GIVEN** the Hero shows the artist page of an artist who is in the Hip-Hop group only
-- **WHEN** the user checks only Soul
-- **THEN** the Hero shows an album, as it does for any Music selection
+- **GIVEN** the Hero shows the artist page of an artist in Hip-Hop
+- **WHEN** a refresh lands and the destination no longer holds that artist
+- **THEN** the Hero shows an album, as the requirement "Music keeps its last picked album" states
 
 #### Scenario: A selection that keeps the artist
 
-- **GIVEN** the Hero shows the artist page of an artist who is in the Hip-Hop and Soul groups
-- **WHEN** the user checks only Hip-Hop and then also checks Soul
+- **GIVEN** the Hero shows the artist page of an artist in Hip-Hop
+- **WHEN** the user opens Soul and Hip-Hop closes
 - **THEN** the Hero still shows the artist page
 
 #### Scenario: The artist page is not kept across a restart
 
 - **GIVEN** the GUI Client quit while the Hero showed an artist page
 - **WHEN** the GUI Client starts again and the user opens Music
-- **THEN** the Hero shows the kept album of the group, and no artist page
+- **THEN** the Hero shows the album it last showed in Music, and no artist page
 
 #### Scenario: The overlay shows the artist page
 
@@ -1613,7 +1618,7 @@ The artist page SHALL load the tracks of every album of the artist when the arti
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. A letter with no rows SHALL be disabled. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
@@ -1632,19 +1637,14 @@ A Library list sorted by name SHALL show letter headings and a letter rail from 
 
 #### Scenario: A letter is pressed
 
-- **WHEN** the user presses the letter B on the rail of the Music artist list
+- **WHEN** the user presses the letter B on the rail of a Music artist list with no collection rows
 - **THEN** the list scrolls so that the first artist whose sort name starts with B is fully visible
 - **AND** the Hero does not change
 
-#### Scenario: A letter without rows is pressed
+#### Scenario: A letter has no rows
 
-- **WHEN** the user presses a disabled letter
-- **THEN** the list does not change
-
-#### Scenario: A Favourites view shows no rail
-
-- **WHEN** a Movies library paints its Favourites view
-- **THEN** the list shows no letter headings and no rail
+- **WHEN** no row of a name-sorted list starts with Q
+- **THEN** the rail shows no Q
 
 ### Requirement: The Hero shows the picked item with its actions
 
@@ -1685,7 +1685,7 @@ The Hero SHALL show the picked album with its square artwork, its title, its met
 
 ### Requirement: The top bar shows the destination tabs and Search
 
-The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the Library Status bar SHALL show a Search field with the hint `Ctrl K` at its left side. A press on a tab SHALL make its destination active. In Mini the destination tabs SHALL show as one dropdown in the tab strip's place: its trigger SHALL name the current tab (or `Libraries` while no tab is current), its rows SHALL be the tabs in their order, and a row press SHALL act as a press on that tab and close the dropdown. The Home and Playlists icons SHALL stay beside it. Esc and a press outside SHALL close the dropdown. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL move between the Queue view and the Full view by `gui-pin-window` "The header moves between the views", and SHALL NOT show the Library in place of the Queue.
+The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the top bar SHALL show the Search control at its right end, and a press on the control SHALL open the Search field there. A press on a tab SHALL make its destination active. In Mini the destination tabs SHALL show as one dropdown in the tab strip's place: its trigger SHALL name the current tab (or `Libraries` while no tab is current), its rows SHALL be the tabs in their order, and a row press SHALL act as a press on that tab and close the dropdown. The Home and Playlists icons SHALL stay beside it. Esc and a press outside SHALL close the dropdown. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL move between the Queue view and the Full view by `gui-pin-window` "The header moves between the views", and SHALL NOT show the Library in place of the Queue.
 
 #### Scenario: A tab is pressed
 
@@ -1728,45 +1728,22 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 - **GIVEN** the Library panel shows
 - **WHEN** the user presses `Ctrl+K`
-- **THEN** the Search field in the Library Status bar has focus
+- **THEN** the Search field in the top bar has focus
 
 #### Scenario: A Search result is activated
 
 - **WHEN** the user activates a Search result
 - **THEN** the GUI Client opens the result's destination on that item
 
-### Requirement: The Library Status bar shows hints and the location
+### Requirement: The Library column shows no bottom bar
 
-While the Library panel shows, a Library Status bar SHALL show under the Library column: the Search field on the left, and the location on the right: the destination, All or the names of the checked collections, and the picked item. While a library's view is Favourites, Favourite Shows, or Favourite Episodes, the location SHALL name that view in place of the collection names. The Music location names the picked album's title, or, while the Hero shows the artist page, the artist's name. The bar SHALL show no key hints. While prefix mode is armed, the armed state SHALL paint after the Search field, and the field and the location SHALL stay. The bar SHALL show no toast.
+The Library column SHALL show no bar under its list in any destination: no location, no key hints, and no prefix state. A Library list and the Playlists list SHALL end a clear gap above the window's bottom edge.
 
-#### Scenario: Music has an album picked
+#### Scenario: Music shows no bottom bar
 
-- **GIVEN** Music is active with Hip-Hop checked and the album Licensed To Ill picked
-- **WHEN** the Library Status bar paints
-- **THEN** it shows the Search field and the location Music, Hip-Hop, Licensed To Ill, and no key hints
-
-#### Scenario: Music shows the artist page
-
-- **GIVEN** Music is active with Hip-Hop checked and the Hero shows the Beastie Boys artist page
-- **WHEN** the Library Status bar paints
-- **THEN** it shows the Search field and the location Music, Hip-Hop, Beastie Boys, and no key hints
-
-#### Scenario: A Favourites view names Favourites
-
-- **GIVEN** a Movies library is active and its Favourites view painting
-- **WHEN** the Library Status bar paints
-- **THEN** it shows the Search field and the location Movies, Favourites, and the picked favourite
-
-#### Scenario: Two collections are checked
-
-- **GIVEN** Feeds is active with Tifo Football and Off Menu checked
-- **WHEN** the Library Status bar paints
-- **THEN** the location names Feeds, then both subscriptions, then the picked entry
-
-#### Scenario: A toast arrives
-
-- **WHEN** a toast is presented while the Library panel shows
-- **THEN** the Library Status bar does not show it and does not change
+- **GIVEN** Music is active with an album picked
+- **WHEN** the Library column paints
+- **THEN** the list ends a small gap above the bottom of the column, and no bar shows in the gap
 
 ### Requirement: Artwork comes from the core's image cache
 
@@ -2128,7 +2105,7 @@ Each surface of the window SHALL paint the markup structure, class strings, and 
 
 ### Requirement: GUI tree parent rows open and close on double-click
 
-A GUI tree parent row is a row that opens to child rows in the same list: a Music artist or album, a Shows series or season in the All view, and a Playlists screen playlist. On every screen, a press on a parent row SHALL pick it and SHALL NOT open or close it. A double-click on a parent row SHALL open it when closed and close it when open, and SHALL NOT play it.
+A GUI tree parent row is a row that opens to child rows in the same list: a Music collection, artist, or album, a Shows series or season in the All view, and a Playlists screen playlist. On every screen, a press on a parent row SHALL pick it, a Music collection row excepted, and SHALL NOT open or close it. An opening parent row SHALL close its open siblings. A double-click on a parent row SHALL open it when closed and close it when open, and SHALL NOT play it.
 
 #### Scenario: A series is double-clicked
 
@@ -2170,7 +2147,7 @@ A GUI tree parent row is a row that opens to child rows in the same list: a Musi
 
 ### Requirement: An open GUI tree parent joins its child rows as one group
 
-A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists playlist) that is open SHALL show that it is open. When it shows at least one child row, those rows SHALL show as one group joined to the root, from its first child row to the last row of its subtree. A closed root, and the rows after a group, SHALL show as ordinary top-level rows.
+A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists playlist) that is open SHALL show that it is open. When it shows at least one child row, those rows SHALL show as one group joined to the root, from its first child row to the last row of its subtree. A closed root, and the rows after a group, SHALL show as ordinary top-level rows. The artist rows of an open Music collection SHALL be the roots here.
 
 #### Scenario: An open artist shows its group
 
@@ -2222,7 +2199,7 @@ The leaf rows that one open parent shows SHALL sit together in one recessed well
 
 ### Requirement: Sibling branch rows are told apart by a swatch
 
-Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the row's position among the branch rows that the list shows under the same parent, so two adjacent sibling rows never show one colour. The colour SHALL NOT change when the list scrolls. A change of sort or filter MAY change it. The swatch SHALL carry no meaning of its own, and a branch row SHALL load no artwork. Root and leaf rows SHALL show no swatch.
+Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the row's position among the branch rows that the list shows under the same parent, so two adjacent sibling rows never show one colour. The colour SHALL NOT change when the list scrolls. A change of sort or filter MAY change it. The swatch SHALL carry no meaning of its own, and a branch row SHALL load no artwork. Collection, root, and leaf rows SHALL show no swatch.
 
 #### Scenario: Adjacent albums show different swatches
 
@@ -2243,7 +2220,7 @@ Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the
 
 ### Requirement: An open branch row shows that it is open
 
-An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title: a Music album its year, and an open Music album also its track count and total time once its tracklist has loaded; an open Shows season its episode count once its episodes have loaded. The branch row the Hero shows SHALL stay marked while it is open.
+An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title, open or closed: a Music album its year and track count, and a Shows season its episode count. An open Music album SHALL also show its total time once its tracklist has loaded. The branch row the Hero shows SHALL stay marked while it is open.
 
 #### Scenario: An album is opened
 
@@ -2263,6 +2240,12 @@ An open branch row SHALL look different from a closed branch row. A branch row S
 - **GIVEN** an open season whose episodes have loaded
 - **WHEN** the list paints
 - **THEN** the season row's secondary facts show the episode count
+
+#### Scenario: A closed album shows its track count
+
+- **GIVEN** a closed album row of 10 tracks whose tracklist has not loaded
+- **WHEN** the list paints
+- **THEN** the album row's secondary facts show `10 tracks`
 
 ### Requirement: GUI Library rows show hover controls
 
@@ -2419,80 +2402,13 @@ The GUI Client SHALL offer no button, menu entry, hover control, or key that adm
 - **WHEN** the user drops a Library track row at the position directly below the second row
 - **THEN** the track is inserted as the third item
 
-### Requirement: A GUI tree list header shows Expand all and Collapse all
-
-The list header of the Music All view and of the Shows All view SHALL show an Expand all button and a Collapse all button on its title line, directly to the left of the line's first dropdown trigger. The Shows New, Upcoming, Favourite Shows, and Favourite Episodes views and every other Library list, SHALL show neither button. The buttons SHALL NOT add a row between the top bar and the list.
-
-#### Scenario: Music title line
-
-- **WHEN** the Music destination paints its All view
-- **THEN** the title line shows the Service mark at the left, then the refresh button, Expand all, Collapse all, and the collection dropdown trigger at the right end
-
-#### Scenario: Shows All title line
-
-- **WHEN** the Shows destination paints its All view
-- **THEN** Expand all and Collapse all sit directly to the left of the view dropdown trigger
-
-#### Scenario: Shows New shows no tree buttons
-
-- **WHEN** the Shows destination paints its New view
-- **THEN** the title line shows no Expand all and no Collapse all button
-
-#### Scenario: A flat list shows no tree buttons
-
-- **WHEN** the Podcasts destination paints
-- **THEN** the title line shows no Expand all and no Collapse all button
-
-### Requirement: Expand all opens every top-level parent row the list shows
-
-A press on Expand all SHALL open every top-level parent row that the list shows: every artist row in Music, every series row in Shows. It SHALL NOT open or close an album or a season row, and SHALL NOT pick a row or change the Hero. While the Library filter narrows the list, it SHALL act on the rows the filter keeps, and an expanded row SHALL show the children the filter keeps.
-
-#### Scenario: Expand all in Music
-
-- **GIVEN** the Music list shows closed artist rows and one open album
-- **WHEN** the user presses Expand all
-- **THEN** every artist row opens and shows its album rows
-- **AND** the open album stays open and every closed album stays closed
-- **AND** the Hero does not change
-
-#### Scenario: Expand all under a filter
-
-- **GIVEN** the Library filter narrows the Music list and the user closed an artist row that holds a match
-- **WHEN** the user presses Expand all
-- **THEN** that artist row opens again and shows its matching albums
-- **AND** after the filter is cleared, every artist row that the filter kept is still open
-
-#### Scenario: Expand all in Shows
-
-- **GIVEN** the Shows All view shows closed series rows
-- **WHEN** the user presses Expand all
-- **THEN** every series row opens
-- **AND** the series rows in view show their season rows when their seasons load, and no season row opens
-
-### Requirement: Collapse all closes every open parent row
-
-A press on Collapse all SHALL close every open parent row of the list at every level: artists and albums in Music, series and seasons in Shows. It SHALL NOT pick a row or change the Hero. While the Library filter narrows the list, every parent row the filter opened SHALL close too, and SHALL stay closed after the filter is cleared.
-
-#### Scenario: Collapse all in Music
-
-- **GIVEN** the Music list shows open artists and an open album
-- **WHEN** the user presses Collapse all
-- **THEN** only artist rows and letter headings show
-- **AND** a later double-click on an artist shows its albums closed
-
-#### Scenario: Collapse all under a filter
-
-- **GIVEN** the Library filter opened an artist row because one of its albums matches
-- **WHEN** the user presses Collapse all
-- **THEN** the artist row closes while the filter text stays
-
-### Requirement: An open Shows row in view loads its children
+### Requirement: Open Shows rows in view load their children
 
 In the Shows All view, an open series row in view whose seasons are not loaded SHALL load them, and an open season row in view whose episodes are not loaded SHALL load them. The loads SHALL start without a pick and SHALL NOT change the Hero. Only a few such loads SHALL run at one time; the rest SHALL wait, and a row that leaves the view before its load starts SHALL NOT load.
 
-#### Scenario: Scrolling after Expand all
+#### Scenario: Scrolling after a filter opened many series
 
-- **GIVEN** the user pressed Expand all in a Shows library with many series
+- **GIVEN** the Library filter opened many series rows in a Shows library
 - **WHEN** the user scrolls the list
 - **THEN** the open series rows that come into view show their seasons when the seasons load
 - **AND** no load starts for a series that never came into view
@@ -2505,7 +2421,7 @@ In the Shows All view, an open series row in view whose seasons are not loaded S
 
 ### Requirement: Every GUI Library list header shows a refresh button
 
-The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows in all three views, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. On a tree list it SHALL sit directly to the left of Expand all. On another list it SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
+The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows in all three views, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. It SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, or at the right end of the title line where there is neither, as in Music. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
 
 #### Scenario: Home title line
 

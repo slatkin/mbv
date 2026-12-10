@@ -195,7 +195,7 @@ fn spacer() -> Element {
 /// D3). Its type look is the level's `--list-heading-*` token values (design
 /// D10): the default is the letter heading's mono line, and a level whose
 /// headings name sections sets the section values at its root.
-fn heading(text: &str) -> Element {
+pub(super) fn heading(text: &str) -> Element {
     rsx! {
         div {
             class: "flex items-end",

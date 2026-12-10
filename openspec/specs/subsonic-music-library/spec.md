@@ -11,8 +11,11 @@ Defines how a Subsonic music folder appears and behaves as a Music library desti
 - [Artist root](../../../CONTEXT.md#artist-root)
 - [Aggregate destination](../../../CONTEXT.md#aggregate-destination)
 - [Member library](../../../CONTEXT.md#member-library)
+- [Collection row](../../../CONTEXT.md#collection-row)
 - [Library route](../../../CONTEXT.md#library-route)
 - [Tab selection](../../../CONTEXT.md#tab-selection)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
 - [subsonic-service](../subsonic-service/spec.md)
 - [music-library-model](../music-library-model/spec.md)
 - [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
@@ -40,11 +43,11 @@ A Subsonic Music library SHALL read `levels` from `[subsonic.music]`. `["album"]
 
 #### Scenario: Album-only shape
 - **WHEN** `levels` is absent
-- **THEN** the folder's children are albums and the destination has no collection selector beyond the folder itself
+- **THEN** the folder's children are albums and the Music tree shows no collection row
 
 #### Scenario: Group shape
 - **WHEN** `levels` is `["group", "album"]`
-- **THEN** the folder's children are the groups of the collection selector and each group's children are its albums
+- **THEN** the folder's children are the groups, each group is one collection row of the Music tree, and each group's children are its albums
 
 #### Scenario: Unsupported shape
 - **WHEN** `levels` is `["artist", "album"]`

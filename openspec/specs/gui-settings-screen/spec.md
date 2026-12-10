@@ -10,7 +10,9 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
 - [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
 - [Service](../../../CONTEXT.md#service)
+- [Remote Service](../../../CONTEXT.md#remote-service)
 - [Subsonic Service](../../../CONTEXT.md#subsonic-service)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
 - [Service setup](../../../CONTEXT.md#service-setup)
 - [Services view](../../../CONTEXT.md#services-view)
 - [Service state](../../../CONTEXT.md#service-state)
@@ -28,11 +30,12 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [Pinned window](../../../CONTEXT.md#pinned-window)
 - [Library panel](../../../CONTEXT.md#library-panel)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
-- [Library Status bar](../../../CONTEXT.md#library-status-bar)
+- [Status bar panel](../../../CONTEXT.md#status-bar-panel)
 - [Keyboard Router](../../../CONTEXT.md#keyboard-router)
 - [Global chord](../../../CONTEXT.md#global-chord)
 - [FeedSubscription](../../../CONTEXT.md#feedsubscription)
 - [FeedKind](../../../CONTEXT.md#feedkind)
+- [Consume](../../../CONTEXT.md#consume)
 - [configurable-keybinds](../configurable-keybinds/spec.md)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
@@ -120,7 +123,7 @@ A pointer press on any Settings control (sidebar entries, rows, marks, routes, S
 
 ### Requirement: The Settings screen shows the toasts
 
-While the Settings screen is open, it SHALL show the prefix-armed state of the shared Status bar projection, because neither the footer line nor the Library Status bar shows. The Settings screen's status line SHALL show no toast: toasts show as floating cards over the screen (`gui-toasts`).
+While the Settings screen is open, its status line SHALL NOT show the prefix-armed state. The Settings screen's status line SHALL show no toast: toasts show as floating cards over the screen (`gui-toasts`).
 
 #### Scenario: A refusal notice shows on the screen
 

@@ -311,6 +311,7 @@ impl App {
                 level: level_key,
                 generation,
                 artists,
+                track_counts: Vec::new(),
             }));
         });
     }

@@ -52,6 +52,7 @@ fn shows_tree_app() -> App {
     landed.id = "season-1".into();
     let mut pending = make_item("Season 2", "Season");
     pending.id = "season-2".into();
+    pending.child_count = Some(12);
     app.seed_series_detail_for_test(
         "series-a",
         SeriesDetail {
@@ -125,10 +126,11 @@ fn an_album_row_subtitles_its_year_and_facts_wait_for_its_total() {
     );
 }
 
-/// Contract (task 3.2, design D10): a season row paints its episode count only
-/// once its episodes land, and its subtitle stays empty.
+/// Contract (spec "A tree parent row shows its child count"): a season row
+/// counts its landed episodes, and before that load the count its listing gave;
+/// its subtitle stays empty.
 #[test]
-fn a_season_rows_facts_wait_for_its_episodes() {
+fn a_season_row_counts_its_episodes_before_and_after_their_load() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = shows_tree_app();
     let landed = season_row_of(&mut app, "season-1");
@@ -141,5 +143,35 @@ fn a_season_rows_facts_wait_for_its_episodes() {
     );
     assert_eq!(landed.cells.subtitle, None);
     let pending = season_row_of(&mut app, "season-2");
-    assert_eq!(pending.cells.facts, Vec::new(), "no facts before the load");
+    assert_eq!(
+        pending.cells.facts,
+        [GuiMetaSegmentFrame {
+            text: "12 episodes".to_string(),
+            kind: GuiMetaKindFrame::Plain,
+        }],
+        "the listing's own count shows before the load"
+    );
+}
+
+/// Contract (spec "A tree parent row shows its child count"): a series row
+/// paints its season count at its trailing end.
+#[test]
+fn a_series_row_counts_its_seasons() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = shows_tree_app();
+    let section =
+        with_stub_gui(&mut app, GuiCore::gui_library_section).expect("the Shows section paints");
+    let series = section
+        .list
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == "shows-series:series-a")
+        .expect("the series row paints");
+    assert_eq!(
+        series.cells.trailing,
+        Some(GuiMetaSegmentFrame {
+            text: "2 seasons".to_string(),
+            kind: GuiMetaKindFrame::Count,
+        })
+    );
 }

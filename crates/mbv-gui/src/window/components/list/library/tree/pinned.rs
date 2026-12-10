@@ -1,5 +1,6 @@
-//! TREE's pinned rows (`tree-accordion-library-roots` design D3): the rows of
-//! the open nodes a scrolled tree keeps at the top of its viewport. The rail's
+//! TREE's pinned rows (`tree-accordion-library-roots` design D3): the letter
+//! headings and the rows of the open nodes a scrolled tree keeps at the top of
+//! its viewport. The rail's
 //! scope (design D7) starts from the same first-row-in-view walk, so it lives
 //! here too.
 //!
@@ -15,7 +16,9 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
-use crate::window::components::list::host::{RowHandlers, SubtreeFacts, row_body, subtree_facts};
+use crate::window::components::list::host::{
+    RowHandlers, SubtreeFacts, heading, row_body, subtree_facts,
+};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::{
     ListScroll, RowHeights, RowLayout, clamp_scroll_top_to, set_scroll_top, wheel_scroll_top,
@@ -27,68 +30,59 @@ use super::TreeExtra;
 /// The painted rows the band keeps at the top for the scroll offset `top`, as
 /// their indexes in `rows`, outermost first (design D3).
 ///
-/// The band starts at the first painted row whose bottom edge is below `top`:
-/// that row is the one the viewport's top edge covers, so its open ancestors are
-/// the nodes the user has scrolled past. Each ancestor is the nearest earlier
-/// painted row at its depth, and only an expandable row the tree painted open
-/// counts. The walk keeps an ancestor only while its own top is above the band
-/// the rows it already pinned fill — a band that grows by one row height per
-/// pinned row — and runs from the outermost ancestor down, so one pass settles
-/// it. A node whose last row the viewport has scrolled past is nobody's
-/// ancestor, so its row drops.
-///
-/// Every pinned row is an ancestor of the row in view, so the walk steps back no
-/// more than that row's depth, after one binary search for it.
+/// A header — a letter heading, or an open node's row — sticks when it reaches
+/// the bottom of the band the headers above it fill, so it never slides out of
+/// sight under them. The walk fills the band one header at a time: it reads the
+/// first painted row whose bottom edge is below the band, and takes that row's
+/// next header while the header's own top is above the band's bottom edge. A
+/// header whose last row the band has covered heads nobody in view, so it drops.
 pub(super) fn pinned_chain(
     rows: &[ListRow<GuiRowKey, TreeExtra>],
     open: &HashMap<GuiRowKey, bool>,
     layout: &RowLayout,
     top: f32,
 ) -> Vec<usize> {
-    let Some(in_view) = first_row_below(layout, top) else {
-        return Vec::new();
-    };
-    let mut innermost_first = ancestors_of(rows, open, in_view);
-    innermost_first.reverse();
     let mut band = 0.0;
-    let mut chain = Vec::with_capacity(innermost_first.len());
-    for index in innermost_first {
-        let Some((row_top, height)) = layout.span(index) else {
+    let mut chain = Vec::new();
+    while let Some(in_view) = first_row_below(layout, top + band) {
+        let headers = headers_of(rows, open, in_view);
+        if !headers.starts_with(&chain) {
+            break;
+        }
+        let Some(&next) = headers.get(chain.len()) else {
             break;
         };
-        // The band has already covered this row, or the pointer cannot see it:
-        // every deeper ancestor sits lower, so none of them pins either.
+        let Some((row_top, height)) = layout.span(next) else {
+            break;
+        };
+        // The header still shows in its own place below the band.
         if row_top >= top + band {
             break;
         }
-        chain.push(index);
+        chain.push(next);
         band += height;
     }
     chain
 }
 
-/// The height the band covers above `key`'s row once a jump puts that row at the
-/// viewport's top (design D3): the rows [`pinned_chain`] names for that offset,
-/// each at the height its span paints, outermost first. The rail's jump subtracts
-/// it, so its target lands below the band rather than under it. A key no row
-/// carries covers nothing, as an offset with no ancestor in view does.
+/// The height the band covers above `key`'s row once a jump puts that row right
+/// under it (design D3): the headers over the row, each at the height its span
+/// paints. The rail's jump subtracts it, so its target lands below the band
+/// rather than under it. A key no row carries covers nothing, as a row with no
+/// header does.
 pub(super) fn pinned_band_height(
     rows: &[ListRow<GuiRowKey, TreeExtra>],
     open: &HashMap<GuiRowKey, bool>,
     layout: &RowLayout,
     key: &GuiRowKey,
 ) -> f32 {
-    let Some(top) = rows
-        .iter()
-        .position(|row| &row.key == key)
-        .and_then(|index| layout.span(index))
-        .map(|(top, _)| top)
-    else {
+    let Some(target) = rows.iter().position(|row| &row.key == key) else {
         return 0.0;
     };
-    pinned_chain(rows, open, layout, top)
-        .iter()
-        .filter_map(|index| layout.span(*index))
+    headers_of(rows, open, target)
+        .into_iter()
+        .filter(|&index| index != target)
+        .filter_map(|index| layout.span(index))
         .map(|(_, height)| height)
         .sum()
 }
@@ -127,36 +121,48 @@ pub(super) fn rail_region<'a>(
     Some(&rows[start..end])
 }
 
-/// The painted open ancestors of the row at `index`, innermost first: one row at
-/// each depth below the row's own, from the nearest earlier painted row at that
-/// depth, and only while that row is expandable and open.
-fn ancestors_of(
+/// The headers over the row at `index`, the row itself included when it is one,
+/// outermost first. At each depth from the row's own up to the top: the letter
+/// heading over that depth's node, then the node while it is expandable and
+/// painted open. The node of a depth is the nearest row at or before `index` at
+/// that depth.
+fn headers_of(
     rows: &[ListRow<GuiRowKey, TreeExtra>],
     open: &HashMap<GuiRowKey, bool>,
     index: usize,
 ) -> Vec<usize> {
-    let mut ancestors = Vec::new();
-    let mut want = rows.get(index).map_or(0, |row| row.depth);
-    let mut cursor = index;
-    while want > 0 && cursor > 0 {
-        want -= 1;
-        while cursor > 0 {
-            cursor -= 1;
-            let row = &rows[cursor];
-            if row.depth == want {
-                if row.expandable && open.get(&row.key).copied() == Some(true) {
-                    ancestors.push(cursor);
-                }
-                break;
+    let Some(mut depth) = rows.get(index).map(|row| row.depth) else {
+        return Vec::new();
+    };
+    let mut headers = Vec::new();
+    // What the walk still looks for at `depth`.
+    let (mut want_node, mut want_heading) = (true, true);
+    for (cursor, row) in rows.iter().enumerate().take(index + 1).rev() {
+        if row.depth > depth {
+            continue;
+        }
+        if row.depth < depth {
+            depth = row.depth;
+            (want_node, want_heading) = (true, true);
+        }
+        if row.role == GuiRowRole::Heading {
+            if want_heading {
+                headers.push(cursor);
             }
-            // No row of this depth paints above the cursor, so no row deeper
-            // into the row in view has an ancestor either.
-            if row.depth < want {
-                return ancestors;
+            (want_node, want_heading) = (false, false);
+        } else if want_node {
+            want_node = false;
+            if row.expandable && open.get(&row.key).copied() == Some(true) {
+                headers.push(cursor);
             }
         }
+        // A collection row is the top of its tree, and no letter heads it.
+        if row.role == GuiRowRole::Collection {
+            break;
+        }
     }
-    ancestors
+    headers.reverse();
+    headers
 }
 
 /// The first painted row whose bottom edge is below `bound`, `None` once every
@@ -214,8 +220,8 @@ pub(super) struct BandWiring<'a> {
 }
 
 /// The band over the list's first rows (`tree-accordion-library-roots` design
-/// D3): the rows of the open path the viewport has scrolled past, painted at the
-/// viewport's top with an opaque fill. It takes no layout space, so the list's
+/// D3): the headers the viewport has scrolled past, painted at the viewport's
+/// top with an opaque fill. It takes no layout space, so the list's
 /// scroll range does not change.
 ///
 /// The band is not inside the scroller, and Blitz sends a wheel event only up the
@@ -241,7 +247,7 @@ pub(super) fn pinned_band(wiring: &BandWiring<'_>) -> Element {
     let on_wheel = move |event: WheelEvent| {
         set_scroll_top(store, wheel_scroll_top(total, view, event.data().delta()));
     };
-    // The rows above a pinned row are its own open ancestors, so the press
+    // The rows above a pinned row are its own headers, so the press
     // scrolls the row under the height they paint at (design D4).
     let mut above = 0.0;
     let mut band = Vec::with_capacity(chain.len());
@@ -327,9 +333,10 @@ pub(super) struct PinnedRowProps {
 /// One pinned row (`tree-accordion-library-roots` design D3, D4): the row as the
 /// list paints it, wrapped in the band's press target alone.
 ///
-/// A press closes the node and puts its row under the pinned rows of its own open
-/// ancestors; it sends no `Press`, so nothing is picked and the Hero stays. It
-/// takes no double-click and no menu, and the band arms no drag.
+/// A press closes the node and puts its row under its own pinned headers; it
+/// sends no `Press`, so nothing is picked and the Hero stays. It takes no
+/// double-click and no menu, and the band arms no drag. A pinned letter heading
+/// takes no press at all, as the list's own heading takes none.
 #[component]
 pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
     let PinnedRowProps {
@@ -367,7 +374,11 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         toggle: false,
     };
     let title = body_row.cells.title.clone();
-    let body = row_body(&body_row, state, subtree, height, reveal, &handlers, None);
+    let body = if body_row.role == GuiRowRole::Heading {
+        heading(&title)
+    } else {
+        row_body(&body_row, state, subtree, height, reveal, &handlers, None)
+    };
     rsx! {
         div {
             "data-tree-pinned": "{title}",

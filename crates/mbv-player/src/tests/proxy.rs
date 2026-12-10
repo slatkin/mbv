@@ -42,6 +42,7 @@ fn capable_ctrl_owner_admits_audiobookshelf_and_forwards_commands() {
         vec![paired(proxy_audiobookshelf_item())],
         0,
         mbv_queue::QueueSource::Unknown,
+        Vec::new(),
     ));
     assert!(matches!(
         cmd_rx.recv().unwrap(),
@@ -74,6 +75,7 @@ fn incapable_peer_rejects_audiobookshelf_without_command_or_queue_mutation() {
         vec![paired(proxy_audiobookshelf_item())],
         0,
         mbv_queue::QueueSource::Unknown,
+        Vec::new(),
     ));
     cmd_rx.try_recv().unwrap_err();
 }

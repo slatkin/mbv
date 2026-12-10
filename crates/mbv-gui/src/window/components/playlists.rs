@@ -32,7 +32,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::frame::playlists::rename_field_key;
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::playlists::GuiPlaylistsCommand;
-use crate::window::arrangement::GuiArrangement;
+use crate::window::arrangement::{GuiArrangement, LIST_FLOOR_GAP_PX};
 use crate::window::channel::CoreLink;
 use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::list::LibraryTreeView;
@@ -202,7 +202,7 @@ fn pick_title(frame: &GuiListFrame, pick: &Pick) -> Option<(String, String)> {
         Pick::Playlist(id) => {
             let row = root_row(frame, id)?;
             let count = row.cells.trailing.as_ref()?;
-            Some((row.cells.title.clone(), format!("{} items", count.text)))
+            Some((row.cells.title.clone(), count.text.clone()))
         }
         Pick::Item { playlist, item } => {
             let open = root_row(frame, playlist)?;
@@ -411,13 +411,14 @@ fn tree_pane(frame: &SectionRef<GuiListFrame>, wide: bool, list_width: f32) -> E
     } else {
         "flex min-h-0 flex-col min-w-0 flex-1"
     };
-    let style = if wide {
-        format!(
-            "width: {list_width}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);"
-        )
+    let width = if wide {
+        format!("width: {list_width}px; ")
     } else {
-        "background: var(--canvas-library-panel); border-color: var(--canvas-border);".to_owned()
+        String::new()
     };
+    let style = format!(
+        "{width}padding-bottom: {LIST_FLOOR_GAP_PX}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);"
+    );
     rsx! {
         div {
             "data-playlists-region": "tree",

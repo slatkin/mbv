@@ -89,21 +89,28 @@ impl App {
         let level_id = level.to_owned();
         let album_only = self.subsonic_album_only_for(&library.library_id);
         std::thread::spawn(move || {
-            let artists = subsonic_level_artists(&client, &library, &level_id, album_only);
+            let (artists, track_counts) =
+                subsonic_level_artists(&client, &library, &level_id, album_only);
             let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
                 level: level_key,
                 generation,
                 artists,
+                track_counts,
             }));
         });
     }
 }
 
-/// The voted artist of each album folder of one Subsonic level (design D7): the
-/// level's album folders, listed at most `MAX_LEVEL_ALBUM_LISTINGS` at a time,
+/// The `(album id, voted artist)` and `(album id, track count)` rows of one
+/// Subsonic level.
+type LevelListing = (Vec<(String, String)>, Vec<(String, u32)>);
+
+/// The voted artist and the track count of each album folder of one Subsonic
+/// level (design D7): the level's album folders, listed at most `MAX_LEVEL_ALBUM_LISTINGS` at a time,
 /// each voted over its first five tracks by [`mbv_subsonic::vote_artist`]. An
-/// album whose listing fails, or whose sampled tracks name no artist, has no
-/// entry, so the album keeps the fallback artist the album row already applies.
+/// album whose listing fails has no entry in either list. An album whose sampled
+/// tracks name no artist has no artist entry, so the album keeps the fallback
+/// artist the album row already applies.
 ///
 /// The album set is the one the group view lists for the level
 /// ([`subsonic_group_albums`]), so a folder that is not an album is never
@@ -113,18 +120,22 @@ fn subsonic_level_artists(
     library: &MusicLibraryRef,
     level_id: &str,
     album_only: bool,
-) -> Vec<(String, String)> {
+) -> LevelListing {
     let Ok(albums) = subsonic_group_albums(client, library, level_id, album_only) else {
-        return Vec::new();
+        return LevelListing::default();
     };
     let album_ids: Vec<String> = albums.into_iter().map(|album| album.id).collect();
-    let voted: Vec<Option<(String, String)>> =
-        fetch_bounded(&album_ids, MAX_LEVEL_ALBUM_LISTINGS, |album_id| {
-            subsonic_album_listing(client, album_id)
-                .ok()
-                .and_then(|tracks| {
-                    mbv_subsonic::vote_artist(&tracks).map(|artist| (album_id.clone(), artist))
-                })
-        });
-    voted.into_iter().flatten().collect()
+    let listed = fetch_bounded(&album_ids, MAX_LEVEL_ALBUM_LISTINGS, |album_id| {
+        subsonic_album_listing(client, album_id).ok().map(|tracks| {
+            let count = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
+            (album_id.clone(), mbv_subsonic::vote_artist(&tracks), count)
+        })
+    });
+    let mut artists = Vec::new();
+    let mut track_counts = Vec::new();
+    for (album_id, artist, count) in listed.into_iter().flatten() {
+        artists.extend(artist.map(|artist| (album_id.clone(), artist)));
+        track_counts.push((album_id, count));
+    }
+    (artists, track_counts)
 }

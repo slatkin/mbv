@@ -187,8 +187,8 @@ fn sibling(row: &ListRow<GuiRowKey, TreeExtra>) -> usize {
     }
 }
 
-/// The row's facts line (design D5): the subtitle, then, while the row is open,
-/// the typed facts joined into one plain line. The frame's count and time
+/// The row's facts line (design D5): the subtitle, then the typed facts joined
+/// into one plain line, whose time shows only while the row is open. The frame's count and time
 /// segments touch — the count's text ends where the time begins — so a time
 /// segment that follows text directly takes the line's ` · ` separator.
 fn facts_line(cells: &GuiRowCellsFrame, open: bool) -> String {
@@ -198,18 +198,21 @@ fn facts_line(cells: &GuiRowCellsFrame, open: bool) -> String {
         .filter(|text| !text.is_empty())
         .cloned()
         .collect();
-    if open {
-        let facts = facts_text(&cells.facts);
-        if !facts.is_empty() {
-            parts.push(facts);
-        }
+    let facts = facts_text(
+        cells
+            .facts
+            .iter()
+            .filter(|segment| open || segment.kind != GuiMetaKindFrame::Time),
+    );
+    if !facts.is_empty() {
+        parts.push(facts);
     }
     parts.join(" · ")
 }
 
 /// The typed facts as one string: each segment's text in order, with the line's
 /// ` · ` separator before a time segment that touches the text before it.
-fn facts_text(segments: &[GuiMetaSegmentFrame]) -> String {
+fn facts_text<'a>(segments: impl Iterator<Item = &'a GuiMetaSegmentFrame>) -> String {
     let mut line = String::new();
     for segment in segments {
         if segment.text.is_empty() {

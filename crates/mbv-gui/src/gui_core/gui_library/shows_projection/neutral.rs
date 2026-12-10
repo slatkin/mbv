@@ -51,7 +51,7 @@
 //! | --- | --- |
 //! | `id` | the row's key, `shows-season:{series_id}:{id}` |
 //! | `name` | the row's title cell |
-//! | `episodes` | `Leaf` rows at depth two, keyed `shows-episode:{episode_id}`; `None` paints no child row and leaves the row's facts empty, a landed season's count paints them as `3 episodes`, and a landed season with no episode is not expandable |
+//! | `episodes` | `Leaf` rows at depth two, keyed `shows-episode:{episode_id}`; `None` paints no child row; the row's facts paint its `episode_count` as `3 episodes`, and a landed season with no episode is not expandable |
 //!
 //! [`GuiShowsEpisodeRow`] → one `Leaf` row of the tree or of the Hero's
 //! body:

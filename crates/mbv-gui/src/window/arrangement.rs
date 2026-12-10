@@ -25,6 +25,11 @@ pub const QUEUE_RAIL_WIDTH_PX: f32 = 72.0;
 /// band, so the chevron never moves between the two states.
 pub const HERO_RAIL_WIDTH_PX: f32 = 60.0;
 
+/// The clear space under a Library list, between its last visible row and the
+/// window's bottom edge (user report 2026-12-10: a list that ran to the edge
+/// looked cut off).
+pub const LIST_FLOOR_GAP_PX: f32 = 12.0;
+
 /// The Settings screen's sidebar width: the canvas's 240 px nav. The sidebar
 /// sits fixed at the left window edge, in the Queue column's former place,
 /// and takes neither the session's drag nor the collapse toggle; the screen's

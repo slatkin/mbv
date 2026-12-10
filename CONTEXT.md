@@ -551,7 +551,7 @@ _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 The expandable top-level row that names one collection of a Music destination in a *Tree list*. An open one shows that collection's artist rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
 
 ### Pinned row
-One row of the overlay band at the top of a *Tree list*'s viewport. While the first row in view is inside an open node, the band stacks that node's open ancestors' rows, outermost first, painted as the list paints them. A pinned row takes a press and no other gesture: the press closes its node, picks nothing, and changes no Hero. It takes no layout space, so it changes no scroll range.
+One row of the overlay band at the top of a *Tree list*'s viewport: a letter heading or an open node's row. Each one sticks when it reaches the rows already pinned, and the band stacks them outermost first, painted as the list paints them. A pinned node row takes a press and no other gesture: the press closes its node, picks nothing, and changes no Hero. A pinned letter heading takes no press. It takes no layout space, so it changes no scroll range.
 _Avoid_: pinned surface (reserved for the toggle abstraction)
 
 ### Settings screen

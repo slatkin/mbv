@@ -60,6 +60,10 @@ A queue replacement SHALL install the Queue credentials it carries and SHALL dro
 - **WHEN** the queue holds a Subsonic credential for one account and a Client replaces the queue with Subsonic items and a credential for a different account
 - **THEN** the replacement SHALL succeed and the queue SHALL hold only the new Subsonic credential
 
+#### Scenario: A Client plays an idle queue
+- **WHEN** the packaged owner is idle with Subsonic items in its queue and a Client plays one of them, which replaces the queue with the same items
+- **THEN** the replacement SHALL carry the Subsonic credential and playback SHALL start
+
 #### Scenario: Replacement with Feed items only
 - **WHEN** the queue holds a Subsonic credential and a Client replaces the queue with Feed items only
 - **THEN** the queue SHALL hold no Queue credential
