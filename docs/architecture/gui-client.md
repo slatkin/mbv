@@ -2424,10 +2424,10 @@ jump, so a target lands below the band and never under it.
 
 The collection rows carry the `Collection` role at depth 0. The tree painter
 treats one as an item row for the filter and the open chain, resets the
-swatch, well, and sibling counts on it, and paints it through
-`tree/collection.rs`: the base row with the open look and no swatch, no art,
-and no tray of its own. The artist roots inside an open collection keep their
-own join and tray. A `Collection` row drops a pending letter `Heading` before
+swatch, well, and sibling counts on it. A collection row has no painter of
+its own: it paints through the same flat row painter as a top-level `Root`
+row, with the same box, divider, title style, and open rail, and with no art.
+The artist roots inside an open collection keep their own join and tray. A `Collection` row drops a pending letter `Heading` before
 it paints, so the last letter of a closed collection never paints above the
 next collection row.
 
