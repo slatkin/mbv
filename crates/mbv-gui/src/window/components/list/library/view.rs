@@ -48,24 +48,23 @@ mod tests;
 pub(super) const SHELL_PADDING_PX: f32 = 8.0;
 
 /// The scroller's horizontal padding, in logical pixels, at each side: the left
-/// edge every row starts from and the right edge it ends before. A rail list
-/// keeps its rows off the rail's edge alone — the rail is painted outside the
-/// scroller, so its right side takes none — and a list with no rail keeps them
-/// off both. The scroller's own padding, the row width its rows are fitted to,
-/// and the pinned band over its top all read this one fact, so a pinned row
-/// cannot drift from the row it stands in for.
+/// edge every row starts from and the right edge it ends before. The right side
+/// is the gutter the list's scrollbar paints in, so no row text sits under the
+/// thumb, with a letter rail beside the list or without one. The scroller's own
+/// padding, the row width its rows are fitted to, and the pinned band over its
+/// top all read this one fact, so a pinned row cannot drift from the row it
+/// stands in for.
 #[must_use]
-pub(super) fn scroller_inset_px(lettered: bool) -> (f32, f32) {
-    let right = if lettered { 0.0 } else { SHELL_PADDING_PX };
-    (SHELL_PADDING_PX, right)
+pub(super) fn scroller_inset_px() -> (f32, f32) {
+    (SHELL_PADDING_PX, SHELL_PADDING_PX)
 }
 
 /// The scroller's padding as CSS spells it, from [`scroller_inset_px`]: the
 /// shell's padding above and below the rows, and its horizontal insets at each
 /// side.
 #[must_use]
-pub(super) fn scroller_padding(lettered: bool) -> String {
-    let (left, right) = scroller_inset_px(lettered);
+pub(super) fn scroller_padding() -> String {
+    let (left, right) = scroller_inset_px();
     let vertical = SHELL_PADDING_PX;
     format!("{vertical}px {right}px {vertical}px {left}px")
 }
@@ -75,8 +74,8 @@ pub(super) fn scroller_padding(lettered: bool) -> String {
 /// the row inside it spends no padding of its own for the fit to reserve
 /// (gui-library-first-layout design D8).
 #[must_use]
-pub(super) fn row_width(measured: f32, lettered: bool) -> f32 {
-    let (left, right) = scroller_inset_px(lettered);
+pub(super) fn row_width(measured: f32) -> f32 {
+    let (left, right) = scroller_inset_px();
     (measured - left - right).max(0.0)
 }
 
@@ -171,7 +170,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // row model in the next frame. A Thumbnails list reads the same width for
     // its grid (design D9): its rows are display rows, and a display row states
     // its own height from that width.
-    let rows_width = row_width(states.scroll(&id).viewport_width, lettered);
+    let rows_width = row_width(states.scroll(&id).viewport_width);
     let cached = use_list_rows(
         (
             SectionRef::clone(&section),
@@ -266,7 +265,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: scroller_padding(lettered),
+        padding: scroller_padding(),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,

@@ -414,7 +414,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: scroller_padding(railed),
+        padding: scroller_padding(),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
@@ -463,7 +463,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // no layout space and the list's scroll range stays the rows' own. Its own
     // insets are the scroller's padding plus the rail beside it, so a pinned row
     // starts and ends where the same row does in the list.
-    let (inset_left, inset_right) = scroller_inset_px(railed);
+    let (inset_left, inset_right) = scroller_inset_px();
     let band = pinned_band(&BandWiring {
         rows: &rows,
         layout: &cached.layout,
