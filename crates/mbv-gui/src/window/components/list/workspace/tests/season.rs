@@ -1,8 +1,8 @@
 //! A season's body (change `shows-hero-season-sections` design D5, D6): the
-//! `Seasons` body's open header paints the season's own image, its overview cut
-//! to its block, and its facts under its title line, the level adds the block's
-//! height to that one row, and neither the block nor the row's own controls
-//! toggle the section. The body's leaves paint the detailed episode row — the
+//! `Seasons` body's open header paints the season's own image and its overview
+//! cut to its block, the level adds the block's height to that one row, and
+//! neither the block nor the row's own controls toggle the section. The body's
+//! leaves paint the detailed episode row — the
 //! episode's name and runtime over its description, cut to two lines, with the
 //! playing mark and the shared play marks. The paint is the painter's work, so
 //! no test opens a window or sleeps.
@@ -61,10 +61,6 @@ fn season_heading(name: &str) -> GuiListRowFrame {
     heading.art = Some(season_art());
     heading.description = Some(OVERVIEW.to_owned());
     heading.cells.subtitle = Some("10 episodes".to_owned());
-    heading.cells.facts = vec![GuiMetaSegmentFrame {
-        text: "2011".to_owned(),
-        kind: GuiMetaKindFrame::Date,
-    }];
     heading.hover_actions = GuiRowActionsFrame {
         actions: vec![
             GuiRowActionId::Play,
@@ -109,8 +105,8 @@ fn painted_height(table: &PaintedTable, selector: &str, index: usize) -> f32 {
 }
 
 /// Contract (change `shows-hero-season-sections` design D5): a season's open
-/// section paints its block under the title line — the season's own image, its
-/// overview, and its facts — and the row is as tall as the title line and the
+/// section paints its block under the title line — the season's own image and
+/// its overview — and the row is as tall as the title line and the
 /// block together, while a closed season paints its title line alone.
 #[test]
 fn a_season_block_paints_the_season_and_its_height() {

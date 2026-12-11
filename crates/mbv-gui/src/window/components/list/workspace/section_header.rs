@@ -15,10 +15,10 @@
 //! overflowing, because Blitz paints no `text-overflow`.
 //!
 //! A season's open section also paints its block under the title line (change
-//! `shows-hero-season-sections` design D5): the season's own image, its
-//! overview wrapped and cut to the block's height, and its typed facts. The
-//! block is inside the row's box and outside the title line's press button, so
-//! a press on it changes nothing, and the level adds its height to the row
+//! `shows-hero-season-sections` design D5): the season's own image and its
+//! overview wrapped and cut to the block's height. The block is inside the
+//! row's box and outside the title line's press button, so a press on it changes
+//! nothing, and the level adds its height to the row
 //! through `ListRow::extra_height` ([`SECTION_BLOCK_HEIGHT`], read by
 //! `source::workspace_rows`), so every row keeps an honest height. An album
 //! header paints no block: the artist page's body reads the `Tracklist` look.
@@ -45,7 +45,6 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::components::list::host::{ROW_DIVIDER_PX, row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
-use crate::window::components::typed_text::TypedText;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
@@ -103,18 +102,11 @@ const SECTION_BLOCK_GAP_PX: f32 = 12.0;
 pub(super) const SECTION_BLOCK_HEIGHT: f32 =
     SECTION_BLOCK_IMAGE_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
 
-/// The facts line's height, in logical pixels: one line of the block's text.
-const SECTION_BLOCK_FACTS_HEIGHT_PX: f32 = DESCRIPTION_LINE_HEIGHT;
-
-/// The gap between the block's overview and its facts, in logical pixels.
-const SECTION_BLOCK_TEXT_GAP_PX: f32 = 6.0;
-
 /// The lines the overview shows before the block cuts it (design D5): the text
-/// column's 96 px, less the facts line and the gap above it, over the block's
-/// line height — four lines. The overview wraps to the text column's width and
-/// the block cuts the rest with the shared ellipsis, because Blitz paints no
-/// line clamp.
-const SECTION_BLOCK_OVERVIEW_LINES: u16 = 4;
+/// column's 96 px over the block's line height — five lines at the 1.5 leading
+/// of 12 px text. The overview wraps to the text column's width and the block
+/// cuts the rest with the shared ellipsis, because Blitz paints no line clamp.
+const SECTION_BLOCK_OVERVIEW_LINES: u16 = 5;
 
 /// The overview's cut height, in logical pixels: the lines it shows at their
 /// line height, which the block sets as the text box's `max-height` for the
@@ -207,17 +199,16 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
 }
 
 /// A season's open block (change `shows-hero-season-sections` design D5): the
-/// season's own image, its overview, and its typed facts, at the one height the
-/// level adds to the row. The block paints no press and carries no act: it sits
-/// outside the title line's button, so a press on it changes nothing. A season
-/// whose Service names no image and no overview paints neither, and the block
-/// keeps its height.
+/// season's own image and its overview, at the one height the level adds to the
+/// row. The block paints no press and carries no act: it sits outside the title
+/// line's button, so a press on it changes nothing. A season whose Service names
+/// no image and no overview paints neither, and the block keeps its height.
 ///
 /// The overview wraps to the text column's width and the block cuts it after the
-/// lines the column holds above the facts, because Blitz paints no line clamp:
-/// the shared wrapped cut ends the text in `…`, and the box's `max-height` and
-/// hidden overflow clip the frames before it reports its width, so a long
-/// overview never grows the row.
+/// lines the column holds, because Blitz paints no line clamp: the shared
+/// wrapped cut ends the text in `…`, and the box's `max-height` and hidden
+/// overflow clip the frames before it reports its width, so a long overview
+/// never grows the row.
 fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let block_style = format!(
         "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; gap: {SECTION_BLOCK_GAP_PX}px; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
@@ -235,7 +226,6 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
         .description
         .clone()
         .filter(|text| !text.is_empty());
-    let facts = paint.row.cells.facts.clone();
     rsx! {
         div {
             class: "flex flex-none items-center",
@@ -244,7 +234,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
             {image}
             div {
                 class: "flex min-w-0 flex-1 flex-col",
-                style: "height: {SECTION_BLOCK_IMAGE_HEIGHT_PX}px; gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
+                style: "height: {SECTION_BLOCK_IMAGE_HEIGHT_PX}px;",
                 if let Some(overview) = overview {
                     TruncateLines {
                         text: overview.clone(),
@@ -258,14 +248,6 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                             None,
                             false,
                         )],
-                    }
-                }
-                if !facts.is_empty() {
-                    span {
-                        class: "flex-none font-mono tabular-nums",
-                        style: "{text_style} height: {SECTION_BLOCK_FACTS_HEIGHT_PX}px;",
-                        "data-list-section-facts": "",
-                        TypedText { segments: facts, repeat: false }
                     }
                 }
             }

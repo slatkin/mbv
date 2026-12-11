@@ -151,7 +151,7 @@ fact, or a header would paint two states that can disagree.
   release year for an album, an episode count for a season), then the state
   mark. Both bodies keep the same face, weight, gap, and pressed-open rule.
 - For a season only: while the section is open, a block under the title line
-  holding the season's image, its overview, and its facts. The block is inside
+  holding the season's image and its overview. The block is inside
   the row's box and outside the header's press button, so a press on it changes
   nothing.
 - The row's actions (`paint.actions`, built by the shared host from the frame's
@@ -162,8 +162,10 @@ The open block's height is added through the row's `extra_height` on an open
 season header: the level sets the block's height on that one row, so the closed
 headers keep their 28 px pitch and the virtual window, the scroll extent, and
 the drag source account for the open row's real height. The overview wraps to
-the block's text column, and a `max-height` at the block's height with hidden
-overflow cuts the rest, so a long overview never grows the row.
+the block's text column, and the shared wrapped cut ends it in `…` after the
+five lines the column holds, with a `max-height` at that cut and hidden overflow
+clipping the frames before the box reports its width, so a long overview never
+grows the row.
 
 *Alternative: a second row per season for the block.* Rejected: the fold drops
 `Leaf` rows only, so a block row would need its own role, its own height, and a
@@ -176,9 +178,11 @@ paints its leaves through a new `workspace/episode_row.rs`:
 
 - One title line: the episode's name, its trailing runtime, and the playing
   mark while it plays.
-- The episode's description under it, wrapped and cut to two lines: a fixed
-  line height, a `max-height` at two lines, and hidden overflow; no
-  description paints one line, and the row's height is the same either way.
+- The episode's description under it, wrapped and cut to two lines and ending
+  in `…` at the box's own width: a fixed line height, and a `max-height` at two
+  lines with hidden overflow clipping the frames before the box reports its
+  width; no description paints one line, and the row's height is the same
+  either way.
 - The played mark and the resume percent come from the shared `RowPlay` parts,
   as every other row's do.
 - The hover Play and Enqueue controls, the double-click play, and the row's
@@ -273,7 +277,7 @@ the tree; no new feature flag.
   per pass, never a burst, and a cached season is skipped. A 20-season series
   fills over 20 passes, and each section paints as it lands.
 - [The open season's block has a fixed height, so a long overview is cut.] →
-  `Truncate` keeps the row's height honest, and the block's height is one
+  `TruncateLines` keeps the row's height honest, and the block's height is one
   constant the level owns.
 - [The season header row grows while open, which the virtual window must
   account for.] → `extra_height` is read by `RowHeights::of`, which the window,
