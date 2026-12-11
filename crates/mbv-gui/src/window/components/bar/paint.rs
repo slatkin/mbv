@@ -24,6 +24,7 @@ use crate::window::components::speaker_control::SpeakerControl;
 use crate::window::icons::Search;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 use crate::window::theme::{EfToken, canvas_var, ef_var, role_var};
+use crate::window::truncate::{TextStyle, Truncate};
 
 impl BarSlot {
     /// The slot's paint.
@@ -99,7 +100,12 @@ pub struct BarText {
     pub mono: bool,
     /// Whether the run paints at the strong weight.
     pub bold: bool,
-    /// The run's own attributes: its markers and its clipping class.
+    /// The measure of a run the band cuts, `None` for a run that paints whole.
+    /// A run with a measure paints through [`Truncate`], so the text its box
+    /// cuts ends in `…`; its `attrs` then carry no class, because the component
+    /// appends the clipping class.
+    pub truncate: Option<TextStyle>,
+    /// The run's own attributes: its markers.
     pub attrs: Vec<Attribute>,
 }
 
@@ -113,6 +119,7 @@ impl BarText {
             role: None,
             mono: false,
             bold: false,
+            truncate: None,
             attrs: Vec::new(),
         }
     }
@@ -141,6 +148,15 @@ impl BarText {
         Self { attrs, ..self }
     }
 
+    /// The run the band cuts at `style`, ending in `…`.
+    #[must_use]
+    pub fn truncate(self, style: TextStyle) -> Self {
+        Self {
+            truncate: Some(style),
+            ..self
+        }
+    }
+
     fn paint(self) -> Element {
         let mut style = String::new();
         if let Some(ink) = self
@@ -156,6 +172,11 @@ impl BarText {
         }
         if self.bold {
             style.push_str("font-weight: 700; ");
+        }
+        if let Some(measure) = self.truncate {
+            return rsx! {
+                Truncate { text: self.text, css: style, style: measure, attrs: self.attrs }
+            };
         }
         rsx! {
             span { style: "{style}", ..self.attrs, "{self.text}" }
