@@ -39,6 +39,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiListRowFrame, GuiRowKey};
 use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
@@ -150,6 +151,11 @@ pub struct ListState {
     /// accordion holds at most one section open, so the view folds the rows
     /// this value names.
     pub sections: Option<Option<GuiRowKey>>,
+    /// The press number of the section seed this list last applied (change
+    /// `shows-hero-season-sections` design D9): a seed whose number differs
+    /// from this one opens its section, and the number it recorded keeps a
+    /// later frame of the same press from reopening a section the user closed.
+    pub section_seed_seen: Option<u64>,
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
@@ -619,6 +625,31 @@ impl ListStates {
             if state.sections.is_none() {
                 state.sections = Some(default);
             }
+        });
+    }
+
+    /// Open the section a Hero body's frame seeds (change
+    /// `shows-hero-season-sections` design D9): a tree season press stores the
+    /// press's season as the body's seed, and the window applies one seed once.
+    ///
+    /// A seed whose press number this list already applied is a later frame of
+    /// the same press, so it writes nothing: a section the user closed after
+    /// that press stays closed, and a second press raises the number and opens
+    /// the section again. The seed arrives with its own number, so it needs no
+    /// landed rows and stands ahead of the body's default.
+    ///
+    /// The seed is a frame mirror's write, like [`ListStates::seed_sections`],
+    /// so it goes through [`ListStates::mirror`].
+    pub fn apply_section_seed(&self, id: &GuiListId, seed: Option<GuiSectionSeed>) {
+        let Some(seed) = seed else {
+            return;
+        };
+        self.mirror(id, |state| {
+            if state.section_seed_seen == Some(seed.press) {
+                return;
+            }
+            state.sections = Some(Some(seed.key));
+            state.section_seed_seen = Some(seed.press);
         });
     }
 

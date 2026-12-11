@@ -59,6 +59,10 @@ type OpenedUrls = Rc<RefCell<Vec<String>>>;
 /// press's toggle.
 mod artist_page;
 
+/// The section a Hero body's frame seeds (change `shows-hero-season-sections`
+/// design D9): a tree season press opens its season's section once.
+mod season_seed;
+
 /// The Hero's own parts, top to bottom, as their hooks name them.
 const PARTS: [&str; 8] = [
     "art", "title", "meta", "actions", "overview", "rows", "cast", "list",

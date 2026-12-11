@@ -89,6 +89,11 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     // and the store keeps that fact, so a later frame's default never reopens a
     // section the user closed.
     //
+    // A tree season press seeds the section it opens (change
+    // `shows-hero-season-sections` design D9): its seed names the section and
+    // the press that minted it, so it runs ahead of the default and needs no
+    // landed rows, and a later frame of the same press reopens nothing.
+    //
     // The body's tracks arrive after its headings, so the seed waits for the
     // frame that decides the default ([`sections_decidable`]), which the core
     // flags once every track list has landed; the effect follows the body frame
@@ -98,11 +103,12 @@ pub fn HeroView(props: HeroViewProps) -> Element {
         let GuiHeroBodyFrame::Tracklist {
             list,
             sections_landed,
-            ..
+            section_seed,
         } = body
         else {
             return;
         };
+        lists.apply_section_seed(&list.id, section_seed);
         if sections_decidable(&list.rows, sections_landed) {
             lists.seed_sections(&list.id, default_section(&list.rows));
         }
