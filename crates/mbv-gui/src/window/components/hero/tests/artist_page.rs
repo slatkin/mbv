@@ -124,7 +124,8 @@ fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
     GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: tracklist_body(playing),
-            tracks_landed: true,
+            sections_landed: true,
+            section_seed: None,
         },
         ..hero()
     }
@@ -140,7 +141,8 @@ fn an_album_that_landed_empty_counts_as_arrived() {
     let fixture = Fixture::built(GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: empty_first_album_body(),
-            tracks_landed: true,
+            sections_landed: true,
+            section_seed: None,
         },
         ..hero()
     });
@@ -182,7 +184,8 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
     let mut fixture = Fixture::built(GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: headings_only_body(),
-            tracks_landed: false,
+            sections_landed: false,
+            section_seed: None,
         },
         ..hero()
     });

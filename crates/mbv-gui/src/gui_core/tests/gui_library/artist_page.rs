@@ -394,10 +394,10 @@ fn the_artist_page_body_is_a_tracklist_of_album_headers() {
     );
 }
 
-/// The `tracks_landed` fact of the artist page's Hero body, with each album in
+/// The `sections_landed` fact of the artist page's Hero body, with each album in
 /// `landed` cached as landed. An empty cached list is a landed list with no
 /// track, so it reads as landed (change `artist-page-album-sections` design D4).
-fn artist_body_tracks_landed(app: &mut App, landed: &[&str]) -> bool {
+fn artist_body_sections_landed(app: &mut App, landed: &[&str]) -> bool {
     for album in landed {
         app.seed_gui_album_tracks_for_test(album, &[]);
     }
@@ -412,10 +412,13 @@ fn artist_body_tracks_landed(app: &mut App, landed: &[&str]) -> bool {
     )
     .expect("the Music destination paints its section");
     let hero = section.hero.expect("the artist pick shows the artist page");
-    let GuiHeroBodyFrame::Tracklist { tracks_landed, .. } = hero.body else {
+    let GuiHeroBodyFrame::Tracklist {
+        sections_landed, ..
+    } = hero.body
+    else {
         panic!("the Music Hero paints a tracklist body");
     };
-    tracks_landed
+    sections_landed
 }
 
 /// Contract (change `artist-page-album-sections` design D4, defect 2): the
@@ -436,5 +439,5 @@ fn the_artist_page_reports_whether_every_track_list_landed(
         ],
         Vec::new(),
     );
-    assert_eq!(artist_body_tracks_landed(&mut app, landed), expected);
+    assert_eq!(artist_body_sections_landed(&mut app, landed), expected);
 }

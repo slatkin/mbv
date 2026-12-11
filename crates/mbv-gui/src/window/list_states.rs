@@ -717,18 +717,19 @@ pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
 /// `artist-page-album-sections` design D4): the default is the playing track's
 /// album, or the body's only album.
 ///
-/// A body's tracks arrive after its headings, so a first paint can carry every
-/// heading with no track row under it — and then [`default_section`] would
-/// open the wrong section, or none. The core says whether every track list has
-/// landed (`tracks_landed`), so the window does not infer it from the rows: an
-/// album that landed with no track counts as arrived. The default is decidable
-/// while a row is playing, while the body carries one album heading or none
-/// (the album page's own tracklist opens none), and once `tracks_landed` holds.
+/// A body's rows arrive after its headings, so a first paint can carry every
+/// heading with no row under it — and then [`default_section`] would
+/// open the wrong section, or none. The core says whether every section's rows
+/// have landed (`sections_landed`), so the window does not infer it from the
+/// rows: a section that landed with no row counts as arrived. The default is
+/// decidable while a row is playing, while the body carries one section heading
+/// or none (the album page's own tracklist opens none), and once
+/// `sections_landed` holds.
 #[must_use]
-pub fn sections_decidable(rows: &[GuiListRowFrame], tracks_landed: bool) -> bool {
+pub fn sections_decidable(rows: &[GuiListRowFrame], sections_landed: bool) -> bool {
     if rows.iter().any(|row| row.playing) {
         return true;
     }
     let headers = rows.iter().filter(|row| row.heads_section()).count();
-    headers < 2 || tracks_landed
+    headers < 2 || sections_landed
 }

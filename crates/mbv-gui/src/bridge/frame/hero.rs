@@ -171,12 +171,33 @@ pub enum GuiHeroBodyFrame {
     Tracklist {
         /// The body list the Hero paints.
         list: GuiListFrame,
-        /// Whether every track list the body paints has landed, even when a
-        /// list holds no track (change `artist-page-album-sections` design D4).
+        /// Whether every section the body paints has landed, even when a
+        /// section holds no row (change `artist-page-album-sections` design D4,
+        /// renamed by change `shows-hero-season-sections` design D1): the fact
+        /// belongs to the sections, not to the tracks, because this variant
+        /// carries the Music Hero's grouped bodies and the Shows series body.
         /// `false` while a fetch is pending, so the window waits before it
         /// opens the first section.
-        tracks_landed: bool,
+        sections_landed: bool,
+        /// The section the body asks the window to open first (change
+        /// `shows-hero-season-sections` design D9), `None` while the core asks
+        /// for no seed.
+        section_seed: Option<GuiSectionSeed>,
     },
+}
+
+/// The section a Hero body asks the window to open first (change
+/// `shows-hero-season-sections` design D9): the section's header row key and
+/// the press number that minted it. The window opens the section once per
+/// press, so a later frame of the same press leaves a section the user closed
+/// shut, and a new press opens it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSectionSeed {
+    /// The section's header row key.
+    pub key: GuiRowKey,
+    /// The press number that minted the seed: it rises on each press, so the
+    /// window tells one press's seed from the next.
+    pub press: u64,
 }
 
 impl GuiHeroBodyFrame {

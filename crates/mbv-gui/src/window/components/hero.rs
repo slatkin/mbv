@@ -97,12 +97,13 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     use_effect(use_reactive(&frame.body, move |body| {
         let GuiHeroBodyFrame::Tracklist {
             list,
-            tracks_landed,
+            sections_landed,
+            ..
         } = body
         else {
             return;
         };
-        if sections_decidable(&list.rows, tracks_landed) {
+        if sections_decidable(&list.rows, sections_landed) {
             lists.seed_sections(&list.id, default_section(&list.rows));
         }
     }));
