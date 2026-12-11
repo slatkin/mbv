@@ -60,6 +60,7 @@ use crate::window::components::control::icon_button::{IconButtonLook, IconButton
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
 use crate::window::time::format_duration_short;
+use crate::window::truncate::TextStyle;
 
 /// The props of the Queue footer (the `QueueFooter` props).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -135,12 +136,12 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
     }
     if !footer.playlist.text.is_empty() {
         // The queue's source is a secondary title, so it paints the secondary
-        // token (design D14); the window paints no role here.
+        // token (design D14); the window paints no role here. The band's own
+        // mono 12 px line is the measure the cut reads.
         left.push(BarSlot::Text(
-            BarText::ink(footer.playlist.text.clone(), BarInk::Secondary).attrs(vec![
-                Attribute::new("class", "truncate", None, false),
-                Attribute::new("data-footer-source", "", None, false),
-            ]),
+            BarText::ink(footer.playlist.text.clone(), BarInk::Secondary)
+                .truncate(TextStyle::mono(12.0, 400.0))
+                .attrs(vec![Attribute::new("data-footer-source", "", None, false)]),
         ));
     }
     if let Some(dirty) = footer.dirty.as_ref() {

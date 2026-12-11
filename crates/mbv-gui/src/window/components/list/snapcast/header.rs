@@ -16,6 +16,7 @@ use crate::window::components::control::switch::Switch;
 use crate::window::components::snapcast::CONNECT_TO_SNAPSERVER_LABEL;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
+use crate::window::truncate::{TextStyle, Truncate};
 
 /// The toggle's label: the local Snapclient's connection to the Snapserver,
 /// which the Owner process runs (user requirement 2026-12-02).
@@ -44,11 +45,12 @@ pub(super) fn screen_header(
                 "SNAPCAST"
             }
             if let Some(host) = host.filter(|_| !narrow) {
-                span {
-                    class: "font-mono",
-                    style: "font-size: 13px; color: var(--canvas-source); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                    "data-snapcast-host": "{host}",
-                    "{host}"
+                Truncate {
+                    text: host.clone(),
+                    class: "font-mono".to_owned(),
+                    css: "font-size: 13px; color: var(--canvas-source);".to_owned(),
+                    style: TextStyle::mono(13.0, 400.0),
+                    attrs: vec![Attribute::new("data-snapcast-host", host, None, false)],
                 }
             }
             span {

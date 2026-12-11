@@ -42,7 +42,7 @@ fn token(kind: GuiMetaKindFrame) -> &'static str {
 
 /// The wire name a kind paints in `data-meta-kind`, as the kind's camelCase
 /// wire name.
-fn kind_name(kind: GuiMetaKindFrame) -> &'static str {
+pub(in crate::window::components) fn kind_name(kind: GuiMetaKindFrame) -> &'static str {
     match kind {
         GuiMetaKindFrame::Plain => "plain",
         GuiMetaKindFrame::Time => "time",
@@ -60,6 +60,22 @@ fn repeats(repeat: bool, kind: GuiMetaKindFrame) -> bool {
     repeat && matches!(kind, GuiMetaKindFrame::Time | GuiMetaKindFrame::Date)
 }
 
+/// The style one segment paints at: its kind's token colour and, on a repeated
+/// line, a time's or a date's repeat opacity (design D14). A cell that cuts its
+/// value with `Truncate` builds the same string, so a cut value keeps the ink
+/// the whole line would paint.
+pub(in crate::window::components) fn segment_style(
+    segment: &GuiMetaSegmentFrame,
+    repeat: bool,
+) -> String {
+    let kind = segment.kind;
+    let mut style = format!("color: {};", token(kind));
+    if repeats(repeat, kind) {
+        style.push_str(" opacity: var(--canvas-type-repeat-opacity);");
+    }
+    style
+}
+
 /// One typed line: one `span` per segment, each painted in its kind's token
 /// colour and, on a repeated line, a time or date at the repeat opacity.
 #[component]
@@ -69,10 +85,7 @@ pub fn TypedText(props: TypedTextProps) -> Element {
         for (index, segment) in props.segments.iter().enumerate() {
             {
                 let kind = segment.kind;
-                let mut style = format!("color: {};", token(kind));
-                if repeats(repeat, kind) {
-                    style.push_str(" opacity: var(--canvas-type-repeat-opacity);");
-                }
+                let style = segment_style(segment, repeat);
                 rsx! {
                     span {
                         key: "{index}",
