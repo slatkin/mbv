@@ -20,8 +20,9 @@ body goes and the two grouped pages read as one design.
 - One season is selected at a time. Selecting a season opens its section and
   closes the others, and the selected section paints that season's detailed
   episode list — each episode's title, its runtime, and its description, cut to
-  two lines — with the season's own image, overview, and facts heading the
-  section. The played and partly played marks stay as they are today.
+  two lines — with the season's own image and overview heading the section,
+  and the episode count on the header's title line. The played and partly
+  played marks stay as they are today.
 - The Hero's own Play, Shuffle, and Enqueue act on the whole series: every
   season's episodes, in season and episode order. **BREAKING** — today they act
   on the selected season.

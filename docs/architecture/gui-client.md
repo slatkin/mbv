@@ -631,6 +631,10 @@ sources. A class added to the Rust sources needs `make gui-css` before its
 commit. A fresh worktree needs only the CLI on `PATH`; no Node package is
 installed.
 
+The renderer paints no CSS ellipsis and no line clamp, so the GUI measures the
+text it cuts. The rule is one for every cut box: every text the GUI cuts ends
+in `…`. `Truncate` cuts one line; `TruncateLines` cuts a wrapped text.
+
 `Truncate` (`src/window/truncate.rs`) replaces the `truncate` text box. It keeps
 the box's `MountedData`. When the full text does not fit the content width, an
 effect writes a cut text that ends in `…`. The measure uses one process-wide
@@ -646,7 +650,17 @@ first resolve that lays it out queues its `onresize` event, so it keeps its
 whole text and clips it; the handler then writes the border-box width and the
 cut re-runs on the measured value.
 
-A `Truncate` box measures its own width, so that width must come from the
+`TruncateLines` (`src/window/truncate.rs`) cuts a wrapped text by a line count.
+It wraps the text at the box's measured width, and a text that needs more lines
+than the box shows keeps the longest prefix whose text plus `…` still wraps
+within them. A wrapped box cannot cut with a `max-height` alone: the clip falls
+mid-line and paints no ellipsis. The call site keeps its `max-height` and hidden
+overflow as the clip for the frames before the box reports its width. The Hero
+overview (`hero/overview.rs`) cuts through the same measure (`cut_lines`), and
+the season block's overview (`workspace/section_header.rs`) and an episode row's
+description (`workspace/episode_row.rs`) paint through the component.
+
+A cut box measures its own width, so that width must come from the
 layout, never from the text it paints. Give the box `min-w-0 flex-1` in a row,
 or `w-full` in a column, and give every flex ancestor up to a fixed-width one
 `min-w-0 flex-1` or `w-full` too. A box sized by its text keeps the cut of its
