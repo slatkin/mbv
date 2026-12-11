@@ -362,21 +362,21 @@ impl GuiCore {
         self.app.effective_panel_focus()
     }
 
-    /// The id of the Emby item playing at the playhead (add-gui-library-panel,
-    /// the Library's playing row): the Queue panel's own authority — the Owner
-    /// status and the playback queue's item at the active index — read once
-    /// for the frame's Library section, so the Library's playing row and the
-    /// Queue's active slot cannot disagree. `None` while idle or while the
-    /// active slot holds no Emby item.
+    /// The id of the Emby or Subsonic track playing at the playhead
+    /// (add-gui-library-panel, the Library's playing row): the Queue panel's
+    /// own authority — the Owner status and the playback queue's item at the
+    /// active index — read once for the frame's Library section, so the
+    /// Library's playing row and the Queue's active slot cannot disagree.
+    /// `None` while idle or while the active slot holds neither.
     #[must_use]
     pub fn gui_playing_track_id(&self) -> Option<String> {
         playing_track_id(&self.app)
     }
 }
 
-/// The id of the Emby item playing at the playhead: the Owner status and the
-/// queue's item at the active index, or `None` while idle or while the active
-/// slot holds no Emby item.
+/// The id of the Emby or Subsonic track playing at the playhead: the Owner
+/// status and the queue's item at the active index, or `None` while idle or
+/// while the active slot holds neither. A Music row keys itself by this id.
 fn playing_track_id(app: &App) -> Option<String> {
     let state = app.displayed_playback_state();
     if !state.active {
@@ -384,6 +384,7 @@ fn playing_track_id(app: &App) -> Option<String> {
     }
     match app.queue_item_at_playhead(state) {
         Some(mbv_queue::QueueItem::Emby(item)) => Some(item.id.clone()),
+        Some(mbv_queue::QueueItem::Subsonic(item)) => Some(item.track_id.clone()),
         Some(_) | None => None,
     }
 }

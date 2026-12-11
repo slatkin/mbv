@@ -35,6 +35,7 @@ mod destinations;
 mod home_emby_resolve;
 mod launch;
 mod music_resolve;
+mod playing_track;
 mod projection;
 mod queued_at;
 mod row_shuffle;

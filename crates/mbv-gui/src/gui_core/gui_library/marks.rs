@@ -20,7 +20,8 @@ use mbv_client_core::App;
 /// position (design D5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiPlayheadMarks {
-    /// The Emby item playing at the playhead (`gui_playing_track_id`).
+    /// The Emby or Subsonic track playing at the playhead
+    /// (`gui_playing_track_id`).
     pub music_track: Option<String>,
     /// The Audiobooks book playing at the playhead. `None` while the active
     /// slot is pending, so a pending book marks nothing (`playing_book_chapter`'s
