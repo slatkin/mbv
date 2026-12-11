@@ -355,8 +355,8 @@ fn a_detailed_episode_row_paints_the_playing_mark_and_the_shared_play_marks() {
         titles[0]
     );
     assert!(
-        titles[0].contains("font-weight: 400;"),
-        "the playing row's title is emphasised: {}",
+        titles[0].contains("font-weight: 600;"),
+        "a season's episode title is not bold: {}",
         titles[0]
     );
     assert_eq!(

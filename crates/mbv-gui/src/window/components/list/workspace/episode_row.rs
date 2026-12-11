@@ -5,12 +5,11 @@
 //! The row paints one title line and the episode's description under it. The
 //! title line is the episode's name, its trailing runtime, and the playing mark
 //! while the row plays, in the mark's own slot at the line's leading edge: the
-//! season band paints no number cell, so the slot stands where the table's
-//! number does, and it keeps its width while the row is no playing row, so a
-//! title never moves when playback starts. The playing row keeps the rest look —
-//! no playing fill and no emphasised title — because the level's `Seasons` root
-//! stops the active fill and the shared title derivation keeps the rest tone and
-//! weight, so the mark alone names the row (design D4, spec "A season band's
+//! slot exists only while the row plays, so a title carries no indent. Every
+//! title is bold, played or not. The playing row keeps the rest look — no
+//! playing fill — because the level's `Seasons` root stops the active fill and
+//! the shared title derivation keeps the rest tone, so the mark alone names the
+//! row (design D4, spec "A season band's
 //! playing row shows only the mark").
 //!
 //! The description wraps under the title line and is cut to two lines: the
@@ -41,6 +40,7 @@ use crate::window::truncate::{TextStyle, TruncateLines};
 
 use super::heights::{
     DESCRIPTION_CUT_HEIGHT, DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, DESCRIPTION_LINES,
+    DETAILED_ROW_HEIGHT,
 };
 use super::row::{name_button, playing_mark, row_attrs, trailing_cell};
 use super::source::WorkspaceCells;
@@ -50,6 +50,13 @@ use super::source::WorkspaceCells;
 /// around it.
 const ROW_PADDING_TOP_PX: f32 = 8.0;
 const ROW_PADDING_LEFT_PX: f32 = 12.0;
+
+/// The title line's height, in logical pixels: the row's height over its
+/// padding, gap, and the description's two lines. The line is the hover
+/// controls' positioning box, so they stand on the title line and never over the
+/// description.
+const TITLE_LINE_HEIGHT_PX: f32 =
+    DETAILED_ROW_HEIGHT - 2.0 * ROW_PADDING_TOP_PX - ROW_TEXT_GAP_PX - DESCRIPTION_CUT_HEIGHT;
 
 /// The gap between the title line and the description, in logical pixels.
 const ROW_TEXT_GAP_PX: f32 = 2.0;
@@ -74,7 +81,8 @@ pub(super) fn episode_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
             oncontextmenu: move |event: MouseEvent| context.call(event),
             ..row_attrs(paint),
             div {
-                class: "flex w-full min-w-0 items-center",
+                class: "relative flex w-full min-w-0 items-center",
+                style: "height: {TITLE_LINE_HEIGHT_PX}px;",
                 {playing_slot(paint)}
                 {name_button(paint)}
                 {trailing_cell(paint)}
@@ -85,16 +93,16 @@ pub(super) fn episode_row(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
 }
 
 /// The playing mark's place on the title line (design D6, spec "A season band's
-/// playing row shows only the mark"): the bars mark while the row plays, and the
-/// empty slot otherwise, so the mark shows where the table's number stands and
-/// no title moves when playback starts.
+/// playing row shows only the mark"): the bars mark while the row plays, and
+/// nothing otherwise, so a title carries no indent (user direction 2026-12-11).
 fn playing_slot(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
-    let mark = paint.row.playing.then(playing_mark);
     rsx! {
-        span {
-            class: "flex flex-none items-center",
-            style: "width: {PLAY_MARK_SLOT_PX}px;",
-            {mark}
+        if paint.row.playing {
+            span {
+                class: "flex flex-none items-center",
+                style: "width: {PLAY_MARK_SLOT_PX}px;",
+                {playing_mark()}
+            }
         }
     }
 }

@@ -33,8 +33,8 @@ use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
-use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::play_mark::{UNPLAYED_TITLE_WEIGHT, episode_progress};
 use crate::window::components::typed_text::TypedText;
 use crate::window::icons::PlayingBars;
 use crate::window::theme::canvas_var;
@@ -88,10 +88,14 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
 
 /// A row's title weight: the playing row's 600, otherwise the weight
 /// [`RowPlay`] derives from the row's carried state; a row that carries no
-/// state keeps 400. A `Tracklist` or `Seasons` row keeps the rest weight while
-/// it plays (change `artist-page-album-sections` design D2; change
-/// `shows-hero-season-sections` design D4).
+/// state keeps 400. A `Tracklist` row keeps the rest weight while it plays
+/// (change `artist-page-album-sections` design D2). A `Seasons` row is bold in
+/// every state (user direction 2026-12-11).
 fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
+    // A `Seasons` row's title is bold whether the episode is played or not.
+    if row.row.extra.look() == WorkspaceLook::Seasons {
+        return UNPLAYED_TITLE_WEIGHT;
+    }
     if row.row.playing {
         return match row.row.extra.look() {
             WorkspaceLook::Table => 600.0,

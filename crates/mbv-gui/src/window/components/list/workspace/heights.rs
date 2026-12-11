@@ -46,7 +46,7 @@ pub(super) const DESCRIPTION_CUT_HEIGHT: f32 = DESCRIPTION_LINES as f32 * DESCRI
 /// description cut to two lines. A leaf that carries no description paints one
 /// line at the same height, so a body's rows keep one pitch whichever
 /// description the Service gave.
-const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + DESCRIPTION_CUT_HEIGHT;
+pub(super) const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + DESCRIPTION_CUT_HEIGHT;
 
 /// The column header row's height, in logical pixels: the former table's
 /// `#`/`TITLE`/`TIME` line.
