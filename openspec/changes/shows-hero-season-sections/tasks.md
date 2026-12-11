@@ -2,7 +2,7 @@
 
 ## 1. The Hero body's frame
 
-- [ ] 1.1 In `bridge/frame/hero.rs`, rename `GuiHeroBodyFrame::Tracklist`'s
+- [x] 1.1 In `bridge/frame/hero.rs`, rename `GuiHeroBodyFrame::Tracklist`'s
   `tracks_landed` field to `sections_landed`, document it as every section
   having landed, and add `section_seed: Option<GuiSectionSeed>` (D9). Update every
   construction and match site that names the old field (`gui_core/gui_library/music/neutral.rs`,
