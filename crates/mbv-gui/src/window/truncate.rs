@@ -1,15 +1,24 @@
-//! The ellipsis in mbv (D12 of `replace-tauri-with-blitz`): the `Truncate`
-//! component and the pure cut function [`fit_text`] behind it. Blitz has no
-//! `text-overflow: ellipsis` (gap G1), so mbv measures the text itself over
-//! one process-wide parley context holding the seven bundled faces, and writes
-//! a cut text that ends in `…` when the full text does not fit.
+//! The ellipsis in mbv (D12 of `replace-tauri-with-blitz`): the `Truncate` and
+//! `TruncateLines` components and the pure cut functions [`fit_text`] and
+//! [`cut_lines`] behind them. Blitz has no `text-overflow: ellipsis` (gap G1),
+//! so mbv measures the text itself over one process-wide parley context holding
+//! the seven bundled faces, and writes a cut text that ends in `…` when the
+//! full text does not fit.
+//!
+//! `Truncate` cuts one line by the box's width. `TruncateLines` cuts a wrapped
+//! text by a line count: it wraps the text at the box's measured width, and a
+//! text that needs more lines than the box shows keeps the longest prefix whose
+//! text plus `…` still wraps within them. A wrapped box cannot cut with a
+//! `max-height` alone, because the clip falls mid-line and paints no ellipsis;
+//! the painter keeps its `max-height` and hidden overflow as the clip for the
+//! frames before the box reports.
 //!
 //! The box reports its own width: it attaches an `onresize` handler, and the
 //! first resolve that lays the box out queues the event (Blitz reports a box
 //! that has not reported yet). The handler writes the border-box width, and the
 //! cut re-runs on that width, on the text, and on the style. A box that has not
-//! reported yet holds a zero width, so it keeps its whole text and its
-//! `truncate` class clips it.
+//! reported yet holds a zero width, so it keeps its whole text and its clip
+//! hides the rest.
 
 use std::borrow::Cow;
 use std::sync::{LazyLock, Mutex};
@@ -19,6 +28,7 @@ use dioxus_native::prelude::*;
 use parley::style::{FontFamily, FontWeight, StyleProperty};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::window::input::f32_from_f64;
 use crate::window::net::font_bytes;
 
 /// The text style a call site measures (D12): the family, size, weight, and
@@ -93,7 +103,8 @@ impl TextStyle {
 /// measure runs on the core thread's render ticks and in tests.
 struct Measure {
     fonts: parley::FontContext,
-    layout: parley::LayoutContext,
+    /// No brush: the layouts carry glyphs alone, never a colour.
+    layout: parley::LayoutContext<()>,
 }
 
 static MEASURE: LazyLock<Mutex<Measure>> = LazyLock::new(|| Mutex::new(Measure::new()));
@@ -116,8 +127,14 @@ impl Measure {
         }
     }
 
-    /// The width of `text` at `style`, in CSS pixels, on one line.
-    fn width(&mut self, text: &str, style: &TextStyle) -> f32 {
+    /// The builder every measure starts from: `text` at `style`. Parley takes
+    /// letter spacing in pixels, so the em value scales by the font size here,
+    /// as the CSS `letter-spacing: <em>` does.
+    fn builder<'a>(
+        &'a mut self,
+        text: &'a str,
+        style: &TextStyle,
+    ) -> parley::RangedBuilder<'a, ()> {
         let mut builder = self
             .layout
             .ranged_builder(&mut self.fonts, text, 1.0, false);
@@ -126,14 +143,24 @@ impl Measure {
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-        // Parley takes letter spacing in pixels, so the em value scales by the
-        // font size here, as the CSS `letter-spacing: <em>` does.
         builder.push_default(StyleProperty::LetterSpacing(
             style.letter_spacing * style.size,
         ));
-        let mut layout = builder.build(text);
+        builder
+    }
+
+    /// The width of `text` at `style`, in CSS pixels, on one line.
+    fn width(&mut self, text: &str, style: &TextStyle) -> f32 {
+        let mut layout = self.builder(text, style).build(text);
         layout.break_all_lines(None);
         layout.width()
+    }
+
+    /// The lines `text` wraps to at `width` CSS pixels and `style`.
+    fn lines(&mut self, text: &str, style: &TextStyle, width: f32) -> usize {
+        let mut layout = self.builder(text, style).build(text);
+        layout.break_all_lines(Some(width));
+        layout.lines().count()
     }
 }
 
@@ -162,6 +189,30 @@ pub fn text_width(text: &str, style: &TextStyle) -> f32 {
         .width(text, style)
 }
 
+/// The byte index of the longest grapheme-cluster prefix of `text` that `fits`
+/// accepts, or `None` when it accepts none. The predicate is monotone — a
+/// longer prefix never needs fewer glyphs — so a binary search over the cluster
+/// boundaries finds the longest one.
+fn longest_fitting_end(text: &str, mut fits: impl FnMut(usize) -> bool) -> Option<usize> {
+    let ends: Vec<usize> = text
+        .grapheme_indices(true)
+        .map(|(index, cluster)| index + cluster.len())
+        .collect();
+    let mut low = 0;
+    let mut high = ends.len();
+    let mut best = None;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if fits(ends[mid]) {
+            best = Some(ends[mid]);
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    best
+}
+
 /// The longest text that fits `width` CSS pixels at `style` (D12): the text
 /// unchanged when it fits, else the longest grapheme-cluster prefix whose
 /// width plus the ellipsis width fits, ending in `…` (U+2026). A binary
@@ -188,33 +239,70 @@ pub fn fit_text(text: &str, style: &TextStyle, width: f64) -> String {
         return text.to_owned();
     }
     let ellipsis_width = f64::from(measure.width(ELLIPSIS, style));
-    let ends: Vec<usize> = text
-        .grapheme_indices(true)
-        .map(|(index, cluster)| index + cluster.len())
-        .collect();
-    let mut fits =
-        |end: usize| f64::from(measure.width(&text[..end], style)) + ellipsis_width <= width;
-    let mut low = 0;
-    let mut high = ends.len();
-    let mut best = None;
-    while low < high {
-        let mid = low + (high - low) / 2;
-        if fits(ends[mid]) {
-            best = Some(mid);
-            low = mid + 1;
-        } else {
-            high = mid;
-        }
-    }
-    match best {
-        Some(index) => format!("{}\u{2026}", &text[..ends[index]]),
+    let fits = |end: usize| f64::from(measure.width(&text[..end], style)) + ellipsis_width <= width;
+    match longest_fitting_end(text, fits) {
+        Some(end) => format!("{}{ELLIPSIS}", &text[..end]),
         // Even the ellipsis does not fit; the box clips it.
         None => ELLIPSIS.to_owned(),
     }
 }
 
+/// The text `text` cut to `lines` wrapped lines at `width` CSS pixels and
+/// `style` (the boxes that show a paragraph rather than a line): `None` while
+/// the whole text wraps within `lines` lines, else the longest
+/// grapheme-cluster prefix whose text plus `…` still wraps within them, ending
+/// in `…` (U+2026), with the whitespace the cut left before the ellipsis
+/// dropped.
+///
+/// The wrap is the painted box's: the same face, size, weight, and letter
+/// spacing ([`TextStyle`]), at the box's own content width. A box whose width
+/// is zero or less has not been measured yet — the same case [`fit_text`]
+/// keeps — and answers `None`, so it keeps its whole text and its painter's
+/// `max-height` and hidden overflow clip it.
+///
+/// # Panics
+/// Panics when the process measure is poisoned — only possible if a caller
+/// panicked while holding it.
+#[must_use]
+pub fn cut_lines(text: &str, style: &TextStyle, width: f64, lines: usize) -> Option<String> {
+    const ELLIPSIS: &str = "\u{2026}";
+    if width <= 0.0 {
+        return None;
+    }
+    let width = f32_from_f64(width);
+    let lines = lines.max(1);
+    let mut measure = MEASURE.lock().expect("the measure is not poisoned");
+    if measure.lines(text, style, width) <= lines {
+        return None;
+    }
+    let fits = |end: usize| {
+        let cut = format!("{}{ELLIPSIS}", text[..end].trim_end());
+        measure.lines(&cut, style, width) <= lines
+    };
+    match longest_fitting_end(text, fits) {
+        Some(end) => Some(format!("{}{ELLIPSIS}", text[..end].trim_end())),
+        // Even the ellipsis alone needs more lines; the box clips it.
+        None => Some(ELLIPSIS.to_owned()),
+    }
+}
+
 #[cfg(test)]
 mod tests;
+
+/// The `onresize` handler every measuring box attaches: it writes the box's
+/// measured border-box width, deduped at half a pixel, so the cut re-runs on the
+/// width the text wraps in.
+fn report_width(mut width: Signal<f64>) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let measured = border.width;
+        if (*width.peek() - measured).abs() > 0.5 {
+            width.set(measured);
+        }
+    }
+}
 
 /// The `Truncate` component (D12): the port of a text box whose the former client markup
 /// carries the `truncate` class. It renders the box with the call site's
@@ -261,7 +349,7 @@ pub fn Truncate(props: TruncateProps) -> Element {
     // The box's measured width, in CSS pixels (D12): the `onresize` handler
     // writes the border-box width, and the cut re-runs on it, on the text, and
     // on the style.
-    let mut width = use_signal(|| 0.0_f64);
+    let width = use_signal(|| 0.0_f64);
     use_effect(use_reactive(
         (&props.text, &props.style),
         move |(text, style)| {
@@ -284,17 +372,59 @@ pub fn Truncate(props: TruncateProps) -> Element {
         div {
             class: "{class}",
             style: "{props.css}",
-            onresize: move |event: Event<ResizeData>| {
-                let Ok(border) = event.data().get_border_box_size() else {
-                    return;
-                };
-                let measured = border.width;
-                if (*width.peek() - measured).abs() > 0.5 {
-                    width.set(measured);
-                }
-            },
+            onresize: report_width(width),
             ..props.attrs,
             "{display}"
+        }
+    }
+}
+
+/// The props of a [`TruncateLines`] box: the full text, the lines it shows, and
+/// the box's own paint.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct TruncateLinesProps {
+    /// The full text.
+    pub text: String,
+    /// The lines the box shows before it cuts the text.
+    pub lines: usize,
+    /// The call site's class string, painted as it stands: a wrapped box keeps
+    /// its own wrapping classes, so no `truncate` class is appended.
+    #[props(default)]
+    pub class: String,
+    /// The call site's inline `style:` string — the colour, the font size, and
+    /// the leading the text paints at (which the [`TextStyle`] only mirrors for
+    /// the measure), and the `max-height` the box clips with until the box
+    /// reports its width.
+    #[props(default)]
+    pub css: String,
+    /// The further attributes the call site's box carries beside its classes and
+    /// style — the `data-*` paint hooks the painter sets on the same box.
+    #[props(default)]
+    pub attrs: Vec<Attribute>,
+    /// The style the class string names, for the measure.
+    pub style: TextStyle,
+}
+
+/// The wrapped cut (the boxes that show a paragraph rather than a line): the
+/// text wrapped at the box's own width, showing `lines` lines of it and ending
+/// in `…` while it needs more. Blitz paints no `-webkit-line-clamp`, so the cut
+/// is [`cut_lines`], and the call site keeps its `max-height` and hidden
+/// overflow as the clip for the frames before the box reports its width.
+#[component]
+pub fn TruncateLines(props: TruncateLinesProps) -> Element {
+    // The box's measured width, in CSS pixels: the `onresize` handler writes
+    // the border-box width, and reading it here re-runs the cut on every
+    // resize, on the text, and on the style.
+    let width = use_signal(|| 0.0_f64);
+    let painted = cut_lines(&props.text, &props.style, width.cloned(), props.lines)
+        .unwrap_or_else(|| props.text.clone());
+    rsx! {
+        div {
+            class: "{props.class}",
+            style: "{props.css}",
+            onresize: report_width(width),
+            ..props.attrs,
+            "{painted}"
         }
     }
 }

@@ -50,7 +50,7 @@ use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
 use crate::window::theme::{album_header_text_style, canvas_var};
-use crate::window::truncate::Truncate;
+use crate::window::truncate::{TextStyle, Truncate, TruncateLines};
 
 use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
 use super::source::{Section, WorkspaceCells};
@@ -114,18 +114,18 @@ const SECTION_BLOCK_TEXT_HEIGHT_PX: f32 = SECTION_BLOCK_HEIGHT - 2.0 * SECTION_B
 /// The gap between the block's overview and its facts, in logical pixels.
 const SECTION_BLOCK_TEXT_GAP_PX: f32 = 6.0;
 
-/// The lines the overview fills before the block cuts it (design D5): the text
-/// column's height above the facts line and the gap between them. The overview
-/// wraps to the text column's width, and the block cuts the rest, because Blitz
-/// paints no line clamp.
-const SECTION_BLOCK_OVERVIEW_LINES: f32 =
-    (SECTION_BLOCK_TEXT_HEIGHT_PX - SECTION_BLOCK_FACTS_HEIGHT_PX - SECTION_BLOCK_TEXT_GAP_PX)
-        / DESCRIPTION_LINE_HEIGHT;
+/// The lines the overview shows before the block cuts it (design D5): the text
+/// column's 96 px, less the facts line and the gap above it, over the block's
+/// line height — four lines. The overview wraps to the text column's width and
+/// the block cuts the rest with the shared ellipsis, because Blitz paints no
+/// line clamp.
+const SECTION_BLOCK_OVERVIEW_LINES: u16 = 4;
 
-/// The overview's cut height, in logical pixels: the lines it fills at their line
-/// height, which the block sets as the text box's `max-height`.
+/// The overview's cut height, in logical pixels: the lines it shows at their
+/// line height, which the block sets as the text box's `max-height` for the
+/// frames before the box reports its width.
 pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
-    SECTION_BLOCK_OVERVIEW_LINES * DESCRIPTION_LINE_HEIGHT;
+    SECTION_BLOCK_OVERVIEW_LINES as f32 * DESCRIPTION_LINE_HEIGHT;
 
 /// The header's one line (design D6): the section's name in the colour of its
 /// position, its subtitle while the Service names one, and the chevron its open
@@ -221,10 +221,11 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
 /// whose Service names no image and no overview paints neither, and the block
 /// keeps its height.
 ///
-/// The overview wraps to the text column's width and the block cuts it at the
+/// The overview wraps to the text column's width and the block cuts it after the
 /// lines the column holds above the facts, because Blitz paints no line clamp:
-/// the box's `max-height` and hidden overflow do the cut, so a long overview
-/// never grows the row.
+/// the shared wrapped cut ends the text in `…`, and the box's `max-height` and
+/// hidden overflow clip the frames before it reports its width, so a long
+/// overview never grows the row.
 fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let block_style = format!(
         "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; gap: {SECTION_BLOCK_GAP_PX}px; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
@@ -253,11 +254,18 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                 class: "flex min-w-0 flex-1 flex-col",
                 style: "height: {SECTION_BLOCK_TEXT_HEIGHT_PX}px; gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
                 if let Some(overview) = overview {
-                    div {
-                        class: "min-w-0",
-                        style: "{overview_style}",
-                        "data-list-section-overview": "{overview}",
-                        "{overview}"
+                    TruncateLines {
+                        text: overview.clone(),
+                        lines: usize::from(SECTION_BLOCK_OVERVIEW_LINES),
+                        class: "min-w-0".to_owned(),
+                        css: overview_style,
+                        style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                        attrs: vec![Attribute::new(
+                            "data-list-section-overview",
+                            overview,
+                            None,
+                            false,
+                        )],
                     }
                 }
                 if !facts.is_empty() {

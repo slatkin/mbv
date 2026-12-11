@@ -32,13 +32,14 @@ pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = DESCRIPTION_FONT_PX * 1.5;
 
 /// The lines a `Seasons` leaf's description shows before its box cuts the rest
 /// (change `shows-hero-season-sections` design D6): Blitz has no line clamp, so
-/// the painter wraps the text and clips it at these lines' height.
-pub(super) const DESCRIPTION_LINES: f32 = 2.0;
+/// the painter wraps the text and cuts it after these lines with the shared
+/// ellipsis (`truncate::cut_lines`).
+pub(super) const DESCRIPTION_LINES: u16 = 2;
 
 /// The description's cut height, in logical pixels: the lines it shows at their
 /// line height, which the painter sets as the box's `max-height`
 /// (`episode_row.rs`).
-pub(super) const DESCRIPTION_CUT_HEIGHT: f32 = DESCRIPTION_LINES * DESCRIPTION_LINE_HEIGHT;
+pub(super) const DESCRIPTION_CUT_HEIGHT: f32 = DESCRIPTION_LINES as f32 * DESCRIPTION_LINE_HEIGHT;
 
 /// A `Seasons` body's leaf height, in logical pixels (change
 /// `shows-hero-season-sections` design D6): the episode's title line, then its
