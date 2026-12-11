@@ -28,9 +28,10 @@ body goes and the two grouped pages read as one design.
 - The season dropdown goes, with the static `Season` heading and the
   number-only labels it carried, and so does the body's Left and Right season
   stepping. The Client core keeps no selected season for the Hero.
-- The core loads every season's episodes for the shown series, one season per
-  pass, so the body can fold with no round trip, and the body reports whether
-  every season has landed so the window opens no section too early.
+- The core loads every season's episodes for the shown series a few at a time,
+  through the Shows in-view loader's one bound, so the body can fold with no
+  round trip, and the body reports whether every season has landed so the window
+  opens no section too early.
 - A pressed season row in the Shows All tree shows its series in the Hero, opens
   that season's section, and closes the rest; the tree's own rows and open nodes
   do not change.

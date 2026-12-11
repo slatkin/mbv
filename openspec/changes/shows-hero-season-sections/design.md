@@ -206,24 +206,32 @@ existing collection paths (the tree's season rows take the same three).
 *Alternative: give the Hero's buttons a mode that follows the selected season.*
 Rejected by decision A of the proposal: the Hero's buttons are series-wide.
 
-### D8. Every season's episodes load, one season per pass
+### D8. Every season's episodes load through the bounded in-view loader
 
-`ensure_dependents` walks the series' seasons and starts
-`App::fetch_series_season_episodes` for the first season whose list has not
-landed and is not in flight, one season per pass, exactly as `ensure_root`
-opens one member library per pass. Each landing raises
-`ClientLibraryEffect::SeriesContentChanged`, which re-runs the ladder for the
-next season. `sections_landed` is true when the cached detail holds an episode
-list for each of the series' seasons, so a season that landed with no episode
-counts as arrived.
+The shown series' seasons load through the Shows in-view loader
+(`gui_core/gui_library/shows_open_loads.rs`, `SHOWS_OPEN_LOAD_LIMIT`), the one
+the tree's open rows already use. Its pump starts the seasons of the series the
+Hero shows beside the seasons of the open rows, in one budget of four loads at a
+time: a series fills in a few seasons at a time, the rest wait their turn, and
+each season's landing starts the next waiting one through
+`ClientLibraryEffect::SeriesContentChanged`. The seasons need no in-view report,
+because the core's own selection and cached detail name them, so a Hero that
+paints while the Shows tree reports nothing — a Favourites view, a tree with
+every row closed — loads them too. `sections_landed` is true when the cached
+detail holds an episode list for each of the series' seasons, so a season that
+landed with no episode counts as arrived.
 
-A season's already-cached list is never re-requested
-(`fetch_series_season_episodes` dedupes), and a season whose fetch failed counts
-as not arrived, so a later pass retries through the same call.
+The pump runs on the triggers the loader already had — each report, each series
+or season landing, the Shows open, and a series pick — and never on a frame
+pass, so a sustained outage retries nothing. A failed season counts as not
+arrived rather than as landed: the one season fetch sends
+`SeriesEvent::SeasonEpisodesLoadFailed` and caches no empty list, so no path can
+store a failure as a season the view paints, and the next trigger asks again.
 
-*Alternative: a core-side bounded fan-out like `request_albums_tracks`.*
-Rejected: the GUI already has the per-pass ladder for member libraries, and one
-request per pass needs no new core queue or cap.
+*Alternative: keep a per-pass ladder, one season per pass, as `ensure_root` opens
+one member library per pass.* Rejected: the pass runs on every frame and never
+waits for a landing, so a long series starts a request per frame — a burst, not a
+queue — and a failed season is only retried by whichever path cached it.
 
 ### D9. A pressed tree season row shows its series and opens that season
 

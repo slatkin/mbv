@@ -6,8 +6,8 @@
 //! Shows destination has one view mode, the series list, which the load pass's
 //! root step settles, so no mode command exists.
 //! Every action runs the TUI's existing level-building and fetch functions, so
-//! the two Clients cannot drift: the series load is `fetch_series_detail`, and
-//! the seasons' episode loads are the destination pass's (design D8). The TUI
+//! the two Clients cannot drift: the series load is `fetch_series_detail_quiet`,
+//! and the seasons' episode loads are the in-view loader's (design D8). The TUI
 //! never reads any of it.
 //!
 //! Every step is a free function over the `App` the GUI core owns, with the
@@ -73,9 +73,12 @@ pub(in crate::gui_core::gui_library) fn tv_library(app: &App, lib_idx: usize) ->
 }
 
 /// Open the Shows library `lib_idx` (design D12, D8; gui-one-destination-ensure
-/// design D4): the open asks for the section lists, and the destination's load
-/// pass root step settles the series list. The TUI's own activation, which an empty stack needs,
-/// is that root step too. A `lib_idx` that names no Shows library is an
+/// design D4): the open asks for the section lists, the destination's load
+/// pass root step settles the series list, and the in-view loader's pump starts
+/// the seasons the shown series already misses (change
+/// `shows-hero-season-sections` D8), so an opening is one of the triggers a
+/// failed season waits for. The TUI's own activation, which an empty stack
+/// needs, is that root step too. A `lib_idx` that names no Shows library is an
 /// ignored command.
 pub(in crate::gui_core::gui_library) fn open_tv(
     app: &mut App,
@@ -97,6 +100,7 @@ pub(in crate::gui_core::gui_library) fn open_tv(
     core.ensure_gui_destination(GuiDestinationKind::Shows { lib_idx });
     *gui = std::mem::take(core.gui_state_mut());
     *app = core.into_app();
+    super::shows_open_loads::pump_shows_open_loads(app, gui);
 }
 
 /// Start the Shows library's root load (gui-one-destination-ensure design D3):
@@ -114,8 +118,12 @@ pub(in crate::gui_core::gui_library) fn load_shows_root(app: &mut App, lib_idx: 
 /// Select the series the Hero shows (design D12): the selection's series and
 /// the series-detail load — the trigger that today lives only in the
 /// presenting Client's workspace push (`push_tv_workspace_content`), so a
-/// Client that keeps no shell state starts it here. A stale frame's id — a
-/// series the destination does not hold — is an ignored command. Returns
+/// Client that keeps no shell state starts it here. The load is the quiet
+/// in-view one, so its landing arms no season of its own and the in-view
+/// loader starts every season of the shown series within its one budget
+/// (change `shows-hero-season-sections` D8); the pick pumps the loader, so a
+/// press is one of the triggers a failed season waits for. A stale frame's id —
+/// a series the destination does not hold — is an ignored command. Returns
 /// whether the series was selected.
 pub(in crate::gui_core::gui_library) fn select_tv_series(
     app: &mut App,
@@ -140,7 +148,8 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
         super::shows_projection::keys::ShowsBranch::Letter,
         series_id,
     ));
-    app.fetch_series_detail(series_id);
+    app.fetch_series_detail_quiet(series_id);
+    super::shows_open_loads::pump_shows_open_loads(app, gui);
     true
 }
 
@@ -150,9 +159,10 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
 /// press number. The caller keeps the pressed season row as the picked one, so
 /// the tree stays highlighted there.
 ///
-/// The press starts no season load of its own: the destination's pass loads
-/// every season's episodes, one season per pass (design D8). A `lib_idx` that
-/// names no Shows library, and a stale frame's series, change nothing.
+/// The press starts no season load of its own: the select's pump lets the
+/// in-view loader start every season of the shown series, within its budget
+/// (design D8). A `lib_idx` that names no Shows library, and a stale frame's
+/// series, change nothing.
 pub(in crate::gui_core::gui_library) fn select_tv_season(
     app: &mut App,
     gui: &mut GuiClientState,

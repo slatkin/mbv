@@ -5,10 +5,10 @@
 //! start a dependent load before its root list, and a destination with no
 //! work for a step still takes the step as a no-op.
 //!
-//! A step that calls for a load ends the pass (design D3), as the Shows root
-//! load returned after `fetch_series_detail`, so no two steps start their
-//! requests in one pass. A step reached in a later pass keeps its own
-//! idempotent guard, so a repaint never repeats a request.
+//! A step that calls for a load ends the pass (design D3), as the Shows
+//! selection load returned after `fetch_series_detail_quiet`, so no two steps
+//! start their requests in one pass. A step reached in a later pass keeps its
+//! own idempotent guard, so a repaint never repeats a request.
 //!
 //! Two callers reach the pass: the `mbv-gui` crate's frame path, through
 //! [`GuiCore::ensure_gui_active_destination`], and the destination's open step,
@@ -410,17 +410,16 @@ fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome 
 }
 
 /// The Shows destination's site (design D3): the root step starts the All
-/// series list when the library holds none, the selection step starts the
-/// Hero series' detail, and the dependents step starts one season's episodes
-/// per pass once that detail is cached (change
-/// `shows-hero-season-sections` design D8).
+/// series list when the library holds none, and the selection step starts the
+/// Hero series' detail as a quiet in-view load, so the destination's in-view
+/// loader starts every season of the shown series (change
+/// `shows-hero-season-sections` D8) and no season load rides a pass.
 ///
 /// An aggregate Shows destination takes its root step over the checked
 /// members instead (change `aggregate-libraries` design D4): each member
 /// settles its own All series root through the same activation and All-mode
-/// path, one member per pass. The selection and dependent steps read the
-/// union projection (`shows_subject`), so they work from the members'
-/// merged series roots.
+/// path, one member per pass. The selection step reads the union projection
+/// (`shows_subject`), so it works from the members' merged series roots.
 #[derive(Debug)]
 struct ShowsLoads {
     lib_idx: usize,
@@ -442,6 +441,10 @@ impl GuiDestinationLoads for ShowsLoads {
         GuiStepOutcome::LoadStarted
     }
 
+    /// Start the Hero series' detail as a quiet in-view load (design D6): its
+    /// landing arms no season of its own, so the in-view loader's pump owns
+    /// every season of the shown series, within its one budget (change
+    /// `shows-hero-season-sections` D8).
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
         let Some(series_id) =
             super::shows_projection::items::shows_subject_series(app, gui, self.lib_idx)
@@ -451,33 +454,8 @@ impl GuiDestinationLoads for ShowsLoads {
         if app.series_detail(&series_id).is_some() {
             return GuiStepOutcome::Continue;
         }
-        app.fetch_series_detail(&series_id);
+        app.fetch_series_detail_quiet(&series_id);
         GuiStepOutcome::LoadStarted
-    }
-
-    fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
-        let Some(series_id) =
-            super::shows_projection::items::shows_subject_series(app, gui, self.lib_idx)
-        else {
-            return;
-        };
-        // The Hero's body paints one section per season (change
-        // `shows-hero-season-sections` design D8), so every season's list
-        // loads: one season per pass, the first whose list has not landed and
-        // is not in flight. Each landing re-runs the ladder for the next one.
-        let Some(season_id) = app.series_detail(&series_id).and_then(|detail| {
-            detail
-                .seasons
-                .iter()
-                .find(|season| {
-                    !detail.episodes.contains_key(&season.id)
-                        && !app.series_season_loading(&series_id, &season.id)
-                })
-                .map(|season| season.id.clone())
-        }) else {
-            return;
-        };
-        app.fetch_series_season_episodes(series_id, season_id);
     }
 }
 

@@ -1,13 +1,17 @@
 //! The Shows in-view loader (gui-list-header-buttons design D5): the open
-//! series and season rows a Shows list paints drive one bounded set of loads,
-//! so a row that comes into view shows its children and a row the list scrolled
-//! past never loads.
+//! series and season rows a Shows list paints, and the series the shows Hero
+//! paints, drive one bounded set of loads, so a row that comes into view shows
+//! its children, a season of a shown series fills in, and a row the list
+//! scrolled past never loads.
 //!
 //! The window knows which open rows it paints and the core knows what each row
 //! still misses, so one command (`GuiLibraryCommand::ShowsOpenInView`) carries
 //! the report and no coordinates. Each report replaces the last: one Shows list
 //! paints at a time, so a row that leaves the view leaves the report with it and
-//! its load never starts (spec "A row scrolled past").
+//! its load never starts (spec "A row scrolled past"). The Hero needs no report:
+//! its series and its seasons come from the core's own selection and cache, so
+//! every season of the shown series loads wherever the list reports nothing —
+//! its Favourites view, or a Hero whose tree rows are all closed.
 //!
 //! The loads the loader started and the pump that starts them are GUI-only, so
 //! they live here; the report itself is stored in `GuiClientState`, and the
@@ -25,7 +29,8 @@ use super::tabs;
 /// The loads this loader runs at one time (design D5): the rest wait for a
 /// landing. The series cache cap stays at its own size, and the view never
 /// shows more open series than the cap holds, so an in-view series is not
-/// evicted by its neighbours.
+/// evicted by its neighbours. The Hero's seasons share the same budget, so a
+/// long series never runs a burst of its own.
 pub(crate) const SHOWS_OPEN_LOAD_LIMIT: usize = 4;
 
 /// The open Shows rows one report names (design D5), in paint order: the source
@@ -66,44 +71,54 @@ impl GuiCore {
         self.pump_gui_shows_open_loads();
     }
 
-    /// Start the loads the stored in-view report misses (design D5): the
-    /// report handler runs it after each report, and the store seam runs it
-    /// after each series landing.
+    /// Start the loads the in-view report and the shown series miss (design
+    /// D5): the report handler runs it after each report, and the store seam
+    /// runs it after each series or season landing.
     pub(crate) fn pump_gui_shows_open_loads(&mut self) {
         pump_shows_open_loads(&mut self.app, &mut self.gui);
     }
 }
 
-/// Start the loads the stored in-view report misses, up to
-/// [`SHOWS_OPEN_LOAD_LIMIT`] at once (design D5): the free function the store
-/// seam's `SeriesContentChanged` effect and the report handler both run.
+/// Start the loads the in-view report and the shown series miss, up to
+/// [`SHOWS_OPEN_LOAD_LIMIT`] at once (design D5, and change
+/// `shows-hero-season-sections` D8 for the Hero's seasons): the free function
+/// the store seam's `SeriesContentChanged` effect, the report handler, the
+/// Shows open, and the series pick all run.
 ///
-/// Nothing starts while the active destination is not the report's Shows
-/// library, because the report then describes a list the Client no longer
-/// paints. A started load whose fetch the core no longer runs, or whose detail
-/// has already landed, drops out first, so a landing or a failed fetch frees its
-/// slot. A failed first load caches nothing (its event retires the marks), so
-/// the next report or landing's pump starts it again; the failure itself raises
-/// no effect, so a sustained outage never retries without backoff. A series
-/// whose detail is stale keeps its slot while its refresh runs,
-/// because the detail the cache still paints is not the landing the loader
-/// waits for. The series rows start before the season rows, in report order, and
-/// a season starts only once its series' detail is cached. A stale entry starts
-/// through its refetch, so a refresh keeps the content the view paints (design
-/// D9).
+/// Nothing starts while the active destination is not a Shows library, because
+/// the report then describes a list the Client no longer paints. A started load
+/// whose fetch the core no longer runs, or whose detail has already landed,
+/// drops out first, so a landing or a failed fetch frees its slot. A failed
+/// load caches nothing (its event retires the marks), so the next report,
+/// landing, or pick starts it again; the failure itself raises no effect, so a
+/// sustained outage never retries without backoff. A series whose detail is
+/// stale keeps its slot while its refresh runs, because the detail the cache
+/// still paints is not the landing the loader waits for. The series rows start
+/// before the season rows, in report order, and a season starts only once its
+/// series' detail is cached. A stale entry starts through its refetch, so a
+/// refresh keeps the content the view paints (design D9).
+///
+/// The seasons the Hero shows start last, from the cached detail alone: they
+/// need no report, so every season of a shown series loads in any Shows view,
+/// and the seasons of the open tree rows and of the Hero share one budget.
 pub(crate) fn pump_shows_open_loads(app: &mut App, gui: &mut GuiClientState) {
-    let Some(report) = gui.shows_open_in_view.clone() else {
+    let Some(lib_idx) = active_shows_library(app) else {
         return;
     };
-    if !is_active_shows_library(app, report.lib_idx) {
-        return;
-    }
+    let report = gui
+        .shows_open_in_view
+        .clone()
+        .filter(|report| report.lib_idx == lib_idx);
     gui.shows_open_series_loads.retain(|series_id| {
         app.series_detail_loading(series_id)
             && (app.series_detail(series_id).is_none() || app.series_detail_stale(series_id))
     });
     gui.shows_open_season_loads
         .retain(|(series_id, season_id)| app.series_season_loading(series_id, season_id));
+    let Some(report) = report else {
+        start_hero_season_loads(app, gui, lib_idx);
+        return;
+    };
     for series_id in &report.series {
         if in_flight_loads(gui) >= SHOWS_OPEN_LOAD_LIMIT {
             return;
@@ -124,28 +139,64 @@ pub(crate) fn pump_shows_open_loads(app: &mut App, gui: &mut GuiClientState) {
         if in_flight_loads(gui) >= SHOWS_OPEN_LOAD_LIMIT {
             return;
         }
-        if !season_missing(app, series_id, season_id) {
-            continue;
+        start_season_load(app, gui, series_id, season_id);
+    }
+    start_hero_season_loads(app, gui, lib_idx);
+}
+
+/// Start the seasons the Hero's shown series misses (change
+/// `shows-hero-season-sections` D8): the cached detail names them, so a season
+/// of a shown series loads with no press and however the list paints, and each
+/// landing's pump starts the next one while the budget holds. A Hero that
+/// shows an episode or nothing starts none, and a series whose detail has not
+/// landed has no season to start.
+fn start_hero_season_loads(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+    let Some(series_id) = super::shows_projection::items::shows_subject_series(app, gui, lib_idx)
+    else {
+        return;
+    };
+    let Some(detail) = app.series_detail(&series_id) else {
+        return;
+    };
+    let season_ids: Vec<String> = detail
+        .seasons
+        .iter()
+        .map(|season| season.id.clone())
+        .collect();
+    for season_id in season_ids {
+        if in_flight_loads(gui) >= SHOWS_OPEN_LOAD_LIMIT {
+            return;
         }
-        if app.series_season_stale(series_id, season_id) {
-            app.refetch_series_season_episodes(series_id.clone(), season_id.clone());
-        } else {
-            app.fetch_series_season_episodes_in_view(series_id.clone(), season_id.clone());
-        }
-        if app.series_season_loading(series_id, season_id) {
-            gui.shows_open_season_loads
-                .insert((series_id.clone(), season_id.clone()));
-        }
+        start_season_load(app, gui, &series_id, &season_id);
     }
 }
 
-/// Whether the active destination is the report's Shows library: the list the
-/// report describes is the one the Client paints.
-fn is_active_shows_library(app: &App, lib_idx: usize) -> bool {
-    matches!(
-        tabs::active_destination(app),
-        Some(GuiDestinationKind::Shows { lib_idx: active }) if active == lib_idx
-    )
+/// Start one season's episode fetch through the loader's own store (design D5,
+/// D9): a stale season takes its refetch, which keeps the content the view
+/// paints, and any other missing season takes the first load. The store records
+/// only a load this call started, so the in-flight count is the loader's.
+fn start_season_load(app: &mut App, gui: &mut GuiClientState, series_id: &str, season_id: &str) {
+    if !season_missing(app, series_id, season_id) {
+        return;
+    }
+    if app.series_season_stale(series_id, season_id) {
+        app.refetch_series_season_episodes(series_id.to_owned(), season_id.to_owned());
+    } else {
+        app.fetch_series_season_episodes(series_id.to_owned(), season_id.to_owned());
+    }
+    if app.series_season_loading(series_id, season_id) {
+        gui.shows_open_season_loads
+            .insert((series_id.to_owned(), season_id.to_owned()));
+    }
+}
+
+/// The Shows library the Client paints, while it paints one: the report's and
+/// the Hero's loads start only for the library whose list is on screen.
+fn active_shows_library(app: &App) -> Option<usize> {
+    match tabs::active_destination(app) {
+        Some(GuiDestinationKind::Shows { lib_idx }) => Some(lib_idx),
+        _ => None,
+    }
 }
 
 /// The loads this loader has running: the ones whose fetch the core still
