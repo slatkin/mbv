@@ -1049,12 +1049,12 @@ Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one coll
 
 ### Requirement: The collection dropdown sits in the list header and no pill row remains
 
-The GUI Library panel SHALL show no pill row and no selector row between the top bar and the list in any destination. The collection dropdown trigger SHALL sit in the list header on the title's line and SHALL show that it opens a menu. Where the destination paints a view dropdown, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger; otherwise it SHALL sit directly to the left of the sort control where one paints, and at the right end of the line where none does. The open dropdown SHALL open under its trigger, over the list.
+The GUI Library panel SHALL show no pill row and no selector row between the top bar and the list in any destination. The collection dropdown trigger SHALL sit in the list header on the title's line and SHALL show that it opens a menu. A list that offers a filter SHALL paint its filter field on that line, between the heading and the control group, so the list paints no second row for it. Where the destination paints a view dropdown, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger; otherwise it SHALL sit directly to the left of the sort control where one paints, and at the right end of the line where none does. The open dropdown SHALL open under its trigger, over the list.
 
 #### Scenario: Podcasts header
 
 - **WHEN** the Podcasts destination paints
-- **THEN** the list header's title line shows the Service mark at the left, the refresh button, the dropdown trigger, and the sort control at the right end, and nothing else
+- **THEN** the list header's title line shows the Service mark at the left, the filter field, the refresh button, the dropdown trigger, and the sort control at the right end, and nothing else
 - **AND** no row of pills or selector controls shows between the top bar and the list
 
 #### Scenario: A feed-group header paints both triggers

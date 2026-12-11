@@ -15,8 +15,9 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiChoiceFrame, GuiChoiceId, GuiChoiceMarkFrame, GuiListFrame, GuiListHeaderFrame,
-    GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
+    GuiChoiceFrame, GuiChoiceId, GuiChoiceMarkFrame, GuiListFilterFrame, GuiListFrame,
+    GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListShape,
+    GuiServiceMarkFrame,
 };
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::{GuiListLayout, GuiListSort, GuiListSortFrame, GuiSortTarget};
@@ -220,6 +221,61 @@ fn a_named_mark_paints_the_destination_name_beside_the_mark() {
 fn the_title_line_paints_its_parts_in_the_named_order() {
     let doc = mounted(frame(full_header()));
     assert_eq!(title_line(&doc), TITLE_LINE);
+}
+
+/// The heading line's parts a filtering list paints, by each part's own hook:
+/// the heading, the `/` filter, and one control.
+const FILTERING_LINE: [&str; 3] = [
+    "data-library-list-mark",
+    "data-library-filter",
+    "data-library-refresh",
+];
+
+/// A header that paints a filter beside its heading, as every filtering Library
+/// list does.
+fn filtering_header() -> GuiListHeaderFrame {
+    let mut header = full_header();
+    header.filter = Some(GuiListFilterFrame {
+        placeholder: "Filter items".to_owned(),
+        label: "Filter library".to_owned(),
+    });
+    header
+}
+
+/// Contract (user request 2026-12-11): the `/` filter paints on the heading
+/// line, inside the band, between the heading and the control group, so the list
+/// paints no row of its own for the filter.
+#[test]
+fn the_filter_paints_on_the_heading_line_between_the_heading_and_the_controls() {
+    let doc = mounted(frame(filtering_header()));
+    let dom = doc.inner();
+    let selector = FILTERING_LINE.map(|part| format!("[{part}]")).join(", ");
+    let nodes = dom
+        .query_selector_all(&selector)
+        .expect("the selector is valid");
+
+    let painted: Vec<&str> = nodes
+        .into_iter()
+        .filter_map(|id| dom.get_node(id))
+        .filter_map(|node| {
+            FILTERING_LINE
+                .into_iter()
+                .find(|part| node.attr((*part).into()).is_some())
+        })
+        .collect();
+    assert_eq!(
+        painted, FILTERING_LINE,
+        "the filter did not paint between the heading and the controls"
+    );
+    assert_eq!(
+        values(
+            &doc,
+            "[data-bar=\"list-header\"] [data-library-filter]",
+            "data-library-filter"
+        ),
+        vec![String::new()],
+        "the filter painted outside the heading band"
+    );
 }
 
 /// Contract (task 3.4, design D7): the List layout switch paints the three

@@ -1437,19 +1437,26 @@ button[data-control] {
 }
 
 /* The Library list's heading line: the destination's mark or title at the
-   leading edge, and its trailing control group at the other. The filter field
-   under it is FIELD BASE's (`library_list_header.rs`). The heading text is the
+   leading edge, the `/` filter field in the middle, and its trailing control
+   group at the other. The heading text is the
    window's one 14 px heading run, and the selection label beside the controls is
    the canvas's mono detail line. */
 [data-bar="list-header"] {
 	--bar-height: 28px;
-	/* The heading's container (`library_list_header.rs`) owns the line's 16 px
-	   inset: the band itself keeps no padding, as the line it replaces had
-	   none. */
+	/* The heading's container (`library_list_header.rs`) owns the line's 8 px
+	   inset, the rows' own text inset; the band itself keeps no padding. */
 	--bar-padding: 0;
 	--bar-gap: 12px;
 	--bar-trail-gap: 6px;
 	--bar-fill: none;
+}
+
+/* The Library list's filter field, on the heading line (user request
+   2026-12-11): the line's own height, taking the space between the heading and
+   the control group, so the field and the title share one line. */
+[data-bar="list-header"] [data-field="filter"] {
+	--field-flex: 1 1 0;
+	--field-height: 24px;
 }
 
 [data-library-list-title] {

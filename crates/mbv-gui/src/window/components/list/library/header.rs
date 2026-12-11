@@ -28,11 +28,11 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
 use crate::gui_core::{GuiListLayout, GuiListSortFrame};
 use crate::window::components::bar::{
-    Bar, BarIcon, BarInk, BarLook, BarMark, BarMenu, BarSegmentProps, BarSlot, BarTab, BarText,
+    Bar, BarField, BarIcon, BarInk, BarLook, BarMark, BarMenu, BarSegmentProps, BarSlot, BarTab,
+    BarText,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
-use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::library_dropdown::LibraryDropdownProps;
 use crate::window::components::popup::menu::MenuFilter;
@@ -42,9 +42,10 @@ use crate::window::service_mark::ServiceMark;
 
 use super::rows::filter_match;
 
-/// The heading band's wrapper: the band and the filter field under it, at the
-/// list column's own padding and gap.
-const BAND_STYLE: &str = "padding: 14px 16px 10px; gap: 10px;";
+/// The heading band's wrapper: the band at the list column's own padding, whose
+/// left inset is the rows' own 8 px text inset, so the heading starts on the
+/// rows' line.
+const BAND_STYLE: &str = "padding: 14px 16px 10px 8px;";
 
 /// The filter field's hooks: the frame's hover hook and the input's own hook.
 fn filter_attrs() -> Vec<Attribute> {
@@ -69,19 +70,20 @@ pub(super) fn library_list_header(
         return rsx! {};
     }
     let id = &frame.id;
-    let title = heading_slot(&header.heading);
+    let heading = heading_slot(&header.heading);
     let trail = trail_slots(header, state, id, states, send);
+    // The filter rides the heading line (user request 2026-12-11): it takes the
+    // line's middle, between the heading and the control group.
     let filter = header
         .filter
         .as_ref()
-        .map(|filter| filter_field(filter, state, states, id));
+        .map(|filter| filter_slot(filter, state, states, id));
     rsx! {
         div {
             class: "flex flex-none flex-col",
             style: "{BAND_STYLE}",
             "data-library-list-header": "",
-            Bar { look: BarLook::ListHeader, title, trail }
-            {filter}
+            Bar { look: BarLook::ListHeader, lead: vec![heading], title: filter, trail }
         }
     }
 }
@@ -354,13 +356,14 @@ fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot 
 }
 
 /// The `/` filter field (design D4, D11): the frame's own placeholder and
-/// accessible name, the list's own text, its open fact, and its writes.
-fn filter_field(
+/// accessible name, the list's own text, its open fact, and its writes, as BAR
+/// BASE's field slot on the heading line.
+fn filter_slot(
     filter: &GuiListFilterFrame,
     state: &ListState,
     states: &ListStates,
     id: &GuiListId,
-) -> Element {
+) -> BarSlot {
     let input_states = states.clone();
     let input_id = id.clone();
     let on_input = Callback::new(move |value: String| {
@@ -371,24 +374,20 @@ fn filter_field(
     let accept_states = states.clone();
     let accept_id = id.clone();
     let accept = Callback::new(move |()| accept_states.accept_filter(&accept_id));
-    let cancel = on_cancel(states, id);
-    rsx! {
-        Field {
-            value: state.filter.clone(),
-            look: FieldLook::Filter,
-            aria_label: filter.label.clone(),
-            placeholder: Some(filter.placeholder.clone()),
-            open: Some(state.filter_open),
-            clear: Some("Clear filter".to_owned()),
-            on_input,
-            on_focus: move |()| focus_states.open_filter(&focus_id),
-            on_blur: Some(accept),
-            on_commit: Some(accept),
-            on_cancel: Some(cancel),
-            attrs: filter_attrs(),
-            input_attrs: vec![Attribute::new("data-library-filter", "", None, false)],
-        }
-    }
+    BarSlot::Field(BarField {
+        look: FieldLook::Filter,
+        value: state.filter.clone(),
+        label: filter.label.clone(),
+        placeholder: Some(filter.placeholder.clone()),
+        open: state.filter_open,
+        clear: Some("Clear filter".to_owned()),
+        attrs: filter_attrs(),
+        input_attrs: vec![Attribute::new("data-library-filter", "", None, false)],
+        on_input,
+        on_focus: Callback::new(move |()| focus_states.open_filter(&focus_id)),
+        on_commit: accept,
+        on_cancel: on_cancel(states, id),
+    })
 }
 
 /// The field's Esc: the filter closes and its text goes with it.

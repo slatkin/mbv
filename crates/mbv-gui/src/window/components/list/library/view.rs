@@ -48,25 +48,27 @@ mod tests;
 pub(super) const SHELL_PADDING_PX: f32 = 8.0;
 
 /// The scroller's horizontal padding, in logical pixels, at each side: the left
-/// edge every row starts from and the right edge it ends before. The right side
-/// is the gutter the list's scrollbar paints in, so no row text sits under the
-/// thumb, with a letter rail beside the list or without one. The scroller's own
-/// padding, the row width its rows are fitted to, and the pinned band over its
-/// top all read this one fact, so a pinned row cannot drift from the row it
-/// stands in for.
+/// edge every row's fill starts from and the right edge it ends before. The left
+/// side is the list's own edge (user request 2026-12-11), so a row's fill and its
+/// stripe run to the panel's edge while its text keeps the row's own inset. The
+/// right side is the gutter the list's scrollbar paints in, so no row text sits
+/// under the thumb, with a letter rail beside the list or without one. The
+/// scroller's own padding, the row width its rows are fitted to, and the pinned
+/// band over its top all read this one fact, so a pinned row cannot drift from
+/// the row it stands in for.
 #[must_use]
 pub(super) fn scroller_inset_px() -> (f32, f32) {
-    (SHELL_PADDING_PX, SHELL_PADDING_PX)
+    (0.0, SHELL_PADDING_PX)
 }
 
 /// The scroller's padding as CSS spells it, from [`scroller_inset_px`]: the
-/// shell's padding above and below the rows, and its horizontal insets at each
-/// side.
+/// shell's padding above the rows and its right inset, and none at the list's
+/// left and bottom edges (user request 2026-12-11), so a row's fill runs to
+/// them while its text keeps the row's own inset.
 #[must_use]
 pub(super) fn scroller_padding() -> String {
     let (left, right) = scroller_inset_px();
-    let vertical = SHELL_PADDING_PX;
-    format!("{vertical}px {right}px {vertical}px {left}px")
+    format!("{SHELL_PADDING_PX}px {right}px 0 {left}px")
 }
 
 /// The row width a list's scroller leaves, in logical pixels, from the width
@@ -82,6 +84,11 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
+
+/// The Library list's own tokens (user request 2026-12-11): the list paints no
+/// rule over its first row, so the header line with the filter and the rows read
+/// as one block.
+pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0;";
 
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's
@@ -103,7 +110,7 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
         .as_ref()
         .filter(|notice| notice.kind != GuiListNoticeKind::Loading || frame.rows.is_empty())
         .map_or(0.0, |_| super::super::notice::NOTICE_HEIGHT_PX);
-    notice + rows + 2.0 * SHELL_PADDING_PX
+    notice + rows + SHELL_PADDING_PX
 }
 
 /// One Library destination's list (design D1, D4): the header band, the rows
@@ -310,7 +317,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            style: "{tokens}",
+            style: "{LIST_TOKENS}{tokens}",
             "data-library-list": "",
             {library_list_header(frame, &state, &states, send)}
             {shell}

@@ -18,6 +18,8 @@ use crate::window::components::bar::tabs::{BarSegment, BarTabs};
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
+use crate::window::components::field::input::Field;
+use crate::window::components::field::look::FieldLook;
 use crate::window::components::library_search_control::LibrarySearchControl;
 use crate::window::components::queue_target_control::QueueTargetControl;
 use crate::window::components::speaker_control::SpeakerControl;
@@ -42,6 +44,7 @@ impl BarSlot {
             Self::Menu(menu) => menu.paint(),
             Self::Switcher(switcher) => switcher.paint(),
             Self::Filter(filter) => filter.paint(),
+            Self::Field(field) => field.paint(),
             Self::Search => rsx! { LibrarySearchControl {} },
             Self::PlaybackTarget => rsx! { QueueTargetControl {} },
             Self::Speaker => rsx! { SpeakerControl {} },
@@ -649,6 +652,62 @@ impl BarFilter {
                 attrs,
             };
             control.paint()
+        }
+    }
+}
+
+/// A field a band paints inline: FIELD BASE's look over the consumer's text,
+/// its open fact, and its writes. The Library list's `/` filter is the one
+/// field a band carries, on the heading line beside the list's title (user
+/// request 2026-12-11); a field's own look, hooks, and keys stay its own, and
+/// the band only places it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarField {
+    /// The field's look.
+    pub look: FieldLook,
+    /// The field's text.
+    pub value: String,
+    /// The field's accessible name.
+    pub label: String,
+    /// The hint an empty field paints.
+    pub placeholder: Option<String>,
+    /// Whether the field holds the keyboard.
+    pub open: bool,
+    /// The clear control's accessible name, where the field paints one.
+    pub clear: Option<String>,
+    /// The field's own attributes: its hooks.
+    pub attrs: Vec<Attribute>,
+    /// The input's own attributes: its hooks.
+    pub input_attrs: Vec<Attribute>,
+    /// A keystroke: the field's new text.
+    pub on_input: Callback<String>,
+    /// The field took the keyboard.
+    pub on_focus: Callback<()>,
+    /// The keyboard left the field, or Enter was pressed.
+    pub on_commit: Callback<()>,
+    /// Esc was pressed while the field held the keyboard.
+    pub on_cancel: Callback<()>,
+}
+
+impl BarField {
+    fn paint(self) -> Element {
+        let commit = self.on_commit;
+        rsx! {
+            Field {
+                value: self.value,
+                look: self.look,
+                aria_label: self.label,
+                placeholder: self.placeholder,
+                open: Some(self.open),
+                clear: self.clear,
+                on_input: self.on_input,
+                on_focus: self.on_focus,
+                on_blur: Some(commit),
+                on_commit: Some(commit),
+                on_cancel: Some(self.on_cancel),
+                attrs: self.attrs,
+                input_attrs: self.input_attrs,
+            }
         }
     }
 }

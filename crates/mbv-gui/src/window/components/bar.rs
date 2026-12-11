@@ -18,7 +18,9 @@
 //! top bar's Search control and the Queue header's playback-target control.
 //! Each owns its own store reads, its own region set, and its own popover, so
 //! its data is the control's own identity and nothing else ([`BarSlot::Search`],
-//! [`BarSlot::PlaybackTarget`]).
+//! [`BarSlot::PlaybackTarget`], [`BarSlot::Speaker`]). A slot may also carry
+//! FIELD BASE's field as data ([`BarSlot::Field`]), so the Library list's `/`
+//! filter rides its heading line without the band taking a consumer's markup.
 //!
 //! The look lives in `assets/app.css`, keyed by the `data-bar` attribute the
 //! band paints with its look's name (design D10): each look sets only the bar
@@ -46,8 +48,8 @@ mod style;
 mod tests;
 
 pub use paint::{
-    BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
-    BarTipped,
+    BarField, BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill,
+    BarText, BarTipped,
 };
 pub use popup::{BarMenu, BarMenuKind, BarSwitcher};
 pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
@@ -115,6 +117,9 @@ pub enum BarSlot {
     Switcher(BarSwitcher),
     /// The Queue header's filter control.
     Filter(BarFilter),
+    /// FIELD BASE's field, inline on the band: the Library list's `/` filter,
+    /// which rides the heading line beside the list's title.
+    Field(BarField),
     /// The Library top bar's Search control: the icon, or the field inline
     /// while it is expanded.
     Search,
