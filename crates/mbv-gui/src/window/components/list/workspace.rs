@@ -39,6 +39,7 @@
 //! its `section_rows` names — `Tracklist` for a Music track list, and `Seasons`
 //! for a Shows series' seasons (change `shows-hero-season-sections` design D6).
 
+mod episode_row;
 mod fit;
 mod header;
 mod heights;

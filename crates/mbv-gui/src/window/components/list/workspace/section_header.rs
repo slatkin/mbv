@@ -16,10 +16,10 @@
 //!
 //! A season's open section also paints its block under the title line (change
 //! `shows-hero-season-sections` design D5): the season's own image, its
-//! overview cut to the block with `Truncate`, and its typed facts. The block is
-//! inside the row's box and outside the title line's press button, so a press
-//! on it changes nothing, and the level adds its height to the row through
-//! `ListRow::extra_height` ([`SECTION_BLOCK_HEIGHT`], read by
+//! overview wrapped and cut to the block's height, and its typed facts. The
+//! block is inside the row's box and outside the title line's press button, so
+//! a press on it changes nothing, and the level adds its height to the row
+//! through `ListRow::extra_height` ([`SECTION_BLOCK_HEIGHT`], read by
 //! `source::workspace_rows`), so every row keeps an honest height. An album
 //! header paints no block: the artist page's body reads the `Tracklist` look.
 //!
@@ -50,9 +50,9 @@ use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
 use crate::window::theme::{album_header_text_style, canvas_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::truncate::Truncate;
 
-use super::heights::SECTION_HEADER_HEIGHT;
+use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
 use super::source::{Section, WorkspaceCells};
 use super::view::WorkspaceLook;
 
@@ -104,12 +104,28 @@ const SECTION_BLOCK_GAP_PX: f32 = 12.0;
 pub(super) const SECTION_BLOCK_HEIGHT: f32 =
     SECTION_BLOCK_IMAGE_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
 
-/// The block's overview text: the row description's size and the muted tone, as
-/// the table paints a secondary line.
-const SECTION_BLOCK_OVERVIEW_FONT_PX: f32 = 12.0;
+/// The facts line's height, in logical pixels: one line of the block's text.
+const SECTION_BLOCK_FACTS_HEIGHT_PX: f32 = DESCRIPTION_LINE_HEIGHT;
+
+/// The text column's height, in logical pixels: the block's own height less its
+/// padding, which is what the overview and the facts share.
+const SECTION_BLOCK_TEXT_HEIGHT_PX: f32 = SECTION_BLOCK_HEIGHT - 2.0 * SECTION_BLOCK_PADDING_PX;
 
 /// The gap between the block's overview and its facts, in logical pixels.
 const SECTION_BLOCK_TEXT_GAP_PX: f32 = 6.0;
+
+/// The lines the overview fills before the block cuts it (design D5): the text
+/// column's height above the facts line and the gap between them. The overview
+/// wraps to the text column's width, and the block cuts the rest, because Blitz
+/// paints no line clamp.
+const SECTION_BLOCK_OVERVIEW_LINES: f32 =
+    (SECTION_BLOCK_TEXT_HEIGHT_PX - SECTION_BLOCK_FACTS_HEIGHT_PX - SECTION_BLOCK_TEXT_GAP_PX)
+        / DESCRIPTION_LINE_HEIGHT;
+
+/// The overview's cut height, in logical pixels: the lines it fills at their line
+/// height, which the block sets as the text box's `max-height`.
+pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
+    SECTION_BLOCK_OVERVIEW_LINES * DESCRIPTION_LINE_HEIGHT;
 
 /// The header's one line (design D6): the section's name in the colour of its
 /// position, its subtitle while the Service names one, and the chevron its open
@@ -204,13 +220,21 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
 /// outside the title line's button, so a press on it changes nothing. A season
 /// whose Service names no image and no overview paints neither, and the block
 /// keeps its height.
+///
+/// The overview wraps to the text column's width and the block cuts it at the
+/// lines the column holds above the facts, because Blitz paints no line clamp:
+/// the box's `max-height` and hidden overflow do the cut, so a long overview
+/// never grows the row.
 fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let block_style = format!(
         "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; gap: {SECTION_BLOCK_GAP_PX}px; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
     );
     let text_style = format!(
-        "font-size: {SECTION_BLOCK_OVERVIEW_FONT_PX}px; color: {};",
+        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {};",
         canvas_var("muted")
+    );
+    let overview_style = format!(
+        "{text_style} max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;"
     );
     let image = paint.row.art.as_ref().and_then(season_image);
     let overview = paint
@@ -227,25 +251,19 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
             {image}
             div {
                 class: "flex min-w-0 flex-1 flex-col",
-                style: "gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
+                style: "height: {SECTION_BLOCK_TEXT_HEIGHT_PX}px; gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
                 if let Some(overview) = overview {
-                    Truncate {
-                        text: overview.clone(),
-                        class: "min-w-0 flex-1".to_owned(),
-                        css: text_style.clone(),
-                        style: TextStyle::sans(SECTION_BLOCK_OVERVIEW_FONT_PX, 400.0),
-                        attrs: vec![Attribute::new(
-                            "data-list-section-overview",
-                            overview,
-                            None,
-                            false,
-                        )],
+                    div {
+                        class: "min-w-0",
+                        style: "{overview_style}",
+                        "data-list-section-overview": "{overview}",
+                        "{overview}"
                     }
                 }
                 if !facts.is_empty() {
                     span {
                         class: "flex-none font-mono tabular-nums",
-                        style: "{text_style}",
+                        style: "{text_style} height: {SECTION_BLOCK_FACTS_HEIGHT_PX}px;",
                         "data-list-section-facts": "",
                         TypedText { segments: facts, repeat: false }
                     }

@@ -21,17 +21,31 @@ const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 /// `shows-hero-season-sections` design D5).
 pub(super) const SECTION_HEADER_HEIGHT: f32 = 28.0;
 
-/// A description line's height, in logical pixels: the row's description paints
-/// at 12 px (`row::WORKSPACE_ROW_FONT_PX`) at the app's 1.5 leading, the one
-/// leading the Hero's overview measures its own text at (`hero/overview.rs`).
-const DESCRIPTION_LINE_HEIGHT: f32 = 12.0 * 1.5;
+/// A description's font size, in CSS pixels: the row's body text, so a row reads
+/// at one size ([`super::row::WORKSPACE_ROW_FONT_PX`]).
+pub(super) const DESCRIPTION_FONT_PX: f32 = super::row::WORKSPACE_ROW_FONT_PX;
+
+/// A description line's height, in logical pixels: the description paints at
+/// [`DESCRIPTION_FONT_PX`] at the app's 1.5 leading, the one leading the Hero's
+/// overview measures its own text at (`hero/overview.rs`).
+pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = DESCRIPTION_FONT_PX * 1.5;
+
+/// The lines a `Seasons` leaf's description shows before its box cuts the rest
+/// (change `shows-hero-season-sections` design D6): Blitz has no line clamp, so
+/// the painter wraps the text and clips it at these lines' height.
+pub(super) const DESCRIPTION_LINES: f32 = 2.0;
+
+/// The description's cut height, in logical pixels: the lines it shows at their
+/// line height, which the painter sets as the box's `max-height`
+/// (`episode_row.rs`).
+pub(super) const DESCRIPTION_CUT_HEIGHT: f32 = DESCRIPTION_LINES * DESCRIPTION_LINE_HEIGHT;
 
 /// A `Seasons` body's leaf height, in logical pixels (change
 /// `shows-hero-season-sections` design D6): the episode's title line, then its
 /// description cut to two lines. A leaf that carries no description paints one
 /// line at the same height, so a body's rows keep one pitch whichever
 /// description the Service gave.
-const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + 2.0 * DESCRIPTION_LINE_HEIGHT;
+const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + DESCRIPTION_CUT_HEIGHT;
 
 /// The column header row's height, in logical pixels: the former table's
 /// `#`/`TITLE`/`TIME` line.

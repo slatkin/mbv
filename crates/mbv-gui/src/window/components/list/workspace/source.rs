@@ -34,6 +34,7 @@ use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::list_drag::DragSourceSpec;
 
+use super::episode_row;
 use super::fit::WorkspaceFit;
 use super::row::workspace_row;
 use super::section_header::{self, SECTION_BLOCK_HEIGHT};
@@ -170,11 +171,16 @@ impl private::RowPainter for WorkspaceCells {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
         // A section header is the level's own row (change
         // `artist-page-album-sections` design D6): a heading the shared host
-        // handed over, with the section facts its press writes. Every other row
-        // is the table's.
-        Some(match paint.row.extra.section() {
-            Some(section) => section_header::section_header(paint, section),
-            None => workspace_row(paint),
+        // handed over, with the section facts its press writes.
+        if let Some(section) = paint.row.extra.section() {
+            return Some(section_header::section_header(paint, section));
+        }
+        // The `Seasons` look paints its leaves as the detailed episode row
+        // (change `shows-hero-season-sections` design D6); every other row is
+        // the table's.
+        Some(match (paint.row.extra.look(), paint.row.role) {
+            (WorkspaceLook::Seasons, GuiRowRole::Leaf) => episode_row::episode_row(paint),
+            _ => workspace_row(paint),
         })
     }
 }

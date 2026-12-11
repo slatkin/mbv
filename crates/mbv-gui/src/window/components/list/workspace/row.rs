@@ -54,11 +54,11 @@ const CARD_GAP: &str = "--workspace-card-gap";
 /// The title line's font size, in CSS pixels, painted and measured (user
 /// request 2026-12-10): the mono number and duration cells' own size, so one
 /// row reads at one size. The Library tree's rows keep their 14 px.
-const WORKSPACE_ROW_FONT_PX: f32 = 12.0;
+pub(super) const WORKSPACE_ROW_FONT_PX: f32 = 12.0;
 
 /// The playing mark the playing row paints in its number cell: twelve pixels,
 /// in the accent.
-fn playing_mark() -> Element {
+pub(super) fn playing_mark() -> Element {
     rsx! {
         PlayingBars {
             size: 12,
@@ -116,7 +116,7 @@ fn resume_progress(row: &LevelRow<'_, WorkspaceCells>) -> Option<f32> {
 
 /// The row's own hooks: the role marker the base's rows paint, and the
 /// playing mark while it holds.
-fn row_attrs(row: &LevelRow<'_, WorkspaceCells>) -> Vec<Attribute> {
+pub(super) fn row_attrs(row: &LevelRow<'_, WorkspaceCells>) -> Vec<Attribute> {
     let mut attrs = vec![Attribute::new(
         "data-list-row",
         role_name(row.row.role),
@@ -153,7 +153,7 @@ fn number_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 
 /// The name button: the row's press and double-click target, with the playing
 /// row's emphasis.
-fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+pub(super) fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     let color = title_tone(row);
     let weight = title_weight(row);
     let press = row.handlers.press;
@@ -261,7 +261,7 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 /// duration (design D12); the fit's own grid then collapses the cell to their
 /// width, and the stylesheet still overlays them on the row's trailing end, so
 /// the controls work at every width.
-fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
+pub(super) fn trailing_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     let duration = row
         .row
         .extra
