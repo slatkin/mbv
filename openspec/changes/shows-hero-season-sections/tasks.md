@@ -32,7 +32,7 @@
   `trailing`, the overview as `description`, and the play state. Verify with
   `make checks PKG=mbv-gui` and read the frame in a `gui_library_tv` fixture
   run.
-- [ ] 2.2 Delete `body_header`, `seasons_choice`, `SEASON_HEADING`,
+- [x] 2.2 Delete `body_header`, `seasons_choice`, `SEASON_HEADING`,
   `SEASONS_CHOICE_ID`, and `shows_meta`'s selected-season episode entry, and
   drop `GuiChoiceFrame.heading` with every construction site and the
   `LibraryDropdown` heading. Verify with `make checks PKG=mbv-gui`.
@@ -92,7 +92,7 @@
 
 ## 7. The keys
 
-- [ ] 7.1 Delete the Left and Right season step from
+- [x] 7.1 Delete the Left and Right season step from
   `window/components/list/library/keys.rs`, keeping every other body key rule
   unchanged. Verify with `make checks PKG=mbv-gui` and
   `make test PKG=mbv-gui`.
