@@ -156,7 +156,8 @@ pub struct GuiClientState {
     /// The Home surface's selected row.
     pub(crate) home_selection: Option<GuiHomeRowId>,
     /// The top-level row each Shows tree has open, by library index: `None`
-    /// after the user closed every one. A library with no entry opens Recent.
+    /// after the user closed every one. A library with no entry shows every
+    /// section closed, which is how the tree opens.
     pub(crate) shows_open_sections: std::collections::HashMap<usize, Option<GuiShowsSection>>,
     /// An Emby library's view, by library index.
     pub(crate) library_views: std::collections::HashMap<usize, GuiLibraryView>,

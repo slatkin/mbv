@@ -36,8 +36,7 @@ use super::super::keys::{
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = vec![section_row(
         GuiShowsSection::Recent,
-        projection.recent.len(),
-        "episode",
+        recent_trailing(projection),
     )];
     rows.extend(
         projection
@@ -47,8 +46,7 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     );
     rows.push(section_row(
         GuiShowsSection::Upcoming,
-        projection.upcoming.len(),
-        "episode",
+        child_count(projection.upcoming.len(), "episode"),
     ));
     // A premiere is display-only: it offers no hover action.
     rows.extend(
@@ -59,8 +57,10 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     );
     rows.push(section_row(
         GuiShowsSection::Favourites,
-        projection.favourite_series.len() + projection.favourite_episodes.len(),
-        "favourite",
+        child_count(
+            projection.favourite_series.len() + projection.favourite_episodes.len(),
+            "favourite",
+        ),
     ));
     for node in &projection.favourite_series {
         push_series(&mut rows, ShowsBranch::Favourites, node);
@@ -74,8 +74,7 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     for (letter, series) in by_letter(&projection.series) {
         rows.push(section_row(
             GuiShowsSection::Letter(letter),
-            series.len(),
-            "show",
+            child_count(series.len(), "show"),
         ));
         for node in series {
             push_series(&mut rows, ShowsBranch::Letter, node);
@@ -95,8 +94,8 @@ fn by_letter(series: &[GuiShowsSeries]) -> BTreeMap<char, Vec<&GuiShowsSeries>> 
 }
 
 /// One top-level section row: it opens and closes and does nothing else. It
-/// paints its child count while it holds a child.
-fn section_row(section: GuiShowsSection, count: usize, noun: &str) -> GuiListRowFrame {
+/// paints the trailing cell it is given.
+fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(section.row_id()),
         role: GuiRowRole::Collection,
@@ -106,7 +105,7 @@ fn section_row(section: GuiShowsSection, count: usize, noun: &str) -> GuiListRow
             title: section.title(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: (count > 0).then(|| child_count_segment(count, noun)),
+            trailing,
         },
         columns: Vec::new(),
         description: None,
@@ -120,6 +119,32 @@ fn section_row(section: GuiShowsSection, count: usize, noun: &str) -> GuiListRow
             toggle: true,
         },
     }
+}
+
+/// A section's child count as its trailing cell, or `None` while it holds no
+/// child.
+fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
+    (count > 0).then(|| child_count_segment(count, noun))
+}
+
+/// The Recent section's trailing cell: the episode count, then how many of
+/// those episodes landed inside the rolling three-day window, so a collapsed
+/// Recent still says what is new. A section with no new episode paints the
+/// count alone, and one with no episode paints nothing.
+fn recent_trailing(projection: &GuiShowsProjection) -> Option<GuiMetaSegmentFrame> {
+    let count = projection.recent.len();
+    if count == 0 {
+        return None;
+    }
+    let episodes = child_count_text(count, "episode");
+    let text = match projection.recent_new {
+        0 => episodes,
+        new => format!("{episodes} · {new} new in 3 days"),
+    };
+    Some(GuiMetaSegmentFrame {
+        text,
+        kind: GuiMetaKindFrame::Count,
+    })
 }
 
 /// One series with its seasons and their loaded episodes, under one section.

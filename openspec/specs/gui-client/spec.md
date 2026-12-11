@@ -1403,12 +1403,12 @@ Each Music destination SHALL keep the album its Hero last showed, across a resta
 
 ### Requirement: Shows is one tree of section rows
 
-A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it. An episode or premiere row directly under a section SHALL show its date. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
+A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count and, in the same trailing cell, how many of those episodes were added in the last three days, counting back from now. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
 
 #### Scenario: Shows opens for the first time
 
 - **WHEN** the user opens a Shows destination with no saved open section
-- **THEN** Recent shows open and every other section row shows closed
+- **THEN** every section row shows closed
 
 #### Scenario: Two TV libraries have new episodes
 
@@ -2446,7 +2446,7 @@ An open branch row SHALL look different from a closed branch row. A branch row S
 
 ### Requirement: GUI Library rows show hover controls
 
-While the pointer rests on a GUI Library row, the row SHALL show its hover controls at its trailing end, and they SHALL take the place of the row's trailing text. This holds for every top-level list row, every tree child row, every Hero tracklist row, every Workspace table row, and every Playlists screen row. When the pointer leaves the row, the controls SHALL go and the trailing text SHALL show again. A row's number SHALL stay while the controls show.
+While the pointer rests on a GUI Library row, the row SHALL show its hover controls at its trailing end, and they SHALL take the place of the row's trailing text. This holds for every top-level list row, every tree child row, every Hero tracklist row, every Workspace table row, and every Playlists screen row. When the pointer leaves the row, the controls SHALL go and the trailing text SHALL show again. A row's number SHALL stay while the controls show. A row whose only hover control is its expand/collapse toggle, such as a Shows section row, SHALL keep its trailing text and place that control clear of it, so the count a section row carries never hides under the pointer.
 
 #### Scenario: The pointer rests on an album row
 
@@ -2514,6 +2514,12 @@ A collection row SHALL show Play, Enqueue, and Shuffle. A collection row is an E
 
 - **WHEN** the pointer rests on a Shows Upcoming row
 - **THEN** the row shows no hover controls and keeps its trailing text
+
+#### Scenario: A section row keeps its count
+
+- **GIVEN** a Shows section row whose trailing text is `2 favourites`
+- **WHEN** the pointer rests on that row
+- **THEN** the row shows its expand/collapse control left of `2 favourites`, and the count stays in view
 
 ### Requirement: A hover control does what the row's menu entry does
 

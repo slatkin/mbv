@@ -31,8 +31,8 @@ pub(super) fn list_frame(
         rows: Arc::from(tree_rows(projection)),
         letters: section_letters(&projection.series),
         notice: list_notice(projection),
-        // The section the window opens one time: Recent, or the one the user
-        // left open.
+        // The section the window opens one time: the one the user left open,
+        // and none while the tree opens on its own.
         open_seed: projection
             .open_section
             .map(|section| GuiRowKey::new(section.row_id())),

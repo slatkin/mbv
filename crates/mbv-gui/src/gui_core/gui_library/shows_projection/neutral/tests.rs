@@ -8,7 +8,8 @@
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{GuiRowKey, GuiRowRole};
-use crate::gui_core::test_support::{gui_tv_select_series, with_stub_gui};
+use crate::gui_core::gui_library::GuiSectionRequest;
+use crate::gui_core::test_support::{gui_tv_select_series, stub_gui_state, with_stub_gui};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
@@ -30,6 +31,26 @@ fn series_item(id: &str, name: &str, sort_name: &str) -> EmbyItem {
     item.id = id.to_string();
     item.sort_name = sort_name.to_string();
     item
+}
+
+/// One Recent row's episode, its `date_added` as the payload carries it.
+fn new_episode(id: &str, name: &str, date_added: &str) -> EmbyItem {
+    let mut item = make_item(name, "Episode");
+    item.id = id.to_string();
+    item.series_name = "Show".into();
+    item.date_added = date_added.into();
+    item
+}
+
+/// An Emby `date_added` that many seconds before now, as the payload's ISO 8601
+/// text, so the rolling three-day window reads the age the test names.
+fn date_added_secs_ago(secs: u64) -> String {
+    let secs = mbv_ui_model::feed_age::current_time_secs().saturating_sub(secs);
+    let secs = i64::try_from(secs).expect("the clock reads after 1970");
+    time::OffsetDateTime::from_unix_timestamp(secs)
+        .expect("the clock reads in range")
+        .format(&time::format_description::well_known::Iso8601::DEFAULT)
+        .expect("the timestamp formats")
 }
 
 /// A browse level over `items`, as the series list's root level.
@@ -108,10 +129,10 @@ fn series_tree_app() -> App {
 }
 
 /// Contract: the tree lists Recent, Upcoming, and Favourites and then one row
-/// for each series letter, with Recent seeded open. It addresses every row by
-/// the id it stands for, never by its position.
+/// for each series letter, and it seeds no section open. It addresses every row
+/// by the id it stands for, never by its position.
 #[test]
-fn the_tree_lists_the_sections_before_the_letters_with_recent_open() {
+fn the_tree_lists_the_sections_before_the_letters_with_no_section_open() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
 
@@ -136,7 +157,43 @@ fn the_tree_lists_the_sections_before_the_letters_with_recent_open() {
     );
     assert_eq!(
         list.open_seed.as_ref().map(GuiRowKey::as_str),
-        Some("shows-section:recent")
+        None,
+        "the tree opens no section of its own"
+    );
+}
+
+/// Contract: the Recent section row carries its episode count and, in the same
+/// trailing cell, how many of those episodes landed inside the rolling
+/// three-day window, so a collapsed Recent still says what is new. The old
+/// episode is outside the window and counts in the total alone.
+#[test]
+fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![
+                new_episode("ep-new", "New", &date_added_secs_ago(3600)),
+                new_episode("ep-old", "Old", &date_added_secs_ago(5 * 86_400)),
+            ]),
+        );
+    });
+
+    let list = section_of(&mut app).list;
+
+    let recent = list
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == "shows-section:recent")
+        .expect("the tree paints the Recent section row");
+    assert_eq!(
+        recent
+            .cells
+            .trailing
+            .as_ref()
+            .map(|cell| cell.text.as_str()),
+        Some("2 episodes · 1 new in 3 days")
     );
 }
 

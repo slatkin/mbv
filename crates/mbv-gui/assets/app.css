@@ -2774,7 +2774,10 @@ button:disabled {
    — so it covers the row's trailing text cleanly. `Truncate` measures in
    Rust, so a CSS reveal cannot shorten the title, and the cover is the
    accepted look. The host also hides the trailing text (`row-hover-trail`)
-   while the part shows. `z-index` puts the part over the row button; the
+   while the part shows, except on a row whose only control is its toggle: that
+   row keeps its text and moves the part clear of it with `--row-hover-end`, so
+   a Shows section row's count never hides under the pointer. `z-index` puts
+   the part over the row button; the
    Library's dropdowns and popovers are later siblings over list content for
    the same reason.
 

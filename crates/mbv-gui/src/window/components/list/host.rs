@@ -72,7 +72,7 @@ use crate::window::theme::canvas_var;
 // The shared parts a level's own painter reads: the cell layouts, the rail
 // painter, and the subtree facts the shell derives.
 pub(super) use cells::{
-    flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class,
+    flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class, trail_width,
 };
 pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
 pub(super) use thumb::{media_of, thumb_width};
@@ -288,9 +288,14 @@ fn flat<Extra: RowExtra>(
         description,
     );
     let mark = play.and_then(RowPlay::mark_of_row);
+    // The trailing text steps aside only for the controls that cover it (design
+    // D3): a row whose only control is its toggle — a Shows section row — keeps
+    // its count in view, and the toggle sits clear of it (the `--row-hover-end`
+    // inset below).
+    let covered = !row.hover_actions.actions.is_empty();
     let trail = {
         let tone = trail_tone(row_play);
-        let class = trail_class(paints_actions(&row.hover_actions));
+        let class = trail_class(covered);
         let text_class = if row_play.is_some() {
             trail_class(false)
         } else {
@@ -307,6 +312,13 @@ fn flat<Extra: RowExtra>(
     );
     let rail = rails::row_rails(row.role, row.depth, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
+    let host_style = match toggle_hover_end(row) {
+        Some(end) => format!(
+            "{} --row-hover-end: {end}px;",
+            row_host_style(&fill, divider)
+        ),
+        None => row_host_style(&fill, divider),
+    };
     let mut reveal = reveal;
     let press = handlers.press;
     let double = handlers.double;
@@ -314,7 +326,7 @@ fn flat<Extra: RowExtra>(
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
-            style: "{row_host_style(&fill, divider)}",
+            style: "{host_style}",
             button {
                 "type": "button",
                 class: "{row_class}",
@@ -484,6 +496,23 @@ pub(super) fn face_class(expandable: bool) -> &'static str {
 /// Whether the row paints hover controls: any action or the toggle.
 pub(super) fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
     !actions.actions.is_empty() || actions.toggle
+}
+
+/// The hover controls' right inset, in CSS pixels, on a row whose only control
+/// is its toggle: the row keeps its trailing text in view, so the control moves
+/// left of the text instead of covering it. The inset is the text's width plus
+/// its own trailing padding and the same gap again. `None` on every other row,
+/// whose controls cover the trailing end as the shared look has them do.
+fn toggle_hover_end<Extra>(row: &ListRow<GuiRowKey, Extra>) -> Option<f32> {
+    if !row.hover_actions.actions.is_empty() || !row.hover_actions.toggle {
+        return None;
+    }
+    let trailing = row
+        .cells
+        .trailing
+        .as_ref()
+        .filter(|segment| !segment.text.is_empty())?;
+    Some(trail_width(&trailing.text) + 2.0 * ROW_PADDING_PX)
 }
 
 /// The host box's style: the row's fill as `--row-fill`, which the row button

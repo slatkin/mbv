@@ -298,7 +298,8 @@ impl GuiCore {
     }
 
     /// The open section of each Shows destination the session holds one for,
-    /// beside the dropdown entries. A destination with none opens Recent.
+    /// beside the dropdown entries. A destination with none shows every
+    /// section closed.
     fn gui_launch_shows_entries(&self) -> Vec<GuiDestinationCollections> {
         presented_destinations(&self.app)
             .into_iter()

@@ -18,7 +18,7 @@ use crate::window::components::list::row::FactColumnCell;
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
 use crate::window::components::typed_text::{TypedText, kind_name, segment_style};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::truncate::{TextStyle, Truncate, text_width};
 
 /// The subtitle's and the facts' font size, in CSS pixels.
 const SMALL_TEXT_PX: f32 = 12.0;
@@ -177,6 +177,13 @@ pub(in crate::window::components::list) fn plain_trail(
             "{text}"
         }
     })
+}
+
+/// The width of a trailing text in CSS pixels, at the style [`plain_trail`]
+/// paints it in: a row that keeps its trailing text beside its hover controls
+/// reads it to place them clear of the text.
+pub(in crate::window::components::list) fn trail_width(text: &str) -> f32 {
+    text_width(text, &TextStyle::mono(TRAIL_FONT_PX, 400.0))
 }
 
 /// One visible Fact column's cell (gui-library-first-layout design D8): the box

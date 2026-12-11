@@ -348,7 +348,7 @@ A pinned row SHALL have the same left edge and width as its row in the list.
 
 ### Requirement: A Shows section row opens and closes and does nothing else
 
-Recent, Upcoming, Favourites, and each letter row of a Shows tree SHALL be top-level rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one SHALL show open without a filter. Recent SHALL be the row that shows open when no open row is saved.
+Recent, Upcoming, Favourites, and each letter row of a Shows tree SHALL be top-level rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one SHALL show open without a filter. No section row SHALL show open when no open row is saved.
 
 #### Scenario: A second section opens
 

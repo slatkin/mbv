@@ -1578,7 +1578,11 @@ then one section for each series letter. Every row key carries its section
 (`shows_projection/keys.rs`), so one series can sit under Favourites and under
 its letter with separate open state. The window reports the open section through
 `GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
-with it, and saves it in the launch file. The letter frame's `opens` flag makes a
+with it, and saves it in the launch file. A library the session holds no section
+for seeds none, so the tree opens with every section closed. Recent's section
+row counts the section's episodes and the ones added inside the rolling
+three-day window that ends now (`RECENT_WINDOW_SECS`), so a closed tree still
+says what is new. The letter frame's `opens` flag makes a
 rail press open the letter's row in place of a scroll. Upcoming rows take no
 select, play, or enqueue, so the Hero keeps its item.
 
@@ -2469,7 +2473,12 @@ window hover state: the row painter wraps the row in a `div.row-hover-host`
 that carries the row's fill as a `--row-fill` custom property, the part is a
 sibling of the row button at the row's trailing end, and
 `.row-hover-host:hover .row-hover-actions` shows it while
-`.row-hover-host:hover .row-hover-trail` covers the trailing text. The part
+`.row-hover-host:hover .row-hover-trail` covers the trailing text. A row whose
+only control is its Expand/collapse toggle keeps that text instead: its count
+stays in view and the host's `--row-hover-end` inset places the control clear
+of the text (`host.rs`'s `toggle_hover_end`, measured with
+`truncate::text_width`), so a Shows section row's count never disappears under
+the pointer. The part
 paints the row's own fill behind it, so it covers the trailing end of a long
 title cleanly, and `Truncate` measures in Rust, so the title does not reflow.
 The hovered row keeps one look across its two boxes: a host that paints a fill

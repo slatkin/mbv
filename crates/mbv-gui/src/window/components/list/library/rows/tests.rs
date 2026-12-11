@@ -15,19 +15,22 @@
 
 use std::sync::Arc;
 
+use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListHeaderFrame,
     GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
 };
 use crate::bridge::intent::GuiListIntent;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::{RowHost, SubtreeFacts};
-use crate::window::components::list::{ListSink, RowState};
+use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
 
 use super::super::heights::library_heights;
@@ -308,5 +311,102 @@ fn a_large_row_paints_its_shaped_thumb_and_one_description_line() {
     assert!(
         marked_values(&doc, "data-list-title", "data-list-title").len() == 2,
         "the fixture's two item rows lost their titles"
+    );
+}
+
+/// One Shows section row of the fixture: a top-level `Collection` row that
+/// opens, carries its count in the trailing cell, and offers `actions` beside
+/// its toggle.
+fn section_row(actions: Vec<GuiRowActionId>) -> GuiListRowFrame {
+    let mut built = row(
+        "shows-section:favourites",
+        "Favourites",
+        GuiRowRole::Collection,
+    );
+    built.cells.trailing = Some(GuiMetaSegmentFrame {
+        text: "2 favourites".to_owned(),
+        kind: GuiMetaKindFrame::Count,
+    });
+    built.expandable = true;
+    built.hover_actions = GuiRowActionsFrame {
+        actions,
+        toggle: true,
+    };
+    built
+}
+
+/// A document whose root runs one section row through the base's row host.
+fn section_document(actions: Vec<GuiRowActionId>) -> DioxusDocument {
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            |actions: Vec<GuiRowActionId>| {
+                // The sink is the level's, so it is made where a level makes one.
+                let sink = ListSink::new(
+                    GuiListId::new("shows:0:tree"),
+                    Callback::new(|_: GuiListIntent| {}),
+                    Callback::new(|key: GuiRowKey| key),
+                );
+                rsx! {
+                    RowHost::<()> {
+                        row: ListRow::from_frame(section_row(actions), ()),
+                        state: RowState::default(),
+                        subtree: SubtreeFacts::default(),
+                        height: LARGE_HEIGHT,
+                        sender: sink.sender(),
+                    }
+                }
+            },
+            actions,
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The `style` of the one painted row host.
+fn host_style(doc: &DioxusDocument) -> String {
+    let dom = doc.inner();
+    let host = dom
+        .query_selector(".row-hover-host")
+        .expect("the selector is valid")
+        .expect("the row host paints");
+    dom.get_node(host)
+        .and_then(|node| node.attr("style".into()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Contract (user bug report): a section row's count stays in view while the
+/// pointer rests on the row. A row whose only hover control is its toggle keeps
+/// the visible trail class and moves the control clear of the count
+/// (`--row-hover-end`); a row with actions of its own still covers the trailing
+/// text, as the shared hover look has it do.
+#[rstest]
+#[case::only_the_toggle(Vec::new(), false)]
+#[case::with_actions(vec![GuiRowActionId::Play], true)]
+fn a_section_row_keeps_its_count_clear_of_its_hover_controls(
+    #[case] actions: Vec<GuiRowActionId>,
+    #[case] covered: bool,
+) {
+    let doc = section_document(actions);
+
+    assert_eq!(
+        marked_texts(&doc, "data-list-trailing"),
+        vec!["2 favourites".to_owned()],
+        "the section row keeps its count painted"
+    );
+    let classes = marked_values(&doc, "data-list-trailing", "class");
+    assert_eq!(
+        classes[0].contains("row-hover-trail"),
+        covered,
+        "the trail hid under the hover controls it does not have: {classes:?}"
+    );
+    let style = host_style(&doc);
+    assert_eq!(
+        style.contains("--row-hover-end:"),
+        !covered,
+        "the hover controls were not placed clear of the kept count: {style:?}"
     );
 }
