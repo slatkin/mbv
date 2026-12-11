@@ -99,7 +99,7 @@
 
 ## 8. Docs and gates
 
-- [ ] 8.1 Update `docs/architecture/gui-client.md`: the series Hero's band, the
+- [x] 8.1 Update `docs/architecture/gui-client.md`: the series Hero's band, the
   season header's block and actions, the detailed episode row, the series-wide
   Hero actions, the season seed, and the removed season dropdown. Verify with
   `make docs-links`.
