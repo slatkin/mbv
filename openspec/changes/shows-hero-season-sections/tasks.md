@@ -43,7 +43,7 @@
   picked series id, resolve `GuiListAct::RowAction` on a season header key to
   that season's id, and delete the seasons `Choose` arm. Verify with
   `make checks PKG=mbv-gui` and the existing `shows_resolve` fixture run.
-- [ ] 3.2 In `gui_core/gui_library/tv.rs`, delete `season_id`,
+- [x] 3.2 In `gui_core/gui_library/tv.rs`, delete `season_id`,
   `gui_tv_select_season`, and the reset on a series pick. Resolve a tree season
   press to a command that carries the series id and the season id: it selects
   that series, keeps the season row highlighted, and stores the section seed with
@@ -61,10 +61,10 @@
 
 ## 5. The tree's season seed
 
-- [ ] 5.1 In `window/list_states.rs`, add `section_seed_seen: Option<u64>` and
+- [x] 5.1 In `window/list_states.rs`, add `section_seed_seen: Option<u64>` and
   `apply_section_seed(id, seed)`: apply a seed whose press number differs from
   the seen one through `mirror`, and record the number.
-- [ ] 5.2 In `window/components/hero.rs`, apply the body's `section_seed` in the
+- [x] 5.2 In `window/components/hero.rs`, apply the body's `section_seed` in the
   same effect that seeds the default section, ahead of the default and without
   waiting for `sections_landed`. In the core, put the stored seed on the body of
   its own series only, and never change it in a build. Verify both with
