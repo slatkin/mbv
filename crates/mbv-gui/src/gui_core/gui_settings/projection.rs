@@ -156,9 +156,51 @@ pub struct GuiSettingsLibraryProjection {
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
 }
 
+/// The attempt a setup form runs (change `unify-service-setup-lifecycle`,
+/// design D5): none, a Save's validation, or a Test. The two attempts differ
+/// only in the Save button's busy label, so one fact carries both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GuiSetupAttempt {
+    /// No attempt runs: Save and Test both act.
+    #[default]
+    Idle,
+    /// A Save's validation runs.
+    Saving,
+    /// A Test runs, which arms no Save busy flag of its own.
+    Testing,
+}
+
+impl GuiSetupAttempt {
+    /// Whether an attempt runs, which holds Save and Test unavailable.
+    #[must_use]
+    pub fn running(self) -> bool {
+        !matches!(self, Self::Idle)
+    }
+
+    /// Whether the Save's own validation runs, which paints the Save button's
+    /// busy label.
+    #[must_use]
+    pub fn saving(self) -> bool {
+        matches!(self, Self::Saving)
+    }
+}
+
+/// The attempt a form's draft reports (design D5): a Save's busy flag outranks
+/// a Test's running text, because no submit arms both.
+#[must_use]
+fn setup_attempt(busy: bool, running: bool) -> GuiSetupAttempt {
+    if busy {
+        GuiSetupAttempt::Saving
+    } else if running {
+        GuiSetupAttempt::Testing
+    } else {
+        GuiSetupAttempt::Idle
+    }
+}
+
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
-/// Snapclient overrides, and the open setup form's progress text.
+/// Snapclient overrides, and the open setup form's facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastProjection {
     /// The Service's state label, as the TUI paints it.
@@ -223,11 +265,10 @@ pub struct GuiSettingsSnapcastSetupProjection {
     pub cert_file: String,
     pub key_file: String,
     pub committed: [String; 11],
-    pub busy: bool,
-    /// The progress text of the attempt that runs, `None` for none: the form
-    /// paints no result, a Save's or Test's outcome is a toast (change
-    /// `unify-service-setup-lifecycle`, design D5).
-    pub running: Option<String>,
+    /// The attempt the form runs. Its progress and its result are toasts, so
+    /// the form paints neither (change `unify-service-setup-lifecycle`, design
+    /// D5).
+    pub attempt: GuiSetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -266,9 +307,9 @@ pub struct GuiSettingsSetupProjection {
     /// window refills the setup fields when it rises. It is not the setup
     /// revision.
     pub saved: u64,
-    pub busy: bool,
-    /// The progress text of the attempt that runs, `None` for none.
-    pub running: Option<String>,
+    /// The attempt the form runs. Its progress and its result are toasts, so
+    /// the form paints neither.
+    pub attempt: GuiSetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -398,8 +439,10 @@ impl GuiCore {
             cert_file,
             key_file,
             committed,
-            busy: draft.as_ref().is_some_and(|draft| draft.busy),
-            running: draft.as_ref().and_then(|draft| draft.running.clone()),
+            attempt: setup_attempt(
+                draft.as_ref().is_some_and(|draft| draft.busy),
+                draft.as_ref().is_some_and(|draft| draft.running.is_some()),
+            ),
             refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
         };
         GuiSettingsSnapcastProjection {
@@ -433,8 +476,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: self.app.emby_setup_saved_count(),
-            busy: false,
-            running: None,
+            attempt: GuiSetupAttempt::Idle,
             refusal: None,
             layout: String::new(),
         };
@@ -445,8 +487,7 @@ impl GuiCore {
                 refusal,
                 ..
             }) => GuiSettingsSetupProjection {
-                busy,
-                running,
+                attempt: setup_attempt(busy, running.is_some()),
                 refusal,
                 ..base
             },
@@ -465,8 +506,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: self.app.audiobookshelf_setup_saved_count(),
-            busy: false,
-            running: None,
+            attempt: GuiSetupAttempt::Idle,
             refusal: None,
             layout: String::new(),
         };
@@ -477,8 +517,7 @@ impl GuiCore {
                 refusal,
                 ..
             }) => GuiSettingsSetupProjection {
-                busy,
-                running,
+                attempt: setup_attempt(busy, running.is_some()),
                 refusal,
                 ..base
             },
@@ -498,8 +537,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: self.app.subsonic_setup_saved_count(),
-            busy: false,
-            running: None,
+            attempt: GuiSetupAttempt::Idle,
             refusal: None,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
@@ -518,8 +556,7 @@ impl GuiCore {
                 refusal,
                 ..
             }) => GuiSettingsSetupProjection {
-                busy,
-                running,
+                attempt: setup_attempt(busy, running.is_some()),
                 refusal,
                 ..base
             },

@@ -353,29 +353,29 @@ The Library section SHALL list the routable libraries with each one's assigned d
 
 ### Requirement: Services shows each Service on its own page
 
-The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast Services, each with its Service state and an Enable toggle, and SHALL show no connection or subscription form. Each Service entry SHALL lead to that Service's own page. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and Subsonic setup SHALL collect the server URL, username, and password on its own page. Setup SHALL validate and SHALL show progress and error on the Service's page.
+The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast Services, each with its Service state and an Enable toggle, and SHALL show no connection or subscription form. Each Service entry SHALL lead to that Service's own page. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and Subsonic setup SHALL collect the server URL, username, and password on its own page. Setup SHALL validate; the attempt's progress and its result SHALL show as toasts (`gui-toasts`), and the Service's page SHALL show neither.
 
 #### Scenario: Emby setup succeeds
 
 - **GIVEN** Emby is Not configured
 - **WHEN** the user submits a valid server URL, username, and password on the Emby page
-- **THEN** the page shows the validation in progress, and then Emby as Ready
+- **THEN** a progress toast shows, and then Emby shows as Ready
 
 #### Scenario: Audiobookshelf setup fails
 
 - **WHEN** the user submits an Audiobookshelf API key that the server rejects on the Audiobookshelf page
-- **THEN** the page shows the setup error and the previous Audiobookshelf setup is unchanged
+- **THEN** a failure toast shows and the previous Audiobookshelf setup is unchanged
 
 #### Scenario: Subsonic setup succeeds
 
 - **GIVEN** Subsonic is Not configured
 - **WHEN** the user submits a server URL, username, and password that the server accepts on the Subsonic page
-- **THEN** the page shows the validation in progress, and then Subsonic as Ready
+- **THEN** a progress toast shows, and then Subsonic shows as Ready
 
 #### Scenario: Subsonic setup fails
 
 - **WHEN** the user submits a Subsonic password that the server rejects on the Subsonic page
-- **THEN** the page shows the setup error and the previous Subsonic setup is unchanged, and the frame carries no password
+- **THEN** a failure toast shows and the previous Subsonic setup is unchanged, and the frame carries no password
 
 #### Scenario: Managing feeds from Services
 
@@ -389,7 +389,7 @@ A typed password or API key SHALL go to the Client core only when the user submi
 #### Scenario: A failed setup does not echo the password
 
 - **WHEN** an Emby setup fails
-- **THEN** the frame carries the error and the server URL, and no password
+- **THEN** the frame carries the server URL and no password, and a failure toast reports the error
 
 ### Requirement: Feeds manages the feed subscriptions
 
@@ -720,7 +720,7 @@ A submit (Save, Test, or Add) with an empty required field SHALL send nothing, S
 
 ### Requirement: The setup forms behave as one form
 
-The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one set of form rules: Save, Test, Remove, the required check, the secret field, the progress line, and the result toasts. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
+The Emby, Audiobookshelf, Subsonic, and Snapcast setup forms SHALL follow one set of form rules: Save, Test, Remove, the required check, the secret field, and the progress and result toasts. A form SHALL differ from another only in its fields. Save and Test SHALL read the typed values by the same rule, so a Test that passes predicts the Save of the same values.
 
 #### Scenario: Test and Save read the same password
 
@@ -799,14 +799,14 @@ Test SHALL be available whether or not a setup is saved, and the required check 
 - **WHEN** the user presses Test
 - **THEN** the required check refuses the Test and sends nothing
 
-### Requirement: Setup progress is neutral and results are toasts
+### Requirement: Setup progress and results are toasts
 
-While a Save or Test runs, the form SHALL show its progress as a neutral status, never as an error. The success or failure of a Save or Test SHALL show as a toast, and the form SHALL show no result line.
+While a Save or Test runs, its progress SHALL show as a neutral toast. The success or failure of a Save or Test SHALL show as a toast. The form SHALL show neither a status line nor a result line.
 
 #### Scenario: A Save in progress
 
 - **WHEN** the user presses Save on the Subsonic page
-- **THEN** the form shows a neutral progress status and no error
+- **THEN** a neutral toast names the attempt and the form shows no status line
 
 #### Scenario: A Save that succeeds
 

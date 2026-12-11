@@ -46,13 +46,6 @@ pub(in crate::app) struct SubsonicStartupReceiver {
     pub(in crate::app) rx: mpsc::Receiver<SubsonicStartupCompletion>,
 }
 
-/// A validated Subsonic candidate awaiting the replacement confirmation: the
-/// new server replaces the committed one, so it waits for the user's answer.
-pub(in crate::app) struct SubsonicPendingReplacement {
-    pub(in crate::app) candidate: SubsonicValidatedCandidate,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
 /// The setup validation worker's answer: the generation it was issued under,
 /// the state the attempt rolled back to, and the candidate or the failure.
 pub(in crate::app) struct SubsonicSetupCompletion {

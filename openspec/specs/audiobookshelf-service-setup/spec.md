@@ -106,7 +106,7 @@ Services settings SHALL provide a Test connection action for configured Audioboo
 - **THEN** mbv SHALL report an authentication failure, preserve the server setup, delete the rejected key, and show Needs authentication
 
 ### Requirement: Audiobookshelf follows the singleton Service lifecycle
-mbv SHALL repair, replace, and remove Audiobookshelf through the Service lifecycle established for Remote Services. Repair of the same configured server SHALL preserve Service-owned state; replacement with a different server and removal SHALL require confirmation and clear Audiobookshelf-owned setup, credentials, runtime identity, and local state as applicable.
+mbv SHALL repair, replace, and remove Audiobookshelf through the Service lifecycle established for Remote Services. Repair of the same configured server SHALL preserve Service-owned state; replacement with a different server SHALL clear Audiobookshelf-owned setup, credentials, runtime identity, and local state at once when the user saves, with no confirmation in between; removal SHALL require confirmation and clear the same facts.
 
 #### Scenario: Audiobookshelf authentication is repaired
 - **WHEN** a replacement API key validates against the existing configured server
@@ -114,7 +114,7 @@ mbv SHALL repair, replace, and remove Audiobookshelf through the Service lifecyc
 - **THEN** Audiobookshelf SHALL become Ready with the newly validated credential
 
 #### Scenario: User replaces the Audiobookshelf server
-- **WHEN** the user validates and confirms a setup for a different Audiobookshelf server
+- **WHEN** the user saves a validated setup for a different Audiobookshelf server
 - **THEN** mbv SHALL clear state belonging to the previous server before committing the replacement
 - **THEN** identifiers from the previous server SHALL NOT be resolved against the replacement server
 

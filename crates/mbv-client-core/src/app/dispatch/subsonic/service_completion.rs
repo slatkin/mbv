@@ -31,12 +31,15 @@ impl App {
                     .as_ref()
                     .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
                 {
-                    self.subsonic_runtime
-                        .complete(completion.generation, completion.previous_state);
-                    self.ask_subsonic_replacement(
-                        candidate,
-                        completion.previous_state,
+                    // A different server is a Service replacement, and the
+                    // save the user pressed is the whole answer: the committed
+                    // setup and everything it owned go, with no confirmation
+                    // in between (spec `service-management`).
+                    self.setup.subsonic_setup_form = None;
+                    self.replace_subsonic_setup(
                         completion.generation,
+                        completion.previous_state,
+                        candidate,
                     );
                     return;
                 }

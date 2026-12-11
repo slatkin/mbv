@@ -26,11 +26,6 @@ pub(in crate::app) struct AudiobookshelfValidatedCandidate {
     pub(in crate::app) api_key: String,
 }
 
-pub(in crate::app) struct AudiobookshelfPendingReplacement {
-    pub(in crate::app) candidate: AudiobookshelfValidatedCandidate,
-    pub(in crate::app) previous_state: ServiceState,
-}
-
 pub(in crate::app) struct AudiobookshelfSetupCompletion {
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) previous_state: ServiceState,

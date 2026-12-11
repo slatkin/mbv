@@ -63,7 +63,7 @@ When a Remote Service setup commits (a first setup, a repair, or a replacement),
 #### Scenario: A replacement needs no restart
 
 - **GIVEN** a Remote Service is Ready with a saved setup
-- **WHEN** the user confirms a replacement with a different server
+- **WHEN** the user saves a replacement with a different server
 - **THEN** the Service runs its startup step for the new server and shows the new server's libraries with no restart
 
 #### Scenario: A repair needs no restart
@@ -129,18 +129,18 @@ Connectivity failures SHALL place a configured Remote Service in Unavailable whi
 - **THEN** it SHALL become Ready
 
 ### Requirement: Service replacement and removal clear owned state
-Any change of a Remote Service's server URL SHALL be a confirmed Service replacement, and mbv SHALL NOT keep or resume state that came from the previous server. Replacing or removing a Service SHALL delete its credential and clear its queued and persisted item state, library positions, routes, and caches; removal SHALL return it to Not configured. User settings that name no item of the previous server SHALL be kept.
+Any change of a Remote Service's server URL SHALL be a Service replacement, and mbv SHALL NOT keep or resume state that came from the previous server. The user's Save SHALL be the whole answer: no confirmation SHALL stand between the Save and the replacement. Replacing or removing a Service SHALL delete its credential and clear its queued and persisted item state, library positions, routes, and caches; removal SHALL return it to Not configured. User settings that name no item of the previous server SHALL be kept.
 
 #### Scenario: User replaces the Emby server
-- **WHEN** the user confirms setup of a different Emby server
+- **WHEN** the user saves setup of a different Emby server
 - **THEN** mbv SHALL clear local state belonging to the previous Emby server
 - **THEN** native IDs from the previous server SHALL NOT be resolved against the replacement server
 
 #### Scenario: A new address of the same server is a replacement
 - **GIVEN** a Remote Service has a saved setup
 - **WHEN** the user saves a setup whose server URL differs only in its host name
-- **THEN** mbv SHALL ask to confirm a replacement
-- **THEN** a confirmed replacement SHALL clear all state that came from the previous server
+- **THEN** mbv SHALL replace the setup at once, with no confirmation
+- **THEN** the replacement SHALL clear all state that came from the previous server
 
 #### Scenario: A removal keeps the user's settings
 - **GIVEN** the user set the Subsonic library layout to groups, then albums

@@ -30,11 +30,8 @@ pub enum ConfirmAction {
     },
     RemoveFeedSubscription(usize),
     RemoveEmby,
-    ReplaceEmby(mbv_core::service_runtime::SetupGeneration),
     RemoveAudiobookshelf,
-    ReplaceAudiobookshelf(mbv_core::service_runtime::SetupGeneration),
     RemoveSubsonic,
-    ReplaceSubsonic(mbv_core::service_runtime::SetupGeneration),
     RemoveSnapcast,
     /// queue-handoff-and-take design D1/D2: the user answered the transfer
     /// prompt that asks before a Hand off replaces a populated peer queue

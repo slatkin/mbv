@@ -572,51 +572,6 @@ fn a_refusal_paints_under_the_field_it_names() {
     );
 }
 
-/// Contract (spec `gui-settings-screen` *A Save in progress* — "the form shows
-/// a neutral progress status and no error", change
-/// `unify-service-setup-lifecycle` design D5): a Save that runs paints its
-/// progress under the form's fields in the muted ink, and the form paints no
-/// alert row.
-#[test]
-fn a_running_save_paints_a_neutral_status_and_no_alert() {
-    let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
-    let carried = emby_frame(GuiSettingsSetup {
-        busy: true,
-        running: Some("Validating…".to_owned()),
-        ..GuiSettingsSetup::default()
-    });
-    fixture.set_frame(carried.clone());
-    fixture.sync_frame(&carried);
-    let dom = fixture.doc.inner();
-
-    assert_eq!(
-        dom.query_selector_all("[data-settings-alert]")
-            .expect("the selector is valid")
-            .len(),
-        0,
-        "a running Save paints no alert"
-    );
-    let progress = dom
-        .query_selector("[data-settings-setup=\"emby\"] [data-settings-setup-running]")
-        .expect("the selector is valid")
-        .and_then(|node| dom.get_node(node));
-    let progress = progress.expect("the well paints the attempt's progress");
-    assert_eq!(
-        progress.text_content(),
-        "Validating…",
-        "the well paints the attempt's own progress text"
-    );
-    let style = progress.attr("style".into()).unwrap_or_default();
-    assert!(
-        style.contains("--canvas-muted"),
-        "the progress paints in the muted ink"
-    );
-    assert!(
-        !style.contains("--canvas-destructive"),
-        "the progress paints no destructive ink"
-    );
-}
-
 /// Contract (spec `gui-settings-screen`, change `unify-service-setup-lifecycle`
 /// design D7): the setup footer paints Remove at the leading edge, apart from
 /// Test and Save at the trailing edge, and no Cancel — Remove's label names the

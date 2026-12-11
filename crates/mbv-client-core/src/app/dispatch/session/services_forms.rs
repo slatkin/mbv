@@ -99,6 +99,15 @@ impl<const N: usize> SetupForm<N> {
         self.running = None;
     }
 
+    /// Start the form's attempt with its progress text, which the caller
+    /// raises as the one toast the attempt reports through: the form paints no
+    /// status of its own (change `unify-service-setup-lifecycle`, design D5).
+    pub(in crate::app) fn begin_attempt(&mut self, progress: impl Into<String>) -> String {
+        let progress = progress.into();
+        self.running = Some(progress.clone());
+        progress
+    }
+
     /// Whether a mounted form keeps its fields against a re-seed: a running
     /// validation or Test, an armed attempt, a saved setup it keeps open, or a
     /// refusal it still reports. A result no longer holds the fields: a Save's

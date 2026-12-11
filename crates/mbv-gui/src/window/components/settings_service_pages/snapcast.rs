@@ -66,7 +66,6 @@ pub(crate) fn snapcast_card(
                 card: SetupCard::Snapcast,
                 fields: snapcast_setup_fields(settings, snapcast),
                 refusal: snapcast.setup.refusal.as_ref(),
-                running: snapcast.setup.running.as_deref(),
                 picks: snapcast_picks(settings, snapcast, &values, cursor_id),
                 cursor_id,
             },

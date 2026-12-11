@@ -1,9 +1,10 @@
 //! The Subsonic Service's state mutations (change `add-subsonic-service`, task
 //! 8.1): the local-Owner signal a committed setup sends, the Music catalog and
-//! queue state a replacement or a removal clears, and the two confirmed
-//! actions themselves. The shape is the Audiobookshelf Service's
+//! queue state a replacement or a removal clears, and the two actions
+//! themselves. The shape is the Audiobookshelf Service's
 //! (`dispatch/audiobookshelf/service.rs`); Subsonic has no socket, so no
-//! connection worker is started or stopped here.
+//! connection worker is started or stopped here. A save over a different
+//! server replaces the setup at once, with no confirmation.
 //!
 //! The `subsonic_lifecycle` (task 4.3) owns the durable config and secret
 //! writes; these functions call it and change in-memory state only after it
@@ -13,9 +14,7 @@ use crate::app::App;
 use crate::app::ConfirmAction;
 use crate::app::ConfirmModal;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::{
-    SubsonicPendingReplacement, SubsonicValidatedCandidate,
-};
+use crate::app::dispatch::session::service_startup::SubsonicValidatedCandidate;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 
@@ -164,23 +163,19 @@ impl App {
 
     /// Commit `candidate` over the committed setup of a different server,
     /// clearing what that setup owned first (spec `subsonic-service`
-    /// *Subsonic follows the singleton Service lifecycle*).
-    pub(in crate::app) fn replace_subsonic_confirmed(&mut self, generation: SetupGeneration) {
+    /// *Subsonic follows the singleton Service lifecycle*). The save the user
+    /// pressed is the whole answer, so no confirmation stands between it and
+    /// the replacement (spec `service-management`).
+    pub(in crate::app) fn replace_subsonic_setup(
+        &mut self,
+        generation: SetupGeneration,
+        previous_state: ServiceState,
+        candidate: SubsonicValidatedCandidate,
+    ) {
         if !self.subsonic_runtime.accepts(generation) {
             return;
         }
-        let previous_state = self
-            .setup
-            .pending_subsonic_replacement
-            .as_ref()
-            .map_or(self.subsonic_runtime.gate.state, |pending| {
-                pending.previous_state
-            });
         self.stop_active_service_playback(ServiceKind::Subsonic);
-        let Some(pending) = self.setup.pending_subsonic_replacement.take() else {
-            return;
-        };
-        let candidate = pending.candidate;
         let setup = candidate.setup.clone();
         let client = candidate.client;
         let levels = candidate.levels;
@@ -247,28 +242,6 @@ impl App {
             "Confirm",
             "Cancel",
             ConfirmAction::RemoveSubsonic,
-        ));
-    }
-
-    /// Raise the replacement confirmation a validated candidate for a different
-    /// server waits on: Enter replaces the committed setup and everything it
-    /// owned, and any other answer drops the candidate.
-    pub(in crate::app) fn ask_subsonic_replacement(
-        &mut self,
-        candidate: SubsonicValidatedCandidate,
-        previous_state: ServiceState,
-        generation: SetupGeneration,
-    ) {
-        self.setup.pending_subsonic_replacement = Some(SubsonicPendingReplacement {
-            candidate,
-            previous_state,
-        });
-        self.setup.subsonic_setup_form = None;
-        self.ask_confirm(ConfirmModal::two_button(
-            "Replace Subsonic? Service-owned setup and state will be cleared.".into(),
-            "Replace",
-            "Cancel",
-            ConfirmAction::ReplaceSubsonic(generation),
         ));
     }
 }

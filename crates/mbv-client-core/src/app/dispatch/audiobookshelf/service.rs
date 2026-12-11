@@ -64,23 +64,16 @@ impl App {
                     .as_ref()
                     .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
                 {
-                    self.audiobookshelf_runtime
-                        .complete(completion.generation, completion.previous_state);
-                    self.setup.pending_audiobookshelf_replacement =
-                        Some(crate::app::dispatch::session::service_startup::AudiobookshelfPendingReplacement {
-                            candidate,
-                            previous_state: completion.previous_state,
-                        });
+                    // A different server is a Service replacement, and the
+                    // save the user pressed is the whole answer: the committed
+                    // setup and everything it owned go, with no confirmation
+                    // in between (spec `service-management`).
                     self.setup.audiobookshelf_setup_form = None;
-                    self.ask_confirm(mbv_ui_model::confirm::ConfirmModal::two_button(
-                        "Replace Audiobookshelf? Service-owned setup and state will be cleared."
-                            .into(),
-                        "Replace",
-                        "Cancel",
-                        mbv_ui_model::confirm::ConfirmAction::ReplaceAudiobookshelf(
-                            completion.generation,
-                        ),
-                    ));
+                    self.replace_audiobookshelf_setup(
+                        completion.generation,
+                        completion.previous_state,
+                        candidate,
+                    );
                     return;
                 }
                 let user = candidate.user.clone();
@@ -177,25 +170,20 @@ impl App {
         );
     }
 
-    pub(in crate::app) fn replace_audiobookshelf_confirmed(
+    /// Commit `candidate` over a committed setup of a different server: the
+    /// save the user pressed is the whole answer, so the previous server's
+    /// state and credential go with it and no confirmation stands in between
+    /// (spec `service-management`).
+    pub(in crate::app) fn replace_audiobookshelf_setup(
         &mut self,
         generation: mbv_core::service_runtime::SetupGeneration,
+        previous_state: ServiceState,
+        candidate: crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate,
     ) {
         if !self.audiobookshelf_runtime.accepts(generation) {
             return;
         }
-        let previous_state = self
-            .setup
-            .pending_audiobookshelf_replacement
-            .as_ref()
-            .map_or(self.audiobookshelf_runtime.state, |pending| {
-                pending.previous_state
-            });
         self.stop_active_service_playback(mbv_queue::ServiceKind::Audiobookshelf);
-        let Some(pending) = self.setup.pending_audiobookshelf_replacement.take() else {
-            return;
-        };
-        let candidate = pending.candidate;
         let user = candidate.user.clone();
         let setup = candidate.setup.clone();
 

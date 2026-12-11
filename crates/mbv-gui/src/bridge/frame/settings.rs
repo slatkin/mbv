@@ -204,8 +204,7 @@ static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
     committed_username: String::new(),
     saved_setup: SavedSetup::None,
     saved: 0,
-    busy: false,
-    running: None,
+    attempt: crate::gui_core::GuiSetupAttempt::Idle,
     refusal: None,
     layout: String::new(),
 };
@@ -267,8 +266,7 @@ impl GuiSettingsContent {
                 cert_file: String::new(),
                 key_file: String::new(),
                 committed: [const { String::new() }; 11],
-                busy: false,
-                running: None,
+                attempt: crate::gui_core::GuiSetupAttempt::Idle,
                 refusal: None,
             },
         };

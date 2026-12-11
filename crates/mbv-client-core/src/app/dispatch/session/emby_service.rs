@@ -113,13 +113,19 @@ impl App {
         );
     }
 
-    pub(in crate::app) fn replace_emby_confirmed(&mut self, generation: SetupGeneration) {
+    /// Commit `candidate` over a committed setup of a different server: the
+    /// save the user pressed is the whole answer, so the previous server's
+    /// state and credential go with it and no confirmation stands in between
+    /// (spec `service-management`).
+    pub(in crate::app) fn replace_emby_setup(
+        &mut self,
+        generation: SetupGeneration,
+        candidate: crate::app::dispatch::session::service_startup::Startup,
+        start_network: bool,
+    ) {
         if !self.emby_runtime.accepts(generation) {
             return;
         }
-        let Some(candidate) = self.setup.pending_emby_replacement.take() else {
-            return;
-        };
         let old_setup = self.config.lock().unwrap().emby_setup.clone();
         let old_token = mbv_config::load_service_secret(ServiceKind::Emby);
         let replacement = candidate.setup.clone();
@@ -138,7 +144,8 @@ impl App {
         // The replacement reaches Ready through the same one post-Ready step a
         // launch and a first setup use (design D1), with no restart and no
         // second credential check.
-        let content = self.start_emby_after_ready(candidate.client, candidate.bootstrap, true);
+        let content =
+            self.start_emby_after_ready(candidate.client, candidate.bootstrap, start_network);
         // The App-internal confirm path cannot run the shell's
         // assignment; deliver the freshly bootstrapped content through
         // lib_tx (the `clear_emby_memory` above already queued

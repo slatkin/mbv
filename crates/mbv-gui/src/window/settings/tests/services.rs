@@ -15,7 +15,7 @@ use crate::bridge::frame::settings::services::{
     GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+use crate::gui_core::{GuiSettingsCommand, GuiSetupAttempt, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
     FooterAction, SetupCard, footer_acts, snapclient_player,
@@ -259,7 +259,7 @@ fn a_running_test_disables_save_and_test() {
     let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
         let mut content = snapcast_content(Some("music.local"));
         if let GuiSettingsContent::ServiceSnapcast { snapcast } = &mut content {
-            snapcast.setup.running = Some("Testing Snapcast connection…".to_owned());
+            snapcast.setup.attempt = GuiSetupAttempt::Testing;
         }
         let carried = snapcast_frame(content.clone());
         state.sync_settings_frame(Some(&carried));

@@ -9,6 +9,7 @@
 //! owns what the answer commits.
 
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SubsonicSetupRequest;
 use crate::app::dispatch::session::services_forms::{SetupForm, SubsonicSetupForm};
 use crate::forms;
@@ -132,9 +133,7 @@ impl App {
         let generation = self.subsonic_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: an earlier Test's
-        // result does not survive it and the progress text is this one's.
-        form.running = Some("Validating Subsonic setup…".into());
+        let progress = form.begin_attempt("Validating Subsonic setup…");
         let previous_state = form.previous_state;
         self.setup.subsonic_setup_rx =
             Some((self.subsonic_setup_validation)(SubsonicSetupRequest {
@@ -145,6 +144,7 @@ impl App {
                 generation,
                 previous_state,
             }));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     /// Test the typed Subsonic setup against its server (the Service page's
@@ -203,9 +203,10 @@ impl App {
             Some(saved) if forms::value_is_empty(&values[2]) => saved,
             _ => values[2].clone(),
         };
-        form.running = Some("Testing Subsonic connection…".into());
+        let progress = form.begin_attempt("Testing Subsonic connection…");
         self.setup.subsonic_test_rx =
             Some((self.subsonic_setup_test)(server_url, username, password));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 }
 

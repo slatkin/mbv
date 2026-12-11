@@ -1955,8 +1955,9 @@ and a value with no control. Its value does not come from configuration;
 `App::version_row_value` formats it, so both Clients show the same text.
 An Enter or a click on an `info` row sends no `settings` command. Each
 Service page's content carries that Service's state and enabled flag — its
-Enable row — and its settings' facts (the setup well's progress while a Save
-or a Test runs); the Keys
+Enable row — and its settings' facts (whether a Save or a Test runs, which the
+form reads to know an attempt is in flight; the attempt's progress text is a
+toast); the Keys
 content the prefix chord, one row per `AllClients` action, and the last
 refusal; and the Playlists content the saved list, the open playlist, and
 the loading flags. No variant carries a password, an API key, or any other
@@ -1978,9 +1979,9 @@ them. A secret field over a saved credential paints an empty value, the
 "Saved – leave empty to keep" hint, and a show/hide control that switches the
 input between password and text, resetting to hidden at every fill. The form's
 footer puts Remove at the leading edge, apart from Test and Save at the
-trailing edge, and Enter in a field runs Save. A running Save or Test paints
-its progress as a muted, non-alert line in the shared setup well, and the
-results arrive as toasts, not as form lines. The Subsonic Library layout pick
+trailing edge, and Enter in a field runs Save. A running Save or a Test paints
+nothing in the form: its progress and its result both arrive as toasts, and no
+status line or result line shows. The Subsonic Library layout pick
 and the Snapclient player and mixer picks are fields of their forms: a pick
 changes only the form and sends nothing. The forms keep no dirty checks and no
 cancel.

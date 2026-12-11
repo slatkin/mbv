@@ -232,9 +232,7 @@ impl App {
         let generation = self.snapcast_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report: an earlier Test's
-        // result does not survive it and the progress text is this one's.
-        form.running = Some("Validating Snapcast setup…".into());
+        let progress = form.begin_attempt("Validating Snapcast setup…");
         let previous = form.previous_state;
         let request = SnapcastSetupRequest {
             input,
@@ -244,6 +242,7 @@ impl App {
         };
         let rx = (self.snapcast_setup_validation)(request);
         self.setup.snapcast_setup_rx = Some(rx);
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     fn open_audiobookshelf_setup(&mut self) {
@@ -307,9 +306,7 @@ impl App {
         let generation = self.audiobookshelf_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's result does not survive it.
-        form.running = Some("Validating Audiobookshelf setup…".into());
+        let progress = form.begin_attempt("Validating Audiobookshelf setup…");
         self.setup.audiobookshelf_setup_rx = Some(
             crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
                 server_url,
@@ -318,6 +315,7 @@ impl App {
                 form.previous_state,
             ),
         );
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     /// Test the typed Emby setup against its Service (the Service pages'
@@ -355,7 +353,7 @@ impl App {
             return;
         }
         form.clear_refusal();
-        form.running = Some("Testing Emby connection…".into());
+        let progress = form.begin_attempt("Testing Emby connection…");
         if forms::value_is_empty(&values[2]) {
             // The check admitted the empty password for a saved credential.
             self.setup.emby_test_rx = Some(
@@ -363,6 +361,7 @@ impl App {
                     config,
                 ),
             );
+            self.flash(progress, ToastSeverity::Neutral);
             return;
         }
         self.setup.emby_test_rx = Some((self.emby_setup_test)(
@@ -371,6 +370,7 @@ impl App {
             username,
             values[2].clone(),
         ));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     /// Test the typed Audiobookshelf setup against its Service, as
@@ -404,9 +404,10 @@ impl App {
             Some(key) if forms::value_is_empty(&values[1]) => key,
             _ => values[1].clone(),
         };
-        form.running = Some("Testing Audiobookshelf connection…".into());
+        let progress = form.begin_attempt("Testing Audiobookshelf connection…");
         self.setup.audiobookshelf_test_setup_rx =
             Some((self.audiobookshelf_setup_test)(server_url, api_key));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     /// Test the typed Snapcast setup against its Snapserver, as
@@ -434,8 +435,9 @@ impl App {
                 return;
             }
         };
-        form.running = Some("Testing Snapcast connection…".into());
+        let progress = form.begin_attempt("Testing Snapcast connection…");
         self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     pub(in crate::app) fn handle_emby_setup_worker_disconnect(&mut self) {
@@ -496,9 +498,7 @@ impl App {
         let generation = self.emby_runtime.begin_setup();
         form.generation = Some(generation);
         form.busy = true;
-        // The attempt arms over the form's whole report, as the Snapcast
-        // submit does: an earlier Test's result does not survive it.
-        form.running = Some("Validating Emby setup…".into());
+        let progress = form.begin_attempt("Validating Emby setup…");
         let previous = form.previous_state;
         if password_kept {
             self.setup.emby_setup_rx = Some(
@@ -506,6 +506,7 @@ impl App {
                     config, generation, previous,
                 ),
             );
+            self.flash(progress, ToastSeverity::Neutral);
             return;
         }
         let password = std::mem::take(&mut form.fields[2]);
@@ -513,6 +514,7 @@ impl App {
             Some(crate::app::dispatch::session::service_startup::start_setup(
                 config, server_url, username, password, generation, previous,
             ));
+        self.flash(progress, ToastSeverity::Neutral);
     }
 
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {

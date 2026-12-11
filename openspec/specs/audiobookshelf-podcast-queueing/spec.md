@@ -54,7 +54,7 @@ This capability SHALL make Audiobookshelf episodes representable and editable wi
 - **THEN** the submission SHALL fail visibly without mutating a Bound queue or falling through to another owner
 
 ### Requirement: Audiobookshelf queue state follows the Service lifecycle
-Credential rejection SHALL preserve repairable Composed and persisted Audiobookshelf queue snapshots while making them ineligible for every Bound queue. Confirmed Service replacement or removal SHALL purge Audiobookshelf items from Composed, Bound, and persisted queue state without changing Emby or Feed items.
+Credential rejection SHALL preserve repairable Composed and persisted Audiobookshelf queue snapshots while making them ineligible for every Bound queue. A Service replacement or removal SHALL purge Audiobookshelf items from Composed, Bound, and persisted queue state without changing Emby or Feed items.
 
 #### Scenario: Persisted credential is rejected
 - **WHEN** Audiobookshelf explicitly rejects its persisted Service credential
@@ -62,7 +62,7 @@ Credential rejection SHALL preserve repairable Composed and persisted Audiobooks
 - **THEN** no Audiobookshelf item SHALL remain eligible for a Bound queue until repair succeeds and playback is enabled
 
 #### Scenario: Service is replaced or removed
-- **WHEN** the user confirms Audiobookshelf Service replacement or removal
+- **WHEN** the user saves an Audiobookshelf Service replacement or confirms its removal
 - **THEN** every Audiobookshelf item SHALL be removed from Composed, Bound, and persisted queue state
 - **THEN** Emby and Feed queue items SHALL remain unchanged
 

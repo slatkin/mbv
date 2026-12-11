@@ -207,7 +207,7 @@ fn a_rejected_credential_keeps_the_previous_setup() {
     assert!(!form.busy);
     assert!(
         form.running.is_none(),
-        "the failure paints no result in the form"
+        "a failed Save leaves no attempt running"
     );
     assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
     assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
@@ -236,7 +236,6 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
     assert!(app.subsonic_runtime.accepts(latest));
     assert!(!app.subsonic_runtime.accepts(stale));
     assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Connecting);
-    assert!(app.setup.pending_subsonic_replacement.is_none());
     assert_eq!(
         app.config.lock().unwrap().subsonic_setup,
         Some(committed_setup("https://music.example.test", "ada"))
@@ -278,12 +277,6 @@ fn a_replacement_clears_owned_state_and_the_queue() {
         .expect("the committed values build a client"),
     );
     app.subsonic_runtime.folders.push(music_folder());
-    app.setup.pending_subsonic_replacement = Some(
-        crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
-            candidate: candidate(COMMITTING_SERVER, "alan"),
-            previous_state: ServiceState::Ready,
-        },
-    );
     let old_cover_key =
         mbv_images::subsonic_cover_cache_key("1", "cover-1", mbv_images::SUBSONIC_HERO_COVER_SIZE);
     let audiobookshelf_key =
@@ -291,7 +284,11 @@ fn a_replacement_clears_owned_state_and_the_queue() {
     mbv_config::write_image_disk_cache(&old_cover_key, b"the old server's cover");
     mbv_config::write_image_disk_cache(&audiobookshelf_key, b"an Audiobookshelf cover");
 
-    app.replace_subsonic_confirmed(generation);
+    app.replace_subsonic_setup(
+        generation,
+        ServiceState::Ready,
+        candidate(COMMITTING_SERVER, "alan"),
+    );
 
     assert!(mbv_config::read_image_disk_cache(&old_cover_key).is_none());
     assert!(mbv_config::read_image_disk_cache(&audiobookshelf_key).is_some());
@@ -312,7 +309,6 @@ fn a_replacement_clears_owned_state_and_the_queue() {
     );
     assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
     assert_eq!(app.subsonic_runtime.folders, Vec::new());
-    assert!(app.setup.pending_subsonic_replacement.is_none());
     match cmd_rx.try_recv() {
         Ok(mbv_ctrl::CtrlCmd::UnifiedQueueRemoveSlots { slot_ids, .. }) => {
             assert_eq!(slot_ids, vec![subsonic_slot]);
@@ -347,14 +343,11 @@ fn a_replacement_runs_the_same_music_folder_load() {
         )
         .expect("the committed values build a client"),
     );
-    app.setup.pending_subsonic_replacement = Some(
-        crate::app::dispatch::session::service_startup::SubsonicPendingReplacement {
-            candidate: candidate(COMMITTING_SERVER, "alan"),
-            previous_state: ServiceState::Ready,
-        },
+    app.replace_subsonic_setup(
+        generation,
+        ServiceState::Ready,
+        candidate(COMMITTING_SERVER, "alan"),
     );
-
-    app.replace_subsonic_confirmed(generation);
 
     let listing = app
         .setup

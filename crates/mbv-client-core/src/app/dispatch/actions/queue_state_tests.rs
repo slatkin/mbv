@@ -124,24 +124,19 @@ fn audiobookshelf_service_removal_and_replacement_wait_for_owner_queue_snapshot(
         .unwrap()
         .adopt_queue_items_with_active(mixed.clone(), 3, 3);
     let generation = app.audiobookshelf_runtime.generation();
-    app.setup.pending_audiobookshelf_replacement = Some(
-        crate::app::dispatch::session::service_startup::AudiobookshelfPendingReplacement {
-            candidate:
-                crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate {
-                    setup: mbv_config::AudiobookshelfSetup::new(
-                        "https://replacement-books.example",
-                    ),
-                    user: mbv_audiobookshelf::AudiobookshelfUser {
-                        id: "reader-id".into(),
-                        username: "reader".into(),
-                    },
-                    api_key: "replacement-secret".into(),
-                },
-            previous_state: mbv_core::service_runtime::ServiceState::Ready,
+
+    app.replace_audiobookshelf_setup(
+        generation,
+        mbv_core::service_runtime::ServiceState::Ready,
+        crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate {
+            setup: mbv_config::AudiobookshelfSetup::new("https://replacement-books.example"),
+            user: mbv_audiobookshelf::AudiobookshelfUser {
+                id: "reader-id".into(),
+                username: "reader".into(),
+            },
+            api_key: "replacement-secret".into(),
         },
     );
-
-    app.replace_audiobookshelf_confirmed(generation);
 
     assert_eq!(app.local_view.slots().len(), mixed.len());
     assert_eq!(app.remote_view.as_ref().unwrap().slots().len(), mixed.len());

@@ -179,7 +179,6 @@ fn connection_card(
                 card,
                 fields,
                 refusal: setup.refusal.as_ref(),
-                running: setup.running.as_deref(),
                 // The Subsonic form carries the Library layout pick under its
                 // connection fields (change `unify-service-setup-lifecycle`,
                 // design D9).
@@ -361,11 +360,11 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
 
 /// One setup form's well (change `per-source-settings-pages`, design D10): the
 /// card whose form it edits (the form the focus hold names), the fields over the
-/// Service's draft, the required check's refusal, the running attempt's progress
-/// text, and the entry id the content cursor rests on. Emby, Audiobookshelf, and
-/// Snapcast paint every setup form through [`setup_well`]. A Save's or Test's
-/// result paints no line here: it is a toast (change
-/// `unify-service-setup-lifecycle`, design D5).
+/// Service's draft, the required check's refusal, and the entry id the content
+/// cursor rests on. Emby, Audiobookshelf, and Snapcast paint every setup form
+/// through [`setup_well`]. Nothing about an attempt paints here: its progress
+/// and its result are toasts (change `unify-service-setup-lifecycle`, design
+/// D5).
 pub(in crate::window::components) struct SetupWell<'a> {
     /// The card whose form the well edits: its wire name marks the well, and it
     /// names the entry ids [`mark_fields`] gives the fields.
@@ -375,9 +374,6 @@ pub(in crate::window::components) struct SetupWell<'a> {
     /// The required check's refusal, which paints under the field it names
     /// (design D11).
     pub refusal: Option<&'a FormRefusal>,
-    /// The progress text of the Save or Test that runs, `None` for none (design
-    /// D5): the well paints it as a neutral status.
-    pub running: Option<&'a str>,
     /// The picks the form paints under its fields, empty for a form without
     /// one (change `unify-service-setup-lifecycle`, design D2, D9): the
     /// Subsonic card's Library layout pick, and the Snapcast form's player and
@@ -396,10 +392,8 @@ pub(in crate::window::components) struct SetupWell<'a> {
 /// or a Tab onto it — asks for the keyboard with the hold (`mark_fields`).
 ///
 /// The required check's refusal paints under the field whose rule name it
-/// carries, and no other field paints it (design D11). A Save or Test that runs
-/// paints its progress under the fields in the muted ink, as a neutral status
-/// and never as the alert row (design D5): the well paints the same line for
-/// every setup form.
+/// carries, and no other field paints it (design D11). A running attempt paints
+/// nothing here: its progress and its result are the toast system's (design D5).
 pub(in crate::window::components) fn setup_well(
     settings: &SettingsState,
     well: SetupWell<'_>,
@@ -408,7 +402,6 @@ pub(in crate::window::components) fn setup_well(
         card,
         mut fields,
         refusal,
-        running,
         picks,
         cursor_id,
     } = well;
@@ -427,19 +420,6 @@ pub(in crate::window::components) fn setup_well(
     // order (change `unify-service-setup-lifecycle`, design D2, D9): a pick is a
     // field of the form, and a new choice changes only the form.
     blocks.extend(picks.into_iter().map(SettingsWellBlock::Choice));
-    // The attempt's progress, under the fields it runs over: a neutral status in
-    // the muted ink, which no alert role marks (change
-    // `unify-service-setup-lifecycle`, design D5).
-    if let Some(running) = running {
-        blocks.push(SettingsWellBlock::Notice(
-            SettingsNotice::new(running, SettingsInk::Muted).attrs(vec![Attribute::new(
-                "data-settings-setup-running",
-                "",
-                None,
-                false,
-            )]),
-        ));
-    }
     // The legend of the required mark, under the fields, as a web form paints
     // it.
     if any_required {
@@ -721,7 +701,7 @@ pub(in crate::window::components) fn form_actions(
             let kind = action.kind();
             let press_settings = settings.clone();
             SettingsActionData::new(
-                action.label(facts.busy),
+                action.label(facts.saving()),
                 kind,
                 Callback::new(move |()| {
                     press_settings.run_service_footer(card, action);

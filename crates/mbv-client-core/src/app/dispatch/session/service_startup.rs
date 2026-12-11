@@ -13,12 +13,10 @@ pub use self::snapcast::{
 
 pub(crate) use self::audiobookshelf::AudiobookshelfCompletion;
 
-#[cfg(test)]
-pub(in crate::app) use self::audiobookshelf::AudiobookshelfValidatedCandidate;
 pub(in crate::app) use self::audiobookshelf::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCatalogReceiver, AudiobookshelfCompletionKind,
-    AudiobookshelfMarkCompletion, AudiobookshelfMarkReceiver, AudiobookshelfPendingReplacement,
-    AudiobookshelfSetupCompletion, AudiobookshelfStartupReceiver, audiobookshelf_client,
+    AudiobookshelfMarkCompletion, AudiobookshelfMarkReceiver, AudiobookshelfSetupCompletion,
+    AudiobookshelfStartupReceiver, AudiobookshelfValidatedCandidate, audiobookshelf_client,
     audiobookshelf_setup_and_key, classify_audiobookshelf_failure, start_audiobookshelf,
     start_audiobookshelf_books, start_audiobookshelf_catalog, start_audiobookshelf_mark,
     start_audiobookshelf_setup, start_audiobookshelf_setup_test, start_audiobookshelf_shows,
@@ -32,11 +30,10 @@ pub(in crate::app) use self::snapcast::{
     SnapcastSetupRequest, start_snapcast_setup_test, start_snapcast_validation,
 };
 pub(in crate::app) use self::subsonic::{
-    SubsonicPendingReplacement, SubsonicSetupCompletion, SubsonicSetupRequest,
-    SubsonicSetupTestCompletion, SubsonicStartupCompletion, SubsonicStartupReceiver,
-    SubsonicValidatedCandidate, SubsonicWorkerStep, classify_subsonic_failure,
-    start_subsonic_folder_load, start_subsonic_setup, start_subsonic_setup_test,
-    start_subsonic_startup,
+    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicSetupTestCompletion,
+    SubsonicStartupCompletion, SubsonicStartupReceiver, SubsonicValidatedCandidate,
+    SubsonicWorkerStep, classify_subsonic_failure, start_subsonic_folder_load,
+    start_subsonic_setup, start_subsonic_setup_test, start_subsonic_startup,
 };
 
 use mbv_config::Service;

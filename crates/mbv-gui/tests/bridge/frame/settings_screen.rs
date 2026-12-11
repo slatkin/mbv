@@ -260,15 +260,16 @@ fn the_connection_pages_carry_their_own_form() {
     assert_eq!(state, "Not configured");
 }
 
-/// The Emby page while a setup attempt runs carries its progress text
-/// (`add-gui-settings-screen` design D9, the spec's *A failed setup does not
-/// echo the password*; change `unify-service-setup-lifecycle` design D5: the
-/// form carries the progress and no result). That the frame carries no password
-/// is the type's own guarantee now: the setup content has no field that could
-/// hold one, and the window reads the Rust value directly
+/// The Emby page while a setup attempt runs carries the attempt fact and no
+/// result (`add-gui-settings-screen` design D9, the spec's *A failed setup does
+/// not echo the password*; change `unify-service-setup-lifecycle` design D5: a
+/// running attempt's progress and its result are toasts, so the frame carries
+/// the fact that an attempt runs and no text). That the frame carries no
+/// password is the type's own guarantee now: the setup content has no field
+/// that could hold one, and the window reads the Rust value directly
 /// (`replace-tauri-with-blitz` D18).
 #[test]
-fn a_running_emby_setup_frame_carries_its_progress_and_no_password() {
+fn a_running_emby_setup_frame_carries_the_attempt_and_no_password() {
     let mut app = mbv_gui::gui_core::test_support::stub_app_with_running_emby_setup();
     open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::ServiceEmby);
 
@@ -279,8 +280,11 @@ fn a_running_emby_setup_frame_carries_its_progress_and_no_password() {
     let GuiSettingsContent::ServiceEmby { setup, .. } = &settings.content else {
         panic!("the Emby page carries its setup form's facts")
     };
-    assert_eq!(setup.running.as_deref(), Some("Testing Emby connection…"));
-    assert!(!setup.busy);
+    assert_eq!(
+        setup.attempt,
+        mbv_gui::gui_core::GuiSetupAttempt::Testing,
+        "the frame says a Test runs"
+    );
 }
 
 /// Contract (change `per-source-settings-pages`, design D11): a refused Snapcast
@@ -308,9 +312,10 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         snapcast.setup.refusal,
         Some(FormRefusal::at("snapcastHost", "Host is required"))
     );
-    assert!(
-        snapcast.setup.running.is_none(),
-        "the refusal is not a progress line"
+    assert_eq!(
+        snapcast.setup.attempt,
+        mbv_gui::gui_core::GuiSetupAttempt::Idle,
+        "the refusal is not a running attempt"
     );
 }
 
@@ -342,8 +347,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
             cert_file: String::new(),
             key_file: String::new(),
             committed: Default::default(),
-            busy: false,
-            running: None,
+            attempt: mbv_gui::gui_core::GuiSetupAttempt::Idle,
             refusal: None,
         },
     };

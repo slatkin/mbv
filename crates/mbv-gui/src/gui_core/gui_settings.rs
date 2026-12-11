@@ -27,6 +27,7 @@ pub use self::projection::{
     GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
     GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
     GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
+    GuiSetupAttempt,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 pub use self::snapcast::SnapcastSettingsCommand;

@@ -28,6 +28,7 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSetupService,
 };
+use crate::gui_core::GuiSetupAttempt;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
 
@@ -302,14 +303,13 @@ pub const FOOTER_ACTIONS: [FooterAction; 3] =
     [FooterAction::Remove, FooterAction::Test, FooterAction::Save];
 
 /// The facts a card's footer reads: whether a saved setup exists (which gates
-/// Remove), whether the Save's validation runs, and whether any attempt runs.
+/// Remove) and which attempt the form runs, if any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetupFacts {
     pub configured: bool,
-    pub busy: bool,
-    /// Whether an attempt's progress text is up: a Save sets it with `busy`, a
-    /// Test sets it alone (the core's Test submits never set `busy`).
-    pub running: bool,
+    /// The attempt the form runs: the one fact the spec's availability rule
+    /// reads, because a Test arms no Save busy flag of its own.
+    pub attempt: GuiSetupAttempt,
 }
 
 impl SetupFacts {
@@ -317,7 +317,13 @@ impl SetupFacts {
     /// spec's availability rule names: Save and Test act while no attempt runs.
     #[must_use]
     pub fn attempt_running(self) -> bool {
-        self.busy || self.running
+        self.attempt.running()
+    }
+
+    /// Whether the Save's own validation runs, which paints its busy label.
+    #[must_use]
+    pub fn saving(self) -> bool {
+        self.attempt.saving()
     }
 
     /// Whether one action acts on these facts. Save and Test act while no
@@ -334,8 +340,7 @@ impl SetupFacts {
     }
 }
 
-/// The facts one card's footer reads, off the shown frame. A Test's attempt
-/// rides `running` alone, so the availability rule reads both facts.
+/// The facts one card's footer reads, off the shown frame.
 #[must_use]
 pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts {
     match card {
@@ -343,32 +348,28 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
             let setup = content.emby_setup();
             SetupFacts {
                 configured: setup.saved_setup.configured(),
-                busy: setup.busy,
-                running: setup.running.is_some(),
+                attempt: setup.attempt,
             }
         }
         SetupCard::Audiobookshelf => {
             let setup = content.audiobookshelf_setup();
             SetupFacts {
                 configured: setup.saved_setup.configured(),
-                busy: setup.busy,
-                running: setup.running.is_some(),
+                attempt: setup.attempt,
             }
         }
         SetupCard::Subsonic => {
             let setup = content.subsonic_setup();
             SetupFacts {
                 configured: setup.saved_setup.configured(),
-                busy: setup.busy,
-                running: setup.running.is_some(),
+                attempt: setup.attempt,
             }
         }
         SetupCard::Snapcast => {
             let snapcast = content.snapcast();
             SetupFacts {
                 configured: snapcast.configured(),
-                busy: snapcast.setup.busy,
-                running: snapcast.setup.running.is_some(),
+                attempt: snapcast.setup.attempt,
             }
         }
     }

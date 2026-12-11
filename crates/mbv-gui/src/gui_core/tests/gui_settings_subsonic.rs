@@ -74,7 +74,7 @@ fn the_page_save_commits_the_validated_setup() {
     assert!(setup.enabled);
     assert!(setup.saved_setup.configured());
     assert!(setup.saved_setup.credential_present());
-    assert!(!setup.busy);
+    assert_eq!(setup.attempt, GuiSetupAttempt::Idle);
     assert_eq!(setup.committed_server_url, "https://music.example.test");
     assert_eq!(setup.committed_username, "ada");
 }
@@ -103,10 +103,10 @@ fn a_refused_save_reports_the_failure_without_the_password() {
     core.app_mut().drain_startup_workers();
 
     let setup = page_setup(&core).expect("the Subsonic page shows");
-    assert!(!setup.busy);
-    assert!(
-        setup.running.is_none(),
-        "a failed Save leaves no result in the form"
+    assert_eq!(
+        setup.attempt,
+        GuiSetupAttempt::Idle,
+        "a failed Save leaves no attempt running in the form"
     );
     let toast = core.app().newest_toast_text().to_owned();
     assert_ne!(toast, "", "the toast says the server refused it");

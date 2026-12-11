@@ -4,7 +4,6 @@ use crate::forms::FormRefusal;
 use mbv_config::EmbySetup;
 use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::settings::ServiceActionIntent;
-use mbv_ui_msg::{Key, KeyModifiers};
 
 /// The refusal the Emby form's empty password field raises over a connection
 /// its saved credential cannot cover (design D11).
@@ -50,16 +49,16 @@ fn unavailable_emby_without_secret_offers_setup_instead_of_placeholder_auth() {
     assert!(app.setup.emby_startup_rx.is_none());
 }
 
+/// Contract (spec `service-management` *Service replacement and removal clear
+/// owned state*, user decision 2026-12-10): a Save over a different server
+/// replaces the committed setup and its credential at once. The Save the user
+/// pressed is the whole answer, so no confirmation stands in between.
 #[test]
-fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
+fn a_save_over_a_different_server_replaces_the_setup() {
     let _guard = TestStateDirGuard::new();
     let old_setup = EmbySetup::new("https://old.example", "old-user");
-    let config = crate::app::config::Config {
-        emby_setup: Some(old_setup.clone()),
-        ..Default::default()
-    };
     let mut app = tests::make_app_stub();
-    *app.config.lock().unwrap() = config.clone();
+    app.config.lock().unwrap().emby_setup = Some(old_setup);
     app.emby_runtime.state = ServiceState::Ready;
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
     app.open_services_settings();
@@ -67,52 +66,41 @@ fn replacement_candidate_is_not_persisted_and_escape_drops_it() {
     let generation = app.emby_runtime.begin_setup();
     app.setup.emby_setup_form.as_mut().unwrap().generation = Some(generation);
     app.setup.emby_setup_form.as_mut().unwrap().busy = true;
-    let mut candidate = mbv_emby::EmbyClient::new(config);
-    candidate.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
-        server_url: "https://new.example".into(),
-        user_id: "new-user".into(),
-        username: "new-user".into(),
-        token: "new-token".into(),
-    });
-    // A rejected identity lands in `pending_emby_replacement` (no Home
-    // content snapshot is computed on this early-return path, task 5.3d).
+
     let content = app.apply_emby_setup_completion_without_network(
         crate::app::dispatch::session::service_startup::SetupCompletion {
             generation,
             previous_state: ServiceState::Ready,
-            result: Ok(crate::app::dispatch::session::service_startup::Startup {
-                client: candidate,
-                bootstrap: mbv_emby::EmbyBootstrap::default(),
-                setup: EmbySetup::new("https://new.example/", "new-user"),
-            }),
+            result: Ok(replacement_emby_startup()),
         },
     );
-    assert!(content.is_none());
-    assert!(app.setup.pending_emby_replacement.is_some());
-    assert!(matches!(
-        app.pending_overlay,
-        Some(mbv_ui_model::overlay::OverlayRequest::Confirm(_))
-    ));
-    assert_eq!(app.config.lock().unwrap().emby_setup, Some(old_setup));
+
+    assert!(
+        content.is_none(),
+        "the replacement delivers its own content"
+    );
+    assert!(
+        !matches!(
+            app.pending_overlay,
+            Some(mbv_ui_model::overlay::OverlayRequest::Confirm(_))
+        ),
+        "the Save asks nothing"
+    );
+    assert_eq!(
+        app.config
+            .lock()
+            .unwrap()
+            .emby_setup
+            .as_ref()
+            .map(|setup| setup.server_url.as_str()),
+        Some("https://new.example")
+    );
     assert_eq!(
         mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby),
-        Some("old-token".into())
+        Some("new-token".into())
     );
-    let action = match app.pending_overlay.as_ref() {
-        Some(mbv_ui_model::overlay::OverlayRequest::Confirm(modal)) => modal.on_confirm.clone(),
-        _ => panic!("confirmation request missing"),
-    };
-    app.apply_confirm_action(
-        action,
-        mbv_ui_msg::KeyEvent::new(Key::Esc, KeyModifiers::NONE),
-    );
-    app.dismiss_confirm();
-    assert!(app.setup.pending_emby_replacement.is_none());
     assert_eq!(app.emby_runtime.state, ServiceState::Ready);
-    assert_eq!(
-        mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby),
-        Some("old-token".into())
-    );
+    assert!(app.setup.emby_setup_form.is_none(), "the form closes");
 }
 
 /// The committed Emby setup at the measurement address, naming `username` where
@@ -436,83 +424,54 @@ fn an_attached_launch_fills_the_account_name_from_the_server() {
     assert_eq!(app.emby_setup_committed().username, "ada");
 }
 
-/// Arm a validated replacement of the committed Emby setup behind its
-/// confirmation: a Save over a different server lands in
-/// `pending_emby_replacement`, as a real one does, and opens no socket. The
-/// returned action is the confirm the modal asks the user for.
-fn arm_emby_replacement(app: &mut App) -> mbv_ui_model::confirm::ConfirmAction {
-    let generation = app.emby_runtime.begin_setup();
-    let mut candidate = mbv_emby::EmbyClient::new(crate::app::config::Config::default());
-    candidate.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
+/// The validated replacement of the committed Emby setup: a Save over a
+/// different server, with no socket opened (the completion's no-network seam).
+fn replacement_emby_startup() -> crate::app::dispatch::session::service_startup::Startup {
+    let mut client = mbv_emby::EmbyClient::new(crate::app::config::Config::default());
+    client.apply_credential_exchange(&mbv_emby::EmbyCredentialExchange {
         server_url: "https://new.example".into(),
         user_id: "new-user".into(),
         username: "new-user".into(),
         token: "new-token".into(),
     });
-    let content = app.apply_emby_setup_completion_without_network(
-        crate::app::dispatch::session::service_startup::SetupCompletion {
-            generation,
-            previous_state: ServiceState::Ready,
-            result: Ok(crate::app::dispatch::session::service_startup::Startup {
-                client: candidate,
-                bootstrap: mbv_emby::EmbyBootstrap::default(),
-                setup: EmbySetup::new("https://new.example/", "new-user"),
-            }),
-        },
-    );
-    assert!(content.is_none(), "a replacement asks before it applies");
-    match app.pending_overlay.as_ref() {
-        Some(mbv_ui_model::overlay::OverlayRequest::Confirm(modal)) => modal.on_confirm.clone(),
-        _ => panic!("the replacement confirmation is missing"),
+    crate::app::dispatch::session::service_startup::Startup {
+        client,
+        bootstrap: mbv_emby::EmbyBootstrap::default(),
+        setup: EmbySetup::new("https://new.example/", "new-user"),
     }
 }
 
 /// Contract (change `unify-service-setup-lifecycle` row 2.3, design D4): the
 /// window has no page load, so the core tells it when to fill the setup fields
-/// again by raising Emby's saved count. A confirmed replacement saves a setup
-/// and raises it; a cancelled confirmation saves nothing and leaves it where it
-/// was.
+/// again by raising Emby's saved count. A replacement saves a setup and raises
+/// it once.
 #[test]
-fn a_confirmed_emby_replacement_raises_the_saved_count() {
+fn a_replacement_raises_the_saved_count() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     app.config.lock().unwrap().emby_setup = Some(EmbySetup::new("https://old.example", "old-user"));
     app.emby_runtime.state = ServiceState::Ready;
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
-    // A saved subtitle preference keeps the confirmed path off the server it
+    // A saved subtitle preference keeps the replacement off the server it
     // would otherwise read the preferences from.
     app.config.lock().unwrap().subtitle_mode = "Forced".into();
+    let generation = app.emby_runtime.begin_setup();
 
-    let cancelled = arm_emby_replacement(&mut app);
-    app.apply_confirm_action(
-        cancelled,
-        mbv_ui_msg::KeyEvent::new(Key::Esc, KeyModifiers::NONE),
-    );
-    app.dismiss_confirm();
-    assert_eq!(
-        app.emby_setup_saved_count(),
-        0,
-        "a cancelled replacement saves nothing, so nothing refills"
+    let content = app.apply_emby_setup_completion_without_network(
+        crate::app::dispatch::session::service_startup::SetupCompletion {
+            generation,
+            previous_state: ServiceState::Ready,
+            result: Ok(replacement_emby_startup()),
+        },
     );
 
-    let confirmed = arm_emby_replacement(&mut app);
-    app.apply_confirm_action(
-        confirmed,
-        mbv_ui_msg::KeyEvent::new(Key::Enter, KeyModifiers::NONE),
+    assert!(
+        content.is_none(),
+        "the replacement delivers its own content"
     );
-
     assert_eq!(
         app.emby_setup_saved_count(),
         1,
-        "the confirmed replacement saved a setup, so the fields refill once"
-    );
-    assert_eq!(
-        app.config
-            .lock()
-            .unwrap()
-            .emby_setup
-            .as_ref()
-            .map(|setup| setup.server_url.as_str()),
-        Some("https://new.example")
+        "the replacement saved a setup, so the fields refill once"
     );
 }

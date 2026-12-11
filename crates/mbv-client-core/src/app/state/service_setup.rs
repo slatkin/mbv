@@ -1,9 +1,8 @@
 use crate::app::dispatch::session::service_startup::{
     AccountNameReceiver, AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver,
-    AudiobookshelfPendingReplacement, AudiobookshelfSetupCompletion,
-    AudiobookshelfSetupTestCompletion, AudiobookshelfStartupReceiver, EmbySetupTestCompletion,
-    SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, Startup,
-    StartupReceiver, SubsonicPendingReplacement, SubsonicSetupCompletion,
+    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
+    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, SetupCompletion,
+    SnapcastSetupCompletion, SnapcastSetupTestCompletion, StartupReceiver, SubsonicSetupCompletion,
     SubsonicSetupTestCompletion, SubsonicStartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
@@ -92,10 +91,6 @@ pub(in crate::app) struct ServiceSetup {
     /// Result channel for an Emby setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
-    /// Validated Emby setup awaiting replacement confirmation.
-    pub(in crate::app) pending_emby_replacement: Option<Startup>,
-    /// Validated Audiobookshelf setup awaiting replacement confirmation.
-    pub(in crate::app) pending_audiobookshelf_replacement: Option<AudiobookshelfPendingReplacement>,
     /// Result channel for a Subsonic setup validation.
     pub(in crate::app) subsonic_setup_rx: Option<mpsc::Receiver<SubsonicSetupCompletion>>,
     /// Result channel for a Subsonic setup Test (the Service page's Test
@@ -107,8 +102,6 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
     /// Active Subsonic setup form, if one is open.
     pub(in crate::app) subsonic_setup_form: Option<SubsonicSetupForm>,
-    /// Validated Subsonic setup awaiting replacement confirmation.
-    pub(in crate::app) pending_subsonic_replacement: Option<SubsonicPendingReplacement>,
     /// Active Snapcast setup form, if one is open.
     pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
     /// Result channel for validating Snapcast setup.
@@ -146,14 +139,11 @@ impl ServiceSetup {
             audiobookshelf_setup_form: None,
             emby_setup_rx: None,
             emby_test_rx: None,
-            pending_emby_replacement: None,
-            pending_audiobookshelf_replacement: None,
             subsonic_setup_rx: None,
             subsonic_test_rx: None,
             subsonic_startup_rx: None,
             subsonic_startup_request: None,
             subsonic_setup_form: None,
-            pending_subsonic_replacement: None,
             snapcast_setup_form: None,
             snapcast_setup_rx: None,
             snapcast_test_rx: None,

@@ -5,6 +5,8 @@
 
 use mbv_client_core::forms::FormRefusal;
 
+use crate::gui_core::GuiSetupAttempt;
+
 /// One Service entry a page names (design D9): the `SERVICE_ENTRIES` rows the
 /// Service pages and the Sources overview paint, and Snapcast, which has its
 /// own settings path but shares the enabled toggle's grammar (change
@@ -115,9 +117,10 @@ pub struct GuiSettingsSetup {
     /// removal (design D4): the window refills the fields it typed into when
     /// this count rises. It is not the setup revision.
     pub saved: u64,
-    pub busy: bool,
-    /// The progress text of the attempt that runs, `None` for none.
-    pub running: Option<String>,
+    /// The attempt the form runs: the fact the footer's availability reads,
+    /// because a Test arms no Save busy flag of its own. The attempt's progress
+    /// and its result are toasts, so no frame carries either.
+    pub attempt: GuiSetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -180,8 +183,7 @@ impl Default for GuiSettingsSetup {
             committed_username: String::new(),
             saved_setup: SavedSetup::None,
             saved: 0,
-            busy: false,
-            running: None,
+            attempt: GuiSetupAttempt::Idle,
             refusal: None,
             layout: String::new(),
         }
@@ -199,8 +201,7 @@ impl GuiSettingsSetup {
             committed_username: projection.committed_username.clone(),
             saved_setup: SavedSetup::over(projection.configured, projection.credential_present),
             saved: projection.saved,
-            busy: projection.busy,
-            running: projection.running.clone(),
+            attempt: projection.attempt,
             refusal: projection.refusal.clone(),
             layout: projection.layout.clone(),
         }
@@ -294,9 +295,10 @@ pub struct GuiSettingsSnapcastSetup {
     pub cert_file: String,
     pub key_file: String,
     pub committed: [String; 11],
-    pub busy: bool,
-    /// The progress text of the attempt that runs, `None` for none.
-    pub running: Option<String>,
+    /// The attempt the form runs: the fact the footer's availability reads,
+    /// because a Test arms no Save busy flag of its own. The attempt's progress
+    /// and its result are toasts, so no frame carries either.
+    pub attempt: GuiSetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -311,8 +313,7 @@ impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsS
             cert_file: setup.cert_file.clone(),
             key_file: setup.key_file.clone(),
             committed: setup.committed.clone(),
-            busy: setup.busy,
-            running: setup.running.clone(),
+            attempt: setup.attempt,
             refusal: setup.refusal.clone(),
         }
     }
