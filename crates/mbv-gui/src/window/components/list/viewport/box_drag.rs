@@ -1,8 +1,10 @@
 //! LIST BASE's drag box: the third standard multi-select gesture.
 //!
-//! A press on the list's empty space — below its last row, or in the padding
-//! around it — draws a box, and a press with Shift held does the same on a row,
-//! because a Shift press is already the range's own gesture. Every row the box
+//! A drag anywhere in the list draws a box — from a row, from the empty space
+//! below the last row, or from the padding around it — except where the press is
+//! a row move's: a press on a row the list already holds in its selection (its
+//! pick, or one of the core's marks) moves that row, so the box leaves it alone
+//! and a list with a picked row still drags it to the Queue. Every row the box
 //! crosses becomes one of the list's marks when the pointer is released
 //! ([`GuiListAct::SetMarks`](crate::bridge::intent::GuiListAct)), and the marks
 //! are the core's, so the rows paint the marked fill from the section the core
@@ -19,6 +21,17 @@
 //! box shares the threshold, the Esc cancel, the lost-capture cancel, and the
 //! click hold-back a row drag has — a box drag's release never reaches a row as
 //! a press.
+//!
+//! The press captures nothing: a press on a row is still that row's own click,
+//! which is where its pick, its Ctrl toggle, and its Shift range come from, and
+//! a capture retargets the click to the scroller, so the row would never send
+//! it. The box captures the pointer at the motion that crosses the threshold
+//! instead, as the root's list drag does, and the box's two stores are the list
+//! scope's own ([`use_box_state`]): a store built in the render would be a fresh
+//! signal every paint, and the press's write would be gone by the motion that
+//! reads it.
+
+use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
@@ -27,26 +40,33 @@ use crate::bridge::intent::GuiListAct;
 use crate::window::components::gesture::{DragGesture, DragHandlers, DragPoint};
 use crate::window::components::list::RowSender;
 use crate::window::components::list_drag::resolve::{ListBox, RowBox, RowBoxes};
-use crate::window::input::{capture_pointer, primary_pointer};
+use crate::window::input::primary_pointer;
 
 use super::scroll::ListScroll;
 
 /// One drag box under way: the press point and the pointer's point, in the
-/// window's client pixels.
+/// window's client pixels, and whether the press landed on a row.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct BoxDrag {
     /// The point the press landed on.
     origin: DragPoint,
     /// The pointer's point now.
     current: DragPoint,
+    /// Whether the press landed on a row rather than on the list's empty space.
+    /// A press that never moves is a click: on the empty space it clears the
+    /// marks, and on a row it is the row's own press, which sends itself — a
+    /// Shift press's range — and must not find its anchor cleared first.
+    on_row: bool,
 }
 
 impl BoxDrag {
-    /// A box that starts at `origin` and has not moved yet.
-    pub(super) fn new(origin: DragPoint) -> Self {
+    /// A box that starts at `origin`, on a row when `on_row`, and has not moved
+    /// yet.
+    pub(super) fn new(origin: DragPoint, on_row: bool) -> Self {
         Self {
             origin,
             current: origin,
+            on_row,
         }
     }
 
@@ -123,39 +143,42 @@ impl BoxRect {
     }
 }
 
-/// Whether `at` rests on the list's empty space: no row's box holds it. A press
-/// there starts a box, and a press on a row does not — that press is the row's
-/// own, which picks it or starts its drag.
-pub(super) fn on_background(
+/// The row whose box holds `at`, if any: the row a press names, whose place in
+/// the list's selection decides whether that press moves it or draws the box.
+pub(super) fn row_at<'a>(
     at: DragPoint,
     viewport: &ListBox,
     scroll_top: f32,
-    boxes: &[RowBox],
-) -> bool {
+    boxes: &'a [RowBox],
+) -> Option<&'a RowBox> {
     if !viewport.contains(at) {
-        return false;
+        return None;
     }
     let content_y = viewport.content_y(at, scroll_top);
-    !boxes
+    boxes
         .iter()
-        .any(|row| content_y >= row.top && content_y < row.top + row.height)
+        .find(|row| content_y >= row.top && content_y < row.top + row.height)
 }
 
 /// What one list viewport's box drag reads: the rows it hit-tests, the list's
-/// measured box and scroll offset, the window's one gesture, the scroller's
-/// mounted handle the press captures, and where the rows go.
+/// measured box and scroll offset, the rows the list already holds in its
+/// selection, the window's one gesture, the scroller's mounted handle the
+/// crossing motion captures, and where the rows go.
 #[derive(Clone)]
 pub(super) struct BoxFacts {
     /// Every row's box, the table the box hit-tests; `None` on a list whose row
     /// build passed no sink, and such a list arms no box.
     pub(super) boxes: Option<RowBoxes>,
+    /// The rows a press moves instead of boxing: the list's pick and the core's
+    /// marks. A press on one of them is that row's move, and draws no box.
+    pub(super) movable: Arc<[GuiRowKey]>,
     /// The list's measured box, in the window's client pixels.
     pub(super) viewport: Signal<ListBox>,
     /// The list's scroll store, which a press and a release read live.
     pub(super) store: Signal<ListScroll>,
     /// The window's one drag, `None` in a tree that provides none.
     pub(super) gesture: Option<DragGesture>,
-    /// The scroller's mounted handle, which the press captures the pointer on.
+    /// The scroller's mounted handle, which the crossing motion captures.
     pub(super) mounted: Signal<Option<Event<MountedData>>>,
     /// Where the rows a box crossed go: the list's own sender, which stamps the
     /// list into the `SetMarks` act.
@@ -178,140 +201,150 @@ pub(super) struct BoxGesture {
     pub(super) open: Signal<Option<BoxDrag>>,
 }
 
+/// The box's stores for one list's scope: the box under way, and whether a press
+/// armed it. A render reads the first to paint the rectangle, so both are the
+/// scope's own hooks ([`use_box_state`]) — a store a render makes would be a
+/// fresh signal at every paint.
+#[derive(Clone, Copy)]
+pub(super) struct BoxState {
+    /// The box under way, `None` while none is.
+    open: Signal<Option<BoxDrag>>,
+    /// Whether a press armed a box, which the motion and the release read.
+    armed: Signal<bool>,
+}
+
+/// The box's two stores, created once for the list's scope.
+pub(super) fn use_box_state() -> BoxState {
+    let open: Signal<Option<BoxDrag>> = use_signal(|| None);
+    let armed: Signal<bool> = use_signal(|| false);
+    BoxState { open, armed }
+}
+
 /// The box's handlers over one list viewport's facts.
 ///
 /// The gesture is the window's one drag, so the box shares the start threshold,
 /// the Esc cancel, the lost-capture cancel, and the click hold-back a row drag
 /// has: the release that ended a started box never reaches a row as a press, and
 /// the rows it crossed are the selection.
-pub(super) fn box_handlers(facts: BoxFacts) -> BoxGesture {
-    let BoxFacts {
-        boxes,
-        viewport,
-        store,
-        gesture,
-        mounted,
-        sender,
-    } = facts;
-    let open: Signal<Option<BoxDrag>> = Signal::new(None);
-    let armed: Signal<bool> = Signal::new(false);
-    let down_sender = sender.clone();
-    let down = Callback::new(move |event: PointerEvent| {
-        // One press at a time, so the facts are rebuilt for the one press that
-        // armed the box: the row table's handle is the only clone this costs.
-        let facts = BoxFacts {
-            boxes: boxes.clone(),
-            viewport,
-            store,
-            gesture,
-            mounted,
-            sender: down_sender.clone(),
-        };
-        arm(&facts, open, armed, &event);
+pub(super) fn box_handlers(facts: &BoxFacts, state: BoxState) -> BoxGesture {
+    let down = Callback::new({
+        let facts = (*facts).clone();
+        move |event: PointerEvent| arm(&facts, state, &event)
     });
-    let motion = Callback::new(move |event: PointerEvent| {
-        if !*armed.peek() {
-            return;
-        }
-        if let Some(mut armed_gesture) = gesture {
-            armed_gesture.pointer_move(DragPoint::from_event(&event));
-        }
+    let motion = Callback::new({
+        let facts = (*facts).clone();
+        move |event: PointerEvent| grow(&facts, state, &event)
     });
-    let up = Callback::new(move |event: PointerEvent| {
-        release(gesture, &sender, open, armed, &event);
+    let up = Callback::new({
+        let facts = (*facts).clone();
+        move |event: PointerEvent| release(&facts, state, &event)
     });
-    let lost = Callback::new(move |()| {
-        if let Some(mut armed_gesture) = gesture {
-            armed_gesture.cancel();
+    let lost = Callback::new({
+        let facts = (*facts).clone();
+        move |()| {
+            if let Some(mut armed_gesture) = facts.gesture {
+                armed_gesture.cancel();
+            }
+            set(state.open, None);
+            set(state.armed, false);
         }
-        set(open, None);
-        set(armed, false);
     });
     BoxGesture {
         down,
         motion,
         up,
         lost,
-        open,
+        open: state.open,
     }
 }
 
 /// One list viewport's box: its handlers over the window's drag, the row table,
 /// the list's measured box and scroll store, the scroller's mounted handle, and
 /// the list's own sender — plus the rectangle it paints now.
-pub(super) fn viewport_box(
-    boxes: Option<RowBoxes>,
-    viewport: Signal<ListBox>,
-    store: Signal<ListScroll>,
-    mounted: Signal<Option<Event<MountedData>>>,
-    sender: RowSender,
-) -> (BoxGesture, Option<BoxRect>) {
-    let handlers = box_handlers(BoxFacts {
-        boxes,
-        viewport,
-        store,
-        gesture: try_consume_context::<DragGesture>(),
-        mounted,
-        sender,
-    });
-    let view = *viewport.peek();
-    let scroll_top = store.peek().scroll_top;
+pub(super) fn viewport_box(facts: &BoxFacts, state: BoxState) -> (BoxGesture, Option<BoxRect>) {
+    let view = *facts.viewport.peek();
+    let scroll_top = facts.store.peek().scroll_top;
+    let handlers = box_handlers(facts, state);
     let rect = (*handlers.open.read()).map(|open| open.rect(&view, scroll_top));
     (handlers, rect)
 }
 
-/// The press: arm the box where it starts, and capture the pointer on the
-/// scroller so every motion and the release reach it wherever the pointer goes.
-fn arm(facts: &BoxFacts, open: Signal<Option<BoxDrag>>, armed: Signal<bool>, event: &PointerEvent) {
-    if !primary_pointer(event) {
+/// The motion: grow the armed box, and capture the pointer at the one that
+/// crosses the threshold — on the scroller, the element that saw the press, as
+/// the root's list drag captures on the root. A motion under the threshold is
+/// still the press's click, so it captures nothing and reports nothing.
+fn grow(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
+    if !*state.armed.peek() {
         return;
     }
     let Some(mut gesture) = facts.gesture else {
         return;
     };
     let at = DragPoint::from_event(event);
-    let view = *facts.viewport.peek();
-    let scroll_top = facts.store.peek().scroll_top;
-    let shift = event.data.modifiers().contains(Modifiers::SHIFT);
-    let starts = facts
-        .boxes
-        .as_ref()
-        .is_some_and(|boxes| shift || on_background(at, &view, scroll_top, boxes.as_ref()));
-    if !starts {
+    let starts = gesture.starts_at(at);
+    gesture.pointer_move(at);
+    if starts && let Some(handle) = facts.mounted.cloned() {
+        gesture.capture(handle, event.pointer_id());
+    }
+}
+
+/// The press: arm the box where it starts — the list's empty space, or a row the
+/// press holds Shift over.
+fn arm(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
+    if !primary_pointer(event) {
         return;
     }
+    let Some(mut gesture) = facts.gesture else {
+        return;
+    };
+    let Some(boxes) = facts.boxes.as_ref() else {
+        return;
+    };
+    let at = DragPoint::from_event(event);
+    let view = *facts.viewport.peek();
+    let scroll_top = facts.store.peek().scroll_top;
+    let pressed = row_at(at, &view, scroll_top, boxes);
+    // A press on a row the list already holds in its selection moves that row:
+    // the row's own press armed the move, and the box stays out of its way.
+    // Every other press — a row outside the selection, or the empty space —
+    // draws the box, so a drag over the rows selects them.
+    if pressed.is_some_and(|row| facts.movable.contains(&row.key)) {
+        return;
+    }
+    let on_row = pressed.is_some();
     // A press interrupts a drag already under way, and this press arms the next
     // one.
     if gesture.captured() {
         gesture.cancel();
     }
-    set(open, Some(BoxDrag::new(at)));
-    set(armed, true);
     let handlers = DragHandlers::new(
         Callback::new(move |at: DragPoint| {
-            if let Some(under_way) = open.cloned() {
-                set(open, Some(under_way.moved_to(at)));
+            if let Some(under_way) = state.open.cloned() {
+                set(state.open, Some(under_way.moved_to(at)));
             }
         }),
         Callback::new({
             let facts = facts.clone();
-            move |at: DragPoint| drop_box(&facts, open, armed, at)
+            move |at: DragPoint| drop_box(&facts, state, at)
         }),
         Callback::new(move |()| {
-            set(open, None);
-            set(armed, false);
+            set(state.open, None);
+            set(state.armed, false);
         }),
     );
+    // The arm comes first: arming cancels the drag already armed, and that
+    // cancel clears the stores this press is about to write.
     gesture.arm(at, handlers);
-    capture_pointer(facts.mounted, event.pointer_id());
+    set(state.open, Some(BoxDrag::new(at, on_row)));
+    set(state.armed, true);
 }
 
 /// The release that ended a started box: the rows it crossed are the list's
 /// marks, and the core resolves them.
-fn drop_box(facts: &BoxFacts, open: Signal<Option<BoxDrag>>, armed: Signal<bool>, at: DragPoint) {
-    let under_way = (*open.peek()).map(|boxed| boxed.moved_to(at));
-    set(open, None);
-    set(armed, false);
+fn drop_box(facts: &BoxFacts, state: BoxState, at: DragPoint) {
+    let under_way = (*state.open.peek()).map(|boxed| boxed.moved_to(at));
+    set(state.open, None);
+    set(state.armed, false);
     let Some(under_way) = under_way else {
         return;
     };
@@ -324,26 +357,23 @@ fn drop_box(facts: &BoxFacts, open: Signal<Option<BoxDrag>>, armed: Signal<bool>
     facts.sender.send(GuiListAct::SetMarks(rows));
 }
 
-/// The release: end the gesture, and a press that never moved marks nothing
-/// where the list's empty space was pressed.
-fn release(
-    gesture: Option<DragGesture>,
-    sender: &RowSender,
-    open: Signal<Option<BoxDrag>>,
-    armed: Signal<bool>,
-    event: &PointerEvent,
-) {
-    if !*armed.peek() {
+/// The release: end the gesture. A press that never moved is a click, and a
+/// click on the list's empty space clears the marks. A click on a row is the
+/// row's own press, which the click that follows sends as it is — a Shift
+/// press's range, which must still find the anchor it extends from.
+fn release(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
+    if !*state.armed.peek() {
         return;
     }
-    let started = gesture.is_some_and(|armed_gesture| armed_gesture.started());
-    if let Some(mut armed_gesture) = gesture {
-        armed_gesture.pointer_up(DragPoint::from_event(event));
+    let on_row = (*state.open.peek()).is_some_and(|open| open.on_row);
+    let started = facts.gesture.is_some_and(|gesture| gesture.started());
+    if let Some(mut gesture) = facts.gesture {
+        gesture.pointer_up(DragPoint::from_event(event));
     }
-    set(armed, false);
-    set(open, None);
-    if !started {
-        sender.send(GuiListAct::SetMarks(Vec::new()));
+    set(state.open, None);
+    set(state.armed, false);
+    if !started && !on_row {
+        facts.sender.send(GuiListAct::SetMarks(Vec::new()));
     }
 }
 
@@ -357,7 +387,7 @@ fn set<T: PartialEq + 'static>(mut signal: Signal<T>, value: T) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BoxDrag, on_background};
+    use super::BoxDrag;
     use crate::bridge::frame::list::GuiRowKey;
     use crate::window::components::gesture::DragPoint;
     use crate::window::components::list_drag::resolve::{ListBox, RowBox};
@@ -382,26 +412,12 @@ mod tests {
         DragPoint { x, y }
     }
 
-    /// Contract: a press on a row starts the row's own gesture, so the box arms
-    /// only where no row's box holds the point — the empty space below the last
-    /// row.
-    #[test]
-    fn the_space_below_the_last_row_is_background() {
-        assert!(!on_background(
-            point(60.0, 110.0),
-            &viewport(),
-            0.0,
-            &rows()
-        ));
-        assert!(on_background(point(60.0, 190.0), &viewport(), 0.0, &rows()));
-    }
-
     /// Contract: the box's rows are the rows its content span crosses, with the
     /// list's scroll offset converting the pointer's point — 20 px scrolled moves
     /// the same press from the first rows to the later ones.
     #[test]
     fn the_box_takes_the_rows_its_span_crosses() {
-        let drag = BoxDrag::new(point(60.0, 110.0));
+        let drag = BoxDrag::new(point(60.0, 110.0), true);
         let rows = drag
             .moved_to(point(60.0, 125.0))
             .rows(&viewport(), 20.0, &rows());

@@ -116,12 +116,13 @@ fn pair_queue() -> GuiQueue {
     }
 }
 
-/// A queue of 60 rows: the 400 px window mounts only the first rows and the
-/// overscan, so the last row's anchor sits outside the mounted window.
+/// A queue of 60 rows, its first row marked: the 400 px window mounts only the
+/// first rows and the overscan, so the last row's anchor sits outside the
+/// mounted window, and a press on the first row is that row's move.
 fn many_queue() -> GuiQueue {
     GuiQueue {
         rows: (1..=60).map(item).collect(),
-        marks: Vec::new(),
+        marks: vec![1],
         ..queue()
     }
 }
@@ -386,8 +387,8 @@ fn a_ctrl_press_arms_no_drag() {
     queue.settle();
 
     assert!(
-        !queue.session.armed() && !queue.gesture.armed(),
-        "a Ctrl press arms no drag, so the row keeps its toggle"
+        !queue.session.armed(),
+        "a Ctrl press arms no row move, so the row keeps its toggle"
     );
     assert_eq!(queue.session.carried(), None, "no drag carries any row");
 }

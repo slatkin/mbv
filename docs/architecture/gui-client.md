@@ -523,10 +523,23 @@ Every list but the Queue keeps its multi-selection in the core's mark store
 keeping the rows the presses before it marked, and a drag box replaces the set with
 the rows it crossed. A bare press clears the set and anchors its row, so the Shift
 press after it knows where the span starts. The drag box is LIST BASE's
-(`src/window/components/list/viewport/box_drag.rs`): a press on the list's empty
-space, or a Shift press on a row, arms the window's one drag on the scroller, the
-rows the box crosses are hit-tested against the level's row table, and the release
-sends `GuiListAct::SetMarks`. The marks section (`Section::Marks`) carries those
+(`src/window/components/list/viewport/box_drag.rs`): a press anywhere in the list
+arms the window's one drag on the scroller, the rows the box crosses are
+hit-tested against the level's row table, and the release sends
+`GuiListAct::SetMarks`. One press is not the box's: a press on a row the list
+already holds in its selection — the row it paints as its pick, or one of the
+core's marks — starts that row's move instead, so a click picks a row and the drag
+after it carries the row to the Queue, while a drag over any other row selects the
+rows it crosses (`movable_rows` names that set, and `RowPress::arm` arms only it).
+The press itself captures nothing: Blitz sends the click that follows a captured
+press to the capture element, so a press on a row would lose the row's own click —
+which is where its pick, its toggle, and its range come from — and the box captures
+the pointer at the motion that crosses the threshold instead. Its two stores are
+the list scope's hooks (`use_box_state`): a store a render made would be a fresh
+signal at the next paint, and the press's write would be gone before the motion
+that reads it. A release that never moved is a click, and only a click on the empty
+space clears the marks — the row's own click sends the rest. The marks
+section (`Section::Marks`) carries those
 sets, LIST BASE paints a row the set names with the marked fill, and a row the list
 stops painting leaves the set. The Queue keeps its own marks in its Surface state,
 beside the bulk acts and the footer total that read them.
@@ -1133,11 +1146,13 @@ slot. The *List drag* is one session (`ListDragSession` in
 provided as context: it owns the payload, the last pointer, the hover, the
 preview, and the drop-target registry, and it arms the window's one gesture
 store (`src/window/components/gesture.rs`), so the threshold, the release
-hold-back, and the cancel causes keep one implementation. A press on a row
-arms it through the level's opt-in `DragSourceSpec`: the Queue rows arm a
-`Reorder` drag (carrying the marks when the pressed row is marked), and the
-Library and Workspace rows that offer Enqueue arm an `Enqueue` drag —
-anywhere in the row, with no grip (user request 2026-11-23). The first
+hold-back, and the cancel causes keep one implementation. A press on a row the
+list already holds in its selection arms it through the level's opt-in
+`DragSourceSpec`: the Queue rows arm a `Reorder` drag (carrying the marks when
+the pressed row is marked), and the Library and Workspace rows that offer
+Enqueue arm an `Enqueue` drag — anywhere in the row, with no grip (user request
+2026-11-23). A press on any other row is the drag box's, so one gesture selects
+and the next moves (user request 2026-12-04). The first
 pointer motion past the threshold starts the drag and captures the pointer
 at the window root (`main#mbv-root`, `window/app/drag.rs`), which drives the
 session's moves, releases, and lost captures, so a drag continues outside

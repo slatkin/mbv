@@ -175,6 +175,8 @@ pub(super) struct WorkspaceSource {
     id: GuiListId,
     /// The rows the table paints, in paint order.
     rows: Arc<[ListRow<GuiRowKey, WorkspaceCells>]>,
+    /// The row the core holds as the table's selection, from the body frame.
+    selected: Option<GuiRowKey>,
     /// The mechanics the level turns on.
     caps: ListCaps,
     /// Where the table's acts go.
@@ -217,6 +219,7 @@ impl WorkspaceSource {
         Self {
             id: frame.id.clone(),
             rows,
+            selected: frame.selected.clone(),
             caps: ListCaps::new(WORKSPACE_CAPS),
             sink,
             notice: frame.notice.clone(),
@@ -264,6 +267,10 @@ impl ListSource for WorkspaceSource {
 
     fn notice(&self) -> Option<&GuiListNoticeFrame> {
         self.notice.as_ref()
+    }
+
+    fn pick(&self) -> Option<&GuiRowKey> {
+        self.selected.as_ref()
     }
 
     fn drag_source(&self) -> Option<DragSourceSpec> {

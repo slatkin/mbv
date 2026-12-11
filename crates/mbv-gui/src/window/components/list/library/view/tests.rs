@@ -84,7 +84,7 @@ fn frame() -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Flat,
-        selected: None,
+        selected: Some(GuiRowKey::new(ALBUM)),
         header: Box::new(GuiListHeaderFrame {
             heading: GuiListHeadingFrame::Title("Music".to_owned()),
             sort: None,
@@ -267,8 +267,9 @@ impl PaintedList {
 }
 
 /// Contract (`gui-drag-and-drop`, "A Library or Workspace row that offers
-/// Enqueue can be dragged"): a plain primary press on an album row arms the
-/// window's drag, carrying that row.
+/// Enqueue can be dragged"): a plain primary press on an album row the list
+/// holds as its pick arms the window's drag, carrying that row — the drag box
+/// keeps every row the list does not hold.
 #[test]
 fn an_album_row_arms_a_drag() {
     let mut list = painted_list(true);
@@ -301,8 +302,8 @@ fn an_upcoming_row_that_offers_no_enqueue_arms_none() {
     list.settle();
 
     assert!(
-        !list.session.armed() && !list.gesture.armed(),
-        "a row that offers no Enqueue arms no drag"
+        !list.session.armed(),
+        "a row that offers no Enqueue arms no row move"
     );
     assert_eq!(list.session.carried(), None, "no drag carries any row");
 }
@@ -320,8 +321,8 @@ fn the_search_results_list_arms_none() {
     list.settle();
 
     assert!(
-        !list.session.armed() && !list.gesture.armed(),
-        "a list the panel made no source arms no drag"
+        !list.session.armed(),
+        "a list the panel made no source arms no row move"
     );
     assert_eq!(list.session.carried(), None, "no drag carries any row");
 }

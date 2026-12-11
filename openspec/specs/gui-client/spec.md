@@ -981,10 +981,12 @@ the same three ways. A bare press SHALL select the pressed row and clear the
 existing marks. A Ctrl press SHALL toggle exactly the pressed row's mark. A
 Shift press SHALL extend the marks from the row the last bare press, Ctrl press,
 or drag box named to the pressed row, keeping the rows the presses before it
-marked. A drag over the list's empty space, or a Shift drag over a row, SHALL
-paint a box, and the rows that box crosses SHALL be the whole selection when
-the pointer is released. A modified press or a drag box SHALL NOT run the row's
-own press. Every marked row SHALL paint the marked fill, and a row that leaves
+marked. A drag over the list SHALL paint a box, and the rows that box crosses
+SHALL be the whole selection when the pointer is released, except on a row the
+list already holds in its selection (the row it paints as its pick, or one of
+its marks), where the drag SHALL carry that row instead (the row move, the drag
+to the Queue, and the Queue's reorder). A modified press or a drag box SHALL NOT
+run the row's own press. Every marked row SHALL paint the marked fill, and a row that leaves
 the list SHALL leave the selection.
 
 #### Scenario: A Ctrl press marks one row
@@ -2811,7 +2813,7 @@ Every Library destination SHALL show its list and its Hero through the same list
 
 ### Requirement: One drag gesture serves every drag
 
-The list row drags, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window. The scrubber and divider drags SHALL end on the release, also outside the window. The list row drags and the scrubber SHALL share one gesture that starts on pointer motion after a press. A list row drag SHALL take effect only on a release over its drop target (`gui-drag-and-drop`) and SHALL cancel on any other release.
+The list row drags, the scrubber seek drag, and the two divider drags SHALL follow the pointer anywhere, also outside the window. The scrubber and divider drags SHALL end on the release, also outside the window. The list row drags and the scrubber SHALL share one gesture that starts on pointer motion after a press. A list row drag SHALL start on a press on a row the list already holds in its selection (its pick or one of its marks), so a press on any other row is the drag box's (requirement "Every list selects rows the way a desktop list does"). A list row drag SHALL take effect only on a release over its drop target (`gui-drag-and-drop`) and SHALL cancel on any other release.
 
 #### Scenario: A Queue row drag moves the slot
 

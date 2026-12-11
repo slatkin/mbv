@@ -214,7 +214,7 @@ fn body() -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Flat,
-        selected: None,
+        selected: Some(GuiRowKey::new(TRACK)),
         header: body_header(),
         rows: Arc::from([
             table_row(LABEL, GuiRowRole::Heading, "Chapter One", Vec::new()),
@@ -592,10 +592,7 @@ fn names_the_row(intent: &GuiListIntent, key: &GuiRowKey) -> bool {
 
 /// The table armed no drag, and none carries a row.
 fn assert_no_drag(table: &PaintedTable, message: &str) {
-    assert!(
-        !table.session.armed() && !table.gesture.armed(),
-        "{message}"
-    );
+    assert!(!table.session.armed(), "{message}");
     assert_eq!(table.session.carried(), None, "no drag carries any row");
 }
 

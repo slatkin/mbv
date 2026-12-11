@@ -84,13 +84,14 @@ fn item(slot: u64) -> GuiQueueRow {
     }
 }
 
-/// The queue the mounted list paints: three item rows.
+/// The queue the mounted list paints: three item rows, the first one marked so a
+/// press on it is that row's move (the drag box keeps every unselected row).
 fn queue() -> GuiQueue {
     GuiQueue {
         rows: (1..=3).map(item).collect(),
         empty: false,
         cursor: None,
-        marks: Vec::new(),
+        marks: vec![1],
         active: None,
     }
 }

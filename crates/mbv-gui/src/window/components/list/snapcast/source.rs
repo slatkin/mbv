@@ -223,6 +223,12 @@ impl ListSource for SnapcastSource {
         self.selected.as_ref()
     }
 
+    /// The Snapcast screen keeps its clients' marks itself, and paints no drag
+    /// box: every press on a client row is that row's move.
+    fn drag_box(&self) -> bool {
+        false
+    }
+
     fn drag_source(&self) -> Option<DragSourceSpec> {
         Some(self.drag.clone())
     }

@@ -73,4 +73,13 @@ pub trait ListSource: super::private::Sealed + 'static {
     fn drag_source(&self) -> Option<DragSourceSpec> {
         None
     }
+
+    /// Whether a drag over this list's rows picks them (LIST BASE's
+    /// [`super::viewport::box_drag`]): the core's mark store takes the set, or
+    /// the Queue's own `SetMarks`. The Snapcast screen says `false`, because its
+    /// rows keep their marks in the screen's own state and it has no box — so a
+    /// press there is always its row's move.
+    fn drag_box(&self) -> bool {
+        true
+    }
 }

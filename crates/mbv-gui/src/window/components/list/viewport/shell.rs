@@ -28,11 +28,14 @@
 //! own; a list that turns `ActiveRow` on paints the row the playhead is on with
 //! the active fill.
 
+use std::sync::Arc;
+
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
 use crate::bridge::intent::GuiListAct;
+use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::{list_notice, loading_overlay};
 use crate::window::components::list::private::RowPainter;
@@ -44,15 +47,15 @@ use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::viewport::scrollbar::list_scrollbar;
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
-    ListRow, ListSink, ListSource, TileBox, marked_state, painted_state, role_takes_press,
+    ListRow, ListSink, ListSource, RowFill, TileBox, marked_state, painted_state, role_takes_press,
 };
 use crate::window::components::list_drag::ListDragSession;
-use crate::window::components::list_drag::resolve::ListBox;
+use crate::window::components::list_drag::resolve::{ListBox, RowBoxes};
 use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
 use crate::window::sections::Sections;
 
-use super::box_drag::viewport_box;
+use super::box_drag::{BoxFacts, BoxGesture, BoxRect, BoxState, use_box_state, viewport_box};
 
 mod reveal;
 
@@ -184,17 +187,10 @@ where
     let shift = wiring.collapse.shift;
     let content_attrs = collapse_attrs(wiring.collapse);
 
-    // The drag box: the third standard multi-select gesture, owned by
-    // [`super::box_drag`] — the press on the list's empty space (or a Shift press
-    // on a row) that arms it, the release that sends the rows it crossed, and the
-    // rectangle it paints.
-    let (box_handlers, box_rect) = viewport_box(
-        boxes.clone(),
-        viewport,
-        wiring.store,
-        mounted,
-        sink.sender(),
-    );
+    // The drag box: a press that is no row's move arms it, and the release sends
+    // the rows it crossed.
+    let box_state = use_box_state();
+    let (box_handlers, box_rect) = box_gesture(wiring, mounted, boxes.clone(), &marked, box_state);
 
     rsx! {
         div {
@@ -264,6 +260,64 @@ where
             }
         }
     }
+}
+
+/// The list's drag box: its handlers over the list's own facts, and the
+/// rectangle it paints now.
+fn box_gesture<S: ListSource>(
+    wiring: &ViewportWiring<'_, S>,
+    mounted: Signal<Option<Event<MountedData>>>,
+    boxes: Option<RowBoxes>,
+    marked: &[GuiRowKey],
+    state: BoxState,
+) -> (BoxGesture, Option<BoxRect>) {
+    let facts = BoxFacts {
+        // A list that paints no box — the Snapcast screen, whose own marks and
+        // own press rule are its own — arms none.
+        boxes: wiring.source.drag_box().then_some(boxes).flatten(),
+        movable: movable_rows(wiring, marked),
+        viewport: wiring.viewport,
+        store: wiring.store,
+        gesture: try_consume_context::<DragGesture>(),
+        mounted,
+        sender: wiring.source.sink().sender(),
+    };
+    viewport_box(&facts, state)
+}
+
+/// The rows a press starts a row move from: every row the list holds in its
+/// selection — the row it paints as picked, the row the core selected, a row its
+/// own state marks, and one of the core's marks — that the level's rule carries
+/// anyway. A press on any other row, or on the list's empty space, draws the drag
+/// box.
+fn movable_rows<S: ListSource>(
+    wiring: &ViewportWiring<'_, S>,
+    marked: &[GuiRowKey],
+) -> Arc<[GuiRowKey]> {
+    let Some(source) = wiring.source.drag_source() else {
+        return Arc::from(Vec::new());
+    };
+    let sink = wiring.source.sink();
+    let picked = wiring.source.pick().map(|pick| sink.row_key(pick.clone()));
+    let mut keys: Vec<GuiRowKey> = wiring
+        .cached
+        .rows
+        .iter()
+        .filter(|row| {
+            held_by_list(wiring.source.row_state(row).fill)
+                || picked.as_ref() == Some(&sink.row_key(row.key.clone()))
+        })
+        .map(|row| sink.row_key(row.key.clone()))
+        .collect();
+    keys.extend(marked.iter().cloned());
+    keys.retain(|key| !source.rows(key.clone()).is_empty());
+    keys.into()
+}
+
+/// Whether a row's fill names it as part of the list's selection: its pick, or
+/// one of its marks.
+fn held_by_list(fill: RowFill) -> bool {
+    matches!(fill, RowFill::Selected | RowFill::Marked)
 }
 
 /// The list's two notice slots: a load paints over the rows, and every other
@@ -419,6 +473,12 @@ where
         marked_state(wiring.source.row_state(row), marked.contains(&key)),
         caps,
     );
+    let selected = !wiring.source.drag_box()
+        || held_by_list(state.fill)
+        || wiring
+            .source
+            .pick()
+            .is_some_and(|pick| sink.row_key(pick.clone()) == key);
     let subtree = subtree_facts(rows, index, state.open);
     let height = heights.of(row);
     let mut row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
@@ -430,7 +490,7 @@ where
         row_attrs.push(Attribute::new("data-row-motion", motion, None, false));
     }
     let id = key.to_string();
-    let press = RowPress::of(facts, row, key.clone());
+    let press = RowPress::of(facts, row, key.clone(), selected);
     let host_row = row.clone().into_key(key);
     let pressed_key = row.key.clone();
     let sender = sink.sender();
