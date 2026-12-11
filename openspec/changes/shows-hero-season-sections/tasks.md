@@ -72,19 +72,19 @@
 
 ## 6. The window's season body
 
-- [ ] 6.1 In `window/components/list/workspace/`, add `WorkspaceLook::Seasons`
+- [x] 6.1 In `window/components/list/workspace/`, add `WorkspaceLook::Seasons`
   with the root mark `data-workspace-seasons` and the `Tracklist` look's tokens,
   mount it from `hero/frame.rs` for `GuiHeroBodyFrame::Tracklist`, and give its
   `Leaf` role the detailed row's height in `heights.rs`. Verify with
   `make checks PKG=mbv-gui` and `make gui-css`.
-- [ ] 6.2 Rename `workspace/album_header.rs` to `workspace/section_header.rs`
+- [x] 6.2 Rename `workspace/album_header.rs` to `workspace/section_header.rs`
   and its `AlbumSection` cell to `Section`; paint the season's open block — its
   image, overview, and facts — outside the header's press button, add the block's
   height through the row's `extra_height` while open, paint `paint.actions` at
   the row's trailing end, and keep the album header's year line unchanged.
   Verify with `make checks PKG=mbv-gui` and the existing artist-page paint
   fixtures.
-- [ ] 6.3 Add `workspace/episode_row.rs` for the `Seasons` look's leaves: the
+- [x] 6.3 Add `workspace/episode_row.rs` for the `Seasons` look's leaves: the
   episode's name, its trailing runtime, its description cut to two lines, the
   playing mark, the shared `RowPlay` marks, the hover controls, and the
   double-click play. Verify with `make checks PKG=mbv-gui` and
