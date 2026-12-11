@@ -217,7 +217,6 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         version: GUI_LAUNCH_STATE_VERSION,
         destination: TabIdentity::Feeds,
         collections: Vec::new(),
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,

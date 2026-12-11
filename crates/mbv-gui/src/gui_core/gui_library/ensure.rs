@@ -180,14 +180,14 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
     let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
     match super::launch::destinations::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
-            // A landed series lives in the All tree, so a New, Upcoming, or
-            // Favourites view the library last showed gives way to All.
-            gui.library_views
-                .insert(lib_idx, super::GuiLibraryView::All);
             let entry = gui.tv_shows.entry(lib_idx).or_default();
             if entry.series_id.as_deref() != Some(item_id.as_str()) {
                 entry.season_id = None;
             }
+            entry.row = Some(super::shows_projection::keys::series_row_id(
+                super::shows_projection::keys::ShowsBranch::Letter,
+                &item_id,
+            ));
             entry.series_id = Some(item_id);
         }
         GuiDestinationKind::Music { dest } => {
@@ -414,14 +414,14 @@ fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome 
 
 /// The Shows destination's site (design D3): the root step starts the All
 /// series list when the library holds none, the selection step starts the
-/// default series' detail, and the dependents step starts the selected
+/// Hero series' detail, and the dependents step starts the selected
 /// season's episodes once that detail is cached.
 ///
 /// An aggregate Shows destination takes its root step over the checked
 /// members instead (change `aggregate-libraries` design D4): each member
 /// settles its own All series root through the same activation and All-mode
 /// path, one member per pass. The selection and dependent steps read the
-/// union projection (`shows_default_series`), so they work from the members'
+/// union projection (`shows_subject`), so they work from the members'
 /// merged series roots.
 #[derive(Debug)]
 struct ShowsLoads {
@@ -446,7 +446,7 @@ impl GuiDestinationLoads for ShowsLoads {
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
         let Some(series_id) =
-            super::shows_projection::items::shows_default_series(app, gui, self.lib_idx)
+            super::shows_projection::items::shows_subject_series(app, gui, self.lib_idx)
         else {
             return GuiStepOutcome::Continue;
         };
@@ -459,7 +459,7 @@ impl GuiDestinationLoads for ShowsLoads {
 
     fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
         let Some(series_id) =
-            super::shows_projection::items::shows_default_series(app, gui, self.lib_idx)
+            super::shows_projection::items::shows_subject_series(app, gui, self.lib_idx)
         else {
             return;
         };

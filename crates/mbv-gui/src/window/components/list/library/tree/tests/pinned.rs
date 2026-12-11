@@ -185,6 +185,7 @@ fn box_frame(lettered: bool) -> GuiListFrame {
     if lettered {
         rows.insert(0, role_row("J", GuiRowRole::Heading, 0, false));
         frame.letters = Some(GuiLettersFrame {
+            opens: false,
             letters: vec![GuiLetterFrame {
                 letter: 'J',
                 first: Some(key("J")),

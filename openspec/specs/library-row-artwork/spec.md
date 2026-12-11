@@ -25,7 +25,7 @@ Every top-level Library row SHALL show an art thumb. The thumb SHALL show the sa
 
 #### Scenario: An Upcoming premiere shows its series image
 
-- **WHEN** the Shows Upcoming list paints a premiere row
+- **WHEN** the Shows Upcoming section paints a premiere row
 - **THEN** its thumb shows the image of that premiere's series
 
 #### Scenario: A series row shows the series image

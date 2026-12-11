@@ -55,10 +55,6 @@ pub struct GuiLaunchState {
     /// with none.
     #[serde(default)]
     pub collections: Vec<GuiDestinationCollections>,
-    /// The Shows destination's one active view. An older file without the
-    /// field loads as All: the destination's default series list.
-    #[serde(default)]
-    pub shows_view: GuiLaunchShowsView,
     /// One entry per destination whose list sort the session changed, in the
     /// store's order. An older file without the field loads as no saved sort,
     /// and each destination opens on its own default sort.
@@ -74,21 +70,6 @@ pub struct GuiLaunchState {
     /// field loads as unpinned.
     #[serde(default)]
     pub pinned: bool,
-}
-
-/// The three views a GUI Shows destination can show (gui-collection-dropdown
-/// design D8): a single choice, held in its own launch field rather than in a
-/// collection entry.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GuiLaunchShowsView {
-    /// The series list, the default and the value an old file loads as.
-    #[default]
-    All,
-    /// The merged New (latest episodes) list.
-    New,
-    /// The merged Upcoming premieres list.
-    Upcoming,
 }
 
 /// The one sort a flat GUI Library list held at exit
@@ -182,6 +163,9 @@ pub enum GuiLaunchCollectionTarget {
     /// A non-Music aggregate destination's member libraries, keyed by the lead
     /// member's library id (change `aggregate-libraries` design D5).
     Libraries,
+    /// A Shows tree's open top-level row: one key, or none after the user
+    /// closed every row.
+    Shows,
 }
 
 /// The date order a saved feed-based list sorts by.
@@ -226,7 +210,6 @@ pub fn first_launch() -> GuiLaunchState {
         version: GUI_LAUNCH_STATE_VERSION,
         destination: TabIdentity::Home,
         collections: Vec::new(),
-        shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,

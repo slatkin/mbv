@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the GUI tree lists (Music, the Shows All view, and the Playlists screen) open and close their nodes and keep the user's place: one open path per tree, pinned rows for the open path, Music collections as the tree's top-level rows, and an A–Z rail scoped to the open collection.
+Defines how the GUI tree lists (Music, Shows, and the Playlists screen) open and close their nodes and keep the user's place: one open path per tree, pinned rows for the open path, Music collections and Shows sections as the tree's top-level rows, and the A–Z rail of each.
 
 ## Related
 
@@ -10,6 +10,7 @@ Defines how the GUI tree lists (Music, the Shows All view, and the Playlists scr
 - [ADR 0040: The GUI Key Target Follows the Pointer](../../../docs/adr/0040-gui-key-target-follows-the-pointer.md)
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Collection row](../../../CONTEXT.md#collection-row)
+- [Shows section row](../../../CONTEXT.md#shows-section-row)
 - [Pinned row](../../../CONTEXT.md#pinned-row)
 - [Letter rail](../../../CONTEXT.md#letter-rail)
 - [Tree list](../../../CONTEXT.md#tree-list)
@@ -52,7 +53,7 @@ In every GUI tree list, at every level, a node that opens SHALL close every open
 
 #### Scenario: A second series opens
 
-- **GIVEN** the Shows All view shows an open series
+- **GIVEN** the Shows tree shows an open series
 - **WHEN** the user opens another series row
 - **THEN** that series opens and the first series closes
 
@@ -135,7 +136,7 @@ The headers of a tree list are its letter headings and the rows of its open node
 
 #### Scenario: A Shows season pins under its series
 
-- **GIVEN** the Shows All view shows an open series with an open season whose episode rows fill the view
+- **GIVEN** the Shows tree shows an open series with an open season whose episode rows fill the view
 - **WHEN** the user scrolls so the series and season rows are above the view
 - **THEN** the series row and, under it, the season row show pinned at the top of the list
 
@@ -344,3 +345,35 @@ A pinned row SHALL have the same left edge and width as its row in the list.
 
 - **WHEN** a tree row shows pinned
 - **THEN** it does not move or change size horizontally
+
+### Requirement: A Shows section row opens and closes and does nothing else
+
+Recent, Upcoming, Favourites, and each letter row of a Shows tree SHALL be top-level rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one SHALL show open without a filter. Recent SHALL be the row that shows open when no open row is saved.
+
+#### Scenario: A second section opens
+
+- **GIVEN** Recent shows open
+- **WHEN** the user double-clicks the letter row B
+- **THEN** B opens and Recent closes
+
+#### Scenario: A section row is pressed
+
+- **GIVEN** the Hero shows a series
+- **WHEN** the user presses the Upcoming row once
+- **THEN** Upcoming stays as it was and the Hero still shows that series
+
+### Requirement: A letter on the Shows rail opens its row
+
+A Shows tree that holds a series SHALL show the letter rail with each letter that has a letter row, whichever row is open and wherever the list is scrolled. A press on a letter SHALL open that letter's row, close the open section, and scroll the row to the top of the list's view. It SHALL pick nothing.
+
+#### Scenario: A letter is pressed while Recent is open
+
+- **GIVEN** Recent shows open and every letter row shows closed
+- **WHEN** the user presses D on the rail
+- **THEN** the D row opens, Recent closes, and the D row is the first row in view
+
+#### Scenario: The open letter is pressed again
+
+- **GIVEN** D shows open and the list is scrolled down inside it
+- **WHEN** the user presses D on the rail
+- **THEN** D stays open and the D row is the first row in view

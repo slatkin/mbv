@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use crate::bridge::frame::list::{GuiLetterFrame, GuiLettersFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::ListRow;
-use crate::window::components::list::library::rows::{RailEntry, rail_entries};
+use crate::window::components::list::library::rows::{
+    RailEntry, opening_rail_entries, rail_entries,
+};
 use crate::window::components::list::viewport::{RowHeights, RowLayout};
 
 use super::super::TreeExtra;
@@ -92,6 +94,7 @@ fn scope(open: &[&str], top: f32) -> Option<Vec<String>> {
 /// The rail's letters: A to D, the set the Music frame sends.
 fn letters() -> GuiLettersFrame {
     GuiLettersFrame {
+        opens: false,
         letters: ['A', 'B', 'C', 'D']
             .into_iter()
             .map(|letter| GuiLetterFrame {
@@ -214,4 +217,29 @@ fn the_letters_cover_the_open_collections_artists_alone() {
         ]),
         "the letters did not cover the open collection's artists alone"
     );
+}
+
+/// Contract (the Shows tree): a rail whose letters name top-level rows offers
+/// each letter that has a row while every row is closed, so one press reaches a
+/// letter from any place; a letter with no row is left out.
+#[test]
+fn a_rail_that_opens_rows_offers_each_letter_with_a_row_while_all_are_closed() {
+    let (rows, _) = fixture(&[]);
+    let letters = GuiLettersFrame {
+        opens: true,
+        letters: [('J', Some("Jazz")), ('Q', None), ('S', Some("Soul"))]
+            .into_iter()
+            .map(|(letter, first)| GuiLetterFrame {
+                letter,
+                first: first.map(key),
+            })
+            .collect(),
+    };
+
+    let offered: Vec<char> = opening_rail_entries(&rows, &letters)
+        .iter()
+        .map(|entry| entry.letter)
+        .collect();
+
+    assert_eq!(offered, ['J', 'S']);
 }

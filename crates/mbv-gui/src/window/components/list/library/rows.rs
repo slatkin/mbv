@@ -34,6 +34,26 @@ use super::fact_columns::{fit_fact_columns, row_column};
 #[cfg(test)]
 mod tests;
 
+/// The entries of a rail whose letters name top-level rows (the Shows tree):
+/// each letter whose row the list paints.
+#[must_use]
+pub(super) fn opening_rail_entries<Extra>(
+    rows: &[ListRow<GuiRowKey, Extra>],
+    letters: &GuiLettersFrame,
+) -> Vec<RailEntry> {
+    letters
+        .letters
+        .iter()
+        .filter_map(|entry| {
+            let first = entry.first.as_ref()?;
+            rows.iter().any(|row| &row.key == first).then(|| RailEntry {
+                letter: entry.letter,
+                first: first.clone(),
+            })
+        })
+        .collect()
+}
+
 /// One letter of the A to Z rail (design D6): the letter and the first painted
 /// row under it. A letter no painted row carries has no entry.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -26,7 +26,6 @@ use mbv_ui_model::ui_util::{is_playable, natural_sort_key};
 use super::GuiEmbyHero;
 use super::GuiEmbyRow;
 use super::emby::GuiEmbyRootItems;
-use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::request::GuiSectionRequest;
@@ -89,19 +88,8 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
         Some(GuiSectionRequest::Requesting) | None => (&[][..], true),
     };
     let mut items: Vec<&EmbyItem> = items.iter().collect();
-    // The Shows destination's two favourite views project only their own
-    // type (design D9): Favourite Shows the Series rows, Favourite Episodes
-    // the Episode rows. Every other view and destination projects the whole
-    // list. A favourite in a TV library that is neither shows in neither
-    // view, as Emby's own TV Favorites tab has no section for it.
-    match super::library_view::library_view(gui, lib_idx) {
-        GuiLibraryView::FavouriteShows => items.retain(|item| item.item_type == "Series"),
-        GuiLibraryView::FavouriteEpisodes => items.retain(|item| item.item_type == "Episode"),
-        _ => {}
-    }
     // Collections first, then the media items, each group in the existing
-    // Title order (design D6, D9): a TV library therefore lists its Series
-    // before its Episodes.
+    // Title order (design D6, D9).
     items.sort_by_cached_key(|item| {
         (
             !favourites_collection(item),
@@ -230,7 +218,7 @@ fn start_favourites_fetch(
 /// Flip this Client's own copies of `item_id` after a favourite write landed,
 /// then refetch the favourites list of a library whose open view is Favourites
 /// and whose list holds the row (emby-favourites design D4): the plain
-/// library's root lists, the Shows New rows, and the favourites store take the
+/// library's root lists, the Shows Recent rows, and the favourites store take the
 /// new value by id, and an unfavourited row leaves an open Favourites list
 /// through its refetch. App-held copies are the core helper's work; this is the
 /// GUI's own state. The Music album store holds the Service's neutral rows,
@@ -264,15 +252,20 @@ pub(crate) fn apply_favourite_change(
             flip(items);
         }
     }
-    let open: Vec<usize> = gui
-        .library_views
-        .iter()
-        .filter(|(_, view)| **view == GuiLibraryView::Favourites)
-        .map(|(lib_idx, _)| *lib_idx)
+    // A plain library's open Favourites view refetches when it holds the item.
+    // A Shows tree always shows its Favourites section, so every TV library
+    // that holds a list refetches: the item can be a new favourite of it.
+    let open: Vec<usize> = (0..app.emby_libraries().len())
         .filter(|lib_idx| {
-            app.emby_library_id(*lib_idx)
+            let Some(request) = app
+                .emby_library_id(*lib_idx)
                 .and_then(|library_id| gui.favourites.get(library_id))
-                .is_some_and(|request| request.items().iter().any(|item| item.id == item_id))
+            else {
+                return false;
+            };
+            super::tv::tv_library(app, *lib_idx)
+                || (super::library_view::paints_favourites(gui, *lib_idx)
+                    && request.items().iter().any(|item| item.id == item_id))
         })
         .collect();
     for lib_idx in open {

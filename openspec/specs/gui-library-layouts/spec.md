@@ -33,7 +33,7 @@ Defines how a flat GUI Library list uses the width of the Library column: the Li
 
 ### Requirement: A flat Library list offers three List layouts
 
-Each flat Library list of a destination SHALL offer three List layouts: Compact list, Large list, and Thumbnails. Compact list SHALL be the default. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, the Shows New view, and every Favourites view SHALL offer them. The Music and Shows tree lists, the Shows Upcoming view, Search results, a Hero list band, and the Playlists screen SHALL offer no List layout.
+Each flat Library list of a destination SHALL offer three List layouts: Compact list, Large list, and Thumbnails. Compact list SHALL be the default. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, and every Favourites view SHALL offer them. The Music and Shows tree lists, Search results, a Hero list band, and the Playlists screen SHALL offer no List layout.
 
 #### Scenario: A Movies library opens for the first time
 
@@ -43,7 +43,7 @@ Each flat Library list of a destination SHALL offer three List layouts: Compact 
 
 #### Scenario: A tree list has no switch
 
-- **WHEN** the Music destination or the Shows All view paints its list
+- **WHEN** the Music destination or a Shows destination paints its list
 - **THEN** no List layout switch shows and the tree paints as before
 
 ### Requirement: The List layout switch sits on the title line
@@ -207,7 +207,7 @@ In the Compact and Large list layouts, a flat list's item rows SHALL show the de
 
 ### Requirement: Each destination names its Fact columns
 
-The Fact columns SHALL be, in priority order after the title: a plain Emby library: year, runtime, genre. An Emby library in feed-group mode: date, runtime. Podcasts: date, duration (the time left once started), description. Audiobooks: duration, narrator, genre. Feeds: date, duration. The Shows New view: date. Home: its trailing text. A Favourites view SHALL use its library's columns. An item with no value SHALL leave its cell empty.
+The Fact columns SHALL be, in priority order after the title: a plain Emby library: year, runtime, genre. An Emby library in feed-group mode: date, runtime. Podcasts: date, duration (the time left once started), description. Audiobooks: duration, narrator, genre. Feeds: date, duration. Home: its trailing text. A Favourites view SHALL use its library's columns. An item with no value SHALL leave its cell empty.
 
 #### Scenario: A Podcasts row at full width
 

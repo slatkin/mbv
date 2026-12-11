@@ -1341,11 +1341,9 @@ destination paint their collection dropdown on the header line, over the
 shared `LibraryDropdown` presentation — an aggregate's collections are its
 member libraries (change `aggregate-libraries` design D4), and an aggregated
 Subsonic Music destination's collections are its member folders (change
-`add-subsonic-service` design D13); Shows paints its
-single-choice view dropdown over the same presentation (no filter strip), and
-an aggregate Shows destination paints its member selector beside that view
-dropdown. A single-library Emby, Audiobooks, or Home destination paints no
-collection dropdown. Every flat list that carries a sort frame paints the sort control
+`add-subsonic-service` design D13); an aggregate Shows destination paints its
+member selector there. A single-library Emby, Audiobooks, or Home destination
+paints no collection dropdown. Every flat list that carries a sort frame paints the sort control
 last on that line (gui-flat-list-sort design D7): one single-choice
 segmented control over the frame's choices and its active sort, pointer-only
 and binding no key. The panel also
@@ -1379,11 +1377,11 @@ non-Music aggregate destination paint it — the aggregate's member libraries
 are its collections, as an aggregated Subsonic Music destination's member
 folders are (change `add-subsonic-service` design D13) — and no other
 destination does.
-Every non-music Emby destination paints a separate single-choice view dropdown through
-the same prop-driven dropdown presentation — All, New, Upcoming, Favourite
-Shows, and Favourite Episodes on Shows, All and Favourites on every plain
-library (emby-favourites design D5, D9)
-— and an aggregate destination paints its member selector beside it. It is
+Every plain Emby library paints a separate single-choice view dropdown through
+the same prop-driven dropdown presentation — All and Favourites
+(emby-favourites design D5, D9)
+— and an aggregate destination paints its member selector beside it. Shows
+paints none: its views are rows of its tree. It is
 not a collection filter and adds no key. A Grouped Music
 destination is excluded from favourites everywhere (design D11): its header
 paints no view dropdown, so the collection dropdown is its only one. A
@@ -1438,9 +1436,9 @@ intents only; it names no command and no destination.
 The Favourites view is not a separate component. A destination's view choice
 makes the same list and the same Hero paint the favourites store instead of
 the All list, and the list's `GuiListId` becomes `favourites:{lib}` over the
-library's index. The Emby and the Shows destinations share that projection,
-so a favourites list paints, scrolls, and resolves through the same window
-level and the same resolution as the All list.
+library's index, so a favourites list paints, scrolls, and resolves through
+the same window level and the same resolution as the All list. Shows reads the
+same favourites store into its tree's Favourites section.
 
 A Grouped Music destination carries a Service-qualified address
 (add-subsonic-service design D3): `MusicDestination { service, lib_idx }`,
@@ -1502,7 +1500,7 @@ one
 through the existing `App` action, so the TUI's own paths do not change. The
 variants are `openDestination` (`position`), `collectionToggle` (`target`,
 `key`), `collectionAll` (`target`), `listSort` (`target`, `sort`),
-`showsSetView` (`libIdx`, `view`), `showDetail` (`itemId`), `openAlbum`
+`librarySetView` (`libIdx`, `view`), `showDetail` (`itemId`), `openAlbum`
 (`albumId`),
 `play` (`itemId`), `playNext` (`itemId`), `addToQueue` (`itemId`),
 `shuffleArtist` (`albumIds`), the artist page commands — `showArtist`
@@ -1554,29 +1552,30 @@ them. A `key` the destination's catalog no longer holds, or a target
 that names no presented destination, logs and changes nothing.
 
 The sort command `listSort` names the flat list by its `GuiSortTarget` — the
-plain Emby library, Audiobooks, Podcasts, the Feeds tab, or the Shows New view
-on a TV library — and the chosen `GuiListSort`, one of Title, Author, Newest,
+plain Emby library, Audiobooks, Podcasts, or the Feeds tab — and the chosen `GuiListSort`, one of Title, Author, Newest,
 or Oldest (gui-flat-list-sort design D5). The core stores it per destination
 identity, re-projects the list, and ignores a target that names no presented
-flat list, a Shows New target on a library that is not a TV library, and a
-sort outside that target's choices. A press also returns the list's scroll to
+flat list and a sort outside that target's choices. A press also returns the list's scroll to
 its top and keeps the Hero's pick and the filter text (design D7).
 
-The Shows view command `showsSetView` names the library by its `libIdx` and
-one of All, New, or Upcoming. It is a view choice, not a collection command:
-the core holds it in its own per-library map, saves it in the launch file's
-`shows_view` field, and never routes it through `apply_collection`. A press
-selects the choice and closes the dropdown; Upcoming rows take no select,
-play, or enqueue, so the Hero keeps its item.
+The Shows destination is one tree (`GuiShowsProjection`,
+`gui_library/shows_projection`): the Recent, Upcoming, and Favourites sections,
+then one section for each series letter. Every row key carries its section
+(`shows_projection/keys.rs`), so one series can sit under Favourites and under
+its letter with separate open state. The window reports the open section through
+`GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
+with it, and saves it in the launch file. The letter frame's `opens` flag makes a
+rail press open the letter's row in place of a scroll. Upcoming rows take no
+select, play, or enqueue, so the Hero keeps its item.
 
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
-(`libIdx`, `row`) selects the series the Hero shows, which also starts its
-detail load, `showsSelectSeason` (`libIdx`, `seasonId`) moves the Workspace to
+(`libIdx`, `row`) names a row key and gives the Hero its series, season, or
+episode; a series also starts its detail load, `showsSelectSeason` (`libIdx`, `seasonId`) moves the Workspace to
 that season's episodes, and `showsPlay`, `showsPlayNext`, and `showsQueue`
 (`libIdx`, `itemId`) run the shared library play, play-next, and enqueue
-paths on an episode. The GUI Shows destination paints the series list alone
-(design D8), so no view-mode command rides: the TUI keeps its own modes. The
+paths on an episode. The GUI Shows tree loads the series list alone (design D8),
+so no view-mode command rides: the TUI keeps its own modes. The
 Owner owns the queue, so no Shows command mutates
 it directly, and a row, season, or episode id the active list no longer holds
 logs and changes nothing.
@@ -1847,13 +1846,13 @@ nor its hidden empty queue column.
 ### The launch location
 
 The GUI keeps its own launch location (design D9). It is the only launch
-location: the core carries no launch restoration of its own. The file also carries a separate
-`shows_view` field for the selected Shows destination view; an older file
-without the field loads as All. The GUI file
+location: the core carries no launch restoration of its own. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
 destination, one entry per collection destination whose selection the
 session changed: the checked Music groups, Podcast shows, Feeds subscriptions,
-or Emby feed-group folders, and the album each Music group last showed; and
+or Emby feed-group folders, and the album each Music group last showed; one
+`shows` entry per Shows destination whose open section the session changed (no
+key means every section closed); and
 one entry per flat list whose sort the session changed, keyed by destination
 identity (gui-flat-list-sort design D10). Each entry names its collection
 `target`, so saved ids restore only to their own dropdown; an entry written before the
@@ -1868,8 +1867,7 @@ presented destination exists, so the saved selections have lists to land in.
 A start with no saved location — or one that fails to load — restores the
 same way (`mbv_config::first_launch`), with no saved collection choice. The
 second phase applies the saved collection choice once the destination's
-collection catalog lands, and applies the saved `shows_view` to every
-presented Shows destination: it matches the saved destination and target,
+collection catalog lands: it matches the saved destination and target,
 retains only the saved ids the catalog still holds, installs the checked set
 through the shared collection path, and installs each saved sort the session
 has not set itself. A saved collection entry that carries an old date
@@ -2336,7 +2334,7 @@ destination's Hero imports Shows logic.
 `RowHost`
 (`crates/mbv-gui/src/window/components/list/host.rs`) is the one row painter of
 every list, and the three GUI trees — the Music artist→album→track tree, the
-Shows All series→season→episode tree, and the Playlists playlist→item tree —
+Shows section→series→season→episode tree, and the Playlists playlist→item tree —
 are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
 whose role is `Root`, `Branch`, or `Leaf`, beside the level's `Heading`,
 `Spacer`, and `Field` rows. The host paints the structural rows and the shared
@@ -2359,8 +2357,8 @@ row height through `RowHeights::of`, so the facts reach the scroll, the
 reveal, and the reorder boxes with the paint.
 
 `flat()` paints the top-level row of every destination (`gui-delineated-rows`
-design D1, D2): Home, the Emby lists, the Music collection rows, the Shows series
-rows, the New and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
+design D1, D2): Home, the Emby lists, the Music collection rows, the Shows section,
+series, and Recent and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
 list's rows at depth 0. The row is 56 px high with square corners, an 8 px
 inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
 the viewport's shell (`list/viewport/shell.rs`) paints the matching rule over
@@ -2468,9 +2466,8 @@ The list reports the rows it paints through
 painted
 window plus four rows of overscan either side, sent only when the set changes.
 `GuiRowArtScope` names the list the ids belong to — Home, Emby, Music,
-ShowsSeries, ShowsNew, ShowsUpcoming, Podcasts, Audiobooks, or Feeds — and a
-Shows list reports the scope of the view it paints. The ids are the rows'
-stable ids and never coordinates; a nested row names none, and the Music artist
+Shows, Podcasts, Audiobooks, or Feeds. A Shows tree reports its row keys. The
+other ids are the rows' stable ids, and no id is a coordinate; a nested row names none, and the Music artist
 rows report the core's own `artist:` and `artist-name:` encoding. The core
 stores the set per scope, stamps its navigation-idle clock, and queues the
 in-view rows' `Row` fetches once navigation is idle

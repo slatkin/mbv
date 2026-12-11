@@ -1,9 +1,8 @@
 //! The GUI Library's destination-neutral single-choice view (emby-favourites
-//! design D5): All, New, Upcoming, or Favourites for the Shows destination,
-//! All and Favourites for every other Emby destination. This is a view of
+//! design D5): All or Favourites for a plain Emby destination. This is a view of
 //! what the destination shows, not a collection set or filter, so it has its
-//! own type, command, core state, frame field, and launch field. The TUI's
-//! content modes stay unchanged.
+//! own type, command, core state, and frame field. A Shows destination has no
+//! view: its tree holds its sections.
 
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -13,44 +12,22 @@ use super::tabs::GuiDestinationKind;
 /// active. All is the default and is the destination's own list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GuiLibraryView {
-    /// The destination's own list: the series list with its letter rail,
-    /// Hero, and Workspace on Shows, the library's flat list elsewhere.
+    /// The destination's own list: the library's flat list.
     #[default]
     All,
-    /// The merged latest-episodes list (the Shows destination alone).
-    New,
-    /// The merged upcoming-premieres list (the Shows destination alone),
-    /// whose rows are display-only.
-    Upcoming,
     /// The library's favourite items (design D5). The choice does not
-    /// survive a restart: the launch saves it as All.
+    /// survive a restart.
     Favourites,
-    /// The TV library's favourite series (design D9): one of the two views
-    /// the Shows destination separates its favourites into, as Emby's TV
-    /// Favorites tab keeps Favorite Shows and Favorite Episodes apart.
-    FavouriteShows,
-    /// The TV library's favourite episodes (design D9).
-    FavouriteEpisodes,
 }
 
 impl GuiLibraryView {
     /// The choices `destination` offers, in the order the dropdown paints
-    /// them (design D5): the Shows destination offers its three content
-    /// views and the two favourite views, every non-music Emby destination
-    /// offers All and Favourites, and a Grouped Music destination offers
-    /// nothing, because it is excluded from favourites everywhere (design
-    /// D11) and its header paints no view dropdown. No non-Emby destination
-    /// paints a view dropdown either, so its arm names the empty set.
+    /// them (design D5): every non-music Emby library offers All and
+    /// Favourites. A Shows destination paints no view dropdown, and a Grouped
+    /// Music destination is excluded from favourites everywhere (design D11).
     #[must_use]
     pub fn choices(destination: GuiDestinationKind) -> &'static [Self] {
         match destination {
-            GuiDestinationKind::Shows { .. } => &[
-                Self::All,
-                Self::New,
-                Self::Upcoming,
-                Self::FavouriteShows,
-                Self::FavouriteEpisodes,
-            ],
             GuiDestinationKind::Library { .. } => &[Self::All, Self::Favourites],
             _ => &[],
         }
@@ -61,11 +38,7 @@ impl GuiLibraryView {
     pub const fn key(self) -> &'static str {
         match self {
             Self::All => "all",
-            Self::New => "new",
-            Self::Upcoming => "upcoming",
             Self::Favourites => "favourites",
-            Self::FavouriteShows => "favourite-shows",
-            Self::FavouriteEpisodes => "favourite-episodes",
         }
     }
 
@@ -74,11 +47,7 @@ impl GuiLibraryView {
     pub const fn label(self) -> &'static str {
         match self {
             Self::All => "All",
-            Self::New => "Recent",
-            Self::Upcoming => "Upcoming",
             Self::Favourites => "Favourites",
-            Self::FavouriteShows => "Favourite Shows",
-            Self::FavouriteEpisodes => "Favourite Episodes",
         }
     }
 
@@ -87,11 +56,7 @@ impl GuiLibraryView {
     pub fn from_key(key: &str) -> Option<Self> {
         match key {
             "all" => Some(Self::All),
-            "new" => Some(Self::New),
-            "upcoming" => Some(Self::Upcoming),
             "favourites" => Some(Self::Favourites),
-            "favourite-shows" => Some(Self::FavouriteShows),
-            "favourite-episodes" => Some(Self::FavouriteEpisodes),
             _ => None,
         }
     }
@@ -106,17 +71,10 @@ pub(crate) fn library_view(gui: &GuiClientState, lib_idx: usize) -> GuiLibraryVi
 }
 
 impl GuiLibraryView {
-    /// Whether the view is one of the favourites family (design D5, D9):
-    /// Favourites, Favourite Shows, and Favourite Episodes share the
-    /// Favourites list component, the Favourites Hero, the pick, the scroll,
-    /// and every header rule, so every fork but the projection's type filter
-    /// reads this one predicate.
+    /// Whether the view is the Favourites view (design D5).
     #[must_use]
     pub const fn is_favourites_view(self) -> bool {
-        matches!(
-            self,
-            Self::Favourites | Self::FavouriteShows | Self::FavouriteEpisodes
-        )
+        matches!(self, Self::Favourites)
     }
 }
 

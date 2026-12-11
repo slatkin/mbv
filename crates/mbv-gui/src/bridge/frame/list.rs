@@ -377,7 +377,7 @@ pub struct GuiListHeaderFrame {
     /// The flat list's List layout, and the layout switch's active choice
     /// (gui-library-first-layout design D7): `Some` exactly on the flat lists
     /// the `gui-library-layouts` requirement names, `None` on the Music and
-    /// Shows tree lists, the Shows Upcoming view, Search results, a Hero list
+    /// Shows tree lists, Search results, a Hero list
     /// band, and the Playlists screen.
     pub layout: Option<GuiListLayout>,
     /// The destination's Fact columns in priority order
@@ -603,6 +603,9 @@ pub const GUI_RAIL_LETTERS: [char; 26] = [
 /// paints it disabled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiLettersFrame {
+    /// Whether each letter's `first` is a top-level row the press opens and
+    /// scrolls to. Otherwise a press scrolls to the letter's heading.
+    pub opens: bool,
     /// The rail's letters, in order.
     pub letters: Vec<GuiLetterFrame>,
 }

@@ -27,6 +27,7 @@ use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
+use super::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -115,7 +116,6 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
     let list = match scope {
         GuiRowArtScope::Home => GuiLayoutList::Home,
         GuiRowArtScope::Emby => GuiLayoutList::Library(active_library_index(app)?),
-        GuiRowArtScope::ShowsNew => GuiLayoutList::ShowsNew(active_shows_library_index(app)?),
         GuiRowArtScope::Favourites => {
             GuiLayoutList::Favourites(super::tabs::active_destination(app)?)
         }
@@ -124,7 +124,7 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
         }
         GuiRowArtScope::Feeds => GuiLayoutList::Feeds,
-        GuiRowArtScope::Music | GuiRowArtScope::ShowsSeries | GuiRowArtScope::ShowsUpcoming => {
+        GuiRowArtScope::Music | GuiRowArtScope::Shows => {
             return None;
         }
     };
@@ -144,19 +144,7 @@ fn row_art_scope(app: &App, gui: &GuiClientState) -> Option<GuiRowArtScope> {
                 GuiRowArtScope::Music
             },
         ),
-        super::GuiDestinationKind::Shows { lib_idx } => {
-            Some(match super::library_view::library_view(gui, lib_idx) {
-                super::GuiLibraryView::New => GuiRowArtScope::ShowsNew,
-                super::GuiLibraryView::Upcoming => GuiRowArtScope::ShowsUpcoming,
-                // The Favourites view paints the favourites list in place of
-                // the series tree, so its rows are the list's own
-                // (emby-favourites design D6).
-                super::GuiLibraryView::Favourites
-                | super::GuiLibraryView::FavouriteShows
-                | super::GuiLibraryView::FavouriteEpisodes => GuiRowArtScope::Favourites,
-                super::GuiLibraryView::All => GuiRowArtScope::ShowsSeries,
-            })
-        }
+        super::GuiDestinationKind::Shows { .. } => Some(GuiRowArtScope::Shows),
         super::GuiDestinationKind::Library { lib_idx } => {
             Some(if super::library_view::paints_favourites(gui, lib_idx) {
                 GuiRowArtScope::Favourites
@@ -182,9 +170,7 @@ fn row_source(
         GuiRowArtScope::Home => home_row_source(app, id),
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
-        GuiRowArtScope::ShowsSeries => emby_row_source(&shows_series_item(app, id)?),
-        GuiRowArtScope::ShowsNew => shows_new_row_source(app, gui, id),
-        GuiRowArtScope::ShowsUpcoming => upcoming_row_source(app, id),
+        GuiRowArtScope::Shows => shows_row_source(app, gui, id),
         GuiRowArtScope::Favourites => favourites_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
@@ -212,12 +198,19 @@ fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gui
     emby_row_source(&super::emby_projection::emby_item(app, gui, lib_idx, id)?)
 }
 
-/// The row art source of a Shows New row (design D5): the row's own latest
-/// episode, as the New list's projection builds it.
-fn shows_new_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<GuiRowSource> {
+/// The row art source of a Shows tree row (design D5), by its row key: a
+/// premiere's series image, else the series' or episode's own image.
+fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    if let Some(premiere) = row.strip_prefix("shows-upcoming:") {
+        return upcoming_row_source(app, premiere);
+    }
+    let item_id = match row_pick(row)? {
+        ShowsPick::Series(id) | ShowsPick::Recent(id) | ShowsPick::FavouriteEpisode(id) => id,
+        ShowsPick::Season { .. } => return None,
+    };
     let lib_idx = active_shows_library_index(app)?;
     emby_row_source(&super::shows_projection::items::shows_item(
-        app, gui, lib_idx, id,
+        app, gui, lib_idx, item_id,
     )?)
 }
 

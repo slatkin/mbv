@@ -29,12 +29,10 @@ fn movies_app() -> App {
 
 /// Contract (design D7; the `gui-library-layouts` requirement): a plain Emby
 /// library's flat list offers a List layout, Compact until its destination's
-/// store holds another, and the Music tree, the Shows Upcoming list, and the
-/// Search results offer none.
+/// store holds another, and the Music tree and the Search results offer none.
 #[rstest]
 #[case(GuiLayoutList::Library(0), Some(GuiListLayout::Compact))]
 #[case(GuiLayoutList::MusicTree, None)]
-#[case(GuiLayoutList::ShowsUpcoming, None)]
 #[case(GuiLayoutList::Search, None)]
 fn the_layout_placement_follows_the_named_lists(
     #[case] list: GuiLayoutList,

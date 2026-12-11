@@ -550,6 +550,10 @@ _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 ### Collection row
 The expandable top-level row that names one collection of a Music destination in a *Tree list*. An open one shows that collection's artist rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
 
+### Shows section row
+An expandable top-level row of the Shows *Tree list*: Recent, Upcoming, Favourites, or one series letter. It behaves as a *Collection row* does. Recent shows open until the user opens or closes another.
+_Avoid_: view, category, Shows mode (for the GUI)
+
 ### Pinned row
 One row of the overlay band at the top of a *Tree list*'s viewport: a letter heading or an open node's row. Each one sticks when it reaches the rows already pinned, and the band stacks them outermost first, painted as the list paints them. A pinned node row takes a press and no other gesture: the press closes its node, picks nothing, and changes no Hero. A pinned letter heading takes no press. It takes no layout space, so it changes no scroll range.
 _Avoid_: pinned surface (reserved for the toggle abstraction)
@@ -571,7 +575,7 @@ A *GUI Library panel* dropdown that narrows the list to one or more content sets
 _Avoid_: multi-pill, filter pill, collection pill
 
 ### Letter rail
-The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. In a *Tree list* with *Collection row*s, the rail shows while a collection is open, and its letters cover only that collection's artist rows. A press jumps the list to the first row of that letter. A letter with no rows is not shown.
+The A to Z column beside a *GUI Library panel* list. It shows while the list's *List sort* is a name sort, Title or Author; a date sort shows no rail. In a *Tree list* with *Collection row*s, the rail shows while a collection is open, and its letters cover only that collection's artist rows. A press jumps the list to the first row of that letter. In the Shows tree the letters name *Shows section row*s, and a press opens that row and scrolls to it. A letter with no rows is not shown.
 _Avoid_: alphabet bar, jump bar
 
 ### Library Status bar
@@ -590,7 +594,7 @@ The pick on the Emby and Subsonic pages' setup forms that sets `[emby.music]` or
 _Avoid_: library mode, view mode, folder view
 
 ### List layout
-The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, the Shows New view, and every Favourites view offer it. The Music and Shows tree lists, the Shows Upcoming view, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.
+The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain Emby library, an Emby library in feed-group mode, Podcasts, Audiobooks, Feeds, and every Favourites view offer it. The Music and Shows tree lists, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.
 _Avoid_: view mode, display mode, list mode
 
 ### Fact column
@@ -730,11 +734,11 @@ The *List base* level for the *GUI Library panel*'s lists. It adds the row art s
 _Avoid_: library list component, destination list, browse list
 
 ### Flat list
-The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, Search, and the Shows New and Upcoming views use it.
+The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, and Search use it.
 _Avoid_: flat row list, single-level list, simple list
 
 ### Tree list
-The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, the Shows All view, and Playlists use it. An open write closes the row's open siblings, so one open path runs per tree level. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
+The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, Shows, and Playlists use it. An open write closes the row's open siblings, so one open path runs per tree level. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
 _Avoid_: nested list, hierarchy list, tree widget
 
 ### Queue list

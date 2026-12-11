@@ -53,7 +53,6 @@ fn music_location(keys: &[&str], picks: &[(&str, &str)]) -> mbv_config::GuiLaunc
                 })
                 .collect(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,

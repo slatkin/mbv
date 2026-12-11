@@ -1,108 +1,99 @@
 //! The Shows destination's list acts, resolved to the commands the destination
-//! runs today (design D7 of `gui-component-architecture`, task 3.2). The window
-//! sends a `GuiListAct` keyed by the list and the row's stable identity, and
-//! this module maps it to the command the window's own press, key, and hover
-//! paths send today, so no destination behaviour moves into the window.
+//! runs (design D7 of `gui-component-architecture`, task 3.2). The window sends
+//! a `GuiListAct` keyed by the list and the row's stable identity, and this
+//! module maps it to the command, so no destination behaviour moves into the
+//! window.
 //!
 //! The acts the window runs itself resolve to `None`: the open nodes of a
 //! `Toggle` or a node's `Activate`, and the row menu's position stay window
-//! list state (design D11). An
-//! Upcoming row is display-only (design D9), so every row act on it resolves to
-//! `None`, exactly as the window's own press, play, queue, and menu paths skip
-//! it. The rows-in-view report resolves here (design D3), because LIST BASE
-//! reports the painted frame's neutral keys and the core's row-art fetch matches
-//! the destination's own ids under the view's scope.
+//! list state (design D11). A section row names no item, and an Upcoming
+//! premiere is display-only (design D9), so every row act on them resolves to
+//! `None`. The rows-in-view report resolves here (design D3), because LIST BASE
+//! reports the painted frame's neutral keys.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): the Hero's Play and
 //! Enqueue act on the selected season while the series Hero paints its episode
-//! body and on the selected row otherwise, its heart flips the item's favourite,
-//! and its body — the other Shows list — resolves the season dropdown and the
-//! episode rows. So a `Choose` naming the body's season dropdown runs nothing
-//! in [`resolve`], which resolves the destination's own list only.
+//! body and on the selected episode otherwise, its heart flips the item's
+//! favourite, and its body — the other Shows list — resolves the season
+//! dropdown and the episode rows.
 
 use super::super::GuiLibraryCommand;
-use super::super::list_layout::layout_command;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiLibraryMenuRow, GuiLibraryView, GuiRowDestination, GuiRowVerb,
-    GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
-    GuiShowsSeries,
+    GuiCore, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb, GuiShowsEpisodeRow, GuiShowsHero,
+    GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSection, GuiShowsSeries,
 };
 use mbv_ui_msg::QueueInsertAt;
 
-use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
+use super::keys::{
+    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, series_row_id,
+    upcoming_row_id,
+};
 use super::neutral::{
     COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE, SEASONS_CHOICE_ID,
-    VIEW_CHOICE_ID, shows_list,
 };
-use super::{season_row_id, series_row_id};
 
-/// One row of the Shows list that a list act addresses: a node of the All tree,
-/// an episode leaf under an open season, or a flat New or Upcoming row.
+/// One row of the Shows tree that a list act addresses.
 enum ShowsListRow<'a> {
     /// A series row, which picks the series.
     Series(&'a GuiShowsSeries),
     /// A season row, which picks the season whose episodes the Hero shows.
     Season(&'a GuiShowsSeasonNode),
-    /// An episode leaf of the tree, which plays but picks nothing.
+    /// An episode leaf under a season, which plays but picks nothing.
     Episode(&'a GuiShowsEpisodeRow),
-    /// A flat New or Upcoming row.
-    Flat(&'a GuiShowsRow),
+    /// A Recent row or a favourite episode row.
+    Item(&'a GuiShowsRow),
+    /// An Upcoming premiere, which is display-only.
+    Premiere,
 }
 
-/// The command a Shows list act runs today (design D7, task 3.2).
+/// The command a Shows list act runs (design D7, task 3.2).
 ///
 /// `None` while the act runs no core command: the window owns that half of the
 /// act (the open nodes a `Toggle` or a node's `Activate` flips, the row menu's
-/// position), the act names no row of
-/// the carried list (a letter heading, an Upcoming row, or a key a repaint no
-/// longer holds), the row offers no such control, or Shows does not accept the
-/// act at all (`Rename`).
+/// position), the act names no row of the carried list (a section row, or a key
+/// a repaint no longer holds), the row offers no such control, or Shows does not
+/// accept the act at all (`Rename`).
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
     lib_idx: usize,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_shows_projection(lib_idx);
-    if projection.view.is_favourites_view() {
-        return favourites::resolve(
-            &GuiFavouritesListContext {
-                list: projection.favourites.as_ref()?,
-                lib_idx,
-                destination: GuiDestinationKind::Shows { lib_idx },
-            },
-            act,
-        );
+    // The open-section report needs no projection: the core keeps the section
+    // the tree left open, and nothing the list shows changes with it.
+    if let GuiListAct::OpenCollection(key) = act {
+        let section = key
+            .as_ref()
+            .and_then(|key| GuiShowsSection::from_row_id(key.as_str()));
+        core.gui.shows_open_sections.insert(lib_idx, section);
+        return None;
     }
+    let projection = core.gui_shows_projection(lib_idx);
     match act {
         GuiListAct::Press(key) => press(lib_idx, &projection, key),
         GuiListAct::Activate(key) => activate(lib_idx, &projection, key),
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
-        GuiListAct::Header(act) => header(&projection, *act),
-        // The view decides whether the list offers a layout (design D7): the
-        // flat New list does, and the All tree and the Upcoming list paint no
-        // layout switch, so their act resolves to nothing.
-        GuiListAct::Layout(layout) => layout_command(shows_list(projection.view, lib_idx), *layout),
-        GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
+        GuiListAct::Header(act) => header(*act),
+        GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(lib_idx, &projection, keys)),
         // These acts run no core command: the open control's press paints the
         // node's children, which is the window's open-node state (design D11; a
         // series or season whose children have not landed asks the core for
-        // them through the select its press already sends), Shows carries no
-        // rename draft, and its rows never reorder.
+        // them through its in-view report), Shows carries no rename draft, its
+        // rows never reorder, and its list offers no List layout.
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
         GuiListAct::SetMarks(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
-        // A Shows tree carries no collection row, so an open reports no
-        // collection to keep.
+        | GuiListAct::Layout(_)
+        // Handled above.
         | GuiListAct::OpenCollection(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
@@ -111,30 +102,27 @@ pub(in crate::gui_core::gui_library) fn resolve(
 
 /// The open parent rows the list paints in view (`gui-component-architecture`,
 /// the tree carrier): the open series rows' and open season rows' Service ids,
-/// which the core's bounded in-view loader loads and a refresh reloads. A flat
-/// view paints no tree, so its report names none — the empty report stops the
-/// loader the All view started, exactly as the old painter's view guard did.
+/// which the core's bounded in-view loader loads and a refresh reloads.
 fn open_rows_in_view(
     lib_idx: usize,
     list: &GuiShowsProjection,
     keys: &[GuiRowKey],
 ) -> GuiLibraryCommand {
+    let painted = |row: String| keys.iter().any(|key| key.as_str() == row);
     let mut series = Vec::new();
     let mut seasons = Vec::new();
-    if list.view == GuiLibraryView::All {
-        for series_row in &list.series {
-            if keys
-                .iter()
-                .any(|key| key.as_str() == series_row_id(&series_row.id))
-            {
-                series.push(series_row.id.clone());
+    let branches = [
+        (ShowsBranch::Favourites, &list.favourite_series),
+        (ShowsBranch::Letter, &list.series),
+    ];
+    for (branch, nodes) in branches {
+        for node in nodes {
+            if painted(series_row_id(branch, &node.id)) {
+                series.push(node.id.clone());
             }
-            for season in &series_row.seasons {
-                if keys
-                    .iter()
-                    .any(|key| key.as_str() == season_row_id(&series_row.id, &season.id))
-                {
-                    seasons.push((series_row.id.clone(), season.id.clone()));
+            for season in &node.seasons {
+                if painted(season_row_id(branch, &node.id, &season.id)) {
+                    seasons.push((node.id.clone(), season.id.clone()));
                 }
             }
         }
@@ -146,77 +134,43 @@ fn open_rows_in_view(
     }
 }
 
-/// The rows in view the list paints (design D3): the view's row-art scope, with
-/// each painted row's own id — the encoding the row-art fetch matches, which is
-/// also the row key for a flat New or Upcoming row, and the series' raw Service
-/// id for the All tree's top-level rows. A letter heading, a row a repaint no
-/// longer holds, and a season or an episode (neither paints a thumb) carry no
-/// fetch.
+/// The rows in view the list paints (design D3): the keys of the rows that
+/// paint a thumb, which the row-art fetch reads. A section, a season, and an
+/// episode leaf paint none.
 fn rows_in_view(list: &GuiShowsProjection, keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
-        .filter_map(|key| art_id(list, key.as_str()))
+        .filter(|key| {
+            matches!(
+                list_row(list, key),
+                Some(ShowsListRow::Series(_) | ShowsListRow::Item(_) | ShowsListRow::Premiere)
+            )
+        })
+        .map(|key| key.as_str().to_owned())
         .collect();
     GuiLibraryCommand::RowsInView {
-        scope: rows_in_view_scope(list.view),
+        scope: GuiRowArtScope::Shows,
         ids,
     }
 }
 
-/// The id the core's row-art fetch matches for one painted key: a flat New or
-/// Upcoming row's own id, or the series' raw Service id on the All tree. A
-/// season and an episode paint no thumb, so they name no fetch.
-fn art_id(list: &GuiShowsProjection, key: &str) -> Option<String> {
-    match list.view {
-        GuiLibraryView::All => list
-            .series
-            .iter()
-            .find(|series| series_row_id(&series.id) == key)
-            .map(|series| series.id.clone()),
-        GuiLibraryView::New | GuiLibraryView::Upcoming => list
-            .rows
-            .iter()
-            .find(|row| row.id == key)
-            .map(|row| row.id.clone()),
-        GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => None,
-    }
-}
-
-/// The scope `view`'s list reports its rows in view under (gui-delineated-rows
-/// design D7): each flat view names its own, and the All tree names the series
-/// scope. A favourites view paints the Favourites frame, whose resolver names
-/// the favourites scope, so its own scope never carries a fetch.
-fn rows_in_view_scope(view: GuiLibraryView) -> GuiRowArtScope {
-    match view {
-        GuiLibraryView::New => GuiRowArtScope::ShowsNew,
-        GuiLibraryView::Upcoming => GuiRowArtScope::ShowsUpcoming,
-        GuiLibraryView::All
-        | GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => GuiRowArtScope::ShowsSeries,
-    }
-}
-
-/// A press picks the row (design D12): a series row selects the series, a
-/// season row selects the season whose episodes the Hero shows, and a flat New
-/// row selects itself. An episode leaf picks nothing — the series Hero owns its
-/// episode Workspace — and an Upcoming row takes no select at all.
+/// A press picks the row (design D12): a series or season row and a Recent or
+/// favourite episode row give the Hero their item. An episode leaf picks
+/// nothing — the series Hero owns its episode Workspace — and an Upcoming row
+/// takes no select at all.
 fn press(lib_idx: usize, list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     match list_row(list, key)? {
-        ShowsListRow::Series(series) => Some(select(lib_idx, &series.id)),
-        ShowsListRow::Season(season) => Some(GuiLibraryCommand::ShowsSelectSeason {
+        ShowsListRow::Series(_) | ShowsListRow::Season(_) | ShowsListRow::Item(_) => Some(row_act(
             lib_idx,
-            season_id: season.id.clone(),
-        }),
-        ShowsListRow::Episode(_) => None,
-        ShowsListRow::Flat(row) => (!row.display_only).then(|| select(lib_idx, &row.id)),
+            GuiRowVerb::Select,
+            key.as_str().to_owned(),
+        )),
+        ShowsListRow::Episode(_) | ShowsListRow::Premiere => None,
     }
 }
 
 /// The row act the destination's own paths send (design D12): `id` is the
-/// row's stable Service identity.
+/// row's key for a select and its Service identity for a play or an add.
 fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Shows { lib_idx },
@@ -225,24 +179,18 @@ fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
     }
 }
 
-/// The series select the press sends.
-fn select(lib_idx: usize, row: &str) -> GuiLibraryCommand {
-    row_act(lib_idx, GuiRowVerb::Select, row.to_owned())
-}
-
 /// A double-click runs the row's activate path (design D3, D7): an episode
-/// leaf and a flat New row play, and a series or season node flips its open
-/// node, which the window owns — the `Toggle` act carries the state it wants.
-/// An Upcoming row is display-only, so it plays nothing.
+/// plays, and a series or season node flips its open node, which the window
+/// owns. An Upcoming row is display-only, so it plays nothing.
 fn activate(
     lib_idx: usize,
     list: &GuiShowsProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
     match list_row(list, key)? {
-        ShowsListRow::Series(_) | ShowsListRow::Season(_) => None,
+        ShowsListRow::Series(_) | ShowsListRow::Season(_) | ShowsListRow::Premiere => None,
         ShowsListRow::Episode(episode) => Some(play(lib_idx, &episode.episode_id)),
-        ShowsListRow::Flat(row) => (!row.display_only).then(|| play(lib_idx, &row.id)),
+        ShowsListRow::Item(row) => Some(play(lib_idx, &row.id)),
     }
 }
 
@@ -252,8 +200,8 @@ fn play(lib_idx: usize, item_id: &str) -> GuiLibraryCommand {
 }
 
 /// The context menu's press: the core builds the row's entries, and the window
-/// keeps the position it paints the menu at. An Upcoming row and a letter
-/// heading name no item, so they open no menu.
+/// keeps the position it paints the menu at. A section row and an Upcoming row
+/// name no item, so they open no menu.
 fn menu(list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     row_item_id(&list_row(list, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
         row: GuiLibraryMenuRow::Emby(item_id),
@@ -263,8 +211,7 @@ fn menu(list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand>
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and
 /// Enqueue run the commands the row's keys run, and Shuffle runs the row's own
 /// menu entry. A series and a season are collections, so their menu carries
-/// Shuffle; an episode and a flat row are no collection, so theirs does not. A
-/// row that names no item offers none of the three.
+/// Shuffle; an episode is no collection, so its does not.
 fn row_action(
     lib_idx: usize,
     list: &GuiShowsProjection,
@@ -284,101 +231,105 @@ fn row_action(
             ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
                 row: GuiLibraryMenuRow::Emby(item_id),
             }),
-            ShowsListRow::Episode(_) | ShowsListRow::Flat(_) => None,
+            ShowsListRow::Episode(_) | ShowsListRow::Item(_) | ShowsListRow::Premiere => None,
         },
         // Shows offers no delete control on a row.
         GuiRowActionId::Delete => None,
     }
 }
 
-/// The header's presses (design D7): Sort sets the New list's sort through the
-/// target its control carries, and Refresh reloads the destination in place —
+/// The header's presses (design D7): Refresh reloads the destination in place —
 /// Shows reloads the children of the open rows its in-view report holds, so the
-/// command names no album id.
-fn header(list: &GuiShowsProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+/// command names no album id. The header paints no sort control.
+fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
-        GuiListHeaderAct::Sort(sort) => {
-            list.sort.as_ref().map(|frame| GuiLibraryCommand::ListSort {
-                target: frame.target,
-                sort,
-            })
-        }
+        GuiListHeaderAct::Sort(_) => None,
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
     }
 }
 
-/// A header dropdown's press (design D7; change `aggregate-libraries` design
-/// D4): the member selector toggles its member or selects All, and the view
-/// selector selects one of the destination's own views. A choice id the
-/// destination carries no control for runs nothing, and so does a key that
-/// names no view the destination offers.
+/// The header dropdown's press (change `aggregate-libraries` design D4): the
+/// member selector toggles its member or selects All.
 fn choose(
-    lib_idx: usize,
     list: &GuiShowsProjection,
     id: &GuiChoiceId,
     key: &GuiChoiceKey,
 ) -> Option<GuiLibraryCommand> {
-    match id.as_str() {
-        COLLECTIONS_CHOICE_ID => list
-            .collections
-            .as_ref()
-            .map(|collections| collections.pressed(key.as_str())),
-        VIEW_CHOICE_ID => {
-            let view = GuiLibraryView::from_key(key.as_str())?;
-            let destination = GuiDestinationKind::Shows { lib_idx };
-            GuiLibraryView::choices(destination)
-                .contains(&view)
-                .then_some(GuiLibraryCommand::LibrarySetView { lib_idx, view })
-        }
-        _ => None,
+    if id.as_str() != COLLECTIONS_CHOICE_ID {
+        return None;
     }
+    list.collections
+        .as_ref()
+        .map(|collections| collections.pressed(key.as_str()))
 }
 
 /// The item a row names for a command (gui-row-hover-actions design D3, D8): a
-/// series' or season's own Service id, an episode's id, or a flat New row's id.
-/// An Upcoming row is display-only and a letter heading names no row at all, so
-/// neither names an item.
+/// series' or season's own Service id, or an episode's id. An Upcoming row is
+/// display-only, so it names no item.
 fn row_item_id(row: &ShowsListRow<'_>) -> Option<String> {
     match row {
         ShowsListRow::Series(series) => Some(series.id.clone()),
         ShowsListRow::Season(season) => Some(season.id.clone()),
         ShowsListRow::Episode(episode) => Some(episode.episode_id.clone()),
-        ShowsListRow::Flat(row) => (!row.display_only).then(|| row.id.clone()),
+        ShowsListRow::Item(row) => Some(row.id.clone()),
+        ShowsListRow::Premiere => None,
     }
 }
 
 /// The row a key names in the carried list (design D6): the key encodings the
 /// projection mints, matched through the same functions. A key the carried list
-/// does not hold — a letter heading, or a row a repaint no longer carries —
-/// names no row. The All tree and the flat views carry disjoint row sets, so a
-/// stale key of the other view names no row either.
+/// does not hold — a section row, or a row a repaint no longer carries — names
+/// no row.
 fn list_row<'a>(list: &'a GuiShowsProjection, key: &GuiRowKey) -> Option<ShowsListRow<'a>> {
     let key = key.as_str();
-    for series in &list.series {
-        if series_row_id(&series.id) == key {
+    if let Some(row) = list.recent.iter().find(|row| recent_row_id(&row.id) == key) {
+        return Some(ShowsListRow::Item(row));
+    }
+    if list
+        .upcoming
+        .iter()
+        .any(|row| upcoming_row_id(&row.id) == key)
+    {
+        return Some(ShowsListRow::Premiere);
+    }
+    if let Some(row) = list
+        .favourite_episodes
+        .iter()
+        .find(|row| favourite_row_id(&row.id) == key)
+    {
+        return Some(ShowsListRow::Item(row));
+    }
+    tree_row(ShowsBranch::Favourites, &list.favourite_series, key)
+        .or_else(|| tree_row(ShowsBranch::Letter, &list.series, key))
+}
+
+/// The series, season, or episode leaf `key` names under `branch`.
+fn tree_row<'a>(
+    branch: ShowsBranch,
+    nodes: &'a [GuiShowsSeries],
+    key: &str,
+) -> Option<ShowsListRow<'a>> {
+    for series in nodes {
+        if series_row_id(branch, &series.id) == key {
             return Some(ShowsListRow::Series(series));
         }
         for season in &series.seasons {
-            if season_row_id(&series.id, &season.id) == key {
+            if season_row_id(branch, &series.id, &season.id) == key {
                 return Some(ShowsListRow::Season(season));
             }
-            if let Some(episode_id) = key.strip_prefix("shows-episode:")
-                && let Some(episode) = season
-                    .episodes
-                    .iter()
-                    .flatten()
-                    .find(|episode| episode.episode_id == episode_id)
+            if let Some(episode) = season
+                .episodes
+                .iter()
+                .flatten()
+                .find(|episode| episode_row_id(branch, &episode.episode_id) == key)
             {
                 return Some(ShowsListRow::Episode(episode));
             }
         }
     }
-    list.rows
-        .iter()
-        .find(|row| row.id == key)
-        .map(ShowsListRow::Flat)
+    None
 }
 
 /// The command a Shows Hero act runs today (design D7, task 3.6).
@@ -393,9 +344,6 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
     let projection = core.gui_shows_projection(lib_idx);
-    if projection.view.is_favourites_view() {
-        return favourites::resolve_hero(projection.favourites.as_ref()?, act);
-    }
     let hero = projection.hero.as_ref();
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, hero, projection.selected.as_deref(), id),

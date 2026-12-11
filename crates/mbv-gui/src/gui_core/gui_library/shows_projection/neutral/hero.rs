@@ -26,8 +26,8 @@ use super::{
 
 /// The Shows Hero's neutral frame (design D3, D6): the picked item's own name
 /// as the title, the meta line, and the labelled rows, with the selected
-/// series' Episodes body or none. `None` while no row is selected, which is the
-/// Upcoming view and an empty list.
+/// series' Episodes body or none. `None` while the destination holds neither a
+/// series nor a recent episode.
 pub(super) fn hero_frame(projection: &GuiShowsProjection) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
     Some(GuiHeroFrame {

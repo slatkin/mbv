@@ -97,28 +97,22 @@ flip. On failure mbv SHALL leave the state unchanged and SHALL show an error toa
 The GUI Favourites view of a plain Emby library SHALL list that library's favourite items and no
 item of another library. It SHALL list collections first (Series, BoxSet, MusicArtist, MusicAlbum,
 and other items that hold items) and media items after them (Episode, Movie, Audio, Video), each
-group in Title order. A TV library SHALL list its favourite Series in its Favourite Shows view
-and its favourite Episodes in its Favourite Episodes view, each in Title order, and neither view
-SHALL list the other type. A non-grouped music library SHALL list favourite artists, albums, and
+group in Title order. A TV library SHALL have no Favourites view: its tree SHALL list its favourite
+Series and then its favourite Episodes in one Favourites section (`gui-client`), and no favourite of
+another type. A non-grouped music library SHALL list favourite artists, albums, and
 songs. A Grouped Music library SHALL have no Favourites view. An empty list SHALL show no rows.
 
-#### Scenario: TV library Favourite Shows
+#### Scenario: TV library Favourites section
 
 - **GIVEN** a TV library with three favourite series and one favourite episode
-- **WHEN** the user opens its Favourite Shows view
-- **THEN** the list shows the three series in Title order and no episode
-
-#### Scenario: TV library Favourite Episodes
-
-- **GIVEN** a TV library with three favourite series and one favourite episode
-- **WHEN** the user opens its Favourite Episodes view
-- **THEN** the list shows the episode and no series
+- **WHEN** the user opens the Favourites row of its tree
+- **THEN** it shows the three series in Title order and then the episode
 
 #### Scenario: Another library's favourite
 
 - **GIVEN** a favourite movie in the Movies library
-- **WHEN** the user opens the TV library's Favourite Shows view
-- **THEN** the list does not show the movie
+- **WHEN** the user opens the Favourites row of the TV library's tree
+- **THEN** it does not show the movie
 
 #### Scenario: No favourites
 
@@ -127,7 +121,8 @@ songs. A Grouped Music library SHALL have no Favourites view. An empty list SHAL
 
 ### Requirement: The Favourites view follows favourite changes
 
-Opening a library's Favourites view SHALL fetch that library's favourites again. Removing a
+Opening a library's Favourites view, or opening a Shows destination, SHALL fetch that library's
+favourites again. Removing a
 favourite from a row of the open view SHALL remove that row. Adding a favourite elsewhere SHALL
 show on the next opening of the view.
 

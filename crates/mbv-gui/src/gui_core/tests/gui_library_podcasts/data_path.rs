@@ -427,7 +427,6 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
             library_id: "lib-abs-podcasts".into(),
         },
         collections: Vec::new(),
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,

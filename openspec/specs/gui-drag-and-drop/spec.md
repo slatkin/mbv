@@ -48,7 +48,7 @@ A Library list row, flat or tree, and a Workspace row SHALL start a drag when th
 
 #### Scenario: A row with no Enqueue does not drag
 
-- **GIVEN** the Shows Upcoming view shows a row that offers no Enqueue
+- **GIVEN** the Shows Upcoming section shows a row that offers no Enqueue
 - **WHEN** the user presses the row and moves the pointer
 - **THEN** no drag starts
 

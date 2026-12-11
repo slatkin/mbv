@@ -15,8 +15,6 @@ use crate::gui_core::gui_library::client_events::install_client_event;
 use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums, MusicDestination};
 use mbv_client_core::App;
 use mbv_client_core::handoff_app;
-#[cfg(test)]
-use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 use mbv_music_model::MusicAlbum;
 
 /// The GUI Client's own state beside the stub `App` a test holds. The state
@@ -254,24 +252,6 @@ pub(crate) fn gui_tv_select_series(app: &mut App, lib_idx: usize, id: &str) {
 #[cfg(test)]
 pub(crate) fn gui_tv_select_season(app: &mut App, lib_idx: usize, id: &str) {
     with_stub_gui(app, |core| core.gui_tv_select_season(lib_idx, id));
-}
-
-/// Land one Shows New fetch over a stub `App` a test holds: the result
-/// installs in the Client's own stores through the one drain the GUI tick runs
-/// (design D5 of `decouple-client-core`), as the worker's send would.
-#[cfg(test)]
-pub(crate) fn handle_gui_shows_new(
-    core: &mut GuiCore,
-    library_id: &str,
-    result: Result<Vec<mbv_emby_model::EmbyItem>, mbv_emby::EmbyError>,
-) {
-    install_client_event(
-        core.gui_state_mut(),
-        LibraryFetchEvent::ShowsNew {
-            library_id: library_id.to_string(),
-            result,
-        },
-    );
 }
 
 /// The Music destination's projection over a stub `App` a test holds.

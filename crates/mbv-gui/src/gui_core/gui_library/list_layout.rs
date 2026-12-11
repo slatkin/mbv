@@ -47,12 +47,8 @@ pub enum GuiLayoutList {
     /// A destination's Favourites list: every Favourites view offers a layout,
     /// keyed by the destination whose view it is.
     Favourites(GuiDestinationKind),
-    /// The Shows destination's flat New list.
-    ShowsNew(usize),
-    /// The Shows destination's All series tree.
+    /// The Shows destination's tree.
     ShowsTree,
-    /// The Shows destination's Upcoming list.
-    ShowsUpcoming,
     /// The Audiobooks book list.
     Audiobooks(usize),
     /// The Podcasts episode list.
@@ -78,16 +74,12 @@ impl GuiLayoutList {
             Self::Home => Some(GuiDestinationKind::Home),
             Self::Library(lib_idx) => Some(GuiDestinationKind::Library { lib_idx }),
             Self::Favourites(destination) => Some(destination),
-            Self::ShowsNew(lib_idx) => Some(GuiDestinationKind::Shows { lib_idx }),
             Self::Audiobooks(lib_idx) => Some(GuiDestinationKind::Audiobooks { lib_idx }),
             Self::Podcasts(lib_idx) => Some(GuiDestinationKind::Podcasts { lib_idx }),
             Self::Feeds => Some(GuiDestinationKind::Feeds),
-            Self::ShowsTree
-            | Self::ShowsUpcoming
-            | Self::MusicTree
-            | Self::Search
-            | Self::HeroBody
-            | Self::Playlists => None,
+            Self::ShowsTree | Self::MusicTree | Self::Search | Self::HeroBody | Self::Playlists => {
+                None
+            }
         }
     }
 }
@@ -95,8 +87,8 @@ impl GuiLayoutList {
 /// The layout a list offers before its destination's store is read (design
 /// D7): `Some` on the flat lists the `gui-library-layouts` requirement names —
 /// Home, a plain Emby library and an Emby library in feed-group mode, Podcasts,
-/// Audiobooks, Feeds, the Shows New view, and every Favourites view — and
-/// `None` on the Music and Shows tree lists, the Shows Upcoming view, Search
+/// Audiobooks, Feeds, and every Favourites view — and
+/// `None` on the Music and Shows tree lists, Search
 /// results, a Hero list band, and the Playlists screen.
 #[must_use]
 pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout> {
@@ -104,12 +96,10 @@ pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout>
         GuiLayoutList::Home
         | GuiLayoutList::Library(_)
         | GuiLayoutList::Favourites(_)
-        | GuiLayoutList::ShowsNew(_)
         | GuiLayoutList::Audiobooks(_)
         | GuiLayoutList::Podcasts(_)
         | GuiLayoutList::Feeds => Some(GuiListLayout::Compact),
         GuiLayoutList::ShowsTree
-        | GuiLayoutList::ShowsUpcoming
         | GuiLayoutList::MusicTree
         | GuiLayoutList::Search
         | GuiLayoutList::HeroBody

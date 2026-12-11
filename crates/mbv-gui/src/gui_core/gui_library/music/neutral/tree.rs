@@ -239,6 +239,7 @@ fn tree_track_row(collection_key: &str, depth: usize, track: &GuiMusicTrack) -> 
 /// letter no artist carries paints disabled.
 pub(super) fn list_letters(collections: &[GuiMusicCollection]) -> GuiLettersFrame {
     GuiLettersFrame {
+        opens: false,
         letters: GUI_RAIL_LETTERS
             .iter()
             .map(|letter| GuiLetterFrame {

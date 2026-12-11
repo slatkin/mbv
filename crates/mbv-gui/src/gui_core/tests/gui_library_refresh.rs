@@ -2,7 +2,7 @@
 //! design D7, row 6.2): one `Refresh` command, one site per destination kind,
 //! and the observable mark each site leaves. A destination whose refresh keeps
 //! a loaded value records the key it refetches in its in-flight set, so a
-//! second press while that fetch runs starts nothing (design D8). A Shows All
+//! second press while that fetch runs starts nothing (design D8). A Shows
 //! refresh marks stale the open rows the last in-view report names, so their
 //! children reload in place, and starts no load for a row the report does not
 //! name (spec "A tree refresh reloads the children of the open rows in view").
@@ -25,8 +25,8 @@ const MOVIES_C_ID: &str = "lib-movies-c";
 const HIPHOP: &str = "grp-hiphop";
 
 /// One destination whose refresh leaves a mark of its own (design D7, D8): the
-/// four destinations whose refetch records a key in an in-flight set, or marks
-/// the Upcoming fetch running.
+/// destinations whose refetch records a key in an in-flight set, or marks a
+/// fetch running.
 #[derive(Clone, Copy, Debug)]
 enum RefreshCase {
     /// A Music destination with a loaded group: the group key joins
@@ -35,15 +35,13 @@ enum RefreshCase {
     /// A plain Emby library with a loaded root list: the library index joins
     /// `emby_roots_refreshing`.
     PlainEmbyRoot,
-    /// A Shows destination in New with a landed episode list: the library id
-    /// joins `shows_new_refreshing`.
-    ShowsNew,
-    /// A Shows destination in Upcoming with a stored snapshot: the fetch state
-    /// is in flight.
+    /// A Shows destination: the library id joins `shows_new_refreshing`.
+    ShowsRecent,
+    /// A Shows destination: the Upcoming fetch is in flight.
     ShowsUpcoming,
-    /// A Shows destination in All: the App root level's loading flag a
-    /// refresh sets (design D7).
-    ShowsAll,
+    /// A Shows destination: the series root level the refresh refetches is
+    /// loading.
+    ShowsSeries,
 }
 
 impl RefreshCase {
@@ -52,9 +50,9 @@ impl RefreshCase {
         match self {
             Self::MusicGroup => "the refreshed group's albums are in flight",
             Self::PlainEmbyRoot => "the refreshed root list is in flight",
-            Self::ShowsNew => "the refreshed New list is in flight",
+            Self::ShowsRecent => "the refreshed Recent list is in flight",
             Self::ShowsUpcoming => "the Upcoming snapshot fetch is in flight",
-            Self::ShowsAll => "the refreshed root level is in flight",
+            Self::ShowsSeries => "the refreshed root level is in flight",
         }
     }
 }
@@ -229,23 +227,13 @@ fn shows_app(http: &MockHttp) -> App {
     app
 }
 
-/// The Shows destination of design D7 in New, with a landed episode list.
-fn shows_new_app(http: &MockHttp) -> App {
-    let app = shows_app(http);
-    stub_gui_state(|gui| {
-        gui.library_views.insert(0, GuiLibraryView::New);
-        gui.shows_new
-            .insert(TV_ID.to_string(), GuiSectionRequest::Landed(Vec::new()));
-    });
-    app
-}
-
-/// The Shows destination of design D7 in Upcoming, with a stored snapshot as
-/// the last fetch left it.
-fn shows_upcoming_app(http: &MockHttp) -> App {
+/// A Shows destination with its Recent list and its Upcoming snapshot as the
+/// last fetches left them.
+fn loaded_shows_app(http: &MockHttp) -> App {
     let mut app = shows_app(http);
     stub_gui_state(|gui| {
-        gui.library_views.insert(0, GuiLibraryView::Upcoming);
+        gui.shows_new
+            .insert(TV_ID.to_string(), GuiSectionRequest::Landed(Vec::new()));
     });
     app.send_lib_event_for_test(LibEvent::ModelContent(
         ModelContentEvent::TvUpcomingSnapshotFetched {
@@ -257,20 +245,14 @@ fn shows_upcoming_app(http: &MockHttp) -> App {
     app
 }
 
-/// The Shows destination of design D7 in All: the root level the refresh
-/// refetches is the App's own level.
-fn shows_all_app(http: &MockHttp) -> App {
-    shows_app(http)
-}
-
 /// The destination `case` names, with the store its refresh refetches loaded.
 fn refreshed_destination_app(case: RefreshCase, http: &MockHttp) -> App {
     match case {
         RefreshCase::MusicGroup => music_app(http),
         RefreshCase::PlainEmbyRoot => plain_emby_app(http),
-        RefreshCase::ShowsNew => shows_new_app(http),
-        RefreshCase::ShowsUpcoming => shows_upcoming_app(http),
-        RefreshCase::ShowsAll => shows_all_app(http),
+        RefreshCase::ShowsRecent | RefreshCase::ShowsUpcoming | RefreshCase::ShowsSeries => {
+            loaded_shows_app(http)
+        }
     }
 }
 
@@ -282,9 +264,9 @@ fn refresh_running(app: &App, case: RefreshCase) -> bool {
                 .contains(&(MusicDestination::emby(0), HIPHOP.to_string()))
         }),
         RefreshCase::PlainEmbyRoot => stub_gui_state(|gui| gui.emby_roots_refreshing.contains(&0)),
-        RefreshCase::ShowsNew => stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_ID)),
+        RefreshCase::ShowsRecent => stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_ID)),
         RefreshCase::ShowsUpcoming => app.tv_upcoming_fetch_in_flight_for_test(TV_ID),
-        RefreshCase::ShowsAll => app.emby_library_level(0).is_some_and(|level| level.loading),
+        RefreshCase::ShowsSeries => app.emby_library_level(0).is_some_and(|level| level.loading),
     }
 }
 
@@ -294,9 +276,9 @@ fn refresh_running(app: &App, case: RefreshCase) -> bool {
 #[rstest::rstest]
 #[case::music_group(RefreshCase::MusicGroup)]
 #[case::plain_emby_root(RefreshCase::PlainEmbyRoot)]
-#[case::shows_new(RefreshCase::ShowsNew)]
+#[case::shows_recent(RefreshCase::ShowsRecent)]
 #[case::shows_upcoming(RefreshCase::ShowsUpcoming)]
-#[case::shows_all(RefreshCase::ShowsAll)]
+#[case::shows_series(RefreshCase::ShowsSeries)]
 fn a_refresh_leaves_the_destinations_own_in_flight_mark(#[case] case: RefreshCase) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
@@ -318,9 +300,7 @@ fn a_refresh_leaves_the_destinations_own_in_flight_mark(#[case] case: RefreshCas
 #[rstest::rstest]
 #[case::music_group(RefreshCase::MusicGroup)]
 #[case::plain_emby_root(RefreshCase::PlainEmbyRoot)]
-#[case::shows_new(RefreshCase::ShowsNew)]
-#[case::shows_upcoming(RefreshCase::ShowsUpcoming)]
-#[case::shows_all(RefreshCase::ShowsAll)]
+#[case::shows(RefreshCase::ShowsSeries)]
 fn a_refresh_makes_the_active_destination_report_refreshing(#[case] case: RefreshCase) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
@@ -337,13 +317,13 @@ fn a_refresh_makes_the_active_destination_report_refreshing(#[case] case: Refres
     assert!(refreshing, "{}", case.label());
 }
 
-/// A Shows All refresh marks stale the series the last in-view report names and
+/// A Shows refresh marks stale the series the last in-view report names and
 /// leaves a cached series the report does not name alone (design D7, D9, spec
 /// "A tree refresh reloads the children of the open rows in view"): the open
 /// rows reload their children in place, and a row that is not in view starts no
 /// load.
 #[test]
-fn a_shows_all_refresh_marks_the_reported_series_stale_and_no_other() {
+fn a_shows_refresh_marks_the_reported_series_stale_and_no_other() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = shows_app(&http);
@@ -454,16 +434,15 @@ fn an_aggregate_library_busy_state_follows_a_non_lead_member() {
     );
 }
 
-/// An aggregate Shows New refresh refetches every checked member's New shelf
-/// (change `aggregate-libraries` design D4), so the union the view paints is
+/// An aggregate Shows refresh refetches every checked member's Recent shelf
+/// (change `aggregate-libraries` design D4), so the union the section paints is
 /// kept current.
 #[test]
-fn an_aggregate_shows_new_refresh_refetches_each_checked_member() {
+fn an_aggregate_shows_refresh_refetches_each_checked_members_recent() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = aggregate_shows_app(&http);
     stub_gui_state(|gui| {
-        gui.library_views.insert(0, GuiLibraryView::New);
         gui.shows_new
             .insert(TV_ID.to_string(), GuiSectionRequest::Landed(Vec::new()));
         gui.shows_new
@@ -479,10 +458,10 @@ fn an_aggregate_shows_new_refresh_refetches_each_checked_member() {
 
     assert!(
         stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_ID)),
-        "the lead member's New shelf refetches"
+        "the lead member's Recent shelf refetches"
     );
     assert!(
         stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_B_ID)),
-        "the non-lead member's New shelf refetches"
+        "the non-lead member's Recent shelf refetches"
     );
 }

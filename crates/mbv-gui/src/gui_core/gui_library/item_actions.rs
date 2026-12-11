@@ -366,7 +366,7 @@ pub(in crate::gui_core::gui_library) fn track_album_id(
 /// The item a command names, with the library it belongs to: the library's
 /// Favourites list while its view is Favourites, then the plain Emby
 /// libraries' root lists, then the navigation levels the TUI also loads, then
-/// the Shows New fetch's landed rows, then the picked album's cached tracks
+/// the Shows Recent fetch's landed rows, then the picked album's cached tracks
 /// (design D5, row 8.1, D9; emby-favourites design D6). The Music album store
 /// holds the Service's neutral rows (add-subsonic-service design D2, D3), so a
 /// Music target resolves through its own `MusicLibraryRef`, never here
@@ -380,8 +380,9 @@ pub(crate) fn library_item(
         // The favourites store resolves an id only while that library's
         // active view is Favourites (emby-favourites design D6): a Music tree
         // artist row whose id equals a favourite artist's id therefore still
-        // resolves no item in All.
-        if super::library_view::paints_favourites(gui, lib_idx)
+        // resolves no item in All. A Shows tree always shows its favourites.
+        if (super::library_view::paints_favourites(gui, lib_idx)
+            || lib.library.collection_type == "tvshows")
             && let Some(item) = super::favourites::favourites_item(gui, &lib.library.id, item_id)
         {
             return Some((lib_idx, item));
@@ -394,7 +395,7 @@ pub(crate) fn library_item(
                 .rev()
                 .find_map(|level| level.items.iter().find(|item| item.id == item_id))
         };
-        // A Shows New row names one of the library's latest episodes, and
+        // A Shows Recent row names one of the library's latest episodes, and
         // only its own fetch's landed rows hold that list (design D9).
         let shows_new = || {
             gui.shows_new

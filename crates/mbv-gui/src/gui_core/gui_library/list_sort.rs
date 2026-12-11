@@ -110,8 +110,6 @@ pub enum GuiSortTarget {
     Podcasts(usize),
     /// The one Feeds tab's entry list.
     Feeds,
-    /// The Shows destination's New view, at the Emby library index.
-    ShowsNew(usize),
 }
 
 impl GuiSortTarget {
@@ -120,7 +118,7 @@ impl GuiSortTarget {
     #[must_use]
     pub const fn choices(self) -> &'static [GuiListSort] {
         match self {
-            Self::Library(_) | Self::Podcasts(_) | Self::Feeds | Self::ShowsNew(_) => &THREE_SORTS,
+            Self::Library(_) | Self::Podcasts(_) | Self::Feeds => &THREE_SORTS,
             Self::Audiobooks(_) => &FOUR_SORTS,
         }
     }
@@ -135,14 +133,13 @@ impl GuiSortTarget {
             Self::Library(_) if feed_group => GuiListSort::Newest,
             Self::Library(_) => GuiListSort::Title,
             Self::Audiobooks(_) => GuiListSort::Author,
-            Self::Podcasts(_) | Self::Feeds | Self::ShowsNew(_) => GuiListSort::Newest,
+            Self::Podcasts(_) | Self::Feeds => GuiListSort::Newest,
         }
     }
 
     /// The destination kind the target's identity resolves through (design
     /// D3): a `Library` target resolves as a plain Emby library, whose
-    /// identity the feed-group mode shares, and `ShowsNew` resolves as the
-    /// Shows destination, which has no other flat list.
+    /// identity the feed-group mode shares.
     #[must_use]
     const fn destination_kind(self) -> GuiDestinationKind {
         match self {
@@ -150,7 +147,6 @@ impl GuiSortTarget {
             Self::Audiobooks(lib_idx) => GuiDestinationKind::Audiobooks { lib_idx },
             Self::Podcasts(lib_idx) => GuiDestinationKind::Podcasts { lib_idx },
             Self::Feeds => GuiDestinationKind::Feeds,
-            Self::ShowsNew(lib_idx) => GuiDestinationKind::Shows { lib_idx },
         }
     }
 }
@@ -239,15 +235,14 @@ pub(in crate::gui_core::gui_library) fn apply_list_sort(
 }
 
 /// Whether `target` names a presented flat list (design D5): the destination's
-/// own presence rule, so a stale `lib_idx`, a `ShowsNew` whose library is not
-/// a TV library, and a Feeds tab with no subscription all reject the command.
+/// own presence rule, so a stale `lib_idx` and a Feeds tab with no
+/// subscription reject the command.
 fn sort_target_present(app: &App, target: GuiSortTarget) -> bool {
     match target {
         GuiSortTarget::Library(lib_idx) => super::emby::emby_library(app, lib_idx),
         GuiSortTarget::Audiobooks(lib_idx) => super::audiobooks::abs_book_library(app, lib_idx),
         GuiSortTarget::Podcasts(lib_idx) => super::podcasts::podcast_library(app, lib_idx),
         GuiSortTarget::Feeds => super::feeds::feeds_present(app),
-        GuiSortTarget::ShowsNew(lib_idx) => super::tv::tv_library(app, lib_idx),
     }
 }
 
@@ -360,9 +355,6 @@ fn sort_target_identity(app: &App, target: GuiSortTarget) -> Option<TabIdentity>
 fn sort_target_is_feed_group(app: &App, target: GuiSortTarget) -> bool {
     match target {
         GuiSortTarget::Library(lib_idx) => app.is_feed_home_video_library(lib_idx),
-        GuiSortTarget::Audiobooks(_)
-        | GuiSortTarget::Podcasts(_)
-        | GuiSortTarget::Feeds
-        | GuiSortTarget::ShowsNew(_) => false,
+        GuiSortTarget::Audiobooks(_) | GuiSortTarget::Podcasts(_) | GuiSortTarget::Feeds => false,
     }
 }

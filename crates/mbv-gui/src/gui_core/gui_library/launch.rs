@@ -16,8 +16,8 @@ pub(super) mod destinations;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchDateOrder, GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchListSort,
-    GuiLaunchShowsView, GuiLaunchSort, GuiLaunchState, TabIdentity,
+    GuiLaunchDateOrder, GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchListSort, GuiLaunchSort,
+    GuiLaunchState, TabIdentity,
 };
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
@@ -26,9 +26,9 @@ use self::destinations::{destination_identity, presented_destinations};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::collection_command::{CollectionOp, GuiCollectionSite};
 use super::emby_aggregate::is_member_aggregate;
-use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored};
 use super::list_sort::GuiListSort;
+use super::shows_projection::GuiShowsSection;
 use super::tabs::{GuiDestinationKind, MusicDestination};
 use super::{
     GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
@@ -47,8 +47,11 @@ impl GuiCore {
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
             destination: self.gui_launch_destination(),
-            collections: self.gui_launch_collections(),
-            shows_view: self.gui_launch_shows_view(),
+            collections: {
+                let mut collections = self.gui_launch_collections();
+                collections.extend(self.gui_launch_shows_entries());
+                collections
+            },
             sorts: self.gui_launch_sorts(),
             layouts: self.gui_launch_layouts(),
             pinned: self.gui.pin.pinned,
@@ -78,7 +81,6 @@ impl GuiCore {
         // design D9). Both requests are idempotent, so a later catalog landing
         // re-requests nothing.
         super::shows::spawn_shows_sections(&mut self.app, &mut self.gui);
-        self.restore_gui_shows_view(state.shows_view);
         GuiLaunchOpen::Opened(self.gui_launch_destination())
     }
 
@@ -164,45 +166,6 @@ impl GuiCore {
         install_list_layout(&mut self.gui, destination.clone(), layout);
     }
 
-    /// Apply the saved Shows view to every presented Shows destination
-    /// (design D14): the file's field is separate from the collection
-    /// entries, and Home is the opened destination, so no Shows destination
-    /// is active to take it. A view the session already chose is not
-    /// overwritten.
-    fn restore_gui_shows_view(&mut self, view: GuiLaunchShowsView) {
-        for kind in presented_destinations(&self.app) {
-            let GuiDestinationKind::Shows { lib_idx } = kind else {
-                continue;
-            };
-            if !self.gui.library_views.contains_key(&lib_idx) {
-                self.set_gui_library_view(lib_idx, library_view(view));
-            }
-        }
-    }
-
-    /// The saved Shows view (design D14): the active Shows destination's
-    /// choice when there is one, else the first presented Shows library's, so
-    /// a session that changed a resting destination still saves its view.
-    fn gui_launch_shows_view(&self) -> GuiLaunchShowsView {
-        let active = match super::tabs::active_destination(&self.app) {
-            Some(GuiDestinationKind::Shows { lib_idx }) => Some(lib_idx),
-            _ => None,
-        };
-        let shows = active.or_else(|| {
-            presented_destinations(&self.app)
-                .into_iter()
-                .find_map(|kind| {
-                    let GuiDestinationKind::Shows { lib_idx } = kind else {
-                        return None;
-                    };
-                    Some(lib_idx)
-                })
-        });
-        shows.map_or(GuiLaunchShowsView::All, |lib_idx| {
-            launch_shows_view(super::library_view::library_view(&self.gui, lib_idx))
-        })
-    }
-
     /// Apply the saved collection choices of every destination the file
     /// carries (design D9, D10; gui-collection-dropdown design D11, D13):
     /// each entry restores through the destination and collection target it
@@ -248,6 +211,14 @@ impl GuiCore {
                 LaunchDestination::Unmatched => return true,
             },
         };
+        // A Shows tree's open section restores beside the dropdown entry an
+        // aggregate destination also holds.
+        if entry.target == GuiLaunchCollectionTarget::Shows {
+            if let GuiDestinationKind::Shows { lib_idx } = kind {
+                self.restore_shows_entry(lib_idx, entry);
+            }
+            return true;
+        }
         if let GuiDestinationKind::Music { dest } = kind {
             // Music paints no dropdown (change `tree-accordion-library-roots`
             // design D8), so its saved entry restores through the Music path
@@ -310,6 +281,41 @@ impl GuiCore {
             return;
         }
         super::store::restore_music_picks(&mut self.gui, dest, &entry.picks);
+    }
+
+    /// Apply one saved Shows entry: its one key is the section to open, and no
+    /// key means the user closed every section. A section the session already
+    /// holds wins.
+    fn restore_shows_entry(&mut self, lib_idx: usize, entry: &GuiDestinationCollections) {
+        let section = entry
+            .group_ids
+            .first()
+            .and_then(|key| GuiShowsSection::from_key(key));
+        self.gui
+            .shows_open_sections
+            .entry(lib_idx)
+            .or_insert(section);
+    }
+
+    /// The open section of each Shows destination the session holds one for,
+    /// beside the dropdown entries. A destination with none opens Recent.
+    fn gui_launch_shows_entries(&self) -> Vec<GuiDestinationCollections> {
+        presented_destinations(&self.app)
+            .into_iter()
+            .filter_map(|kind| {
+                let GuiDestinationKind::Shows { lib_idx } = kind else {
+                    return None;
+                };
+                let section = self.gui.shows_open_sections.get(&lib_idx)?;
+                Some(GuiDestinationCollections {
+                    destination: destination_identity(&self.app, kind)?,
+                    target: GuiLaunchCollectionTarget::Shows,
+                    group_ids: section.iter().map(|section| section.key()).collect(),
+                    order: None,
+                    picks: Vec::new(),
+                })
+            })
+            .collect()
     }
 
     /// The identity of the active destination (design D9), as the saved file
@@ -733,28 +739,6 @@ fn date_sort(order: GuiLaunchDateOrder) -> GuiListSort {
     match order {
         GuiLaunchDateOrder::Newest => GuiListSort::Newest,
         GuiLaunchDateOrder::Oldest => GuiListSort::Oldest,
-    }
-}
-
-/// The on-disk form of the Shows view (design D14): a Favourites choice does
-/// not survive a restart, so it saves as All (emby-favourites design D5).
-fn launch_shows_view(view: GuiLibraryView) -> GuiLaunchShowsView {
-    match view {
-        GuiLibraryView::All
-        | GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => GuiLaunchShowsView::All,
-        GuiLibraryView::New => GuiLaunchShowsView::New,
-        GuiLibraryView::Upcoming => GuiLaunchShowsView::Upcoming,
-    }
-}
-
-/// The core form of the saved Shows view.
-fn library_view(view: GuiLaunchShowsView) -> GuiLibraryView {
-    match view {
-        GuiLaunchShowsView::All => GuiLibraryView::All,
-        GuiLaunchShowsView::New => GuiLibraryView::New,
-        GuiLaunchShowsView::Upcoming => GuiLibraryView::Upcoming,
     }
 }
 

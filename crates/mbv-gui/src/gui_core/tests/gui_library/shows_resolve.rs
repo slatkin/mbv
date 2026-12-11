@@ -86,7 +86,7 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     Some(GuiLibraryCommand::Row {
         dest: GuiRowDestination::Shows { lib_idx: 0 },
         verb: GuiRowVerb::Select,
-        id: "series-a".to_string(),
+        id: "shows-series:series-a".to_string(),
     }),
 )]
 #[case::toggle_series(
@@ -115,17 +115,10 @@ fn premiere(series_id: &str, series_name: &str) -> mbv_emby_model::UpcomingPremi
     }
 }
 
-/// A stub `App` on the Upcoming view with one premiere.
+/// A stub `App` whose Shows destination holds one premiere.
 fn upcoming_app() -> App {
     let mut app = shows_app(Vec::new());
     app.seed_tv_upcoming_snapshot_for_test(TV_LIB, vec![premiere("series-a", "Show A")]);
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::Upcoming,
-        },
-    );
     app
 }
 
@@ -135,7 +128,8 @@ fn upcoming_app() -> App {
 fn an_upcoming_row_resolves_no_act() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = upcoming_app();
-    let key = gui_shows_projection(&mut app, 0).rows[0].id.clone();
+    let id = gui_shows_projection(&mut app, 0).upcoming[0].id.clone();
+    let key = format!("shows-upcoming:{id}");
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key.clone()))),

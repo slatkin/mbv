@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::test_support::with_stub_gui;
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -20,7 +21,7 @@ use mbv_ui_model::tab_selection::TabSelection;
 
 /// The Shows section frame over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
-    with_stub_gui(app, |core| section(core, 0, Some("Shows"))).expect("the Shows section paints")
+    with_stub_gui(app, |core| section(core, 0, Some("Shows")))
 }
 
 /// A series row of the series list, with its sort name.
@@ -99,11 +100,11 @@ fn series_tree_app() -> App {
     app
 }
 
-/// Contract (design D6): the All tree addresses every row by the id it stands
-/// for, never by its position, and nests each series' seasons and episodes in
-/// the series' own key space.
+/// Contract: the tree lists Recent, Upcoming, and Favourites and then one row
+/// for each series letter, with Recent seeded open. It addresses every row by
+/// the id it stands for, never by its position.
 #[test]
-fn the_all_tree_rows_are_keyed_by_identity() {
+fn the_tree_lists_the_sections_before_the_letters_with_recent_open() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
 
@@ -113,15 +114,22 @@ fn the_all_tree_rows_are_keyed_by_identity() {
     assert_eq!(
         keys,
         [
-            "shows-letter:A",
+            "shows-section:recent",
+            "shows-section:upcoming",
+            "shows-section:favourites",
+            "shows-section:letter-A",
             "shows-series:series-a",
             "shows-season:series-a:season-1",
             "shows-episode:ep-1",
             "shows-episode:ep-2",
             "shows-season:series-a:season-2",
-            "shows-letter:B",
+            "shows-section:letter-B",
             "shows-series:series-b",
         ]
+    );
+    assert_eq!(
+        list.open_seed.as_ref().map(GuiRowKey::as_str),
+        Some("shows-section:recent")
     );
 }
 

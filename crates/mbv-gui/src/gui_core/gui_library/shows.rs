@@ -1,10 +1,9 @@
 // The Emby destinations' actions (add-gui-library-panel design D14;
-// gui-collection-dropdown design D8, D9; emby-favourites design D5): the
-// single-choice view selection, the per-library New fetch, and the select,
-// play, play-next, and add commands. The projection lives in
+// gui-collection-dropdown design D8, D9; emby-favourites design D5): the plain
+// libraries' view selection, the per-library Recent fetch, and the Shows
+// select, play, and add commands. The projection lives in
 // `shows_projection.rs`, as the other destinations split their data path from
-// their actions. All shows each destination's own list; the Shows New and
-// Upcoming views show the merged flat lists the Home sections used to carry.
+// their actions.
 //
 // The per-library state lives in the core's GUI store, so every step is a free
 // function over the `App` the GUI core owns, with the `GuiCore` entries as
@@ -16,8 +15,9 @@ use mbv_queue::QueueItem;
 use mbv_ui_model::library_hero::producers::hero_content_queue;
 
 use super::hero_facts::hero_facts_queue;
-use super::library_view::{GuiLibraryView, library_view};
+use super::library_view::GuiLibraryView;
 use super::request::GuiSectionRequest;
+use super::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -89,46 +89,46 @@ pub(in crate::gui_core::gui_library) fn set_library_view(
     }
     gui.library_views.insert(lib_idx, view);
     match view {
-        GuiLibraryView::All | GuiLibraryView::Upcoming => {
-            app.maybe_spawn_tv_upcoming_snapshot(lib_idx);
-        }
-        GuiLibraryView::New => {
-            let Some(library_id) = app.emby_library_id(lib_idx).map(str::to_string) else {
-                super::log_ignored_library_command(
-                    "librarySetView",
-                    format_args!("the library index names no tab"),
-                );
-                return;
-            };
-            spawn_shows_new(app, gui, library_id);
-        }
+        GuiLibraryView::All => {}
         // Entering the Favourites view starts its fetch (emby-favourites
         // design D7): a first load when the store holds no list, an in-place
         // refresh when it does. Leaving the view restores the All list
         // untouched, because the All stores are never edited here.
-        GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => {
+        GuiLibraryView::Favourites => {
             super::favourites::refetch_favourites(app, gui, lib_idx);
         }
     }
 }
 
-/// Request the two TV lists' data at GUI launch (design D9): each Emby TV
-/// library's New episodes through one worker fetch, and its eager Upcoming
-/// snapshot through the once-per-session guard the TV tab already uses. Both
-/// requests are idempotent, so a repeated catalog landing re-requests nothing.
+/// Request the TV tree's section lists at GUI launch (design D9): each Emby TV
+/// library's Recent episodes through one worker fetch, its eager Upcoming
+/// snapshot through the once-per-session guard the TV tab already uses, and its
+/// favourites. Every request is idempotent while one is in flight.
 pub(crate) fn spawn_shows_sections(app: &mut App, gui: &mut GuiClientState) {
-    let tv_libraries: Vec<(usize, String)> = app
+    let tv_libraries: Vec<usize> = app
         .emby_library_identities()
         .into_iter()
         .filter(|(_, _, collection_type)| collection_type == "tvshows")
-        .map(|(lib_idx, library_id, _)| (lib_idx, library_id))
+        .map(|(lib_idx, _, _)| lib_idx)
         .collect();
-    for (lib_idx, library_id) in tv_libraries {
-        spawn_shows_new(app, gui, library_id);
-        app.maybe_spawn_tv_upcoming_snapshot(lib_idx);
+    for lib_idx in tv_libraries {
+        open_shows_sections(app, gui, lib_idx);
     }
+}
+
+/// Request one TV library's section lists, as its destination opens: Recent and
+/// Upcoming load once, and the favourites are fetched again so a favourite
+/// added elsewhere shows (emby-favourites design D7).
+pub(in crate::gui_core::gui_library) fn open_shows_sections(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+) {
+    if let Some(library_id) = app.emby_library_id(lib_idx).map(str::to_string) {
+        spawn_shows_new(app, gui, library_id);
+    }
+    app.maybe_spawn_tv_upcoming_snapshot(lib_idx);
+    super::favourites::refetch_favourites(app, gui, lib_idx);
 }
 
 /// Start one TV library's New fetch (design D9): the same
@@ -234,7 +234,7 @@ fn library_index_of(app: &App, library_id: &str) -> Option<usize> {
 /// The single flat row's Hero facts (design D9; gui-hero-design-polish
 /// design D1): the D1 queue builder's facts, and the split title's parent —
 /// the item's series — so the header title rule (invariant 30) reads one
-/// split. Shows New passes no feed name: the split reads the series alone.
+/// split. A Recent episode passes no feed name: the split reads the series alone.
 /// No Workspace rides a flat episode Hero.
 pub(in crate::gui_core::gui_library) fn shows_flat_hero(
     app: &mut App,
@@ -265,10 +265,10 @@ pub(in crate::gui_core::gui_library) fn shows_flat_hero(
     }
 }
 
-/// Select a Shows row (design D12, D8, D9): in All the series the Hero shows,
-/// in New the flat episode, and in Upcoming nothing — an Upcoming row is
-/// display-only and the Hero keeps its item. A stale frame's row changes
-/// nothing.
+/// Select a Shows tree row (design D12, D8, D9), by its row key: a series or
+/// season row gives the Hero its series, and a Recent or favourite episode row
+/// gives it that episode. Every other row picks nothing. A stale frame's row
+/// changes nothing.
 pub(in crate::gui_core::gui_library) fn select_shows_row(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -282,40 +282,40 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
         );
         return;
     }
-    match library_view(gui, lib_idx) {
-        GuiLibraryView::All => {
-            let unchanged = gui
-                .tv_shows
-                .get(&lib_idx)
-                .and_then(|selection| selection.series_id.as_deref())
-                == Some(row);
-            if !unchanged {
-                // A pick move is library navigation: it closes the image warm
-                // gate, so fast arrow traffic warms no neighbour art.
-                app.stamp_navigation();
-            }
-            super::tv::select_tv_series(app, gui, lib_idx, row);
+    let moved = gui
+        .tv_shows
+        .get(&lib_idx)
+        .and_then(|selection| selection.row.as_deref())
+        != Some(row);
+    let picked = match row_pick(row) {
+        Some(ShowsPick::Series(series_id)) => {
+            super::tv::select_tv_series(app, gui, lib_idx, series_id)
         }
-        GuiLibraryView::New => {
-            if shows_new_item(app, gui, lib_idx, row).is_some() {
-                app.stamp_navigation();
-                gui.shows_flat_selection = Some(row.to_owned());
-            } else {
-                super::log_stale_library_item("showsSelect", row);
+        Some(ShowsPick::Season {
+            series_id,
+            season_id,
+        }) => {
+            let picked = super::tv::select_tv_series(app, gui, lib_idx, series_id);
+            if picked {
+                super::tv::select_tv_season(app, gui, lib_idx, season_id);
             }
+            picked
         }
-        // A Favourites row's pick resolves through the favourites store and
-        // lands in the list's own pick, so the Favourites Hero shows it and
-        // the All selection is left as it was (emby-favourites design D6).
-        GuiLibraryView::Favourites
-        | GuiLibraryView::FavouriteShows
-        | GuiLibraryView::FavouriteEpisodes => {
-            if !super::favourites::select_favourites_row(app, gui, lib_idx, row) {
-                super::log_stale_library_item("showsSelect", row);
-            }
+        Some(ShowsPick::Recent(id)) => shows_new_item(app, gui, lib_idx, id).is_some(),
+        Some(ShowsPick::FavouriteEpisode(id)) => {
+            super::shows_projection::items::shows_favourite(app, gui, lib_idx, id).is_some()
         }
-        // An Upcoming row is display-only.
-        GuiLibraryView::Upcoming => {}
+        None => false,
+    };
+    if !picked {
+        super::log_stale_library_item("showsSelect", row);
+        return;
+    }
+    gui.tv_shows.entry(lib_idx).or_default().row = Some(row.to_owned());
+    if moved {
+        // A pick move is library navigation: it closes the image warm gate, so
+        // fast arrow traffic warms no neighbour art.
+        app.stamp_navigation();
     }
 }
 

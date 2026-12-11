@@ -17,7 +17,7 @@ use crate::window::list_states::ListStates;
 /// and Feeds interaction states, their lists' scroll stores, and the window's
 /// list map, which holds every list's scroll, filter, pick, open nodes, and
 /// open dropdown (`gui-component-architecture` design D11) — Music's and
-/// Shows All's trees, the Home, plain Emby library, Audiobooks, Podcasts, and
+/// the Shows tree, the Home, plain Emby library, Audiobooks, Podcasts, and
 /// Feeds lists included, which paint through the levels. The lists and the
 /// Workspaces keep no cursor, so no cursor resets here.
 pub fn reset_library_interaction(state: &LibraryState, lists: &ListStates) {

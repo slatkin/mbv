@@ -1,100 +1,60 @@
-//! The GUI Library's Shows projection (add-gui-library-panel design D14;
-//! gui-collection-dropdown design D8): the series list with its rail letters,
-//! the selected series, and the Hero. A series' Hero is the Primary poster,
-//! the TUI series producer's facts, its season pills, and its Workspace
-//! episodes. The projection reads `App` data only, so the TUI's own
-//! projections and paint do not change, and the row and sort rules are the
-//! TUI's: series by `SortName`, seasons by `SortName` (the server order the
-//! detail fetch requests), episodes by `IndexNumber`.
+//! The GUI Library's Shows projection: one tree for each Shows destination.
+//! Its top-level rows are Recent, Upcoming, Favourites, and one row for each
+//! series letter. The selected series or episode gives the Hero. A series'
+//! Hero is the Primary poster, the series facts, its season pills, and its
+//! Workspace episodes. The row and sort rules are the TUI's: series by
+//! `SortName`, seasons by `SortName`, episodes by `IndexNumber`.
 //!
 //! `items` holds the series roots the destination presents and the item a play
-//! or select command names: the catalog reads the projection, the default
-//! series, and the load gates share.
+//! or select command names: the catalog reads the projection, the Hero's
+//! default, and the load gates share.
 
 pub(super) mod hero;
 pub(crate) mod items;
+pub(crate) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
 
-/// The row key of a series node (design D6): the stable row id the tree's open
-/// nodes, the rail, and a neutral act share.
-#[must_use]
-pub(crate) fn series_row_id(series_id: &str) -> String {
-    format!("shows-series:{series_id}")
-}
-
-/// The row key of a season node: the series is part of the key, so two series
-/// that share a season id cannot collide.
-#[must_use]
-pub(crate) fn season_row_id(series_id: &str, season_id: &str) -> String {
-    format!("shows-season:{series_id}:{season_id}")
-}
-
-/// The row key of an episode leaf.
-#[must_use]
-pub(crate) fn episode_row_id(episode_id: &str) -> String {
-    format!("shows-episode:{episode_id}")
-}
+pub use self::keys::GuiShowsSection;
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::QueueItem;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::{
-    description_line, fmt_duration_short, premiere_number_label, row_date,
-};
+use mbv_ui_model::ui_util::{fmt_duration_short, premiere_number_label, row_date};
 
-use self::items::{shows_default_series, shows_list_loading, shows_root_series};
+use self::items::{
+    GuiShowsSubject, shows_list_loading, shows_recent_items, shows_root_series, shows_subject,
+};
 use super::GuiLibraryArtwork;
-use super::GuiListSort;
-use super::GuiListSortFrame;
-use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind, emby_row_source, row_art, upcoming_row_source};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::hero_facts::GuiHeroFacts;
 use super::home::GuiArtShape;
-use super::library_view::GuiLibraryView;
-use super::list_layout::{GuiLayoutList, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-/// One flat row of the New or Upcoming list (gui-collection-dropdown design
-/// D9): the row's stable identity, the two title lines the old Home sections
-/// carried, its date, and its description. An Upcoming row is display-only: a
-/// press, a play, and an enqueue name it but act on nothing.
+/// One episode or premiere row directly under Recent, Upcoming, or Favourites.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsRow {
     /// The stable Service id: an episode's item id or a premiere's stable key.
     pub id: String,
-    /// The primary label, the show's name on a flat row.
+    /// The primary label: the show's name.
     pub title: String,
-    /// The secondary label, the episode's own title.
+    /// The secondary label: the episode's own title.
     pub subtitle: Option<String>,
-    /// The row's date, the provider date as `day month` text: the New view's
-    /// `Date` column (gui-library-first-layout design D8), and the Upcoming
-    /// view's trailing text, which names no column.
+    /// The row's date as `day month` text; a favourite row carries none.
     pub date: Option<String>,
-    /// The row's description line (design D8): the episode's overview as the
-    /// shared cleaner leaves it. `None` when it cleans to nothing, which is
-    /// every Upcoming row, whose premiere carries no overview.
-    pub description: Option<String>,
-    /// The row's rail letter (design D6): the first letter of the series name
-    /// a New row shows, or `#` for a digit- or symbol-led name. `Some` exactly
-    /// on a New row while the list's sort is a name sort; an Upcoming row
-    /// carries none.
-    pub sort_letter: Option<char>,
-    /// Whether the row takes no select, play, or enqueue.
-    pub display_only: bool,
     /// The row's art (gui-delineated-rows design D4).
     pub art: GuiRowArt,
     /// The media kind the row shows when it has no image (design D4).
     pub media: GuiRowMediaKind,
 }
 
-/// One series node of the All series tree (design D14): the series row, its
-/// rail letter, and the seasons the cached detail holds. The tree is the
+/// One series node of the tree (design D14): the series row, its
+/// sort letter, and the seasons the cached detail holds. The tree is the
 /// Music tree's shape (artists → albums → tracks), with the TUI's node kinds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsSeries {
@@ -103,7 +63,7 @@ pub struct GuiShowsSeries {
     pub id: String,
     /// The series' display name, the row's label.
     pub title: String,
-    /// The letter heading and rail letter above this row.
+    /// The letter section that holds this row.
     pub sort_letter: char,
     /// Whether the node opens: a series whose detail has not landed counts as
     /// expandable (the TUI's optimistic flag, corrected when the detail
@@ -228,51 +188,42 @@ pub struct GuiShowsHero {
     pub heart: Option<super::emby_projection::GuiHeroHeart>,
 }
 
-/// The Shows projection the GUI Library panel paints (design D12, D8): the
-/// series list, the core's selected series, and its Hero.
+/// The Shows projection the GUI Library panel paints: the tree's sections, the
+/// pick, and its Hero.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiShowsProjection {
-    /// The one active view (design D8; emby-favourites design D5): one of
-    /// the destination's choices. All is the default for a library with no
-    /// stored choice.
-    pub view: GuiLibraryView,
-    /// Whether the active list has not landed yet.
+    /// Whether the series list has not landed yet.
     pub loading: bool,
-    /// The New or Upcoming list's flat rows in paint order (design D9); empty
-    /// in All, where the `series` tree paints.
-    pub rows: Vec<GuiShowsRow>,
-    /// The New list's sort control (design D7): the target a press names, its
-    /// active sort, and the choices the Shows library offers. `Some` only
-    /// while the view is New, whose list is the one the sort orders.
-    pub sort: Option<GuiListSortFrame>,
+    /// The Recent section's episodes, newest first.
+    pub recent: Vec<GuiShowsRow>,
+    /// The Upcoming section's premieres, soonest first. Display-only.
+    pub upcoming: Vec<GuiShowsRow>,
+    /// The Favourites section's series, in title order.
+    pub favourite_series: Vec<GuiShowsSeries>,
+    /// The Favourites section's episodes, in show and episode order.
+    pub favourite_episodes: Vec<GuiShowsRow>,
+    /// The series the letter sections hold.
+    pub series: Vec<GuiShowsSeries>,
+    /// The section the list opens one time: Recent, or the one the user left
+    /// open. `None` after the user closed every section.
+    pub open_section: Option<GuiShowsSection>,
     /// Whether the selected series' detail or the selected season's episodes
     /// fetch has not landed yet. The window paints the Workspace's loading
     /// state with it.
     pub workspace_loading: bool,
-    /// The All series list's tree (design D14): the series nodes with their
-    /// seasons and loaded episodes; empty in the flat views.
-    pub series: Vec<GuiShowsSeries>,
-    /// The core's selected series (design D2, D12): the series the select
-    /// command last named while the list still carries it, else the first row
-    /// — the Hero default, so a series Hero paints as soon as the series list
-    /// lands. `None` while the list holds no row.
+    /// The row the list fills: the pick, or the Hero default.
+    pub picked_row: Option<String>,
+    /// The Hero's item: a series id or an episode id. `None` while the
+    /// destination holds neither.
     pub selected: Option<String>,
-    /// The selected series' Hero facts; `None` while no series is selected.
+    /// The selected item's Hero facts; `None` while nothing is selected.
     pub hero: Option<GuiShowsHero>,
     /// The Emby episode playing at the playhead (design D6), by its stable
     /// Service id: the Workspace row whose id equals it is the playing row.
     /// `None` while no episode plays or the item at the playhead is not one.
     pub playing_episode_id: Option<String>,
-    /// The library's Favourites list (emby-favourites design D6), carried
-    /// while the view is Favourites and `None` otherwise: the list the
-    /// destination paints in place of the All tree, with its own rows,
-    /// loading flag, pick, and Hero.
-    pub favourites: Option<super::favourites::GuiFavouritesProjection>,
-    /// The member-library selector (change `aggregate-libraries` design D4):
-    /// the member libraries take the role a single library's groups hold, so
-    /// an aggregate destination's All list carries their selector and a
-    /// single library carries none. The checked set narrows the union tree to
-    /// its members.
+    /// The member-library selector (change `aggregate-libraries` design D4),
+    /// which an aggregate destination carries and a single library does not.
     pub collections: Option<GuiCollections>,
 }
 
@@ -288,129 +239,56 @@ impl GuiCore {
         }
     }
 
-    /// The Shows projection the GUI Library panel paints (design D12, D8,
-    /// D9): the active view's rows, the selected row, and its Hero. All paints
-    /// the series tree; New and Upcoming paint the merged flat lists. A
-    /// `lib_idx` that names no Shows library projects the empty projection.
+    /// The Shows projection the GUI Library panel paints. A `lib_idx` that
+    /// names no Shows library projects the empty projection.
     #[must_use]
     pub fn gui_shows_projection(&mut self, lib_idx: usize) -> GuiShowsProjection {
         if !super::tv::tv_library(&self.app, lib_idx) {
             return GuiShowsProjection::default();
         }
-        let view = super::library_view::library_view(&self.gui, lib_idx);
-        let mut sort_frame = None;
-        let (series, rows, selected, hero, workspace_loading, loading, favourites) = match view {
-            GuiLibraryView::All => {
-                let series = self.gui_shows_series_tree(lib_idx);
-                let loading = shows_list_loading(&self.app, &self.gui, lib_idx);
-                let selected = shows_default_series(&self.app, &self.gui, lib_idx);
-                let hero = selected
-                    .as_ref()
-                    .and_then(|selected| self.shows_hero(lib_idx, selected));
-                let workspace_loading = selected
-                    .as_ref()
-                    .is_some_and(|series_id| self.shows_workspace_loading(lib_idx, series_id));
-                (
-                    series,
-                    Vec::new(),
-                    selected,
-                    hero,
-                    workspace_loading,
-                    loading,
-                    None,
-                )
+        let subject = shows_subject(&self.app, &self.gui, lib_idx);
+        let (picked_row, selected, hero, workspace_loading) = match subject {
+            Some(GuiShowsSubject::Series { id, row }) => {
+                let hero = self.shows_hero(lib_idx, &id);
+                let loading = self.shows_workspace_loading(lib_idx, &id);
+                (Some(row), Some(id), hero, loading)
             }
-            GuiLibraryView::New => {
-                let frame = super::list_sort::list_sort_frame(
-                    &self.app,
-                    &self.gui,
-                    GuiSortTarget::ShowsNew(lib_idx),
-                );
-                let rows = self.gui_shows_new_rows(lib_idx, frame.active);
-                sort_frame = Some(frame);
-                let selected = self
-                    .gui
-                    .shows_flat_selection
-                    .clone()
-                    .filter(|id| rows.iter().any(|row| row.id == *id))
-                    .or_else(|| rows.first().map(|row| row.id.clone()));
-                let hero = selected
-                    .as_ref()
-                    .and_then(|id| super::shows::shows_new_item(&self.app, &self.gui, lib_idx, id))
+            Some(GuiShowsSubject::Episode { id, row }) => {
+                let hero = items::shows_item(&self.app, &self.gui, lib_idx, &id)
                     .map(|item| super::shows::shows_flat_hero(&mut self.app, &item));
-                let loading =
-                    super::shows_aggregate::shelf_new_loading(&self.app, &self.gui, lib_idx);
-                (Vec::new(), rows, selected, hero, false, loading, None)
+                (Some(row), Some(id), hero, false)
             }
-            GuiLibraryView::Upcoming => {
-                // An Upcoming row is display-only: the Hero keeps the series
-                // the All view showed, so the detail part stays meaningful.
-                let selected = shows_default_series(&self.app, &self.gui, lib_idx);
-                let hero = selected
-                    .as_ref()
-                    .and_then(|selected| self.shows_hero(lib_idx, selected));
-                (
-                    Vec::new(),
-                    self.gui_shows_upcoming_rows(lib_idx),
-                    selected,
-                    hero,
-                    false,
-                    false,
-                    None,
-                )
-            }
-            // The Favourites view paints the favourites list in place of the
-            // All tree (emby-favourites design D6, D7): no All row, selection,
-            // or Hero projects, so no All row paints as a favourite, and the
-            // All stores keep what pressing All restores.
-            GuiLibraryView::Favourites
-            | GuiLibraryView::FavouriteShows
-            | GuiLibraryView::FavouriteEpisodes => (
-                Vec::new(),
-                Vec::new(),
-                None,
-                None,
-                false,
-                false,
-                Some(self.gui_favourites_projection(lib_idx)),
-            ),
+            None => (None, None, None, false),
         };
-        let collections = self.shows_member_selector(lib_idx, view);
+        let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
         let projection = GuiShowsProjection {
-            view,
-            loading,
-            rows,
-            sort: sort_frame,
+            loading: shows_list_loading(&self.app, &self.gui, lib_idx),
+            recent: self.gui_shows_recent_rows(lib_idx),
+            upcoming: self.gui_shows_upcoming_rows(lib_idx),
+            favourite_series,
+            favourite_episodes,
+            series: self.gui_shows_series_tree(lib_idx),
+            open_section: self
+                .gui
+                .shows_open_sections
+                .get(&lib_idx)
+                .copied()
+                .unwrap_or(Some(GuiShowsSection::Recent)),
             workspace_loading,
-            series,
+            picked_row,
             selected,
             hero,
             playing_episode_id: crate::gui_core::gui_library::marks::playing_episode_id(&self.app),
-            favourites,
-            collections,
+            collections: self.shows_member_selector(lib_idx),
         };
-        if view == GuiLibraryView::All {
-            self.warm_shows_hero_neighbours(lib_idx, &projection);
-        }
+        self.warm_shows_hero_neighbours(lib_idx, &projection);
         projection
     }
 
-    /// The member selector an aggregate destination's lists carry (change
-    /// `aggregate-libraries` design D4): the checked members take the role a
-    /// single library's groups hold, so the list narrows to them. `None` for a
-    /// single library, whose lists are the whole library. All, New, and
-    /// Upcoming paint it because every one of them narrows to the checked
-    /// members; a favourites view paints its own list instead.
-    fn shows_member_selector(
-        &self,
-        lib_idx: usize,
-        view: GuiLibraryView,
-    ) -> Option<GuiCollections> {
-        let scoped = matches!(
-            view,
-            GuiLibraryView::All | GuiLibraryView::New | GuiLibraryView::Upcoming
-        );
-        (scoped && super::emby_aggregate::is_member_aggregate(&self.app, lib_idx)).then(|| {
+    /// The member selector an aggregate destination's list carries (change
+    /// `aggregate-libraries` design D4). `None` for a single library.
+    fn shows_member_selector(&self, lib_idx: usize) -> Option<GuiCollections> {
+        super::emby_aggregate::is_member_aggregate(&self.app, lib_idx).then(|| {
             super::collection_command::collections(
                 &self.app,
                 &self.gui,
@@ -419,76 +297,81 @@ impl GuiCore {
         })
     }
 
-    /// The New list's merged flat rows (design D9, D6): every TV library's
-    /// latest episodes as one list, de-duplicated by item id, in the list's
-    /// sort — the series name, then the season and episode numbers under
-    /// Title, else newest `date_added` first. Every order's last tie-break is
-    /// the item id, and the sort runs before the de-duplication, so a
-    /// duplicated item keeps the row its order puts first. The split
-    /// show/episode title and the provider-date gutter are the old `Latest
-    /// episodes` section's. An aggregate destination takes only its checked
-    /// members' shelves (change `aggregate-libraries` design D4); a single
-    /// library keeps the every-library merged list it has always shown.
-    fn gui_shows_new_rows(&self, lib_idx: usize, sort: GuiListSort) -> Vec<GuiShowsRow> {
-        let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
-        let mut items: Vec<EmbyItem> = self
-            .gui
-            .shows_new
-            .iter()
-            .filter(|(library_id, _)| {
-                super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
-            })
-            .flat_map(|(_, request)| request.items())
-            .cloned()
-            .collect();
-        if sort.is_name_sort() {
-            items.sort_by_cached_key(|item| {
-                (
-                    gui_title_sort_key(shows_new_series_name(item)),
-                    item.parent_index_number,
-                    item.index_number,
-                    item.id.clone(),
-                )
-            });
-        } else {
-            items.sort_by(|a, b| {
-                sort.compare_date(
-                    mbv_ui_model::home_latest::emby_date_added_secs(a),
-                    mbv_ui_model::home_latest::emby_date_added_secs(b),
-                )
-                .then_with(|| a.id.cmp(&b.id))
-            });
-        }
-        let mut seen = std::collections::HashSet::new();
-        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::ShowsNew(lib_idx));
-        items
+    /// The Recent section's rows: the merged latest episodes.
+    fn gui_shows_recent_rows(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+        shows_recent_items(&self.app, &self.gui, lib_idx)
             .into_iter()
-            .filter(|item| seen.insert(item.id.clone()))
             .map(|episode| {
-                let item = QueueItem::Emby(Box::new(episode.clone()));
-                let parts = item.playback_title_parts(None);
-                let (title, subtitle) = match &parts.context {
-                    Some(context) => (context.text.clone(), Some(parts.title.text.clone())),
-                    None => (parts.title.text.clone(), None),
-                };
-                let art = row_art(&self.app, layout, emby_row_source(&episode).as_ref());
-                let description = description_line(&episode.overview);
-                GuiShowsRow {
-                    sort_letter: sort.rail_letter(&title),
-                    id: episode.id,
-                    title,
-                    subtitle,
-                    date: row_date(mbv_ui_model::home_latest::provider_timestamp_secs(&item)),
-                    description,
-                    display_only: false,
-                    art,
-                    media: GuiRowMediaKind::Video,
-                }
+                let secs = mbv_ui_model::home_latest::provider_timestamp_secs(&QueueItem::Emby(
+                    Box::new(episode.clone()),
+                ));
+                self.shows_episode_item_row(episode, row_date(secs))
             })
             .collect()
     }
 
-    /// The Upcoming list's merged flat rows (design D9): every TV library's
+    /// One episode directly under a section: the split show and episode title.
+    fn shows_episode_item_row(&self, episode: &EmbyItem, date: Option<String>) -> GuiShowsRow {
+        let parts = QueueItem::Emby(Box::new(episode.clone())).playback_title_parts(None);
+        let (title, subtitle) = match &parts.context {
+            Some(context) => (context.text.clone(), Some(parts.title.text.clone())),
+            None => (parts.title.text.clone(), None),
+        };
+        GuiShowsRow {
+            id: episode.id.clone(),
+            title,
+            subtitle,
+            date,
+            // The tree offers no List layout, so its rows stay Compact.
+            art: row_art(&self.app, None, emby_row_source(episode).as_ref()),
+            media: GuiRowMediaKind::Video,
+        }
+    }
+
+    /// The Favourites section: the library's favourite series in title order,
+    /// then its favourite episodes in show and episode order. A favourite that
+    /// is neither shows nowhere, as Emby's own TV Favorites tab does.
+    fn gui_shows_favourites(&self, lib_idx: usize) -> (Vec<GuiShowsSeries>, Vec<GuiShowsRow>) {
+        let items = self
+            .app
+            .emby_library_id(lib_idx)
+            .and_then(|library_id| self.gui.favourites.get(library_id))
+            .map_or(&[][..], |request| request.items());
+        let mut series: Vec<&EmbyItem> = items
+            .iter()
+            .filter(|item| item.item_type == "Series")
+            .collect();
+        series.sort_by_cached_key(|item| {
+            (
+                gui_title_sort_key(effective_sort_str(item)),
+                item.id.clone(),
+            )
+        });
+        let mut episodes: Vec<&EmbyItem> = items
+            .iter()
+            .filter(|item| item.item_type == "Episode")
+            .collect();
+        episodes.sort_by_cached_key(|item| {
+            (
+                gui_title_sort_key(shows_episode_series_name(item)),
+                item.parent_index_number,
+                item.index_number,
+                item.id.clone(),
+            )
+        });
+        (
+            series
+                .into_iter()
+                .map(|item| self.shows_series_node(item))
+                .collect(),
+            episodes
+                .into_iter()
+                .map(|episode| self.shows_episode_item_row(episode, None))
+                .collect(),
+        )
+    }
+
+    /// The Upcoming section's merged rows (design D9): every TV library's
     /// premieres, soonest first, with the same labels the old Home section
     /// carried. Every row is display-only. An aggregate destination takes only
     /// its checked members' shelves, de-duplicated by premiere key (change
@@ -519,8 +402,7 @@ impl GuiCore {
                 let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
                 let series =
                     super::rows_in_view::shows_series_item(&self.app, premiere.series_id.as_str());
-                // The Upcoming list offers no List layout, so its rows stay
-                // Compact (design D10).
+                // The tree offers no List layout, so its rows stay Compact.
                 let art = row_art(
                     &self.app,
                     None,
@@ -535,12 +417,6 @@ impl GuiCore {
                         premiere.title
                     )),
                     date: row_date(secs),
-                    // A premiere notice carries no overview, and the Upcoming
-                    // list names no Description column, so its rows carry no
-                    // description line.
-                    description: None,
-                    sort_letter: None,
-                    display_only: true,
                     art,
                     media: GuiRowMediaKind::Video,
                 }
@@ -548,58 +424,59 @@ impl GuiCore {
             .collect()
     }
 
-    /// The series list's tree (design D14): every root-level series with
-    /// its cached detail's seasons, and each season's episodes when their
-    /// load has landed. The Music tree's shape over the TUI's node kinds; a
-    /// series with no cached detail paints closed and expandable, and its
-    /// open asks the core to load it. An aggregate destination's tree is the
-    /// checked members' union in one name order (change `aggregate-libraries`
-    /// design D4), so member rows never concatenate in library order.
+    /// The series of the letter sections (design D14): every root-level series
+    /// with its cached detail's seasons, and each season's episodes when their
+    /// load has landed. An aggregate destination's list is the checked members'
+    /// union in one name order (change `aggregate-libraries` design D4).
     fn gui_shows_series_tree(&self, lib_idx: usize) -> Vec<GuiShowsSeries> {
         shows_root_series(&self.app, &self.gui, lib_idx)
             .into_iter()
-            .map(|item| {
-                let detail = self.app.series_detail(&item.id);
-                let seasons = detail
-                    .map(|detail| {
-                        detail
-                            .seasons
-                            .iter()
-                            .map(|season| GuiShowsSeasonNode {
-                                episode_count: detail
-                                    .episodes
-                                    .get(&season.id)
-                                    .map(Vec::len)
-                                    .or_else(|| listed_child_count(season)),
-                                id: season.id.clone(),
-                                name: season.name.clone(),
-                                episodes: detail.episodes.get(&season.id).map(|episodes| {
-                                    episodes
-                                        .iter()
-                                        .enumerate()
-                                        .map(|(position, episode)| episode_row(episode, position))
-                                        .collect()
-                                }),
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
-                GuiShowsSeries {
-                    id: item.id.clone(),
-                    title: item.name.clone(),
-                    sort_letter: sort_letter(effective_sort_str(item)),
-                    expandable: detail.is_none_or(|detail| !detail.seasons.is_empty()),
-                    seasons,
-                    season_count: detail
-                        .map(|detail| detail.seasons.len())
-                        .or_else(|| listed_child_count(item)),
-                    // The series tree offers no List layout, so its rows stay
-                    // Compact (design D10).
-                    art: row_art(&self.app, None, emby_row_source(item).as_ref()),
-                    media: GuiRowMediaKind::Video,
-                }
-            })
+            .map(|item| self.shows_series_node(item))
             .collect()
+    }
+
+    /// One series node: the series row's facts and its cached subtree. A
+    /// series with no cached detail paints closed and expandable, and its open
+    /// asks the core to load it.
+    fn shows_series_node(&self, item: &EmbyItem) -> GuiShowsSeries {
+        let detail = self.app.series_detail(&item.id);
+        let seasons = detail
+            .map(|detail| {
+                detail
+                    .seasons
+                    .iter()
+                    .map(|season| GuiShowsSeasonNode {
+                        episode_count: detail
+                            .episodes
+                            .get(&season.id)
+                            .map(Vec::len)
+                            .or_else(|| listed_child_count(season)),
+                        id: season.id.clone(),
+                        name: season.name.clone(),
+                        episodes: detail.episodes.get(&season.id).map(|episodes| {
+                            episodes
+                                .iter()
+                                .enumerate()
+                                .map(|(position, episode)| episode_row(episode, position))
+                                .collect()
+                        }),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        GuiShowsSeries {
+            id: item.id.clone(),
+            title: item.name.clone(),
+            sort_letter: sort_letter(effective_sort_str(item)),
+            expandable: detail.is_none_or(|detail| !detail.seasons.is_empty()),
+            seasons,
+            season_count: detail
+                .map(|detail| detail.seasons.len())
+                .or_else(|| listed_child_count(item)),
+            // The tree offers no List layout, so its rows stay Compact.
+            art: row_art(&self.app, None, emby_row_source(item).as_ref()),
+            media: GuiRowMediaKind::Video,
+        }
     }
 }
 
@@ -609,10 +486,9 @@ fn listed_child_count(item: &EmbyItem) -> Option<usize> {
         .and_then(|count| usize::try_from(count).ok())
 }
 
-/// The series name a New row leads with, and the key its Title sort compares
-/// (design D6): the Service's series name, else the episode's own name for an
-/// item that belongs to no series.
-fn shows_new_series_name(item: &EmbyItem) -> &str {
+/// The series name an episode row leads with: the Service's series name, else
+/// the episode's own name for an item that belongs to no series.
+fn shows_episode_series_name(item: &EmbyItem) -> &str {
     if item.series_name.is_empty() {
         &item.name
     } else {

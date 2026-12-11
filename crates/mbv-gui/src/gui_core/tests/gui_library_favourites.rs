@@ -12,7 +12,7 @@ use crate::gui_core::gui_library::{FavouritesFetch, GuiSectionRequest, favourite
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_net::mock_http::MockHttp;
 
-const LIB_ID: &str = "lib-tv";
+const LIB_ID: &str = "lib-movies";
 
 /// An Emby item of one type, with the sort name its Title order reads. A
 /// Series, a `BoxSet`, a music artist, and a music album are folders, as the
@@ -28,14 +28,14 @@ fn typed_item(id: &str, name: &str, item_type: &str) -> EmbyItem {
     item
 }
 
-/// A stub `App` whose Shows library is the active destination, whose
+/// A stub `App` whose movie library is the active destination, whose
 /// Favourites store holds `items`, and whose view is Favourites: the shape a
 /// press on the view dropdown leaves.
 fn favourites_app(items: Vec<EmbyItem>) -> App {
     let mut app = make_app_stub();
-    let mut library = make_item("Shows", "CollectionFolder");
+    let mut library = make_item("Movies", "CollectionFolder");
     library.id = LIB_ID.into();
-    library.collection_type = "tvshows".into();
+    library.collection_type = "movies".into();
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
@@ -44,6 +44,11 @@ fn favourites_app(items: Vec<EmbyItem>) -> App {
         gui.library_views.insert(0, GuiLibraryView::Favourites);
     });
     app
+}
+
+/// The Favourites list the library paints.
+fn favourites_of(app: &mut App) -> crate::gui_core::gui_library::GuiFavouritesProjection {
+    crate::gui_core::test_support::with_stub_gui(app, |core| core.gui_favourites_projection(0))
 }
 
 /// Land one favourites fetch result through the one drain the GUI tick runs,
@@ -62,7 +67,7 @@ fn land(result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>) -> ClientEventLandin
 
 /// Contract (design D6, D9): the list puts the collections first — the items
 /// that hold items, a TV Series and a `BoxSet` — then the media items, each
-/// group in Title order, so a TV library lists its Series before its Episodes.
+/// group in Title order.
 #[test]
 fn favourite_rows_put_collections_first_then_media_in_title_order() {
     let _guard = TestStateDirGuard::new();
@@ -73,9 +78,7 @@ fn favourite_rows_put_collections_first_then_media_in_title_order() {
         typed_item("box-a", "Aaa", "BoxSet"),
     ]);
 
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-
-    let favourites = projection.favourites.expect("the view carries the list");
+    let favourites = favourites_of(&mut app);
     let ids: Vec<&str> = favourites.rows.iter().map(|row| row.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -114,8 +117,7 @@ fn a_failed_first_favourites_load_lands_an_empty_list() {
     let landing = land(Err(mbv_emby::EmbyError::resolve("favourites failed")));
 
     assert_eq!(landing, ClientEventLanding::Installed);
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-    let favourites = projection.favourites.expect("the view carries the list");
+    let favourites = favourites_of(&mut app);
     assert!(!favourites.loading, "the landed fetch is not loading");
     assert!(favourites.rows.is_empty(), "the list paints no row");
 }
@@ -133,8 +135,7 @@ fn a_failed_favourites_refresh_keeps_the_rows_already_held() {
     let landing = land(Err(mbv_emby::EmbyError::resolve("favourites failed")));
 
     assert_eq!(landing, ClientEventLanding::RefreshFailed);
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-    let favourites = projection.favourites.expect("the view carries the list");
+    let favourites = favourites_of(&mut app);
     assert_eq!(
         favourites
             .rows

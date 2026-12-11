@@ -1028,7 +1028,7 @@ Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one coll
 
 - **WHEN** Shows, Audiobooks, or a plain Emby library paints its list
 - **THEN** no collection dropdown shows
-- **AND** Shows and a plain Emby library paint their single-choice view dropdown, which is not a collection filter
+- **AND** a plain Emby library paints its single-choice view dropdown, which is not a collection filter
 
 #### Scenario: Music paints no view dropdown
 
@@ -1074,7 +1074,7 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 
 ### Requirement: Each flat Library list has a sort control
 
-A plain Emby library, Audiobooks, Podcasts, Feeds, an Emby library in feed-group mode, and the Shows New view SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, the Shows All and Upcoming views, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
+A plain Emby library, Audiobooks, Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
 
 #### Scenario: A Movies library offers three sorts
 
@@ -1086,15 +1086,10 @@ A plain Emby library, Audiobooks, Podcasts, Feeds, an Emby library in feed-group
 - **WHEN** an Audiobooks destination paints its list
 - **THEN** the sort control shows Title, Author, Newest, and Oldest, and Author is active
 
-#### Scenario: Shows All shows no sort control
+#### Scenario: Shows shows no sort control
 
-- **WHEN** the Shows destination paints its All view or its Upcoming view
+- **WHEN** the Shows destination paints its tree
 - **THEN** no sort control shows
-
-#### Scenario: Shows New shows the sort control
-
-- **WHEN** the Shows destination paints its New view
-- **THEN** the sort control shows Title, Newest, and Oldest, and Newest is active
 
 #### Scenario: A Favourites view shows no sort control
 
@@ -1138,7 +1133,7 @@ A press on a sort choice SHALL make it the only active choice and SHALL re-sort 
 
 ### Requirement: Each sort orders rows by one key
 
-Title SHALL order rows by title ascending: the Emby sort name, the book title, the episode or entry title, and on a Shows New row the show name and then the episode. Author SHALL order books by the author sort key and then the title. Newest SHALL put the latest date first and Oldest the earliest first. Emby rows and books SHALL use the date they were added to the server. Podcast episodes and Feeds entries SHALL use their publish date. A row with no date SHALL stay last in both date sorts.
+Title SHALL order rows by title ascending: the Emby sort name, the book title, and the episode or entry title. Author SHALL order books by the author sort key and then the title. Newest SHALL put the latest date first and Oldest the earliest first. Emby rows and books SHALL use the date they were added to the server. Podcast episodes and Feeds entries SHALL use their publish date. A row with no date SHALL stay last in both date sorts.
 
 #### Scenario: Oldest on a feed-group folder
 
@@ -1196,10 +1191,10 @@ The GUI Library list header of a Service destination SHALL show the destination'
 - **WHEN** the user opens a Music destination
 - **THEN** the list header shows the Emby mark and no "Artists" title text
 
-#### Scenario: Shows shows the Emby mark under every view
+#### Scenario: Shows shows the Emby mark
 
-- **WHEN** the user picks New in the Shows view dropdown
-- **THEN** the list header shows the Emby mark, no title text repeats the view, and the view dropdown stays at the right end of the line
+- **WHEN** the user opens a Shows destination
+- **THEN** the list header shows the Emby mark and no title text
 
 #### Scenario: Audiobookshelf destinations show the Audiobookshelf mark
 
@@ -1328,7 +1323,7 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row (`gui-tree-navigation`) SHALL persist through the same file, with every section row closed as a state of its own.
 
 #### Scenario: The user changes destination and returns
 
@@ -1372,17 +1367,17 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 - **WHEN** the GUI Client starts again
 - **THEN** Podcasts and Feeds open on All
 
-#### Scenario: The Shows view survives a restart
+#### Scenario: The open Shows section survives a restart
 
-- **GIVEN** the GUI Client quit with Upcoming selected in a Shows destination
-- **WHEN** the GUI Client starts again
-- **THEN** that Shows destination opens with Upcoming selected
+- **GIVEN** the GUI Client quit with the letter D open in a Shows destination
+- **WHEN** the GUI Client starts again and the user opens that destination
+- **THEN** the D row shows open and Recent shows closed
 
-#### Scenario: An old launch file has no Shows view
+#### Scenario: Every Shows section was closed
 
-- **GIVEN** the GUI Client quit before the launch file held a Shows view
-- **WHEN** the GUI Client starts again
-- **THEN** Shows opens on All
+- **GIVEN** the GUI Client quit with every section row closed in a Shows destination
+- **WHEN** the GUI Client starts again and the user opens that destination
+- **THEN** every section row shows closed
 
 ### Requirement: Music keeps its last picked album
 
@@ -1406,56 +1401,47 @@ Each Music destination SHALL keep the album its Hero last showed, across a resta
 - **WHEN** the user opens Music
 - **THEN** the Hero shows the first album of the first collection
 
-### Requirement: Shows selects one view
+### Requirement: Shows is one tree of section rows
 
-The GUI Shows destination's list header SHALL paint one dropdown with exactly five single-choice entries: All, New, Upcoming, Favourite Shows, and Favourite Episodes, in that order. All SHALL be the default. A press on one entry SHALL replace the active entry and close the dropdown. The choice SHALL be a view of the destination and SHALL NOT be a collection set, a collection target, a collection filter, or a key binding. The saved launch state SHALL keep All, New, and Upcoming and SHALL restore any Favourites view as All. The TUI Client's Shows modes SHALL NOT change.
+A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it. An episode or premiere row directly under a section SHALL show its date. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
 
-#### Scenario: Shows opens on All
+#### Scenario: Shows opens for the first time
 
-- **WHEN** the user opens a Shows destination with no saved view
-- **THEN** the list shows the library's series sorted by name with the letter rail, the Hero and Workspace are present, and the dropdown marks All
-
-#### Scenario: One view replaces another
-
-- **GIVEN** All is active and the view dropdown is open
-- **WHEN** the user presses New
-- **THEN** New is the only marked entry and the dropdown closes
-
-#### Scenario: The favourite views are the last entries
-
-- **WHEN** the user opens the Shows view dropdown
-- **THEN** it lists All, New, Upcoming, Favourite Shows, and Favourite Episodes, in that order
-
-#### Scenario: Favourites does not survive a restart
-
-- **GIVEN** Favourite Shows is the active Shows view when mbv quits
-- **WHEN** mbv starts again and opens the Shows destination
-- **THEN** the dropdown marks All
-
-### Requirement: Shows paints the New and Upcoming lists
-
-Under New, the GUI Shows destination SHALL show the old Shows Latest episodes list, merged across every Emby TV library and de-duplicated by item id, in the order of its active sort; its default sort is Newest. A New row SHALL select into the Hero, play, and enqueue as a Recently added Emby row does. Under Upcoming, it SHALL show the old Shows Upcoming premieres list, merged across every Emby TV library, soonest first. An empty list SHALL show no rows. GUI Home SHALL NOT show either list. The TUI Client's Home SHALL NOT change.
+- **WHEN** the user opens a Shows destination with no saved open section
+- **THEN** Recent shows open and every other section row shows closed
 
 #### Scenario: Two TV libraries have new episodes
 
 - **GIVEN** two Emby TV libraries each have recent episodes
-- **WHEN** the Shows destination paints New sorted by Newest
-- **THEN** the list shows the episodes of both libraries as one list, newest first
+- **WHEN** Recent shows open
+- **THEN** it shows the episodes of both libraries as one list, newest first
 
-#### Scenario: New sorted by Title
+#### Scenario: Favourite shows and episodes
 
-- **WHEN** the user sorts the New view by Title
-- **THEN** the list orders the episodes by show name and then by episode
+- **GIVEN** a TV library with two favourite series and one favourite episode
+- **WHEN** the user opens Favourites
+- **THEN** it shows the two series in title order and then the episode
 
-#### Scenario: A New row plays
+#### Scenario: A Recent row is pressed
 
-- **WHEN** the user plays a New row
+- **GIVEN** the Hero shows a series
+- **WHEN** the user presses a Recent row
+- **THEN** the Hero shows that episode
+
+#### Scenario: A Recent row plays
+
+- **WHEN** the user plays a Recent row
 - **THEN** that episode plays as a Recently added episode row plays
+
+#### Scenario: Nothing is picked
+
+- **WHEN** a Shows destination paints and the user picked nothing
+- **THEN** the Hero shows the first Recent episode, else the first series
 
 #### Scenario: Upcoming has no premieres
 
 - **WHEN** no Emby TV library has an upcoming premiere
-- **THEN** the Shows destination's Upcoming view shows no rows
+- **THEN** the Upcoming row shows and holds no row
 
 #### Scenario: Home has no relocated sections
 
@@ -1776,7 +1762,7 @@ When the artist page first shows an artist in a session, the album of the playin
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a feed-group library SHALL show no collection dropdown: the rail replaces the TUI's letter-range pill row, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
@@ -1937,7 +1923,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 #### Scenario: A list row looks the same in every destination
 
-- **WHEN** a Home, Emby, Music artist, Shows series, Shows New, Shows Upcoming, Audiobooks, Podcasts, Feeds, or Playlists playlist row paints in the Compact list layout or in a tree list
+- **WHEN** a Home, Emby, Music artist, Shows series, Shows Recent, Shows Upcoming, Audiobooks, Podcasts, Feeds, or Playlists playlist row paints in the Compact list layout or in a tree list
 - **THEN** it paints through the flat row with the same height, title, subtitle, trailing text, and selection fill as a Music artist row
 
 #### Scenario: Continue watching shows the time left
@@ -2365,7 +2351,7 @@ A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists
 
 #### Scenario: A flat list shows no group
 
-- **WHEN** a Home, Emby, Audiobooks, Podcasts, Feeds, or Shows New or Upcoming list paints
+- **WHEN** a Home, Emby, Audiobooks, Podcasts, or Feeds list paints
 - **THEN** no row shows as open and no group shows
 
 ### Requirement: The leaf rows of one parent sit in one well
@@ -2604,7 +2590,7 @@ The GUI Client SHALL offer no button, menu entry, hover control, or key that adm
 
 ### Requirement: Open Shows rows in view load their children
 
-In the Shows All view, an open series row in view whose seasons are not loaded SHALL load them, and an open season row in view whose episodes are not loaded SHALL load them. The loads SHALL start without a pick and SHALL NOT change the Hero. Only a few such loads SHALL run at one time; the rest SHALL wait, and a row that leaves the view before its load starts SHALL NOT load.
+In a Shows tree, an open series row in view whose seasons are not loaded SHALL load them, and an open season row in view whose episodes are not loaded SHALL load them. The loads SHALL start without a pick and SHALL NOT change the Hero. Only a few such loads SHALL run at one time; the rest SHALL wait, and a row that leaves the view before its load starts SHALL NOT load.
 
 #### Scenario: Scrolling after a filter opened many series
 
@@ -2621,17 +2607,17 @@ In the Shows All view, an open series row in view whose seasons are not loaded S
 
 ### Requirement: Every GUI Library list header shows a refresh button
 
-The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows in all three views, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. It SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, or at the right end of the title line where there is neither, as in Music. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
+The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. It SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, or at the right end of the title line where there is neither, as in Music. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
 
 #### Scenario: Home title line
 
 - **WHEN** Home paints
 - **THEN** the refresh button sits directly to the left of the List layout switch
 
-#### Scenario: Shows Upcoming title line
+#### Scenario: Shows title line
 
-- **WHEN** the Shows destination paints its Upcoming view
-- **THEN** the refresh button sits directly to the left of the view dropdown trigger
+- **WHEN** a single-library Shows destination paints
+- **THEN** the refresh button sits at the right end of the title line
 
 ### Requirement: A refresh reloads the list and keeps its rows until the new ones arrive
 
@@ -2650,10 +2636,10 @@ A press on the refresh button SHALL reload the shown destination's list from its
 - **WHEN** the user presses the refresh button
 - **THEN** the rows stay on screen
 
-#### Scenario: Shows New refresh
+#### Scenario: Shows refresh
 
-- **WHEN** the user presses the refresh button in the Shows New view
-- **THEN** the latest-episodes list reloads and the view stays New
+- **WHEN** the user presses the refresh button in a Shows destination
+- **THEN** the series, the latest episodes, the premieres, and the favourites reload and the open rows stay open
 
 ### Requirement: A tree refresh reloads the children of the open rows in view
 
@@ -2673,7 +2659,7 @@ In a tree list, a refresh SHALL also reload the children of each open parent row
 
 #### Scenario: A refresh of an open series in view
 
-- **GIVEN** the Shows All view shows an open series with its seasons in view
+- **GIVEN** the Shows tree shows an open series with its seasons in view
 - **WHEN** the user presses the refresh button
 - **THEN** the series stays open and its seasons reload in place
 
@@ -2802,7 +2788,7 @@ Every Library destination SHALL show its list and its Hero through the same list
 
 #### Scenario: A tree behaves the same in each destination
 
-- **WHEN** the user presses, double-clicks, expands, collapses, hovers, or right-clicks a row in the Music tree, the Shows All tree, or the Playlists tree
+- **WHEN** the user presses, double-clicks, expands, collapses, hovers, or right-clicks a row in the Music tree, the Shows tree, or the Playlists tree
 - **THEN** the press, the play, the toggle, the hover controls, and the row menu behave by the same rules in all three trees
 - **AND** the Client core decides what each act does for that destination's item
 
@@ -3031,10 +3017,10 @@ The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width 
 
 In Wide, while the Library section carries no Hero, the Hero pane and its divider SHALL be absent and the list SHALL take the whole Library column. The Hero pane SHALL scroll its content on its own, apart from the list.
 
-#### Scenario: The Shows Upcoming view
+#### Scenario: An empty Shows destination
 
 - **GIVEN** the arrangement is Wide
-- **WHEN** the Shows destination paints its Upcoming view, whose rows have no Hero
+- **WHEN** a Shows destination holds no series and no recent episode
 - **THEN** no Hero pane and no Hero divider show, and the list starts at the left window edge
 
 #### Scenario: The Hero scrolls alone

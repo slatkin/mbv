@@ -12,7 +12,6 @@
 
 use mbv_client_core::App;
 
-use super::request::GuiSectionRequest;
 use crate::gui_core::gui_client_state::GuiClientState;
 
 /// The library ids whose New and Upcoming shelves the destination presents
@@ -42,23 +41,4 @@ pub(in crate::gui_core::gui_library) fn shelf_holds(
     library_id: &str,
 ) -> bool {
     shelf.is_none_or(|ids| ids.contains(&library_id))
-}
-
-/// Whether the New list has not landed (design D9, D4): a single
-/// destination's own New fetch, or an aggregate destination's every checked
-/// member's shelf. A checked member whose shelf has not landed keeps the union
-/// loading; an unchecked member's state never holds it back.
-pub(in crate::gui_core::gui_library) fn shelf_new_loading(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> bool {
-    let ids = shelf_library_ids(app, gui, lib_idx)
-        .or_else(|| app.emby_library_id(lib_idx).map(|id| vec![id]))
-        .unwrap_or_default();
-    ids.iter().any(|library_id| {
-        !gui.shows_new
-            .get(*library_id)
-            .is_some_and(GuiSectionRequest::is_landed)
-    })
 }

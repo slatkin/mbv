@@ -10,7 +10,7 @@ use super::*;
 use mbv_queue::ServiceKind;
 
 use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
-use crate::bridge::frame::list::{GuiFactColumn, GuiListFrame, GuiMetaKindFrame};
+use crate::bridge::frame::list::GuiMetaKindFrame;
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
@@ -25,13 +25,6 @@ fn painted_hero(app: &mut App) -> GuiHeroFrame {
         .expect("the selected row's Hero paints")
 }
 
-/// The list frame the window paints for the active destination.
-fn painted_list(app: &mut App) -> GuiListFrame {
-    with_stub_gui(app, GuiCore::gui_library_section)
-        .expect("the presented destination paints a section")
-        .list
-}
-
 /// The text of each Hero meta entry, in paint order: the entry's segments
 /// joined.
 fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
@@ -44,14 +37,6 @@ fn meta_text(meta: &[GuiHeroMetaFrame]) -> Vec<String> {
                 .collect()
         })
         .collect()
-}
-
-/// The library view a stub `App` holds beside it (`crate::gui_core::test_support::stub_gui_state`
-/// takes the Client's core, and these tests hold the state in the sidecar).
-fn view_of(lib_idx: usize) -> GuiLibraryView {
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        crate::gui_core::gui_library::library_view(gui, lib_idx)
-    })
 }
 
 /// A series row of the series list, with its sort name.
@@ -408,34 +393,10 @@ fn premiere(
     }
 }
 
-/// Contract (design D8): a press on one view replaces the active choice, and
-/// the collection stores have no Shows entry.
+/// Contract: Recent holds every TV library's latest episodes, newest first and
+/// once each, and its first episode gives the Hero while nothing is picked.
 #[test]
-fn one_shows_view_is_active_at_a_time() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = empty_shows_app();
-
-    assert_eq!(view_of(0), GuiLibraryView::All);
-    for view in [
-        GuiLibraryView::New,
-        GuiLibraryView::Upcoming,
-        GuiLibraryView::All,
-    ] {
-        apply_gui_library_command(
-            &mut app,
-            GuiLibraryCommand::LibrarySetView { lib_idx: 0, view },
-        );
-        assert_eq!(view_of(0), view);
-    }
-    assert!(crate::gui_core::test_support::stub_gui_state(|gui| gui
-        .library_views
-        .contains_key(&0)));
-}
-
-/// Contract (design D9): New paints the merged latest episodes, newest first,
-/// with the title split and Hero the old Home section carried.
-#[test]
-fn the_new_view_paints_the_merged_latest_episodes() {
+fn recent_merges_the_latest_episodes_and_gives_the_default_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     crate::gui_core::test_support::stub_gui_state(|gui| {
@@ -454,22 +415,26 @@ fn the_new_view_paints_the_merged_latest_episodes() {
             ]),
         );
     });
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::New,
-        },
-    );
 
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
 
-    let ids: Vec<&str> = projection.rows.iter().map(|row| row.id.as_str()).collect();
+    let ids: Vec<&str> = projection
+        .recent
+        .iter()
+        .map(|row| row.id.as_str())
+        .collect();
     assert_eq!(ids, ["ep-new", "ep-mid", "ep-old"]);
-    assert!(projection.rows.iter().all(|row| !row.display_only));
-    assert_eq!(projection.rows[0].title, "Show");
-    assert_eq!(projection.rows[0].subtitle.as_deref(), Some("New"));
+    assert_eq!(projection.recent[0].title, "Show");
+    assert_eq!(projection.recent[0].subtitle.as_deref(), Some("New"));
+    assert!(
+        projection.recent[0].date.is_some(),
+        "the row carries its date"
+    );
     assert_eq!(projection.selected.as_deref(), Some("ep-new"));
+    assert_eq!(
+        projection.picked_row.as_deref(),
+        Some("shows-recent:ep-new")
+    );
     let hero = projection.hero.expect("the Hero paints");
     assert_eq!(hero.title, "New");
     assert_eq!(
@@ -499,131 +464,97 @@ fn the_new_view_paints_the_merged_latest_episodes() {
     assert!(!frame.meta[0].place, "the series entry opens nothing");
 }
 
-/// Contract (design D9): Upcoming paints the merged premieres, soonest first,
-/// and every row is display-only.
+/// Contract: a pick of a Recent row moves the fill and the Hero to that
+/// episode, over a series the destination also holds.
 #[test]
-fn the_upcoming_view_paints_display_only_premieres() {
+fn a_picked_recent_row_gives_the_hero_its_episode() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![
+                new_episode("ep-old", "Old", "2026-11-01T00:00:00.0000000Z"),
+                new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z"),
+            ]),
+        );
+    });
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Shows { lib_idx: 0 },
+            verb: GuiRowVerb::Select,
+            id: "shows-recent:ep-old".to_string(),
+        },
+    );
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+
+    assert_eq!(projection.selected.as_deref(), Some("ep-old"));
+    assert_eq!(
+        projection.picked_row.as_deref(),
+        Some("shows-recent:ep-old")
+    );
+}
+
+/// Contract: Favourites holds the favourite series in title order, then the
+/// favourite episodes; a favourite of another type shows nowhere.
+#[test]
+fn favourites_holds_series_in_title_order_before_episodes() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = empty_shows_app();
+    let mut box_set = make_item("Aaa", "BoxSet");
+    box_set.id = "box-a".into();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![
+                new_episode("ep-a", "Alpha", "2026-11-01T00:00:00.0000000Z"),
+                series_item("series-z", "Zulu", "Zulu"),
+                box_set,
+                series_item("series-m", "Mike", "Mike"),
+            ]),
+        );
+    });
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
+
+    let series: Vec<&str> = projection
+        .favourite_series
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(series, ["series-m", "series-z"]);
+    let episodes: Vec<&str> = projection
+        .favourite_episodes
+        .iter()
+        .map(|row| row.id.as_str())
+        .collect();
+    assert_eq!(episodes, ["ep-a"]);
+}
+
+/// Contract (design D9): Upcoming holds the merged premieres, soonest first.
+#[test]
+fn upcoming_holds_the_premieres_soonest_first() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     let later = premiere("series-a", "Show A", "2026-12-01T00:00:00.0000000Z");
     let sooner = premiere("series-b", "Show B", "2026-11-20T00:00:00.0000000Z");
     app.seed_tv_upcoming_snapshot_for_test("lib-a", vec![later.clone()]);
     app.seed_tv_upcoming_snapshot_for_test("lib-b", vec![sooner.clone()]);
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::Upcoming,
-        },
-    );
 
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
 
-    let ids: Vec<&str> = projection.rows.iter().map(|row| row.id.as_str()).collect();
+    let ids: Vec<&str> = projection
+        .upcoming
+        .iter()
+        .map(|row| row.id.as_str())
+        .collect();
     assert_eq!(ids, [sooner.stable_key(), later.stable_key()]);
-    assert!(projection.rows.iter().all(|row| row.display_only));
-    assert_eq!(projection.rows[0].title, "Show B");
+    assert_eq!(projection.upcoming[0].title, "Show B");
     assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
+        projection.upcoming[0].subtitle.as_deref(),
         Some("S01:E02 — The Episode")
-    );
-}
-
-/// Contract (gui-library-first-layout design D8): the New view names the Date
-/// column and fills it from the episode's own date, so no fact rides the
-/// trailing text, and the episode's cleaned overview is the row's description.
-/// The Upcoming list names no column, so its rows keep the date as their
-/// trailing text and carry no description of their own.
-#[test]
-fn the_new_view_fills_the_date_column_and_the_upcoming_list_keeps_its_trailing_date() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = empty_shows_app();
-    let later = premiere("series-a", "Show A", "2026-12-01T00:00:00.0000000Z");
-    app.seed_tv_upcoming_snapshot_for_test("lib-a", vec![later]);
-    let mut episode = new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z");
-    episode.overview = "  A quiet http://example.com return.  ".into();
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.shows_new
-            .insert("lib-a".into(), GuiSectionRequest::Landed(vec![episode]));
-    });
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::New,
-        },
-    );
-
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-    let new = painted_list(&mut app);
-
-    assert_eq!(
-        new.header.columns,
-        [GuiFactColumn::Date],
-        "the New view names the date column"
-    );
-    let painted = &new.rows[0];
-    let date = painted.columns[0]
-        .as_ref()
-        .expect("the date cell is filled");
-    assert_eq!(
-        Some(date.text.as_str()),
-        projection.rows[0].date.as_deref(),
-        "the date column paints the row's own date"
-    );
-    assert_eq!(
-        date.kind,
-        GuiMetaKindFrame::Date,
-        "the date cell keeps the date type"
-    );
-    assert!(
-        painted.cells.trailing.is_none(),
-        "the date no longer rides the trailing text"
-    );
-    assert_eq!(
-        painted.description.as_deref(),
-        Some("A quiet return."),
-        "the episode's cleaned overview is the row's description"
-    );
-
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::Upcoming,
-        },
-    );
-
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-    let upcoming = painted_list(&mut app);
-
-    assert!(
-        upcoming.header.columns.is_empty(),
-        "the Upcoming list names no Fact column"
-    );
-    let premiere_row = &upcoming.rows[0];
-    assert!(
-        premiere_row.columns.is_empty(),
-        "an Upcoming row fills no cell"
-    );
-    let trailing = premiere_row
-        .cells
-        .trailing
-        .as_ref()
-        .expect("the Upcoming row keeps its date as trailing text");
-    assert_eq!(
-        Some(trailing.text.as_str()),
-        projection.rows[0].date.as_deref(),
-        "the Upcoming row's trailing text is its own date"
-    );
-    assert_eq!(
-        trailing.kind,
-        GuiMetaKindFrame::Date,
-        "the Upcoming date keeps the date type"
-    );
-    assert!(
-        premiere_row.description.is_none(),
-        "a premiere notice carries no overview, so no description line is invented"
     );
 }
 
@@ -641,14 +572,7 @@ fn an_upcoming_row_resolves_no_playable_item() {
             "2026-11-20T00:00:00.0000000Z",
         )],
     );
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::Upcoming,
-        },
-    );
-    let id = crate::gui_core::test_support::gui_shows_projection(&mut app, 0).rows[0]
+    let id = crate::gui_core::test_support::gui_shows_projection(&mut app, 0).upcoming[0]
         .id
         .clone();
 
@@ -658,34 +582,6 @@ fn an_upcoming_row_resolves_no_playable_item() {
         }),
         None
     );
-}
-
-/// PR 1021 regression: a New fetch that lands with no rows — whether the
-/// Service returned an empty list or the worker failed — paints the empty
-/// state, not `loading`, and needs no re-request to get there.
-#[rstest]
-#[case::empty(Ok(Vec::new()))]
-#[case::failed(Err(mbv_emby::EmbyError::resolve("latest episodes failed")))]
-fn an_empty_or_failed_new_fetch_paints_the_empty_state(
-    #[case] result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
-) {
-    let _guard = TestStateDirGuard::new();
-    let mut app = empty_shows_app();
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::New,
-        },
-    );
-    let mut core = crate::gui_core::test_support::core_holding_stub_gui(&mut app);
-    handle_gui_shows_new(&mut core, "lib-tv", result);
-    core.into_app_keeping_gui(&mut app);
-
-    let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
-
-    assert!(!projection.loading, "the landed fetch is not loading");
-    assert!(projection.rows.is_empty(), "the list paints no rows");
 }
 
 /// An Upcoming row shows its series' image (gui-delineated-rows design D5,
@@ -708,13 +604,6 @@ fn an_upcoming_row_shows_its_series_image() {
             "2026-12-01T00:00:00.0000000Z",
         )],
     );
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::Upcoming,
-        },
-    );
     let still = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
         128,
         72,
@@ -725,14 +614,14 @@ fn an_upcoming_row_shows_its_series_image() {
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
 
     assert_eq!(
-        projection.rows[0].art,
+        projection.upcoming[0].art,
         GuiRowArt::Image {
             key: key.clone(),
             square: false
         },
         "the premiere row shows the series image under the series' tag"
     );
-    assert_eq!(projection.rows[0].media, GuiRowMediaKind::Video);
+    assert_eq!(projection.upcoming[0].media, GuiRowMediaKind::Video);
 }
 
 /// One pill's text of `facts`, in paint order.

@@ -221,6 +221,7 @@ pub fn lettered_list_rows(
         .iter()
         .any(|(letter, _)| letter.is_some())
         .then(|| GuiLettersFrame {
+            opens: false,
             letters: GUI_RAIL_LETTERS
                 .iter()
                 .map(|letter| GuiLetterFrame {

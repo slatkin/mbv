@@ -66,6 +66,22 @@ fn tv_app(http: &MockHttp) -> App {
     app
 }
 
+/// Mark the library's section lists as already requested, so an open starts the
+/// series root fetch alone and the scripted answer and the one lib event are its.
+fn hold_section_fetches(app: &mut App) {
+    app.seed_tv_upcoming_snapshot_for_test(TV_ID, Vec::new());
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            TV_ID.to_string(),
+            crate::gui_core::gui_library::GuiSectionRequest::Landed(Vec::new()),
+        );
+        gui.favourites.insert(
+            TV_ID.to_string(),
+            crate::gui_core::gui_library::GuiSectionRequest::Requesting,
+        );
+    });
+}
+
 /// Drain one fetch completion, the Client drain's own path: the event rides
 /// the lib channel exactly as the fetch worker sends it, and
 /// `App::drain_lib_event`'s handler applies the App-side half.
@@ -103,6 +119,7 @@ fn opening_shows_in_all_mode_lands_the_series_root_rows() {
     );
     let mut app = tv_app(&http);
 
+    hold_section_fetches(&mut app);
     gui_tv_open(&mut app, 0);
     land(&mut app);
 
@@ -143,12 +160,11 @@ fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
     app.edit_library_for_test(0, |library| {
         library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
     });
-    // The series list is already the library's mode, so the open asks for no
-    // load and the scripted answers belong to the detail fetch alone.
+    // The series list is already the library's mode, so the select asks for no
+    // root load and the scripted answers belong to the detail fetch alone.
     app.edit_library_for_test(0, |library| {
         library.tv_content_mode = Some(TvContentMode::All);
     });
-    gui_tv_open(&mut app, 0);
 
     gui_tv_select_series(&mut app, 0, "series-a");
     // The detail completion, then its own first-season fetch: drained in
@@ -558,12 +574,12 @@ fn a_failed_in_view_detail_load_caches_nothing_and_waits_for_the_next_report() {
     );
 }
 
-/// A failed New refetch keeps the landed rows (gui-list-header-buttons design
+/// A failed Recent refetch keeps the landed rows (gui-list-header-buttons design
 /// D8): the store keeps the list it already held, so a refresh that fails
 /// never empties the painted rows. The Emby boundary is the mock transport and
 /// the result lands through the GUI's own client-event drain.
 #[test]
-fn a_failed_new_refetch_keeps_the_landed_rows() {
+fn a_failed_recent_refetch_keeps_the_landed_rows() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     let mut app = tv_app(&http);
@@ -573,13 +589,6 @@ fn a_failed_new_refetch_keeps_the_landed_rows() {
         gui.shows_new
             .insert(TV_ID.to_string(), GuiSectionRequest::Landed(vec![episode]));
     });
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::LibrarySetView {
-            lib_idx: 0,
-            view: GuiLibraryView::New,
-        },
-    );
     http.fail(std::io::ErrorKind::ConnectionRefused);
 
     stub_gui_state(|gui| {
@@ -589,7 +598,7 @@ fn a_failed_new_refetch_keeps_the_landed_rows() {
 
     assert_eq!(
         crate::gui_core::test_support::gui_shows_projection(&mut app, 0)
-            .rows
+            .recent
             .iter()
             .map(|row| row.id.as_str())
             .collect::<Vec<_>>(),

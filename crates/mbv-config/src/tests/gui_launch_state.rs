@@ -1,8 +1,7 @@
 use crate::gui_launch_state::{load_gui_launch_state_at, save_gui_launch_state_at};
 use crate::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchShowsView, GuiLaunchState, TabIdentity,
-    TestTempDir,
+    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchState, TabIdentity, TestTempDir,
 };
 use mbv_queue::ServiceKind;
 
@@ -32,7 +31,6 @@ fn two_group_location() -> GuiLaunchState {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: vec![GuiLaunchListLayout {
             destination: music_destination(),
@@ -95,7 +93,6 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,

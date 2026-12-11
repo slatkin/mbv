@@ -1,60 +1,149 @@
-//! The Shows list's rows and its letter rail (design D6): the All series tree,
-//! the flat New and Upcoming list, and the rail each one anchors its letters on.
-//! One episode row serves the tree and the Hero's body, and the two differ only
-//! in the key they address a row by and in the playing mark.
+//! The Shows tree's rows and its letter rail (design D6): the Recent, Upcoming,
+//! and Favourites sections, then one section for each series letter. One
+//! episode row serves the tree and the Hero's body, and the two differ only in
+//! the key they address a row by and in the playing mark.
 //!
 //! The tree holds every row the projection carries. The window's open nodes and
 //! its filter text pick the rows it paints, so the rows here carry no open state
 //! and no filtered subset. A season whose episode load has not landed carries no
 //! child row and counts as expandable, so its open asks the core for the load.
 
+use std::collections::BTreeMap;
+
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame,
-    GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GUI_RAIL_LETTERS, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame,
+    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
+    GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::neutral_common::{
-    child_count_segment, child_count_text, duration_segment, letter_heading,
+    child_count_segment, child_count_text, duration_segment,
 };
-use crate::gui_core::{GuiShowsEpisodeRow, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries};
+use crate::gui_core::{
+    GuiShowsEpisodeRow, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSection,
+    GuiShowsSeries,
+};
 
-use super::super::{episode_row_id, season_row_id, series_row_id};
+use super::super::keys::{
+    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, series_row_id,
+    upcoming_row_id,
+};
 
-/// The All tree's rows in paint order (design D6): the letter heading above the
-/// first series of each letter, then the series, then its seasons, then each
-/// season's episodes while that load has landed. The window's open nodes pick
-/// the rows it paints.
-pub(super) fn series_rows(series: &[GuiShowsSeries]) -> Vec<GuiListRowFrame> {
-    let mut rows = Vec::new();
-    let mut heading: Option<char> = None;
-    for node in series {
-        if heading != Some(node.sort_letter) {
-            heading = Some(node.sort_letter);
-            rows.push(heading_row(node.sort_letter));
-        }
-        rows.push(series_row(node));
-        for season in &node.seasons {
-            rows.push(season_row(node, season));
-            rows.extend(season.episodes.iter().flatten().map(tree_episode_row));
+/// The tree's rows in paint order: Recent, Upcoming, and Favourites, each
+/// always present, then one section for each letter that holds a series, `#`
+/// first.
+pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
+    let mut rows = vec![section_row(
+        GuiShowsSection::Recent,
+        projection.recent.len(),
+        "episode",
+    )];
+    rows.extend(
+        projection
+            .recent
+            .iter()
+            .map(|row| item_row(recent_row_id(&row.id), row, true)),
+    );
+    rows.push(section_row(
+        GuiShowsSection::Upcoming,
+        projection.upcoming.len(),
+        "episode",
+    ));
+    // A premiere is display-only: it offers no hover action.
+    rows.extend(
+        projection
+            .upcoming
+            .iter()
+            .map(|row| item_row(upcoming_row_id(&row.id), row, false)),
+    );
+    rows.push(section_row(
+        GuiShowsSection::Favourites,
+        projection.favourite_series.len() + projection.favourite_episodes.len(),
+        "favourite",
+    ));
+    for node in &projection.favourite_series {
+        push_series(&mut rows, ShowsBranch::Favourites, node);
+    }
+    rows.extend(
+        projection
+            .favourite_episodes
+            .iter()
+            .map(|row| item_row(favourite_row_id(&row.id), row, true)),
+    );
+    for (letter, series) in by_letter(&projection.series) {
+        rows.push(section_row(
+            GuiShowsSection::Letter(letter),
+            series.len(),
+            "show",
+        ));
+        for node in series {
+            push_series(&mut rows, ShowsBranch::Letter, node);
         }
     }
     rows
 }
 
-/// One letter heading of the tree: a `Heading` row that paints no press.
-fn heading_row(letter: char) -> GuiListRowFrame {
-    letter_heading(format!("shows-letter:{letter}"), letter)
+/// The series of each sort letter, each letter's series in the list's order.
+/// `#` sorts before `A`.
+fn by_letter(series: &[GuiShowsSeries]) -> BTreeMap<char, Vec<&GuiShowsSeries>> {
+    let mut letters: BTreeMap<char, Vec<&GuiShowsSeries>> = BTreeMap::new();
+    for node in series {
+        letters.entry(node.sort_letter).or_default().push(node);
+    }
+    letters
 }
 
-/// One series row: the tree's top-level row, which opens to show its seasons,
-/// carries its art thumb, and paints its season count. A series is a collection,
-/// so its hover offers play, enqueue, and shuffle.
-fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
+/// One top-level section row: it opens and closes and does nothing else. It
+/// paints its child count while it holds a child.
+fn section_row(section: GuiShowsSection, count: usize, noun: &str) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(series_row_id(&series.id)),
-        role: GuiRowRole::Root,
+        key: GuiRowKey::new(section.row_id()),
+        role: GuiRowRole::Collection,
         depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: section.title(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: (count > 0).then(|| child_count_segment(count, noun)),
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: true,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: true,
+        },
+    }
+}
+
+/// One series with its seasons and their loaded episodes, under one section.
+fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &GuiShowsSeries) {
+    rows.push(series_row(branch, series));
+    for season in &series.seasons {
+        rows.push(season_row(branch, series, season));
+        rows.extend(
+            season
+                .episodes
+                .iter()
+                .flatten()
+                .map(|episode| tree_episode_row(branch, episode)),
+        );
+    }
+}
+
+/// One series row under a section: it opens to show its seasons, carries its
+/// art thumb, and paints its season count. A series is a collection,
+/// so its hover offers play, enqueue, and shuffle.
+fn series_row(branch: ShowsBranch, series: &GuiShowsSeries) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(series_row_id(branch, &series.id)),
+        role: GuiRowRole::Root,
+        depth: 1,
         cells: GuiRowCellsFrame {
             number: None,
             title: series.title.clone(),
@@ -85,20 +174,24 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
     }
 }
 
-/// One season row: a tree parent at depth one, which opens to show its
+/// One season row: a tree parent at depth two, which opens to show its
 /// episodes. A season is a collection, so its hover offers play, enqueue, and
 /// shuffle. A season whose episode load has not landed counts as expandable, so
 /// its open asks the core for them; a landed season with no episode paints no
 /// open control.
-fn season_row(series: &GuiShowsSeries, season: &GuiShowsSeasonNode) -> GuiListRowFrame {
+fn season_row(
+    branch: ShowsBranch,
+    series: &GuiShowsSeries,
+    season: &GuiShowsSeasonNode,
+) -> GuiListRowFrame {
     let expandable = season
         .episodes
         .as_ref()
         .is_none_or(|episodes| !episodes.is_empty());
     GuiListRowFrame {
-        key: GuiRowKey::new(season_row_id(&series.id, &season.id)),
+        key: GuiRowKey::new(season_row_id(branch, &series.id, &season.id)),
         role: GuiRowRole::Branch,
-        depth: 1,
+        depth: 2,
         cells: GuiRowCellsFrame {
             number: None,
             title: season.name.clone(),
@@ -137,13 +230,12 @@ fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
         .collect()
 }
 
-/// One episode row of the tree: a leaf at depth two whose key is the tree's own
-/// `shows-episode:{id}` encoding. The tree paints no playing mark, so its rows
-/// are never the playing row.
-fn tree_episode_row(episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
+/// One episode row of the tree: a leaf at depth three. The tree paints no
+/// playing mark, so its rows are never the playing row.
+fn tree_episode_row(branch: ShowsBranch, episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
     episode_row(
-        GuiRowKey::new(episode_row_id(&episode.episode_id)),
-        2,
+        GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
+        3,
         episode,
         false,
     )
@@ -198,36 +290,25 @@ fn episode_row(
     }
 }
 
-/// One flat New or Upcoming row: a leaf at depth zero, whose thumb carries the
-/// row's art. `columns` names the destination's Fact columns: the New view's
-/// `Date` column paints the row's date and leaves the trailing text empty,
-/// because a fact shows in one place, and the Upcoming list, which names no
-/// column, keeps the date as its trailing text. An Upcoming row is
-/// display-only, so it offers no hover action.
-pub(super) fn flat_row(row: &GuiShowsRow, columns: &[GuiFactColumn]) -> GuiListRowFrame {
-    // One place for one fact (gui-library-first-layout design D8): a view whose
-    // columns paint the date leaves the trailing text empty.
-    let trailing = if columns.contains(&GuiFactColumn::Date) {
-        None
-    } else {
-        date_segment(row)
-    };
+/// One episode or premiere directly under a section: a two-line row with its
+/// art thumb and its date, which opens to nothing.
+fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(row.id.clone()),
-        role: GuiRowRole::Leaf,
-        depth: 0,
+        key: GuiRowKey::new(key),
+        role: GuiRowRole::Root,
+        depth: 1,
         cells: GuiRowCellsFrame {
             number: None,
             title: row.title.clone(),
             subtitle: row.subtitle.clone(),
             facts: Vec::new(),
-            trailing,
+            trailing: row.date.clone().map(|date| GuiMetaSegmentFrame {
+                text: date,
+                kind: GuiMetaKindFrame::Date,
+            }),
         },
-        columns: columns
-            .iter()
-            .map(|column| row_fact(row, *column))
-            .collect(),
-        description: row.description.clone(),
+        columns: Vec::new(),
+        description: None,
         play: None,
         playing: false,
         span: None,
@@ -237,75 +318,31 @@ pub(super) fn flat_row(row: &GuiShowsRow, columns: &[GuiFactColumn]) -> GuiListR
         )),
         expandable: false,
         hover_actions: GuiRowActionsFrame {
-            actions: if row.display_only {
-                Vec::new()
-            } else {
+            actions: if playable {
                 vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
+            } else {
+                Vec::new()
             },
             toggle: false,
         },
     }
 }
 
-/// One Fact cell (gui-library-first-layout design D8): the row's fact for
-/// `column` as the typed segment the column paints, `None` where the row holds
-/// no fact for it — an empty cell keeps its place, so a value never shifts into
-/// another column.
-fn row_fact(row: &GuiShowsRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
-    match column {
-        GuiFactColumn::Date => date_segment(row),
-        GuiFactColumn::Year
-        | GuiFactColumn::Runtime
-        | GuiFactColumn::Duration
-        | GuiFactColumn::Genre
-        | GuiFactColumn::Narrator
-        | GuiFactColumn::Description
-        | GuiFactColumn::Trailing => None,
-    }
-}
-
-/// The row's date as a typed segment: `None` while the row carries none.
-fn date_segment(row: &GuiShowsRow) -> Option<GuiMetaSegmentFrame> {
-    row.date.clone().map(|date| GuiMetaSegmentFrame {
-        text: date,
-        kind: GuiMetaKindFrame::Date,
-    })
-}
-
-/// The rail over the All tree (design D6): A to Z, each letter anchored on the
-/// first series row under it. `None` while the tree holds no series, so an
-/// empty list paints no rail.
-pub(super) fn series_letters(series: &[GuiShowsSeries]) -> Option<GuiLettersFrame> {
+/// The rail over the tree (design D6): A to Z, each letter on its section row,
+/// which a press opens. `None` while the tree holds no series, so an empty list
+/// paints no rail.
+pub(super) fn section_letters(series: &[GuiShowsSeries]) -> Option<GuiLettersFrame> {
     (!series.is_empty()).then(|| GuiLettersFrame {
+        opens: true,
         letters: GUI_RAIL_LETTERS
             .iter()
             .map(|letter| GuiLetterFrame {
                 letter: *letter,
                 first: series
                     .iter()
-                    .find(|node| node.sort_letter == *letter)
-                    .map(|node| GuiRowKey::new(series_row_id(&node.id))),
+                    .any(|node| node.sort_letter == *letter)
+                    .then(|| GuiRowKey::new(GuiShowsSection::Letter(*letter).row_id())),
             })
             .collect(),
     })
-}
-
-/// The rail over the flat New rows (design D6): A to Z, each letter anchored on
-/// the first row under it. `None` while no row carries a letter, which is the
-/// date-sorted New list and every Upcoming list.
-pub(super) fn flat_letters(rows: &[GuiShowsRow]) -> Option<GuiLettersFrame> {
-    rows.iter()
-        .any(|row| row.sort_letter.is_some())
-        .then(|| GuiLettersFrame {
-            letters: GUI_RAIL_LETTERS
-                .iter()
-                .map(|letter| GuiLetterFrame {
-                    letter: *letter,
-                    first: rows
-                        .iter()
-                        .find(|row| row.sort_letter == Some(*letter))
-                        .map(|row| GuiRowKey::new(row.id.clone())),
-                })
-                .collect(),
-        })
 }

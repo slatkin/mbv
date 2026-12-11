@@ -214,7 +214,6 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
@@ -262,7 +261,6 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
@@ -384,7 +382,6 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
@@ -426,7 +423,6 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
             order: None,
             picks: Vec::new(),
         }],
-        shows_view: mbv_config::GuiLaunchShowsView::All,
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
@@ -446,117 +442,54 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
     );
 }
 
-/// Contract (emby-favourites design D5): only Shows persists — a Favourites
-/// choice on a Music library saves no view, so the field stays All.
-#[test]
-fn a_music_favourites_choice_saves_no_view() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    app.seed_music_levels_for_test(&["group", "album"]);
-    let mut library = make_item("Music", "CollectionFolder");
-    library.id = "lib-music".into();
-    library.collection_type = "music".into();
-    app.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_views.insert(0, GuiLibraryView::Favourites)
-    });
-
-    let saved =
-        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
-    assert_eq!(saved.shows_view, mbv_config::GuiLaunchShowsView::All);
-}
-
-/// Contract (design D14): the Shows view saves in its own launch field and an
-/// old file without the field loads as All.
-#[test]
-fn the_shows_view_survives_a_restart() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+/// A stub `App` whose one library is the active Shows destination.
+fn shows_launch_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Shows", "CollectionFolder");
     library.id = "lib-tv".into();
     library.collection_type = "tvshows".into();
     app.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_views.insert(0, GuiLibraryView::Upcoming)
-    });
+    app
+}
 
-    let saved =
-        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
-    assert_eq!(saved.shows_view, mbv_config::GuiLaunchShowsView::Upcoming);
-
-    // A Favourites choice does not survive a restart: it saves as All
-    // (emby-favourites design D5, spec "Favourites does not survive a
-    // restart").
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_views.insert(0, GuiLibraryView::Favourites)
-    });
-    let saved_favourites =
-        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
-    assert_eq!(
-        saved_favourites.shows_view,
-        mbv_config::GuiLaunchShowsView::All
+/// Contract: the section the Shows tree left open survives a restart, and so
+/// does a tree with every section closed.
+#[rstest]
+#[case::a_letter(
+    Some("shows-section:letter-D"),
+    Some(crate::gui_core::GuiShowsSection::Letter('D'))
+)]
+#[case::all_closed(None, None)]
+fn the_open_shows_section_survives_a_restart(
+    #[case] report: Option<&str>,
+    #[case] expected: Option<crate::gui_core::GuiShowsSection>,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = shows_launch_app();
+    let act = crate::bridge::intent::GuiListAct::OpenCollection(
+        report.map(crate::bridge::frame::list::GuiRowKey::new),
     );
-    // The round trip below still saves and restores the Upcoming choice, so
-    // the shared stub state carries it again.
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        state.library_views.insert(0, GuiLibraryView::Upcoming)
+    let saved = crate::gui_core::test_support::with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&act);
+        core.gui_launch_state()
     });
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
-    let mut restored = make_app_stub();
-    let mut library = make_item("Shows", "CollectionFolder");
-    library.id = "lib-tv".into();
-    library.collection_type = "tvshows".into();
-    restored.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
-
-    assert!(matches!(
-        crate::gui_core::test_support::open_launch_destination(&mut restored, &loaded),
-        GuiLaunchOpen::Opened(_)
-    ));
-    assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|state| state.library_views.get(&0).copied()),
-        Some(GuiLibraryView::Upcoming),
-        "the restored launch installs the saved Shows view"
-    );
-    // The Client state belongs to one Client, so the fresh start begins with a
-    // fresh one (task 8.1): the state the old file restores into carries no
-    // view from the start before it.
+    // The Client state belongs to one Client, so the next start has a fresh one.
     crate::gui_core::test_support::stub_gui_state(|state| {
         *state = crate::gui_core::GuiClientState::new(false);
     });
+    let mut restored = shows_launch_app();
 
-    let old = mbv_config::GuiLaunchState {
-        version: mbv_config::GUI_LAUNCH_STATE_VERSION,
-        destination: mbv_config::TabIdentity::ServiceLibrary {
-            kind: mbv_queue::ServiceKind::Emby,
-            library_id: "lib-tv".to_string(),
-        },
-        collections: Vec::new(),
-        shows_view: mbv_config::GuiLaunchShowsView::All,
-        sorts: Vec::new(),
-        layouts: Vec::new(),
-        pinned: false,
-    };
-    // The Client state belongs to one Client, so the fresh start begins with a
-    // fresh one (task 8.1): the state the old file restores into carries no
-    // view from the start before it.
-    crate::gui_core::test_support::stub_gui_state(|state| {
-        *state = crate::gui_core::GuiClientState::new(false);
-    });
-    let mut fresh = make_app_stub();
-    let mut library = make_item("Shows", "CollectionFolder");
-    library.id = "lib-tv".into();
-    library.collection_type = "tvshows".into();
-    library.is_folder = true;
-    fresh.push_library_for_test(mbv_ui_model::library_tab::LibraryTab::new(library));
-    crate::gui_core::test_support::open_launch_destination(&mut fresh, &old);
-    assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|state| state.library_views.get(&0).copied()),
-        Some(GuiLibraryView::All),
-        "an old file with no view opens on All"
+    crate::gui_core::test_support::restore_launch_collections(
+        &mut restored,
+        &loaded,
+        &loaded.destination,
     );
+
+    let projection = crate::gui_core::test_support::gui_shows_projection(&mut restored, 0);
+    assert_eq!(projection.open_section, expected);
 }
 
 /// The List layout survives a save and a restart keyed by the destination's

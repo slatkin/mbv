@@ -21,10 +21,9 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
 /// The GUI Library's Shows selection (design D12, D8): per Shows library, the
-/// selected series and the selected season. The season is never kept across a
-/// series change — the season pills start on the first season. The GUI paints
-/// the All series list and no other view mode, so the selection holds no mode
-/// and no flat row.
+/// selected series, the selected season, and the picked tree row. The season is
+/// never kept across a series change — the season pills start on the first
+/// season.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiTvShowsSelection {
     /// The series the Hero shows, by stable Service id.
@@ -32,13 +31,15 @@ pub struct GuiTvShowsSelection {
     /// The season whose episodes the Hero's Workspace shows, by stable
     /// Service id.
     pub season_id: Option<String>,
+    /// The tree row the user picked: a series or season row, a Recent row, or
+    /// a favourite episode row.
+    pub row: Option<String>,
 }
 
 impl GuiCore {
     /// Open the Shows library `lib_idx` (design D12, D8; gui-one-destination-ensure
-    /// design D4): the GUI's one view mode is the All series list, which the
-    /// destination's load pass root step settles, so the open has no
-    /// user-action work beyond its guard.
+    /// design D4): the open asks for the section lists, and the destination's
+    /// load pass root step settles the series list.
     pub fn gui_tv_open(&mut self, lib_idx: usize) {
         open_tv(&mut self.app, &mut self.gui, lib_idx);
     }
@@ -62,9 +63,8 @@ pub(in crate::gui_core::gui_library) fn tv_library(app: &App, lib_idx: usize) ->
 }
 
 /// Open the Shows library `lib_idx` (design D12, D8; gui-one-destination-ensure
-/// design D4): the GUI's one view mode is the All series list, which the
-/// destination's load pass root step settles, so the open has no user-action
-/// work beyond its guard. The TUI's own activation, which an empty stack needs,
+/// design D4): the open asks for the section lists, and the destination's load
+/// pass root step settles the series list. The TUI's own activation, which an empty stack needs,
 /// is that root step too. A `lib_idx` that names no Shows library is an
 /// ignored command.
 pub(in crate::gui_core::gui_library) fn open_tv(
@@ -79,6 +79,7 @@ pub(in crate::gui_core::gui_library) fn open_tv(
         );
         return;
     }
+    super::shows::open_shows_sections(app, gui, lib_idx);
     // The ordered load pass is the GUI core's, so the open step hands the
     // core the App it holds.
     let mut core = GuiCore::new(std::mem::replace(app, mbv_client_core::handoff_app()));
@@ -104,33 +105,37 @@ pub(in crate::gui_core::gui_library) fn load_shows_root(app: &mut App, lib_idx: 
 /// season reset (the pills are not kept across series), and the series-detail
 /// load — the trigger that today lives only in the presenting Client's
 /// workspace push (`push_tv_workspace_content`), so a Client that keeps no
-/// shell state starts it here. A stale frame's id — no row of the
-/// destination's presented series roots (the lead's own list, or an aggregate
-/// destination's checked members' union, change `aggregate-libraries` design
-/// D4), or a row that is no Series — is an ignored command.
+/// shell state starts it here. A stale frame's id — a series the destination
+/// does not hold — is an ignored command. Returns whether the series was
+/// selected.
 pub(in crate::gui_core::gui_library) fn select_tv_series(
     app: &mut App,
     gui: &mut GuiClientState,
     lib_idx: usize,
     series_id: &str,
-) {
+) -> bool {
     if !tv_library(app, lib_idx) {
         super::log_ignored_library_command(
             "tvSelectSeries",
             format_args!("the destination is no Shows library"),
         );
-        return;
+        return false;
     }
-    if !super::shows_projection::items::shows_root_holds_series(app, gui, lib_idx, series_id) {
+    if !super::shows_projection::items::shows_holds_series(app, gui, lib_idx, series_id) {
         super::log_stale_library_item("tvSelectSeries", series_id);
-        return;
+        return false;
     }
     let entry = gui.tv_shows.entry(lib_idx).or_default();
     if entry.series_id.as_deref() != Some(series_id) {
         entry.season_id = None;
     }
     entry.series_id = Some(series_id.to_string());
+    entry.row = Some(super::shows_projection::keys::series_row_id(
+        super::shows_projection::keys::ShowsBranch::Letter,
+        series_id,
+    ));
     app.fetch_series_detail(series_id);
+    true
 }
 
 /// Select the season whose episodes the Hero's Workspace shows (design D12):

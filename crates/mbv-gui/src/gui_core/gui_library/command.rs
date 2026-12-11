@@ -26,12 +26,8 @@ pub enum GuiRowArtScope {
     Emby,
     /// The Music list's artist rows.
     Music,
-    /// The Shows All list's series rows.
-    ShowsSeries,
-    /// The Shows New list's flat episode rows.
-    ShowsNew,
-    /// The Shows Upcoming list's flat premiere rows.
-    ShowsUpcoming,
+    /// The Shows tree's rows that paint a thumb, named by their row keys.
+    Shows,
     /// The Favourites list's rows (emby-favourites design D6), whichever Emby
     /// destination paints that view.
     Favourites,
@@ -63,7 +59,7 @@ pub enum GuiRowVerb {
 /// the row's own provider and never against whichever destination is active.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GuiRowDestination {
-    /// The Shows All or New list of the TV library at `lib_idx`.
+    /// The Shows tree of the TV library at `lib_idx`.
     Shows { lib_idx: usize },
     /// A plain Emby library's list.
     Emby { lib_idx: usize },
@@ -103,7 +99,7 @@ pub enum GuiLibraryCommand {
     CollectionAll { target: GuiCollectionTarget },
     /// Select a flat list's sort (design D5): `target` names the list, and
     /// `sort` is one of its choices. A target that names no presented flat
-    /// list, a `ShowsNew` on a library that is not a TV library, and a sort
+    /// list, and a sort
     /// outside the target's choices change nothing.
     ListSort {
         target: GuiSortTarget,
@@ -236,7 +232,7 @@ pub enum GuiLibraryCommand {
     /// D12): the season-episodes load starts when the cache does not hold
     /// them.
     ShowsSelectSeason { lib_idx: usize, season_id: String },
-    /// Report the open Shows rows the All view paints, in paint order (design
+    /// Report the open Shows rows the tree paints, in paint order (design
     /// D5): the source id of each open series row and the `(series_id,
     /// source_id)` pair of each open season row. Each report replaces the last,
     /// and the core starts the bounded in-view loads the report misses. A

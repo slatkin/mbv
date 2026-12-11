@@ -156,7 +156,7 @@ pub(crate) fn collections_for_test(
 }
 pub use self::shows_projection::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
-    GuiShowsSeasonPill, GuiShowsSeries, GuiShowsWorkspace,
+    GuiShowsSeasonPill, GuiShowsSection, GuiShowsSeries, GuiShowsWorkspace,
 };
 pub(crate) use self::store::GuiGroupAlbums;
 pub use self::tabs::{GuiDestinationKind, GuiLibraryTab, GuiLibraryTabs, MusicDestination};

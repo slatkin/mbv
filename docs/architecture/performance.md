@@ -10,7 +10,7 @@ a fix with no gain beyond noise is reverted.
   `CoreThread::step`, one emitted batch, over seven fixtures built from the
   `mbv` `test`-feature stubs and the in-memory `MockHttp` — an idle 50-slot
   queue, a playing 50-slot queue, a Grouped Music library with 2,000 artists
-  and 6,000 albums (one picked), the Shows All mode with 300 series, Home with
+  and 6,000 albums (one picked), a Shows tree with 300 series, Home with
   50 Continue rows and 100 recent rows, Search with 200 results, and Settings
   on its F2 section. The batch crosses the window channel as a Rust value, so
   the bench reports no payload size.

@@ -60,7 +60,7 @@ impl GuiCore {
             GuiDestinationKind::Home => Some(home::neutral::section(self)),
             GuiDestinationKind::Music { dest } => Some(music::neutral::section(self, dest, label)),
             GuiDestinationKind::Shows { lib_idx } => {
-                shows_projection::neutral::section(self, lib_idx, label)
+                Some(shows_projection::neutral::section(self, lib_idx, label))
             }
             GuiDestinationKind::Library { lib_idx } => {
                 emby_projection::neutral::section(self, lib_idx, label)

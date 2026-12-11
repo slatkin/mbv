@@ -200,7 +200,7 @@ fn duration_and_published(duration_ticks: Option<u64>, pub_date_secs: Option<u64
 }
 
 /// The queued item's facts (design D1): dispatches to the item kind's
-/// builder, so a queue-backed Hero (Home, Shows New) and its source item's
+/// builder, so a queue-backed Hero (Home, Shows Recent) and its source item's
 /// own Hero share one set of facts. A Twitch item carries none.
 #[must_use]
 pub fn hero_facts_queue(item: &QueueItem) -> GuiHeroFacts {

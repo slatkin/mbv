@@ -1,0 +1,166 @@
+//! The row identities of the Shows tree: the top-level section rows, and the
+//! rows under them. One series or episode can show under Favourites or Recent
+//! and under its letter at the same time, so each place has its own key
+//! prefix.
+
+/// A top-level row of the Shows tree: Recent, Upcoming, Favourites, then one
+/// row for each letter that holds a series.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuiShowsSection {
+    /// The latest episodes. The one section a destination opens by default.
+    Recent,
+    /// The upcoming premieres.
+    Upcoming,
+    /// The favourite series and episodes.
+    Favourites,
+    /// The series of one sort letter: `#`, or `A` to `Z`.
+    Letter(char),
+}
+
+const SECTION_PREFIX: &str = "shows-section:";
+const LETTER_PREFIX: &str = "letter-";
+
+impl GuiShowsSection {
+    /// The stable name the launch file saves.
+    #[must_use]
+    pub fn key(self) -> String {
+        match self {
+            Self::Recent => "recent".to_owned(),
+            Self::Upcoming => "upcoming".to_owned(),
+            Self::Favourites => "favourites".to_owned(),
+            Self::Letter(letter) => format!("{LETTER_PREFIX}{letter}"),
+        }
+    }
+
+    /// The section a saved name names, `None` for any other text.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "recent" => Some(Self::Recent),
+            "upcoming" => Some(Self::Upcoming),
+            "favourites" => Some(Self::Favourites),
+            _ => {
+                let mut letters = key.strip_prefix(LETTER_PREFIX)?.chars();
+                let letter = letters.next()?;
+                letters.next().is_none().then_some(Self::Letter(letter))
+            }
+        }
+    }
+
+    /// The section row's own key.
+    #[must_use]
+    pub fn row_id(self) -> String {
+        format!("{SECTION_PREFIX}{}", self.key())
+    }
+
+    /// The section a row key names, `None` for a row that is no section.
+    #[must_use]
+    pub fn from_row_id(row: &str) -> Option<Self> {
+        Self::from_key(row.strip_prefix(SECTION_PREFIX)?)
+    }
+
+    /// The title the section row paints.
+    #[must_use]
+    pub fn title(self) -> String {
+        match self {
+            Self::Recent => "Recent".to_owned(),
+            Self::Upcoming => "Upcoming".to_owned(),
+            Self::Favourites => "Favourites".to_owned(),
+            Self::Letter(letter) => letter.to_string(),
+        }
+    }
+}
+
+/// Which copy of a series' subtree a row belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShowsBranch {
+    /// Under the series' letter.
+    Letter,
+    /// Under Favourites.
+    Favourites,
+}
+
+impl ShowsBranch {
+    const fn prefix(self) -> &'static str {
+        match self {
+            Self::Letter => "shows-",
+            Self::Favourites => "shows-fav-",
+        }
+    }
+}
+
+/// The row key of a series node.
+#[must_use]
+pub(crate) fn series_row_id(branch: ShowsBranch, series_id: &str) -> String {
+    format!("{}series:{series_id}", branch.prefix())
+}
+
+/// The row key of a season node: the series is part of the key, so two series
+/// that share a season id cannot collide.
+#[must_use]
+pub(crate) fn season_row_id(branch: ShowsBranch, series_id: &str, season_id: &str) -> String {
+    format!("{}season:{series_id}:{season_id}", branch.prefix())
+}
+
+/// The row key of an episode leaf under a season.
+#[must_use]
+pub(crate) fn episode_row_id(branch: ShowsBranch, episode_id: &str) -> String {
+    format!("{}episode:{episode_id}", branch.prefix())
+}
+
+/// The row key of an episode under Recent.
+#[must_use]
+pub(crate) fn recent_row_id(episode_id: &str) -> String {
+    format!("shows-recent:{episode_id}")
+}
+
+/// The row key of a premiere under Upcoming.
+#[must_use]
+pub(crate) fn upcoming_row_id(premiere_key: &str) -> String {
+    format!("shows-upcoming:{premiere_key}")
+}
+
+/// The row key of a favourite episode directly under Favourites.
+#[must_use]
+pub(crate) fn favourite_row_id(episode_id: &str) -> String {
+    format!("shows-fav:{episode_id}")
+}
+
+/// What a press on a row picks for the Hero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShowsPick<'a> {
+    /// A series row.
+    Series(&'a str),
+    /// A season row: its series, with that season shown.
+    Season {
+        series_id: &'a str,
+        season_id: &'a str,
+    },
+    /// A Recent row.
+    Recent(&'a str),
+    /// A favourite episode row.
+    FavouriteEpisode(&'a str),
+}
+
+/// The pick a row key names. `None` for a section row, an episode leaf under a
+/// season, and an Upcoming premiere, which pick nothing.
+#[must_use]
+pub(crate) fn row_pick(row: &str) -> Option<ShowsPick<'_>> {
+    if let Some(id) = row.strip_prefix("shows-recent:") {
+        return Some(ShowsPick::Recent(id));
+    }
+    if let Some(id) = row.strip_prefix("shows-fav:") {
+        return Some(ShowsPick::FavouriteEpisode(id));
+    }
+    let rest = row
+        .strip_prefix(ShowsBranch::Favourites.prefix())
+        .or_else(|| row.strip_prefix(ShowsBranch::Letter.prefix()))?;
+    if let Some(id) = rest.strip_prefix("series:") {
+        return Some(ShowsPick::Series(id));
+    }
+    let (series_id, season_id) = rest.strip_prefix("season:")?.split_once(':')?;
+    Some(ShowsPick::Season {
+        series_id,
+        season_id,
+    })
+}

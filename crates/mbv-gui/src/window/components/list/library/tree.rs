@@ -56,7 +56,7 @@ use crate::window::sections::SectionRef;
 use super::header::library_list_header;
 use super::heights::library_heights;
 use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
-use super::rows::rail_entries;
+use super::rows::{opening_rail_entries, rail_entries};
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
@@ -384,12 +384,23 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // The rail's scope (`tree-accordion-library-roots` design D7): a tree that
     // paints collection rows shows the rail while a collection is open, and its
     // letters cover that collection's rows alone. A tree with no collection row keeps the rail it paints today.
-    let entries = rail_region(&rows, &open, &cached.layout, states.scroll(&id).scroll_top)
-        .and_then(|scoped| {
-            frame.letters.as_ref().map(|letters| {
-                rail_entries(scoped, letters, frame.header.layout.unwrap_or_default())
-            })
-        });
+    // A rail whose letters name top-level rows has no scope: it covers them all,
+    // and a press opens the row.
+    let opens = frame.letters.as_ref().is_some_and(|letters| letters.opens);
+    let entries = if opens {
+        frame
+            .letters
+            .as_ref()
+            .map(|letters| opening_rail_entries(&rows, letters))
+    } else {
+        rail_region(&rows, &open, &cached.layout, states.scroll(&id).scroll_top).and_then(
+            |scoped| {
+                frame.letters.as_ref().map(|letters| {
+                    rail_entries(scoped, letters, frame.header.layout.unwrap_or_default())
+                })
+            },
+        )
+    };
     // Whether the rail paints: the scroller's padding and the band's span follow
     // this fact rather than the frame's letters, so the rows keep a rail's edge
     // only while the rail is beside them. The tree's rows are laid out by role, so
@@ -417,7 +428,17 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         let jump_rows = Arc::clone(&rows);
         let jump_layout = cached.layout.clone();
         let jump_open = Arc::clone(&open);
+        let jump_sink = tree.sink.clone();
         let jump = Callback::new(move |key: GuiRowKey| {
+            if opens {
+                // The open closes the other rows, so the row's new place is
+                // known only after the rebuild: the one-shot anchor then puts
+                // it at the top of the view.
+                jump_sink.send(GuiListAct::Toggle(key.clone(), true));
+                jump_states.set_motion(&jump_id, None);
+                jump_states.set_pending_anchor(&jump_id, Some((key, 0.0)));
+                return;
+            }
             // A jump stops a running open or close first (change
             // `tree-accordion-animated-toggles`): the rows it would move are the
             // rows the jump scrolls past, and a moving row would carry the target

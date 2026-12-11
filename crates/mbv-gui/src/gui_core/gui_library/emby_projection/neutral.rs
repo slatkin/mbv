@@ -363,6 +363,7 @@ fn carries_letters(rows: &[GuiEmbyRow]) -> bool {
 /// first row under it, so a letter with no row is disabled.
 fn rail(rows: &[GuiEmbyRow]) -> GuiLettersFrame {
     GuiLettersFrame {
+        opens: false,
         letters: GUI_RAIL_LETTERS
             .iter()
             .map(|letter| GuiLetterFrame {
