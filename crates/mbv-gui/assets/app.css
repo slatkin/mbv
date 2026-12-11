@@ -405,14 +405,17 @@ li[data-row-motion="leave"] {
 	--workspace-card-gap: 2px; /* the pane between two row cards, which the row's height holds */
 }
 
-/* The Music artist page's body (change `artist-page-album-sections` design D2):
-   a Tracklist row is plain — the number, the title, and the duration, with no
-   card, no stripe, and no playing fill, because the playing mark in the number
-   cell alone names the row, and its title keeps the rest look (`row.rs`). The
-   body also paints no column header row (`header.rs`), so no rule above the
-   rows needs a card's padding. The marker sits beside the list's own values
-   because the two looks differ in these values only. */
-[data-workspace-tracklist] {
+/* A grouped Hero body — the Music artist page's (change
+   `artist-page-album-sections` design D2) and a Shows series' (change
+   `shows-hero-season-sections` design D4, which reads these tokens): a row is
+   plain — the title and the duration, with no card, no stripe, and no playing
+   fill, because the playing mark alone names the row, and its title keeps the
+   rest look (`row.rs`). The body also paints no column
+   header row (`header.rs`), so no rule above the rows needs a card's padding.
+   The marker sits beside the list's own values because the two looks differ in
+   these values only. */
+[data-workspace-tracklist],
+[data-workspace-seasons] {
 	--list-row-fill: transparent;
 	--list-row-fill-active: transparent;
 	--list-row-fill-striped: transparent;

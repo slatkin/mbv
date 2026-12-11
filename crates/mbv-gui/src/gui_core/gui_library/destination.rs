@@ -21,9 +21,6 @@ impl GuiCore {
         match command {
             GuiLibraryCommand::HomeRow { verb, row } => self.dispatch_gui_home_row(verb, &row),
             GuiLibraryCommand::Row { dest, verb, id } => self.dispatch_gui_row(dest, verb, &id),
-            GuiLibraryCommand::ShowsSelectSeason { lib_idx, season_id } => {
-                self.gui_tv_select_season(lib_idx, &season_id);
-            }
             GuiLibraryCommand::ShowsOpenInView {
                 lib_idx,
                 series,

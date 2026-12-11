@@ -631,6 +631,10 @@ sources. A class added to the Rust sources needs `make gui-css` before its
 commit. A fresh worktree needs only the CLI on `PATH`; no Node package is
 installed.
 
+The renderer paints no CSS ellipsis and no line clamp, so the GUI measures the
+text it cuts. The rule is one for every cut box: every text the GUI cuts ends
+in `…`. `Truncate` cuts one line; `TruncateLines` cuts a wrapped text.
+
 `Truncate` (`src/window/truncate.rs`) replaces the `truncate` text box. It keeps
 the box's `MountedData`. When the full text does not fit the content width, an
 effect writes a cut text that ends in `…`. The measure uses one process-wide
@@ -646,7 +650,17 @@ first resolve that lays it out queues its `onresize` event, so it keeps its
 whole text and clips it; the handler then writes the border-box width and the
 cut re-runs on the measured value.
 
-A `Truncate` box measures its own width, so that width must come from the
+`TruncateLines` (`src/window/truncate.rs`) cuts a wrapped text by a line count.
+It wraps the text at the box's measured width, and a text that needs more lines
+than the box shows keeps the longest prefix whose text plus `…` still wraps
+within them. A wrapped box cannot cut with a `max-height` alone: the clip falls
+mid-line and paints no ellipsis. The call site keeps its `max-height` and hidden
+overflow as the clip for the frames before the box reports its width. The Hero
+overview (`hero/overview.rs`) cuts through the same measure (`cut_lines`), and
+the season block's overview (`workspace/section_header.rs`) and an episode row's
+description (`workspace/episode_row.rs`) paint through the component.
+
+A cut box measures its own width, so that width must come from the
 layout, never from the text it paints. Give the box `min-w-0 flex-1` in a row,
 or `w-full` in a column, and give every flex ancestor up to a fixed-width one
 `min-w-0 flex-1` or `w-full` too. A box sized by its text keeps the cut of its
@@ -1571,8 +1585,8 @@ select, play, or enqueue, so the Hero keeps its item.
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
 (`libIdx`, `row`) names a row key and gives the Hero its series, season, or
-episode; a series also starts its detail load, `showsSelectSeason` (`libIdx`, `seasonId`) moves the Workspace to
-that season's episodes, and `showsPlay`, `showsPlayNext`, and `showsQueue`
+episode; a series also starts its detail load, and `showsPlay`,
+`showsPlayNext`, and `showsQueue`
 (`libIdx`, `itemId`) run the shared library play, play-next, and enqueue
 paths on an episode. The GUI Shows tree loads the series list alone (design D8),
 so no view-mode command rides: the TUI keeps its own modes. The
@@ -2314,12 +2328,9 @@ tracklist paints the plain Tracklist look instead
 (*The artist page's album sections*).
 `LibraryWorkspaceTable` paints the list band's rows,
 `hero/actions.rs` the action buttons and the More actions control,
-`LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
-season and a filter field, one open state in `LibraryUiState.shows_seasons`):
-its static `Season` heading and its trigger lead the band, unlike a list
-header's trailing slot, and its trigger and its rows name a season by its
-number alone, or by the season's own name while the Service gives no number
-(user request 2026-12-11),
+`workspace/section_header.rs` the series Hero's one header per season, and
+`workspace/episode_row.rs` that season's detailed episode rows (the series
+Hero's season band, below),
 `RowHost` (`crates/mbv-gui/src/window/components/list/host.rs`) the one row painter of
 every list, `LibraryLetterHeading` the letter and section headings, and
 `LibraryVirtualList` the scroller of every list.
@@ -2328,6 +2339,24 @@ The episode row state is one module
 `episode_progress` read the played state and the resume percent an episode
 row and a Hero paint, whatever destination carries the row, so no other
 destination's Hero imports Shows logic.
+
+A Shows series Hero's body is the Workspace level's `Seasons` look: one
+expandable section per season over the level's accordion. A section header
+(`workspace/section_header.rs`) paints the season's name, its episode count
+while the Service or a landed list names one, and the state mark; while its
+section is open, a block under the title line holds the season's image and its
+overview, wrapped to the block's text column and cut there to five lines by the
+shared wrapped cut, which ends the hidden text in `…` and leaves the box a
+`max-height` and hidden overflow as the clip for the frames before it reports
+its width. The header's hover Play, Enqueue, and Shuffle run on that
+season, while the Hero's action buttons stay series-wide. The season's
+episodes paint as detailed rows (`workspace/episode_row.rs`): the episode's
+name, its trailing runtime, and its description cut to two lines at a fixed
+line height, with the hover controls and the double-click play the base rows
+take. A season press in the Shows All tree seeds the Hero: the core carries
+the pressed series, season, and press number, and the window applies the
+seed before the default section and records the number, so one press opens
+the pressed season's section once.
 
 ### The top-level Library row and its art
 
@@ -2600,7 +2629,7 @@ user left them. The accordion keeps at most one section open. The default is
 the playing track's album, else the body's only album, else no section. The
 store writes the default once it is decidable — a playing row is present, or
 the body holds only one album, or the core reports every track list landed
-(`GuiHeroBodyFrame::Tracklist`'s `tracks_landed`) — because the tracks arrive after the
+(`GuiHeroBodyFrame::Tracklist`'s `sections_landed`) — because the tracks arrive after the
 headings. The core sets that fact from its track cache, so an album whose list
 landed with no track counts as landed; a failed first load does not, and it
 counts once a later load succeeds. The window never reads it from the row

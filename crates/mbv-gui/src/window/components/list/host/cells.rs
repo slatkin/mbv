@@ -17,7 +17,7 @@ use crate::bridge::frame::list::{
 use crate::window::components::list::row::FactColumnCell;
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
-use crate::window::components::typed_text::TypedText;
+use crate::window::components::typed_text::{TypedText, kind_name, segment_style};
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The subtitle's and the facts' font size, in CSS pixels.
@@ -183,8 +183,9 @@ pub(in crate::window::components::list) fn plain_trail(
 /// the column paints at its width, with the row's typed value when it carries
 /// one. An empty cell paints the same box, so a list's columns align down the
 /// rows. The description column takes the row's remaining width at its minimum,
-/// and every other column keeps its fixed width; the box clips, so a value too
-/// long for its column never bleeds into the next one.
+/// and every other column keeps its fixed width; the value paints through
+/// [`Truncate`], so a value too long for its column ends in `…` instead of
+/// bleeding into the next one.
 pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> Element {
     let column = cell.column;
     let width = column.width;
@@ -203,7 +204,18 @@ pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> E
             style: "{style}",
             "data-list-fact-column": name,
             if let Some(value) = cell.value.as_ref() {
-                TypedText { segments: vec![value.clone()], repeat: true }
+                Truncate {
+                    text: value.text.clone(),
+                    class: "min-w-0 flex-1".to_owned(),
+                    css: segment_style(value, true),
+                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    attrs: vec![Attribute::new(
+                        "data-meta-kind",
+                        kind_name(value.kind),
+                        None,
+                        false,
+                    )],
+                }
             }
         }
     }

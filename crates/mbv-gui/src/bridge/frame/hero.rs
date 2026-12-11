@@ -165,18 +165,58 @@ pub enum GuiHeroBodyFrame {
     None,
     /// The Hero paints one WORKSPACE list under its section header.
     Workspace(GuiListFrame),
-    /// The Hero paints one Music tracklist under its section header (change
-    /// `artist-page-album-sections` design D2): the album Hero's tracklist,
-    /// and the artist page's albums over their tracks.
+    /// The Hero paints one grouped body under its section header (change
+    /// `artist-page-album-sections` design D2): the album Hero's tracklist, the
+    /// artist page's albums over their tracks, and the Shows series' seasons
+    /// over their episodes (change `shows-hero-season-sections` design D1).
     Tracklist {
         /// The body list the Hero paints.
         list: GuiListFrame,
-        /// Whether every track list the body paints has landed, even when a
-        /// list holds no track (change `artist-page-album-sections` design D4).
+        /// Whether every section the body paints has landed, even when a
+        /// section holds no row (change `artist-page-album-sections` design D4,
+        /// renamed by change `shows-hero-season-sections` design D1): the fact
+        /// belongs to the sections, not to the tracks, because this variant
+        /// carries the Music Hero's grouped bodies and the Shows series body.
         /// `false` while a fetch is pending, so the window waits before it
         /// opens the first section.
-        tracks_landed: bool,
+        sections_landed: bool,
+        /// The section the body asks the window to open first (change
+        /// `shows-hero-season-sections` design D9), `None` while the core asks
+        /// for no seed.
+        section_seed: Option<GuiSectionSeed>,
+        /// What each of the body's sections holds (change
+        /// `shows-hero-season-sections` design D4, D6): a Music track list's
+        /// plain rows, or a Shows season's detailed episode rows. The window
+        /// picks the body's look from it, so the look follows a fact the core
+        /// states and never the rows' own content.
+        section_rows: GuiSectionRowsFrame,
     },
+}
+
+/// What each section of a grouped body holds (change
+/// `shows-hero-season-sections` design D4, D6): the plain rows of a Music track
+/// list, or the detailed rows of a Shows season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiSectionRowsFrame {
+    /// A plain row: the item's number, its name, and its duration.
+    Plain,
+    /// A detailed row: the item's name, its trailing runtime, and the item's
+    /// description under them.
+    Detailed,
+}
+
+/// The section a Hero body asks the window to open first (change
+/// `shows-hero-season-sections` design D9): the section's header row key and
+/// the press number that minted it. The window opens the section once per
+/// press, so a later frame of the same press leaves a section the user closed
+/// shut, and a new press opens it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSectionSeed {
+    /// The section's header row key.
+    pub key: GuiRowKey,
+    /// The press number that minted the seed: it rises on each press, so the
+    /// window tells one press's seed from the next.
+    pub press: u64,
 }
 
 impl GuiHeroBodyFrame {

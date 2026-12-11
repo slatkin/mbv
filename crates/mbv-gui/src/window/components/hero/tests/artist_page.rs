@@ -6,10 +6,6 @@
 
 use super::*;
 
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowRole,
-};
-
 /// The artist page's Tracklist body identity (change
 /// `artist-page-album-sections` design D4): the list whose album sections the
 /// Hero seeds.
@@ -21,34 +17,6 @@ const ALBUMS: [&str; 2] = ["First", "Second"];
 /// The body's key for one of its album sections.
 fn album_key(album: &str) -> GuiRowKey {
     GuiRowKey::new(format!("album:{album}"))
-}
-
-/// One row of the artist page's body, with every field the sections' rule
-/// reads left at its plain value.
-fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key,
-        role,
-        expandable: false,
-        art: None,
-        cells: GuiRowCellsFrame {
-            facts: Vec::new(),
-            number: None,
-            subtitle: None,
-            title: title.to_owned(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        depth: 0,
-        description: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        play: None,
-        playing: false,
-        span: None,
-    }
 }
 
 /// One album heading: the expandable `Heading` row an artist page builds per
@@ -124,7 +92,9 @@ fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
     GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: tracklist_body(playing),
-            tracks_landed: true,
+            sections_landed: true,
+            section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     }
@@ -140,7 +110,9 @@ fn an_album_that_landed_empty_counts_as_arrived() {
     let fixture = Fixture::built(GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: empty_first_album_body(),
-            tracks_landed: true,
+            sections_landed: true,
+            section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     });
@@ -182,7 +154,9 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
     let mut fixture = Fixture::built(GuiHeroFrame {
         body: GuiHeroBodyFrame::Tracklist {
             list: headings_only_body(),
-            tracks_landed: false,
+            sections_landed: false,
+            section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     });

@@ -39,6 +39,7 @@ use crate::window::components::field::style::{
     field_saved_mask_style, field_secret_input_style, field_secret_row_input_style,
     field_secret_row_style,
 };
+use crate::window::truncate::Truncate;
 
 /// The discs a saved credential paints: one fixed run, because no frame carries
 /// the credential's length, in the field's mask face (change
@@ -350,11 +351,14 @@ pub fn Field(props: FieldProps) -> Element {
                 }
             }
             if !hint.is_empty() {
-                span {
-                    "data-field-placeholder": "",
-                    "aria-hidden": "true",
-                    style: field_placeholder_style(),
-                    "{hint}"
+                Truncate {
+                    text: hint,
+                    css: field_placeholder_style().to_owned(),
+                    style: look.text_style(),
+                    attrs: vec![
+                        Attribute::new("data-field-placeholder", "", None, false),
+                        Attribute::new("aria-hidden", "true", None, false),
+                    ],
                 }
             }
             if holds_text {

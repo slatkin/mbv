@@ -137,24 +137,30 @@ fn opening_shows_in_all_mode_lands_the_series_root_rows() {
     );
 }
 
-/// Selecting a series lands its seasons in `series_detail_cache`, and
-/// selecting a season lands its episodes (row 7.1, contract b): the detail
-/// trigger the presenting Client's workspace push owns today starts
-/// App-side, and the season reset starts every series on its first season.
+/// Selecting a series lands its seasons in `series_detail_cache`, and the
+/// detail's landing starts the in-view loader, whose loads bring the seasons'
+/// episodes (row 7.1, contract b; change `shows-hero-season-sections` D8): the
+/// detail trigger the presenting Client's workspace push owns starts App-side,
+/// and the episodes follow it with no further press. A tree season press starts
+/// no load of its own (design D9).
 #[test]
-fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
+fn selecting_a_series_lands_its_seasons_and_their_episodes_through_the_loader() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond(
+    http.respond_when(
+        "ParentId=series-a",
         200,
         r#"{"Items":[{"Id":"season-1","Name":"Season 1","Type":"Season"},{"Id":"season-2","Name":"Season 2","Type":"Season"}],"TotalRecordCount":2}"#,
     );
-    // The detail landing's own first-season fetch, then the selected
-    // season's fetch.
-    http.respond(200, r#"{"Items":[],"TotalRecordCount":0}"#);
-    http.respond(
+    http.respond_when(
+        "ParentId=season-1",
         200,
-        r#"{"Items":[{"Id":"ep-2a","Name":"Episode one","Type":"Episode"},{"Id":"ep-2b","Name":"Episode two","Type":"Episode"}],"TotalRecordCount":2}"#,
+        r#"{"Items":[{"Id":"ep-1a","Name":"Episode one","Type":"Episode"},{"Id":"ep-1b","Name":"Episode two","Type":"Episode"}],"TotalRecordCount":2}"#,
+    );
+    http.respond_when(
+        "ParentId=season-2",
+        200,
+        r#"{"Items":[{"Id":"ep-2a","Name":"Episode three","Type":"Episode"}],"TotalRecordCount":1}"#,
     );
     let mut app = tv_app(&http);
     app.edit_library_for_test(0, |library| {
@@ -167,8 +173,8 @@ fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
     });
 
     gui_tv_select_series(&mut app, 0, "series-a");
-    // The detail completion, then its own first-season fetch: drained in
-    // order, so the selected season's fetch alone answers the next response.
+    // The quiet detail completion, whose landing starts both seasons' fetches.
+    land_through_gui(&mut app);
     land(&mut app);
     land(&mut app);
 
@@ -181,55 +187,39 @@ fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
         .map(|season| season.id.as_str())
         .collect();
     assert_eq!(seasons, ["season-1", "season-2"]);
-    let (series_id, season_id) = crate::gui_core::test_support::stub_gui_state(|gui| {
-        let selection = &gui.tv_shows[&0];
-        (selection.series_id.clone(), selection.season_id.clone())
-    });
-    assert_eq!(series_id.as_deref(), Some("series-a"));
-    assert_eq!(
-        season_id, None,
-        "the season pills start on the first season"
-    );
-
-    gui_tv_select_season(&mut app, 0, "season-2");
-    land(&mut app);
-
-    let detail = app
-        .series_detail("series-a")
-        .expect("the series detail stays cached");
-    let episodes: Vec<&str> = detail.episodes["season-2"]
+    let episodes: Vec<&str> = detail.episodes["season-1"]
         .iter()
         .map(|episode| episode.id.as_str())
         .collect();
-    assert_eq!(episodes, ["ep-2a", "ep-2b"]);
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui.tv_shows[&0].season_id.clone())
+        episodes,
+        ["ep-1a", "ep-1b"],
+        "the first season's episodes load with no further press"
+    );
+    let second: Vec<&str> = detail.episodes["season-2"]
+        .iter()
+        .map(|episode| episode.id.as_str())
+        .collect();
+    assert_eq!(
+        second,
+        ["ep-2a"],
+        "every season the loader started brings its own episodes"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.tv_shows[&0].series_id.clone())
             .as_deref(),
-        Some("season-2")
+        Some("series-a")
     );
 }
 
-/// The frame path's ensure loads the selected series' first season without a
-/// select (design D14): D12's chain landed the detail and stopped there, so
-/// the first season was selected but never fetched and the Hero's Workspace
-/// painted empty. The destination driver's Shows pass starts the season load
-/// the cached detail already makes possible, and a later frame reads the
-/// episodes.
-#[test]
-fn the_frame_path_loads_the_first_seasons_episodes_without_a_select() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.respond(
-        200,
-        r#"{"Items":[{"Id":"ep-1a","Name":"Episode one","Type":"Episode"}],"TotalRecordCount":1}"#,
-    );
-    let mut app = tv_app(&http);
+/// A TV app on the All root with `series-a` selected and its detail cached: the
+/// named seasons, none with a landed episode list.
+fn selected_series_app(http: &MockHttp, season_ids: &[&str]) -> App {
+    let mut app = tv_app(http);
     // The destination's settled root mode: the open step forces All before
     // any frame pass runs, so the frame ensure starts no root reload here.
     app.edit_library_for_test(0, |library| {
         library.tv_content_mode = Some(TvContentMode::All);
-    });
-    app.edit_library_for_test(0, |library| {
         library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
@@ -241,33 +231,169 @@ fn the_frame_path_loads_the_first_seasons_episodes_without_a_select() {
             },
         );
     });
-    let mut season = make_item("Season 1", "Season");
-    season.id = "season-1".into();
+    let seasons = season_ids
+        .iter()
+        .map(|id| {
+            let mut season = make_item(id, "Season");
+            season.id = (*id).into();
+            season
+        })
+        .collect();
     app.seed_series_detail_for_test(
         "series-a",
         SeriesDetail {
-            seasons: vec![season],
+            seasons,
             episodes: std::collections::HashMap::new(),
         },
     );
+    app
+}
 
+/// Answer `series-a`'s detail with one season row per id, in the order given.
+fn respond_with_series_seasons(http: &MockHttp, season_ids: &[&str]) {
+    let seasons: Vec<String> = season_ids
+        .iter()
+        .map(|id| format!(r#"{{"Id":"{id}","Name":"{id}","Type":"Season"}}"#))
+        .collect();
+    http.respond_when(
+        "ParentId=series-a",
+        200,
+        &format!(
+            r#"{{"Items":[{}],"TotalRecordCount":{}}}"#,
+            seasons.join(","),
+            seasons.len()
+        ),
+    );
+}
+
+/// Answer each season's own episode fetch with one episode.
+fn respond_with_season_episodes(http: &MockHttp, season_ids: &[&str]) {
+    for id in season_ids {
+        http.respond_when(
+            &format!("ParentId={id}"),
+            200,
+            r#"{"Items":[{"Id":"ep","Name":"Episode","Type":"Episode"}],"TotalRecordCount":1}"#,
+        );
+    }
+}
+
+/// A Shows app whose All list holds `series-a` and whose Hero shows it, with no
+/// detail cached and no in-view report sent: the Hero alone is what the loader
+/// has to start the seasons from.
+fn shown_series_app(http: &MockHttp) -> App {
+    let mut app = tv_app(http);
+    app.edit_library_for_test(0, |library| {
+        library.tv_content_mode = Some(TvContentMode::All);
+        library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
+    });
+    app
+}
+
+/// The seasons of `series-a` the loader runs a fetch for, in season order.
+fn loading_seasons(app: &App, season_ids: &[&str]) -> Vec<String> {
+    season_ids
+        .iter()
+        .filter(|id| app.series_season_loading("series-a", id))
+        .map(|id| (*id).to_string())
+        .collect()
+}
+
+/// The six seasons the limit test shows: more than `SHOWS_OPEN_LOAD_LIMIT`, so
+/// the loader's bound shows.
+const SIX_SEASONS: [&str; 6] = [
+    "season-1", "season-2", "season-3", "season-4", "season-5", "season-6",
+];
+
+/// A shown series' seasons load through the in-view loader, and no more than its
+/// limit runs at once (change `shows-hero-season-sections` D8, the requirement
+/// "The series Hero body loads every season's episodes"): the quiet detail
+/// landing starts the seasons with no press, in season order, and each landing
+/// starts the next waiting season instead of the pass repeating on every frame.
+/// The tree reports no open row here, so the Hero's own source is what starts
+/// them.
+#[test]
+fn a_shown_series_seasons_load_within_the_loader_limit_and_each_landing_starts_the_next() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    respond_with_series_seasons(&http, &SIX_SEASONS);
+    respond_with_season_episodes(&http, &SIX_SEASONS);
+    let mut app = shown_series_app(&http);
+
+    // The pass starts the Hero series' detail alone; its landing starts the
+    // seasons.
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
         GuiDestinationKind::Shows { lib_idx: 0 },
     );
-    land(&mut app);
+    land_through_gui(&mut app);
 
-    let episodes = &app
-        .series_detail("series-a")
-        .expect("the series detail landed")
-        .episodes["season-1"];
     assert_eq!(
-        episodes
-            .iter()
-            .map(|item| item.id.as_str())
-            .collect::<Vec<_>>(),
-        ["ep-1a"],
-        "the Workspace's first season loads without a season select"
+        loading_seasons(&app, &SIX_SEASONS),
+        ["season-1", "season-2", "season-3", "season-4"],
+        "the detail landing starts the loader's limit of seasons, in season order"
+    );
+    assert!(
+        !app.series_season_loading("series-a", "season-5"),
+        "the seasons past the limit wait their turn"
+    );
+
+    land_through_gui(&mut app);
+
+    assert_eq!(
+        loading_seasons(&app, &SIX_SEASONS).len(),
+        crate::gui_core::gui_library::shows_open_loads::SHOWS_OPEN_LOAD_LIMIT,
+        "one landing frees one slot, so no more than the limit ever runs at once"
+    );
+    assert!(
+        app.series_season_loading("series-a", "season-5"),
+        "the landing starts the next waiting season"
+    );
+    assert!(
+        !app.series_season_loading("series-a", "season-6"),
+        "the season after it still waits its turn"
+    );
+}
+
+/// A failed season is neither cached as landed nor retried until a later
+/// trigger (change `shows-hero-season-sections` D8): the failure stores no empty
+/// episode list and raises no `SeriesContentChanged` effect, so a sustained
+/// outage retries at nothing, and the next report's pump asks again.
+#[test]
+fn a_failed_season_is_not_cached_and_waits_for_the_next_report() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=season-1", 500, "Error");
+    let mut app = selected_series_app(&http, &["season-1"]);
+
+    report_open_series(&mut app, &["series-a"]);
+    assert!(
+        app.series_season_loading("series-a", "season-1"),
+        "the report's pump starts the shown series' season"
+    );
+
+    land_through_gui(&mut app);
+
+    assert!(
+        !app.series_detail("series-a")
+            .expect("the detail landed")
+            .episodes
+            .contains_key("season-1"),
+        "a failed season caches no empty episode list"
+    );
+    assert!(
+        !app.series_season_loading("series-a", "season-1"),
+        "the failed load frees its slot"
+    );
+    assert!(
+        app.try_recv_lib_event().is_none(),
+        "the failure starts no retry of its own"
+    );
+
+    report_open_series(&mut app, &["series-a"]);
+
+    assert!(
+        app.series_season_loading("series-a", "season-1"),
+        "the next report's pump asks for the failed season again"
     );
 }
 

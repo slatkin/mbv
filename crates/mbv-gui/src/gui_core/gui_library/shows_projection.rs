@@ -1,9 +1,9 @@
 //! The GUI Library's Shows projection: one tree for each Shows destination.
 //! Its top-level rows are Recent, Upcoming, Favourites, and one row for each
 //! series letter. The selected series or episode gives the Hero. A series'
-//! Hero is the Primary poster, the series facts, its season pills, and its
-//! Workspace episodes. The row and sort rules are the TUI's: series by
-//! `SortName`, seasons by `SortName`, episodes by `IndexNumber`.
+//! Hero is the Primary poster, the series facts, and one Workspace section per
+//! season over that season's episodes. The row and sort rules are the TUI's:
+//! series by `SortName`, seasons by `SortName`, episodes by `IndexNumber`.
 //!
 //! `items` holds the series roots the destination presents and the item a play
 //! or select command names: the catalog reads the projection, the Hero's
@@ -19,8 +19,11 @@ pub use self::keys::GuiShowsSection;
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::QueueItem;
+use mbv_ui_model::browse::SeriesDetail;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::{fmt_duration_short, premiere_number_label, row_date};
+use mbv_ui_model::ui_util::{
+    description_line, fmt_duration_short, premiere_number_label, row_date,
+};
 
 use self::items::{
     GuiShowsSubject, shows_list_loading, shows_recent_items, shows_root_series, shows_subject,
@@ -33,6 +36,8 @@ use super::home::GuiArtShape;
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
+use crate::bridge::frame::hero::GuiSectionSeed;
+use crate::bridge::frame::list::GuiRowThumbFrame;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
@@ -100,30 +105,39 @@ pub struct GuiShowsSeasonNode {
     pub episode_count: Option<usize>,
 }
 
-/// One season pill of a series' Hero (design D12): the detail's seasons in
-/// their fetch order, the selected one the core's season selection.
+/// One season section of a series' Hero (change `shows-hero-season-sections`
+/// design D2): the Service's season, the facts its section header paints, and
+/// the season's episodes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GuiShowsSeasonPill {
-    /// The season's stable Service id: the select-season command carries it.
+pub struct GuiShowsSeasonSection {
+    /// The season's stable Service id: the section header's key carries it.
     pub season_id: String,
-    /// The pill's label: the season's number, or its name while the Service
-    /// gives no number (a `Specials` season). The static `Season` heading leads
-    /// the dropdown, so the label never repeats the word (user request
-    /// 2026-12-11).
-    pub number: String,
-    /// Whether this is the Workspace's selected season.
-    pub selected: bool,
+    /// The Service's own season name (`Season 1`, `Specials`), which the
+    /// section header paints.
+    pub name: String,
+    /// How many episodes the season holds: the landed list's length, else the
+    /// count the season listing gave; `None` while neither is known.
+    pub episode_count: Option<usize>,
+    /// The season's cleaned overview text, when its payload carries one.
+    pub overview: Option<String>,
+    /// The season's thumb: the row art its own row source addresses, through
+    /// the one thumb builder every Library row paints.
+    pub art: GuiRowThumbFrame,
+    /// The season's episodes in their fetch order (the season fetch's
+    /// `IndexNumber` ascending); `None` until that fetch lands.
+    pub episodes: Option<Vec<GuiShowsEpisodeRow>>,
 }
 
-/// One episode row of the Hero's Workspace (design D12): the number, name,
-/// runtime, and played/progress state the TUI's episode rows paint
-/// (`crates/mbv-components/src/tv_content/episode_rows.rs`).
+/// One episode row of a season (design D12, change `shows-hero-season-sections`
+/// design D2): the number the tree paints, the name, the runtime, the overview
+/// the Hero's detailed row paints, and the played/progress state the TUI's
+/// episode rows paint (`crates/mbv-components/src/tv_content/episode_rows.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsEpisodeRow {
     /// The episode's stable Service id: a play, play-next, or add command
     /// carries it.
     pub episode_id: String,
-    /// The number the row paints: the Service's index number, or the
+    /// The number the tree's row paints: the Service's index number, or the
     /// episode's position when it holds none.
     pub number: i64,
     /// The episode's display name.
@@ -131,25 +145,26 @@ pub struct GuiShowsEpisodeRow {
     /// The episode's runtime, `M:SS` or `H:MM:SS`; empty when the Service
     /// holds none.
     pub duration: String,
+    /// The episode's cleaned overview text, when its payload carries one: the
+    /// Hero's detailed row paints it as the row's description.
+    pub overview: Option<String>,
     /// The played/progress state, the shared media-list semantic state's
     /// arms.
     pub state: MediaSemanticState,
 }
 
-/// A series Hero's Workspace (design D12): the season pills and the selected
-/// season's episodes. The season pills start on the first season — the core
-/// never keeps a season across a series change — so the selected season is
-/// the stored choice while the detail still holds it, else the first season.
+/// A series Hero's Workspace (change `shows-hero-season-sections` design D2):
+/// one section per season of the cached detail, in the detail's order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiShowsWorkspace {
-    /// The season pills in the detail's order.
-    pub seasons: Vec<GuiShowsSeasonPill>,
-    /// The selected season's id; `None` while the detail holds no season.
-    pub selected_season: Option<String>,
-    /// The selected season's episodes in their fetch order (the season
-    /// fetch's `IndexNumber` ascending); empty while that fetch has not
-    /// landed, which the projection's `workspace_loading` names.
-    pub episodes: Vec<GuiShowsEpisodeRow>,
+    /// The season sections in the detail's order.
+    pub seasons: Vec<GuiShowsSeasonSection>,
+    /// The section a tree season press asked the window to open (design D9):
+    /// the pressed season's header key and the press number that minted it, on
+    /// the pressed series' body alone. A build never changes or clears it, so
+    /// every later frame of the series carries the same seed, and the window's
+    /// own press number tells one press from the next.
+    pub section_seed: Option<GuiSectionSeed>,
 }
 
 /// The Hero's facts for the selected series (design D12, D8;
@@ -207,10 +222,6 @@ pub struct GuiShowsProjection {
     /// The section the list opens one time: Recent, or the one the user left
     /// open. `None` after the user closed every section.
     pub open_section: Option<GuiShowsSection>,
-    /// Whether the selected series' detail or the selected season's episodes
-    /// fetch has not landed yet. The window paints the Workspace's loading
-    /// state with it.
-    pub workspace_loading: bool,
     /// The row the list fills: the pick, or the Hero default.
     pub picked_row: Option<String>,
     /// The Hero's item: a series id or an episode id. `None` while the
@@ -247,18 +258,17 @@ impl GuiCore {
             return GuiShowsProjection::default();
         }
         let subject = shows_subject(&self.app, &self.gui, lib_idx);
-        let (picked_row, selected, hero, workspace_loading) = match subject {
+        let (picked_row, selected, hero) = match subject {
             Some(GuiShowsSubject::Series { id, row }) => {
                 let hero = self.shows_hero(lib_idx, &id);
-                let loading = self.shows_workspace_loading(lib_idx, &id);
-                (Some(row), Some(id), hero, loading)
+                (Some(row), Some(id), hero)
             }
             Some(GuiShowsSubject::Episode { id, row }) => {
                 let hero = items::shows_item(&self.app, &self.gui, lib_idx, &id)
                     .map(|item| super::shows::shows_flat_hero(&mut self.app, &item));
-                (Some(row), Some(id), hero, false)
+                (Some(row), Some(id), hero)
             }
-            None => (None, None, None, false),
+            None => (None, None, None),
         };
         let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
         let projection = GuiShowsProjection {
@@ -274,7 +284,6 @@ impl GuiCore {
                 .get(&lib_idx)
                 .copied()
                 .unwrap_or(Some(GuiShowsSection::Recent)),
-            workspace_loading,
             picked_row,
             selected,
             hero,
@@ -445,21 +454,14 @@ impl GuiCore {
                 detail
                     .seasons
                     .iter()
-                    .map(|season| GuiShowsSeasonNode {
-                        episode_count: detail
-                            .episodes
-                            .get(&season.id)
-                            .map(Vec::len)
-                            .or_else(|| listed_child_count(season)),
-                        id: season.id.clone(),
-                        name: season.name.clone(),
-                        episodes: detail.episodes.get(&season.id).map(|episodes| {
-                            episodes
-                                .iter()
-                                .enumerate()
-                                .map(|(position, episode)| episode_row(episode, position))
-                                .collect()
-                        }),
+                    .map(|season| {
+                        let (episodes, episode_count) = season_episodes(detail, season);
+                        GuiShowsSeasonNode {
+                            id: season.id.clone(),
+                            name: season.name.clone(),
+                            episodes,
+                            episode_count,
+                        }
                     })
                     .collect::<Vec<_>>()
             })
@@ -480,6 +482,27 @@ impl GuiCore {
     }
 }
 
+/// One season of a cached series detail: its episode rows in fetch order, `None`
+/// until that list lands, and its episode count — the landed list's length, else
+/// the count the season listing gave.
+fn season_episodes(
+    detail: &SeriesDetail,
+    season: &EmbyItem,
+) -> (Option<Vec<GuiShowsEpisodeRow>>, Option<usize>) {
+    let episodes: Option<Vec<_>> = detail.episodes.get(&season.id).map(|episodes| {
+        episodes
+            .iter()
+            .enumerate()
+            .map(|(position, episode)| episode_row(episode, position))
+            .collect()
+    });
+    let count = episodes
+        .as_ref()
+        .map(Vec::len)
+        .or_else(|| listed_child_count(season));
+    (episodes, count)
+}
+
 /// The child count the Service gave with a listed series or season.
 fn listed_child_count(item: &EmbyItem) -> Option<usize> {
     item.child_count
@@ -497,9 +520,9 @@ fn shows_episode_series_name(item: &EmbyItem) -> &str {
 }
 
 /// One episode row of a season, as the tree and the Workspace paint it
-/// (design D14): the number, the name, the runtime, and the played/progress
-/// state the TUI's episode rows carry
-/// (`crates/mbv-components/src/tv_content/episode_rows.rs`).
+/// (design D14): the number, the name, the runtime, the overview the Hero's
+/// detailed row describes, and the played/progress state the TUI's episode rows
+/// carry (`crates/mbv-components/src/tv_content/episode_rows.rs`).
 pub(super) fn episode_row(episode: &EmbyItem, position: usize) -> GuiShowsEpisodeRow {
     GuiShowsEpisodeRow {
         episode_id: episode.id.clone(),
@@ -510,6 +533,7 @@ pub(super) fn episode_row(episode: &EmbyItem, position: usize) -> GuiShowsEpisod
         } else {
             String::new()
         },
+        overview: description_line(&episode.overview),
         state: MediaSemanticState::from_emby(episode),
     }
 }

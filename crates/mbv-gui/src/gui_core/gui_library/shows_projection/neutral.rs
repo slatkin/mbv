@@ -23,13 +23,6 @@ use crate::gui_core::gui_library::list_notice::NoticeTexts;
 /// resolves it to the member toggle or All.
 pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
-/// The choice id the Hero body's season dropdown carries (design D7).
-pub(super) const SEASONS_CHOICE_ID: &str = "seasons";
-
-/// The word the Hero body's season dropdown leads with: the group's name, which
-/// the trigger then leaves out so its own label is the season's number alone.
-pub(super) const SEASON_HEADING: &str = "Season";
-
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
 pub(super) const HERO_PLAY: &str = "play";
@@ -59,10 +52,6 @@ const TEXTS: NoticeTexts = NoticeTexts {
     failed: "",
     empty: "",
 };
-
-/// The word the Hero's body paints while the series detail or the selected
-/// season's episodes have not landed.
-const EPISODES_LOADING_TEXT: &str = "Loading episodes…";
 
 /// The Shows destination's section frames (design D6, D5): the section tree and
 /// the selected series' or episode's Hero. The section's chrome is the

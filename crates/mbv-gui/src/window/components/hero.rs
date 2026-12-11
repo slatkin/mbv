@@ -89,20 +89,38 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     // and the store keeps that fact, so a later frame's default never reopens a
     // section the user closed.
     //
+    // A tree season press seeds the section it opens (change
+    // `shows-hero-season-sections` design D9): its seed names the section and
+    // the press that minted it, so it runs ahead of the default and needs no
+    // landed rows, and a later frame of the same press reopens nothing.
+    //
     // The body's tracks arrive after its headings, so the seed waits for the
     // frame that decides the default ([`sections_decidable`]), which the core
     // flags once every track list has landed; the effect follows the body frame
     // rather than the item key, so the rows arriving in a later frame re-run it.
+    //
+    // A seed whose key names no heading row of this frame's list is stale —
+    // the detail dropped or renumbered the season mid-session (PR #1129
+    // review) — and the window applies none of it, so the body's default can
+    // still decide once the sections land.
     let lists = consume_context::<ListStates>();
     use_effect(use_reactive(&frame.body, move |body| {
         let GuiHeroBodyFrame::Tracklist {
             list,
-            tracks_landed,
+            sections_landed,
+            section_seed,
+            ..
         } = body
         else {
             return;
         };
-        if sections_decidable(&list.rows, tracks_landed) {
+        let seed = section_seed.filter(|seed| {
+            list.rows
+                .iter()
+                .any(|row| row.heads_section() && row.key == seed.key)
+        });
+        lists.apply_section_seed(&list.id, seed);
+        if sections_decidable(&list.rows, sections_landed) {
             lists.seed_sections(&list.id, default_section(&list.rows));
         }
     }));

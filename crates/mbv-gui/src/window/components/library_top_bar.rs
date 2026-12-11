@@ -199,7 +199,6 @@ fn destinations_dropdown(
         open_destination(&select_library, position, on_destination_opened);
     });
     BarMenu::new(LibraryDropdownProps {
-        heading: None,
         label,
         open,
         entries: destination_rows(tabs, current_tab),

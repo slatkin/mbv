@@ -319,10 +319,10 @@ pub enum SeriesEvent {
         series_id: String,
         season_id: String,
     },
-    /// The in-view loader's first episode fetch failed (PR 1065 review,
-    /// finding 1): the cache stores no empty episode list, and the loading
-    /// marks retire so a later report or landing starts the load again. The
-    /// pick path's first-load failure keeps its empty fallback.
+    /// A season's first episode fetch failed (PR 1065 review, finding 1;
+    /// change `shows-hero-season-sections`, D8): the cache stores no empty
+    /// episode list, and the loading and stale marks retire so a later report,
+    /// landing, or pick starts the load again.
     SeasonEpisodesLoadFailed {
         series_id: String,
         season_id: String,

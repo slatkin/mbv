@@ -1,39 +1,44 @@
 //! The Hero's overview (`gui-library-first-layout` design D4): the item's
 //! cleaned overview text, at most six lines until a press shows it in full.
 //!
-//! The cut is a box whose height stops at the six lines' height; the text
-//! block inside it reports its own full height through an `onresize` handler
-//! (the `truncate.rs` / `natural_size.rs` measure), so the control paints only
-//! while the text runs past the cut, and a cut box still hears the height it
-//! hides. The expanded fact is the Library's window state, keyed by the Hero's
-//! item: the Hero (`hero.rs`) settles it whenever it paints another item, so a
-//! new pick shows the new overview cut even while this part does not paint.
+//! The cut is the shared wrapped cut (`truncate::cut_lines`): the text wraps at
+//! the block's own measured width — the text block reports its width through an
+//! `onresize` handler — and a collapsed Hero paints the text cut to the six
+//! lines, ending in `…`. That same cut of the whole text decides the control: it
+//! paints only while the text needs more than the six lines, so the painter
+//! never reads the height of the text it cut. The expanded fact is the Library's
+//! window state, keyed by the Hero's item: the Hero (`hero.rs`) settles it
+//! whenever it paints another item, so a new pick shows the new overview cut
+//! even while this part does not paint.
 //!
 //! No line clamp and no transition: Blitz has no `-webkit-line-clamp`, and no
-//! width or height animates.
+//! width or height animates. The box keeps its `max-height` and hidden overflow
+//! as the clip for the frames before it reports its width.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::window::components::hero::frame::own;
-use crate::window::input::f32_from_f64;
-use crate::window::layout::length_moved;
 use crate::window::library::state::LibraryState;
+use crate::window::truncate::{TextStyle, cut_lines};
 
 /// The overview text's look (design D2 of `gui-hero-design-polish`): the
 /// artboard's body text.
 const OVERVIEW_STYLE: &str =
     "margin: 0; font-size: 14px; line-height: 1.5; color: var(--canvas-muted);";
 
+/// The text's font size, in CSS pixels: the look's body text.
+const OVERVIEW_FONT_PX: f32 = 14.0;
+
 /// The text's line height, in CSS pixels: the look's 14 px at its 1.5 line
 /// spacing.
-const OVERVIEW_LINE_HEIGHT_PX: f32 = 14.0 * 1.5;
+const OVERVIEW_LINE_HEIGHT_PX: f32 = OVERVIEW_FONT_PX * 1.5;
 
 /// The lines the cut shows.
-const OVERVIEW_CUT_LINES: f32 = 6.0;
+const OVERVIEW_CUT_LINES: u16 = 6;
 
 /// The cut height, in CSS pixels: the cut's lines at the text's line height.
-const OVERVIEW_CUT_HEIGHT_PX: f32 = OVERVIEW_CUT_LINES * OVERVIEW_LINE_HEIGHT_PX;
+const OVERVIEW_CUT_HEIGHT_PX: f32 = OVERVIEW_CUT_LINES as f32 * OVERVIEW_LINE_HEIGHT_PX;
 
 /// The control's look: the label style of the Hero's own sections, as one
 /// pressable word under the text.
@@ -60,11 +65,25 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
 ) -> Element {
     let library = consume_context::<LibraryState>();
     let expanded = library.hero_overview_expanded(props.item.as_ref());
-    // The text block's own height, in CSS pixels: the block reports it on
-    // every resize, so the control follows the text at the pane's width.
-    let mut full_height = use_signal(|| 0.0_f32);
-    // The control shows only while the text runs past the cut.
-    let past_the_cut = full_height() > OVERVIEW_CUT_HEIGHT_PX + 0.5;
+    // The text block's measured width, in CSS pixels: the block reports it on
+    // every resize, so the cut follows the text at the pane's width.
+    let mut width = use_signal(|| 0.0_f64);
+    // The whole overview cut to the cut's lines, over the face, size, and weight
+    // it paints at: `None` while it fits the cut, or before the box reports.
+    let cut = cut_lines(
+        &props.text,
+        &TextStyle::sans(OVERVIEW_FONT_PX, 400.0),
+        width.cloned(),
+        usize::from(OVERVIEW_CUT_LINES),
+    );
+    // The control shows only while the whole text runs past the cut — the cut of
+    // the whole overview says so, never the height of the text it painted.
+    let past_the_cut = cut.is_some();
+    let painted = if expanded {
+        props.text.clone()
+    } else {
+        cut.unwrap_or_else(|| props.text.clone())
+    };
     let item = props.item.clone();
     let cut_style = if expanded {
         OVERVIEW_STYLE.to_owned()
@@ -87,12 +106,12 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
                         let Ok(border) = event.data().get_border_box_size() else {
                             return;
                         };
-                        let measured = f32_from_f64(border.height);
-                        if length_moved(Some(*full_height.peek()), measured) {
-                            full_height.set(measured);
+                        let measured = border.width;
+                        if (*width.peek() - measured).abs() > 0.5 {
+                            width.set(measured);
                         }
                     },
-                    "{props.text}"
+                    "{painted}"
                 }
             }
             if past_the_cut {

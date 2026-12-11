@@ -24,11 +24,13 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
     GuiCastMemberFrame, GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame,
     GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFrame, GuiHeroMetaFrame,
+    GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiHeroAct;
 use crate::core_thread::CoreInput;
@@ -58,6 +60,14 @@ type OpenedUrls = Rc<RefCell<Vec<String>>>;
 /// design D4): the body's rows, the seeded open section, and the header
 /// press's toggle.
 mod artist_page;
+
+/// The section a Hero body's frame seeds (change `shows-hero-season-sections`
+/// design D9): a tree season press opens its season's section once.
+mod season_seed;
+
+/// The look a Hero body's sections paint (change `shows-hero-season-sections`
+/// design D4, D6): the frame's own `section_rows` names it.
+mod series_body;
 
 /// The Hero's own parts, top to bottom, as their hooks name them.
 const PARTS: [&str; 8] = [
@@ -90,6 +100,34 @@ fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+    }
+}
+
+/// One row of a sectioned body, with every field the sections' rule reads left
+/// at its plain value.
+fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key,
+        role,
+        expandable: false,
+        art: None,
+        cells: GuiRowCellsFrame {
+            facts: Vec::new(),
+            number: None,
+            subtitle: None,
+            title: title.to_owned(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        depth: 0,
+        description: None,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+        play: None,
+        playing: false,
+        span: None,
     }
 }
 

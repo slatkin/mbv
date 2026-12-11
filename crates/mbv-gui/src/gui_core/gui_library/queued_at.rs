@@ -66,7 +66,6 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::RowMenu { .. }
             | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. }
-            | GuiLibraryCommand::ShowsSelectSeason { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
             | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }

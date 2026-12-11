@@ -43,6 +43,7 @@ use crate::window::components::snapcast::{
 use crate::window::icons::{ChevronDown, Volume2, VolumeX};
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::RenameDraft;
+use crate::window::truncate::{TextStyle, Truncate};
 
 use slider::{volume_slider, volume_value};
 
@@ -78,7 +79,16 @@ pub(super) fn snapcast_row(paint: &LevelRow<'_, SnapcastCells>) -> Element {
 /// narrow. The name is the row's press and double-click target, so a press on
 /// it picks the row, and a double-click starts its rename. While the rename
 /// draft names the row, the name cell is FIELD BASE's input instead.
-fn name_cell(paint: &LevelRow<'_, SnapcastCells>, name: &str, style: &str) -> Element {
+///
+/// The name paints through [`Truncate`], so the text the box cuts ends in `…`:
+/// the button keeps the sizing and the type the class string names, and the
+/// component measures and cuts the one line inside it.
+fn name_cell(
+    paint: &LevelRow<'_, SnapcastCells>,
+    name: &str,
+    css: &str,
+    style: TextStyle,
+) -> Element {
     if let Some(draft) = open_rename(paint) {
         return rename_field(paint, name, &draft);
     }
@@ -88,12 +98,15 @@ fn name_cell(paint: &LevelRow<'_, SnapcastCells>, name: &str, style: &str) -> El
         button {
             "type": "button",
             class: "row-hover-face min-w-0",
-            style: "background: none; border: 0; padding: 0; text-align: left; cursor: pointer; {style}",
+            style: "background: none; border: 0; padding: 0; text-align: left; cursor: pointer; {css}",
             "aria-label": "{name}",
             onclick: move |event: MouseEvent| press.call(event),
             ondoubleclick: move |_| double.call(()),
             "data-snapcast-name": "{name}",
-            "{name}"
+            Truncate {
+                text: name.to_owned(),
+                style,
+            }
         }
     }
 }
@@ -242,13 +255,18 @@ fn group_row(
             false,
         ));
     }
-    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading);";
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
             style: "{style}",
             ..attrs,
-            {name_cell(paint, &group.name, name_style)}
+            {name_cell(
+                paint,
+                &group.name,
+                name_style,
+                TextStyle::mono(13.0, 700.0).tracking(0.12),
+            )}
             {stream_control(controls, group, stream_playing)}
             div { class: "flex-none" }
             {mute_control(controls, &target, group.muted, MuteKind::Group)}
@@ -292,9 +310,9 @@ fn client_row(
     } else {
         "var(--canvas-text)"
     };
-    let name_weight = if picked { 500 } else { 400 };
+    let name_weight = if picked { 500.0 } else { 400.0 };
     let name_style = format!(
-        "flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: {name_weight}; color: {name_tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+        "flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: {name_weight}; color: {name_tone};"
     );
     // A Snapclient that reports no latency reads a dash, as the volume cell
     // beside it does — `unwrap_or_default` would read "+0 ms", a latency the
@@ -313,7 +331,12 @@ fn client_row(
             if marked {
                 {marked_square()}
             }
-            {name_cell(paint, &client.name, &name_style)}
+            {name_cell(
+                paint,
+                &client.name,
+                &name_style,
+                TextStyle::sans(13.0, name_weight),
+            )}
             if client.this_machine {
                 {this_machine_mark()}
             }
@@ -481,6 +504,10 @@ fn mute_control(
 /// The stream art box's size, in logical pixels: the mockup's square thumb.
 const STREAM_ART_PX: f32 = 40.0;
 
+/// The metadata title's size, in CSS pixels: the line names no size of its own,
+/// so it paints at the document's default, and the measure mirrors that.
+const STREAM_TITLE_FONT_PX: f32 = 16.0;
+
 /// A stream's row: its art when the Snapserver reports one, its name and
 /// status, the metadata's title, artist, and album, and the play controls its
 /// properties allow. A stream with no metadata shows its name and status only
@@ -506,7 +533,12 @@ fn stream_row(
             div {
                 class: "flex-none flex flex-col",
                 style: "width: 150px; gap: 2px;",
-                {name_cell(paint, &stream.id, "font-size: 13px; font-weight: 500; color: var(--canvas-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")}
+                {name_cell(
+                    paint,
+                    &stream.id,
+                    "font-size: 13px; font-weight: 500; color: var(--canvas-heading);",
+                    TextStyle::sans(13.0, 500.0),
+                )}
                 {stream_status(stream)}
             }
             div {
@@ -542,11 +574,17 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
     };
     match &stream.status {
         Some(status) => rsx! {
-            span {
-                class: "font-mono",
-                style: "font-size: 11px; color: {tone}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                "data-snapcast-stream-status": "{status}",
-                "{status}"
+            Truncate {
+                text: status.clone(),
+                class: "font-mono".to_owned(),
+                css: format!("font-size: 11px; color: {tone};"),
+                style: TextStyle::mono(11.0, 400.0),
+                attrs: vec![Attribute::new(
+                    "data-snapcast-stream-status",
+                    status.clone(),
+                    None,
+                    false,
+                )],
             }
         },
         None => rsx! {},
@@ -556,27 +594,48 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
 /// A stream's reported metadata: the title, then the artist and the album. A
 /// stream whose metadata is empty shows no line, as the spec's "no metadata"
 /// case reads.
+///
+/// Each line paints through [`Truncate`], so a line the metadata column cuts
+/// ends in `…`. The title names no type of its own, so it paints at the
+/// document's default size, which the measure mirrors.
 fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
     rsx! {
         if let Some(title) = stream.title.as_deref() {
-            span {
-                style: "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                "data-snapcast-stream-title": "{title}",
-                "{title}"
+            Truncate {
+                text: title.to_owned(),
+                style: TextStyle::sans(STREAM_TITLE_FONT_PX, 400.0),
+                attrs: vec![Attribute::new(
+                    "data-snapcast-stream-title",
+                    title,
+                    None,
+                    false,
+                )],
             }
         }
         if let Some(artist) = stream.artist.as_deref() {
-            span {
-                style: "font-size: 12px; color: var(--canvas-type-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                "data-snapcast-stream-artist": "{artist}",
-                "{artist}"
+            Truncate {
+                text: artist.to_owned(),
+                css: "font-size: 12px; color: var(--canvas-type-secondary);".to_owned(),
+                style: TextStyle::sans(12.0, 400.0),
+                attrs: vec![Attribute::new(
+                    "data-snapcast-stream-artist",
+                    artist,
+                    None,
+                    false,
+                )],
             }
         }
         if let Some(album) = stream.album.as_deref() {
-            span {
-                style: "font-size: 12px; color: var(--canvas-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-                "data-snapcast-stream-album": "{album}",
-                "{album}"
+            Truncate {
+                text: album.to_owned(),
+                css: "font-size: 12px; color: var(--canvas-muted);".to_owned(),
+                style: TextStyle::sans(12.0, 400.0),
+                attrs: vec![Attribute::new(
+                    "data-snapcast-stream-album",
+                    album,
+                    None,
+                    false,
+                )],
             }
         }
     }

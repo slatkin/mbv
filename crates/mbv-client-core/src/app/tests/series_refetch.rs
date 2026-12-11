@@ -247,18 +247,19 @@ fn a_failed_quiet_detail_load_caches_nothing_and_retires_the_marks() {
     );
 }
 
-/// A failed in-view first episode fetch stores no empty list (PR 1065 review,
-/// finding 1): the open season stays in its not-loaded state, so the loader's
-/// next pump starts the load again, and the view never paints a landed-but-
-/// empty season a retry could never fill.
+/// A failed season episode fetch stores no empty list (PR 1065 review, finding
+/// 1; change `shows-hero-season-sections`, D8): the season stays in its
+/// not-loaded state, so a later report, landing, or pick starts the load again,
+/// and the view never paints a landed-but-empty season a retry could never
+/// fill.
 #[test]
-fn a_failed_in_view_season_load_stores_no_empty_episode_list() {
+fn a_failed_season_load_stores_no_empty_episode_list() {
     let http = MockHttp::new();
     http.respond(500, "Error");
     let mut app = fetchable_app(&http);
     app.cache_series_detail("show-1", series_detail("season-1"));
 
-    app.fetch_series_season_episodes_in_view("show-1".into(), "season-1".into());
+    app.fetch_series_season_episodes("show-1".into(), "season-1".into());
     let event = app
         .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("the season fetch's failure event");
@@ -269,11 +270,11 @@ fn a_failed_in_view_season_load_stores_no_empty_episode_list() {
         .expect("the cached detail stays");
     assert!(
         !detail.episodes.contains_key("season-1"),
-        "a failed in-view season load stores no empty episode list"
+        "a failed season load stores no empty episode list"
     );
     assert!(
         !app.series_season_loading("show-1", "season-1"),
-        "a failed in-view season load retires the loading mark"
+        "a failed season load retires the loading mark"
     );
 }
 

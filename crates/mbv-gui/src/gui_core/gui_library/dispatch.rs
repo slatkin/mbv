@@ -162,7 +162,6 @@ impl GuiCore {
             // variant is a compile error rather than a silent handover.
             GuiLibraryCommand::HomeRow { .. }
             | GuiLibraryCommand::Row { .. }
-            | GuiLibraryCommand::ShowsSelectSeason { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
             | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }

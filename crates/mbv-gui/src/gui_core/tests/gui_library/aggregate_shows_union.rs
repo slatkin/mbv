@@ -189,51 +189,6 @@ fn a_non_lead_series_select_starts_its_detail_fetch() {
     );
 }
 
-/// A season of a non-lead member's selected series starts its episode fetch
-/// (task 5.2): the dependent load follows the union's selection.
-#[test]
-fn a_non_lead_series_season_select_starts_its_episode_fetch() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.respond_when(
-        "ParentId=season-a",
-        200,
-        r#"{"Items":[],"TotalRecordCount":0}"#,
-    );
-    let mut app = app_with_tv_members_and_client(&http);
-    seed_member_roots(&mut app);
-    let mut season = make_item("Season 1", "Season");
-    season.id = "season-a".to_string();
-    app.seed_series_detail_for_test(
-        "series-a",
-        SeriesDetail {
-            seasons: vec![season],
-            episodes: std::collections::HashMap::new(),
-        },
-    );
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::Row {
-            dest: GuiRowDestination::Shows { lib_idx: 0 },
-            verb: GuiRowVerb::Select,
-            id: "shows-series:series-a".to_string(),
-        },
-    );
-
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::ShowsSelectSeason {
-            lib_idx: 0,
-            season_id: "season-a".to_string(),
-        },
-    );
-
-    assert!(
-        app.series_season_loading("series-a", "season-a"),
-        "the non-lead member's season starts its episode load"
-    );
-}
-
 /// One episode of a member's New shelf, dated by `date_added` as the TV
 /// Latest fetch returns it.
 fn new_episode(id: &str, series: &str, date_added: &str) -> EmbyItem {

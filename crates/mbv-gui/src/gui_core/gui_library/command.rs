@@ -28,6 +28,11 @@ pub enum GuiRowArtScope {
     Music,
     /// The Shows tree's rows that paint a thumb, named by their row keys.
     Shows,
+    /// A Shows series Hero body's season section rows, named by their section
+    /// row keys (change `shows-hero-season-sections` design D2): the season's
+    /// own image, which its header paints. The body reports beside the tree it
+    /// paints under, so the two own a set each.
+    ShowsSeasons,
     /// The Favourites list's rows (emby-favourites design D6), whichever Emby
     /// destination paints that view.
     Favourites,
@@ -228,10 +233,6 @@ pub enum GuiLibraryCommand {
         verb: GuiRowVerb,
         row: home::GuiHomeRowId,
     },
-    /// Select the season whose episodes the Hero's Workspace shows (design
-    /// D12): the season-episodes load starts when the cache does not hold
-    /// them.
-    ShowsSelectSeason { lib_idx: usize, season_id: String },
     /// Report the open Shows rows the tree paints, in paint order (design
     /// D5): the source id of each open series row and the `(series_id,
     /// source_id)` pair of each open season row. Each report replaces the last,
@@ -259,8 +260,9 @@ pub enum GuiLibraryCommand {
     /// `dest` is the list that painted the row and `id` the row's stable
     /// Service identity, so the verb resolves against the row's own provider
     /// and never against the active destination. Select shows the row in the
-    /// Hero (for Shows, the series whose select runs the series-detail load),
-    /// Play runs the destination's play path — a Shows episode's shared
+    /// Hero (for Shows, the series whose select runs the series-detail load,
+    /// and the season a press opens on its series' body), Play runs the
+    /// destination's play path — a Shows episode's shared
     /// library play, a folder's or boxset's TUI folder-play rule, a book's or
     /// an episode's Audiobookshelf admission, a feed entry's feed play — and
     /// Queue runs the destination's enqueue path. A row the destination's

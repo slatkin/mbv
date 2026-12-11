@@ -327,28 +327,18 @@ impl App {
         });
     }
 
-    /// Fetches one season only after the complete ordered Series detail is
-    /// in the cache. The detail event handler arms the first season and any
-    /// pending expansions; a season-pill click or a keyboard season move
-    /// arms the selected pill the same way. The pick path's first-load
-    /// fallback is unchanged: a failed fetch lands the empty list (the
-    /// in-view loader takes the failure event instead).
+    /// Fetches one season's episodes only after the complete ordered Series
+    /// detail is in the cache. The detail event handler arms the first season
+    /// and any pending expansions, a stale season whose list the cache lacks
+    /// takes this first load, and the Shows in-view loader arms the seasons of
+    /// the open rows and of the series the Hero shows.
+    ///
+    /// A failed fetch caches no empty list (change
+    /// `shows-hero-season-sections`, D8): it sends
+    /// [`SeriesEvent::SeasonEpisodesLoadFailed`], so the season counts as not
+    /// arrived and a later report, landing, or pick asks again. One fetch
+    /// serves every caller, so no path can store a failure as a landed season.
     pub fn fetch_series_season_episodes(&mut self, series_id: String, season_id: String) {
-        self.spawn_series_season_fetch(series_id, season_id, false);
-    }
-
-    /// Fetches one season's episodes for the in-view loader (design D5): the
-    /// same guards as [`Self::fetch_series_season_episodes`], but a failed
-    /// fetch sends [`SeriesEvent::SeasonEpisodesLoadFailed`] instead of the
-    /// empty list a pick's fetch falls back to, so an open season in view
-    /// never caches a failure (PR 1065 review, finding 1).
-    pub fn fetch_series_season_episodes_in_view(&mut self, series_id: String, season_id: String) {
-        self.spawn_series_season_fetch(series_id, season_id, true);
-    }
-
-    /// The one spawn body the pick's fetch and the in-view loader's fetch
-    /// share: a failed fetch takes the path the caller's mode names.
-    fn spawn_series_season_fetch(&mut self, series_id: String, season_id: String, for_view: bool) {
         let key = (series_id.clone(), season_id.clone());
         let Some(detail) = self.series_detail_cache.get(&series_id) else {
             if !series_id.is_empty() && !season_id.is_empty() {
@@ -386,14 +376,9 @@ impl App {
                     season_id,
                     episodes,
                 },
-                Err(_) if for_view => SeriesEvent::SeasonEpisodesLoadFailed {
+                Err(_) => SeriesEvent::SeasonEpisodesLoadFailed {
                     series_id,
                     season_id,
-                },
-                Err(_) => SeriesEvent::SeasonEpisodesFetched {
-                    series_id,
-                    season_id,
-                    episodes: Vec::new(),
                 },
             };
             let _ = tx.send(LibEvent::Series(event));
@@ -405,8 +390,8 @@ impl App {
     /// already holds until the landing replaces them. A season whose episodes
     /// the cache lacks takes the first-load path, and a season whose fetch
     /// already runs is skipped. A failed refresh sends
-    /// [`SeriesEvent::SeasonEpisodesRefreshFailed`] instead of the empty list a
-    /// first load falls back to, so the cache never stores a failure.
+    /// [`SeriesEvent::SeasonEpisodesRefreshFailed`] instead of the list the
+    /// cache still holds, so the cache never stores a failure.
     pub fn refetch_series_season_episodes(&mut self, series_id: String, season_id: String) {
         let cached = self
             .series_detail_cache

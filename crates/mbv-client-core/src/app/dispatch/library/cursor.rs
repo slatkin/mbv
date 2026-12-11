@@ -421,11 +421,15 @@ impl App {
         self.refresh_series_detail_loading(series_id);
     }
 
-    /// A failed in-view first episode fetch (PR 1065 review, finding 1): the
-    /// cache stores no empty episode list, and the loading marks retire so the
-    /// load starts again on a later report or landing. No toast, and no
-    /// `SeriesContentChanged` effect, for the same reasons the detail load's
-    /// failure takes neither.
+    /// A failed season episode fetch (PR 1065 review, finding 1; change
+    /// `shows-hero-season-sections`, D8): the cache stores no empty episode
+    /// list, whether the list was never held or was held and refreshed, so the
+    /// season counts as not arrived and a later report, landing, or pick starts
+    /// the load again. A held list survives its failed refresh, because the
+    /// stale mark retires with this failure and the view paints what it had. No
+    /// toast, and no `SeriesContentChanged` effect: the pump would restart the
+    /// failed load at once, and a sustained outage would retry it without
+    /// backoff.
     pub(in crate::app) fn handle_series_season_load_failed(
         &mut self,
         series_id: &str,
@@ -433,6 +437,7 @@ impl App {
     ) {
         let key = (series_id.to_string(), season_id.to_string());
         self.series_season_loading.remove(&key);
+        self.series_season_stale.remove(&key);
         self.refresh_series_detail_loading(series_id);
     }
 

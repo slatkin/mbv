@@ -28,7 +28,6 @@ mod source;
 mod tree;
 mod view;
 
-pub(in crate::window::components::list) use header::choice_dropdown;
 pub use keys::route_library_list_key;
 pub use tree::LibraryTreeView;
 pub use view::{LibraryListView, library_list_content_height};

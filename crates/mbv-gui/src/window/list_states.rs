@@ -39,6 +39,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::bridge::frame::list::{GuiChoiceId, GuiListId, GuiListRowFrame, GuiRowKey};
 use crate::window::clock::TimerId;
 use crate::window::components::list::ListRow;
@@ -150,6 +151,11 @@ pub struct ListState {
     /// accordion holds at most one section open, so the view folds the rows
     /// this value names.
     pub sections: Option<Option<GuiRowKey>>,
+    /// The press number of the section seed this list last applied (change
+    /// `shows-hero-season-sections` design D9): a seed whose number differs
+    /// from this one opens its section, and the number it recorded keeps a
+    /// later frame of the same press from reopening a section the user closed.
+    pub section_seed_seen: Option<u64>,
 }
 
 /// One list's painted facts (design D3): the layout the view built for the rows
@@ -622,6 +628,31 @@ impl ListStates {
         });
     }
 
+    /// Open the section a Hero body's frame seeds (change
+    /// `shows-hero-season-sections` design D9): a tree season press stores the
+    /// press's season as the body's seed, and the window applies one seed once.
+    ///
+    /// A seed whose press number this list already applied is a later frame of
+    /// the same press, so it writes nothing: a section the user closed after
+    /// that press stays closed, and a second press raises the number and opens
+    /// the section again. The seed arrives with its own number, so it needs no
+    /// landed rows and stands ahead of the body's default.
+    ///
+    /// The seed is a frame mirror's write, like [`ListStates::seed_sections`],
+    /// so it goes through [`ListStates::mirror`].
+    pub fn apply_section_seed(&self, id: &GuiListId, seed: Option<GuiSectionSeed>) {
+        let Some(seed) = seed else {
+            return;
+        };
+        self.mirror(id, |state| {
+            if state.section_seed_seen == Some(seed.press) {
+                return;
+            }
+            state.sections = Some(Some(seed.key));
+            state.section_seed_seen = Some(seed.press);
+        });
+    }
+
     /// Replace the `/` filter's text.
     pub fn set_filter(&self, id: &GuiListId, text: String) {
         self.write(id, |state| state.filter = text);
@@ -717,18 +748,19 @@ pub fn default_section(rows: &[GuiListRowFrame]) -> Option<GuiRowKey> {
 /// `artist-page-album-sections` design D4): the default is the playing track's
 /// album, or the body's only album.
 ///
-/// A body's tracks arrive after its headings, so a first paint can carry every
-/// heading with no track row under it — and then [`default_section`] would
-/// open the wrong section, or none. The core says whether every track list has
-/// landed (`tracks_landed`), so the window does not infer it from the rows: an
-/// album that landed with no track counts as arrived. The default is decidable
-/// while a row is playing, while the body carries one album heading or none
-/// (the album page's own tracklist opens none), and once `tracks_landed` holds.
+/// A body's rows arrive after its headings, so a first paint can carry every
+/// heading with no row under it — and then [`default_section`] would
+/// open the wrong section, or none. The core says whether every section's rows
+/// have landed (`sections_landed`), so the window does not infer it from the
+/// rows: a section that landed with no row counts as arrived. The default is
+/// decidable while a row is playing, while the body carries one section heading
+/// or none (the album page's own tracklist opens none), and once
+/// `sections_landed` holds.
 #[must_use]
-pub fn sections_decidable(rows: &[GuiListRowFrame], tracks_landed: bool) -> bool {
+pub fn sections_decidable(rows: &[GuiListRowFrame], sections_landed: bool) -> bool {
     if rows.iter().any(|row| row.playing) {
         return true;
     }
     let headers = rows.iter().filter(|row| row.heads_section()).count();
-    headers < 2 || tracks_landed
+    headers < 2 || sections_landed
 }

@@ -64,6 +64,7 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame, GuiHeroMetaFrame,
+    GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
@@ -204,15 +205,19 @@ fn hero_frame(
         favourite: None,
         body: GuiHeroBodyFrame::Tracklist {
             list: hero_body(hero, playing_track_id, projection.track.as_deref()),
-            tracks_landed: tracks_landed(hero),
+            sections_landed: sections_landed(hero),
+            section_seed: None,
+            // A Music section's rows are its plain track rows (change
+            // `shows-hero-season-sections` design D4, D6).
+            section_rows: GuiSectionRowsFrame::Plain,
         },
     })
 }
 
-/// Whether every track list the Hero's body paints has landed (change
+/// Whether every section the Hero's body paints has landed (change
 /// `artist-page-album-sections` design D4): the picked album's, or each album
 /// of the artist page's.
-fn tracks_landed(hero: &GuiMusicHero) -> bool {
+fn sections_landed(hero: &GuiMusicHero) -> bool {
     match &hero.subject {
         GuiMusicHeroSubject::Album(album) => album.tracks_landed,
         GuiMusicHeroSubject::Artist(page) => page.albums.iter().all(|album| album.tracks_landed),

@@ -2,6 +2,8 @@
 //! field paints, named by the `data-field` attribute that keys its token values
 //! in `assets/app.css`.
 
+use crate::window::truncate::TextStyle;
+
 /// The field's look: the one box the window's text fields paint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FieldLook {
@@ -27,6 +29,17 @@ impl FieldLook {
             Self::Search => "search",
             Self::Menu => "menu",
             Self::Settings => "settings",
+        }
+    }
+
+    /// The type the input's text and its hint paint at, for the measure: the
+    /// look's `--field-input-font-family` and `--field-input-font-size` token
+    /// values in `assets/app.css`.
+    pub(super) fn text_style(self) -> TextStyle {
+        match self {
+            Self::Filter | Self::Menu => TextStyle::sans(14.0, 400.0),
+            Self::Search => TextStyle::sans(13.0, 400.0),
+            Self::Settings => TextStyle::mono(13.0, 400.0),
         }
     }
 }
