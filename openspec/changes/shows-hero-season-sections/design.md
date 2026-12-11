@@ -209,9 +209,9 @@ Rejected by decision A of the proposal: the Hero's buttons are series-wide.
 landed and is not in flight, one season per pass, exactly as `ensure_root`
 opens one member library per pass. Each landing raises
 `ClientLibraryEffect::SeriesContentChanged`, which re-runs the ladder for the
-next season. The core sets `sections_landed` from `App::series_season_landed`
-across the series' seasons, so a season that landed with no episode counts as
-arrived.
+next season. `sections_landed` is true when the cached detail holds an episode
+list for each of the series' seasons, so a season that landed with no episode
+counts as arrived.
 
 A season's already-cached list is never re-requested
 (`fetch_series_season_episodes` dedupes), and a season whose fetch failed counts

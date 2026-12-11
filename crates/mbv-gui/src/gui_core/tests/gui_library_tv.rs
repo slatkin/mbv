@@ -198,6 +198,43 @@ fn selecting_a_series_lands_its_seasons_and_its_first_seasons_episodes() {
     );
 }
 
+/// A TV app on the All root with `series-a` selected and its detail cached: the
+/// named seasons, none with a landed episode list.
+fn selected_series_app(http: &MockHttp, season_ids: &[&str]) -> App {
+    let mut app = tv_app(http);
+    // The destination's settled root mode: the open step forces All before
+    // any frame pass runs, so the frame ensure starts no root reload here.
+    app.edit_library_for_test(0, |library| {
+        library.tv_content_mode = Some(TvContentMode::All);
+        library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
+    });
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.tv_shows.insert(
+            0,
+            crate::gui_core::gui_library::GuiTvShowsSelection {
+                series_id: Some("series-a".into()),
+                ..Default::default()
+            },
+        );
+    });
+    let seasons = season_ids
+        .iter()
+        .map(|id| {
+            let mut season = make_item(id, "Season");
+            season.id = (*id).into();
+            season
+        })
+        .collect();
+    app.seed_series_detail_for_test(
+        "series-a",
+        SeriesDetail {
+            seasons,
+            episodes: std::collections::HashMap::new(),
+        },
+    );
+    app
+}
+
 /// The frame path's ensure loads the selected series' first season without a
 /// select (design D14): D12's chain landed the detail and stopped there, so
 /// the first season was selected but never fetched and the Hero's Workspace
@@ -212,33 +249,7 @@ fn the_frame_path_loads_the_first_seasons_episodes_without_a_select() {
         200,
         r#"{"Items":[{"Id":"ep-1a","Name":"Episode one","Type":"Episode"}],"TotalRecordCount":1}"#,
     );
-    let mut app = tv_app(&http);
-    // The destination's settled root mode: the open step forces All before
-    // any frame pass runs, so the frame ensure starts no root reload here.
-    app.edit_library_for_test(0, |library| {
-        library.tv_content_mode = Some(TvContentMode::All);
-    });
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
-    });
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.tv_shows.insert(
-            0,
-            crate::gui_core::gui_library::GuiTvShowsSelection {
-                series_id: Some("series-a".into()),
-                ..Default::default()
-            },
-        );
-    });
-    let mut season = make_item("Season 1", "Season");
-    season.id = "season-1".into();
-    app.seed_series_detail_for_test(
-        "series-a",
-        SeriesDetail {
-            seasons: vec![season],
-            episodes: std::collections::HashMap::new(),
-        },
-    );
+    let mut app = selected_series_app(&http, &["season-1"]);
 
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
@@ -279,31 +290,7 @@ fn the_frame_path_loads_every_seasons_episodes_one_pass_at_a_time() {
         200,
         r#"{"Items":[{"Id":"ep-2a","Name":"Second","Type":"Episode"}],"TotalRecordCount":1}"#,
     );
-    let mut app = tv_app(&http);
-    app.edit_library_for_test(0, |library| {
-        library.tv_content_mode = Some(TvContentMode::All);
-        library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
-    });
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.tv_shows.insert(
-            0,
-            crate::gui_core::gui_library::GuiTvShowsSelection {
-                series_id: Some("series-a".into()),
-                ..Default::default()
-            },
-        );
-    });
-    let mut first = make_item("Season 1", "Season");
-    first.id = "season-1".into();
-    let mut second = make_item("Season 2", "Season");
-    second.id = "season-2".into();
-    app.seed_series_detail_for_test(
-        "series-a",
-        SeriesDetail {
-            seasons: vec![first, second],
-            episodes: std::collections::HashMap::new(),
-        },
-    );
+    let mut app = selected_series_app(&http, &["season-1", "season-2"]);
 
     // The first pass starts the first season alone, and its landing lets the
     // next pass start the second.
@@ -331,8 +318,8 @@ fn the_frame_path_loads_every_seasons_episodes_one_pass_at_a_time() {
     land(&mut app);
 
     assert!(
-        app.series_season_landed("series-a", "season-1")
-            && app.series_season_landed("series-a", "season-2"),
+        app.series_detail("series-a")
+            .is_some_and(|detail| detail.episodes.len() == 2),
         "every season's list lands"
     );
     crate::gui_core::test_support::ensure_gui_destination(

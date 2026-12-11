@@ -107,7 +107,10 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
         },
         // Every section has landed its own list, even a season that landed
         // with no episode (design D8).
-        sections_landed: workspace.seasons.iter().all(|season| season.landed),
+        sections_landed: workspace
+            .seasons
+            .iter()
+            .all(|season| season.episodes.is_some()),
         // The section a tree season press opened, while this is that press's
         // series (design D9). A build never changes or clears the stored seed.
         section_seed: workspace.section_seed.clone(),
@@ -155,6 +158,7 @@ fn season_rows(workspace: &GuiShowsWorkspace, playing: Option<&str>) -> Vec<GuiL
             season
                 .episodes
                 .iter()
+                .flatten()
                 .map(|episode| season_episode_row(episode, playing)),
         );
     }
@@ -185,7 +189,7 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
         play: None,
         playing: false,
         span: None,
-        art: season.art.clone(),
+        art: Some(season.art.clone()),
         expandable: true,
         hover_actions: GuiRowActionsFrame {
             actions: vec![

@@ -537,7 +537,7 @@ impl fmt::Display for GuiChoiceKey {
 
 /// The mark one dropdown entry paints on its leading edge (design D6): the
 /// multi-choice checkbox of a collection selector, or the single-choice radio
-/// of a view or season selector.
+/// of a view selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiChoiceMarkFrame {
     /// A checkbox: every collection the selection holds is checked.

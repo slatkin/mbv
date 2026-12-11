@@ -6,10 +6,6 @@
 
 use super::*;
 
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowRole,
-};
-
 /// The artist page's Tracklist body identity (change
 /// `artist-page-album-sections` design D4): the list whose album sections the
 /// Hero seeds.
@@ -21,34 +17,6 @@ const ALBUMS: [&str; 2] = ["First", "Second"];
 /// The body's key for one of its album sections.
 fn album_key(album: &str) -> GuiRowKey {
     GuiRowKey::new(format!("album:{album}"))
-}
-
-/// One row of the artist page's body, with every field the sections' rule
-/// reads left at its plain value.
-fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key,
-        role,
-        expandable: false,
-        art: None,
-        cells: GuiRowCellsFrame {
-            facts: Vec::new(),
-            number: None,
-            subtitle: None,
-            title: title.to_owned(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        depth: 0,
-        description: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        play: None,
-        playing: false,
-        span: None,
-    }
 }
 
 /// One album heading: the expandable `Heading` row an artist page builds per

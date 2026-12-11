@@ -181,7 +181,7 @@ fn trail_slots(
 /// entry's key. The frame carries the mark its entries paint and, on a selector
 /// that narrows, the filter row above them. The WORKSPACE level's header band
 /// paints the same dropdowns for its body frame's choices.
-pub(in crate::window::components::list) fn choice_dropdown(
+fn choice_dropdown(
     choice: &GuiChoiceFrame,
     state: &ListState,
     id: &GuiListId,

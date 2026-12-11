@@ -65,9 +65,8 @@ pub struct LibraryDropdownProps {
     /// Whether the trigger sits at the wrapper's trailing edge and the popover
     /// anchors to the trigger's right. The collection and view dropdowns sit in
     /// the list header's trailing slot. The Mini arrangement's destination
-    /// dropdown and the Shows Hero's season dropdown lead their bands instead,
-    /// so a trigger that names `false` and its open popover both sit at the
-    /// band's left edge.
+    /// dropdown leads its band instead, so a trigger that names `false` and its
+    /// open popover both sit at the band's left edge.
     #[props(default = true)]
     pub align_end: bool,
 }

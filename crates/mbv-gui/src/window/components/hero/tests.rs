@@ -29,7 +29,8 @@ use crate::bridge::frame::hero::{
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiHeroAct;
 use crate::core_thread::CoreInput;
@@ -99,6 +100,34 @@ fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+    }
+}
+
+/// One row of a sectioned body, with every field the sections' rule reads left
+/// at its plain value.
+fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key,
+        role,
+        expandable: false,
+        art: None,
+        cells: GuiRowCellsFrame {
+            facts: Vec::new(),
+            number: None,
+            subtitle: None,
+            title: title.to_owned(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        depth: 0,
+        description: None,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+        play: None,
+        playing: false,
+        span: None,
     }
 }
 

@@ -48,7 +48,7 @@ pub const HEADING_STYLE: &str =
 /// measure a truncated name reads. Keep it in step with the painted
 /// `SECTION_TITLE_STYLE` in `workspace/section_header.rs`.
 #[must_use]
-pub fn album_header_text_style(size: f32) -> TextStyle {
+pub fn section_header_text_style(size: f32) -> TextStyle {
     TextStyle::sans(size, 500.0)
 }
 

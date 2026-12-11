@@ -272,10 +272,6 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
         [("season-1", "Season 1"), ("season-2", "Season 2"),],
         "the Workspace holds one section per season, under the Service's names"
     );
-    assert!(
-        workspace.seasons[0].art.is_some(),
-        "a season section carries its own thumb"
-    );
     assert_eq!(
         workspace.seasons[0].episode_count,
         Some(2),
@@ -284,6 +280,7 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     let states: Vec<MediaSemanticState> = workspace.seasons[0]
         .episodes
         .iter()
+        .flatten()
         .map(|row| row.state.clone())
         .collect();
     assert_eq!(
@@ -297,12 +294,8 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
         "the landed section's rows carry the played/progress states"
     );
     assert!(
-        workspace.seasons[0].landed && !workspace.seasons[1].landed,
+        workspace.seasons[0].episodes.is_some() && workspace.seasons[1].episodes.is_none(),
         "only the season whose list landed counts as arrived"
-    );
-    assert!(
-        workspace.seasons[1].episodes.is_empty(),
-        "an unlanded season holds no episode row"
     );
 
     // The painted Hero (design D3, D6; change `shows-hero-season-sections`

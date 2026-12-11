@@ -16,8 +16,8 @@
 //! under the level's own header band. The scroll position comes from the
 //! window's list map (design D11, keyed by the body frame's own [`GuiListId`]),
 //! and the two DOM reports go back into it: the measured viewport and the
-//! native offset. The table reports no rows in view (its rows paint no art and
-//! open nothing), and it paints no filter, sort, or tree control — a body's
+//! native offset. The `Seasons` look reports its rows in view for its section
+//! images, and the table paints no filter, sort, or tree control — a body's
 //! header carries none.
 //!
 //! The table is an `Enqueue` drag source (`gui-native-drag-and-drop` design D3):
@@ -188,7 +188,9 @@ pub fn WorkspaceView(
         padding: "2px 0 0".to_owned(),
         on_measure,
         on_scroll,
-        report_rows_in_view: false,
+        // A season header paints its image, which the core fetches for the
+        // rows this report names.
+        report_rows_in_view: look == WorkspaceLook::Seasons,
     };
 
     rsx! {

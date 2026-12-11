@@ -36,8 +36,8 @@ pub(super) fn workspace_header(
 ) -> Element {
     rsx! {
         div {
-            class: "flex flex-none flex-col",
-            style: "gap: 8px; padding: 8px 12px 0;",
+            class: "flex-none",
+            style: "padding: 8px 12px 0;",
             "data-workspace-header": "",
             if frame.notice.is_none() && look == WorkspaceLook::Table {
                 div {

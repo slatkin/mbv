@@ -14,9 +14,7 @@ use super::super::artwork::{GuiRowMediaKind, emby_row_source, row_art};
 use super::super::hero_facts::hero_facts_series;
 use super::super::home::artwork_shape;
 use super::keys::season_section_row_id;
-use super::{
-    GuiShowsHero, GuiShowsProjection, GuiShowsSeasonSection, GuiShowsWorkspace, episode_row,
-};
+use super::{GuiShowsHero, GuiShowsProjection, GuiShowsSeasonSection, GuiShowsWorkspace};
 use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{GuiRowKey, GuiRowThumbFrame};
@@ -134,30 +132,18 @@ impl GuiCore {
         let seasons = detail
             .seasons
             .iter()
-            .map(|season| GuiShowsSeasonSection {
-                season_id: season.id.clone(),
-                // The Service's own name, because no static `Season` label
-                // leads the section header (design D2).
-                name: season.name.clone(),
-                episode_count: detail
-                    .episodes
-                    .get(&season.id)
-                    .map(Vec::len)
-                    .or_else(|| super::listed_child_count(season)),
-                overview: description_line(&season.overview),
-                art: Some(season_art(&self.app, season)),
-                episodes: detail
-                    .episodes
-                    .get(&season.id)
-                    .map(|episodes| {
-                        episodes
-                            .iter()
-                            .enumerate()
-                            .map(|(position, episode)| episode_row(episode, position))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                landed: self.app.series_season_landed(series_id, &season.id),
+            .map(|season| {
+                let (episodes, episode_count) = super::season_episodes(detail, season);
+                GuiShowsSeasonSection {
+                    season_id: season.id.clone(),
+                    // The Service's own name, because no static `Season` label
+                    // leads the section header (design D2).
+                    name: season.name.clone(),
+                    episode_count,
+                    overview: description_line(&season.overview),
+                    art: season_art(&self.app, season),
+                    episodes,
+                }
             })
             .collect();
         Some(GuiShowsWorkspace {

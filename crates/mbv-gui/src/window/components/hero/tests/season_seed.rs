@@ -7,9 +7,6 @@
 use super::*;
 
 use crate::bridge::frame::hero::GuiSectionSeed;
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowRole,
-};
 
 /// The series body's identity: the list whose season sections the Hero seeds.
 const SERIES_BODY: &str = "series-body";
@@ -23,34 +20,6 @@ const PRESSED: usize = 1;
 /// The body's key for one of its season sections.
 fn season_key(season: usize) -> GuiRowKey {
     GuiRowKey::new(format!("shows-season:{}", SEASONS[season]))
-}
-
-/// One row of the series body, with every field the sections' rule reads left
-/// at its plain value.
-fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key,
-        role,
-        expandable: false,
-        art: None,
-        cells: GuiRowCellsFrame {
-            facts: Vec::new(),
-            number: None,
-            subtitle: None,
-            title: title.to_owned(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        depth: 0,
-        description: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        play: None,
-        playing: false,
-        span: None,
-    }
 }
 
 /// One season's heading: the expandable `Heading` row the series body builds

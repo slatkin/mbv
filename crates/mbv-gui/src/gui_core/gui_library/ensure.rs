@@ -470,7 +470,7 @@ impl GuiDestinationLoads for ShowsLoads {
                 .seasons
                 .iter()
                 .find(|season| {
-                    !app.series_season_landed(&series_id, &season.id)
+                    !detail.episodes.contains_key(&season.id)
                         && !app.series_season_loading(&series_id, &season.id)
                 })
                 .map(|season| season.id.clone())

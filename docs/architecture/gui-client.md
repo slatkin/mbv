@@ -2613,7 +2613,7 @@ user left them. The accordion keeps at most one section open. The default is
 the playing track's album, else the body's only album, else no section. The
 store writes the default once it is decidable — a playing row is present, or
 the body holds only one album, or the core reports every track list landed
-(`GuiHeroBodyFrame::Tracklist`'s `tracks_landed`) — because the tracks arrive after the
+(`GuiHeroBodyFrame::Tracklist`'s `sections_landed`) — because the tracks arrive after the
 headings. The core sets that fact from its track cache, so an album whose list
 landed with no track counts as landed; a failed first load does not, and it
 counts once a later load succeeds. The window never reads it from the row

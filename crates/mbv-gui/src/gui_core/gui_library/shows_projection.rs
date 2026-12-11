@@ -19,6 +19,7 @@ pub use self::keys::GuiShowsSection;
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::QueueItem;
+use mbv_ui_model::browse::SeriesDetail;
 use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::ui_util::{
     description_line, fmt_duration_short, premiere_number_label, row_date,
@@ -121,12 +122,10 @@ pub struct GuiShowsSeasonSection {
     pub overview: Option<String>,
     /// The season's thumb: the row art its own row source addresses, through
     /// the one thumb builder every Library row paints.
-    pub art: Option<GuiRowThumbFrame>,
+    pub art: GuiRowThumbFrame,
     /// The season's episodes in their fetch order (the season fetch's
-    /// `IndexNumber` ascending); empty while that fetch has not landed.
-    pub episodes: Vec<GuiShowsEpisodeRow>,
-    /// Whether this season's episode list has landed, even when it holds none.
-    pub landed: bool,
+    /// `IndexNumber` ascending); `None` until that fetch lands.
+    pub episodes: Option<Vec<GuiShowsEpisodeRow>>,
 }
 
 /// One episode row of a season (design D12, change `shows-hero-season-sections`
@@ -455,21 +454,14 @@ impl GuiCore {
                 detail
                     .seasons
                     .iter()
-                    .map(|season| GuiShowsSeasonNode {
-                        episode_count: detail
-                            .episodes
-                            .get(&season.id)
-                            .map(Vec::len)
-                            .or_else(|| listed_child_count(season)),
-                        id: season.id.clone(),
-                        name: season.name.clone(),
-                        episodes: detail.episodes.get(&season.id).map(|episodes| {
-                            episodes
-                                .iter()
-                                .enumerate()
-                                .map(|(position, episode)| episode_row(episode, position))
-                                .collect()
-                        }),
+                    .map(|season| {
+                        let (episodes, episode_count) = season_episodes(detail, season);
+                        GuiShowsSeasonNode {
+                            id: season.id.clone(),
+                            name: season.name.clone(),
+                            episodes,
+                            episode_count,
+                        }
                     })
                     .collect::<Vec<_>>()
             })
@@ -488,6 +480,27 @@ impl GuiCore {
             media: GuiRowMediaKind::Video,
         }
     }
+}
+
+/// One season of a cached series detail: its episode rows in fetch order, `None`
+/// until that list lands, and its episode count — the landed list's length, else
+/// the count the season listing gave.
+fn season_episodes(
+    detail: &SeriesDetail,
+    season: &EmbyItem,
+) -> (Option<Vec<GuiShowsEpisodeRow>>, Option<usize>) {
+    let episodes: Option<Vec<_>> = detail.episodes.get(&season.id).map(|episodes| {
+        episodes
+            .iter()
+            .enumerate()
+            .map(|(position, episode)| episode_row(episode, position))
+            .collect()
+    });
+    let count = episodes
+        .as_ref()
+        .map(Vec::len)
+        .or_else(|| listed_child_count(season));
+    (episodes, count)
 }
 
 /// The child count the Service gave with a listed series or season.

@@ -46,7 +46,7 @@ pub(super) fn press(
         session.cancel();
     }
     // A press outside the collection dropdown closes it and clears its filter
-    // text, a press outside the view popover or the season dropdown closes it,
+    // text, a press outside the view popover closes it,
     // wherever in the window the press lands (gui-collection-dropdown design
     // D7, D8; gtds design D15). The Search control is not a popover, so an
     // outside press leaves its expansion as it is (user request 2026-11-30).

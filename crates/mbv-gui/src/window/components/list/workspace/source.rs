@@ -100,6 +100,8 @@ pub(super) struct Section {
     pub(super) position: usize,
     /// Whether the accordion holds this section open.
     pub(super) open: bool,
+    /// Whether the header paints its open block below the title line.
+    pub(super) block: bool,
     /// The body list whose section state a press writes.
     pub(super) id: GuiListId,
 }
@@ -124,14 +126,12 @@ pub(super) fn workspace_rows(
         .rows
         .iter()
         .map(|row| {
-            let section = section_of(row, &mut position, open, &frame.id);
+            let section = section_of(row, &mut position, look, open, &frame.id);
             let mut painted =
                 ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section));
-            // The open season's block (design D5): it belongs to the `Seasons`
-            // look alone, and the level adds its height to that one row.
-            if painted.extra.section().is_some_and(|section| section.open)
-                && look == WorkspaceLook::Seasons
-            {
+            // The open season's block (design D5): the level adds its height
+            // to that one row.
+            if painted.extra.section().is_some_and(|section| section.block) {
                 painted.extra_height = SECTION_BLOCK_HEIGHT;
             }
             painted
@@ -144,6 +144,7 @@ pub(super) fn workspace_rows(
 fn section_of(
     row: &GuiListRowFrame,
     position: &mut usize,
+    look: WorkspaceLook,
     open: Option<&GuiRowKey>,
     id: &GuiListId,
 ) -> Option<Section> {
@@ -152,9 +153,12 @@ fn section_of(
     }
     let at = *position;
     *position += 1;
+    let open = open == Some(&row.key);
     Some(Section {
         position: at,
-        open: open == Some(&row.key),
+        open,
+        // The block belongs to the `Seasons` look alone.
+        block: open && look == WorkspaceLook::Seasons,
         id: id.clone(),
     })
 }

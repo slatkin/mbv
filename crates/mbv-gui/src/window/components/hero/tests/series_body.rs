@@ -6,10 +6,6 @@
 
 use super::*;
 
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowRole,
-};
-
 /// The series body's identity: the list whose sections the fixture's Hero
 /// paints.
 const SERIES_BODY: &str = "series-body";
@@ -17,27 +13,8 @@ const SERIES_BODY: &str = "series-body";
 /// One row of the body: a season header over the episode under it.
 fn section_row(key: &str, role: GuiRowRole, expandable: bool) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(key),
-        role,
         expandable,
-        art: None,
-        cells: GuiRowCellsFrame {
-            facts: Vec::new(),
-            number: None,
-            subtitle: None,
-            title: key.to_owned(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        depth: 0,
-        description: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        play: None,
-        playing: false,
-        span: None,
+        ..plain_row(GuiRowKey::new(key), role, key)
     }
 }
 

@@ -231,24 +231,14 @@ fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
         .collect()
 }
 
-/// One episode row of the tree: a leaf at depth three. The tree paints no
-/// playing mark, so its rows are never the playing row.
+/// One episode row of the tree: a leaf at depth three, with the number and the
+/// runtime in the number and trailing cells, and the carried played or resume
+/// state. The tree paints no playing mark, so its rows are never the playing row.
 fn tree_episode_row(branch: ShowsBranch, episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
-    episode_row(
-        GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
-        3,
-        episode,
-    )
-}
-
-/// The cells a tree episode row carries: the number and the runtime in the
-/// number and trailing cells, and the carried played or resume state. The tree
-/// paints no playing mark, so no row here is the playing row.
-fn episode_row(key: GuiRowKey, depth: usize, episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
     GuiListRowFrame {
-        key,
+        key: GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
         role: GuiRowRole::Leaf,
-        depth,
+        depth: 3,
         cells: GuiRowCellsFrame {
             number: Some(episode.number.to_string()),
             title: episode.name.clone(),

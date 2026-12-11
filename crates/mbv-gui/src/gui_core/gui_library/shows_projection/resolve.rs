@@ -31,8 +31,8 @@ use crate::gui_core::{
 use mbv_ui_msg::QueueInsertAt;
 
 use super::keys::{
-    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id,
-    season_section_row_id, series_row_id, upcoming_row_id,
+    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, season_section_id,
+    series_row_id, upcoming_row_id,
 };
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 
@@ -352,6 +352,14 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
+    // The body's scroll reports need no projection: a season section key names
+    // its season itself, and the body is no tree, so no open parent row asks for
+    // a load.
+    match act {
+        GuiHeroAct::Body(GuiListAct::RowsInView(keys)) => return Some(body_rows_in_view(keys)),
+        GuiHeroAct::Body(GuiListAct::OpenRowsInView(_)) => return None,
+        _ => {}
+    }
     let projection = core.gui_shows_projection(lib_idx);
     let hero = projection.hero.as_ref();
     match act {
@@ -365,16 +373,17 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     }
 }
 
-/// The Hero's action row (design D12): Play, Shuffle, and Enqueue act on the
-/// item the Hero names. Shuffle rides a series Hero alone, whose target is the
-/// series (a collection), so it runs the series' own shuffle.
+/// The Hero's action row (design D12; change `shows-hero-season-sections` design
+/// D7): Play, Shuffle, and Enqueue act on the picked row — the series on a series
+/// Hero and the episode on an episode Hero. A series is a folder, so the shared
+/// folder paths expand it into every episode. Shuffle rides a series Hero alone.
 fn hero_action(
     lib_idx: usize,
     hero: Option<&GuiShowsHero>,
     selected: Option<&str>,
     id: &GuiHeroActionId,
 ) -> Option<GuiLibraryCommand> {
-    let item_id = action_target(selected)?;
+    let item_id = selected?.to_owned();
     match id.as_str() {
         HERO_PLAY => Some(play(lib_idx, &item_id)),
         HERO_SHUFFLE if hero.is_some_and(|hero| hero.workspace.is_some()) => {
@@ -389,15 +398,6 @@ fn hero_action(
         )),
         _ => None,
     }
-}
-
-/// The item the Hero's buttons act on (change `shows-hero-season-sections`
-/// design D7): the picked row — the series on a series Hero and the episode on
-/// an episode Hero — because a series is a folder, so the shared folder paths
-/// expand it into every episode. A season header's own controls act on their
-/// season instead.
-fn action_target(selected: Option<&str>) -> Option<String> {
-    selected.map(ToOwned::to_owned)
 }
 
 /// The favourite heart (emby-favourites design D10): the write carries the state
@@ -424,14 +424,9 @@ fn body_act(
     match act {
         GuiListAct::Activate(key) => body_play(lib_idx, hero, key),
         GuiListAct::RowAction(key, action) => body_row_action(lib_idx, hero, key, *action),
-        // The body's rows in view are its season sections' images (change
-        // `shows-hero-season-sections` design D2), which no row art request
-        // names otherwise.
-        GuiListAct::RowsInView(keys) => Some(body_rows_in_view(hero, keys)),
         // The body keeps no cursor, so a press changes nothing; it paints no
         // row menu, no dropdown, and no header control, carries no open control
-        // and no rename draft, and offers no List layout. Its body is no tree,
-        // so no open parent row asks for a load.
+        // and no rename draft, and offers no List layout.
         GuiListAct::Press(..)
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
@@ -444,6 +439,8 @@ fn body_act(
         | GuiListAct::Layout(_)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenCollection(..)
+        // `resolve_hero` handles the two scroll reports.
+        | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
@@ -451,14 +448,12 @@ fn body_act(
 }
 
 /// The body's rows in view (change `shows-hero-season-sections` design D2): the
-/// season header keys the carried workspace paints, because a season's header is
-/// the body's only row that carries a thumb. An episode leaf carries none, and a
-/// key the carried workspace no longer holds names no season, so neither asks
-/// for art.
-fn body_rows_in_view(hero: Option<&GuiShowsHero>, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+/// season header keys, because a season's header is the body's only row that
+/// carries a thumb. An episode leaf carries none, so it asks for no art.
+fn body_rows_in_view(keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
-        .filter(|key| body_season(hero, key).is_some())
+        .filter(|key| season_section_id(key.as_str()).is_some())
         .map(|key| key.as_str().to_owned())
         .collect();
     GuiLibraryCommand::RowsInView {
@@ -495,15 +490,16 @@ fn body_row_action(
 }
 
 /// The season a body header key names (change `shows-hero-season-sections`
-/// design D7): the section keys `keys::season_section_row_id` mints, matched
+/// design D7): the season `keys::season_section_id` reads from the key, matched
 /// inside the carried workspace. A key the carried workspace no longer holds
 /// names no season.
 fn body_season<'a>(hero: Option<&'a GuiShowsHero>, key: &GuiRowKey) -> Option<&'a str> {
     let workspace = hero?.workspace.as_ref()?;
+    let season_id = season_section_id(key.as_str())?;
     workspace
         .seasons
         .iter()
-        .find(|season| season_section_row_id(&season.season_id) == key.as_str())
+        .find(|season| season.season_id == season_id)
         .map(|season| season.season_id.as_str())
 }
 
@@ -515,7 +511,7 @@ fn body_episode<'a>(hero: Option<&'a GuiShowsHero>, key: &GuiRowKey) -> Option<&
     workspace
         .seasons
         .iter()
-        .flat_map(|season| season.episodes.iter())
+        .flat_map(|season| season.episodes.iter().flatten())
         .find(|episode| episode.episode_id == key.as_str())
         .map(|episode| episode.episode_id.as_str())
 }

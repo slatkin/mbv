@@ -49,12 +49,11 @@ use crate::window::components::typed_text::TypedText;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
-use crate::window::theme::{album_header_text_style, canvas_var};
+use crate::window::theme::{canvas_var, section_header_text_style};
 use crate::window::truncate::Truncate;
 
 use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
 use super::source::{Section, WorkspaceCells};
-use super::view::WorkspaceLook;
 
 /// The header line's font size, in CSS pixels: the name and the subtitle read at
 /// it, one step above the track rows' titles (design D6, user request
@@ -75,7 +74,7 @@ const HEADER_GAP_PX: f32 = 8.0;
 /// The name's face and weight (design D6): the app's body face
 /// ([`--font-sans`]) at the heading weight, with no letter spacing — a track
 /// row's title carries none either. The measure a truncated name reads is
-/// [`theme::album_header_text_style`](crate::window::theme::album_header_text_style)
+/// [`theme::section_header_text_style`](crate::window::theme::section_header_text_style)
 /// — keep the two in step.
 const SECTION_TITLE_STYLE: &str = "font-family: var(--font-sans); font-weight: 500;";
 
@@ -107,25 +106,16 @@ pub(super) const SECTION_BLOCK_HEIGHT: f32 =
 /// The facts line's height, in logical pixels: one line of the block's text.
 const SECTION_BLOCK_FACTS_HEIGHT_PX: f32 = DESCRIPTION_LINE_HEIGHT;
 
-/// The text column's height, in logical pixels: the block's own height less its
-/// padding, which is what the overview and the facts share.
-const SECTION_BLOCK_TEXT_HEIGHT_PX: f32 = SECTION_BLOCK_HEIGHT - 2.0 * SECTION_BLOCK_PADDING_PX;
-
 /// The gap between the block's overview and its facts, in logical pixels.
 const SECTION_BLOCK_TEXT_GAP_PX: f32 = 6.0;
 
-/// The lines the overview fills before the block cuts it (design D5): the text
-/// column's height above the facts line and the gap between them. The overview
-/// wraps to the text column's width, and the block cuts the rest, because Blitz
-/// paints no line clamp.
-const SECTION_BLOCK_OVERVIEW_LINES: f32 =
-    (SECTION_BLOCK_TEXT_HEIGHT_PX - SECTION_BLOCK_FACTS_HEIGHT_PX - SECTION_BLOCK_TEXT_GAP_PX)
-        / DESCRIPTION_LINE_HEIGHT;
-
-/// The overview's cut height, in logical pixels: the lines it fills at their line
-/// height, which the block sets as the text box's `max-height`.
+/// The overview's cut height, in logical pixels (design D5): the text column —
+/// as tall as the image — above the facts line and the gap between them, which
+/// the block sets as the text box's `max-height`. The overview wraps to the
+/// column's width, and the block cuts the rest, because Blitz paints no line
+/// clamp.
 pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
-    SECTION_BLOCK_OVERVIEW_LINES * DESCRIPTION_LINE_HEIGHT;
+    SECTION_BLOCK_IMAGE_HEIGHT_PX - SECTION_BLOCK_FACTS_HEIGHT_PX - SECTION_BLOCK_TEXT_GAP_PX;
 
 /// The header's one line (design D6): the section's name in the colour of its
 /// position, its subtitle while the Service names one, and the chevron its open
@@ -166,11 +156,8 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     // end beside the button, so a press on one never reaches the press that
     // toggles the section.
     let actions = paint.actions.clone();
-    // A season's open section heads its own block (design D5): the artist
-    // page's album headers head no block, so only the `Seasons` look paints
-    // one.
-    let block = (section.open && paint.row.extra.look() == WorkspaceLook::Seasons)
-        .then(|| section_block(paint));
+    // A season's open section heads its own block (design D5).
+    let block = section.block.then(|| section_block(paint));
     rsx! {
         div {
             class: "flex flex-col",
@@ -190,7 +177,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
                         text: cells.title.clone(),
                         class: "min-w-0 flex-1".to_owned(),
                         css: title_style,
-                        style: album_header_text_style(HEADER_FONT_PX),
+                        style: section_header_text_style(HEADER_FONT_PX),
                         attrs: vec![Attribute::new(
                             "data-list-heading",
                             cells.title.clone(),
@@ -251,7 +238,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
             {image}
             div {
                 class: "flex min-w-0 flex-1 flex-col",
-                style: "height: {SECTION_BLOCK_TEXT_HEIGHT_PX}px; gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
+                style: "height: {SECTION_BLOCK_IMAGE_HEIGHT_PX}px; gap: {SECTION_BLOCK_TEXT_GAP_PX}px;",
                 if let Some(overview) = overview {
                     div {
                         class: "min-w-0",
