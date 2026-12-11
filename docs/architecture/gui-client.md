@@ -1571,8 +1571,8 @@ select, play, or enqueue, so the Hero keeps its item.
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
 (`libIdx`, `row`) names a row key and gives the Hero its series, season, or
-episode; a series also starts its detail load, `showsSelectSeason` (`libIdx`, `seasonId`) moves the Workspace to
-that season's episodes, and `showsPlay`, `showsPlayNext`, and `showsQueue`
+episode; a series also starts its detail load, and `showsPlay`,
+`showsPlayNext`, and `showsQueue`
 (`libIdx`, `itemId`) run the shared library play, play-next, and enqueue
 paths on an episode. The GUI Shows tree loads the series list alone (design D8),
 so no view-mode command rides: the TUI keeps its own modes. The
@@ -2314,12 +2314,9 @@ tracklist paints the plain Tracklist look instead
 (*The artist page's album sections*).
 `LibraryWorkspaceTable` paints the list band's rows,
 `hero/actions.rs` the action buttons and the More actions control,
-`LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
-season and a filter field, one open state in `LibraryUiState.shows_seasons`):
-its static `Season` heading and its trigger lead the band, unlike a list
-header's trailing slot, and its trigger and its rows name a season by its
-number alone, or by the season's own name while the Service gives no number
-(user request 2026-12-11),
+`workspace/section_header.rs` the series Hero's one header per season, and
+`workspace/episode_row.rs` that season's detailed episode rows (the series
+Hero's season band, below),
 `RowHost` (`crates/mbv-gui/src/window/components/list/host.rs`) the one row painter of
 every list, `LibraryLetterHeading` the letter and section headings, and
 `LibraryVirtualList` the scroller of every list.
@@ -2328,6 +2325,22 @@ The episode row state is one module
 `episode_progress` read the played state and the resume percent an episode
 row and a Hero paint, whatever destination carries the row, so no other
 destination's Hero imports Shows logic.
+
+A Shows series Hero's body is the Workspace level's `Seasons` look: one
+expandable section per season over the level's accordion. A section header
+(`workspace/section_header.rs`) paints the season's name, its episode count
+while the Service or a landed list names one, and the state mark; while its
+section is open, a block under the title line holds the season's image, its
+overview cut to the block's height with a `max-height` and hidden overflow,
+and its facts. The header's hover Play, Enqueue, and Shuffle run on that
+season, while the Hero's action buttons stay series-wide. The season's
+episodes paint as detailed rows (`workspace/episode_row.rs`): the episode's
+name, its trailing runtime, and its description cut to two lines at a fixed
+line height, with the hover controls and the double-click play the base rows
+take. A season press in the Shows All tree seeds the Hero: the core carries
+the pressed series, season, and press number, and the window applies the
+seed before the default section and records the number, so one press opens
+the pressed season's section once.
 
 ### The top-level Library row and its art
 

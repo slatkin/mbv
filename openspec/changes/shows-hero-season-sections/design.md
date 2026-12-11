@@ -161,8 +161,9 @@ fact, or a header would paint two states that can disagree.
 The open block's height is added through the row's `extra_height` on an open
 season header: the level sets the block's height on that one row, so the closed
 headers keep their 28 px pitch and the virtual window, the scroll extent, and
-the drag source account for the open row's real height. The overview is cut to
-the block with `Truncate`, so a long overview never grows the row.
+the drag source account for the open row's real height. The overview wraps to
+the block's text column, and a `max-height` at the block's height with hidden
+overflow cuts the rest, so a long overview never grows the row.
 
 *Alternative: a second row per season for the block.* Rejected: the fold drops
 `Leaf` rows only, so a block row would need its own role, its own height, and a
@@ -175,7 +176,8 @@ paints its leaves through a new `workspace/episode_row.rs`:
 
 - One title line: the episode's name, its trailing runtime, and the playing
   mark while it plays.
-- The episode's description under it, cut to two lines with `Truncate`; no
+- The episode's description under it, wrapped and cut to two lines: a fixed
+  line height, a `max-height` at two lines, and hidden overflow; no
   description paints one line, and the row's height is the same either way.
 - The played mark and the resume percent come from the shared `RowPlay` parts,
   as every other row's do.
