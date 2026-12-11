@@ -586,7 +586,7 @@ The root-composed Panel that paints the playback transport in the Library column
 _Avoid_: player strip
 
 ### Library layout
-The pick on the Subsonic page's setup form that sets `[subsonic.music]` `levels`: groups, then albums (`["group", "album"]`), or albums only (`["album"]`). A choice changes only the form until its Save writes it, and the Subsonic Music libraries then show the new layout with no restart; a disabled Subsonic page shows it read-only. It decides the Music tree's shape, not the *List layout* of a flat list.
+The pick on the Emby and Subsonic pages' setup forms that sets `[emby.music]` or `[subsonic.music]` `levels`: groups, then albums (`["group", "album"]`), or albums only (`["album"]`). A choice changes only the form until its Save writes it, and that Service's Music libraries then show the new layout with no restart; a disabled page shows it read-only. It decides the Music tree's shape, not the *List layout* of a flat list.
 _Avoid_: library mode, view mode, folder view
 
 ### List layout

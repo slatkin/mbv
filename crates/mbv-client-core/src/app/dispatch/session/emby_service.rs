@@ -91,6 +91,60 @@ impl App {
         config.library_routes.clear();
     }
 
+    /// Write the Library layout a Save carried to `[emby.music]` and adopt it
+    /// as the shape every Emby Music library browses by (change
+    /// `unify-service-setup-lifecycle`, design D9; spec
+    /// `service-library-config`). A failed write keeps the shape that was in
+    /// force and reports it in a toast.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub(in crate::app) fn commit_emby_layout(&mut self, levels: Vec<String>) {
+        let (previous, snapshot) = {
+            let mut config = self.config.lock().unwrap();
+            let previous = std::mem::replace(&mut config.music_levels, levels);
+            (previous, config.clone())
+        };
+        if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            self.config.lock().unwrap().music_levels = previous;
+            self.flash(
+                format!("Could not save the Emby library layout: {error}"),
+                ToastSeverity::Warning,
+            );
+            return;
+        }
+        if previous != snapshot.music_levels {
+            self.apply_emby_layout(snapshot.music_levels);
+        }
+    }
+
+    /// Adopt `levels` as the Emby Music shape and drop what the old shape
+    /// listed: every Music library's browse levels, its album index, and the
+    /// Emby artist levels the warm-up filled, so the next load lists into the
+    /// new shape. The other Services' levels stay, as
+    /// `clear_subsonic_listings` keeps Emby's.
+    fn apply_emby_layout(&mut self, levels: Vec<String>) {
+        self.music_levels = levels;
+        for lib_idx in 0..self.libs.len() {
+            if self.libs[lib_idx].library.collection_type != "music" {
+                continue;
+            }
+            self.libs[lib_idx].nav_stack.clear();
+            let library_id = self.libs[lib_idx].library.id.clone();
+            self.album_indexes.remove(&library_id);
+        }
+        self.album_artist_cache
+            .retain(|key, _| key.service != ServiceKind::Emby);
+        self.album_artist_levels
+            .retain(|key, _| key.service != ServiceKind::Emby);
+        self.pending_level_artist_warmups
+            .retain(|(library, _)| library.service != ServiceKind::Emby);
+        self.level_artist_warmups_in_flight
+            .retain(|key| key.service != ServiceKind::Emby);
+    }
+
     pub(in crate::app) fn remove_emby_confirmed(&mut self) {
         let old_setup = self.config.lock().unwrap().emby_setup.clone();
         let old_token = mbv_config::load_service_secret(ServiceKind::Emby);
@@ -122,6 +176,7 @@ impl App {
         generation: SetupGeneration,
         candidate: crate::app::dispatch::session::service_startup::Startup,
         start_network: bool,
+        levels: Option<Vec<String>>,
     ) {
         if !self.emby_runtime.accepts(generation) {
             return;
@@ -141,6 +196,12 @@ impl App {
             return;
         }
         self.clear_emby_memory();
+        // The Save's Library layout lands with the setup it was saved beside
+        // and before the post-Ready step rebuilds the library tabs (change
+        // `unify-service-setup-lifecycle`, design D9).
+        if let Some(levels) = levels {
+            self.commit_emby_layout(levels);
+        }
         // The replacement reaches Ready through the same one post-Ready step a
         // launch and a first setup use (design D1), with no restart and no
         // second credential check.

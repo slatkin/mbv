@@ -10,14 +10,14 @@ use mbv_ui_model::settings::SettingsDestination;
 /// The fields a mounted setup form carries, as the Settings screen and its
 /// tests read them: the form's own values, its busy bit, the progress text of
 /// the attempt that runs, and the required check's refusal. The field count is
-/// the form's own (three for Emby, two for Audiobookshelf, three for
+/// the form's own (four for Emby, two for Audiobookshelf, four for
 /// Subsonic), so the type keeps each Service's shape rather than a length any
 /// caller could index past. No result crosses it: a Save's or Test's outcome
 /// is a toast (change `unify-service-setup-lifecycle`, design D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
-        fields: [String; 3],
+        fields: [String; 4],
         busy: bool,
         /// The progress text of the attempt that runs, `None` for none.
         running: Option<String>,

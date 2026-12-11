@@ -29,8 +29,8 @@ fn a_page_that_first_shows_fills_the_saved_values_with_an_empty_secret() {
     });
     assert_eq!(
         facts,
-        vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
-        "the saved URL and username fill, and the password stays empty"
+        vec!["[\"https://emby.example.test\", \"Ada\", \"\", \"\"]".to_owned()],
+        "the saved URL and username fill, and the password and layout stay empty"
     );
 }
 
@@ -72,7 +72,7 @@ fn a_failed_save_keeps_the_typed_secret() {
     });
     assert_eq!(
         facts,
-        vec!["[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned()],
+        vec!["[\"https://emby.example.test\", \"typed\", \"hunter2\", \"\"]".to_owned()],
         "the failed Save keeps every typed value, the secret included"
     );
 }
@@ -93,7 +93,7 @@ fn a_raised_saved_count_clears_the_typed_secret() {
     });
     assert_eq!(
         facts,
-        vec!["[\"https://emby.example.test\", \"Ada\", \"\"]".to_owned()],
+        vec!["[\"https://emby.example.test\", \"Ada\", \"\", \"\"]".to_owned()],
         "the raised saved count reseeds the fields, so the secret is empty"
     );
 }
@@ -133,7 +133,7 @@ fn a_late_committed_username_fills_only_an_empty_field_outside_the_form(
     assert_eq!(
         facts,
         vec![format!(
-            "[\"https://emby.example.test\", \"{expected_username}\", \"\"]"
+            "[\"https://emby.example.test\", \"{expected_username}\", \"\", \"\"]"
         )],
         "only an empty field outside the keyboard backfills"
     );

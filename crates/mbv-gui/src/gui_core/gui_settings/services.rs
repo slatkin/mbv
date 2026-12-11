@@ -19,10 +19,11 @@ impl GuiCore {
     ) {
         match service {
             GuiSetupService::Emby => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                let Some([server_url, username, password, layout]) = setup_field_values(fields)
+                else {
                     return;
                 };
-                self.apply_gui_settings_emby_setup(server_url, username, password);
+                self.apply_gui_settings_emby_setup(server_url, username, password, layout);
             }
             GuiSetupService::Audiobookshelf => {
                 let Some([server_url, api_key]) = setup_field_values(fields) else {
@@ -56,7 +57,11 @@ impl GuiCore {
     ) {
         match service {
             GuiSetupService::Emby => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                // The Test checks the connection alone: the layout field rides
+                // the command but saves nothing (change
+                // `unify-service-setup-lifecycle`, design D9).
+                let Some([server_url, username, password, _layout]) = setup_field_values(fields)
+                else {
                     return;
                 };
                 self.apply_gui_settings_emby_setup_test(&server_url, &username, &password);
@@ -87,15 +92,19 @@ impl GuiCore {
     }
 
     /// Row 5.2's `embySetup` arm: fill the Emby setup form with the command's
-    /// fields and submit it through the shared validation.
+    /// fields, in [`EMBY_SETUP_RULES`](mbv_client_core::forms::EMBY_SETUP_RULES)
+    /// order — the Library layout pick included, which the commit writes
+    /// (change `unify-service-setup-lifecycle`, design D9) — and submit it
+    /// through the shared validation.
     pub(super) fn apply_gui_settings_emby_setup(
         &mut self,
         server_url: String,
         username: String,
         password: String,
+        layout: String,
     ) {
         self.app
-            .fill_emby_setup_form(server_url, username, password);
+            .fill_emby_setup_form(server_url, username, password, layout);
         self.app.submit_emby_setup();
     }
 

@@ -1,21 +1,20 @@
 //! The Subsonic page's setup well (change `add-subsonic-service`, design D9;
 //! change `unify-service-setup-lifecycle`, design D9 adds the Library layout
-//! pick): the form's connection fields over the window's field list, and the
-//! pick that carries the Library layout under them. The page itself is
+//! pick): the form's connection fields over the window's field list. The pick
+//! that carries the Library layout under them is the shared
+//! [`super::pick::layout_pick`], as Emby's is. The page itself is
 //! `settings_service_pages`'s one card, as Emby's and Audiobookshelf's are; the
 //! well's contents live here so one module owns the shape one page paints.
 
 use dioxus_native::prelude::*;
-use mbv_client_core::forms::{SUBSONIC_LAYOUT_FIELD, SUBSONIC_SETUP_RULES, identity_unchanged};
+use mbv_client_core::forms::{SUBSONIC_SETUP_RULES, identity_unchanged};
 
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
-use crate::window::components::settings_row::{
-    SettingsWellBlock, SettingsWellChoice, SettingsWellField,
-};
-use crate::window::settings::service_setup::{SUBSONIC_LAYOUTS, SetupCard, subsonic_layout_index};
+use crate::window::components::settings_row::SettingsWellField;
+use crate::window::settings::service_setup::SetupCard;
 use crate::window::settings::state::SettingsState;
 
-use super::{SetupPick, disabled_value, field_value, setup_pick_choice};
+use super::field_value;
 
 /// The Subsonic setup form's fields, over the window's field list, in
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
@@ -98,61 +97,3 @@ pub(in crate::window::components) fn subsonic_setup_fields(
         ),
     ]
 }
-
-/// The Subsonic form's Library layout pick (change
-/// `unify-service-setup-lifecycle`, design D9; spec `subsonic-music-library`):
-/// the two layouts the spec names, showing the one the form holds, with the
-/// menu a press on the pick and Enter on its content entry both open. A choice
-/// writes the form's field and sends nothing (design D2), so the pick changes
-/// only the form until a Save carries it.
-pub(in crate::window::components) fn subsonic_layout_choice(
-    settings: &SettingsState,
-    cursor_id: Option<&str>,
-) -> SettingsWellChoice {
-    let values = settings.setup_field_values(SetupCard::Subsonic);
-    setup_pick_choice(
-        settings,
-        SetupCard::Subsonic,
-        SetupPick {
-            field: SUBSONIC_LAYOUT_FIELD,
-            caption: SUBSONIC_LAYOUT_CAPTION,
-            help: Some(SUBSONIC_LAYOUT_HELP),
-            labels: SUBSONIC_LAYOUTS
-                .iter()
-                .map(|(_, label)| (*label).to_owned())
-                .collect(),
-            chosen: subsonic_layout_index(&values),
-        },
-        cursor_id,
-    )
-}
-
-/// The Library layout a disabled Subsonic page shows as a read-only value
-/// (change `unify-service-setup-lifecycle`, design D9; spec
-/// `subsonic-music-library` *A disabled Subsonic page shows the layout*): the
-/// layout in force under the caption the pick carries, with the label the
-/// pick's own row shows, in the shared disabled view's shape.
-pub(in crate::window::components) fn subsonic_layout_readout(layout: &str) -> SettingsWellBlock {
-    disabled_value(
-        SUBSONIC_LAYOUT_CAPTION,
-        layout_label(layout),
-        SUBSONIC_LAYOUT_FIELD,
-    )
-}
-
-/// The label [`SUBSONIC_LAYOUTS`] gives the layout value `layout`, empty for a
-/// value it names none of — the answer the pick paints for the same value.
-fn layout_label(layout: &str) -> &'static str {
-    SUBSONIC_LAYOUTS
-        .iter()
-        .find(|(value, _)| *value == layout)
-        .map_or("", |(_, label)| *label)
-}
-
-/// The Library layout pick's caption, as the well paints it and the menu names
-/// itself.
-const SUBSONIC_LAYOUT_CAPTION: &str = "Library layout";
-
-/// The Library layout pick's help line: the two shapes in one sentence.
-const SUBSONIC_LAYOUT_HELP: &str =
-    "Groups shows each top-level folder as a group; albums only shows each as an album.";

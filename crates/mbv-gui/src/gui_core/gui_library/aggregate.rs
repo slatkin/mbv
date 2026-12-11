@@ -19,7 +19,7 @@
 //! clears a destination's per-destination state when its members change.
 
 use mbv_client_core::App;
-use mbv_client_core::forms::subsonic_layout;
+use mbv_client_core::forms::layout_for_levels;
 use std::collections::{BTreeMap, HashSet};
 
 use mbv_config::{Config, LibraryAggregation};
@@ -299,7 +299,7 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
 /// landing takes its mark (change `unify-service-setup-lifecycle`, unit review
 /// P2).
 fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
-    let layout = app.with_config(|config| subsonic_layout(&config.subsonic_music.levels));
+    let layout = app.with_config(|config| layout_for_levels(&config.subsonic_music.levels));
     let changed = gui
         .subsonic_layout
         .is_some_and(|previous| previous != layout);

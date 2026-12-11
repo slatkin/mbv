@@ -9,9 +9,10 @@ use mbv_client_core::forms::{
 };
 use rstest::rstest;
 
-/// The Emby form's three fields: the server URL, the username, the password.
-fn emby(server_url: &str, username: &str, password: &str) -> [String; 3] {
-    [server_url, username, password].map(str::to_owned)
+/// The Emby form's four fields: the server URL, the username, the password,
+/// and the Library layout, which no rule demands.
+fn emby(server_url: &str, username: &str, password: &str) -> [String; 4] {
+    [server_url, username, password, ""].map(str::to_owned)
 }
 
 /// The check's answer over the Emby rules: an empty required field, a saved
@@ -45,7 +46,7 @@ fn emby(server_url: &str, username: &str, password: &str) -> [String; 3] {
     Err(FormRefusal::at("serverUrl", "Server URL is required"))
 )]
 fn the_check_refuses_the_first_empty_required_field(
-    #[case] values: [String; 3],
+    #[case] values: [String; 4],
     #[case] saved: bool,
     #[case] expected: Result<(), FormRefusal>,
 ) {

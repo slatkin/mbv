@@ -32,6 +32,8 @@ mod context_actions;
 #[cfg(test)]
 mod daemon_bootstrap;
 #[cfg(test)]
+mod emby_layout;
+#[cfg(test)]
 mod feeds;
 #[cfg(test)]
 mod library_navigate_reveal;

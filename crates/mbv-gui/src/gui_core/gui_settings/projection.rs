@@ -314,11 +314,11 @@ pub struct GuiSettingsSetupProjection {
     /// D11).
     pub refusal: Option<FormRefusal>,
     /// The Library layout in force, in the form's own value grammar
-    /// ([`mbv_client_core::forms::SUBSONIC_LAYOUT_GROUPED`] or
-    /// [`mbv_client_core::forms::SUBSONIC_LAYOUT_ALBUM_ONLY`]): the Subsonic
-    /// form's pick seeds from it (change `unify-service-setup-lifecycle`,
-    /// design D9), and the disabled page shows it. Emby's and Audiobookshelf's
-    /// forms paint no pick, so theirs is empty.
+    /// ([`mbv_client_core::forms::LAYOUT_GROUPED`] or
+    /// [`mbv_client_core::forms::LAYOUT_ALBUM_ONLY`]): the Emby and Subsonic
+    /// forms' picks seed from it (change `unify-service-setup-lifecycle`,
+    /// design D9), and the disabled page shows it. Audiobookshelf's form paints
+    /// no pick, so its layout is empty.
     pub layout: String,
 }
 
@@ -478,7 +478,15 @@ impl GuiCore {
             saved: self.app.emby_setup_saved_count(),
             attempt: GuiSetupAttempt::Idle,
             refusal: None,
-            layout: String::new(),
+            // The committed layout, in the form's own grammar: the pick shows
+            // the shape in force until the user picks another (change
+            // `unify-service-setup-lifecycle`, design D9).
+            layout: self
+                .app
+                .with_config(|config| {
+                    mbv_client_core::forms::layout_for_levels(&config.music_levels)
+                })
+                .to_owned(),
         };
         match self.app.emby_setup_draft() {
             Some(SetupFormDraft::Emby {
@@ -545,7 +553,7 @@ impl GuiCore {
             layout: self
                 .app
                 .with_config(|config| {
-                    mbv_client_core::forms::subsonic_layout(&config.subsonic_music.levels)
+                    mbv_client_core::forms::layout_for_levels(&config.subsonic_music.levels)
                 })
                 .to_owned(),
         };

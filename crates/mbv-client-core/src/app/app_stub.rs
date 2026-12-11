@@ -591,6 +591,7 @@ pub fn stub_app_with_running_emby_setup_form() -> App {
             "https://emby.example.test".to_string(),
             "viewer".to_string(),
             "hunter2".to_string(),
+            crate::forms::LAYOUT_GROUPED.to_string(),
         ],
         ServiceState::NotConfigured,
     );

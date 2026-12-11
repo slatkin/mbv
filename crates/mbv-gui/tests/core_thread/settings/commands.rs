@@ -157,6 +157,9 @@ fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
                 mbv_gui::gui_core::SetupSecret::new(TEST_URL.to_string()),
                 mbv_gui::gui_core::SetupSecret::new("user".to_string()),
                 mbv_gui::gui_core::SetupSecret::new("secret".to_string()),
+                mbv_gui::gui_core::SetupSecret::new(
+                    mbv_client_core::forms::LAYOUT_GROUPED.to_string(),
+                ),
             ],
         },
     );

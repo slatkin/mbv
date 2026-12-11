@@ -558,9 +558,8 @@ fn service_field_menu(
     let card = match form {
         SettingsForm::SnapcastSetup => SetupCard::Snapcast,
         SettingsForm::SubsonicSetup => SetupCard::Subsonic,
-        SettingsForm::EmbySetup | SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => {
-            return None;
-        }
+        SettingsForm::EmbySetup => SetupCard::Emby,
+        SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => return None,
     };
     service_setup::pick_menu(field, &state.setup_field_values(card))
 }

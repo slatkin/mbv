@@ -35,12 +35,18 @@ impl App {
     /// sends a form's values as one command, and the shared submit validates
     /// them. An open form keeps its generation, so a resubmit while one runs
     /// is refused by [`Self::submit_emby_setup`] instead of orphaning it.
-    pub fn fill_emby_setup_form(&mut self, server_url: String, username: String, password: String) {
+    pub fn fill_emby_setup_form(
+        &mut self,
+        server_url: String,
+        username: String,
+        password: String,
+        layout: String,
+    ) {
         if self.setup.emby_setup_form.is_none() {
             self.open_emby_setup();
         }
         if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.fields = [server_url, username, password];
+            form.fields = [server_url, username, password, layout];
         }
     }
 
@@ -338,6 +344,10 @@ impl App {
                 server_url.to_owned(),
                 username.to_owned(),
                 password.to_owned(),
+                // The Test checks the connection alone, so the layout field
+                // rides empty: it saves nothing (change
+                // `unify-service-setup-lifecycle`, design D9).
+                String::new(),
             ],
         );
         let server_url = values[0].clone();
@@ -474,6 +484,10 @@ impl App {
         let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &form.fields);
         let server_url = values[0].clone();
         let username = values[1].clone();
+        // The pick's value is the layout the commit writes to `[emby.music]`
+        // (change `unify-service-setup-lifecycle`, design D9), so the field
+        // holds a canonical layout by the time the attempt is armed.
+        let layout = forms::layout_for_levels(&forms::levels_for_layout(&values[3])).to_owned();
         // An empty password keeps the saved credential: the worker revalidates
         // it against the committed setup, so a Save the user made to rename
         // nothing (or to refresh the connection) does not demand a password
@@ -491,6 +505,7 @@ impl App {
         let password_kept = forms::value_is_empty(&values[2]);
         form.fields[0].clone_from(&server_url);
         form.fields[1].clone_from(&username);
+        form.fields[3].clone_from(&layout);
         // The rollback target is the Service state as of this submit, as the
         // Snapcast submit captures it: the always-mounted form outlives the
         // state it was seeded from.

@@ -555,13 +555,13 @@ Sources SHALL be listed as a group with the five Service pages — Emby, Audiobo
 
 ### Requirement: Each Service has its own page under Services
 
-The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry the connection settings (server URL and credential form with Save, Test, and Remove), and the Subsonic form SHALL also carry the Library layout pick. The Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry one form with the Snapcast setup and the Snapclient settings, and the play-here preference.
+The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry the connection settings (server URL and credential form with Save, Test, and Remove), and the Emby and Subsonic forms SHALL also carry the Library layout pick. The Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry one form with the Snapcast setup and the Snapclient settings, and the play-here preference.
 
 #### Scenario: Opening the Emby page
 
 - **GIVEN** the Settings screen shows Sources
 - **WHEN** the user selects Emby in the sidebar
-- **THEN** the content shows the Emby page with its connection form
+- **THEN** the content shows the Emby page with its connection form and its Library layout pick
 - **THEN** no other Service's form is shown
 
 #### Scenario: Opening the Subsonic page

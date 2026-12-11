@@ -25,6 +25,25 @@ mbv SHALL read the Emby library settings from `[emby]` and `[emby.<type>]`. `[em
 - **WHEN** the config holds no `[emby]` table and no `[library]` table
 - **THEN** `hidden_libraries` is `["live tv"]` and every other Emby library setting holds its default
 
+### Requirement: The Emby page sets the library layout
+The Emby setup form SHALL carry a Library layout pick with two choices: groups, then albums (`levels` `["group", "album"]`), and albums only (`levels` `["album"]`). The pick SHALL show the layout in force. A new choice SHALL change only the form, and a successful Save of the form SHALL write it to `[emby.music]`. The Emby Music libraries SHALL show the new layout with no restart. A disabled Emby page SHALL show the layout as a read-only value.
+
+#### Scenario: Choosing the group layout
+- **GIVEN** Emby is Ready and the layout is albums only
+- **WHEN** the user picks groups, then albums on the Emby page and presses Save
+- **THEN** `[emby.music]` sets `levels` to `["group", "album"]`
+- **THEN** each Emby Music library shows its groups with no restart
+
+#### Scenario: The pick shows the saved layout
+- **GIVEN** `[emby.music]` sets `levels` to `["group", "album"]`
+- **WHEN** the user opens the Emby page
+- **THEN** the Library layout pick shows groups, then albums
+
+#### Scenario: A first setup carries the layout
+- **GIVEN** Emby is Not configured
+- **WHEN** the user types a server URL, username, and password, picks groups, then albums, and presses Save, and the check succeeds
+- **THEN** the setup is saved and `[emby.music]` sets `levels` to `["group", "album"]`
+
 ### Requirement: Subsonic settings live under the subsonic table
 mbv SHALL read the Subsonic connection from `[subsonic]` as `url`, `username`, and `revision`, and the Subsonic Music library settings from `[subsonic.music]` as `levels`, `aggregate_libraries`, and `aggregate_name`. `[subsonic]` SHALL hold no password.
 

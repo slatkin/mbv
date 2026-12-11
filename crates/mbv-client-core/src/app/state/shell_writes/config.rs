@@ -44,7 +44,7 @@ impl App {
     /// its generation, so a resubmit while one runs is refused by
     /// [`App::submit_emby_setup`] instead of orphaning it; a submit with no
     /// open form leaves the setup untouched.
-    pub fn set_emby_setup_form_fields(&mut self, fields: [String; 3]) {
+    pub fn set_emby_setup_form_fields(&mut self, fields: [String; 4]) {
         if let Some(form) = self.setup.emby_setup_form.as_mut() {
             form.fields = fields;
         }

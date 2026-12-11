@@ -7,7 +7,7 @@
 //! module owns the store.
 
 use dioxus_native::prelude::{ReadableExt, WritableExt};
-use mbv_client_core::forms::FormRefusal;
+use mbv_client_core::forms::{FormRefusal, LAYOUT_ALBUM_ONLY, LAYOUT_GROUPED};
 use rstest::rstest;
 
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
@@ -18,7 +18,8 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::gui_core::{GuiSettingsCommand, GuiSetupAttempt, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
-    FooterAction, SetupCard, footer_acts, snapclient_player,
+    FooterAction, SetupCard, empty_values, field_index, footer_acts, layout_field, pick_choice,
+    pick_menu, snapclient_player,
 };
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
 
@@ -379,6 +380,7 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_field(SetupCard::Emby, "username"),
         entry_id::service_field(SetupCard::Emby, "password"),
         entry_id::service_reveal(SetupCard::Emby, "password"),
+        entry_id::service_field(SetupCard::Emby, "embyLayout"),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Remove),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Test),
         entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
@@ -477,6 +479,34 @@ fn each_page_lists_its_controls_in_paint_order(
     assert_eq!(entry_ids(&content), expected);
 }
 
+/// Contract (change `unify-service-setup-lifecycle`, design D9; spec
+/// `gui-settings-screen` *Each Service has its own page under Services*): each
+/// Service's Library layout field is a pick over the two layouts, opening on the
+/// layout its own form holds and writing that Service's field — the Emby page's
+/// pick as much as the Subsonic page's.
+#[rstest]
+#[case::emby(SetupCard::Emby)]
+#[case::subsonic(SetupCard::Subsonic)]
+fn each_layout_pick_opens_on_the_forms_layout_and_writes_its_field(#[case] card: SetupCard) {
+    let field = layout_field(card).expect("the card's form carries a Library layout pick");
+    let mut values = empty_values(card);
+    let index = field_index(card, field).expect("the pick is a field of the form");
+    values[index] = LAYOUT_GROUPED.to_owned();
+
+    let menu = pick_menu(field, &values).expect("a layout field opens a menu");
+
+    assert_eq!(menu.field, field, "the menu names the field it writes");
+    assert_eq!(
+        menu.cursor, 0,
+        "the menu opens on the layout the form holds"
+    );
+    assert_eq!(
+        pick_choice(field, 1),
+        Some((card, LAYOUT_ALBUM_ONLY.to_owned())),
+        "the second row writes the album-only layout into the card's own field"
+    );
+}
+
 /// Contract (change `unify-service-setup-lifecycle` row 6.2, design D2, D9;
 /// spec `subsonic-music-library` *The setup form carries the Library layout*):
 /// the Subsonic form's Library layout pick is a field of the form — Enter on its
@@ -484,7 +514,7 @@ fn each_page_lists_its_controls_in_paint_order(
 /// layouts, and Enter chooses one into the form's own field. The choice sends
 /// nothing: a Save is what carries it to the core.
 #[test]
-fn the_subsonic_layout_pick_changes_the_form_and_sends_nothing() {
+fn the_layout_pick_changes_the_form_and_sends_nothing() {
     let content = subsonic_page(GuiSettingsSetup {
         layout: "group,album".to_owned(),
         ..page_setup(true)
@@ -561,7 +591,7 @@ fn esc_in_a_setup_field_keeps_the_typed_values() {
         vec![
             "escape=Handled".to_owned(),
             "holds=false".to_owned(),
-            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\", \"\"]".to_owned(),
         ],
         "the keyboard leaves the field and the values stay"
     );
@@ -591,7 +621,7 @@ fn esc_from_the_content_changes_no_setup_field() {
         vec![
             "escape=Handled".to_owned(),
             "pane=Sidebar".to_owned(),
-            "[\"https://emby.example.test\", \"typed\", \"hunter2\"]".to_owned(),
+            "[\"https://emby.example.test\", \"typed\", \"hunter2\", \"\"]".to_owned(),
         ],
         "Esc leaves the content and keeps the fields"
     );

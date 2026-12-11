@@ -25,7 +25,7 @@ impl App {
         // The layout in force seeds the pick, so the form shows the shape the
         // committed configuration names (change `unify-service-setup-lifecycle`,
         // design D9).
-        let layout = forms::subsonic_layout(&config.subsonic_music.levels).to_owned();
+        let layout = forms::layout_for_levels(&config.subsonic_music.levels).to_owned();
         self.setup.subsonic_setup_form = Some(SubsonicSetupForm::fresh(
             [server_url, username, String::new(), layout],
             self.subsonic_runtime.gate.state,
@@ -100,7 +100,7 @@ impl App {
         // The pick's value is the layout the commit writes (change
         // `unify-service-setup-lifecycle`, design D9), so it rides the attempt
         // with the values the server is checked against.
-        let levels = forms::subsonic_levels(&values[3]);
+        let levels = forms::levels_for_layout(&values[3]);
         // The saved credential covers the typed connection only while the
         // committed setup still names it (design D11).
         let saved_password = config

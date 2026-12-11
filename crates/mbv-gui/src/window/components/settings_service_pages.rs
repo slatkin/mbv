@@ -56,7 +56,7 @@ use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    FOOTER_ACTIONS, SetupCard, footer_acts, mark_fields, setup_facts,
+    FOOTER_ACTIONS, SetupCard, footer_acts, layout_field, mark_fields, setup_facts,
 };
 use crate::window::settings::state::SettingsState;
 
@@ -64,8 +64,8 @@ mod pick;
 pub(crate) mod snapcast;
 mod subsonic;
 
-use pick::{SetupPick, setup_pick_choice};
-use subsonic::{subsonic_layout_choice, subsonic_layout_readout, subsonic_setup_fields};
+use pick::{SetupPick, layout_pick, layout_readout, setup_pick_choice};
+use subsonic::subsonic_setup_fields;
 
 /// The line a disabled Service paints over its read-only values (design D8).
 const DISABLED_NOTICE: &str =
@@ -179,12 +179,14 @@ fn connection_card(
                 card,
                 fields,
                 refusal: setup.refusal.as_ref(),
-                // The Subsonic form carries the Library layout pick under its
-                // connection fields (change `unify-service-setup-lifecycle`,
-                // design D9).
+                // The Emby and Subsonic forms carry the Library layout pick
+                // under their connection fields (change
+                // `unify-service-setup-lifecycle`, design D9).
                 picks: match card {
-                    SetupCard::Subsonic => vec![subsonic_layout_choice(settings, cursor_id)],
-                    SetupCard::Emby | SetupCard::Audiobookshelf | SetupCard::Snapcast => Vec::new(),
+                    SetupCard::Emby | SetupCard::Subsonic => {
+                        layout_pick(settings, card, cursor_id).into_iter().collect()
+                    }
+                    SetupCard::Audiobookshelf | SetupCard::Snapcast => Vec::new(),
                 },
                 cursor_id,
             },
@@ -375,9 +377,9 @@ pub(in crate::window::components) struct SetupWell<'a> {
     /// (design D11).
     pub refusal: Option<&'a FormRefusal>,
     /// The picks the form paints under its fields, empty for a form without
-    /// one (change `unify-service-setup-lifecycle`, design D2, D9): the
-    /// Subsonic card's Library layout pick, and the Snapcast form's player and
-    /// mixer picks.
+    /// one (change `unify-service-setup-lifecycle`, design D2, D9): the Emby
+    /// and Subsonic cards' Library layout pick, and the Snapcast form's player
+    /// and mixer picks.
     pub picks: Vec<SettingsWellChoice>,
     /// The entry id the content cursor rests on.
     pub cursor_id: Option<&'a str>,
@@ -478,7 +480,7 @@ pub(in crate::window::components) fn disabled_well(
 /// paints: the saved server URL, then the saved username where the record
 /// carries one (the Emby and Subsonic records carry the account's name;
 /// Audiobookshelf has none, because its credential is an API key), then, on the
-/// Subsonic page, the Library layout in force (change
+/// Emby and Subsonic pages, the Library layout in force (change
 /// `unify-service-setup-lifecycle`, design D9; spec `subsonic-music-library`).
 fn disabled_setup_values(card: SetupCard, setup: &GuiSettingsSetup) -> Vec<SettingsWellBlock> {
     let mut values = vec![disabled_value(
@@ -493,8 +495,8 @@ fn disabled_setup_values(card: SetupCard, setup: &GuiSettingsSetup) -> Vec<Setti
             "username",
         ));
     }
-    if card == SetupCard::Subsonic {
-        values.push(subsonic_layout_readout(&setup.layout));
+    if let Some(field) = layout_field(card) {
+        values.push(layout_readout(field, &setup.layout));
     }
     values
 }

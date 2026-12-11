@@ -35,8 +35,9 @@ pub(in crate::app) struct SetupForm<const N: usize> {
 }
 
 /// The Emby setup form: field 0 the server URL, field 1 the username, field 2
-/// the password.
-pub(in crate::app) type EmbySetupForm = SetupForm<3>;
+/// the password, and field 3 the Library layout pick's value (change
+/// `unify-service-setup-lifecycle`, design D9).
+pub(in crate::app) type EmbySetupForm = SetupForm<4>;
 
 /// The Audiobookshelf setup form: field 0 the server URL, field 1 the API
 /// key.
@@ -124,15 +125,21 @@ impl<const N: usize> SetupForm<N> {
 impl EmbySetupForm {
     /// The Emby form the Settings screen opens with: the committed server
     /// URL and the committed username (else the legacy server URL and an
-    /// empty username), and the password empty. The password never seeds: the
-    /// saved credential is a secret the form does not hold, and an empty
-    /// password field keeps it (change `per-source-settings-pages`).
+    /// empty username), the password empty, and the Library layout pick on the
+    /// shape `[emby.music]` names (change `unify-service-setup-lifecycle`,
+    /// design D9). The password never seeds: the saved credential is a secret
+    /// the form does not hold, and an empty password field keeps it (change
+    /// `per-source-settings-pages`).
     pub(in crate::app) fn new(
         config: &crate::app::config::Config,
         previous_state: ServiceState,
     ) -> Self {
         let (server_url, username) = emby_committed_fields(config);
-        Self::fresh([server_url, username, String::new()], previous_state)
+        let layout = crate::forms::layout_for_levels(&config.music_levels).to_owned();
+        Self::fresh(
+            [server_url, username, String::new(), layout],
+            previous_state,
+        )
     }
 }
 

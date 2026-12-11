@@ -12,15 +12,15 @@
 //! activation, so a disabled control never runs its command.
 //!
 //! The picks' builders live here too (change `unify-service-setup-lifecycle`,
-//! design D9): the Snapclient mixer and player menus, and the Subsonic form's
-//! Library layout menu, so the paint and the content cursor's activation open
-//! one menu from one list.
+//! design D9): the Snapclient mixer and player menus, and the Emby and Subsonic
+//! forms' Library layout menu, so the paint and the content cursor's activation
+//! open one menu from one list.
 
 use dioxus_native::prelude::*;
 
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, SNAPCAST_SETUP_RULES,
-    SUBSONIC_LAYOUT_ALBUM_ONLY, SUBSONIC_LAYOUT_FIELD, SUBSONIC_LAYOUT_GROUPED,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_LAYOUT_FIELD, EMBY_SETUP_RULES, FormFieldRule,
+    LAYOUT_ALBUM_ONLY, LAYOUT_GROUPED, SNAPCAST_SETUP_RULES, SUBSONIC_LAYOUT_FIELD,
     SUBSONIC_SETUP_RULES,
 };
 
@@ -121,7 +121,12 @@ pub fn pick_menu(field: &str, values: &[String]) -> Option<ChoiceMenu> {
             &SNAPCLIENT_MIXERS,
             Some(snapclient_mixer(values)),
         )),
-        SUBSONIC_LAYOUT_FIELD => Some(subsonic_layout_menu(values)),
+        EMBY_LAYOUT_FIELD => Some(layout_menu(SetupCard::Emby, EMBY_LAYOUT_FIELD, values)),
+        SUBSONIC_LAYOUT_FIELD => Some(layout_menu(
+            SetupCard::Subsonic,
+            SUBSONIC_LAYOUT_FIELD,
+            values,
+        )),
         _ => None,
     }
 }
@@ -140,62 +145,72 @@ pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
             let value = mixer.map_or_else(String::new, |mixer| mixer.as_str().to_owned());
             (SetupCard::Snapcast, value)
         }),
-        SUBSONIC_LAYOUT_FIELD => {
-            let layout = subsonic_layout_at(cursor)?;
-            Some((SetupCard::Subsonic, layout.to_owned()))
-        }
+        EMBY_LAYOUT_FIELD => Some((SetupCard::Emby, layout_at(cursor)?.to_owned())),
+        SUBSONIC_LAYOUT_FIELD => Some((SetupCard::Subsonic, layout_at(cursor)?.to_owned())),
         _ => None,
     }
 }
 
-/// The Library layouts the Subsonic form's pick offers, in menu order (change
-/// `unify-service-setup-lifecycle`, design D9): the value the form's field
-/// holds and the label the pick paints. The grouped shape, the default, comes
-/// first.
-pub const SUBSONIC_LAYOUTS: [(&str, &str); 2] = [
-    (SUBSONIC_LAYOUT_GROUPED, "Groups, then albums"),
-    (SUBSONIC_LAYOUT_ALBUM_ONLY, "Albums only"),
+/// The Library layouts the Emby and Subsonic forms' picks offer, in menu order
+/// (change `unify-service-setup-lifecycle`, design D9): the value the form's
+/// field holds and the label the pick paints. The grouped shape, the default,
+/// comes first.
+pub const LAYOUTS: [(&str, &str); 2] = [
+    (LAYOUT_GROUPED, "Groups, then albums"),
+    (LAYOUT_ALBUM_ONLY, "Albums only"),
 ];
 
-/// The layout the Subsonic form's pick shows now: the value its field holds, or
-/// the grouped default a form the fill has not reached yet paints — the
-/// value the commit writes for a field that names none.
+/// The name of the Library layout pick a card paints, `None` for a card whose
+/// form carries none.
 #[must_use]
-fn subsonic_layout_value(values: &[String]) -> &str {
-    field_index(SetupCard::Subsonic, SUBSONIC_LAYOUT_FIELD)
+pub fn layout_field(card: SetupCard) -> Option<&'static str> {
+    match card {
+        SetupCard::Emby => Some(EMBY_LAYOUT_FIELD),
+        SetupCard::Subsonic => Some(SUBSONIC_LAYOUT_FIELD),
+        SetupCard::Audiobookshelf | SetupCard::Snapcast => None,
+    }
+}
+
+/// The layout a card's pick shows now: the value its field holds, or the
+/// grouped default a form the fill has not reached yet paints — the value the
+/// commit writes for a field that names none.
+#[must_use]
+pub fn layout_value(card: SetupCard, values: &[String]) -> &str {
+    layout_field(card)
+        .and_then(|field| field_index(card, field))
         .and_then(|index| values.get(index))
         .filter(|value| !value.is_empty())
-        .map_or(SUBSONIC_LAYOUT_GROUPED, String::as_str)
+        .map_or(LAYOUT_GROUPED, String::as_str)
 }
 
-/// The row the Subsonic form's Library layout pick shows now: the layout its
-/// field holds, or the first row while it names none of them.
+/// The row a card's Library layout pick shows now: the layout its field holds,
+/// or the first row while it names none of them.
 #[must_use]
-pub fn subsonic_layout_index(values: &[String]) -> usize {
-    subsonic_layout_menu(values).cursor
+pub fn layout_index(card: SetupCard, values: &[String]) -> usize {
+    let shown = layout_value(card, values);
+    LAYOUTS
+        .iter()
+        .position(|(value, _)| *value == shown)
+        .unwrap_or_default()
 }
 
-/// The menu the Subsonic form's Library layout pick opens (change
+/// The menu a card's Library layout pick opens (change
 /// `unify-service-setup-lifecycle`, design D9): the two layouts the spec names,
 /// with the cursor on the layout the form shows now. A pick is a field of the
 /// form (design D2), so the menu reads the field the fill wrote and carries no
 /// saved fact of its own — and the same builder serves the paint and the
 /// content cursor's activation, as the Snapclient picks' does.
 #[must_use]
-pub fn subsonic_layout_menu(values: &[String]) -> ChoiceMenu {
-    let layouts = SUBSONIC_LAYOUTS.map(|(value, _)| value);
-    ChoiceMenu::new(
-        SUBSONIC_LAYOUT_FIELD,
-        &layouts,
-        Some(subsonic_layout_value(values)),
-    )
+pub fn layout_menu(card: SetupCard, field: &'static str, values: &[String]) -> ChoiceMenu {
+    let layouts = LAYOUTS.map(|(value, _)| value);
+    ChoiceMenu::new(field, &layouts, Some(layout_value(card, values)))
 }
 
 /// The layout value the pick's row `index` names, or `None` for a cursor past
 /// its rows: the value one choice writes into the form's field.
 #[must_use]
-fn subsonic_layout_at(index: usize) -> Option<&'static str> {
-    SUBSONIC_LAYOUTS.get(index).map(|(value, _)| *value)
+fn layout_at(index: usize) -> Option<&'static str> {
+    LAYOUTS.get(index).map(|(value, _)| *value)
 }
 
 /// One Service page that paints the setup footer (the page's visible
@@ -474,13 +489,16 @@ pub fn field_index(card: SetupCard, field: &str) -> Option<usize> {
 }
 
 /// Whether the field `name` fills from the frame's committed values (design
-/// D4): the server URL, the account name, and the Subsonic layout pick — every
-/// field but the secrets, which fill empty because no frame carries a
-/// credential. A committed value that arrives after the fill backfills its
-/// empty field (see `state::sync`).
+/// D4): the server URL, the account name, and the Emby and Subsonic layout
+/// picks — every field but the secrets, which fill empty because no frame
+/// carries a credential. A committed value that arrives after the fill
+/// backfills its empty field (see `state::sync`).
 #[must_use]
 pub fn fills_from_saved(name: &str) -> bool {
-    matches!(name, "serverUrl" | "username" | SUBSONIC_LAYOUT_FIELD)
+    matches!(
+        name,
+        "serverUrl" | "username" | EMBY_LAYOUT_FIELD | SUBSONIC_LAYOUT_FIELD
+    )
 }
 
 /// The empty field values a card the fill has not reached yet paints: one
@@ -514,17 +532,17 @@ pub fn snapcast_values(snapcast: &GuiSettingsSnapcast) -> Vec<String> {
 }
 
 /// The saved value the field `name` fills with: the server URL and the account
-/// name come from the frame's committed values, and every other field — the
-/// secret — fills empty (design D4).
+/// name come from the frame's committed values, the Emby and Subsonic layout
+/// picks from the layout in force, and every other field — the secret — fills
+/// empty (design D4).
 fn saved_value(name: &str, committed: &GuiSettingsSetup) -> String {
     match name {
         "serverUrl" => committed.committed_server_url.clone(),
         "username" => committed.committed_username.clone(),
-        // The Subsonic form's pick fills from the layout in force, so it shows
-        // the shape the configuration names (change
-        // `unify-service-setup-lifecycle`, design D9). A form with no pick
-        // leaves this empty.
-        SUBSONIC_LAYOUT_FIELD => committed.layout.clone(),
+        // A layout pick fills from the layout in force, so it shows the shape
+        // the configuration names (change `unify-service-setup-lifecycle`,
+        // design D9). A form with no pick leaves this empty.
+        EMBY_LAYOUT_FIELD | SUBSONIC_LAYOUT_FIELD => committed.layout.clone(),
         _ => String::new(),
     }
 }

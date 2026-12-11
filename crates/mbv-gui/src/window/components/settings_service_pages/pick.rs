@@ -1,14 +1,20 @@
 //! The pick builder a setup well's choice rows share (change
 //! `unify-service-setup-lifecycle`, design D2): the Snapcast player and mixer
-//! picks and the Subsonic Library layout pick build their rows here, so one
-//! shape paints every pick and one menu path opens and writes it.
+//! picks and the Emby and Subsonic Library layout picks build their rows here,
+//! so one shape paints every pick and one menu path opens and writes it.
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::settings_row::{SettingsRowPick, SettingsWellChoice, pick_entries};
+use crate::window::components::settings_row::{
+    SettingsRowPick, SettingsWellBlock, SettingsWellChoice, pick_entries,
+};
 use crate::window::settings::entries::entry_id;
-use crate::window::settings::service_setup::{SetupCard, pick_menu};
+use crate::window::settings::service_setup::{
+    LAYOUTS, SetupCard, layout_field, layout_index, pick_menu,
+};
 use crate::window::settings::state::SettingsState;
+
+use super::disabled_value;
 
 /// One pick of a setup form: its field name, its caption and help line, the
 /// menu's entry labels in menu order, and the row the form's field shows.
@@ -84,5 +90,75 @@ pub(super) fn setup_pick_choice(
                 Attribute::new("data-settings-entry", id, None, false),
             ],
         },
+    }
+}
+
+/// One setup form's Library layout pick (change
+/// `unify-service-setup-lifecycle`, design D9; spec
+/// `subsonic-music-library`): the two layouts the Emby and Subsonic forms
+/// offer, showing the one the form holds, with the menu a press on the pick and
+/// Enter on its content entry both open. A choice writes the form's field and
+/// sends nothing (design D2), so the pick changes only the form until a Save
+/// carries it. A card whose form carries no pick names none.
+pub(in crate::window::components) fn layout_pick(
+    settings: &SettingsState,
+    card: SetupCard,
+    cursor_id: Option<&str>,
+) -> Option<SettingsWellChoice> {
+    let field = layout_field(card)?;
+    let values = settings.setup_field_values(card);
+    Some(setup_pick_choice(
+        settings,
+        card,
+        SetupPick {
+            field,
+            caption: LAYOUT_CAPTION,
+            help: Some(layout_help(card)),
+            labels: LAYOUTS
+                .iter()
+                .map(|(_, label)| (*label).to_owned())
+                .collect(),
+            chosen: layout_index(card, &values),
+        },
+        cursor_id,
+    ))
+}
+
+/// The Library layout a disabled page shows as a read-only value (change
+/// `unify-service-setup-lifecycle`, design D9; spec `subsonic-music-library` *A
+/// disabled Subsonic page shows the layout*): the layout in force under the
+/// caption the pick carries, with the label the pick's own row shows, in the
+/// shared disabled view's shape.
+pub(in crate::window::components) fn layout_readout(
+    field: &str,
+    layout: &str,
+) -> SettingsWellBlock {
+    disabled_value(LAYOUT_CAPTION, layout_label(layout), field)
+}
+
+/// The label [`LAYOUTS`] gives the layout value `layout`, empty for a value it
+/// names none of — the answer the pick paints for the same value.
+fn layout_label(layout: &str) -> &'static str {
+    LAYOUTS
+        .iter()
+        .find(|(value, _)| *value == layout)
+        .map_or("", |(_, label)| *label)
+}
+
+/// The Library layout pick's caption, as the well paints it and the menu names
+/// itself.
+const LAYOUT_CAPTION: &str = "Library layout";
+
+/// The help line under the Library layout pick: the two shapes in one sentence,
+/// in the words each Service's rows take. Only a card whose form carries a pick
+/// asks for it.
+fn layout_help(card: SetupCard) -> &'static str {
+    match card {
+        SetupCard::Emby => {
+            "Groups shows the library's own children as groups; albums only lists every album."
+        }
+        SetupCard::Subsonic | SetupCard::Audiobookshelf | SetupCard::Snapcast => {
+            "Groups shows each top-level folder as a group; albums only shows each as an album."
+        }
     }
 }

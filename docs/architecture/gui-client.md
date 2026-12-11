@@ -1414,7 +1414,9 @@ server, or the one aggregate of two or more of them (change
 `add-subsonic-service` design D13). Its shape comes from `[subsonic.music]`'s
 `levels`: `["album"]` makes the folder's children the albums of one implicit
 group, and `["group", "album"]`, the default, makes the folder's children the
-groups and each group's children the albums. Its artist roots are keyed by their display
+groups and each group's children the albums. An Emby Music library reads the
+same two shapes from `[emby.music]` `levels`, and the Emby page's Library layout
+pick writes it. Its artist roots are keyed by their display
 name, because folder view supplies no artist id, and an album's artwork is
 its folder's cover art.
 
@@ -1983,9 +1985,11 @@ between password and text, resetting to hidden at every fill. The form's
 footer puts Remove at the leading edge, apart from Test and Save at the
 trailing edge, and Enter in a field runs Save. A running Save or a Test paints
 nothing in the form: its progress and its result both arrive as toasts, and no
-status line or result line shows. The Subsonic Library layout pick
+status line or result line shows. The Emby and Subsonic Library layout picks
 and the Snapclient player and mixer picks are fields of their forms: a pick
-changes only the form and sends nothing. The forms keep no dirty checks and no
+changes only the form and sends nothing. The layout pick writes its Service's
+`[<service>.music]` `levels` with the Save, and the Music libraries list into
+the new shape with no restart. The forms keep no dirty checks and no
 cancel.
 
 The sidebar requests reach the GUI through one per-tick drain

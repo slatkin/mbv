@@ -250,6 +250,17 @@ impl App {
         }
         match completion.result {
             Ok(startup) => {
+                // The form's Library layout pick is the one value the Save
+                // writes beside the setup (change
+                // `unify-service-setup-lifecycle`, design D9): a Save over the
+                // committed server commits it here, and a Save over another
+                // server hands it to the replacement, so the layout lands only
+                // with a setup that landed.
+                let levels = self
+                    .setup
+                    .emby_setup_form
+                    .as_ref()
+                    .map(|form| crate::forms::levels_for_layout(&form.fields[3]));
                 let existing = self.config.lock().unwrap().emby_setup.clone();
                 if existing.as_ref().is_some_and(|old| {
                     !crate::app::dispatch::session::service_startup::setup_identity_allows_commit(
@@ -268,7 +279,7 @@ impl App {
                     // confirmation in between (spec `service-management`).
                     self.emby_runtime.state = completion.previous_state;
                     self.setup.emby_setup_form = None;
-                    self.replace_emby_setup(generation, startup, start_network);
+                    self.replace_emby_setup(generation, startup, start_network, levels);
                     return None;
                 }
                 let token = startup.client.token.clone();
@@ -285,6 +296,13 @@ impl App {
                     return None;
                 }
                 let setup = startup.setup.clone();
+                // The form's layout lands after the setup it belongs to and
+                // before the post-Ready step rebuilds the library tabs, so a
+                // Save that names another shape lists into it with no restart
+                // (change `unify-service-setup-lifecycle`, design D9).
+                if let Some(levels) = levels {
+                    self.commit_emby_layout(levels);
+                }
                 // The commit reaches Ready through the same one post-Ready step
                 // a launch does (design D1): it carries a validated client and
                 // no library of its own, so nothing here repeats what the step

@@ -5,7 +5,7 @@
 //! settings are closed to edits. The fixtures are the parent module's.
 
 use blitz_dom::Document as _;
-use mbv_client_core::forms::SUBSONIC_LAYOUT_GROUPED;
+use mbv_client_core::forms::LAYOUT_GROUPED;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
@@ -25,7 +25,7 @@ fn a_disabled_subsonic_page_shows_its_layout_read_only() {
         enabled: false,
         committed_server_url: "https://music.example.com".to_owned(),
         committed_username: "alice".to_owned(),
-        layout: SUBSONIC_LAYOUT_GROUPED.to_owned(),
+        layout: LAYOUT_GROUPED.to_owned(),
         ..GuiSettingsSetup::default()
     });
     fixture.set_frame(carried.clone());

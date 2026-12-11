@@ -186,12 +186,21 @@ const USERNAME_FIELD: &str = "username";
 
 /// The Emby setup form's fields, in paint order: the server URL, the
 /// username, and the password, which a saved credential covers while the
-/// connection is unchanged.
-pub const EMBY_SETUP_RULES: [FormFieldRule; 3] = [
+/// connection is unchanged, and the Library layout pick, whose value is the
+/// layout it shows and which a Save writes to `[emby.music]` (change
+/// `unify-service-setup-lifecycle`, design D2, D9).
+pub const EMBY_SETUP_RULES: [FormFieldRule; 4] = [
     FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
     FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
     FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+    FormFieldRule::new(EMBY_LAYOUT_FIELD, "Library layout", Requirement::Optional),
 ];
+
+/// The name of the Emby form's Library layout pick (change
+/// `unify-service-setup-lifecycle`, design D9): a pick is a field of the form,
+/// so the layout travels to the Save the way every other value does (design
+/// D2).
+pub const EMBY_LAYOUT_FIELD: &str = "embyLayout";
 
 /// The Audiobookshelf setup form's fields, in paint order: the server URL,
 /// and the API key, which a saved key covers while the connection is
@@ -224,33 +233,37 @@ pub const SUBSONIC_LAYOUT_FIELD: &str = "subsonicLayout";
 
 /// The layout value that names the grouped shape, `levels`
 /// `["group", "album"]`, which is the default: one group per top-level folder,
-/// then its albums.
-pub const SUBSONIC_LAYOUT_GROUPED: &str = "group,album";
+/// then its albums. The Emby and Subsonic forms' Library layout picks share the
+/// value grammar, and each Save writes it to its own Service's
+/// `[<service>.music]` levels (change `unify-service-setup-lifecycle`, design
+/// D9).
+pub const LAYOUT_GROUPED: &str = "group,album";
 
 /// The layout value that names the album-only shape, `levels` `["album"]`.
-pub const SUBSONIC_LAYOUT_ALBUM_ONLY: &str = "album";
+pub const LAYOUT_ALBUM_ONLY: &str = "album";
 
-/// The `[subsonic.music]` levels the form's layout value names: the album-only
-/// shape for [`SUBSONIC_LAYOUT_ALBUM_ONLY`], and the grouped default for every
-/// other value — the answer the configuration parser gives for a list it does
-/// not name, so a form value the parse would refuse writes the default.
+/// The `[<service>.music]` levels a form's layout value names: the album-only
+/// shape for [`LAYOUT_ALBUM_ONLY`], and the grouped default for every other
+/// value — the shape a pick paints for a value that names neither, so a form
+/// value the parse would refuse still writes a shape the Service browses.
 #[must_use]
-pub fn subsonic_levels(layout: &str) -> Vec<String> {
+pub fn levels_for_layout(layout: &str) -> Vec<String> {
     match layout.trim() {
-        SUBSONIC_LAYOUT_ALBUM_ONLY => vec!["album".to_owned()],
-        _ => mbv_config::SubsonicMusicSettings::default().levels,
+        LAYOUT_ALBUM_ONLY => vec!["album".to_owned()],
+        _ => vec!["group".to_owned(), "album".to_owned()],
     }
 }
 
-/// The layout value that names `levels`, the inverse of [`subsonic_levels`]:
-/// the value the form's pick seeds from the committed layout, so the pick
-/// shows the layout in force.
+/// The layout value that names `levels`, the inverse of [`levels_for_layout`]:
+/// the value a form's pick seeds from the committed layout, so the pick shows
+/// the layout in force. `["album"]` names the album-only shape and every other
+/// list names the grouped shape.
 #[must_use]
-pub fn subsonic_layout(levels: &[String]) -> &'static str {
+pub fn layout_for_levels(levels: &[String]) -> &'static str {
     if matches!(levels, [only] if only.as_str() == "album") {
-        SUBSONIC_LAYOUT_ALBUM_ONLY
+        LAYOUT_ALBUM_ONLY
     } else {
-        SUBSONIC_LAYOUT_GROUPED
+        LAYOUT_GROUPED
     }
 }
 

@@ -123,7 +123,16 @@ pub(super) fn marked_fields(fixture: &Fixture, marker: &str) -> Vec<String> {
 /// the controls the page paints, in paint order — the Enable row first, then
 /// the form's fields and its footer buttons.
 #[rstest]
-#[case::emby(GuiSettingsSection::ServiceEmby, GuiServiceEntry::Emby, SetupCard::Emby, &["serverUrl", "username", "password"][..], &["password"][..])]
+#[case::emby(
+    GuiSettingsSection::ServiceEmby,
+    GuiServiceEntry::Emby,
+    SetupCard::Emby,
+    // The Library layout pick is a field of the form: one stop of its own,
+    // after the connection fields it sits under (change
+    // `unify-service-setup-lifecycle`, design D9).
+    &["serverUrl", "username", "password", "embyLayout"][..],
+    &["password"][..]
+)]
 #[case::audiobookshelf(
     GuiSettingsSection::ServiceAudiobookshelf,
     GuiServiceEntry::Audiobookshelf,
