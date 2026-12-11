@@ -1989,7 +1989,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 - **GIVEN** an episode row of a Shows series Hero is the one playing at the playhead
 - **WHEN** the row paints
-- **THEN** it shows the playing mark, no playing fill, and no emphasised title
+- **THEN** it shows the playing mark and no playing fill, and its title is bold as every episode title is
 
 #### Scenario: The playing mark moves only while playback plays
 
