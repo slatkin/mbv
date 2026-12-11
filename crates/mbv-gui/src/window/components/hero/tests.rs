@@ -24,6 +24,7 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{
     GuiCastMemberFrame, GuiHeroActionFrame, GuiHeroActionId, GuiHeroBodyFrame,
     GuiHeroFactLabelFrame, GuiHeroFactRowFrame, GuiHeroFrame, GuiHeroMetaFrame,
+    GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
@@ -62,6 +63,10 @@ mod artist_page;
 /// The section a Hero body's frame seeds (change `shows-hero-season-sections`
 /// design D9): a tree season press opens its season's section once.
 mod season_seed;
+
+/// The look a Hero body's sections paint (change `shows-hero-season-sections`
+/// design D4, D6): the frame's own `section_rows` names it.
+mod series_body;
 
 /// The Hero's own parts, top to bottom, as their hooks name them.
 const PARTS: [&str; 8] = [

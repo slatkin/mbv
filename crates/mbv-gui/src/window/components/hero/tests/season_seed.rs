@@ -96,6 +96,7 @@ fn seeded_series(playing: Option<usize>, press: u64, sections_landed: bool) -> G
                 key: season_key(PRESSED),
                 press,
             }),
+            section_rows: GuiSectionRowsFrame::Detailed,
         },
         ..hero()
     }

@@ -1,10 +1,14 @@
 //! WORKSPACE's row heights (design D3): the one constant per row role the
 //! table paints. A data row is its 36 px card plus the 2 px gap the card paints
-//! above itself, and a heading is the artist page's album header: no other body
-//! carries a heading row. The spacer and the draft field row keep the base's
-//! Library values; a body carries neither today.
+//! above itself, a heading is the artist page's album header, and a `Seasons`
+//! body's leaf is the detailed episode row, which carries a description under
+//! its title line (change `shows-hero-season-sections` design D6). The spacer
+//! and the draft field row keep the base's Library values; a body carries
+//! neither today.
 
 use crate::window::components::list::viewport::RowHeights;
+
+use super::view::WorkspaceLook;
 
 /// A data row's height, in logical pixels: the card's 8 px padding over and
 /// under its title line (`row::WORKSPACE_ROW_FONT_PX`).
@@ -15,17 +19,37 @@ const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 /// `artist-page-album-sections` design D6).
 const TRACKLIST_HEADER_HEIGHT: f32 = 28.0;
 
+/// A description line's height, in logical pixels: the row's description paints
+/// at 12 px (`row::WORKSPACE_ROW_FONT_PX`) at the app's 1.5 leading, the one
+/// leading the Hero's overview measures its own text at (`hero/overview.rs`).
+const DESCRIPTION_LINE_HEIGHT: f32 = 12.0 * 1.5;
+
+/// A `Seasons` body's leaf height, in logical pixels (change
+/// `shows-hero-season-sections` design D6): the episode's title line, then its
+/// description cut to two lines. A leaf that carries no description paints one
+/// line at the same height, so a body's rows keep one pitch whichever
+/// description the Service gave.
+const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + 2.0 * DESCRIPTION_LINE_HEIGHT;
+
 /// The column header row's height, in logical pixels: the former table's
 /// `#`/`TITLE`/`TIME` line.
 pub(super) const WORKSPACE_HEADER_HEIGHT: f32 = 32.0;
 
-/// The heights a Workspace body's rows paint at.
+/// The heights a Workspace body's rows paint at, for the look the body paints.
 #[must_use]
-pub(super) fn workspace_heights() -> RowHeights {
+pub(super) fn workspace_heights(look: WorkspaceLook) -> RowHeights {
     RowHeights {
         root: WORKSPACE_ROW_HEIGHT,
         branch: WORKSPACE_ROW_HEIGHT,
-        leaf: WORKSPACE_ROW_HEIGHT,
+        leaf: match look {
+            // A Music track list's rows are plain: the title line and the
+            // duration beside it (change `artist-page-album-sections` design
+            // D2).
+            WorkspaceLook::Table | WorkspaceLook::Tracklist => WORKSPACE_ROW_HEIGHT,
+            // A Shows season's rows carry the episode's description under its
+            // title line (change `shows-hero-season-sections` design D6).
+            WorkspaceLook::Seasons => DETAILED_ROW_HEIGHT,
+        },
         heading: TRACKLIST_HEADER_HEIGHT,
         // A Workspace body carries no section gap and no rename draft today;
         // the values are the Library list's, so a body that gains one paints

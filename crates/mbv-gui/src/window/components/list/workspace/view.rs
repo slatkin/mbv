@@ -1,13 +1,15 @@
 //! WORKSPACE's view (design D1, D2, D4, D6, D7, D10, D11, D12): the level's one
 //! entry, over one neutral body frame.
 //!
-//! The view paints one of the level's two looks ([`WorkspaceLook`], change
-//! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
-//! and the `Tracklist` of a Music Hero's body (the album page's tracks, or the
-//! artist page's albums over their tracks). A Tracklist body folds
-//! each closed album section's tracks away before the base builds a row, so the
-//! layout, the scroll range, and the drag source name only the rows the user
-//! sees (design D5).
+//! The view paints one of the level's three looks ([`WorkspaceLook`], change
+//! `artist-page-album-sections` design D2; change
+//! `shows-hero-season-sections` design D4): the `Table` of a Hero's list band,
+//! the `Tracklist` of a Music Hero's body (the album page's tracks, or the
+//! artist page's albums over their tracks), and the `Seasons` of a Shows
+//! series' body (its seasons over their episodes). A grouped body folds each
+//! closed section's rows away before the base builds a row, so the layout, the
+//! scroll range, and the drag source name only the rows the user sees (design
+//! D5).
 //!
 //! The view builds the table's data — its rows, its stripes, its heights, its
 //! sink, and the drag its rows arm — and paints the base's viewport with it,
@@ -35,7 +37,6 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
-use crate::bridge::intent::GuiListAct;
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::viewport::{
@@ -53,8 +54,9 @@ use super::sections::fold_sections;
 use super::source::{WorkspaceCells, WorkspaceSource, workspace_rows};
 
 /// The look one Workspace table paints (change `artist-page-album-sections`
-/// design D2): the `Table` of a Hero's list band, and the `Tracklist` of a
-/// Music Hero's body.
+/// design D2; change `shows-hero-season-sections` design D4): the `Table` of a
+/// Hero's list band, the `Tracklist` of a Music Hero's body, and the `Seasons`
+/// of a Shows series' body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceLook {
     /// A Hero's list band: every row of the frame paints, under the column
@@ -64,23 +66,31 @@ pub enum WorkspaceLook {
     /// opens and closes the tracks under it, and the view folds the closed
     /// sections away.
     Tracklist,
+    /// A Shows series' body (change `shows-hero-season-sections` design D4):
+    /// an expandable heading (a season) opens and closes its episodes as the
+    /// `Tracklist` does, and its rows paint the detailed look the body's
+    /// seasons carry (design D6). It reads the `Tracklist` look's tokens, so a
+    /// season's rows paint no card, no stripe, and no playing fill either.
+    Seasons,
 }
 
 /// The level's look tokens (design D10): the frame divider's `0` — the column
 /// header row's own rule separates the band from the rows.
 const TOKENS: &str = "--list-frame-divider: 0;";
 
-/// The root marker a `Tracklist` body paints (design D2): the stylesheet
-/// flattens the table's cards and stops its plays-and-stripes fills at it, so a
-/// Music tracklist's rows are a plain number, title, and duration under the one
-/// mark the playing row carries. A Hero's list band paints no marker and keeps
-/// the table's look.
+/// The root marker a grouped body paints (design D2; change
+/// `shows-hero-season-sections` design D4): the stylesheet flattens the table's
+/// cards and stops its plays-and-stripes fills at it, so a Music tracklist's
+/// rows are a plain number, title, and duration under the one mark the playing
+/// row carries, and a Shows season's rows the same. A Hero's list band paints
+/// no marker and keeps the table's look.
 fn look_attr(look: WorkspaceLook) -> Vec<Attribute> {
     match look {
         WorkspaceLook::Table => Vec::new(),
         WorkspaceLook::Tracklist => {
             vec![Attribute::new("data-workspace-tracklist", "", None, false)]
         }
+        WorkspaceLook::Seasons => vec![Attribute::new("data-workspace-seasons", "", None, false)],
     }
 }
 
@@ -95,18 +105,18 @@ pub fn WorkspaceView(
     let states = consume_context::<ListStates>();
     let id = frame.id.clone();
     let state = states.state(&id);
-    let heights = workspace_heights();
+    let heights = workspace_heights(look);
 
-    // The Tracklist look's fold (design D5): the section the list state holds
-    // open decides which tracks paint, and the frame's own default while no
-    // frame has seeded the state, so no frame paints a different state from the
-    // one it seeds. The fold runs before the rows are built, so the heights,
-    // the virtual window, the scroll extent, and the drag source see only the
-    // rows the user sees. The default comes from the whole body, which the fold
-    // then narrows (design D4).
+    // A grouped body's fold (design D5; change `shows-hero-season-sections`
+    // design D4): the section the list state holds open decides which rows
+    // paint, and the frame's own default while no frame has seeded the state,
+    // so no frame paints a different state from the one it seeds. The fold runs
+    // before the rows are built, so the heights, the virtual window, the scroll
+    // extent, and the drag source see only the rows the user sees. The default
+    // comes from the whole body, which the fold then narrows (design D4).
     let (frame, open) = match look {
         WorkspaceLook::Table => (frame, None),
-        WorkspaceLook::Tracklist => {
+        WorkspaceLook::Tracklist | WorkspaceLook::Seasons => {
             let open = state
                 .sections
                 .clone()
@@ -181,10 +191,6 @@ pub fn WorkspaceView(
         report_rows_in_view: false,
     };
 
-    // The header band's acts: the frame's dropdowns send their chooses through
-    // the table's own sink, so every act names the body list.
-    let header_send = Callback::new(move |act: GuiListAct| sink.send(act));
-
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
@@ -192,7 +198,7 @@ pub fn WorkspaceView(
             "data-workspace-list": "",
             onresize: width_resize(width),
             ..look_attr(look),
-            {workspace_header(&frame, &state, &states, fit, look, header_send)}
+            {workspace_header(&frame, fit, look)}
             {list_viewport(&wiring)}
         }
     }

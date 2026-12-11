@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame, GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
@@ -111,6 +111,9 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
         // The section a tree season press opened, while this is that press's
         // series (design D9). A build never changes or clears the stored seed.
         section_seed: workspace.section_seed.clone(),
+        // A season's rows are its detailed episode rows (change
+        // `shows-hero-season-sections` design D4, D6).
+        section_rows: GuiSectionRowsFrame::Detailed,
     }
 }
 

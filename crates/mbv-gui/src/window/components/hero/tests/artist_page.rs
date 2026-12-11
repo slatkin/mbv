@@ -126,6 +126,7 @@ fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
             list: tracklist_body(playing),
             sections_landed: true,
             section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     }
@@ -143,6 +144,7 @@ fn an_album_that_landed_empty_counts_as_arrived() {
             list: empty_first_album_body(),
             sections_landed: true,
             section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     });
@@ -186,6 +188,7 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
             list: headings_only_body(),
             sections_landed: false,
             section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
         },
         ..hero()
     });

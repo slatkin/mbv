@@ -64,6 +64,7 @@ use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame, GuiHeroMetaFrame,
+    GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
@@ -206,6 +207,9 @@ fn hero_frame(
             list: hero_body(hero, playing_track_id, projection.track.as_deref()),
             sections_landed: sections_landed(hero),
             section_seed: None,
+            // A Music section's rows are its plain track rows (change
+            // `shows-hero-season-sections` design D4, D6).
+            section_rows: GuiSectionRowsFrame::Plain,
         },
     })
 }

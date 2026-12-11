@@ -42,7 +42,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame, GuiSectionRowsFrame};
 use crate::bridge::frame::list::{GuiListHeadingFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListIntent};
 use crate::window::components::hero::actions::actions_row;
@@ -230,13 +230,25 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
     // The body band (design D5): a body list while the frame carries one, and
     // nothing while the Hero paints no body. The band paints under its section
     // header while the body's heading carries a title, and bare while it
-    // carries none. A `Tracklist` body paints the artist page's album sections
-    // and a `Workspace` body the table's look (change
-    // `artist-page-album-sections` design D2).
+    // carries none. A `Workspace` body paints the table's look (change
+    // `artist-page-album-sections` design D2), and a `Tracklist` body the look
+    // its `section_rows` names: the `Tracklist` look for a Music track list,
+    // whose rows are plain, and the `Seasons` look for a Shows series, whose
+    // rows carry the episode's description (change
+    // `shows-hero-season-sections` design D4, D6). The frame states which it
+    // is, so the look never follows the rows' own content.
     let body_band = match &frame.body {
         GuiHeroBodyFrame::None => None,
         GuiHeroBodyFrame::Workspace(body_frame) => Some((body_frame, WorkspaceLook::Table)),
-        GuiHeroBodyFrame::Tracklist { list, .. } => Some((list, WorkspaceLook::Tracklist)),
+        GuiHeroBodyFrame::Tracklist {
+            list, section_rows, ..
+        } => Some((
+            list,
+            match section_rows {
+                GuiSectionRowsFrame::Plain => WorkspaceLook::Tracklist,
+                GuiSectionRowsFrame::Detailed => WorkspaceLook::Seasons,
+            },
+        )),
     }
     .map(
         |(body_frame, look)| match body_title(&body_frame.header.heading) {

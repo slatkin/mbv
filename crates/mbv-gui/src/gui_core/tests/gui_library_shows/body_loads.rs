@@ -7,6 +7,7 @@
 //! transport runs.
 
 use super::*;
+use crate::bridge::frame::hero::GuiSectionRowsFrame;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 
@@ -126,5 +127,25 @@ fn the_hero_bodys_season_row_requests_the_seasons_own_art() {
     assert!(
         app.card_image_loading_for_test(&season_row_key(&season)),
         "the season's own image is requested once navigation is idle"
+    );
+}
+
+/// Contract (change `shows-hero-season-sections` design D4, D6): a series body
+/// states that its sections hold the detailed episode rows, which is the fact
+/// the window picks the `Seasons` look from, so a Music body's plain rows keep
+/// the `Tracklist` look.
+#[test]
+fn the_series_body_states_the_detailed_rows_its_seasons_paint() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let GuiHeroBodyFrame::Tracklist { section_rows, .. } = painted_hero(&mut app).body else {
+        panic!("a series Hero paints the seasons body");
+    };
+
+    assert_eq!(
+        section_rows,
+        GuiSectionRowsFrame::Detailed,
+        "a series body does not state the detailed rows its seasons paint"
     );
 }

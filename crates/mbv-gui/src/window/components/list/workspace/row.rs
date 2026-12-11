@@ -16,10 +16,11 @@
 //! duration — that the controls hide together. No colour, size, or radius is
 //! named outside a token or a part constant.
 //!
-//! The `Table` look is that card, and the `Tracklist` look is the same grid
-//! flat (change `artist-page-album-sections` design D2): no card, no stripe, no
-//! playing fill, and a playing row's title in the rest look, so the bars mark
-//! in its number cell alone names the row.
+//! The `Table` look is that card, and the `Tracklist` and `Seasons` looks are
+//! the same grid flat (change `artist-page-album-sections` design D2; change
+//! `shows-hero-season-sections` design D4): no card, no stripe, no playing
+//! fill, and a playing row's title in the rest look, so the bars mark in its
+//! number cell alone names the row.
 //!
 //! The grid follows the table's fit (design D12): a Hero pane too narrow for
 //! every column drops the resume run first and the duration next, and keeps the
@@ -69,13 +70,14 @@ fn playing_mark() -> Element {
 /// A row's title tone: the playing row's own heading tone — the bars mark in
 /// the number cell, which no carried state changes — otherwise the tone
 /// [`RowPlay`] derives from the row's carried state, or the text tone on a row
-/// that carries none. A `Tracklist` row's playing mark alone names the row (change
-/// `artist-page-album-sections` design D2), so its title keeps the rest tone.
+/// that carries none. A `Tracklist` or `Seasons` row's playing mark alone names
+/// the row (change `artist-page-album-sections` design D2; change
+/// `shows-hero-season-sections` design D4), so its title keeps the rest tone.
 fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
     if row.row.playing {
         return match row.row.extra.look() {
             WorkspaceLook::Table => canvas_var("heading"),
-            WorkspaceLook::Tracklist => canvas_var("text"),
+            WorkspaceLook::Tracklist | WorkspaceLook::Seasons => canvas_var("text"),
         };
     }
     match row.row.play.as_ref() {
@@ -86,13 +88,14 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
 
 /// A row's title weight: the playing row's 600, otherwise the weight
 /// [`RowPlay`] derives from the row's carried state; a row that carries no
-/// state keeps 400. A `Tracklist` row keeps the rest weight while it plays
-/// (change `artist-page-album-sections` design D2).
+/// state keeps 400. A `Tracklist` or `Seasons` row keeps the rest weight while
+/// it plays (change `artist-page-album-sections` design D2; change
+/// `shows-hero-season-sections` design D4).
 fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
     if row.row.playing {
         return match row.row.extra.look() {
             WorkspaceLook::Table => 600.0,
-            WorkspaceLook::Tracklist => 400.0,
+            WorkspaceLook::Tracklist | WorkspaceLook::Seasons => 400.0,
         };
     }
     match row.row.play.as_ref() {

@@ -5,14 +5,16 @@
 //! cell, and the album header its expandable `Heading` rows paint
 //! ([`album_header`]).
 //!
-//! The level paints two looks ([`WorkspaceLook`], change
-//! `artist-page-album-sections` design D2): the `Table` of a Hero's list band,
-//! and the `Tracklist` of the Music Hero bodies — the album Hero's body and the
-//! artist page's body, whose album headers open and close the tracks under
-//! them (design D5, the level's `sections`). The Tracklist look's fold
-//! ([`sections::fold_sections`]) drops a closed section's tracks before the
-//! base lays the rows out, and its `[data-workspace-tracklist]` rules paint
-//! the plain row: no card, no stripe, no fill, no column header.
+//! The level paints three looks ([`WorkspaceLook`]): the `Table` of a Hero's
+//! list band (change `artist-page-album-sections` design D2), the `Tracklist`
+//! of the Music Hero bodies — the album Hero's body and the artist page's body,
+//! whose album headers open and close the tracks under them (design D5, the
+//! level's `sections`) — and the `Seasons` of a Shows series' body (change
+//! `shows-hero-season-sections` design D4), whose season headers do the same
+//! over their episodes. A grouped look's fold ([`sections::fold_sections`])
+//! drops a closed section's rows before the base lays the rows out, and its
+//! `[data-workspace-tracklist]` / `[data-workspace-seasons]` rules paint the
+//! plain row: no card, no stripe, no fill, no column header.
 //!
 //! The level reads one neutral [`GuiListFrame`] — the Hero body's own list —
 //! and paints it through the base's viewport, so the table shares the list's
@@ -33,8 +35,9 @@
 //! sends no act.
 //!
 //! HERO BASE mounts the level for its body list (`hero/frame.rs`): a
-//! `Workspace` body paints the `Table` look, and a `Tracklist` body the
-//! `Tracklist` look.
+//! `Workspace` body paints the `Table` look, and a `Tracklist` body the look
+//! its `section_rows` names — `Tracklist` for a Music track list, and `Seasons`
+//! for a Shows series' seasons (change `shows-hero-season-sections` design D6).
 
 mod album_header;
 mod fit;

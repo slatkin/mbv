@@ -345,6 +345,7 @@ fn the_series_hero_paints_one_season_section_per_season() {
         list,
         sections_landed,
         section_seed,
+        ..
     } = &frame.body
     else {
         panic!("a series Hero paints the seasons body");

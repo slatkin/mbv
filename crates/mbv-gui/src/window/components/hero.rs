@@ -104,6 +104,7 @@ pub fn HeroView(props: HeroViewProps) -> Element {
             list,
             sections_landed,
             section_seed,
+            ..
         } = body
         else {
             return;

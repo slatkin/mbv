@@ -165,9 +165,10 @@ pub enum GuiHeroBodyFrame {
     None,
     /// The Hero paints one WORKSPACE list under its section header.
     Workspace(GuiListFrame),
-    /// The Hero paints one Music tracklist under its section header (change
-    /// `artist-page-album-sections` design D2): the album Hero's tracklist,
-    /// and the artist page's albums over their tracks.
+    /// The Hero paints one grouped body under its section header (change
+    /// `artist-page-album-sections` design D2): the album Hero's tracklist, the
+    /// artist page's albums over their tracks, and the Shows series' seasons
+    /// over their episodes (change `shows-hero-season-sections` design D1).
     Tracklist {
         /// The body list the Hero paints.
         list: GuiListFrame,
@@ -183,7 +184,25 @@ pub enum GuiHeroBodyFrame {
         /// `shows-hero-season-sections` design D9), `None` while the core asks
         /// for no seed.
         section_seed: Option<GuiSectionSeed>,
+        /// What each of the body's sections holds (change
+        /// `shows-hero-season-sections` design D4, D6): a Music track list's
+        /// plain rows, or a Shows season's detailed episode rows. The window
+        /// picks the body's look from it, so the look follows a fact the core
+        /// states and never the rows' own content.
+        section_rows: GuiSectionRowsFrame,
     },
+}
+
+/// What each section of a grouped body holds (change
+/// `shows-hero-season-sections` design D4, D6): the plain rows of a Music track
+/// list, or the detailed rows of a Shows season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiSectionRowsFrame {
+    /// A plain row: the item's number, its name, and its duration.
+    Plain,
+    /// A detailed row: the item's name, its trailing runtime, and the item's
+    /// description under them.
+    Detailed,
 }
 
 /// The section a Hero body asks the window to open first (change
