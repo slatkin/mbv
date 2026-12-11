@@ -973,6 +973,46 @@ No Library list, Hero tracklist, or Workspace table SHALL have a keyboard cursor
 - **WHEN** the pointer moves away from the list
 - **THEN** the album's row stays marked as the Hero's item
 
+### Requirement: Every list selects rows the way a desktop list does
+
+The Queue, every Library list, a Hero tracklist, a Workspace table, the Search
+results, and the Playlists screen SHALL each support one Multi-selection built
+the same three ways. A bare press SHALL select the pressed row and clear the
+existing marks. A Ctrl press SHALL toggle exactly the pressed row's mark. A
+Shift press SHALL extend the marks from the row the last bare press, Ctrl press,
+or drag box named to the pressed row, keeping the rows the presses before it
+marked. A drag over the list's empty space, or a Shift drag over a row, SHALL
+paint a box, and the rows that box crosses SHALL be the whole selection when
+the pointer is released. A modified press or a drag box SHALL NOT run the row's
+own press. Every marked row SHALL paint the marked fill, and a row that leaves
+the list SHALL leave the selection.
+
+#### Scenario: A Ctrl press marks one row
+
+- **GIVEN** a Library list with no marked row
+- **WHEN** the user holds Ctrl and presses the third row
+- **THEN** only the third row is marked and no other row is
+- **AND** the pressed row's own press runs nothing
+
+#### Scenario: A Shift press marks the span
+
+- **GIVEN** the user pressed the second row, then held Ctrl and pressed the fifth row
+- **WHEN** the user holds Shift and presses the seventh row
+- **THEN** the fifth, sixth, and seventh rows are marked
+
+#### Scenario: A drag box marks the rows it crosses
+
+- **GIVEN** a list that marks no row
+- **WHEN** the user presses the list's empty space and drags across the fourth row to the sixth
+- **THEN** a box paints over those rows while the pointer moves
+- **AND** the fourth, fifth, and sixth rows are marked on release
+
+#### Scenario: The Queue's marks are its own
+
+- **GIVEN** three Queue rows are marked with Ctrl presses
+- **WHEN** the user holds Shift and presses the last row
+- **THEN** every row from the first marked row to the last is marked, and the footer totals the marked rows
+
 ### Requirement: A collection dropdown selects the collections
 
 Podcasts, Feeds, and an Emby library in feed-group mode SHALL each show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per collection: a Podcast show, a Feeds subscription, or an Emby folder. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.

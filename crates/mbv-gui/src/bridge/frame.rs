@@ -11,6 +11,7 @@ pub mod chrome;
 pub mod hero;
 pub mod library;
 pub mod list;
+pub mod marks;
 pub mod overlay;
 pub mod playback;
 pub mod playlists;

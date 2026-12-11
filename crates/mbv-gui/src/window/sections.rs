@@ -21,6 +21,7 @@ use mbv_client_core::NowPlayingMediaKind;
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
 use crate::bridge::frame::list::GuiListFrame;
+use crate::bridge::frame::marks::GuiMarksFrame;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
@@ -97,6 +98,10 @@ pub struct Sections {
     /// the top bar's Connect-to-Snapserver toggle read it, as the one handle
     /// every reader clones.
     pub snapcast: Signal<SectionRef<GuiSnapcastFrame>>,
+    /// Every GUI list's marks but the Queue's: the rows a Ctrl or Shift press
+    /// and a drag box picked. A list viewport reads it to paint the marked
+    /// fill; the Queue carries its own marks inside its own frame.
+    pub marks: Signal<GuiMarksFrame>,
     /// Whether a section batch has arrived: the window paints the main
     /// content while this holds and the `attach` section is `None`, and the
     /// attach screen before that — the wait before the first batch is not
@@ -137,6 +142,7 @@ struct Held {
     settings: Option<u64>,
     playlists: Option<u64>,
     snapcast: Option<u64>,
+    marks: Option<u64>,
 }
 
 impl Default for Sections {
@@ -189,6 +195,7 @@ impl Sections {
             settings: Signal::new(None),
             playlists: Signal::new(None),
             snapcast: Signal::new(SectionRef::new(fresh_snapcast())),
+            marks: Signal::new(GuiMarksFrame::default()),
             connected: Signal::new(false),
             held: Signal::new(Held::default()),
         }
@@ -228,6 +235,7 @@ impl Sections {
             settings,
             playlists,
             snapcast,
+            marks,
             playhead: _playhead,
         } = batch;
         if !*self.connected.peek() {
@@ -276,6 +284,7 @@ impl Sections {
             self.snapcast,
             SectionRef::new,
         );
+        write(marks.as_ref(), &mut held.marks, self.marks);
     }
 }
 

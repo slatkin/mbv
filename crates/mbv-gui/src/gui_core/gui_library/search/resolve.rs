@@ -38,7 +38,10 @@ pub(super) fn resolve(frame: &GuiSearchProjection, act: &GuiListAct) -> Option<G
         // rename draft, no header control, no dropdown, and no List layout,
         // their rows never reorder, and the rows-in-view report belongs to LIST
         // BASE (design D3).
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::RowAction(..)
         | GuiListAct::Rename(..)

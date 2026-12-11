@@ -10,10 +10,10 @@ use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_key};
 use crate::bridge::intent::{
-    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiRowAnchor,
+    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiPressMode, GuiRowAnchor,
 };
 use crate::gui_core::test_support::{GuiStateSeams, core_holding_stub_gui};
-use crate::gui_core::{GuiLibraryCommand, MusicDestination, MusicRowTarget};
+use crate::gui_core::{GuiCore, GuiLibraryCommand, MusicDestination, MusicRowTarget};
 use crate::sections::PaintedFrames;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{App, install_test_emby, make_app_stub};
@@ -188,6 +188,8 @@ fn a_music_album_drop_on_the_queue_enqueues_the_album_at_the_drop_slot() {
         &mut queue,
         PaintedFrames {
             library: Some(&section),
+            search: None,
+            playlists: None,
         },
         &intent,
     );
@@ -228,6 +230,8 @@ fn a_drop_that_names_another_list_resolves_to_nothing() {
         &mut queue,
         PaintedFrames {
             library: Some(&section),
+            search: None,
+            playlists: None,
         },
         &intent,
     );
@@ -264,6 +268,8 @@ fn a_tracklist_row_drop_resolves_through_the_hero() {
         &mut core,
         PaintedFrames {
             library: Some(&section),
+            search: None,
+            playlists: None,
         },
         &intent,
     );
@@ -333,5 +339,84 @@ fn a_two_key_reorder_becomes_one_move_of_both_slots() {
             slot_ids: vec![first, second],
             at: QueueInsertAt::After(last),
         }))
+    );
+}
+
+/// One press on `key` in `list`, with the selection `press` requests.
+fn press_of(list: &GuiListId, key: &GuiRowKey, press: GuiPressMode) -> GuiListIntent {
+    GuiListIntent {
+        list: list.clone(),
+        act: GuiListAct::Press(key.clone()),
+        press,
+    }
+}
+
+/// One list's marks, as the marks section reads them.
+fn marks_of(core: &GuiCore, list: &GuiListId) -> Vec<GuiRowKey> {
+    core.gui
+        .list_marks
+        .lists()
+        .find(|(painted, _)| *painted == list)
+        .map_or_else(Vec::new, |(_, marks)| marks.to_vec())
+}
+
+/// Contract (the multi-selection of every list but the Queue): the three press
+/// modes reach the list's marks — Ctrl flips one row, Shift extends from the row
+/// the last press named, and a plain press marks nothing — and only the plain
+/// press runs the destination's own press.
+#[test]
+fn the_press_modes_mark_rows_and_only_a_plain_press_runs_the_destination_press() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = core
+        .gui_library_section()
+        .expect("the Music destination paints its section");
+    let keys: Vec<GuiRowKey> = section
+        .list
+        .rows
+        .iter()
+        .filter(|row| row.role.takes_press())
+        .map(|row| row.key.clone())
+        .collect();
+    assert!(
+        keys.len() >= 2,
+        "the tree paints at least two pressable rows"
+    );
+    let list = section.list.id.clone();
+    let painted = PaintedFrames {
+        library: Some(&section),
+        search: None,
+        playlists: None,
+    };
+    let mut queue = QueueSurface::new();
+
+    resolve_list(
+        &mut core,
+        &mut queue,
+        painted,
+        &press_of(&list, &keys[0], GuiPressMode::Plain),
+    );
+    assert!(
+        marks_of(&core, &list).is_empty(),
+        "a plain press marks no row"
+    );
+    let ctrl = resolve_list(
+        &mut core,
+        &mut queue,
+        painted,
+        &press_of(&list, &keys[1], GuiPressMode::Toggle),
+    );
+    let shift = resolve_list(
+        &mut core,
+        &mut queue,
+        painted,
+        &press_of(&list, &keys[keys.len() - 1], GuiPressMode::Range),
+    );
+
+    assert_eq!(marks_of(&core, &list), keys[1..].to_vec());
+    assert!(
+        ctrl.is_none() && shift.is_none(),
+        "a Ctrl or Shift press runs no destination command"
     );
 }

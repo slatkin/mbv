@@ -517,6 +517,20 @@ choice, its filter text, and the open album section of a Tracklist Hero body
 active row, as today. The window reports the Queue's rows in view, and the core uses
 that report for page keys and the wheel-follow rule.
 
+Every list but the Queue keeps its multi-selection in the core's mark store
+(`GuiClientState::list_marks`, `src/gui_core/gui_client_state/marks.rs`), keyed by
+`GuiListId`: a Ctrl press toggles one row, a Shift press extends the anchored span
+keeping the rows the presses before it marked, and a drag box replaces the set with
+the rows it crossed. A bare press clears the set and anchors its row, so the Shift
+press after it knows where the span starts. The drag box is LIST BASE's
+(`src/window/components/list/viewport/box_drag.rs`): a press on the list's empty
+space, or a Shift press on a row, arms the window's one drag on the scroller, the
+rows the box crosses are hit-tested against the level's row table, and the release
+sends `GuiListAct::SetMarks`. The marks section (`Section::Marks`) carries those
+sets, LIST BASE paints a row the set names with the marked fill, and a row the list
+stops painting leaves the set. The Queue keeps its own marks in its Surface state,
+beside the bulk acts and the footer total that read them.
+
 ## Layout reports
 
 `src/window/layout.rs` is the single layout registry. The root creates the
@@ -1443,7 +1457,10 @@ cursor-free scroll store, the open tree nodes, the open header choice, the
 filter text, and the open album section of a Tracklist Hero body. The core
 owns the rest: the frame carries the selected
 row's key and the marks, the window sends an intent, and the next section
-carries the core's answer back.
+carries the core's answer back. The marks ride their own section
+(`Section::Marks`) rather than a list frame, so a Ctrl press, a Shift press, or
+a drag box reaches the window without a destination rebuilding its frame; the
+Queue's marks stay inside its own frame, where its Surface state holds them.
 
 ### The Hero heart
 

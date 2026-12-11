@@ -72,7 +72,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // layout switch's act names no list. It carries no header choice either
         // (change `tree-accordion-library-roots` design D8), so no `Choose` act
         // resolves; it also carries no rename draft, and its rows never reorder.
-        GuiListAct::Choose(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
@@ -533,6 +536,9 @@ fn body_act(
         // carries no open control, no rename draft, no header control, no
         // dropdown, no List layout, and no rows-in-view report of its own.
         GuiListAct::Press(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        | GuiListAct::SetMarks(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)

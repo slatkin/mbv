@@ -74,7 +74,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // The list is flat, so it carries no open control, no rename draft, and
         // no reorder, and no open parent paints for the open-parent report to
         // name.
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenCollection(..)

@@ -393,6 +393,23 @@ impl RowState {
     }
 }
 
+/// The facts a row paints, with the core's marks applied: a row the marks name
+/// takes the marked fill, whatever resting or striped fill its level gave it.
+/// A row the window's own selection names keeps the selection fill, and the
+/// now-playing row keeps the active fill [`painted_state`] gives it, so the
+/// three fills cannot claim one row twice.
+#[must_use]
+pub fn marked_state(state: RowState, marked: bool) -> RowState {
+    if marked && matches!(state.fill, RowFill::Rest | RowFill::Striped) {
+        RowState {
+            fill: RowFill::Marked,
+            ..state
+        }
+    } else {
+        state
+    }
+}
+
 /// The facts the base paints for `row` (design D3): a list that turns the
 /// `ActiveRow` capability on paints the row the playhead is on with the active
 /// fill, and every other list keeps the level's own facts. The level states the
@@ -445,8 +462,5 @@ pub fn role_offers_actions(role: GuiRowRole) -> bool {
 /// over them acts on nothing.
 #[must_use]
 pub fn role_takes_press(role: GuiRowRole) -> bool {
-    !matches!(
-        role,
-        GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field
-    )
+    role.takes_press()
 }

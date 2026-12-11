@@ -13,6 +13,7 @@
 
 mod confirm;
 mod daemon_lost;
+mod marks;
 mod overlay;
 mod player_menu;
 mod popover;

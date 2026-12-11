@@ -140,6 +140,16 @@ pub enum GuiRowRole {
     Field,
 }
 
+impl GuiRowRole {
+    /// Whether a press lands on the row: a heading, a spacer, and a draft field
+    /// take none, so a press on one names no row, and a multi-selection never
+    /// marks one.
+    #[must_use]
+    pub fn takes_press(self) -> bool {
+        !matches!(self, Self::Heading | Self::Spacer | Self::Field)
+    }
+}
+
 /// The text cells one row paints (design D3): the number, the primary and
 /// secondary labels, the typed fact runs, and the typed trailing text. The art
 /// thumb rides the row frame's `art`, and the level's own cells stay inside

@@ -3,29 +3,19 @@
 use super::MediaList;
 
 impl<Target: Clone + Eq> MediaList<Target> {
-    /// Toggle a target and freeze the resulting explicit set. The first toggle
-    /// includes the row that was under the cursor, matching Ctrl+Click.
+    /// Toggle one target's mark and freeze the resulting explicit set: a Ctrl
+    /// press marks exactly the row it names — never a row the cursor happens to
+    /// rest on — and unmarks it on the next press. The toggled row becomes the
+    /// anchor the Shift press extends from.
     pub fn toggle_selection(&mut self, target: &Target) {
-        let was_empty = self.multi_selection.is_empty();
-        if was_empty {
-            let cursor = self.selected_target().cloned();
-            if let Some(cursor) = cursor {
-                self.multi_selection.add(cursor.clone());
-                self.selection_anchor = Some(cursor);
-            }
-        }
-        if self.multi_selection.contains(target) {
-            if !was_empty {
-                self.multi_selection.remove(target);
-            }
-        } else if self.position_of(target).is_some() {
+        if !self.multi_selection.remove(target) && self.position_of(target).is_some() {
             self.multi_selection.add(target.clone());
         }
         if self.multi_selection.is_empty() {
             self.clear_selection();
-        } else if self.selection_anchor.is_none() {
-            self.selection_anchor = Some(target.clone());
+            return;
         }
+        self.selection_anchor = Some(target.clone());
         self.frozen_selection = self.multi_selection.targets().to_vec();
         self.live_range = false;
     }
@@ -63,6 +53,24 @@ impl<Target: Clone + Eq> MediaList<Target> {
             .collect();
         self.multi_selection.set_targets(selected);
         self.selection_anchor = Some(anchor);
+    }
+
+    /// Replace the marks with exactly `targets`, the rows a drag box crossed:
+    /// the box is the whole selection, so no earlier mark survives it, and the
+    /// cursor stays where it was because a box picks rows and moves nothing.
+    /// The box's first row anchors the next Shift press, and a target the list
+    /// no longer paints is no mark.
+    pub fn set_selection(&mut self, targets: &[Target]) {
+        let selected: Vec<Target> = self
+            .selectable
+            .iter()
+            .filter_map(|&row| self.rows[row].selectable_target().cloned())
+            .filter(|target| targets.contains(target))
+            .collect();
+        self.selection_anchor = selected.first().cloned();
+        self.frozen_selection.clone_from(&selected);
+        self.multi_selection.set_targets(selected);
+        self.live_range = false;
     }
 
     /// Multi-select every selectable row in display order (Ctrl+A), freezing
@@ -116,23 +124,23 @@ mod tests {
         list.select_target(&3);
         list.toggle_selection(&5);
         list.toggle_selection(&7);
-        assert_eq!(list.multi_selection(), &[3, 5, 7]);
-
-        list.set_content(vec![item(2), item(5), item(7), item(8)]);
         assert_eq!(list.multi_selection(), &[5, 7]);
+
+        list.set_content(vec![item(2), item(5), item(8)]);
+        assert_eq!(list.multi_selection(), &[5]);
         assert_eq!(list.selected_target(), Some(&2));
         assert_eq!(list.selection_anchor.as_ref(), Some(&2));
     }
 
     #[test]
-    fn refresh_reanchors_when_the_cursor_row_leaves_the_flow() {
+    fn refresh_keeps_the_anchor_while_it_paints_and_reanchors_the_cursor() {
         let mut list = list();
         list.select_target(&3);
         list.toggle_selection(&6);
         list.set_content(vec![item(2), item(4), item(6), item(7)]);
         assert_eq!(list.multi_selection(), &[6]);
         assert_eq!(list.selected_target(), Some(&2));
-        assert_eq!(list.selection_anchor.as_ref(), Some(&2));
+        assert_eq!(list.selection_anchor.as_ref(), Some(&6));
     }
 
     fn list() -> MediaList<u8> {

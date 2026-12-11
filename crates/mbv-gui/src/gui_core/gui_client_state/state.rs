@@ -12,6 +12,7 @@
 //! that trait and nothing else.
 
 use crate::gui_core::gui_client_state::GuiOverlay;
+use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
@@ -255,6 +256,11 @@ pub struct GuiClientState {
     pub(crate) playlists_screen_open: bool,
     /// Whether the GUI's Snapcast screen is open.
     pub(crate) snapcast_screen_open: bool,
+    /// Every GUI list's marks but the Queue's, by the list instance they
+    /// belong to (see [`ListMarks`]): a Ctrl or Shift press and a drag box
+    /// write it, and the window paints the marked rows from the section the
+    /// ledger builds over it.
+    pub(crate) list_marks: ListMarks,
     /// The GUI pin facts the core holds (`gui-pin-window` D10, D12).
     pub(crate) pin: HeldPin,
     /// The UI-reset counter the GUI frame carries: the front end resets its
@@ -362,6 +368,7 @@ impl GuiClientState {
             panel_toggles: PanelToggles::default(),
             overlay: None,
             settings_screen: None,
+            list_marks: ListMarks::new(),
             playlists_screen_open: false,
             snapcast_screen_open: false,
             pin: HeldPin::default(),

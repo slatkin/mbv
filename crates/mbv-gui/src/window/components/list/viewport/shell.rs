@@ -30,28 +30,29 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::GuiListNoticeKind;
-use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
+use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHost, subtree_facts};
 use crate::window::components::list::notice::{list_notice, loading_overlay};
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
-use crate::window::components::list::viewport::drop_line::{
-    anchor_content_y, insertion_line_style,
-};
+use crate::window::components::list::viewport::drop_line::{insertion_line_style, insertion_y};
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::press::{PressFacts, RowPress};
 use crate::window::components::list::viewport::scroll::ListScroll;
 use crate::window::components::list::viewport::scrollbar::list_scrollbar;
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
-    ListRow, ListSink, ListSource, TileBox, painted_state, role_takes_press,
+    ListRow, ListSink, ListSource, TileBox, marked_state, painted_state, role_takes_press,
 };
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::input::f32_from_f64;
 use crate::window::pointer_target::{LIST_ATTRIBUTE, ROW_ATTRIBUTE};
+use crate::window::sections::Sections;
+
+use super::box_drag::viewport_box;
 
 mod reveal;
 
@@ -115,13 +116,15 @@ where
     let rows: &[ListRow<S::Key, S::Extra>] = &wiring.cached.rows;
     let layout = &wiring.cached.layout;
     // A load paints over the rows; every other notice is a line above them.
-    let (loading, notice) = match wiring.source.notice().cloned() {
-        Some(notice) if notice.kind == GuiListNoticeKind::Loading => (Some(notice), None),
-        notice => (None, notice),
-    };
+    let (loading, notice) = notice_parts(wiring.source.notice().cloned());
     let view = wiring.scroll;
     let padding = &wiring.padding;
     let sink = wiring.source.sink();
+    // The core's marks for this list, from the section the ledger builds over
+    // the mark store: a row the set names paints the marked fill. The Queue
+    // carries its own marks in its own frame, so it reads an empty set here and
+    // its level's row state paints them.
+    let marked = marked_rows(sink.list());
 
     // The list's measured box, which the rows in view, a flat list's Fact
     // columns, and a row press read, and which a drop target registers with the
@@ -149,25 +152,14 @@ where
     // position's content y, so it scrolls with the rows and does not depend on
     // which rows are mounted. A position on another list, or no position —
     // including a no-op one — paints no line.
-    let insertion_y = press
-        .session
-        .as_ref()
-        .and_then(ListDragSession::hover)
-        .filter(|hover| hover.target == *sink.list())
-        .and_then(|hover| {
-            boxes
-                .as_ref()
-                .and_then(|boxes| anchor_content_y(boxes, &hover.anchor))
-        });
+    let insertion_y = insertion_y(press.session.as_ref(), sink.list(), boxes.as_ref());
 
     // The rows in view: only these paint, so a long list stays fast. The
     // window's keys and the open parents in view are the one report, sent once
     // when it changes.
     let scrolled = painted_window(rows, layout, view, wiring.heights, wiring.collapse.shift);
     let painted = &rows[scrolled.start..scrolled.end];
-    let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, &sink);
-    let report_sink = report.then(|| sink.clone());
-    use_rows_in_view_report(report_sink, keys, open_parents);
+    report_rows_in_view(rows, painted, scrolled, wiring, &sink);
 
     // The list's whole painted height, and the spacers that hold its scroll
     // range while only the rows in view paint.
@@ -187,13 +179,22 @@ where
     // The scroller's own hooks: the neutral viewport hook the stylesheet and the
     // structure tests read, and the list marker, whose token is the list
     // instance's id (design D8).
-    let list_attrs = vec![
-        Attribute::new("data-list-viewport", "", None, false),
-        Attribute::new(LIST_ATTRIBUTE, sink.list().to_string(), None, false),
-    ];
+    let list_attrs = scroller_attrs(sink.list());
     let on_scroll = wiring.on_scroll;
     let shift = wiring.collapse.shift;
     let content_attrs = collapse_attrs(wiring.collapse);
+
+    // The drag box: the third standard multi-select gesture, owned by
+    // [`super::box_drag`] — the press on the list's empty space (or a Shift press
+    // on a row) that arms it, the release that sends the rows it crossed, and the
+    // rectangle it paints.
+    let (box_handlers, box_rect) = viewport_box(
+        boxes.clone(),
+        viewport,
+        wiring.store,
+        mounted,
+        sink.sender(),
+    );
 
     rsx! {
         div {
@@ -218,6 +219,10 @@ where
                     onmounted: move |event: Event<MountedData>| mounted.set(Some(event)),
                     onresize: measured_resize,
                     onscroll: move |event: ScrollEvent| on_scroll.call(f32_from_f64(event.scroll_top())),
+                    onpointerdown: move |event: PointerEvent| box_handlers.down.call(event),
+                    onpointermove: move |event: PointerEvent| box_handlers.motion.call(event),
+                    onpointerup: move |event: PointerEvent| box_handlers.up.call(event),
+                    onlostpointercapture: move |_: PointerEvent| box_handlers.lost.call(()),
                     ..list_attrs,
                     // The scroll content: the spacers and the rows, whose height is
                     // the list's whole painted height. Its own `onresize` re-runs
@@ -232,11 +237,17 @@ where
                             "aria-hidden": "true",
                         }
                         for run in display_runs(painted) {
-                            {painted_row(wiring, &run, scrolled.start, &press, pressed)}
+                            {painted_row(wiring, &run, scrolled.start, &press, pressed, &marked)}
                         }
                         li {
                             style: "height: {below}px;",
                             "aria-hidden": "true",
+                        }
+                        if let Some(rect) = box_rect {
+                            div {
+                                style: rect.style(),
+                                "data-list-box": "",
+                            }
                         }
                         if let Some(y) = insertion_y {
                             div {
@@ -253,6 +264,51 @@ where
             }
         }
     }
+}
+
+/// The list's two notice slots: a load paints over the rows, and every other
+/// notice is a line above them.
+fn notice_parts(
+    notice: Option<GuiListNoticeFrame>,
+) -> (Option<GuiListNoticeFrame>, Option<GuiListNoticeFrame>) {
+    match notice {
+        Some(notice) if notice.kind == GuiListNoticeKind::Loading => (Some(notice), None),
+        notice => (None, notice),
+    }
+}
+
+/// Report the rows in view, the list's keys, and its open parents, once the
+/// report changes: the core's row-art scope and its page keys read it.
+fn report_rows_in_view<S: ListSource>(
+    rows: &[ListRow<S::Key, S::Extra>],
+    painted: &[ListRow<S::Key, S::Extra>],
+    scrolled: ListWindow,
+    wiring: &ViewportWiring<'_, S>,
+    sink: &ListSink<S::Key>,
+) {
+    let (report, keys, open_parents) = in_view_report(rows, painted, scrolled, wiring, sink);
+    let report_sink = report.then(|| sink.clone());
+    use_rows_in_view_report(report_sink, keys, open_parents);
+}
+
+/// This list's marks, from the section the ledger builds over the mark store: a
+/// row the set names paints the marked fill. The Queue carries its own marks in
+/// its own frame, so it reads an empty set here and its level's row state paints
+/// them.
+fn marked_rows(list: &GuiListId) -> Vec<GuiRowKey> {
+    try_consume_context::<Sections>()
+        .map(|sections| sections.marks.read().marks_of(list).to_vec())
+        .unwrap_or_default()
+}
+
+/// The scroller's attributes: the neutral viewport hook the stylesheet and the
+/// structure tests read, and the list marker, whose token is the list instance's
+/// id (design D8).
+fn scroller_attrs(list: &GuiListId) -> Vec<Attribute> {
+    vec![
+        Attribute::new("data-list-viewport", "", None, false),
+        Attribute::new(LIST_ATTRIBUTE, list.to_string(), None, false),
+    ]
 }
 
 /// The content's mark for a collapse above the opened row: the content starts
@@ -342,6 +398,7 @@ fn painted_row<S>(
     window_start: usize,
     facts: &PressFacts,
     mut pressed: Signal<Option<S::Key>>,
+    marked: &[GuiRowKey],
 ) -> Element
 where
     S: ListSource,
@@ -349,17 +406,21 @@ where
 {
     let index = window_start + run.offset;
     if run.head.tile.is_some() {
-        return painted_tiles(wiring, run, index, pressed);
+        return painted_tiles(wiring, run, index, pressed, marked);
     }
     let row = run.head;
     let rows = &wiring.cached.rows;
     let caps = wiring.source.caps();
     let heights = wiring.heights;
     let sink = wiring.source.sink();
-    let state = painted_state(row, wiring.source.row_state(row), caps);
+    let key = sink.row_key(row.key.clone());
+    let state = painted_state(
+        row,
+        marked_state(wiring.source.row_state(row), marked.contains(&key)),
+        caps,
+    );
     let subtree = subtree_facts(rows, index, state.open);
     let height = heights.of(row);
-    let key = sink.row_key(row.key.clone());
     let mut row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
         vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
     } else {
@@ -409,6 +470,7 @@ fn painted_tiles<S>(
     run: &DisplayRun<'_, S::Key, S::Extra>,
     index: usize,
     pressed: Signal<Option<S::Key>>,
+    marked: &[GuiRowKey],
 ) -> Element
 where
     S: ListSource,
@@ -424,7 +486,7 @@ where
             class: "flex items-start",
             style: "position: relative; height: {height}px;",
             for (offset, (tile, tile_box)) in tiles_of(run).enumerate() {
-                {painted_tile(wiring, tile, tile_box, index + offset, pressed)}
+                {painted_tile(wiring, tile, tile_box, index + offset, pressed, marked)}
             }
         }
     }
@@ -450,6 +512,7 @@ fn painted_tile<S>(
     tile: TileBox,
     index: usize,
     mut pressed: Signal<Option<S::Key>>,
+    marked: &[GuiRowKey],
 ) -> Element
 where
     S: ListSource,
@@ -458,9 +521,13 @@ where
     let rows = &wiring.cached.rows;
     let caps = wiring.source.caps();
     let sink = wiring.source.sink();
-    let state = painted_state(row, wiring.source.row_state(row), caps);
-    let subtree = subtree_facts(rows, index, state.open);
     let key = sink.row_key(row.key.clone());
+    let state = painted_state(
+        row,
+        marked_state(wiring.source.row_state(row), marked.contains(&key)),
+        caps,
+    );
+    let subtree = subtree_facts(rows, index, state.open);
     let id = key.to_string();
     let pressed_key = row.key.clone();
     let sender = sink.sender();

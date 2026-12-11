@@ -59,7 +59,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // names none.
         // The list is flat, so it carries no open control and no rename draft,
         // it paints no dropdown, and its rows never reorder.
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenCollection(..)
@@ -245,6 +248,9 @@ fn body_act(
         // rename draft, offers no List layout, and its rows-in-view report
         // belongs to LIST BASE.
         GuiListAct::Press(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        | GuiListAct::SetMarks(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)

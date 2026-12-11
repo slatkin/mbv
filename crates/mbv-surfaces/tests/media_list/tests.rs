@@ -115,12 +115,14 @@ fn toggle_adds_and_removes() {
     assert_eq!(list.multi_selection(), [] as [u8; 0]);
 }
 
+/// Contract: a Ctrl press marks exactly the row it names, whatever row the
+/// cursor rests on, so the first Ctrl press of a fresh selection marks one row.
 #[test]
-fn first_toggle_includes_prior_cursor() {
+fn first_toggle_marks_the_pressed_row_alone() {
     let mut list = list();
     list.select_target(&3);
     list.toggle_selection(&6);
-    assert_eq!(list.multi_selection(), &[3, 6]);
+    assert_eq!(list.multi_selection(), &[6]);
 }
 
 #[test]
@@ -129,9 +131,9 @@ fn range_recomputes_from_anchor() {
     list.select_target(&2);
     list.toggle_selection(&5);
     list.extend_selection_to(&7);
-    assert_eq!(list.multi_selection(), &[2, 3, 4, 5, 6, 7]);
+    assert_eq!(list.multi_selection(), &[5, 6, 7]);
     list.extend_selection_to(&4);
-    assert_eq!(list.multi_selection(), &[2, 3, 4, 5]);
+    assert_eq!(list.multi_selection(), &[4, 5]);
 }
 
 #[test]
@@ -160,13 +162,27 @@ fn keyboard_disjoint_selection_freezes_and_reanchors() {
     assert_eq!(list.multi_selection(), &[3, 6]);
 }
 
+/// Contract: the Shift press keeps the rows the Ctrl presses left, so a row
+/// between the anchor and the press that no one picked stays unmarked.
 #[test]
 fn shift_range_unions_frozen_selection() {
     let mut list = list();
-    list.select_target(&2);
+    list.toggle_selection(&2);
     list.toggle_selection(&5);
     list.extend_selection_to(&4);
-    assert_eq!(list.multi_selection(), &[2, 3, 4, 5]);
+    assert_eq!(list.multi_selection(), &[2, 4, 5]);
+}
+
+/// Contract: the drag box's set replaces the marks it found and keeps the
+/// cursor, because a box picks rows and moves nothing.
+#[test]
+fn a_box_set_replaces_the_marks_and_keeps_the_cursor() {
+    let mut list = list();
+    list.select_target(&2);
+    list.toggle_selection(&2);
+    list.delegate_operation(MediaListOperation::SetMarks(vec![4, 1]));
+    assert_eq!(list.multi_selection(), &[1, 4]);
+    assert_eq!(list.selected_target(), Some(&2));
 }
 
 #[test]

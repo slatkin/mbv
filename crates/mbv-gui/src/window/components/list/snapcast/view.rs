@@ -151,7 +151,10 @@ pub(crate) fn SnapcastView(
             }));
             clear_draft.set(None);
         }
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::RowAction(..)
         | GuiListAct::Choose(..)

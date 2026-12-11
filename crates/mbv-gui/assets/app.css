@@ -286,6 +286,8 @@
 	--list-row-fill-striped: transparent; /* every second row of a striped list */
 	--list-row-divider: var(--canvas-border); /* the 1 px line under a row */
 	--list-row-insertion: var(--canvas-insertion); /* the drag's insertion line */
+	--list-box-edge: var(--canvas-insertion); /* the drag box's border */
+	--list-box-fill: color-mix(in srgb, var(--canvas-insertion) 12%, transparent); /* the drag box's tint */
 	--list-drop-target: var(--canvas-insertion); /* the empty list's drop ring while a drag hovers it */
 	--list-row-carried: var(--canvas-muted); /* a carried row's muted ink while its drag runs */
 	--list-row-drop-target: var(--canvas-insertion); /* a hovered drop-target row's ring while an Onto drag hovers its group */
@@ -319,6 +321,17 @@
 [data-list-carried] [data-ordinal],
 [data-list-carried] [data-duration] {
 	color: var(--list-row-carried);
+}
+
+/* The list's drag box: the third multi-select gesture, where a press on the
+   list's empty space (or a Shift press on a row) sweeps a box over the rows it
+   crosses and marks them on release. The box paints in the content's
+   coordinates, so it scrolls and clips with the rows, and it stays lighter than
+   the rows' own marks — the release paints those. */
+[data-list-box] {
+	border: 1px solid var(--list-box-edge);
+	background: var(--list-box-fill);
+	border-radius: 2px;
 }
 
 /* A tree row an open or close moves (change `tree-accordion-animated-toggles`):

@@ -10,8 +10,10 @@
 //! list's end. The line keeps the `--list-row-insertion` token and the size
 //! constants the old reorder's line painted with.
 
+use crate::bridge::frame::list::GuiListId;
 use crate::bridge::intent::GuiRowAnchor;
-use crate::window::components::list_drag::resolve::{RowBox, content_height};
+use crate::window::components::list_drag::ListDragSession;
+use crate::window::components::list_drag::resolve::{RowBox, RowBoxes, content_height};
 
 /// The insertion line's height, in logical pixels (design D7): the token is
 /// `--list-row-insertion`.
@@ -23,6 +25,21 @@ const INSERTION_RADIUS_PX: f32 = 1.0;
 /// The insertion line's inset from the list's edges, in logical pixels
 /// (design D7).
 const INSERTION_INSET_PX: f32 = 8.0;
+
+/// The content y the drop line paints at for `list`, `None` while no drag is
+/// under way, the hovered position belongs to another list, or it names no row
+/// (design D7).
+#[must_use]
+pub(super) fn insertion_y(
+    session: Option<&ListDragSession>,
+    list: &GuiListId,
+    boxes: Option<&RowBoxes>,
+) -> Option<f32> {
+    session
+        .and_then(ListDragSession::hover)
+        .filter(|hover| hover.target == *list)
+        .and_then(|hover| boxes.and_then(|boxes| anchor_content_y(boxes, &hover.anchor)))
+}
 
 /// The content y a drop anchor names in a row table (design D5, D7): the top
 /// edge of the row a `Before` lands above, the bottom edge of the row an

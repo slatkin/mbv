@@ -579,7 +579,8 @@ fn names_the_row(intent: &GuiListIntent, key: &GuiRowKey) -> bool {
         | GuiListAct::Drop(pressed, _) => pressed == key,
         GuiListAct::Toggle(toggled, _) => toggled == key,
         GuiListAct::RowAction(acted, _) => acted == key,
-        GuiListAct::OpenCollection(_)
+        GuiListAct::SetMarks(_)
+        | GuiListAct::OpenCollection(_)
         | GuiListAct::Reorder(_, _)
         | GuiListAct::Header(_)
         | GuiListAct::Choose(_, _)

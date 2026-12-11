@@ -55,7 +55,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // Home carries no open control, no rename draft, no dropdown, and no
         // reorder.
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenCollection(..)

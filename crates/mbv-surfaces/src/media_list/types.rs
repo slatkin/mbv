@@ -18,6 +18,9 @@ pub enum MediaListOperation<Target> {
     Select(Target),
     Toggle(Target),
     Range(Target),
+    /// Replace the marks with exactly these rows: the rows a drag box crossed.
+    /// The cursor stays, because a box picks rows and moves nothing.
+    SetMarks(Vec<Target>),
     Activate(Target),
     Context(Target),
 }

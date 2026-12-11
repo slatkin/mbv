@@ -89,6 +89,10 @@ pub enum GuiListAct {
     /// (gui-library-first-layout design D7): the layout the list paints from
     /// then on. A list whose header paints no switch resolves it to nothing.
     Layout(GuiListLayout),
+    /// The drag box's rows: every row whose box the box crossed, in paint
+    /// order. The box is the whole selection it makes, so the marks it replaces
+    /// keep no earlier row.
+    SetMarks(Vec<GuiRowKey>),
     /// The stable keys of the rows the list paints, plus its overscan, in
     /// paint order.
     RowsInView(Vec<GuiRowKey>),

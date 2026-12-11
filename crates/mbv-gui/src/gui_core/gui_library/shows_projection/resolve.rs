@@ -95,7 +95,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // series or season whose children have not landed asks the core for
         // them through the select its press already sends), Shows carries no
         // rename draft, and its rows never reorder.
-        GuiListAct::Toggle(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         // A Shows tree carries no collection row, so an open reports no
@@ -471,6 +474,9 @@ fn body_act(
         // rename draft, offers no List layout, and its rows-in-view report
         // belongs to LIST BASE.
         GuiListAct::Press(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        | GuiListAct::SetMarks(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)

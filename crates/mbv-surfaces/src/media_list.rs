@@ -441,6 +441,10 @@ impl<Target: Clone + Eq> MediaList<Target> {
                 self.select_target(&target);
                 None
             }
+            MediaListOperation::SetMarks(targets) => {
+                self.set_selection(&targets);
+                None
+            }
             MediaListOperation::Activate(target) => {
                 self.select_target(&target);
                 Some(RowIntent::Activate(target))

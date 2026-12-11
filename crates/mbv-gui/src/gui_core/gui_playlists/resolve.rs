@@ -63,7 +63,10 @@ pub(super) fn resolve(
         // the pointer: both are the screen's window state (design D11). The
         // screen paints no dropdown and no List layout, its rows never reorder,
         // and the rows-in-view report belongs to LIST BASE (design D3).
-        GuiListAct::Press(..)
+        // The multi-selection resolves in `core_thread::intents`, ahead of every
+        // destination's resolver.
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Press(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Layout(_)
         | GuiListAct::Choose(..)

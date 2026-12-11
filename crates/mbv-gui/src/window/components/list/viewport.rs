@@ -28,6 +28,7 @@
 //! paints a track and a thumb the scroll store places, the pointer drags, and a
 //! track press jumps.
 
+mod box_drag;
 mod cached;
 mod drop_line;
 pub(in crate::window::components) mod heights;

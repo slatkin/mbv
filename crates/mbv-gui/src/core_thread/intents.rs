@@ -71,6 +71,13 @@ pub(super) fn resolve_list(
     if intent.list == queue_list_id() {
         return resolve_queue(queue, &intent.act, intent.press).map(ResolvedCommand::Queue);
     }
+    // Every other list's multi-selection: the marks the GUI core holds, keyed
+    // by the list instance. A drag box and a modified press are the selection
+    // itself, so the destination's own press runs nothing for them; a plain
+    // press clears the set and the destination's press runs as it always has.
+    if resolve_marks(core, painted, intent) {
+        return None;
+    }
     if core.gui_playlists_is_open() && intent.list == GuiCore::gui_playlists_list_id() {
         return core
             .resolve_playlists_list(&intent.act)
@@ -89,6 +96,58 @@ pub(super) fn resolve_list(
     }
     core.resolve_library_list(&intent.act)
         .map(ResolvedCommand::Library)
+}
+
+/// One list's multi-selection gesture (the Ctrl press, the Shift press, and the
+/// drag box), returning whether the act was one. The act never runs a
+/// destination's own press: a Ctrl press that opened the row would make
+/// selecting it impossible.
+///
+/// The rows a range covers are the list's painted rows, which the ledger's
+/// frames hold — a closed subtree's rows are no range. A list the core paints
+/// no frame for keeps its own marks: the Snapcast screen's row set is the
+/// window's (`SnapcastControls::marked`), and its acts resolve as they did.
+fn resolve_marks(core: &mut GuiCore, painted: PaintedFrames<'_>, intent: &GuiListIntent) -> bool {
+    let Some(order) = painted.order_of(&intent.list) else {
+        return false;
+    };
+    match &intent.act {
+        GuiListAct::SetMarks(keys) => {
+            core.gui.list_marks.set(&intent.list, keys, &order);
+            true
+        }
+        GuiListAct::Press(key) => match intent.press {
+            GuiPressMode::Plain => {
+                core.gui.list_marks.select(&intent.list, key);
+                false
+            }
+            GuiPressMode::Toggle => {
+                core.gui.list_marks.toggle(&intent.list, key, &order);
+                true
+            }
+            GuiPressMode::Range => {
+                core.gui.list_marks.extend_to(&intent.list, key, &order);
+                true
+            }
+        },
+        // Every other act is the destination's own: an activation, an open
+        // control, a menu, a hover control, a rename, a reorder, a drop, a
+        // header control, a dropdown choice, a layout switch, and the two
+        // reports the window makes of what it paints touch no mark.
+        GuiListAct::Activate(_)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::Menu(_)
+        | GuiListAct::RowAction(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::Drop(..)
+        | GuiListAct::Header(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::Layout(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_) => false,
+    }
 }
 
 /// A Library list row's drop on the Queue (design D11): the row's own Enqueue
@@ -146,6 +205,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
             queue_row_activate(queue, key)
         }
         GuiListAct::Menu(key) => queue_row_menu(queue, key),
+        GuiListAct::SetMarks(keys) => Some(queue_row_box(queue, keys)),
         GuiListAct::Reorder(keys, anchor) => queue_reorder(queue, keys, anchor),
         // A queue row's hover offers Play alone, so every other row action
         // names no control it paints. The open control, the rename draft, the
@@ -168,6 +228,23 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         // The Queue is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
     }
+}
+
+/// The drag box's rows on the Queue: every row the box crossed is marked, and
+/// the active row stays where it is, because a box picks rows and moves nothing
+/// (the same rule the other lists' marks follow). The box is the whole
+/// selection, so no mark it did not cross survives it — an empty box, a press on
+/// the list's empty space, marks nothing. The keys name slots by their queue
+/// position, so a row the queue no longer holds is no mark.
+fn queue_row_box(queue: &mut QueueSurface, keys: &[GuiRowKey]) -> Msg {
+    let slots: Vec<_> = keys.iter().filter_map(queue_row_slot).collect();
+    queue.delegate_operation_with_viewport_len(
+        MediaListOperation::SetMarks(slots),
+        queue.viewport_height(),
+    );
+    Msg::Shell(Box::new(ShellRequest::QueueRowClick {
+        slot_id: queue.selected_target().copied(),
+    }))
 }
 
 /// A press on a queue row: it applies the selection the click requested — the

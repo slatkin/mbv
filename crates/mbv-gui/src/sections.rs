@@ -32,7 +32,8 @@ use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
-use crate::bridge::frame::list::GuiListFrame;
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
+use crate::bridge::frame::marks::{GuiListMarksFrame, GuiMarksFrame};
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, card_artwork_ref,
@@ -66,6 +67,9 @@ pub enum Section {
     Settings,
     Playlists,
     Snapcast,
+    /// Every GUI list's marks but the Queue's. A compared section: a press
+    /// moves a mark and no drain names it, so it is built on every tick.
+    Marks,
 }
 
 /// The gated sections (design D2). A mark on each one rebuilds them all; the
@@ -216,6 +220,9 @@ pub struct SectionLedger {
     /// core's run loop, outside the GUI's drain hooks, so this section is
     /// compared like the toast cards: it rebuilds every tick.
     snapcast: Slot<GuiSnapcastFrame>,
+    /// Every GUI list's marks but the Queue's. Compared every tick, like the
+    /// toast cards: a press writes the store and no deadline or drain names it.
+    marks: Slot<GuiMarksFrame>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
     /// carries, and whether the window holds it. A trigger adopts a new
     /// anchor; the window predicts the position between anchors.
@@ -257,6 +264,7 @@ impl Default for SectionLedger {
             settings: Slot::default(),
             playlists: Slot::default(),
             snapcast: Slot::default(),
+            marks: Slot::default(),
             playhead: Slot::default(),
             marked: HashSet::new(),
             deadlines: DeadlineMarks::new(Instant::now()),
@@ -276,6 +284,53 @@ impl Default for SectionLedger {
 pub(crate) struct PaintedFrames<'a> {
     /// The Library section: the shown list's frame and its Hero.
     pub(crate) library: Option<&'a GuiLibrarySection>,
+    /// The Search results' list frame, `None` while the field is closed.
+    pub(crate) search: Option<&'a GuiListFrame>,
+    /// The Playlists screen's list frame, `None` while it is closed.
+    pub(crate) playlists: Option<&'a GuiListFrame>,
+}
+
+impl PaintedFrames<'_> {
+    /// Every list the window paints, with its rows' keys in paint order.
+    ///
+    /// A mark names a row by its stable key, and a range needs the order the
+    /// rows paint in: the shift press from the anchor to the pressed row covers
+    /// exactly the rows between them on screen, a closed subtree's rows
+    /// included never. The frames here are the last the ledger built, which is
+    /// what the window painted.
+    pub(crate) fn orders(&self) -> Vec<(GuiListId, Vec<GuiRowKey>)> {
+        let mut lists: Vec<&GuiListFrame> = Vec::new();
+        if let Some(section) = self.library {
+            lists.push(&section.list);
+            lists.extend(section.hero.as_ref().and_then(|hero| hero.body.list()));
+        }
+        lists.extend(self.search);
+        lists.extend(self.playlists);
+        lists
+            .into_iter()
+            .map(|list| (list.id.clone(), row_keys(list)))
+            .collect()
+    }
+
+    /// The rows of the list `list` names, in paint order, or `None` while the
+    /// window paints no such list.
+    pub(crate) fn order_of(&self, list: &GuiListId) -> Option<Vec<GuiRowKey>> {
+        self.orders()
+            .into_iter()
+            .find(|(painted, _)| painted == list)
+            .map(|(_, keys)| keys)
+    }
+}
+
+/// One list frame's selectable rows in paint order: the key every act names a
+/// row by. A heading, a spacer, and a draft field take no press, so a range or a
+/// box never marks one.
+fn row_keys(list: &GuiListFrame) -> Vec<GuiRowKey> {
+    list.rows
+        .iter()
+        .filter(|row| row.role.takes_press())
+        .map(|row| row.key.clone())
+        .collect()
 }
 
 impl SectionLedger {
@@ -286,6 +341,8 @@ impl SectionLedger {
     pub(crate) fn painted_frames(&self) -> PaintedFrames<'_> {
         PaintedFrames {
             library: self.library.value.as_ref().and_then(Option::as_ref),
+            search: self.search.value.as_ref().and_then(Option::as_ref),
+            playlists: self.playlists.value.as_ref().and_then(Option::as_ref),
         }
     }
 
@@ -350,6 +407,7 @@ impl SectionLedger {
         self.settings.release();
         self.playlists.release();
         self.snapcast.release();
+        self.marks.release();
         self.playhead.forget();
         self.playhead_anchor.reset();
     }
@@ -434,6 +492,22 @@ impl SectionLedger {
             .sample(&mut self.playhead, &playback, queue, now);
         self.snapcast.adopt(snapcast);
         self.adopt_marked_gated(core, &marked);
+        // The marks section (every GUI list but the Queue): the store drops a
+        // mark whose row the window no longer paints, so a refresh or a closed
+        // subtree cannot leave a selection nothing acts on.
+        let painted = self.painted_frames();
+        core.gui.list_marks.retain_painted(&painted.orders());
+        self.marks.adopt(GuiMarksFrame {
+            lists: core
+                .gui
+                .list_marks
+                .lists()
+                .map(|(list, marks)| GuiListMarksFrame {
+                    list: list.clone(),
+                    marks: marks.to_vec(),
+                })
+                .collect(),
+        });
         if self.audit {
             self.audit_clean_gated(core, &marked);
         }
@@ -517,6 +591,7 @@ impl SectionLedger {
             settings: self.settings.take(),
             playlists: self.playlists.take(),
             snapcast: self.snapcast.take(),
+            marks: self.marks.take(),
             playhead: self.playhead.take(),
         };
         (!batch.is_empty()).then_some(batch)

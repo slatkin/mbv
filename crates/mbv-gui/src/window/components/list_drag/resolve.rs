@@ -177,6 +177,14 @@ impl ListBox {
         }
     }
 
+    /// The box's left edge, in the window's client pixels: the list content's
+    /// own x starts here, so an overlay the list paints converts a pointer's x
+    /// from it.
+    #[must_use]
+    pub fn left(&self) -> f32 {
+        self.left
+    }
+
     /// The box's top edge, in the window's client pixels: where the list's
     /// visible rows start (design D9).
     #[must_use]
