@@ -289,6 +289,14 @@ impl ListSource for WorkspaceSource {
         self.notice.as_ref()
     }
 
+    /// The report names the open section's header alone (change
+    /// `shows-hero-season-sections`): the header is the body's only row whose
+    /// paint carries an image, and only while its section is open, so a closed
+    /// season's key fetches nothing until the user opens it.
+    fn reports_row(&self, row: &ListRow<GuiRowKey, WorkspaceCells>) -> bool {
+        row.extra.section().is_some_and(|section| section.open)
+    }
+
     fn pick(&self) -> Option<&GuiRowKey> {
         self.selected.as_ref()
     }

@@ -250,10 +250,12 @@ section sends a frame only when it differs from the last one, so a one-frame
 pulse cannot be relied on.
 
 `ListState` gains `section_seed_seen: Option<u64>`. The window applies a seed
-whose press number differs from `seen` and records the number, so a later frame
-with the same seed changes nothing, and a second press on the same season opens
-it again. The seed write goes through `ListStates::mirror`, as the default seed
-does, and runs before the default seed without waiting for `sections_landed`.
+whose key a heading row of the body's frame still carries — a season the detail
+no longer names seeds nothing (PR #1129 review) — and whose press number differs
+from `seen`, and records the number, so a later frame with the same seed changes
+nothing, and a second press on the same season opens it again. The seed write
+goes through `ListStates::mirror`, as the default seed does, and runs before the
+default seed without waiting for `sections_landed`.
 
 *Alternative: keep the core's stored season selection for this one path.*
 Rejected: two sources for the open section can disagree, and the accordion is

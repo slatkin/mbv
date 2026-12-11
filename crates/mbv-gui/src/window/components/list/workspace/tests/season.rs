@@ -401,3 +401,48 @@ fn a_detailed_episode_row_paints_the_playing_mark_and_the_shared_play_marks() {
         "the detailed row arms no drag carrying it"
     );
 }
+
+/// The keys one sent act's `RowsInView` names, if it is one.
+fn reported_keys(intent: &GuiListIntent) -> Option<Vec<GuiRowKey>> {
+    match &intent.act {
+        GuiListAct::RowsInView(keys) => Some(keys.clone()),
+        _ => None,
+    }
+}
+
+/// Contract (PR #1129 review): the body's in-view report names the open
+/// season's header alone — the only row whose paint carries an image — so a
+/// closed season's header fetches no poster until its section opens.
+#[test]
+fn the_in_view_report_names_only_the_open_seasons_header() {
+    // A body of several seasons opens none: no report names a season header.
+    let closed = painted_table(seasons_body(&[SEASON, NEXT_SEASON]), WorkspaceLook::Seasons);
+    assert!(
+        !closed
+            .sent
+            .borrow()
+            .iter()
+            .any(|intent| reported_keys(intent)
+                .is_some_and(|keys| keys.contains(&GuiRowKey::new(SEASON))
+                    || keys.contains(&GuiRowKey::new(NEXT_SEASON)))),
+        "a closed season's header rode the in-view report: {:?}",
+        *closed.sent.borrow()
+    );
+
+    // A body of one season opens it by default: the report names that header
+    // and nothing beside it.
+    let open = painted_table(seasons_body(&[SEASON]), WorkspaceLook::Seasons);
+    let named = open
+        .sent
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(reported_keys)
+        .expect("the open season's header rode the in-view report");
+    assert_eq!(
+        named,
+        vec![GuiRowKey::new(SEASON)],
+        "the report named more than the open season's header: {:?}",
+        *open.sent.borrow()
+    );
+}

@@ -629,7 +629,8 @@ fn in_view_report<S: ListSource>(
 ) -> (bool, Vec<GuiRowKey>, Vec<GuiRowKey>) {
     let report = wiring.report_rows_in_view || rows.iter().any(|row| row.expandable);
     let keys = if report {
-        rows_in_view_keys(rows, scrolled, sink)
+        let source = wiring.source;
+        rows_in_view_keys(rows, scrolled, move |row| source.reports_row(row), sink)
     } else {
         Vec::new()
     };

@@ -71,6 +71,22 @@ fn seeded_series(playing: Option<usize>, press: u64, sections_landed: bool) -> G
     }
 }
 
+/// The series Hero whose body seeds a season the body no longer lists (PR
+/// #1129 review): the frame's rows name the fixture's three seasons, and the
+/// seed names a fourth the detail dropped mid-session.
+fn stale_seeded_series(playing: Option<usize>, press: u64, sections_landed: bool) -> GuiHeroFrame {
+    let mut frame = seeded_series(playing, press, sections_landed);
+    let GuiHeroBodyFrame::Tracklist {
+        section_seed: Some(seed),
+        ..
+    } = &mut frame.body
+    else {
+        panic!("the fixture's series body carries a seed");
+    };
+    seed.key = GuiRowKey::new("shows-season:Season 4");
+    frame
+}
+
 /// Contract (change `shows-hero-season-sections` design D9, task 5.2): a tree
 /// season press opens that season's section and no other, ahead of the body's
 /// default and without waiting for the season rows; the press opens it once, so
@@ -120,5 +136,35 @@ fn a_seeded_section_opens_once_per_press() {
         lists(&fixture).sections,
         Some(Some(season_key(PRESSED))),
         "a second press on the same season did not open its section again"
+    );
+}
+
+/// Contract (PR #1129 review): a seed whose key names no heading row of the
+/// body's frame is stale — the detail dropped or renumbered the season
+/// mid-session — and the window applies none of it, so the body's default
+/// still decides once the sections land, instead of the stale seed wedging
+/// every section shut for the session.
+#[test]
+fn a_stale_seed_that_names_no_heading_opens_nothing() {
+    let lists = |fixture: &Fixture| fixture.lists.state(&GuiListId::new(SERIES_BODY));
+
+    // The first frame carries the stale seed: no section opens.
+    let mut fixture = Fixture::built(stale_seeded_series(None, 1, false));
+    assert_eq!(
+        lists(&fixture).sections,
+        None,
+        "a seed for a season the body no longer lists opened a section"
+    );
+
+    // The seasons' rows land with the playhead in the first season: the body's
+    // default decides, where the applied stale seed would have held it shut.
+    fixture.pick(
+        stale_seeded_series(Some(0), 1, true),
+        Some(GuiRowKey::new(ITEM)),
+    );
+    assert_eq!(
+        lists(&fixture).sections,
+        Some(Some(season_key(0))),
+        "the stale seed wedged the body shut against the default"
     );
 }

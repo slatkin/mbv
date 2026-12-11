@@ -298,21 +298,24 @@ pub fn remap_scroll_top<Key: PartialEq, Extra>(
     Some(next_top + place * next_height)
 }
 
-/// The keys a `RowsInView` report carries (design D7): the painted window's rows
-/// plus [`ROWS_IN_VIEW_OVERSCAN`] rows above and below it. An unmeasured
-/// viewport reports no row, so the set arrives once the list is measured. Every
-/// painted row names its key through the level's sink, the one mapping every
-/// other crossing key uses; the core names the rows it holds a row art source
-/// for, and a heading or a draft row resolves to none.
+/// The keys a `RowsInView` report carries (design D7): the painted window's
+/// rows plus [`ROWS_IN_VIEW_OVERSCAN`] rows above and below it, narrowed to the
+/// rows the level's [`crate::window::components::list::ListSource::reports_row`]
+/// reports. An unmeasured viewport reports no row, so the set arrives once the
+/// list is measured. Every reported row names its key through the level's sink,
+/// the one mapping every other crossing key uses; the core names the rows it
+/// holds a row art source for, and a heading or a draft row resolves to none.
 #[must_use]
 pub fn rows_in_view_keys<Key: Clone + 'static, Extra>(
     rows: &[ListRow<Key, Extra>],
     window: ListWindow,
+    keep: impl Fn(&ListRow<Key, Extra>) -> bool,
     sink: &ListSink<Key>,
 ) -> Vec<GuiRowKey> {
     let span = in_view_span(window, rows.len());
     rows[span.start..span.end]
         .iter()
+        .filter(|row| keep(row))
         .map(|row| sink.row_key(row.key.clone()))
         .collect()
 }

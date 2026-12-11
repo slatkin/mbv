@@ -45,6 +45,17 @@ pub trait ListSource: super::private::Sealed + 'static {
         RowState::default()
     }
 
+    /// Whether the base's rows-in-view report (design D7) carries `row`'s key:
+    /// every row the window paints, by default. A level whose report narrows to
+    /// a fact of its own states it here — the Workspace's sectioned bodies
+    /// report only the section their state holds open (change
+    /// `shows-hero-season-sections`), because only an open season's block
+    /// paints an image and a closed season's header would fetch one for
+    /// nothing.
+    fn reports_row(&self, _row: &ListRow<Self::Key, Self::Extra>) -> bool {
+        true
+    }
+
     /// The one notice the list paints above its rows (design D3, D6), `None`
     /// while the list paints no line.
     fn notice(&self) -> Option<&GuiListNoticeFrame> {

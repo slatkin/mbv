@@ -98,6 +98,11 @@ pub fn HeroView(props: HeroViewProps) -> Element {
     // frame that decides the default ([`sections_decidable`]), which the core
     // flags once every track list has landed; the effect follows the body frame
     // rather than the item key, so the rows arriving in a later frame re-run it.
+    //
+    // A seed whose key names no heading row of this frame's list is stale —
+    // the detail dropped or renumbered the season mid-session (PR #1129
+    // review) — and the window applies none of it, so the body's default can
+    // still decide once the sections land.
     let lists = consume_context::<ListStates>();
     use_effect(use_reactive(&frame.body, move |body| {
         let GuiHeroBodyFrame::Tracklist {
@@ -109,7 +114,12 @@ pub fn HeroView(props: HeroViewProps) -> Element {
         else {
             return;
         };
-        lists.apply_section_seed(&list.id, section_seed);
+        let seed = section_seed.filter(|seed| {
+            list.rows
+                .iter()
+                .any(|row| row.heads_section() && row.key == seed.key)
+        });
+        lists.apply_section_seed(&list.id, seed);
         if sections_decidable(&list.rows, sections_landed) {
             lists.seed_sections(&list.id, default_section(&list.rows));
         }
