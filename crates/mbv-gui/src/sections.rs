@@ -299,6 +299,22 @@ impl PaintedFrames<'_> {
     /// included never. The frames here are the last the ledger built, which is
     /// what the window painted.
     pub(crate) fn orders(&self) -> Vec<(GuiListId, Vec<GuiRowKey>)> {
+        self.lists()
+            .into_iter()
+            .map(|list| (list.id.clone(), row_keys(list)))
+            .collect()
+    }
+
+    /// The rows of the list `list` names, in paint order, or `None` while the
+    /// window paints no such list. Only that list's keys are built.
+    pub(crate) fn order_of(&self, list: &GuiListId) -> Option<Vec<GuiRowKey>> {
+        self.lists()
+            .into_iter()
+            .find(|painted| &painted.id == list)
+            .map(row_keys)
+    }
+
+    fn lists(&self) -> Vec<&GuiListFrame> {
         let mut lists: Vec<&GuiListFrame> = Vec::new();
         if let Some(section) = self.library {
             lists.push(&section.list);
@@ -307,18 +323,6 @@ impl PaintedFrames<'_> {
         lists.extend(self.search);
         lists.extend(self.playlists);
         lists
-            .into_iter()
-            .map(|list| (list.id.clone(), row_keys(list)))
-            .collect()
-    }
-
-    /// The rows of the list `list` names, in paint order, or `None` while the
-    /// window paints no such list.
-    pub(crate) fn order_of(&self, list: &GuiListId) -> Option<Vec<GuiRowKey>> {
-        self.orders()
-            .into_iter()
-            .find(|(painted, _)| painted == list)
-            .map(|(_, keys)| keys)
     }
 }
 

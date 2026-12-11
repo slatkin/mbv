@@ -49,16 +49,9 @@ impl App {
         // The album-artist cache and its level fills key by `MusicKey`, so
         // Subsonic's rows share them: only Emby's go, as `clear_subsonic_catalog`
         // keeps only Emby's (change `add-subsonic-service`, design D7).
-        self.album_artist_cache
-            .retain(|key, _| key.service != ServiceKind::Emby);
+        self.clear_level_artist_state(ServiceKind::Emby);
         self.artist_name_item_ids.clear();
         self.artist_name_lookups.clear();
-        self.album_artist_levels
-            .retain(|key, _| key.service != ServiceKind::Emby);
-        self.pending_level_artist_warmups
-            .retain(|(library, _)| library.service != ServiceKind::Emby);
-        self.level_artist_warmups_in_flight
-            .retain(|key| key.service != ServiceKind::Emby);
         self.album_tracks_cache.clear();
         self.album_tracks_loading.clear();
         self.album_tracks_failed.clear();
@@ -135,14 +128,7 @@ impl App {
             let library_id = self.libs[lib_idx].library.id.clone();
             self.album_indexes.remove(&library_id);
         }
-        self.album_artist_cache
-            .retain(|key, _| key.service != ServiceKind::Emby);
-        self.album_artist_levels
-            .retain(|key, _| key.service != ServiceKind::Emby);
-        self.pending_level_artist_warmups
-            .retain(|(library, _)| library.service != ServiceKind::Emby);
-        self.level_artist_warmups_in_flight
-            .retain(|key| key.service != ServiceKind::Emby);
+        self.clear_level_artist_state(ServiceKind::Emby);
     }
 
     pub(in crate::app) fn remove_emby_confirmed(&mut self) {

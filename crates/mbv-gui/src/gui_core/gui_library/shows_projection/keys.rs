@@ -24,6 +24,9 @@ const LETTER_PREFIX: &str = "letter-";
 /// `shows-hero-season-sections` design D3): the mint and the read share it, so
 /// the section's image request names the season the header painted.
 const SEASON_SECTION_PREFIX: &str = "shows-season:";
+const RECENT_PREFIX: &str = "shows-recent:";
+const UPCOMING_PREFIX: &str = "shows-upcoming:";
+const FAVOURITE_PREFIX: &str = "shows-fav:";
 
 impl GuiShowsSection {
     /// The stable name the launch file saves.
@@ -132,19 +135,25 @@ pub(crate) fn season_section_id(row: &str) -> Option<&str> {
 /// The row key of an episode under Recent.
 #[must_use]
 pub(crate) fn recent_row_id(episode_id: &str) -> String {
-    format!("shows-recent:{episode_id}")
+    format!("{RECENT_PREFIX}{episode_id}")
 }
 
 /// The row key of a premiere under Upcoming.
 #[must_use]
 pub(crate) fn upcoming_row_id(premiere_key: &str) -> String {
-    format!("shows-upcoming:{premiere_key}")
+    format!("{UPCOMING_PREFIX}{premiere_key}")
+}
+
+/// The premiere key an Upcoming row key names. `None` for every other row key.
+#[must_use]
+pub(crate) fn premiere_key(row: &str) -> Option<&str> {
+    row.strip_prefix(UPCOMING_PREFIX)
 }
 
 /// The row key of a favourite episode directly under Favourites.
 #[must_use]
 pub(crate) fn favourite_row_id(episode_id: &str) -> String {
-    format!("shows-fav:{episode_id}")
+    format!("{FAVOURITE_PREFIX}{episode_id}")
 }
 
 /// What a press on a row picks for the Hero.
@@ -167,10 +176,10 @@ pub(crate) enum ShowsPick<'a> {
 /// season, and an Upcoming premiere, which pick nothing.
 #[must_use]
 pub(crate) fn row_pick(row: &str) -> Option<ShowsPick<'_>> {
-    if let Some(id) = row.strip_prefix("shows-recent:") {
+    if let Some(id) = row.strip_prefix(RECENT_PREFIX) {
         return Some(ShowsPick::Recent(id));
     }
-    if let Some(id) = row.strip_prefix("shows-fav:") {
+    if let Some(id) = row.strip_prefix(FAVOURITE_PREFIX) {
         return Some(ShowsPick::FavouriteEpisode(id));
     }
     let rest = row

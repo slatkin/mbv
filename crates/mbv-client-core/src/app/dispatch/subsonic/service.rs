@@ -73,14 +73,7 @@ impl App {
         }
         self.images.clear_subsonic_images();
         mbv_config::clear_image_disk_cache_prefix(mbv_images::SUBSONIC_CACHE_KEY_PREFIX);
-        self.album_artist_cache
-            .retain(|key, _| key.service != ServiceKind::Subsonic);
-        self.album_artist_levels
-            .retain(|key, _| key.service != ServiceKind::Subsonic);
-        self.pending_level_artist_warmups
-            .retain(|(library, _)| library.service != ServiceKind::Subsonic);
-        self.level_artist_warmups_in_flight
-            .retain(|key| key.service != ServiceKind::Subsonic);
+        self.clear_level_artist_state(ServiceKind::Subsonic);
         tracing::debug!(name: "subsonic.catalog.cleared", target: "subsonic", held_client, folders = listed, "cleared the Subsonic Music catalog");
     }
 
@@ -127,14 +120,7 @@ impl App {
     pub(in crate::app) fn clear_subsonic_listings(&mut self) {
         let listed = self.subsonic_runtime.folders.len();
         self.subsonic_music.clear();
-        self.album_artist_cache
-            .retain(|key, _| key.service != ServiceKind::Subsonic);
-        self.album_artist_levels
-            .retain(|key, _| key.service != ServiceKind::Subsonic);
-        self.pending_level_artist_warmups
-            .retain(|(library, _)| library.service != ServiceKind::Subsonic);
-        self.level_artist_warmups_in_flight
-            .retain(|key| key.service != ServiceKind::Subsonic);
+        self.clear_level_artist_state(ServiceKind::Subsonic);
         tracing::debug!(name: "subsonic.listings.cleared", target: "subsonic", folders = listed, "cleared the Subsonic Music listings of the replaced layout");
     }
 

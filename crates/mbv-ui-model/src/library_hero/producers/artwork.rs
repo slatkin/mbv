@@ -203,15 +203,7 @@ fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
         return album_source(item);
     }
     let item_id = item.artwork_item_id();
-    (!item_id.is_empty()).then(|| ArtworkSource::Emby {
-        item_id: item_id.to_owned(),
-        series_id: String::new(),
-        image_types: MUSIC_ALBUM_IMAGE_TYPES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        cache_key: format!("{item_id}:P"),
-    })
+    (!item_id.is_empty()).then(|| emby_album_source(item_id))
 }
 
 /// The artwork policy for a Music album row (design D5): always Square, always

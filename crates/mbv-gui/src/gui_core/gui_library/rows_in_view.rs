@@ -27,7 +27,7 @@ use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
-use super::shows_projection::keys::{ShowsPick, row_pick};
+use super::shows_projection::keys::{ShowsPick, premiere_key, row_pick};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -64,7 +64,7 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
     if !app.navigation_idle() || !app.image_cache().protocol_enabled() {
         return;
     }
-    for scope in row_art_scopes(app, gui) {
+    if let Some(scope) = row_art_scope(app, gui) {
         queue_scope_row_fetches(app, gui, scope);
     }
 }
@@ -138,40 +138,31 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
     list_layout(app, gui, list)
 }
 
-/// The scopes whose rows the active destination paints (design D7): the lists
-/// that report rows in view, so a stored set of another destination's list
-/// queues nothing. A Shows destination paints two of them, its tree and its
-/// series Hero's body beside it (change `shows-hero-season-sections` design
-/// D2), and each reports its own set.
-fn row_art_scopes(app: &App, gui: &GuiClientState) -> Vec<GuiRowArtScope> {
-    let Some(destination) = super::tabs::active_destination(app) else {
-        return Vec::new();
-    };
-    match destination {
-        super::GuiDestinationKind::Home => vec![GuiRowArtScope::Home],
+/// The scope whose rows the active destination paints (design D7): the list
+/// that reports rows in view, so a stored set of another destination's list
+/// queues nothing.
+fn row_art_scope(app: &App, gui: &GuiClientState) -> Option<GuiRowArtScope> {
+    Some(match super::tabs::active_destination(app)? {
+        super::GuiDestinationKind::Home => GuiRowArtScope::Home,
         super::GuiDestinationKind::Music { dest } => {
-            vec![
-                if super::library_view::paints_favourites(gui, dest.lib_idx) {
-                    GuiRowArtScope::Favourites
-                } else {
-                    GuiRowArtScope::Music
-                },
-            ]
+            if super::library_view::paints_favourites(gui, dest.lib_idx) {
+                GuiRowArtScope::Favourites
+            } else {
+                GuiRowArtScope::Music
+            }
         }
-        super::GuiDestinationKind::Shows { .. } => {
-            vec![GuiRowArtScope::Shows]
-        }
+        super::GuiDestinationKind::Shows { .. } => GuiRowArtScope::Shows,
         super::GuiDestinationKind::Library { lib_idx } => {
-            vec![if super::library_view::paints_favourites(gui, lib_idx) {
+            if super::library_view::paints_favourites(gui, lib_idx) {
                 GuiRowArtScope::Favourites
             } else {
                 GuiRowArtScope::Emby
-            }]
+            }
         }
-        super::GuiDestinationKind::Audiobooks { .. } => vec![GuiRowArtScope::Audiobooks],
-        super::GuiDestinationKind::Podcasts { .. } => vec![GuiRowArtScope::Podcasts],
-        super::GuiDestinationKind::Feeds => vec![GuiRowArtScope::Feeds],
-    }
+        super::GuiDestinationKind::Audiobooks { .. } => GuiRowArtScope::Audiobooks,
+        super::GuiDestinationKind::Podcasts { .. } => GuiRowArtScope::Podcasts,
+        super::GuiDestinationKind::Feeds => GuiRowArtScope::Feeds,
+    })
 }
 
 /// The row art source an in-view row's stable id names in `scope` (design
@@ -217,7 +208,7 @@ fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gui
 /// The row art source of a Shows tree row (design D5), by its row key: a
 /// premiere's series image, else the series' or episode's own image.
 fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
-    if let Some(premiere) = row.strip_prefix("shows-upcoming:") {
+    if let Some(premiere) = premiere_key(row) {
         return upcoming_row_source(app, premiere);
     }
     let item_id = match row_pick(row)? {

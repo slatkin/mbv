@@ -201,23 +201,21 @@ pub(super) struct BoxGesture {
     pub(super) open: Signal<Option<BoxDrag>>,
 }
 
-/// The box's stores for one list's scope: the box under way, and whether a press
-/// armed it. A render reads the first to paint the rectangle, so both are the
-/// scope's own hooks ([`use_box_state`]) — a store a render makes would be a
-/// fresh signal at every paint.
+/// The box's store for one list's scope: the box under way, which a press arms
+/// and a render reads to paint the rectangle. It is the scope's own hook
+/// ([`use_box_state`]) — a store a render makes would be a fresh signal at every
+/// paint.
 #[derive(Clone, Copy)]
 pub(super) struct BoxState {
-    /// The box under way, `None` while none is.
+    /// The box under way, `None` while none is. The motion and the release read
+    /// `Some` as "a press armed a box".
     open: Signal<Option<BoxDrag>>,
-    /// Whether a press armed a box, which the motion and the release read.
-    armed: Signal<bool>,
 }
 
-/// The box's two stores, created once for the list's scope.
+/// The box's store, created once for the list's scope.
 pub(super) fn use_box_state() -> BoxState {
     let open: Signal<Option<BoxDrag>> = use_signal(|| None);
-    let armed: Signal<bool> = use_signal(|| false);
-    BoxState { open, armed }
+    BoxState { open }
 }
 
 /// The box's handlers over one list viewport's facts.
@@ -246,7 +244,6 @@ pub(super) fn box_handlers(facts: &BoxFacts, state: BoxState) -> BoxGesture {
                 armed_gesture.cancel();
             }
             set(state.open, None);
-            set(state.armed, false);
         }
     });
     BoxGesture {
@@ -274,7 +271,7 @@ pub(super) fn viewport_box(facts: &BoxFacts, state: BoxState) -> (BoxGesture, Op
 /// the root's list drag captures on the root. A motion under the threshold is
 /// still the press's click, so it captures nothing and reports nothing.
 fn grow(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
-    if !*state.armed.peek() {
+    if state.open.peek().is_none() {
         return;
     }
     let Some(mut gesture) = facts.gesture else {
@@ -327,16 +324,12 @@ fn arm(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
             let facts = facts.clone();
             move |at: DragPoint| drop_box(&facts, state, at)
         }),
-        Callback::new(move |()| {
-            set(state.open, None);
-            set(state.armed, false);
-        }),
+        Callback::new(move |()| set(state.open, None)),
     );
     // The arm comes first: arming cancels the drag already armed, and that
     // cancel clears the stores this press is about to write.
     gesture.arm(at, handlers);
     set(state.open, Some(BoxDrag::new(at, on_row)));
-    set(state.armed, true);
 }
 
 /// The release that ended a started box: the rows it crossed are the list's
@@ -344,7 +337,6 @@ fn arm(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
 fn drop_box(facts: &BoxFacts, state: BoxState, at: DragPoint) {
     let under_way = (*state.open.peek()).map(|boxed| boxed.moved_to(at));
     set(state.open, None);
-    set(state.armed, false);
     let Some(under_way) = under_way else {
         return;
     };
@@ -362,7 +354,7 @@ fn drop_box(facts: &BoxFacts, state: BoxState, at: DragPoint) {
 /// row's own press, which the click that follows sends as it is — a Shift
 /// press's range, which must still find the anchor it extends from.
 fn release(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
-    if !*state.armed.peek() {
+    if state.open.peek().is_none() {
         return;
     }
     let on_row = (*state.open.peek()).is_some_and(|open| open.on_row);
@@ -371,7 +363,6 @@ fn release(facts: &BoxFacts, state: BoxState, event: &PointerEvent) {
         gesture.pointer_up(DragPoint::from_event(event));
     }
     set(state.open, None);
-    set(state.armed, false);
     if !started && !on_row {
         facts.sender.send(GuiListAct::SetMarks(Vec::new()));
     }

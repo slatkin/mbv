@@ -153,6 +153,19 @@ impl App {
         });
     }
 
+    /// Drop one Service's album-artist caches, level fills, and queued or
+    /// running level warm-ups. The other Services' entries stay.
+    pub(in crate::app) fn clear_level_artist_state(&mut self, service: ServiceKind) {
+        self.album_artist_cache
+            .retain(|key, _| key.service != service);
+        self.album_artist_levels
+            .retain(|key, _| key.service != service);
+        self.pending_level_artist_warmups
+            .retain(|(library, _)| library.service != service);
+        self.level_artist_warmups_in_flight
+            .retain(|key| key.service != service);
+    }
+
     /// Enqueues one background album-artist request per music level for the
     /// bounded startup warm-up. Candidate requests call `music_fill_level`
     /// directly and share its level-state dedupe.

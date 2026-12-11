@@ -157,7 +157,8 @@ fn headers_of(
             }
         }
         // A collection row is the top of its tree, and no letter heads it.
-        if row.role == GuiRowRole::Collection {
+        // At the top depth with node and heading settled, no row above adds one.
+        if row.role == GuiRowRole::Collection || (depth == 0 && !want_node && !want_heading) {
             break;
         }
     }
