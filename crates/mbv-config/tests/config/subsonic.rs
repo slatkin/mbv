@@ -87,10 +87,18 @@ levels = ["group", "album"]
     );
 }
 
-/// Contract: design D6 — any other `levels` list logs one warning and presents
-/// the album level alone.
+/// Contract: a new Subsonic setup shows the top-level folders as groups, so the
+/// default layout is groups, then albums (spec `subsonic-music-library`).
 #[test]
-fn unsupported_music_levels_fall_back_to_albums_with_one_warning() {
+fn the_default_music_levels_are_groups_above_albums() {
+    let cfg = parse_config("").unwrap();
+    assert_eq!(cfg.subsonic_music.levels, vec!["group", "album"]);
+}
+
+/// Contract: design D6 — any other `levels` list logs one warning and means the
+/// default.
+#[test]
+fn unsupported_music_levels_fall_back_to_the_default_with_one_warning() {
     let toml = r#"
 [subsonic]
 url = "https://music.example.test"
@@ -99,7 +107,7 @@ username = "alice"
 levels = ["artist", "album"]
 "#;
     let (cfg, warnings) = parse_with_warnings(toml);
-    assert_eq!(cfg.subsonic_music.levels, vec!["album"]);
+    assert_eq!(cfg.subsonic_music.levels, vec!["group", "album"]);
     assert_eq!(
         warnings
             .iter()
@@ -125,5 +133,5 @@ aggregate_name = "My Music"
     let music = parse_config(toml).unwrap().subsonic_music;
     assert!(!music.aggregate_libraries);
     assert_eq!(music.aggregate_name, "My Music");
-    assert_eq!(music.levels, vec!["album"]);
+    assert_eq!(music.levels, vec!["group", "album"]);
 }

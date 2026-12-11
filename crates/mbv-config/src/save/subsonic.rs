@@ -53,7 +53,7 @@ fn write_subsonic_music_section(
     music: &SubsonicMusicSettings,
 ) {
     let music_table = section(subsonic, "music");
-    if music.is_album_only() {
+    if music.levels == SubsonicMusicSettings::default().levels {
         music_table.remove("levels");
     } else {
         music_table.insert(

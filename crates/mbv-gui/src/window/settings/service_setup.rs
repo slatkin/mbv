@@ -150,23 +150,22 @@ pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
 
 /// The Library layouts the Subsonic form's pick offers, in menu order (change
 /// `unify-service-setup-lifecycle`, design D9): the value the form's field
-/// holds and the label the pick paints. The grouped shape comes first because
-/// it is the one the spec names first, and a form that holds no value shows the
-/// album-only default the commit would write.
+/// holds and the label the pick paints. The grouped shape, the default, comes
+/// first.
 pub const SUBSONIC_LAYOUTS: [(&str, &str); 2] = [
     (SUBSONIC_LAYOUT_GROUPED, "Groups, then albums"),
     (SUBSONIC_LAYOUT_ALBUM_ONLY, "Albums only"),
 ];
 
 /// The layout the Subsonic form's pick shows now: the value its field holds, or
-/// the album-only default a form the fill has not reached yet paints — the
+/// the grouped default a form the fill has not reached yet paints — the
 /// value the commit writes for a field that names none.
 #[must_use]
 fn subsonic_layout_value(values: &[String]) -> &str {
     field_index(SetupCard::Subsonic, SUBSONIC_LAYOUT_FIELD)
         .and_then(|index| values.get(index))
         .filter(|value| !value.is_empty())
-        .map_or(SUBSONIC_LAYOUT_ALBUM_ONLY, String::as_str)
+        .map_or(SUBSONIC_LAYOUT_GROUPED, String::as_str)
 }
 
 /// The row the Subsonic form's Library layout pick shows now: the layout its

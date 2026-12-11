@@ -306,7 +306,7 @@ impl LibraryAggregation {
 /// destination's label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubsonicMusicSettings {
-    /// `["album"]` (the default: one implicit group) or `["group", "album"]`.
+    /// `["group", "album"]` (the default) or `["album"]` (one implicit group).
     /// The parser answers the default for any other list, so no other shape
     /// reaches a reader.
     pub levels: Vec<String>,
@@ -319,18 +319,10 @@ pub struct SubsonicMusicSettings {
 impl Default for SubsonicMusicSettings {
     fn default() -> Self {
         Self {
-            levels: vec!["album".to_string()],
+            levels: vec!["group".to_string(), "album".to_string()],
             aggregate_libraries: true,
             aggregate_name: "Subsonic".to_string(),
         }
-    }
-}
-
-impl SubsonicMusicSettings {
-    /// True when the levels name the album level alone, the default and the
-    /// value `save.rs` writes nothing for.
-    pub(crate) fn is_album_only(&self) -> bool {
-        matches!(self.levels.as_slice(), [only] if only == "album")
     }
 }
 

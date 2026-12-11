@@ -49,9 +49,13 @@ fn subsonic_client(http: &MockHttp) -> SubsonicClient {
     .with_test_agent(http.agent())
 }
 
-/// A stub `App` whose Subsonic Service is Ready and lists `folders`.
+/// A stub `App` whose Subsonic Service is Ready, lists `folders`, and has the
+/// album-only layout.
 fn app_with_subsonic_folders(http: &MockHttp, folders: &[&str]) -> App {
     let mut app = make_app_stub();
+    app.config_for_test(|config| {
+        config.subsonic_music.levels = vec!["album".to_owned()];
+    });
     let folders = folders
         .iter()
         .map(|id| MusicFolder {
@@ -601,7 +605,7 @@ fn a_layout_change_drops_the_subsonic_destinations_rows() {
     reconcile_destinations(&mut app);
 
     app.config_for_test(|config| {
-        config.subsonic_music.levels = vec!["group".to_owned(), "album".to_owned()];
+        config.subsonic_music.levels = vec!["album".to_owned()];
     });
     reconcile_destinations(&mut app);
 
@@ -652,7 +656,7 @@ fn a_layout_change_drops_an_in_flight_group_albums_landing() {
     });
 
     app.config_for_test(|config| {
-        config.subsonic_music.levels = vec!["group".to_owned(), "album".to_owned()];
+        config.subsonic_music.levels = vec!["album".to_owned()];
     });
     reconcile_destinations(&mut app);
 

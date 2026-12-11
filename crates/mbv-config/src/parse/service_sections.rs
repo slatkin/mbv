@@ -110,7 +110,7 @@ pub(super) fn parse_subsonic_music_section(
 }
 
 /// The levels `[subsonic.music]` may name (design D6). Any other value logs one
-/// warning and presents the albums alone, so a typo never hides the library.
+/// warning and means the default.
 fn subsonic_levels(levels: &toml::Value) -> Vec<String> {
     let named: Vec<String> = levels
         .as_array()
@@ -122,22 +122,19 @@ fn subsonic_levels(levels: &toml::Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default();
-    let settings = SubsonicMusicSettings {
-        levels: named,
-        ..SubsonicMusicSettings::default()
-    };
+    let album_only = matches!(named.as_slice(), [only] if only == "album");
     let group_and_album = matches!(
-        settings.levels.as_slice(),
+        named.as_slice(),
         [group, album] if group == "group" && album == "album"
     );
-    if settings.is_album_only() || group_and_album {
-        return settings.levels;
+    if album_only || group_and_album {
+        return named;
     }
     tracing::warn!(
         name: "config.subsonic.levels",
         target: "config",
-        levels = %settings.levels.join(", "),
-        "unsupported [subsonic.music] levels; using the album level alone"
+        levels = %named.join(", "),
+        "unsupported [subsonic.music] levels; using groups, then albums"
     );
     SubsonicMusicSettings::default().levels
 }

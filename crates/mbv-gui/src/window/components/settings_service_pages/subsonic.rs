@@ -155,4 +155,4 @@ const SUBSONIC_LAYOUT_CAPTION: &str = "Library layout";
 
 /// The Library layout pick's help line: the two shapes in one sentence.
 const SUBSONIC_LAYOUT_HELP: &str =
-    "Groups browse by artist; albums only lists every album of a folder.";
+    "Groups shows each top-level folder as a group; albums only shows each as an album.";

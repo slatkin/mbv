@@ -395,18 +395,18 @@ fn a_save_with_a_new_layout_writes_it_and_clears_the_listings() {
         Ok(candidate_with_layout(
             COMMITTING_SERVER,
             "ada",
-            vec!["group".to_owned(), "album".to_owned()],
+            vec!["album".to_owned()],
         )),
     ));
 
-    let grouped = vec!["group".to_owned(), "album".to_owned()];
-    assert_eq!(app.config.lock().unwrap().subsonic_music.levels, grouped);
+    let album_only = vec!["album".to_owned()];
+    assert_eq!(app.config.lock().unwrap().subsonic_music.levels, album_only);
     assert_eq!(
         mbv_config::load_config()
             .expect("the saved configuration parses")
             .subsonic_music
             .levels,
-        grouped,
+        album_only,
         "the layout outlives the process"
     );
     assert!(

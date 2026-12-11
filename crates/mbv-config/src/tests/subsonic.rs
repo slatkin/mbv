@@ -60,6 +60,21 @@ fn the_music_defaults_write_no_table() {
     assert_eq!(reloaded.subsonic_music, SubsonicMusicSettings::default());
 }
 
+/// Contract: the album-only choice is off the default, so the save writes it and
+/// it reads back.
+#[test]
+fn the_album_only_layout_is_saved() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    let mut cfg = subsonic_config();
+    cfg.subsonic_music.levels = vec!["album".to_string()];
+    crate::save_config_settings_at(&cfg, &path).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let reloaded = crate::parse_config(&text).unwrap();
+    assert_eq!(reloaded.subsonic_music.levels, ["album"]);
+}
+
 /// Contract: a save without a setup drops the setup keys and keeps
 /// `[subsonic.music]`, whose settings belong to the user and outlive the setup
 /// they were entered with.

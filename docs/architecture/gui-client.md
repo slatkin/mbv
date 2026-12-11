@@ -1413,8 +1413,8 @@ changes nothing. A Subsonic Music destination is one music folder of the
 server, or the one aggregate of two or more of them (change
 `add-subsonic-service` design D13). Its shape comes from `[subsonic.music]`'s
 `levels`: `["album"]` makes the folder's children the albums of one implicit
-group, and `["group", "album"]` makes the folder's children the groups and
-each group's children the albums. Its artist roots are keyed by their display
+group, and `["group", "album"]`, the default, makes the folder's children the
+groups and each group's children the albums. Its artist roots are keyed by their display
 name, because folder view supplies no artist id, and an album's artwork is
 its folder's cover art.
 

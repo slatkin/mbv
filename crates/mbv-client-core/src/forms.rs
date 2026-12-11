@@ -223,21 +223,21 @@ pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 4] = [
 pub const SUBSONIC_LAYOUT_FIELD: &str = "subsonicLayout";
 
 /// The layout value that names the grouped shape, `levels`
-/// `["group", "album"]`: one group per artist, then its albums.
+/// `["group", "album"]`, which is the default: one group per top-level folder,
+/// then its albums.
 pub const SUBSONIC_LAYOUT_GROUPED: &str = "group,album";
 
-/// The layout value that names the album-only shape, `levels` `["album"]`,
-/// which is the default.
+/// The layout value that names the album-only shape, `levels` `["album"]`.
 pub const SUBSONIC_LAYOUT_ALBUM_ONLY: &str = "album";
 
-/// The `[subsonic.music]` levels the form's layout value names: the grouped
-/// shape for [`SUBSONIC_LAYOUT_GROUPED`], and the album-only default for every
+/// The `[subsonic.music]` levels the form's layout value names: the album-only
+/// shape for [`SUBSONIC_LAYOUT_ALBUM_ONLY`], and the grouped default for every
 /// other value — the answer the configuration parser gives for a list it does
 /// not name, so a form value the parse would refuse writes the default.
 #[must_use]
 pub fn subsonic_levels(layout: &str) -> Vec<String> {
     match layout.trim() {
-        SUBSONIC_LAYOUT_GROUPED => vec!["group".to_owned(), "album".to_owned()],
+        SUBSONIC_LAYOUT_ALBUM_ONLY => vec!["album".to_owned()],
         _ => mbv_config::SubsonicMusicSettings::default().levels,
     }
 }
@@ -247,10 +247,10 @@ pub fn subsonic_levels(layout: &str) -> Vec<String> {
 /// shows the layout in force.
 #[must_use]
 pub fn subsonic_layout(levels: &[String]) -> &'static str {
-    if matches!(levels, [group, album] if group.as_str() == "group" && album.as_str() == "album") {
-        SUBSONIC_LAYOUT_GROUPED
-    } else {
+    if matches!(levels, [only] if only.as_str() == "album") {
         SUBSONIC_LAYOUT_ALBUM_ONLY
+    } else {
+        SUBSONIC_LAYOUT_GROUPED
     }
 }
 
