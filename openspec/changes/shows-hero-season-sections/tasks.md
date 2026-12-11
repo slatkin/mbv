@@ -103,7 +103,7 @@
   season header's block and actions, the detailed episode row, the series-wide
   Hero actions, the season seed, and the removed season dropdown. Verify with
   `make docs-links`.
-- [ ] 8.2 Run `make format`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`,
+- [x] 8.2 Run `make format`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`,
   `make gui-css`, `make docs-links`, and `make check-code-file-lines`; fix every
   failure.
 
