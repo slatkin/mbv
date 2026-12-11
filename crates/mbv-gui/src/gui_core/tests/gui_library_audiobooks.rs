@@ -203,16 +203,19 @@ fn selecting_a_book_stores_the_pick_and_lands_its_chapters() {
     );
 }
 
-/// The frame path's load pass loads the default pick's detail (row 9.1; the
-/// one driver pass of gui-one-destination-ensure design D3): with no select,
-/// the catalog's first book is the pick and its detail fetch starts once; a
-/// second pass of a cached pick starts nothing.
+/// The frame path's load pass loads the pick's detail (row 9.1; the one driver
+/// pass of gui-one-destination-ensure design D3): with a stored pick and no
+/// detail, the pick's detail fetch starts once; a second pass of a cached pick
+/// starts nothing. With no pick it starts none (user direction 2026-12-11).
 #[test]
-fn the_frame_paths_ensure_loads_the_default_picks_detail() {
+fn the_frame_paths_ensure_loads_the_picks_detail() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = abs_app();
     app.edit_audiobookshelf_book_state_for_test(0, |state| {
         state.books = vec![book("book-a", "A Book")];
+    });
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.abs_libs.entry(0).or_default().picked_book = Some("book-a".to_owned());
     });
 
     crate::gui_core::test_support::ensure_gui_destination(

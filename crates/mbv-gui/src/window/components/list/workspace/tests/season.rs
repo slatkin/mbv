@@ -350,8 +350,8 @@ fn a_detailed_episode_row_paints_the_playing_mark_and_the_shared_play_marks() {
     );
     let titles = values(&table, "[data-list-playing] [data-list-title]", "style");
     assert!(
-        titles[0].contains(&format!("color: {};", canvas_var("text"))),
-        "the playing row's title does not keep the rest tone: {}",
+        titles[0].contains("color: #DABC7F;"),
+        "a season's episode title is not the sand accent: {}",
         titles[0]
     );
     assert!(

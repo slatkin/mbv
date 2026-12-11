@@ -331,13 +331,14 @@ fn the_entry_row_id_round_trips_through_its_encoding() {
 }
 
 /// All merges both subscriptions' entries in the date order with the pill row
-/// and the default Hero (row 11.1, contract a): newest first with the undated
-/// entries last, All first in the pill row and checked, the first row as the
+/// and the picked Hero (row 11.1, contract a): newest first with the undated
+/// entries last, All first in the pill row and checked, the picked row as the
 /// selected entry, and the Hero carrying that entry's title, its subscription
 /// name, and the Square placeholder shape with no artwork.
 #[test]
-fn all_merges_two_subscriptions_in_date_order_with_the_default_hero() {
-    let app = fetched_feeds_app();
+fn all_merges_two_subscriptions_in_date_order_with_the_picked_hero() {
+    let mut app = fetched_feeds_app();
+    gui_feeds_select(&mut app, &entry_id(FEED_A, "a-new"));
 
     let projection = gui_feeds_projection_seeded(&app);
 
@@ -386,7 +387,7 @@ fn all_merges_two_subscriptions_in_date_order_with_the_default_hero() {
     assert_eq!(
         projection.list.selected.as_deref(),
         Some(entry_id(FEED_A, "a-new").as_str()),
-        "the first row is the Hero default"
+        "the picked row is the Hero's"
     );
 
     let hero = projection.list.hero.expect("the Hero paints");
@@ -423,6 +424,7 @@ fn a_checked_subscription_scopes_the_rows_to_that_subscription() {
     let mut app = fetched_feeds_app();
 
     toggle_subscription(&mut app, FEED_B);
+    gui_feeds_select(&mut app, &entry_id(FEED_B, "b-mid"));
     let projection = gui_feeds_projection_seeded(&app);
 
     assert_eq!(
@@ -443,7 +445,7 @@ fn a_checked_subscription_scopes_the_rows_to_that_subscription() {
     assert_eq!(
         projection.list.selected.as_deref(),
         Some(entry_id(FEED_B, "b-mid").as_str()),
-        "the scoped list's first row is the Hero default"
+        "the picked row of the scoped list is the Hero's"
     );
 }
 

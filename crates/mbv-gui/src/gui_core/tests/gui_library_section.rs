@@ -146,9 +146,9 @@ fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection
 }
 
 /// Contract (task 13.10, design D6): switching to a presented destination
-/// sends its list frame, and its Hero frame where the destination has a picked
-/// row to paint one. The list identity names the destination's own projection,
-/// so a section minted for another destination fails the case.
+/// sends its list frame and no Hero frame, because nothing is picked on open
+/// (user direction 2026-12-11). The list identity names the destination's own
+/// projection, so a section minted for another destination fails the case.
 #[rstest]
 #[case::home(TabSelection::Home, "library:home")]
 #[case::music(TabSelection::library(ServiceKind::Emby, 0), "music:emby:0")]
@@ -173,7 +173,7 @@ fn switching_to_a_destination_sends_its_list_and_hero_frames(
         section.list.id
     );
     assert!(
-        section.hero.is_some(),
-        "the destination sends its Hero frame"
+        section.hero.is_none(),
+        "the destination sends a Hero frame while nothing is picked"
     );
 }

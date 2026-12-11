@@ -58,10 +58,10 @@ fn hero_album(hero: &GuiMusicHero) -> &GuiMusicAlbum {
     }
 }
 
-/// A destination that keeps no album heroes the first collection's first album,
-/// so the Hero is never blank while the albums are loaded (design D13, D9).
+/// A destination that keeps no album shows no Hero, so a tab opened with nothing
+/// picked paints no Hero pane (user direction 2026-12-11).
 #[test]
-fn no_kept_album_heroes_the_first_collections_first_album() {
+fn no_kept_album_shows_no_hero() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![
@@ -70,11 +70,8 @@ fn no_kept_album_heroes_the_first_collections_first_album() {
         ],
         Vec::new(),
     );
-    let first = first_artist(&gui_music_projection(&mut app, 0)).albums[0]
-        .album_id
-        .clone();
 
-    assert_eq!(hero_album_id(&mut app), Some(first));
+    assert_eq!(hero_album_id(&mut app), None);
 }
 
 /// Opening another collection keeps the Hero (spec "Music keeps its last picked
@@ -370,12 +367,11 @@ fn a_kept_album_under_another_collection_keeps_the_hero() {
     );
 }
 
-/// A kept album the destination no longer lists falls back to the first album of
-/// the first collection (spec "Music keeps its last picked album", "The kept
-/// album is gone"): a pick whose album left the library resolves to a real
-/// album in catalog order, never to a blank Hero.
+/// A kept album the destination no longer lists leaves no Hero (spec "Music
+/// keeps its last picked album", "The kept album is gone"): a pick whose album
+/// left the library resolves to nothing, never to another album.
 #[test]
-fn a_kept_album_the_destination_lost_falls_back_to_the_first_collection() {
+fn a_kept_album_the_destination_lost_shows_no_hero() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
         vec![stored_album("alb-zeb", "Zebra Album", "Zebra", 1990)],
@@ -386,11 +382,7 @@ fn a_kept_album_the_destination_lost_falls_back_to_the_first_collection() {
             .insert(MusicDestination::emby(0), "alb-gone".to_string());
     });
 
-    assert_eq!(
-        hero_album_id(&mut app),
-        Some("alb-zeb".to_string()),
-        "the first collection's first album is the Hero"
-    );
+    assert_eq!(hero_album_id(&mut app), None);
 }
 
 /// A folder-based artist row, grouped by name, takes the Service artist item id
@@ -589,6 +581,7 @@ fn the_hero_subject_resolves_the_page_pick_against_the_collections(
         ],
         Vec::new(),
     );
+    app.pick_gui_album_for_test(0, "alb-ill");
     seed_page_pick(&mut app, page_pick);
     if let Some(album_id) = then_pick {
         apply_gui_library_command(
@@ -601,7 +594,7 @@ fn the_hero_subject_resolves_the_page_pick_against_the_collections(
 
     let hero = gui_music_projection(&mut app, 0)
         .hero
-        .expect("the Hero is never blank while the albums are loaded");
+        .expect("the picked album or artist page paints a Hero");
 
     assert_subject(&hero, expected);
     let frame = painted_hero(&mut app);

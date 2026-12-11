@@ -118,9 +118,14 @@ fn projection_app() -> App {
 /// selected episode, and the Hero carrying that episode's facts, its
 /// description, and the parent show's Square cover.
 #[test]
-fn all_merges_two_shows_in_date_order_with_the_default_hero() {
+fn all_merges_two_shows_in_date_order_with_the_picked_hero() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = projection_app();
+    gui_podcast_select(
+        &mut app,
+        1,
+        &mbv_ui_msg::PodcastEpisodeTarget::new("show-b".into(), "b-new".into()),
+    );
 
     let projection = gui_podcasts_projection(&mut app, 1);
 
@@ -182,7 +187,7 @@ fn all_merges_two_shows_in_date_order_with_the_default_hero() {
     assert_eq!(
         projection.selected.as_deref(),
         Some(first.as_str()),
-        "the first row is the selected episode"
+        "the picked row is the selected episode"
     );
 
     let hero = projection.hero.expect("the Hero paints");

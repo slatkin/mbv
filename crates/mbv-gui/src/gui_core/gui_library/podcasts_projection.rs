@@ -34,7 +34,7 @@ use super::GuiListSort;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowMediaKind, catalog_show_row_source, row_art};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
-use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_or_first};
+use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_if_listed};
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
@@ -315,18 +315,17 @@ fn podcast_rows(
 }
 
 /// The episode the Hero shows (row 10.1): the core's pick while the active
-/// list still carries it, else that list's first row — the Hero default.
+/// list still carries it, else none, so the Hero is hidden.
 fn podcast_selected(
     gui: &GuiClientState,
     lib_idx: usize,
     rows: &[GuiPodcastsRow],
 ) -> Option<String> {
-    picked_or_first(
+    picked_if_listed(
         super::podcasts::podcast_picked_episode(gui, lib_idx)
             .map(GuiPodcastEpisodeId::from)
             .map(|episode| episode.encode()),
         |picked| rows.iter().any(|row| row.id == picked),
-        || rows.first().map(|row| row.id.clone()),
     )
 }
 

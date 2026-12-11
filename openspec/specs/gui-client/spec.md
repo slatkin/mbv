@@ -1381,7 +1381,7 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 ### Requirement: Music keeps its last picked album
 
-Each Music destination SHALL keep the album its Hero last showed, across a restart too. An artist page SHALL NOT replace the kept album. Opening or closing a collection SHALL NOT change the Hero. When the Hero's album is no longer in the destination, the Hero SHALL show the first album of the first collection. The Hero SHALL never be blank while the albums are loaded.
+Each Music destination SHALL keep the album its Hero last showed, across a restart too. An artist page SHALL NOT replace the kept album. Opening or closing a collection SHALL NOT change the Hero. When the Hero's album is no longer in the destination, or when no album was ever picked, the Music destination SHALL show no Hero.
 
 #### Scenario: Another collection opens
 
@@ -1399,7 +1399,7 @@ Each Music destination SHALL keep the album its Hero last showed, across a resta
 
 - **GIVEN** the Hero kept an album that the library no longer holds
 - **WHEN** the user opens Music
-- **THEN** the Hero shows the first album of the first collection
+- **THEN** the Music destination shows no Hero
 
 ### Requirement: Shows is one tree of section rows
 
@@ -1436,7 +1436,7 @@ A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-
 #### Scenario: Nothing is picked
 
 - **WHEN** a Shows destination paints and the user picked nothing
-- **THEN** the Hero shows the first Recent episode, else the first series
+- **THEN** the Shows destination shows no Hero
 
 #### Scenario: Upcoming has no premieres
 
@@ -1919,7 +1919,7 @@ The Library's pills, the Hero's meta line, letter headings, scrollers, Workspace
 - A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
 - A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
-A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run, and a sectioned body's rows SHALL show the row's own facts: a Music track's number, title, and duration, and a Shows episode's title, runtime, and description. Every Workspace table but a sectioned body's (the album Hero's tracklist, the artist page's list band, and a Shows series' season band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number, and in a Shows series' season band the playing episode's row SHALL show the playing mark with no playing fill, and every episode's title SHALL be bold whether the episode is played or not, with no indent before a title that has no playing mark. A season band episode row's hover controls SHALL stand on its title line, over the runtime, and never over its description. The playing mark SHALL move while playback plays, and SHALL stand still while playback is paused. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers and a Shows series' season headers SHALL be heading rows of their Workspace table, which no press selects; a press on one SHALL open or close its section, and a season header SHALL also carry the season's own controls.
+A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in feed-group mode alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run, and a sectioned body's rows SHALL show the row's own facts: a Music track's number, title, and duration, and a Shows episode's title, runtime, and description. Every Workspace table but a sectioned body's (the album Hero's tracklist, the artist page's list band, and a Shows series' season band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number, and in a Shows series' season band the playing episode's row SHALL show the playing mark with no playing fill, and every episode's title SHALL be bold and in the sand accent `#DABC7F` whether the episode is played or not, with the check mark alone showing the played state, with no indent before a title that has no playing mark. A season band episode row's hover controls SHALL stand on its title line, over the runtime, and never over its description. The playing mark SHALL move while playback plays, and SHALL stand still while playback is paused. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers and a Shows series' season headers SHALL be heading rows of their Workspace table, which no press selects; a press on one SHALL open or close its section, and a season header SHALL also carry the season's own controls.
 
 #### Scenario: A list row looks the same in every destination
 
@@ -1989,7 +1989,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 - **GIVEN** an episode row of a Shows series Hero is the one playing at the playhead
 - **WHEN** the row paints
-- **THEN** it shows the playing mark and no playing fill, and its title is bold as every episode title is
+- **THEN** it shows the playing mark and no playing fill, and its title is bold and sand as every episode title is
 
 #### Scenario: The playing mark moves only while playback plays
 
@@ -3037,7 +3037,7 @@ The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width 
 
 ### Requirement: The Hero pane is absent without a Hero
 
-In Wide, while the Library section carries no Hero, the Hero pane and its divider SHALL be absent and the list SHALL take the whole Library column. The Hero pane SHALL scroll its content on its own, apart from the list.
+In Wide, while the Library section carries no Hero, the Hero pane and its divider SHALL be absent and the list SHALL take the whole Library column. A destination SHALL carry no Hero until the user picks a row in it, and a pick that no longer names a row of the list SHALL leave no Hero: a tab opened with nothing picked shows no Hero pane in Wide and no Hero overlay in Narrow. The Hero pane SHALL scroll its content on its own, apart from the list.
 
 #### Scenario: An empty Shows destination
 

@@ -63,6 +63,14 @@ fn seed_recently_added(app: &mut App) {
     );
 }
 
+/// Pick the `Continue watching` row `id`: no row is picked on open, so the Hero
+/// paints only after a pick.
+fn pick_continue_row(id: &str) {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.home_selection = Some(crate::gui_core::GuiHomeRowId::Continue(id.to_owned()));
+    });
+}
+
 /// The Home projection and the neutral frames minted from it over `app`.
 fn frames_of(app: &mut App) -> (GuiHomeProjection, GuiLibrarySection) {
     crate::gui_core::test_support::with_stub_gui(app, |core| {
@@ -217,6 +225,7 @@ fn an_episodes_hero_titles_the_episode_and_places_its_series_first() {
         "The Inner Light",
         "The Show",
     )]);
+    pick_continue_row("cw-ep");
 
     let (_, frame) = frames_of(&mut app);
 
@@ -253,6 +262,7 @@ fn a_movies_hero_links_its_title_and_leads_with_its_own_facts() {
         0,
         1200 * mbv_emby_model::TICKS_PER_SECOND,
     )]);
+    pick_continue_row("cw-first");
 
     let (_, frame) = frames_of(&mut app);
 

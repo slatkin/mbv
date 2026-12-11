@@ -155,6 +155,7 @@ fn an_upcoming_row_resolves_no_act() {
 fn a_season_headers_action_targets_that_season() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = series_tree_app();
+    crate::gui_core::test_support::gui_tv_select_series(&mut app, 0, "series-a");
     let header = GuiRowKey::new("shows-season:season-1");
     let season_row = |verb| GuiLibraryCommand::Row {
         dest: GuiRowDestination::Shows { lib_idx: 0 },
@@ -212,6 +213,7 @@ fn a_season_headers_action_targets_that_season() {
 fn the_series_heros_shuffle_shuffles_the_series() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = series_tree_app();
+    crate::gui_core::test_support::gui_tv_select_series(&mut app, 0, "series-a");
 
     let command = with_stub_gui(&mut app, |core| {
         core.resolve_library_hero(&GuiHeroAct::Action(GuiHeroActionId::new("shuffle")))

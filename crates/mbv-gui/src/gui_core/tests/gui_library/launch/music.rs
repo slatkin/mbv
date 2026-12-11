@@ -176,8 +176,8 @@ fn an_old_two_key_entry_opens_no_collection() {
 
 /// Contract (change `tree-accordion-library-roots` design D9, spec "A saved
 /// collection that the destination no longer holds SHALL restore none"): a key
-/// no collection of the destination names opens nothing, so the Hero falls back
-/// to the first album of the first collection rather than to a blank Hero.
+/// no collection of the destination names opens nothing, so no album holds the
+/// Hero and none paints.
 #[test]
 fn a_saved_collection_the_destination_dropped_opens_nothing() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -198,8 +198,8 @@ fn a_saved_collection_the_destination_dropped_opens_nothing() {
     );
     assert_eq!(
         hero_album(&mut app),
-        Some("alb-ill".to_string()),
-        "a saved album no collection holds falls back to the first collection"
+        None,
+        "a saved album no collection holds shows no Hero"
     );
 }
 

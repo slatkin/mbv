@@ -99,6 +99,19 @@ fn music_frames_core(
     (test, section)
 }
 
+/// Send one album pick, as the album row's press sends it, and return the
+/// Library section the tick it runs sends: no album is picked on open, so the
+/// Hero paints only after it.
+fn show_album(test: &mut TestCore, album_id: &str) -> GuiLibrarySection {
+    test.tx
+        .send(CoreInput::Library(GuiLibraryCommand::ShowDetail {
+            item_id: album_id.to_owned(),
+        }))
+        .unwrap();
+    assert!(test.core.step());
+    next_section(test)
+}
+
 /// Send one artist page pick, as the artist row's press sends it, and return
 /// the Library section the tick it runs sends.
 fn show_artist(test: &mut TestCore, artist_key: ArtistKey) -> GuiLibrarySection {
@@ -179,7 +192,8 @@ fn the_music_tree_keys_every_row_by_its_item() {
 /// album's cached tracks under their own ids.
 #[test]
 fn the_album_hero_body_is_keyed_by_the_album_and_its_tracks() {
-    let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
+    let (mut test, _) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
+    let section = show_album(&mut test, "alb-ill");
     let hero = section.hero.expect("the Hero shows an album");
     let body = tracklist_body(&hero);
 

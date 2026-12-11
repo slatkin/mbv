@@ -423,7 +423,7 @@ impl GuiCore {
     }
 
     /// The core's selected row (design D2, row 8.1): the stored pick while
-    /// the list still carries it, else the first row — the Hero default.
+    /// the list still carries it, else none, so the Hero is hidden.
     pub(in crate::gui_core::gui_library) fn emby_selected(
         &self,
         lib_idx: usize,
@@ -434,9 +434,7 @@ impl GuiCore {
             .emby_libs
             .get(&lib_idx)
             .and_then(|selection| selection.picked_row.clone());
-        stored
-            .filter(|stored| rows.iter().any(|row| &row.id == stored))
-            .or_else(|| rows.first().map(|row| row.id.clone()))
+        stored.filter(|stored| rows.iter().any(|row| &row.id == stored))
     }
 
     /// The library's display name (row 8.1): the list header's title.

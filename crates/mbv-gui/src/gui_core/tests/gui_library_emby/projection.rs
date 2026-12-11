@@ -223,12 +223,13 @@ fn plain_movie_catalog() -> Vec<EmbyItem> {
 /// root-list store's rows in the server's `SortName` order, each with its
 /// rail letter over the article-stripped sort name (`#` past Z), each row's
 /// year and runtime as the Fact columns' facts and no subtitle (design D8),
-/// the first row is the Hero default, the Hero is the D1 builder's facts with
+/// the picked row is the Hero, the Hero is the D1 builder's facts with
 /// no Workspace, and the mode carries no pill at all.
 #[test]
 fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = plain_movies_app(plain_movie_catalog());
+    gui_emby_select(&mut app, 0, "m-1");
 
     let projection = gui_emby_projection(&mut app, 0);
 
@@ -277,7 +278,7 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
     assert_eq!(
         projection.selected.as_deref(),
         Some("m-1"),
-        "the first row is the Hero default"
+        "the picked row is the Hero's"
     );
     let hero = projection.hero.expect("the Hero paints");
     assert_eq!(hero.title, "A Movie");
@@ -384,6 +385,7 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
             ..FeedHomeVideoState::default()
         });
     });
+    gui_emby_select(&mut app, 0, "vid-2");
 
     let projection = gui_emby_projection(&mut app, 0);
 
@@ -434,7 +436,7 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
     assert_eq!(
         projection.selected.as_deref(),
         Some("vid-2"),
-        "the first row is the Hero default"
+        "the picked row is the Hero's"
     );
     assert!(projection.hero.is_some(), "the Hero paints");
 }
@@ -569,9 +571,11 @@ fn the_hero_artwork_follows_the_list_layout(
     // The press paints the list once at the layout it replaces, and that paint
     // requests the replaced layout's art; the contract reads a second `App`,
     // which starts from the stored layout with an empty image cache.
+    let first = items[0].id.clone();
     let mut pressed = layout_app(items.clone());
     set_list_layout(&mut pressed, layout);
     let mut app = layout_app(items);
+    gui_emby_select(&mut app, 0, &first);
     // The neighbour warm waits out the navigation-idle window, as the Music
     // Hero's does.
     app.backdate_navigation_for_test(std::time::Duration::from_secs(1));
@@ -697,7 +701,9 @@ fn row_facts(facts: &GuiHeroFacts) -> Vec<(GuiHeroFactLabel, String)> {
 fn cast_app(people: Vec<EmbyPerson>) -> App {
     let mut item = movie_item("m-1", "A Movie", 2015, 0);
     item.people = people;
-    plain_movies_app(vec![item])
+    let mut app = plain_movies_app(vec![item]);
+    gui_emby_select(&mut app, 0, "m-1");
+    app
 }
 
 /// The cast of a movie's Hero (design D6 of `gui-library-first-layout`;

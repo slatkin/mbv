@@ -17,6 +17,7 @@ use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
 use crate::gui_core::ALL_KEY;
+use crate::gui_core::test_support::gui_emby_select;
 
 const LIB_ID: &str = "lib-mixed";
 
@@ -277,6 +278,7 @@ fn the_hero_heart_addresses_the_item_with_its_favourite_state() {
     let mut favourite = movie("m-1", "A Movie", 1999);
     favourite.is_favorite = true;
     let mut app = library_app(vec![favourite]);
+    gui_emby_select(&mut app, 0, "m-1");
 
     let frame = section_of(&mut app);
 
@@ -292,8 +294,9 @@ fn the_hero_heart_addresses_the_item_with_its_favourite_state() {
 }
 
 /// Contract (design D6, D11): the list frame carries the core's pick, so the
-/// row the window fills is the row the Hero shows — on entry, with no stored
-/// pick, the first row.
+/// row the window fills is the row the Hero shows. On entry, with no stored
+/// pick, the frame names no row and carries no Hero (user direction
+/// 2026-12-11).
 #[test]
 fn the_list_frame_carries_the_row_the_hero_shows() {
     let _guard = TestStateDirGuard::new();
@@ -302,16 +305,28 @@ fn the_list_frame_carries_the_row_the_hero_shows() {
         movie("m-2", "B Movie", 2000),
     ]);
 
-    let frame = section_of(&mut app);
+    let entered = section_of(&mut app);
 
     assert_eq!(
-        frame.list.selected.as_ref().map(GuiRowKey::as_str),
-        Some("m-1"),
-        "the frame names the first row while no pick is stored"
+        entered.list.selected, None,
+        "the frame names a row while no pick is stored"
+    );
+    assert!(
+        entered.hero.is_none(),
+        "the Hero paints while no pick is stored"
+    );
+
+    gui_emby_select(&mut app, 0, "m-2");
+    let picked = section_of(&mut app);
+
+    assert_eq!(
+        picked.list.selected.as_ref().map(GuiRowKey::as_str),
+        Some("m-2"),
+        "the frame names the picked row"
     );
     assert_eq!(
-        frame.hero.expect("the picked row's Hero paints").title,
-        "A Movie",
+        picked.hero.expect("the picked row's Hero paints").title,
+        "B Movie",
         "the Hero shows the row the frame names"
     );
 }

@@ -106,8 +106,7 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
         .favourites_picks
         .get(library_id)
         .filter(|pick| rows.iter().any(|row| &row.id == *pick))
-        .cloned()
-        .or_else(|| rows.first().map(|row| row.id.clone()));
+        .cloned();
     let hero = selected
         .as_deref()
         .and_then(|selected| items.iter().find(|item| item.id == selected))

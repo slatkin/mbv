@@ -281,6 +281,7 @@ fn the_hero_body_narrows_to_the_selected_entrys_subscription() {
 fn the_entry_hero_titles_the_entry_and_opens_the_meta_line_with_the_feed() {
     let _guard = TestStateDirGuard::new();
     let mut app = feeds_app();
+    gui_feeds_select(&mut app, &entry_key(FEED_A, "Bravo"));
 
     let hero = section_of(&mut app).hero.expect("the entry's Hero paints");
 

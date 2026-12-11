@@ -67,6 +67,10 @@ pub(super) fn playing_mark() -> Element {
     }
 }
 
+/// The title colour of a `Seasons` episode row (user direction 2026-12-11): the
+/// panel accent's sand, whether the episode is played or not.
+const EPISODE_TITLE_COLOR: &str = "#DABC7F";
+
 /// A row's title tone: the playing row's own heading tone — the bars mark in
 /// the number cell, which no carried state changes — otherwise the tone
 /// [`RowPlay`] derives from the row's carried state, or the text tone on a row
@@ -74,6 +78,11 @@ pub(super) fn playing_mark() -> Element {
 /// the row (change `artist-page-album-sections` design D2; change
 /// `shows-hero-season-sections` design D4), so its title keeps the rest tone.
 fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
+    // A `Seasons` row's title is the sand accent in every state: the played
+    // state is the check mark's to show, not the title's.
+    if row.row.extra.look() == WorkspaceLook::Seasons {
+        return EPISODE_TITLE_COLOR.to_owned();
+    }
     if row.row.playing {
         return match row.row.extra.look() {
             WorkspaceLook::Table => canvas_var("heading"),

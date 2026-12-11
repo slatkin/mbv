@@ -105,6 +105,7 @@ fn an_aggregate_paints_one_artist_list_per_member() {
             1989,
         )],
     );
+    app.pick_gui_album_for_test(0, "alb-ill");
 
     let projection = gui_music_projection(&mut app, 0);
 

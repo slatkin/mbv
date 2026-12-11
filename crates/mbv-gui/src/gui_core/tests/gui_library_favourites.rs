@@ -77,6 +77,10 @@ fn favourite_rows_put_collections_first_then_media_in_title_order() {
         typed_item("movie-b", "Beta", "Movie"),
         typed_item("box-a", "Aaa", "BoxSet"),
     ]);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites_picks
+            .insert(LIB_ID.to_string(), "box-a".to_string());
+    });
 
     let favourites = favourites_of(&mut app);
     let ids: Vec<&str> = favourites.rows.iter().map(|row| row.id.as_str()).collect();
@@ -96,7 +100,7 @@ fn favourite_rows_put_collections_first_then_media_in_title_order() {
     assert_eq!(
         favourites.selected.as_deref(),
         Some("box-a"),
-        "the first row is the Favourites Hero default"
+        "the picked row is the Favourites Hero's"
     );
     assert!(
         favourites.hero.is_some(),

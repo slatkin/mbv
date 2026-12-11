@@ -87,8 +87,7 @@ pub struct GuiEntryListProjection<H> {
     pub sort: Option<GuiListSortFrame>,
     /// The core's selected entry (rows 10.1, 11.1), as the frame painted it:
     /// the pick the select command last named while the active list still
-    /// carries it, else that list's first row — the Hero default, so the Hero
-    /// paints as soon as a list lands. `None` while the list holds no row.
+    /// carries it. `None` while nothing is picked, so the Hero is hidden.
     pub selected: Option<String>,
     /// The selected entry's Hero facts; `None` while no entry is selected.
     pub hero: Option<H>,
@@ -118,16 +117,13 @@ impl<H> Default for GuiEntryListProjection<H> {
 }
 
 /// The row the Hero shows (rows 9.1, 10.1, 11.1): the core's pick while the
-/// list still carries it, else the list's first row — the Hero default, so
-/// the Hero paints as soon as a list lands. `None` while the list holds no
-/// row. `listed` is the list's membership test over a row id, and `first`
-/// yields the list's first row's id.
-pub(in crate::gui_core::gui_library) fn picked_or_first(
+/// list still carries it, else none, so the Hero is hidden until a row is
+/// picked. `listed` is the list's membership test over a row id.
+pub(in crate::gui_core::gui_library) fn picked_if_listed(
     picked: Option<String>,
     listed: impl Fn(&str) -> bool,
-    first: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
-    picked.filter(|picked| listed(picked)).or_else(first)
+    picked.filter(|picked| listed(picked))
 }
 
 /// One entry row's neutral frame (design D6, D8): a flat `Leaf` at depth zero

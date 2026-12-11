@@ -154,6 +154,7 @@ fn the_seeded_sections_project_as_heading_rows_in_order() {
     ]);
     seed_recently_added(&mut app);
     seed_relocated_tv_lists(&mut app);
+    select_home_row(GuiHomeRowId::Continue("cw-first".to_string()));
 
     let projection = gui_home_projection(&mut app);
 
@@ -230,12 +231,12 @@ fn the_seeded_sections_project_as_heading_rows_in_order() {
         &MediaSemanticState::Ordinary
     );
 
-    // Home's Hero default (row 6.2): the first item row, with its shared
-    // hero facts.
+    // Home's Hero (row 6.2): the selected item row, with its shared hero
+    // facts.
     assert_eq!(
         projection.selected,
         Some(GuiHomeRowId::Continue("cw-first".to_string())),
-        "the first item row is the Hero default"
+        "the selected item row is the Hero's"
     );
     let hero = projection.hero.expect("the Hero paints");
     assert_eq!(hero.title, "Movie One");
@@ -267,8 +268,13 @@ fn an_empty_home_projects_no_rows_and_no_hero() {
     assert_eq!(projection.hero, None);
 }
 
+/// Store `row` as Home's selection, as a press on it does.
+fn select_home_row(row: GuiHomeRowId) {
+    crate::gui_core::test_support::stub_gui_state(|gui| gui.home_selection = Some(row));
+}
+
 #[test]
-fn a_stale_selection_falls_back_to_the_first_item_row() {
+fn a_stale_selection_leaves_no_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = home_app(vec![
         continue_item("cw-first", "Movie One", 0, 0),
@@ -283,10 +289,10 @@ fn a_stale_selection_falls_back_to_the_first_item_row() {
     let projection = gui_home_projection(&mut app);
 
     assert_eq!(
-        projection.selected,
-        Some(GuiHomeRowId::Continue("cw-first".to_string())),
-        "the Hero default returns when the selection's row has left the list"
+        projection.selected, None,
+        "no row is selected once the selection's row has left the list"
     );
+    assert_eq!(projection.hero, None, "the Hero is hidden with it");
 }
 
 /// One `Recently added` row's Audiobookshelf podcast episode whose show

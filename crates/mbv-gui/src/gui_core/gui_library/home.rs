@@ -389,15 +389,12 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     }
 
     // The selection (design D2, D12): the core's stored row while the list
-    // still carries it, else the first item row — Home's Hero default (row
-    // 6.2).
+    // still carries it, else none, so the Hero is hidden.
     let items: Vec<&GuiHomeItem> = continue_rows.iter().chain(recent_rows.iter()).collect();
-    let default_hero = items.first().map(|item| item.row.id.clone());
     let selected = gui
         .home_selection
         .clone()
-        .filter(|selected| items.iter().any(|item| item.id() == selected))
-        .or(default_hero);
+        .filter(|selected| items.iter().any(|item| item.id() == selected));
     let hero = selected
         .as_ref()
         .and_then(|selected| home_hero(app, &items, selected));

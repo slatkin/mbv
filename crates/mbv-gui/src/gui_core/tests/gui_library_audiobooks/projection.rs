@@ -30,7 +30,8 @@ fn authored_book<'a>(
 
 /// A stub `App` whose book library 0 holds `books` already in the TUI's
 /// author-sort order, with `chapters` and `files` cached for the first book
-/// and `progress` seeded when `progress_seconds` is some.
+/// and `progress` seeded when `progress_seconds` is some. The first book is
+/// picked, because the Hero paints only for a picked book.
 fn projection_app(
     books: &[mbv_client_core::SeededAbsBook<'_>],
     chapters: &[(usize, f64, f64, &str)],
@@ -45,17 +46,21 @@ fn projection_app(
     if let Some(seconds) = progress_seconds {
         app.seed_gui_abs_book_progress_for_test(0, books[0].0, seconds, false);
     }
+    let first = books[0].0.to_owned();
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.abs_libs.entry(0).or_default().picked_book = Some(first);
+    });
     app
 }
 
 /// The projection carries the book rows in the TUI's author-sort order with
-/// their rail letters and the default pick (row 9.1, contract a): the rows
+/// their rail letters and the pick (row 9.1, contract a): the rows
 /// are the catalog's in its stored order, the letter is the author sort
 /// key's first letter (`#` for a digit-led surname), the author credit is
-/// the row's subtitle, the duration gutter rides, and the first book is the
-/// Hero default.
+/// the row's subtitle, the duration gutter rides, and the picked book is the
+/// Hero's.
 #[test]
-fn the_projection_carries_the_rows_letters_and_the_default_pick() {
+fn the_projection_carries_the_rows_letters_and_the_pick() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = projection_app(
         &[
@@ -111,7 +116,7 @@ fn the_projection_carries_the_rows_letters_and_the_default_pick() {
     assert_eq!(
         projection.selected.as_deref(),
         Some("book-a"),
-        "the first book is the Hero default"
+        "the picked book is the Hero's"
     );
 }
 

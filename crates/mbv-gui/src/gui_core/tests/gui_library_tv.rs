@@ -286,6 +286,15 @@ fn shown_series_app(http: &MockHttp) -> App {
         library.tv_content_mode = Some(TvContentMode::All);
         library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
     });
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.tv_shows.insert(
+            0,
+            crate::gui_core::gui_library::GuiTvShowsSelection {
+                series_id: Some("series-a".into()),
+                ..Default::default()
+            },
+        );
+    });
     app
 }
 

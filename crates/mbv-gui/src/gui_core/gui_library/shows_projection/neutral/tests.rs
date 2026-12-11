@@ -6,9 +6,9 @@
 //! mock transport runs.
 
 use super::*;
-use crate::bridge::frame::hero::GuiHeroBodyFrame;
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{GuiRowKey, GuiRowRole};
-use crate::gui_core::test_support::with_stub_gui;
+use crate::gui_core::test_support::{gui_tv_select_series, with_stub_gui};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
@@ -69,6 +69,13 @@ fn shows_app(items: Vec<EmbyItem>) -> App {
     let mut app = empty_shows_app();
     app.edit_library_for_test(0, |library| library.nav_stack.push(level(items)));
     app
+}
+
+/// The Hero of the first series once it is picked: no series is picked on open,
+/// so the Hero paints only after a pick.
+fn series_hero_of(app: &mut App) -> GuiHeroFrame {
+    gui_tv_select_series(app, 0, "series-a");
+    section_of(app).hero.expect("the series Hero paints")
 }
 
 /// The All view's fixture: two root series, the first with a cached detail
@@ -142,7 +149,7 @@ fn the_series_hero_body_keys_its_rows_by_the_bare_episode_id() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
 
-    let hero = section_of(&mut app).hero.expect("the series Hero paints");
+    let hero = series_hero_of(&mut app);
 
     let GuiHeroBodyFrame::Tracklist { list, .. } = hero.body else {
         panic!("the series Hero paints its seasons body");
@@ -175,7 +182,7 @@ fn the_workspace_marks_the_playing_episode_row() {
         status.current_idx = 0;
     });
 
-    let hero = section_of(&mut app).hero.expect("the series Hero paints");
+    let hero = series_hero_of(&mut app);
 
     let GuiHeroBodyFrame::Tracklist { list, .. } = hero.body else {
         panic!("the series Hero paints its seasons body");
@@ -200,7 +207,7 @@ fn the_series_hero_offers_shuffle_between_play_and_enqueue() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
 
-    let hero = section_of(&mut app).hero.expect("the series Hero paints");
+    let hero = series_hero_of(&mut app);
 
     let ids: Vec<&str> = hero
         .actions

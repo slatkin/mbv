@@ -16,7 +16,7 @@ use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind;
 use mbv_ui_model::audiobookshelf_browse::books::audiobookshelf_book_queue_item_for_id;
 
 use super::ensure::catalog_unloaded;
-use super::entry_list::picked_or_first;
+use super::entry_list::picked_if_listed;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -171,17 +171,16 @@ pub(in crate::gui_core::gui_library) fn clear_abs_catalog_failed(app: &mut App, 
 }
 
 /// The book the Hero shows (row 9.1): the stored pick while the published
-/// catalog still carries it, else the catalog's first book — the Hero default,
-/// so the Hero paints as soon as the catalog lands. `None` while the catalog
-/// holds no book. The selection arm is the shared `picked_or_first` rule every
-/// destination's list applies (row 7C.4).
+/// catalog still carries it, else none, so the Hero is hidden. The selection
+/// arm is the shared `picked_if_listed` rule every destination's list applies
+/// (row 7C.4).
 pub(crate) fn abs_effective_pick(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> Option<String> {
     let state = app.audiobookshelf_book_browse_state(lib_idx)?;
-    picked_or_first(
+    picked_if_listed(
         gui.abs_libs
             .get(&lib_idx)
             .and_then(|selection| selection.picked_book.clone()),
@@ -191,7 +190,6 @@ pub(crate) fn abs_effective_pick(
                 .iter()
                 .any(|book| book.library_item_id == picked)
         },
-        || state.books.first().map(|book| book.library_item_id.clone()),
     )
 }
 

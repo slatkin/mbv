@@ -7,7 +7,7 @@
 use super::*;
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowRole};
-use crate::gui_core::test_support::{set_gui_list_sort, with_stub_gui};
+use crate::gui_core::test_support::{gui_podcast_select, set_gui_list_sort, with_stub_gui};
 use crate::gui_core::{GuiListSort, GuiPodcastEpisodeId, GuiSortTarget};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -153,6 +153,11 @@ fn the_date_sort_orders_the_episodes_newest_first_with_the_undated_last() {
 fn the_episode_hero_titles_the_episode_and_opens_the_meta_line_with_the_show() {
     let _guard = TestStateDirGuard::new();
     let mut app = podcast_app();
+    gui_podcast_select(
+        &mut app,
+        1,
+        &mbv_ui_msg::PodcastEpisodeTarget::new("show-b".into(), "b-new".into()),
+    );
 
     let hero = section_of(&mut app)
         .hero

@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroFactLabelFrame, GuiHeroMetaFrame};
-use crate::gui_core::test_support::with_stub_gui;
+use crate::gui_core::test_support::{gui_abs_select, with_stub_gui};
 use mbv_client_core::App;
 use mbv_client_core::SeededAbsBook;
 use mbv_client_core::config::TestStateDirGuard;
@@ -61,6 +61,13 @@ fn books_app(books: &[SeededAbsBook<'_>], chapters: &[(usize, f64, f64, &str)]) 
 /// The Audiobooks section's neutral frames over `app`.
 fn section_of(app: &mut App) -> GuiLibrarySection {
     with_stub_gui(app, |core| section(core, 0, Some("Audiobooks")))
+}
+
+/// The Audiobooks section's neutral frames once `book_id` is picked: no book is
+/// picked on open, so the Hero paints only after a pick.
+fn picked_section_of(app: &mut App, book_id: &str) -> GuiLibrarySection {
+    gui_abs_select(app, 0, book_id);
+    section_of(app)
 }
 
 /// The text of each Hero meta entry, in paint order: the entry's segments
@@ -123,7 +130,9 @@ fn chapter_spans(book_id: &str) -> Vec<Option<GuiRowSpanFrame>> {
     let mut app = books_app(&lettered_books(), &chapters());
     adopt_playing_book(&mut app, book_id);
 
-    let hero = section_of(&mut app).hero.expect("the book Hero paints");
+    let hero = picked_section_of(&mut app, "book-a")
+        .hero
+        .expect("the book Hero paints");
 
     chapters_body(hero)
         .rows
@@ -222,7 +231,7 @@ fn the_book_rows_are_keyed_by_the_book_and_the_chapter_rows_by_the_chapter() {
     let _guard = TestStateDirGuard::new();
     let mut app = books_app(&lettered_books(), &chapters());
 
-    let section = section_of(&mut app);
+    let section = picked_section_of(&mut app, "book-a");
     let book_keys: Vec<String> = section
         .list
         .rows
@@ -248,7 +257,7 @@ fn a_book_row_offers_play_and_enqueue_and_a_chapter_row_offers_play_alone() {
     let _guard = TestStateDirGuard::new();
     let mut app = books_app(&lettered_books(), &chapters());
 
-    let section = section_of(&mut app);
+    let section = picked_section_of(&mut app, "book-a");
     let book_row = &section.list.rows[1];
     let hero = section.hero.expect("the book Hero paints");
     let chapter_row = &chapters_body(hero).rows[0];
@@ -294,7 +303,9 @@ fn the_book_hero_titles_the_book_and_carries_no_larger_unit() {
     let _guard = TestStateDirGuard::new();
     let mut app = books_app(&lettered_books(), &chapters());
 
-    let hero = section_of(&mut app).hero.expect("the book Hero paints");
+    let hero = picked_section_of(&mut app, "book-a")
+        .hero
+        .expect("the book Hero paints");
 
     assert_eq!(
         hero.title, "Austen's End",

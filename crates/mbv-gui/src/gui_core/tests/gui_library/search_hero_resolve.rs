@@ -76,6 +76,9 @@ fn home_app() -> App {
     let mut app = make_app_stub();
     app.seed_home_content_for_test(vec![movie("cw-1")]);
     app.seed_active_tab_for_test(TabSelection::Home);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.home_selection = Some(GuiHomeRowId::Continue("cw-1".to_owned()));
+    });
     app
 }
 
@@ -91,6 +94,7 @@ fn emby_app() -> App {
     app.push_library_for_test(tab);
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_emby_roots_for_test(0, vec![movie(MOVIE)]);
+    crate::gui_core::test_support::gui_emby_select(&mut app, 0, MOVIE);
     app
 }
 

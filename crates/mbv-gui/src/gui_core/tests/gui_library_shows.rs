@@ -130,6 +130,7 @@ fn series_tree_app() -> App {
             .collect(),
     };
     app.seed_series_detail_for_test("series-a", detail);
+    crate::gui_core::test_support::gui_tv_select_series(&mut app, 0, "series-a");
     app
 }
 
@@ -137,7 +138,7 @@ fn series_tree_app() -> App {
 /// series in the server's `SortName` order, each with its rail letter over the
 /// sort name and its seasons from the cached detail — the loaded season's
 /// episode rows and `None` for a season whose load has not landed — and the
-/// first series is the Hero default.
+/// picked series is the Hero's.
 #[test]
 fn the_series_mode_projects_the_tree() {
     let _guard = TestStateDirGuard::new();
@@ -164,7 +165,7 @@ fn the_series_mode_projects_the_tree() {
     assert_eq!(
         projection.selected.as_deref(),
         Some("series-a"),
-        "the first series node is the Hero default"
+        "the picked series node is the Hero's"
     );
     let tree = &projection.series[0];
     assert!(tree.expandable, "a series with a season is expandable");
@@ -404,11 +405,11 @@ fn the_series_hero_paints_one_season_section_per_season() {
     );
 }
 
-/// A stale selection falls back to the first row (design D2, D12): a stored
-/// id the series list no longer carries selects the list's first series, so
-/// the Hero never names a row the frame did not paint.
+/// A stale selection leaves no Hero (design D2, D12): a stored id the series
+/// list no longer carries selects no row, so the Hero never names a row the
+/// frame did not paint.
 #[test]
-fn a_stale_selection_falls_back_to_the_first_row() {
+fn a_stale_selection_leaves_no_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = shows_app(vec![
         series_item("series-a", "Alfred", "Alfred"),
@@ -421,15 +422,10 @@ fn a_stale_selection_falls_back_to_the_first_row() {
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
 
     assert_eq!(
-        projection.selected.as_deref(),
-        Some("series-a"),
-        "the stale selection fell back to the first series row"
+        projection.selected, None,
+        "the stale selection selects no row"
     );
-    assert_eq!(
-        projection.hero.expect("the Hero paints").title,
-        "Alfred",
-        "the Hero follows the fallback row"
-    );
+    assert!(projection.hero.is_none(), "the Hero is hidden with it");
 }
 
 /// The Hero's art box follows the fetched image's own pixels, not only the
@@ -444,6 +440,7 @@ fn the_series_heroes_art_box_follows_the_fetched_images_own_aspect() {
     let mut first = series_item("series-a", "Alfred", "Alfred");
     first.image_tags.thumb = "tag".into();
     let mut app = shows_app(vec![first]);
+    crate::gui_core::test_support::gui_tv_select_series(&mut app, 0, "series-a");
     let still = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
         450,
         300,
@@ -499,9 +496,9 @@ fn premiere(
 }
 
 /// Contract: Recent holds every TV library's latest episodes, newest first and
-/// once each, and its first episode gives the Hero while nothing is picked.
+/// once each, and the picked episode gives the Hero.
 #[test]
-fn recent_merges_the_latest_episodes_and_gives_the_default_hero() {
+fn recent_merges_the_latest_episodes_and_gives_the_picked_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     crate::gui_core::test_support::stub_gui_state(|gui| {
@@ -520,6 +517,14 @@ fn recent_merges_the_latest_episodes_and_gives_the_default_hero() {
             ]),
         );
     });
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Shows { lib_idx: 0 },
+            verb: GuiRowVerb::Select,
+            id: "shows-recent:ep-new".to_string(),
+        },
+    );
 
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);
 

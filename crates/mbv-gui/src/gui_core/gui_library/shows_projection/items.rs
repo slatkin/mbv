@@ -9,7 +9,7 @@ use mbv_emby_model::EmbyItem;
 use mbv_queue::TvContentMode;
 
 use super::super::list_sort::GuiListSort;
-use super::keys::{ShowsBranch, ShowsPick, recent_row_id, row_pick, series_row_id};
+use super::keys::{ShowsBranch, ShowsPick, row_pick, series_row_id};
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
@@ -132,8 +132,7 @@ pub(crate) enum GuiShowsSubject {
 }
 
 /// The Hero's subject: the picked episode or series while the destination
-/// still holds it, else the first Recent episode, else the first series.
-/// `None` while the destination holds neither. The projection and the
+/// still holds it, else none, so the Hero is hidden. The projection and the
 /// destination's load steps share it.
 pub(crate) fn shows_subject(
     app: &App,
@@ -177,20 +176,7 @@ pub(crate) fn shows_subject(
             row,
         });
     }
-    shows_recent_items(app, gui, lib_idx)
-        .first()
-        .map(|item| GuiShowsSubject::Episode {
-            id: item.id.clone(),
-            row: recent_row_id(&item.id),
-        })
-        .or_else(|| {
-            shows_root_series(app, gui, lib_idx)
-                .first()
-                .map(|item| GuiShowsSubject::Series {
-                    id: item.id.clone(),
-                    row: series_row_id(ShowsBranch::Letter, &item.id),
-                })
-        })
+    None
 }
 
 /// The series whose detail and episodes the Hero needs: `None` while the Hero
