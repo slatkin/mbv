@@ -27,7 +27,7 @@ use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
-use super::shows_projection::keys::{ShowsPick, row_pick};
+use super::shows_projection::keys::{ShowsPick, row_pick, season_section_id};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -58,14 +58,21 @@ impl GuiCore {
     }
 }
 
-/// Queue a `Row` fetch for every in-view row of the active list (design D7).
+/// Queue a `Row` fetch for every in-view row of the lists the active
+/// destination paints (design D7).
 pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState) {
     if !app.navigation_idle() || !app.image_cache().protocol_enabled() {
         return;
     }
-    let Some(scope) = row_art_scope(app, gui) else {
-        return;
-    };
+    for scope in row_art_scopes(app, gui) {
+        queue_scope_row_fetches(app, gui, scope);
+    }
+}
+
+/// Queue the `Row` fetches one stored set names (design D7): a row whose
+/// artwork policy declares no source makes no request, so the ids a source
+/// resolves nothing for cost nothing.
+fn queue_scope_row_fetches(app: &mut App, gui: &GuiClientState, scope: GuiRowArtScope) {
     let Some(ids) = gui.rows_in_view.get(&scope).cloned() else {
         return;
     };
@@ -124,37 +131,46 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
         }
         GuiRowArtScope::Feeds => GuiLayoutList::Feeds,
-        GuiRowArtScope::Music | GuiRowArtScope::Shows => {
+        GuiRowArtScope::Music | GuiRowArtScope::Shows | GuiRowArtScope::ShowsSeasons => {
             return None;
         }
     };
     list_layout(app, gui, list)
 }
 
-/// The scope whose rows the active destination paints (design D7): the one
-/// list that reports rows in view, so a stored set of another list queues
-/// nothing.
-fn row_art_scope(app: &App, gui: &GuiClientState) -> Option<GuiRowArtScope> {
-    match super::tabs::active_destination(app)? {
-        super::GuiDestinationKind::Home => Some(GuiRowArtScope::Home),
-        super::GuiDestinationKind::Music { dest } => Some(
-            if super::library_view::paints_favourites(gui, dest.lib_idx) {
-                GuiRowArtScope::Favourites
-            } else {
-                GuiRowArtScope::Music
-            },
-        ),
-        super::GuiDestinationKind::Shows { .. } => Some(GuiRowArtScope::Shows),
+/// The scopes whose rows the active destination paints (design D7): the lists
+/// that report rows in view, so a stored set of another destination's list
+/// queues nothing. A Shows destination paints two of them, its tree and its
+/// series Hero's body beside it (change `shows-hero-season-sections` design
+/// D2), and each reports its own set.
+fn row_art_scopes(app: &App, gui: &GuiClientState) -> Vec<GuiRowArtScope> {
+    let Some(destination) = super::tabs::active_destination(app) else {
+        return Vec::new();
+    };
+    match destination {
+        super::GuiDestinationKind::Home => vec![GuiRowArtScope::Home],
+        super::GuiDestinationKind::Music { dest } => {
+            vec![
+                if super::library_view::paints_favourites(gui, dest.lib_idx) {
+                    GuiRowArtScope::Favourites
+                } else {
+                    GuiRowArtScope::Music
+                },
+            ]
+        }
+        super::GuiDestinationKind::Shows { .. } => {
+            vec![GuiRowArtScope::Shows, GuiRowArtScope::ShowsSeasons]
+        }
         super::GuiDestinationKind::Library { lib_idx } => {
-            Some(if super::library_view::paints_favourites(gui, lib_idx) {
+            vec![if super::library_view::paints_favourites(gui, lib_idx) {
                 GuiRowArtScope::Favourites
             } else {
                 GuiRowArtScope::Emby
-            })
+            }]
         }
-        super::GuiDestinationKind::Audiobooks { .. } => Some(GuiRowArtScope::Audiobooks),
-        super::GuiDestinationKind::Podcasts { .. } => Some(GuiRowArtScope::Podcasts),
-        super::GuiDestinationKind::Feeds => Some(GuiRowArtScope::Feeds),
+        super::GuiDestinationKind::Audiobooks { .. } => vec![GuiRowArtScope::Audiobooks],
+        super::GuiDestinationKind::Podcasts { .. } => vec![GuiRowArtScope::Podcasts],
+        super::GuiDestinationKind::Feeds => vec![GuiRowArtScope::Feeds],
     }
 }
 
@@ -171,6 +187,7 @@ fn row_source(
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
         GuiRowArtScope::Shows => shows_row_source(app, gui, id),
+        GuiRowArtScope::ShowsSeasons => shows_season_row_source(app, id),
         GuiRowArtScope::Favourites => favourites_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
@@ -212,6 +229,15 @@ fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRow
     emby_row_source(&super::shows_projection::items::shows_item(
         app, gui, lib_idx, item_id,
     )?)
+}
+
+/// The row art source of a Shows series Hero body's season section (change
+/// `shows-hero-season-sections` design D2), by its section row key: the
+/// season's own image, from the cached series detail — the same source the
+/// season's header paints, so the request fills the thumb the body shows.
+fn shows_season_row_source(app: &App, row: &str) -> Option<GuiRowSource> {
+    let season_id = season_section_id(row)?;
+    emby_row_source(&app.series_detail_item(season_id)?)
 }
 
 /// The row art source of a Favourites row (emby-favourites design D6): the

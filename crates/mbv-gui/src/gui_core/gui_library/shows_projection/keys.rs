@@ -20,6 +20,11 @@ pub enum GuiShowsSection {
 const SECTION_PREFIX: &str = "shows-section:";
 const LETTER_PREFIX: &str = "letter-";
 
+/// The prefix a series Hero body's season section row key carries (change
+/// `shows-hero-season-sections` design D3): the mint and the read share it, so
+/// the section's image request names the season the header painted.
+const SEASON_SECTION_PREFIX: &str = "shows-season:";
+
 impl GuiShowsSection {
     /// The stable name the launch file saves.
     #[must_use]
@@ -113,7 +118,15 @@ pub(crate) fn episode_row_id(branch: ShowsBranch, episode_id: &str) -> String {
 /// body shows one series at a time.
 #[must_use]
 pub(crate) fn season_section_row_id(season_id: &str) -> String {
-    format!("shows-season:{season_id}")
+    format!("{SEASON_SECTION_PREFIX}{season_id}")
+}
+
+/// The season a body section row key names (change
+/// `shows-hero-season-sections` design D2): the season whose image the section
+/// header paints. `None` for every other row key, which asks for no season.
+#[must_use]
+pub(crate) fn season_section_id(row: &str) -> Option<&str> {
+    row.strip_prefix(SEASON_SECTION_PREFIX)
 }
 
 /// The row key of an episode under Recent.

@@ -11,8 +11,8 @@ use crate::bridge::frame::hero::{
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
-    GuiListNoticeFrame, GuiListNoticeKind, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -25,7 +25,7 @@ use crate::gui_core::{
     GuiShowsWorkspace,
 };
 
-use super::{EPISODES_LOADING_TEXT, HERO_ACTIONS, WORKSPACE_HERO_ACTIONS};
+use super::{HERO_ACTIONS, WORKSPACE_HERO_ACTIONS};
 
 /// The Shows Hero's neutral frame (design D3, D6): the picked item's own name
 /// as the title, the meta line, and the labelled rows, with the selected
@@ -78,6 +78,13 @@ fn hero_favourite(heart: &GuiHeroHeart) -> GuiHeroFavouriteFrame {
 /// D1, D3): the series Hero's one section per season over that season's
 /// episodes, as the artist page's albums over their tracks. An episode Hero
 /// paints no body.
+///
+/// The band carries no load notice. Its sections paint as their lists land, and
+/// a season whose episodes have not landed paints its header with no rows
+/// (design D3), so a load notice would cover the sections that already landed.
+/// A band with no section paints nothing either: the Hero shows it only while
+/// the series detail has landed, and a band that painted ahead of the detail
+/// would decide the body's default section on no heading at all.
 fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBodyFrame {
     let Some(workspace) = hero.workspace.as_ref() else {
         return GuiHeroBodyFrame::None;
@@ -95,10 +102,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
                 projection.playing_episode_id.as_deref(),
             )),
             letters: None,
-            notice: projection.workspace_loading.then(|| GuiListNoticeFrame {
-                kind: GuiListNoticeKind::Loading,
-                text: EPISODES_LOADING_TEXT.to_owned(),
-            }),
+            notice: None,
             open_seed: None,
         },
         // Every section has landed its own list, even a season that landed

@@ -127,8 +127,8 @@ impl GuiCore {
     /// D2): one section per season of the cached detail, in the detail's order,
     /// each carrying the season's header facts and its episodes, plus the
     /// section a tree season press left for this series' body (design D9).
-    /// `None` while the series detail has not landed — the projection's
-    /// `workspace_loading` names that load.
+    /// `None` while the series detail has not landed, which is the only state
+    /// in which the body has no section to show.
     fn gui_shows_workspace(&self, lib_idx: usize, series_id: &str) -> Option<GuiShowsWorkspace> {
         let detail = self.app.series_detail(series_id)?;
         let seasons = detail
@@ -176,22 +176,6 @@ impl GuiCore {
         (seed.series_id == series_id).then(|| GuiSectionSeed {
             key: GuiRowKey::new(season_section_row_id(&seed.season_id)),
             press: seed.press,
-        })
-    }
-
-    /// Whether the Workspace's loads have not landed yet (design D12, change
-    /// `shows-hero-season-sections` design D8): the selected series' detail
-    /// fetch, or any season's episode fetch — the in-flight marks and the
-    /// landed lists the shared fetch helpers keep.
-    pub(super) fn shows_workspace_loading(&self, series_id: &str) -> bool {
-        if self.app.series_detail_loading(series_id) {
-            return true;
-        }
-        self.app.series_detail(series_id).is_none_or(|detail| {
-            detail
-                .seasons
-                .iter()
-                .any(|season| !self.app.series_season_landed(series_id, &season.id))
         })
     }
 

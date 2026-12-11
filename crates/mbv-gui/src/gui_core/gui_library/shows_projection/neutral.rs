@@ -53,10 +53,6 @@ const TEXTS: NoticeTexts = NoticeTexts {
     empty: "",
 };
 
-/// The word the Hero's body paints while the series detail or the selected
-/// season's episodes have not landed.
-const EPISODES_LOADING_TEXT: &str = "Loading episodes…";
-
 /// The Shows destination's section frames (design D6, D5): the section tree and
 /// the selected series' or episode's Hero. The section's chrome is the
 /// Library's, not one destination's, so the caller fills it.

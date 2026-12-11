@@ -16,8 +16,8 @@
 //! Enqueue act on the picked series while the series Hero paints its seasons
 //! body and on the selected episode otherwise, its heart flips the item's
 //! favourite, and its body — the other Shows list — resolves the episode rows
-//! of every season section and each season header's own Play, Enqueue, and
-//! Shuffle on that season.
+//! of every season section, each season header's own Play, Enqueue, and Shuffle
+//! on that season, and the season art their headers paint (design D2).
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
@@ -424,10 +424,14 @@ fn body_act(
     match act {
         GuiListAct::Activate(key) => body_play(lib_idx, hero, key),
         GuiListAct::RowAction(key, action) => body_row_action(lib_idx, hero, key, *action),
+        // The body's rows in view are its season sections' images (change
+        // `shows-hero-season-sections` design D2), which no row art request
+        // names otherwise.
+        GuiListAct::RowsInView(keys) => Some(body_rows_in_view(hero, keys)),
         // The body keeps no cursor, so a press changes nothing; it paints no
         // row menu, no dropdown, and no header control, carries no open control
-        // and no rename draft, offers no List layout, and its rows-in-view
-        // report belongs to LIST BASE.
+        // and no rename draft, and offers no List layout. Its body is no tree,
+        // so no open parent row asks for a load.
         GuiListAct::Press(..)
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
@@ -439,11 +443,27 @@ fn body_act(
         | GuiListAct::Header(_)
         | GuiListAct::Layout(_)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowsInView(_)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// The body's rows in view (change `shows-hero-season-sections` design D2): the
+/// season header keys the carried workspace paints, because a season's header is
+/// the body's only row that carries a thumb. An episode leaf carries none, and a
+/// key the carried workspace no longer holds names no season, so neither asks
+/// for art.
+fn body_rows_in_view(hero: Option<&GuiShowsHero>, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter(|key| body_season(hero, key).is_some())
+        .map(|key| key.as_str().to_owned())
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScope::ShowsSeasons,
+        ids,
     }
 }
 

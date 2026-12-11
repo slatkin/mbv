@@ -28,6 +28,11 @@ pub enum GuiRowArtScope {
     Music,
     /// The Shows tree's rows that paint a thumb, named by their row keys.
     Shows,
+    /// A Shows series Hero body's season section rows, named by their section
+    /// row keys (change `shows-hero-season-sections` design D2): the season's
+    /// own image, which its header paints. The body reports beside the tree it
+    /// paints under, so the two own a set each.
+    ShowsSeasons,
     /// The Favourites list's rows (emby-favourites design D6), whichever Emby
     /// destination paints that view.
     Favourites,

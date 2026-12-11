@@ -5,7 +5,8 @@
 //! producer with its one Workspace section per season, and the stale
 //! selection's first-row fallback. The projection reads the seeded `App` data alone, so no
 //! Service, worker, or mock transport runs. The section seed a tree season press
-//! leaves lives in the `season_seed` child module.
+//! leaves lives in the `season_seed` child module, and the body's own loads in
+//! the `body_loads` one.
 
 use super::*;
 use mbv_queue::ServiceKind;
@@ -20,6 +21,7 @@ use mbv_queue::TvContentMode;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
 
+mod body_loads;
 mod season_seed;
 
 /// The Hero frame the window paints for the active destination.

@@ -223,10 +223,6 @@ pub struct GuiShowsProjection {
     /// The section the list opens one time: Recent, or the one the user left
     /// open. `None` after the user closed every section.
     pub open_section: Option<GuiShowsSection>,
-    /// Whether the selected series' detail or one of its seasons' episode
-    /// fetches has not landed yet. The window paints the Workspace's loading
-    /// state with it.
-    pub workspace_loading: bool,
     /// The row the list fills: the pick, or the Hero default.
     pub picked_row: Option<String>,
     /// The Hero's item: a series id or an episode id. `None` while the
@@ -263,18 +259,17 @@ impl GuiCore {
             return GuiShowsProjection::default();
         }
         let subject = shows_subject(&self.app, &self.gui, lib_idx);
-        let (picked_row, selected, hero, workspace_loading) = match subject {
+        let (picked_row, selected, hero) = match subject {
             Some(GuiShowsSubject::Series { id, row }) => {
                 let hero = self.shows_hero(lib_idx, &id);
-                let loading = self.shows_workspace_loading(&id);
-                (Some(row), Some(id), hero, loading)
+                (Some(row), Some(id), hero)
             }
             Some(GuiShowsSubject::Episode { id, row }) => {
                 let hero = items::shows_item(&self.app, &self.gui, lib_idx, &id)
                     .map(|item| super::shows::shows_flat_hero(&mut self.app, &item));
-                (Some(row), Some(id), hero, false)
+                (Some(row), Some(id), hero)
             }
-            None => (None, None, None, false),
+            None => (None, None, None),
         };
         let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
         let projection = GuiShowsProjection {
@@ -290,7 +285,6 @@ impl GuiCore {
                 .get(&lib_idx)
                 .copied()
                 .unwrap_or(Some(GuiShowsSection::Recent)),
-            workspace_loading,
             picked_row,
             selected,
             hero,
