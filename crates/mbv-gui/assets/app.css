@@ -303,7 +303,7 @@
 	--list-heading-tone: var(--canvas-type-label); /* a heading's ink */
 	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
 	--list-rail-letter-size: 11px; /* the rail letter's size */
-	--list-rail-letter-tone: var(--canvas-muted); /* an enabled rail letter's ink */
+	--list-rail-letter-tone: var(--canvas-text); /* an enabled rail letter's ink: the row title's tone */
 }
 
 [data-queue-list] {
@@ -685,7 +685,10 @@ button[data-control] {
 
 /* The Library top bar's routes and the Queue header's controls. The top bar
    icons sit in the header's 56 px band: the Home and Playlists marks in a
-   44 px box, the Settings cog and the Pin control in a 34 px one. The Queue
+  44 px wide box, the Settings cog and the Pin control in a 34 px one. Every
+   control in that band paints the same 34 px hover box height
+  (`--top-bar-control-height`, the cog's), so no two hovers in the bar differ
+  (user request 2026-12-11). The Queue
    header's controls are
    the header's own 32 px squares on the queue's `--ef-*` palette, with its
    raised pointer fill. The Queue header's bar sets `--hover-veil:
@@ -696,7 +699,7 @@ button[data-control] {
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"] {
 	--control-width: 44px;
-	--control-height: 44px;
+	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0;
 	--control-radius: 6px;
 	--control-fill: none;
@@ -708,7 +711,7 @@ button[data-control] {
 
 [data-control="icon"][data-control-kind="top-bar-trail"] {
 	--control-width: 34px;
-	--control-height: 34px;
+	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0;
 	--control-radius: 6px;
 	--control-fill: none;
@@ -767,7 +770,7 @@ button[data-control] {
    heading tone, and every segment after the first draws the divider its
    neighbour needs. */
 [data-control="tab"][data-control-kind="bar"] {
-	--control-height: 56px;
+	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0 12px;
 	--control-radius: 6px;
 	--control-fill: none;
@@ -1426,6 +1429,11 @@ button[data-control] {
 	--bar-fill: var(--canvas-dim);
 	--bar-border-bottom: 1px solid var(--canvas-border);
 	--bar-title-flex: 1 1 0;
+	/* The bar's one control height (user request 2026-12-11): the route marks,
+	   the destination tabs, and the trail icons all paint their 6 px hover box
+	   this tall, the Settings cog's height, so no two hovers in the bar
+	   differ. */
+	--top-bar-control-height: 34px;
 }
 
 /* The Library list's heading line: the destination's mark or title at the

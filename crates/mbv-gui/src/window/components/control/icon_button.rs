@@ -43,7 +43,8 @@ pub enum IconButtonLook {
     Chevron,
     /// The Queue footer's 28 px fold control.
     Collapse,
-    /// A Library top bar icon: the 44 px route the global header leads with.
+    /// A Library top bar icon: the 44 px wide route the global header leads
+    /// with, in the bar's one 34 px hover box height.
     TopBar,
     /// The Library top bar's Home icon, whose glyph paints its own stroke.
     TopBarHome,
