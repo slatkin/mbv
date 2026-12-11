@@ -17,7 +17,7 @@
 //! body and on the selected episode otherwise, its heart flips the item's
 //! favourite, and its body — the other Shows list — resolves the episode rows
 //! of every season section, each season header's own Play, Enqueue, and Shuffle
-//! on that season, and the season art their headers paint (design D2).
+//! on that season.
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
@@ -352,13 +352,10 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    // The body's scroll reports need no projection: a season section key names
-    // its season itself, and the body is no tree, so no open parent row asks for
-    // a load.
-    match act {
-        GuiHeroAct::Body(GuiListAct::RowsInView(keys)) => return Some(body_rows_in_view(keys)),
-        GuiHeroAct::Body(GuiListAct::OpenRowsInView(_)) => return None,
-        _ => {}
+    // The body's scroll reports need no projection: no body row carries artwork,
+    // and the body is no tree, so no open parent row asks for a load.
+    if let GuiHeroAct::Body(GuiListAct::RowsInView(_) | GuiListAct::OpenRowsInView(_)) = act {
+        return None;
     }
     let projection = core.gui_shows_projection(lib_idx);
     let hero = projection.hero.as_ref();
@@ -444,21 +441,6 @@ fn body_act(
         | GuiListAct::OpenRowsInView(_)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
-    }
-}
-
-/// The body's rows in view (change `shows-hero-season-sections` design D2): the
-/// season header keys, because a season's header is the body's only row that
-/// carries a thumb. An episode leaf carries none, so it asks for no art.
-fn body_rows_in_view(keys: &[GuiRowKey]) -> GuiLibraryCommand {
-    let ids = keys
-        .iter()
-        .filter(|key| season_section_id(key.as_str()).is_some())
-        .map(|key| key.as_str().to_owned())
-        .collect();
-    GuiLibraryCommand::RowsInView {
-        scope: GuiRowArtScope::ShowsSeasons,
-        ids,
     }
 }
 

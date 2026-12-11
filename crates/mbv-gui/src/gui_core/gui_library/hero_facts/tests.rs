@@ -247,8 +247,9 @@ fn actual_rows(facts: &GuiHeroFacts) -> Vec<(GuiHeroFactLabel, String, Option<Me
         ("Drama", MetaKind::Plain, None),
         ("Mystery", MetaKind::Plain, None),
         ("5 Seasons", MetaKind::Count, None),
+        ("NBC", MetaKind::Plain, None),
     ],
-    &[(GuiHeroFactLabel::Network, "NBC", MetaKind::Plain)],
+    &[],
 )]
 #[case::abs_book(
     SourceKind::AbsBook,

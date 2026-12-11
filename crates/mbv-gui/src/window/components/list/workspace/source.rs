@@ -157,8 +157,14 @@ fn section_of(
     Some(Section {
         position: at,
         open,
-        // The block belongs to the `Seasons` look alone.
-        block: open && look == WorkspaceLook::Seasons,
+        // The block belongs to the `Seasons` look alone, and a season with no
+        // overview has nothing to put in one.
+        block: open
+            && look == WorkspaceLook::Seasons
+            && row
+                .description
+                .as_ref()
+                .is_some_and(|text| !text.is_empty()),
         id: id.clone(),
     })
 }
@@ -289,12 +295,9 @@ impl ListSource for WorkspaceSource {
         self.notice.as_ref()
     }
 
-    /// The report names the open section's header alone (change
-    /// `shows-hero-season-sections`): the header is the body's only row whose
-    /// paint carries an image, and only while its section is open, so a closed
-    /// season's key fetches nothing until the user opens it.
-    fn reports_row(&self, row: &ListRow<GuiRowKey, WorkspaceCells>) -> bool {
-        row.extra.section().is_some_and(|section| section.open)
+    /// No Workspace row paints artwork, so the report names no row.
+    fn reports_row(&self, _row: &ListRow<GuiRowKey, WorkspaceCells>) -> bool {
+        false
     }
 
     fn pick(&self) -> Option<&GuiRowKey> {

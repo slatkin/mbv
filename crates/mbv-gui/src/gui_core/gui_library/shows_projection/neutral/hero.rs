@@ -168,7 +168,7 @@ fn season_rows(workspace: &GuiShowsWorkspace, playing: Option<&str>) -> Vec<GuiL
 /// One season section of the body (change `shows-hero-season-sections` design
 /// D3): an expandable `Heading` row that no press selects, titled by the
 /// Service's season name, with the episode count as its subtitle while a count
-/// is known, the season's overview and thumb, and the season's own Play,
+/// is known, the season's overview, and the season's own Play,
 /// Enqueue, and Shuffle as hover controls.
 fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
     GuiListRowFrame {
@@ -189,7 +189,7 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
         play: None,
         playing: false,
         span: None,
-        art: Some(season.art.clone()),
+        art: None,
         expandable: true,
         hover_actions: GuiRowActionsFrame {
             actions: vec![

@@ -2792,7 +2792,9 @@ button:disabled {
 
    The part's inset is `--list-row-hover-inset`, so a level whose rows carry
    their own inset sets it at its root (the Queue's rows, whose controls align
-   with the row's cells). A row that paints its own hover fill and no veil
+   with the row's cells). A row whose trailing end keeps a mark in view (the
+   Workspace's section headers) moves the part inward with `--row-hover-end`.
+   A row that paints its own hover fill and no veil
    (the Queue's rows) carries no `row-hover-row` class. */
 .row-hover-host {
 	position: relative;
@@ -2801,7 +2803,7 @@ button:disabled {
 	display: none;
 	position: absolute;
 	top: 0;
-	right: 0;
+	right: var(--row-hover-end, 0px);
 	bottom: var(--row-divider, 0px);
 	z-index: 1;
 	align-items: center;

@@ -27,7 +27,7 @@ use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
-use super::shows_projection::keys::{ShowsPick, row_pick, season_section_id};
+use super::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -131,7 +131,7 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
         }
         GuiRowArtScope::Feeds => GuiLayoutList::Feeds,
-        GuiRowArtScope::Music | GuiRowArtScope::Shows | GuiRowArtScope::ShowsSeasons => {
+        GuiRowArtScope::Music | GuiRowArtScope::Shows => {
             return None;
         }
     };
@@ -159,7 +159,7 @@ fn row_art_scopes(app: &App, gui: &GuiClientState) -> Vec<GuiRowArtScope> {
             ]
         }
         super::GuiDestinationKind::Shows { .. } => {
-            vec![GuiRowArtScope::Shows, GuiRowArtScope::ShowsSeasons]
+            vec![GuiRowArtScope::Shows]
         }
         super::GuiDestinationKind::Library { lib_idx } => {
             vec![if super::library_view::paints_favourites(gui, lib_idx) {
@@ -187,7 +187,6 @@ fn row_source(
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
         GuiRowArtScope::Shows => shows_row_source(app, gui, id),
-        GuiRowArtScope::ShowsSeasons => shows_season_row_source(app, id),
         GuiRowArtScope::Favourites => favourites_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
@@ -229,15 +228,6 @@ fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRow
     emby_row_source(&super::shows_projection::items::shows_item(
         app, gui, lib_idx, item_id,
     )?)
-}
-
-/// The row art source of a Shows series Hero body's season section (change
-/// `shows-hero-season-sections` design D2), by its section row key: the
-/// season's own image, from the cached series detail — the same source the
-/// season's header paints, so the request fills the thumb the body shows.
-fn shows_season_row_source(app: &App, row: &str) -> Option<GuiRowSource> {
-    let season_id = season_section_id(row)?;
-    emby_row_source(&app.series_detail_item(season_id)?)
 }
 
 /// The row art source of a Favourites row (emby-favourites design D6): the

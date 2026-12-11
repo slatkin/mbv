@@ -188,10 +188,7 @@ pub fn WorkspaceView(
         padding: "2px 0 0".to_owned(),
         on_measure,
         on_scroll,
-        // A season header paints its image, which the core fetches for the
-        // rows this report names — the open section's header alone, which the
-        // level's source reports.
-        report_rows_in_view: look == WorkspaceLook::Seasons,
+        report_rows_in_view: false,
     };
 
     rsx! {

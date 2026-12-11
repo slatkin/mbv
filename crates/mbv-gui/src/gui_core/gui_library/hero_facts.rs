@@ -56,8 +56,6 @@ pub enum GuiHeroFactLabel {
     Released,
     /// The movie's studios, joined with `, `.
     Studio,
-    /// The series' network: its first studio.
-    Network,
     /// The audiobook's author.
     Author,
     /// The podcast episode's or the feed entry's publish date.
@@ -125,8 +123,8 @@ pub fn hero_facts_emby(item: &EmbyItem) -> GuiHeroFacts {
 }
 
 /// The Shows series' facts (design D1): the year range (else the formatted
-/// premiere date, as the pre-polish Hero showed, else nothing), each genre, and
-/// the season count as pills, over the Network row.
+/// premiere date, as the pre-polish Hero showed, else nothing), each genre, the
+/// season count, and the network (the first studio) as pills, with no rows.
 #[must_use]
 pub fn hero_facts_series(series: &EmbyItem, seasons: Option<usize>) -> GuiHeroFacts {
     let mut facts = GuiHeroFacts::default();
@@ -147,10 +145,10 @@ pub fn hero_facts_series(series: &EmbyItem, seasons: Option<usize>) -> GuiHeroFa
         });
     }
     if let Some(network) = series.studios.first().filter(|studio| !studio.is_empty()) {
-        facts.rows.push(fact_row(
-            GuiHeroFactLabel::Network,
-            MetaSegment::plain(network.clone()),
-        ));
+        facts.pills.push(GuiHeroPill {
+            segments: vec![MetaSegment::plain(network.clone())],
+            link: None,
+        });
     }
     facts
 }

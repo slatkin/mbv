@@ -37,7 +37,6 @@ use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
 use crate::bridge::frame::hero::GuiSectionSeed;
-use crate::bridge::frame::list::GuiRowThumbFrame;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
@@ -120,9 +119,6 @@ pub struct GuiShowsSeasonSection {
     pub episode_count: Option<usize>,
     /// The season's cleaned overview text, when its payload carries one.
     pub overview: Option<String>,
-    /// The season's thumb: the row art its own row source addresses, through
-    /// the one thumb builder every Library row paints.
-    pub art: GuiRowThumbFrame,
     /// The season's episodes in their fetch order (the season fetch's
     /// `IndexNumber` ascending); `None` until that fetch lands.
     pub episodes: Option<Vec<GuiShowsEpisodeRow>>,

@@ -10,29 +10,15 @@ use mbv_ui_model::library_hero::producers::{HeroContentData, hero_content_series
 use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource};
 use mbv_ui_model::ui_util::description_line;
 
-use super::super::artwork::{GuiRowMediaKind, emby_row_source, row_art};
 use super::super::hero_facts::hero_facts_series;
 use super::super::home::artwork_shape;
 use super::keys::season_section_row_id;
 use super::{GuiShowsHero, GuiShowsProjection, GuiShowsSeasonSection, GuiShowsWorkspace};
 use crate::bridge::frame::hero::GuiSectionSeed;
-use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
-use crate::bridge::frame::list::{GuiRowKey, GuiRowThumbFrame};
+use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-
-/// The thumb a season's section header paints (change
-/// `shows-hero-season-sections` design D2): the row source the tree's season
-/// rows read, through the one thumb builder every Library row uses.
-fn season_art(app: &App, season: &EmbyItem) -> GuiRowThumbFrame {
-    // The tree offers no List layout, so its rows stay Compact.
-    let art = row_art(app, None, emby_row_source(season).as_ref());
-    row_thumb_frame(
-        &GuiRowArtFrame::from(&art),
-        GuiRowMediaKindFrame::from(GuiRowMediaKind::Video),
-    )
-}
 
 /// The artwork source the Hero paints for `item_id`, from the same producer and
 /// poster arm the Hero's own fetch reads. It reads only the core's library
@@ -141,7 +127,6 @@ impl GuiCore {
                     name: season.name.clone(),
                     episode_count,
                     overview: description_line(&season.overview),
-                    art: season_art(&self.app, season),
                     episodes,
                 }
             })

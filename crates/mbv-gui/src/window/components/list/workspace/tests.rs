@@ -40,7 +40,6 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
-use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::RowHandlers;
 use crate::window::components::list::workspace::WorkspaceLook;
@@ -442,8 +441,6 @@ fn table_app(props: TableProps) -> Element {
     } = props;
     let states = use_hook(ListStates::new);
     provide_context(states.clone());
-    // A season's block paints its image through the shared art painter.
-    provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
     sections.borrow_mut().replace(states);
     let gesture = use_hook(DragGesture::new);

@@ -3053,7 +3053,7 @@ In Wide, while the Library section carries no Hero, the Hero pane and its divide
 
 ### Requirement: The Shows series Hero body groups the series by season
 
-A Shows series Hero's list band SHALL show each season of the series as one section: a season header, then that season's episode rows. The band SHALL show no column header row and no season dropdown. One season SHALL be selected at a time, and the selected season's section SHALL be the only open one. The selected section SHALL show the season's own image, the season's name, its episode count, and its overview before its episode rows; every other season SHALL show its header alone.
+A Shows series Hero's list band SHALL show each season of the series as one section: a season header, then that season's episode rows. The band SHALL show no column header row and no season dropdown. One season SHALL be selected at a time, and the selected season's section SHALL be the only open one. The selected section SHALL show the season's name, its episode count, and its overview before its episode rows; every other season SHALL show its header alone. A season section SHALL show no season image. A season header's hover controls SHALL take the episode count's place and SHALL leave the open state mark visible.
 
 #### Scenario: Every season has a header
 
@@ -3063,15 +3063,15 @@ A Shows series Hero's list band SHALL show each season of the series as one sect
 
 #### Scenario: The selected season heads its own block
 
-- **GIVEN** a season of the shown series holds an image, an episode count, and an overview
+- **GIVEN** a season of the shown series holds an episode count and an overview
 - **WHEN** the user selects that season
-- **THEN** its section shows the season's image, its name, its episode count, and its overview, then its episode rows
+- **THEN** its section shows the season's name, its episode count, and its overview, then its episode rows
 
 #### Scenario: A season without a Service fact shows none
 
-- **GIVEN** the Service names no overview and no image for a season
+- **GIVEN** the Service names no overview for a season
 - **WHEN** its section opens
-- **THEN** the section shows the season's name and its episode count, and no overview and no image
+- **THEN** the section shows the season's name and its episode count, and no overview
 
 #### Scenario: The band shows no column header and no dropdown
 
@@ -3082,7 +3082,7 @@ A Shows series Hero's list band SHALL show each season of the series as one sect
 
 - **GIVEN** a season of the shown series has no episode rows yet
 - **WHEN** the user selects that season
-- **THEN** its section shows the season's image, name, episode count, and overview, and no episode rows
+- **THEN** its section shows the season's name, episode count, and overview, and no episode rows
 
 ### Requirement: A press on a season header selects and opens its section
 

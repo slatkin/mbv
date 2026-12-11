@@ -122,8 +122,8 @@ pub(crate) fn season_section_row_id(season_id: &str) -> String {
 }
 
 /// The season a body section row key names (change
-/// `shows-hero-season-sections` design D2): the season whose image the section
-/// header paints. `None` for every other row key, which asks for no season.
+/// `shows-hero-season-sections` design D7): the season the section header's own
+/// actions run on. `None` for every other row key.
 #[must_use]
 pub(crate) fn season_section_id(row: &str) -> Option<&str> {
     row.strip_prefix(SEASON_SECTION_PREFIX)

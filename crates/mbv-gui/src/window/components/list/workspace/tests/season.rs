@@ -1,5 +1,5 @@
 //! A season's body (change `shows-hero-season-sections` design D5, D6): the
-//! `Seasons` body's open header paints the season's own image and its overview
+//! `Seasons` body's open header paints its overview
 //! cut to its block, the level adds the block's height to that one row, and
 //! neither the block nor the row's own controls toggle the section. The body's
 //! leaves paint the detailed episode row — the
@@ -9,10 +9,7 @@
 
 use super::*;
 
-use crate::art::{GuiArtRef, art_url};
-use crate::bridge::frame::list::{
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowMediaKind, GuiRowThumbFrame,
-};
+use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 
 use crate::window::components::list::workspace::heights::{
     DESCRIPTION_CUT_HEIGHT, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT, workspace_heights,
@@ -42,23 +39,10 @@ const RUNTIME: &str = "48 min";
 const DESCRIPTION: &str =
     "The colony wakes to a winter nobody planned for, and the far shore answers.";
 
-/// The season's art: one portrait poster, as the Service names a Season's own
-/// image.
-fn season_art() -> GuiRowThumbFrame {
-    GuiRowThumbFrame::Image {
-        art: GuiArtRef::Image {
-            src: art_url("card/season-1"),
-        },
-        square: true,
-        media: GuiRowMediaKind::Video,
-    }
-}
-
 /// One season header: an expandable heading titled `name`, with the season's
-/// episode count, its overview, its art, and its own Play, Enqueue, and Shuffle.
+/// episode count, its overview, and its own Play, Enqueue, and Shuffle.
 fn season_heading(name: &str) -> GuiListRowFrame {
     let mut heading = album_heading(name);
-    heading.art = Some(season_art());
     heading.description = Some(OVERVIEW.to_owned());
     heading.cells.subtitle = Some("10 episodes".to_owned());
     heading.hover_actions = GuiRowActionsFrame {
@@ -104,9 +88,23 @@ fn painted_height(table: &PaintedTable, selector: &str, index: usize) -> f32 {
     f32_from_f64(rect.height)
 }
 
+/// Contract: a season header's episode count yields to the hover controls, so
+/// the controls never paint over it.
+#[test]
+fn a_season_header_count_yields_to_the_hover_controls() {
+    let table = painted_table(seasons_body(&[SEASON]), WorkspaceLook::Seasons);
+
+    assert_eq!(
+        table
+            .all("[data-list-row=\"heading\"] span.row-hover-trail")
+            .len(),
+        1,
+        "the episode count stays under the hover controls"
+    );
+}
+
 /// Contract (change `shows-hero-season-sections` design D5): a season's open
-/// section paints its block under the title line — the season's own image and
-/// its overview — and the row is as tall as the title line and the
+/// section paints its block under the title line — its overview — and the row is as tall as the title line and the
 /// block together, while a closed season paints its title line alone.
 #[test]
 fn a_season_block_paints_the_season_and_its_height() {
@@ -129,11 +127,6 @@ fn a_season_block_paints_the_season_and_its_height() {
         open.all("[data-list-section-block]").len(),
         1,
         "the open season paints no block"
-    );
-    assert_eq!(
-        open.all("[data-list-section-image]").len(),
-        1,
-        "the block paints no season image"
     );
     assert_eq!(
         values(
@@ -402,47 +395,20 @@ fn a_detailed_episode_row_paints_the_playing_mark_and_the_shared_play_marks() {
     );
 }
 
-/// The keys one sent act's `RowsInView` names, if it is one.
-fn reported_keys(intent: &GuiListIntent) -> Option<Vec<GuiRowKey>> {
-    match &intent.act {
-        GuiListAct::RowsInView(keys) => Some(keys.clone()),
-        _ => None,
-    }
-}
-
-/// Contract (PR #1129 review): the body's in-view report names the open
-/// season's header alone — the only row whose paint carries an image — so a
-/// closed season's header fetches no poster until its section opens.
+/// Contract: an open season with no overview paints its title line alone, so no
+/// empty block parts the header from its episodes.
 #[test]
-fn the_in_view_report_names_only_the_open_seasons_header() {
-    // A body of several seasons opens none: no report names a season header.
-    let closed = painted_table(seasons_body(&[SEASON, NEXT_SEASON]), WorkspaceLook::Seasons);
-    assert!(
-        !closed
-            .sent
-            .borrow()
-            .iter()
-            .any(|intent| reported_keys(intent)
-                .is_some_and(|keys| keys.contains(&GuiRowKey::new(SEASON))
-                    || keys.contains(&GuiRowKey::new(NEXT_SEASON)))),
-        "a closed season's header rode the in-view report: {:?}",
-        *closed.sent.borrow()
-    );
+fn a_season_with_no_overview_paints_no_block() {
+    let mut body = seasons_body(&[SEASON]);
+    let mut rows = body.rows.to_vec();
+    rows[0].description = None;
+    body.rows = Arc::from(rows);
 
-    // A body of one season opens it by default: the report names that header
-    // and nothing beside it.
-    let open = painted_table(seasons_body(&[SEASON]), WorkspaceLook::Seasons);
-    let named = open
-        .sent
-        .borrow()
-        .iter()
-        .rev()
-        .find_map(reported_keys)
-        .expect("the open season's header rode the in-view report");
+    let table = painted_table(body, WorkspaceLook::Seasons);
+
     assert_eq!(
-        named,
-        vec![GuiRowKey::new(SEASON)],
-        "the report named more than the open season's header: {:?}",
-        *open.sent.borrow()
+        painted_height(&table, "[data-list-row=\"heading\"]", 0),
+        SECTION_HEADER_HEIGHT,
+        "a season with no overview keeps an empty block"
     );
 }

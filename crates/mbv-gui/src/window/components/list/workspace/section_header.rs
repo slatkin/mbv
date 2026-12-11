@@ -14,9 +14,9 @@
 //! (design D1), and a long name truncates with the shared ellipsis instead of
 //! overflowing, because Blitz paints no `text-overflow`.
 //!
-//! A season's open section also paints its block under the title line (change
-//! `shows-hero-season-sections` design D5): the season's own image and its
-//! overview wrapped and cut to the block's height. The block is inside the
+//! A season's open section also paints its block under the title line while the
+//! Service names an overview (change `shows-hero-season-sections` design D5):
+//! the overview wrapped and cut to the block's height. The block is inside the
 //! row's box and outside the title line's press button, so a press on it changes
 //! nothing, and the level adds its height to the row
 //! through `ListRow::extra_height` ([`SECTION_BLOCK_HEIGHT`], read by
@@ -28,9 +28,9 @@
 //! header paints open — also while the default opened it. It sends no
 //! `GuiListAct`, so the core and the Owner never see it. The row's own actions
 //! — the season's Play, Enqueue, and Shuffle, built by the shared host from the
-//! frame's `hover_actions` — paint at the row's trailing end, beside the
-//! button, so a press on one runs the season's action and opens or closes
-//! nothing. The header is no drag source: the level paints its own header
+//! frame's `hover_actions` — paint on hover in the subtitle's place, left of
+//! the state mark, beside the button, so a press on one runs the season's
+//! action and opens or closes nothing. The header is no drag source: the level paints its own header
 //! instead of the shared row body.
 //!
 //! Nothing else of the look is here: the row's height is the level's
@@ -40,8 +40,6 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::GuiRowThumbFrame;
-use crate::window::components::art_image::ArtImage;
 use crate::window::components::list::host::{ROW_DIVIDER_PX, row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
@@ -77,35 +75,12 @@ const HEADER_GAP_PX: f32 = 8.0;
 /// — keep the two in step.
 const SECTION_TITLE_STYLE: &str = "font-family: var(--font-sans); font-weight: 500;";
 
-/// The open block's padding, in logical pixels: the table card's own over and
-/// under the season's image (design D5).
+/// The open block's padding, in logical pixels, over and under the overview.
 const SECTION_BLOCK_PADDING_PX: f32 = 8.0;
 
-/// The season's image in the open block, in logical pixels (design D5): the
-/// portrait poster shape Season artwork arrives in, as the Large list layout's
-/// video art box carries it.
-const SECTION_BLOCK_IMAGE_WIDTH_PX: f32 = 64.0;
-const SECTION_BLOCK_IMAGE_HEIGHT_PX: f32 = 96.0;
-
-/// The image box's corner radius, in logical pixels, as a row's thumb paints it.
-const SECTION_BLOCK_IMAGE_RADIUS_PX: f32 = 3.0;
-
-/// The gap between the block's image and its text, in logical pixels.
-const SECTION_BLOCK_GAP_PX: f32 = 12.0;
-
-/// The open season block's height, in logical pixels (change
-/// `shows-hero-season-sections` design D5): the season's image over the block's
-/// own padding. The level adds it to the open header's row through the row's
-/// `extra_height` (`source::workspace_rows`), so the closed headers keep their
-/// 28 px pitch and the virtual window, the scroll extent, and the drag source
-/// read the open row's real height.
-pub(super) const SECTION_BLOCK_HEIGHT: f32 =
-    SECTION_BLOCK_IMAGE_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
-
-/// The lines the overview shows before the block cuts it (design D5): the text
-/// column's 96 px over the block's line height — five lines at the 1.5 leading
-/// of 12 px text. The overview wraps to the text column's width and the block
-/// cuts the rest with the shared ellipsis, because Blitz paints no line clamp.
+/// The lines the overview shows before the block cuts it (design D5). The
+/// overview wraps to the block's width and the block cuts the rest with the
+/// shared ellipsis, because Blitz paints no line clamp.
 const SECTION_BLOCK_OVERVIEW_LINES: u16 = 5;
 
 /// The overview's cut height, in logical pixels: the lines it shows at their
@@ -113,6 +88,20 @@ const SECTION_BLOCK_OVERVIEW_LINES: u16 = 5;
 /// frames before the box reports its width.
 pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
     SECTION_BLOCK_OVERVIEW_LINES as f32 * DESCRIPTION_LINE_HEIGHT;
+
+/// The open season block's height, in logical pixels (change
+/// `shows-hero-season-sections` design D5): the overview's cut height over the
+/// block's own padding. The level adds it to the open header's row through the
+/// row's `extra_height` (`source::workspace_rows`), so the closed headers keep
+/// their 28 px pitch and the virtual window, the scroll extent, and the drag
+/// source read the open row's real height.
+pub(super) const SECTION_BLOCK_HEIGHT: f32 =
+    SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
+
+/// Where the title line's hover controls end, in logical pixels from the row's
+/// trailing edge: the subtitle's own end, left of the state mark. The controls
+/// take the subtitle's place and leave the mark in view.
+const HEADER_ACTIONS_END_PX: f32 = HEADER_PADDING_PX + HEADER_MARK_PX as f32 + HEADER_GAP_PX;
 
 /// The header's one line (design D6): the section's name in the colour of its
 /// position, its subtitle while the Service names one, and the chevron its open
@@ -140,7 +129,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     let fill = row_fill(paint.state, false);
     let row_style = row_host_style(&fill, ROW_DIVIDER_PX);
     let line_style = format!(
-        "height: {SECTION_HEADER_HEIGHT}px; box-sizing: border-box; border-bottom: 1px solid {rule};"
+        "height: {SECTION_HEADER_HEIGHT}px; box-sizing: border-box; border-bottom: 1px solid {rule}; --row-hover-end: {HEADER_ACTIONS_END_PX}px; --list-row-hover-inset: 0px;"
     );
     let button_style = format!(
         "height: 100%; gap: {HEADER_GAP_PX}px; padding: 0 {HEADER_PADDING_PX}px; background: none; border: 0; text-align: left; cursor: pointer;"
@@ -149,8 +138,8 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     let next = (!section.open).then(|| paint.row.key.clone());
     let press = move |_: MouseEvent| states.set_section(&id, next.clone());
     // The row's own actions (design D5, D7): the shared host built them from the
-    // frame's `hover_actions`, and the header places them at the row's trailing
-    // end beside the button, so a press on one never reaches the press that
+    // frame's `hover_actions`, and the header places them over the subtitle,
+    // beside the button, so a press on one never reaches the press that
     // toggles the section.
     let actions = paint.actions.clone();
     // A season's open section heads its own block (design D5).
@@ -184,7 +173,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
                     }
                     if let Some(subtitle) = subtitle {
                         span {
-                            class: "flex-none",
+                            class: "row-hover-trail flex-none",
                             style: "{subtitle_style}",
                             "{subtitle}"
                         }
@@ -199,86 +188,44 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
 }
 
 /// A season's open block (change `shows-hero-season-sections` design D5): the
-/// season's own image and its overview, at the one height the level adds to the
-/// row. The block paints no press and carries no act: it sits outside the title
-/// line's button, so a press on it changes nothing. A season whose Service names
-/// no image and no overview paints neither, and the block keeps its height.
+/// season's overview, at the one height the level adds to the row. The block
+/// paints no press and carries no act: it sits outside the title line's button,
+/// so a press on it changes nothing.
 ///
-/// The overview wraps to the text column's width and the block cuts it after the
-/// lines the column holds, because Blitz paints no line clamp: the shared
-/// wrapped cut ends the text in `…`, and the box's `max-height` and hidden
-/// overflow clip the frames before it reports its width, so a long overview
-/// never grows the row.
+/// The overview wraps to the block's width and the block cuts it after
+/// [`SECTION_BLOCK_OVERVIEW_LINES`], because Blitz paints no line clamp: the
+/// shared wrapped cut ends the text in `…`, and the box's `max-height` and
+/// hidden overflow clip the frames before it reports its width, so a long
+/// overview never grows the row.
 fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let block_style = format!(
-        "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; gap: {SECTION_BLOCK_GAP_PX}px; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
-    );
-    let text_style = format!(
-        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {};",
-        canvas_var("muted")
+        "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
     );
     let overview_style = format!(
-        "{text_style} max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;"
+        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {}; max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;",
+        canvas_var("muted")
     );
-    let image = paint.row.art.as_ref().and_then(season_image);
-    let overview = paint
-        .row
-        .description
-        .clone()
-        .filter(|text| !text.is_empty());
+    let overview = paint.row.description.clone().unwrap_or_default();
     rsx! {
         div {
-            class: "flex flex-none items-center",
+            class: "flex min-w-0 flex-none flex-col",
             style: "{block_style}",
             "data-list-section-block": "",
-            {image}
-            div {
-                class: "flex min-w-0 flex-1 flex-col",
-                style: "height: {SECTION_BLOCK_IMAGE_HEIGHT_PX}px;",
-                if let Some(overview) = overview {
-                    TruncateLines {
-                        text: overview.clone(),
-                        lines: usize::from(SECTION_BLOCK_OVERVIEW_LINES),
-                        class: "min-w-0".to_owned(),
-                        css: overview_style,
-                        style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
-                        attrs: vec![Attribute::new(
-                            "data-list-section-overview",
-                            overview,
-                            None,
-                            false,
-                        )],
-                    }
-                }
+            TruncateLines {
+                text: overview.clone(),
+                lines: usize::from(SECTION_BLOCK_OVERVIEW_LINES),
+                class: "min-w-0".to_owned(),
+                css: overview_style,
+                style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                attrs: vec![Attribute::new(
+                    "data-list-section-overview",
+                    overview,
+                    None,
+                    false,
+                )],
             }
         }
     }
-}
-
-/// The season's image in the block (design D5), `None` on a season whose
-/// Service named no image: the image cover-fills the portrait box the block
-/// reserves, on the shared art painter as every other image in the window.
-fn season_image(thumb: &GuiRowThumbFrame) -> Option<Element> {
-    let GuiRowThumbFrame::Image { art, .. } = thumb else {
-        return None;
-    };
-    let box_style = format!(
-        "width: {SECTION_BLOCK_IMAGE_WIDTH_PX}px; height: {SECTION_BLOCK_IMAGE_HEIGHT_PX}px; border-radius: {SECTION_BLOCK_IMAGE_RADIUS_PX}px; background: {};",
-        canvas_var("well")
-    );
-    let art = art.clone();
-    Some(rsx! {
-        span {
-            class: "relative flex flex-none items-center justify-center overflow-hidden",
-            style: "{box_style}",
-            "data-list-section-image": "",
-            ArtImage {
-                art: Some(art),
-                alt: "",
-                class: "h-full w-full object-cover".to_owned(),
-            }
-        }
-    })
 }
 
 /// The state mark (design D6): the chevron that names the section's open state,

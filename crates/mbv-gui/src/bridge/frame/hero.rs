@@ -252,8 +252,6 @@ pub enum GuiHeroFactLabelFrame {
     Released,
     /// The movie's studios, joined with `, `.
     Studio,
-    /// The series' network: its first studio.
-    Network,
     /// The audiobook's author.
     Author,
     /// The podcast episode's or the feed entry's publish date.
@@ -285,7 +283,6 @@ impl From<GuiHeroFactLabel> for GuiHeroFactLabelFrame {
             GuiHeroFactLabel::Director => Self::Director,
             GuiHeroFactLabel::Released => Self::Released,
             GuiHeroFactLabel::Studio => Self::Studio,
-            GuiHeroFactLabel::Network => Self::Network,
             GuiHeroFactLabel::Author => Self::Author,
             GuiHeroFactLabel::Published => Self::Published,
         }

@@ -2344,12 +2344,12 @@ A Shows series Hero's body is the Workspace level's `Seasons` look: one
 expandable section per season over the level's accordion. A section header
 (`workspace/section_header.rs`) paints the season's name, its episode count
 while the Service or a landed list names one, and the state mark; while its
-section is open, a block under the title line holds the season's image and its
-overview, wrapped to the block's text column and cut there to five lines by the
-shared wrapped cut, which ends the hidden text in `…` and leaves the box a
+section is open, a block under the title line holds the season's overview, when
+the Service names one, wrapped to the block's width and cut there to five lines
+by the shared wrapped cut, which ends the hidden text in `…` and leaves the box a
 `max-height` and hidden overflow as the clip for the frames before it reports
-its width. The header's hover Play, Enqueue, and Shuffle run on that
-season, while the Hero's action buttons stay series-wide. The season's
+its width. The header's hover Play, Enqueue, and Shuffle take the episode
+count's place, left of the state mark, and run on that season, while the Hero's action buttons stay series-wide. The season's
 episodes paint as detailed rows (`workspace/episode_row.rs`): the episode's
 name, its trailing runtime, and its description cut to two lines at a fixed
 line height, with the hover controls and the double-click play the base rows

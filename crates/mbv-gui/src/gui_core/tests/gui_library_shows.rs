@@ -227,7 +227,7 @@ fn presenting_an_empty_shows_root_starts_the_root_load_once_without_an_open_dest
 
 /// The series Hero comes from the D1 series builder (design D14;
 /// gui-hero-design-polish design D1): the year range, each genre, and the
-/// season count as pills over the Network row — and the Workspace holds one
+/// season count, and the network as pills — and the Workspace holds one
 /// section per season, each with its own landed episodes and their
 /// played/progress states (change `shows-hero-season-sections` design D2).
 #[test]
@@ -245,13 +245,13 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     );
     assert_eq!(
         pill_texts(&hero.facts),
-        vec!["2013 - 2022", "Drama", "2 Seasons"],
+        vec!["2013 - 2022", "Drama", "2 Seasons", "FX"],
         "the Hero carries the D1 series builder's pills"
     );
     assert_eq!(
         row_texts(&hero.facts),
-        vec![(GuiHeroFactLabel::Network, "FX".to_owned())],
-        "the network is the one row"
+        vec![],
+        "the series Hero has no fact row"
     );
     assert_eq!(
         hero.art_shape,
@@ -300,7 +300,7 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
 
     // The painted Hero (design D3, D6; change `shows-hero-season-sections`
     // design D3): the series' own name titles it, and its pills lead the meta
-    // line — the year span, the genres, and the season count. A series is its
+    // line — the year span, the genres, the season count, and the network. A series is its
     // own largest unit, so nothing leads the line and no entry opens a place,
     // and the open season's header carries its episode count.
     let frame = painted_hero(&mut app);
@@ -311,7 +311,7 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     assert!(!frame.title_link, "a series sits in no larger unit");
     assert_eq!(
         meta_text(&frame.meta),
-        ["2013 - 2022", "Drama", "2 Seasons"],
+        ["2013 - 2022", "Drama", "2 Seasons", "FX"],
         "the series' own short facts lead, and no season count follows"
     );
     assert!(
@@ -362,10 +362,6 @@ fn the_series_hero_paints_one_season_section_per_season() {
         heading.cells.subtitle.as_deref(),
         Some("2 episodes"),
         "the heading carries the season's episode count"
-    );
-    assert!(
-        heading.art.is_some(),
-        "the heading carries the season's own thumb"
     );
     assert_eq!(
         heading.hover_actions.actions,
