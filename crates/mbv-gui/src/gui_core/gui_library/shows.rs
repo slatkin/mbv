@@ -267,8 +267,11 @@ pub(in crate::gui_core::gui_library) fn shows_flat_hero(
 
 /// Select a Shows tree row (design D12, D8, D9), by its row key: a series or
 /// season row gives the Hero its series, and a Recent or favourite episode row
-/// gives it that episode. Every other row picks nothing. A stale frame's row
-/// changes nothing.
+/// gives it that episode. A season row also stores the section seed its series'
+/// body carries, with the next press number (change
+/// `shows-hero-season-sections` design D9), and the pressed row stays the tree's
+/// highlighted one. Every other row picks nothing. A stale frame's row changes
+/// nothing.
 pub(in crate::gui_core::gui_library) fn select_shows_row(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -294,13 +297,7 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
         Some(ShowsPick::Season {
             series_id,
             season_id,
-        }) => {
-            let picked = super::tv::select_tv_series(app, gui, lib_idx, series_id);
-            if picked {
-                super::tv::select_tv_season(app, gui, lib_idx, season_id);
-            }
-            picked
-        }
+        }) => super::tv::select_tv_season(app, gui, lib_idx, series_id, season_id),
         Some(ShowsPick::Recent(id)) => shows_new_item(app, gui, lib_idx, id).is_some(),
         Some(ShowsPick::FavouriteEpisode(id)) => {
             super::shows_projection::items::shows_favourite(app, gui, lib_idx, id).is_some()

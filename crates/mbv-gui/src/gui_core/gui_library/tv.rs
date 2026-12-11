@@ -1,13 +1,14 @@
 //! The GUI Library's Shows data path (add-gui-library-panel design D12, the
 //! USER-APPROVED GUI Shows design; gui-collection-dropdown design D8): the
-//! per-library selection the core owns — the selected series and season — and
-//! the open, select-series, and select-season actions the core's commands
-//! apply. The GUI Shows destination has one view mode, the series list, which
-//! the load pass's root step settles, so no mode command exists.
+//! per-library selection the core owns — the selected series, the picked tree
+//! row, and the section a tree season press left behind — and the open,
+//! select-series, and select-season actions the core's commands apply. The GUI
+//! Shows destination has one view mode, the series list, which the load pass's
+//! root step settles, so no mode command exists.
 //! Every action runs the TUI's existing level-building and fetch functions, so
-//! the two Clients cannot drift: the series and season loads are
-//! `fetch_series_detail` and `fetch_series_season_episodes`. The TUI never
-//! reads any of it.
+//! the two Clients cannot drift: the series load is `fetch_series_detail`, and
+//! the seasons' episode loads are the destination pass's (design D8). The TUI
+//! never reads any of it.
 //!
 //! Every step is a free function over the `App` the GUI core owns, with the
 //! `GuiCore` entries as one-line calls (design D4), so the core's `App` steps
@@ -20,20 +21,35 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
-/// The GUI Library's Shows selection (design D12, D8): per Shows library, the
-/// selected series, the selected season, and the picked tree row. The season is
-/// never kept across a series change — the season pills start on the first
-/// season.
+/// The GUI Library's Shows selection (design D12, D8; change
+/// `shows-hero-season-sections` design D9): per Shows library, the selected
+/// series, the picked tree row, and the seed a tree season press left for the
+/// Hero's body.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiTvShowsSelection {
     /// The series the Hero shows, by stable Service id.
     pub series_id: Option<String>,
-    /// The season whose episodes the Hero's Workspace shows, by stable
-    /// Service id.
-    pub season_id: Option<String>,
     /// The tree row the user picked: a series or season row, a Recent row, or
     /// a favourite episode row.
     pub row: Option<String>,
+    /// The section a tree season press asked the Hero's body to open, while it
+    /// names a series: the body of that series alone carries it.
+    pub section_seed: Option<GuiTvSectionSeed>,
+}
+
+/// One tree season press's section seed (change `shows-hero-season-sections`
+/// design D9): the series whose body carries it, the season whose section
+/// opens, and the press number that minted it. The number rises on each press,
+/// so the window opens the section once per press even though every later
+/// frame of the series carries the same seed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiTvSectionSeed {
+    /// The series whose Hero body carries this seed.
+    pub series_id: String,
+    /// The season whose section the press opens.
+    pub season_id: String,
+    /// The press number, which rises by one on each tree season press.
+    pub press: u64,
 }
 
 impl GuiCore {
@@ -47,12 +63,6 @@ impl GuiCore {
     /// Select the series the Hero shows (design D12).
     pub fn gui_tv_select_series(&mut self, lib_idx: usize, series_id: &str) {
         select_tv_series(&mut self.app, &mut self.gui, lib_idx, series_id);
-    }
-
-    /// Select the season whose episodes the Hero's Workspace shows (design
-    /// D12).
-    pub fn gui_tv_select_season(&mut self, lib_idx: usize, season_id: &str) {
-        select_tv_season(&mut self.app, &mut self.gui, lib_idx, season_id);
     }
 }
 
@@ -101,13 +111,12 @@ pub(in crate::gui_core::gui_library) fn load_shows_root(app: &mut App, lib_idx: 
     app.apply_tv_letter_mode(lib_idx, &TvContentMode::All);
 }
 
-/// Select the series the Hero shows (design D12): the selection's series, the
-/// season reset (the pills are not kept across series), and the series-detail
-/// load — the trigger that today lives only in the presenting Client's
-/// workspace push (`push_tv_workspace_content`), so a Client that keeps no
-/// shell state starts it here. A stale frame's id — a series the destination
-/// does not hold — is an ignored command. Returns whether the series was
-/// selected.
+/// Select the series the Hero shows (design D12): the selection's series and
+/// the series-detail load — the trigger that today lives only in the
+/// presenting Client's workspace push (`push_tv_workspace_content`), so a
+/// Client that keeps no shell state starts it here. A stale frame's id — a
+/// series the destination does not hold — is an ignored command. Returns
+/// whether the series was selected.
 pub(in crate::gui_core::gui_library) fn select_tv_series(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -126,9 +135,6 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
         return false;
     }
     let entry = gui.tv_shows.entry(lib_idx).or_default();
-    if entry.series_id.as_deref() != Some(series_id) {
-        entry.season_id = None;
-    }
     entry.series_id = Some(series_id.to_string());
     entry.row = Some(super::shows_projection::keys::series_row_id(
         super::shows_projection::keys::ShowsBranch::Letter,
@@ -138,30 +144,31 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
     true
 }
 
-/// Select the season whose episodes the Hero's Workspace shows (design D12):
-/// the selection's season and the season-episodes load —
-/// `fetch_series_season_episodes`, which fetches the series detail first when
-/// the cache lacks it and deduplicates what is in flight or cached. A season
-/// command with no selected series is an ignored command, as is a `lib_idx`
-/// that names no Shows library.
+/// Select the season a tree row names (change `shows-hero-season-sections`
+/// design D9): the press selects the row's series, so a season of a series the
+/// Hero does not show works too, and stores the section seed with the next
+/// press number. The caller keeps the pressed season row as the picked one, so
+/// the tree stays highlighted there.
+///
+/// The press starts no season load of its own: the destination's pass loads
+/// every season's episodes, one season per pass (design D8). A `lib_idx` that
+/// names no Shows library, and a stale frame's series, change nothing.
 pub(in crate::gui_core::gui_library) fn select_tv_season(
     app: &mut App,
     gui: &mut GuiClientState,
     lib_idx: usize,
+    series_id: &str,
     season_id: &str,
-) {
-    if !tv_library(app, lib_idx) {
-        super::log_ignored_library_command(
-            "tvSelectSeason",
-            format_args!("the destination is no Shows library"),
-        );
-        return;
+) -> bool {
+    if !select_tv_series(app, gui, lib_idx, series_id) {
+        return false;
     }
     let entry = gui.tv_shows.entry(lib_idx).or_default();
-    let Some(series_id) = entry.series_id.clone() else {
-        super::log_ignored_library_command("tvSelectSeason", format_args!("no series is selected"));
-        return;
-    };
-    entry.season_id = Some(season_id.to_string());
-    app.fetch_series_season_episodes(series_id, season_id.to_string());
+    let press = entry.section_seed.as_ref().map_or(1, |seed| seed.press + 1);
+    entry.section_seed = Some(GuiTvSectionSeed {
+        series_id: series_id.to_string(),
+        season_id: season_id.to_string(),
+        press,
+    });
+    true
 }

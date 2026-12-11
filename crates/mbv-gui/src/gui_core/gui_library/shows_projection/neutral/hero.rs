@@ -104,8 +104,9 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
         // Every section has landed its own list, even a season that landed
         // with no episode (design D8).
         sections_landed: workspace.seasons.iter().all(|season| season.landed),
-        // The season a pressed tree row asks to open is a later unit's.
-        section_seed: None,
+        // The section a tree season press opened, while this is that press's
+        // series (design D9). A build never changes or clears the stored seed.
+        section_seed: workspace.section_seed.clone(),
     }
 }
 

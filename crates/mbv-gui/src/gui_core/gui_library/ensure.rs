@@ -181,9 +181,6 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
     match super::launch::destinations::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
             let entry = gui.tv_shows.entry(lib_idx).or_default();
-            if entry.series_id.as_deref() != Some(item_id.as_str()) {
-                entry.season_id = None;
-            }
             entry.row = Some(super::shows_projection::keys::series_row_id(
                 super::shows_projection::keys::ShowsBranch::Letter,
                 &item_id,

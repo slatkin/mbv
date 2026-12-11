@@ -138,24 +138,25 @@ fn opening_shows_in_all_mode_lands_the_series_root_rows() {
     );
 }
 
-/// Selecting a series lands its seasons in `series_detail_cache`, and
-/// selecting a season lands its episodes (row 7.1, contract b): the detail
-/// trigger the presenting Client's workspace push owns today starts
-/// App-side, and the season reset starts every series on its first season.
+/// Selecting a series lands its seasons in `series_detail_cache`, and the
+/// detail's landing starts its first season's episode load (row 7.1, contract
+/// b): the detail trigger the presenting Client's workspace push owns today
+/// starts App-side, and the episodes follow it. A tree season press starts no
+/// load of its own — the destination's pass loads every season (change
+/// `shows-hero-season-sections` design D8, D9).
 #[test]
-fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
+fn selecting_a_series_lands_its_seasons_and_its_first_seasons_episodes() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond(
+    http.respond_when(
+        "ParentId=series-a",
         200,
         r#"{"Items":[{"Id":"season-1","Name":"Season 1","Type":"Season"},{"Id":"season-2","Name":"Season 2","Type":"Season"}],"TotalRecordCount":2}"#,
     );
-    // The detail landing's own first-season fetch, then the selected
-    // season's fetch.
-    http.respond(200, r#"{"Items":[],"TotalRecordCount":0}"#);
-    http.respond(
+    http.respond_when(
+        "ParentId=season-1",
         200,
-        r#"{"Items":[{"Id":"ep-2a","Name":"Episode one","Type":"Episode"},{"Id":"ep-2b","Name":"Episode two","Type":"Episode"}],"TotalRecordCount":2}"#,
+        r#"{"Items":[{"Id":"ep-1a","Name":"Episode one","Type":"Episode"},{"Id":"ep-1b","Name":"Episode two","Type":"Episode"}],"TotalRecordCount":2}"#,
     );
     let mut app = tv_app(&http);
     app.edit_library_for_test(0, |library| {
@@ -168,8 +169,7 @@ fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
     });
 
     gui_tv_select_series(&mut app, 0, "series-a");
-    // The detail completion, then its own first-season fetch: drained in
-    // order, so the selected season's fetch alone answers the next response.
+    // The detail completion, then the first season's fetch it starts.
     land(&mut app);
     land(&mut app);
 
@@ -182,31 +182,19 @@ fn selecting_a_series_lands_its_seasons_and_a_seasons_episodes() {
         .map(|season| season.id.as_str())
         .collect();
     assert_eq!(seasons, ["season-1", "season-2"]);
-    let (series_id, season_id) = crate::gui_core::test_support::stub_gui_state(|gui| {
-        let selection = &gui.tv_shows[&0];
-        (selection.series_id.clone(), selection.season_id.clone())
-    });
-    assert_eq!(series_id.as_deref(), Some("series-a"));
-    assert_eq!(
-        season_id, None,
-        "the season pills start on the first season"
-    );
-
-    gui_tv_select_season(&mut app, 0, "season-2");
-    land(&mut app);
-
-    let detail = app
-        .series_detail("series-a")
-        .expect("the series detail stays cached");
-    let episodes: Vec<&str> = detail.episodes["season-2"]
+    let episodes: Vec<&str> = detail.episodes["season-1"]
         .iter()
         .map(|episode| episode.id.as_str())
         .collect();
-    assert_eq!(episodes, ["ep-2a", "ep-2b"]);
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui.tv_shows[&0].season_id.clone())
+        episodes,
+        ["ep-1a", "ep-1b"],
+        "the detail landing loads the first season's episodes"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.tv_shows[&0].series_id.clone())
             .as_deref(),
-        Some("season-2")
+        Some("series-a")
     );
 }
 

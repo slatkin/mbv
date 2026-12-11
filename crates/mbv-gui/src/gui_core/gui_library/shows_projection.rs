@@ -35,6 +35,7 @@ use super::home::GuiArtShape;
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
+use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::bridge::frame::list::GuiRowThumbFrame;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
@@ -159,6 +160,12 @@ pub struct GuiShowsEpisodeRow {
 pub struct GuiShowsWorkspace {
     /// The season sections in the detail's order.
     pub seasons: Vec<GuiShowsSeasonSection>,
+    /// The section a tree season press asked the window to open (design D9):
+    /// the pressed season's header key and the press number that minted it, on
+    /// the pressed series' body alone. A build never changes or clears it, so
+    /// every later frame of the series carries the same seed, and the window's
+    /// own press number tells one press from the next.
+    pub section_seed: Option<GuiSectionSeed>,
 }
 
 /// The Hero's facts for the selected series (design D12, D8;

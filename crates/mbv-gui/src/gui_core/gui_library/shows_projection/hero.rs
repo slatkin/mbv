@@ -13,11 +13,13 @@ use mbv_ui_model::ui_util::description_line;
 use super::super::artwork::{GuiRowMediaKind, emby_row_source, row_art};
 use super::super::hero_facts::hero_facts_series;
 use super::super::home::artwork_shape;
+use super::keys::season_section_row_id;
 use super::{
     GuiShowsHero, GuiShowsProjection, GuiShowsSeasonSection, GuiShowsWorkspace, episode_row,
 };
+use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
-use crate::bridge::frame::list::GuiRowThumbFrame;
+use crate::bridge::frame::list::{GuiRowKey, GuiRowThumbFrame};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -82,7 +84,7 @@ impl GuiCore {
             .app
             .series_detail(selected)
             .map(|detail| detail.seasons.len());
-        let workspace = self.gui_shows_workspace(selected);
+        let workspace = self.gui_shows_workspace(lib_idx, selected);
         Some(self.gui_shows_series_hero_facts(&series, seasons, workspace))
     }
 
@@ -123,10 +125,11 @@ impl GuiCore {
 
     /// A series Hero's Workspace (change `shows-hero-season-sections` design
     /// D2): one section per season of the cached detail, in the detail's order,
-    /// each carrying the season's header facts and its episodes. `None` while
-    /// the series detail has not landed — the projection's `workspace_loading`
-    /// names that load.
-    fn gui_shows_workspace(&self, series_id: &str) -> Option<GuiShowsWorkspace> {
+    /// each carrying the season's header facts and its episodes, plus the
+    /// section a tree season press left for this series' body (design D9).
+    /// `None` while the series detail has not landed — the projection's
+    /// `workspace_loading` names that load.
+    fn gui_shows_workspace(&self, lib_idx: usize, series_id: &str) -> Option<GuiShowsWorkspace> {
         let detail = self.app.series_detail(series_id)?;
         let seasons = detail
             .seasons
@@ -157,7 +160,23 @@ impl GuiCore {
                 landed: self.app.series_season_landed(series_id, &season.id),
             })
             .collect();
-        Some(GuiShowsWorkspace { seasons })
+        Some(GuiShowsWorkspace {
+            seasons,
+            section_seed: self.shows_section_seed(lib_idx, series_id),
+        })
+    }
+
+    /// The section seed this series' body carries (change
+    /// `shows-hero-season-sections` design D9): the press the Shows library
+    /// stored, while it names this series. Every other series' body, and every
+    /// build before a tree season press, carries none, and the read never
+    /// writes the stored seed.
+    fn shows_section_seed(&self, lib_idx: usize, series_id: &str) -> Option<GuiSectionSeed> {
+        let seed = self.gui.tv_shows.get(&lib_idx)?.section_seed.as_ref()?;
+        (seed.series_id == series_id).then(|| GuiSectionSeed {
+            key: GuiRowKey::new(season_section_row_id(&seed.season_id)),
+            press: seed.press,
+        })
     }
 
     /// Whether the Workspace's loads have not landed yet (design D12, change

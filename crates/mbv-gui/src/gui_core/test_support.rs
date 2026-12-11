@@ -248,12 +248,6 @@ pub(crate) fn gui_tv_select_series(app: &mut App, lib_idx: usize, id: &str) {
     with_stub_gui(app, |core| core.gui_tv_select_series(lib_idx, id));
 }
 
-/// Select one Shows season over a stub `App` a test holds.
-#[cfg(test)]
-pub(crate) fn gui_tv_select_season(app: &mut App, lib_idx: usize, id: &str) {
-    with_stub_gui(app, |core| core.gui_tv_select_season(lib_idx, id));
-}
-
 /// The Music destination's projection over a stub `App` a test holds.
 #[cfg(test)]
 pub(crate) fn gui_music_projection(

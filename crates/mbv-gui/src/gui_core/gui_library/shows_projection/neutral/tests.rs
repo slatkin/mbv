@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
-use crate::bridge::frame::list::GuiRowKey;
+use crate::bridge::frame::list::{GuiRowKey, GuiRowRole};
 use crate::gui_core::test_support::with_stub_gui;
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -133,9 +133,10 @@ fn the_tree_lists_the_sections_before_the_letters_with_recent_open() {
     );
 }
 
-/// Contract (design D5, D6): the series Hero's body is one Episodes Workspace
-/// per series, and it keys its rows by the bare episode id, which is the value
-/// the Workspace's commands name.
+/// Contract (design D5, D6; change `shows-hero-season-sections` design D3): the
+/// series Hero's body is its seasons tracklist, one instance per series, and it
+/// keys each episode leaf by the bare episode id, which is the value the body's
+/// commands name.
 #[test]
 fn the_series_hero_body_keys_its_rows_by_the_bare_episode_id() {
     let _guard = TestStateDirGuard::new();
@@ -143,12 +144,17 @@ fn the_series_hero_body_keys_its_rows_by_the_bare_episode_id() {
 
     let hero = section_of(&mut app).hero.expect("the series Hero paints");
 
-    let GuiHeroBodyFrame::Workspace(body) = hero.body else {
-        panic!("the series Hero paints its Episodes body");
+    let GuiHeroBodyFrame::Tracklist { list, .. } = hero.body else {
+        panic!("the series Hero paints its seasons body");
     };
-    assert_eq!(body.id.to_string(), "shows-hero:series-a");
-    let keys: Vec<&str> = body.rows.iter().map(|row| row.key.as_str()).collect();
-    assert_eq!(keys, ["ep-1", "ep-2"]);
+    assert_eq!(list.id.to_string(), "shows-hero:series-a");
+    let leaves: Vec<&str> = list
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Leaf)
+        .map(|row| row.key.as_str())
+        .collect();
+    assert_eq!(leaves, ["ep-1", "ep-2"]);
 }
 
 /// Contract (design D5): the body marks the row of the episode playing at the
@@ -171,13 +177,18 @@ fn the_workspace_marks_the_playing_episode_row() {
 
     let hero = section_of(&mut app).hero.expect("the series Hero paints");
 
-    let GuiHeroBodyFrame::Workspace(body) = hero.body else {
-        panic!("the series Hero paints its Episodes body");
+    let GuiHeroBodyFrame::Tracklist { list, .. } = hero.body else {
+        panic!("the series Hero paints its seasons body");
     };
-    let marks: Vec<bool> = body.rows.iter().map(|row| row.playing).collect();
+    let marks: Vec<&str> = list
+        .rows
+        .iter()
+        .filter(|row| row.playing)
+        .map(|row| row.key.as_str())
+        .collect();
     assert_eq!(
         marks,
-        [true, false],
+        ["ep-1"],
         "the playing episode's row alone carries the mark"
     );
 }

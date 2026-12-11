@@ -4,7 +4,8 @@
 //! episodes or `None` while unloaded — the series Hero from the TUI's series
 //! producer with its one Workspace section per season, and the stale
 //! selection's first-row fallback. The projection reads the seeded `App` data alone, so no
-//! Service, worker, or mock transport runs.
+//! Service, worker, or mock transport runs. The section seed a tree season press
+//! leaves lives in the `season_seed` child module.
 
 use super::*;
 use mbv_queue::ServiceKind;
@@ -18,6 +19,8 @@ use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use rstest::rstest;
+
+mod season_seed;
 
 /// The Hero frame the window paints for the active destination.
 fn painted_hero(app: &mut App) -> GuiHeroFrame {
@@ -399,7 +402,10 @@ fn the_series_hero_paints_one_season_section_per_season() {
         !sections_landed,
         "a season whose list has not landed leaves the body unlanded"
     );
-    assert_eq!(*section_seed, None, "the core asks for no section seed yet");
+    assert_eq!(
+        *section_seed, None,
+        "a body no tree season press addressed carries no seed"
+    );
     assert!(
         list.header.choices.is_empty(),
         "the body carries no season dropdown"
