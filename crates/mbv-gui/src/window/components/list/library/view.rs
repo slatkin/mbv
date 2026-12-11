@@ -85,6 +85,11 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
 
+/// The Library list's own tokens (user request 2026-12-11): the list draws no
+/// rule over its first row, so the heading line with the filter and the rows
+/// meet without a line between them.
+pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0;";
+
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's
 /// padding. A consumer that shows a list in a card sizes the card to this
@@ -312,7 +317,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            style: "{tokens}",
+            style: "{LIST_TOKENS}{tokens}",
             "data-library-list": "",
             {library_list_header(frame, &state, &states, send)}
             {shell}

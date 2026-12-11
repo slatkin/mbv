@@ -1445,7 +1445,8 @@ button[data-control] {
    window's one 14 px heading run, and the selection label beside the controls is
    the canvas's mono detail line. */
 [data-bar="list-header"] {
-	--bar-height: 28px;
+	/* The line is as tall as the filter field it carries. */
+	--bar-height: 32px;
 	/* The heading's container (`library_list_header.rs`) owns the line's 8 px
 	   inset, the rows' own text inset; the band itself keeps no padding. */
 	--bar-padding: 0;
@@ -1455,11 +1456,11 @@ button[data-control] {
 }
 
 /* The Library list's filter field, on the heading line (user request
-   2026-12-11): the line's own height, taking the space between the heading and
-   the control group, so the field and the title share one line. */
+   2026-12-11): FIELD BASE's own 32 px box, taking the space between the heading
+   and the control group, so the field and the title share one line and the
+   field keeps the height it painted under the title. */
 [data-bar="list-header"] [data-field="filter"] {
 	--field-flex: 1 1 0;
-	--field-height: 24px;
 }
 
 [data-library-list-title] {

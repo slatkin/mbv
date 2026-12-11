@@ -1348,10 +1348,12 @@ filter in the middle, and one
 trailing control group — on that line (gui-list-header-buttons design D1). A
 list that offers a filter carries it as BAR BASE's field slot
 (`BarSlot::Field`), so the field and the heading share one line and the list
-paints no row of its own for it (user request 2026-12-11). The list's scroller
-keeps no padding at the list's left and bottom edges, so a row's fill runs to the
-panel's edge while its text keeps the row's own inset. The Library top bar draws
-no rule under itself, so the bar and the heading line below it meet flush.
+paints no row of its own for it (user request 2026-12-11). The heading line is as
+tall as the field it carries. The list draws no rule over its first row, and its
+scroller keeps no padding at the list's left and bottom edges, so a row's fill
+runs to the panel's edge while its text keeps the row's own inset. Neither the
+Library top bar nor the list heading line draws a rule, so the bar, the heading
+line with the filter, and the rows meet without a line between them.
 The group holds, in order, the refresh icon button, then the dropdown or
 selection label where one applies, then the sort control where one applies;
 the refresh and the sort control share one 28 px
