@@ -8,13 +8,13 @@
   construction and match site that names the old field (`gui_core/gui_library/music/neutral.rs`,
   `window/components/hero.rs`, `window/list_states.rs`, and the fixtures that
   build the variant). Verify with `make checks PKG=mbv-gui`.
-- [ ] 1.2 In `gui_core/gui_library/shows_projection.rs`, replace
+- [x] 1.2 In `gui_core/gui_library/shows_projection.rs`, replace
   `GuiShowsSeasonPill` with `GuiShowsSeasonSection` holding `season_id`, `name`,
   `episode_count`, `overview`, `art`, `episodes`, and `landed`, and make
   `GuiShowsWorkspace` hold `seasons: Vec<GuiShowsSeasonSection>` alone. Add
   `overview: Option<String>` to `GuiShowsEpisodeRow`. Verify with
   `make checks PKG=mbv-gui`; the projection call sites compile after task 2.
-- [ ] 1.3 In `gui_core/gui_library/shows_projection/hero.rs`, build one section
+- [x] 1.3 In `gui_core/gui_library/shows_projection/hero.rs`, build one section
   per season from the cached detail: the Service's season name, the episode
   count from the landed list else the listed count, the season's overview, its
   thumb from `artwork::rows::emby_row_source`, its episodes, and `landed` from
@@ -23,7 +23,7 @@
 
 ## 2. The body's rows
 
-- [ ] 2.1 In `shows_projection/neutral/hero.rs`, mint
+- [x] 2.1 In `shows_projection/neutral/hero.rs`, mint
   `GuiHeroBodyFrame::Tracklist` for a series Hero: per season one expandable
   `Heading` row keyed `shows-season:{season_id}` carrying the season's name, its
   episode-count subtitle, its overview as `description`, its thumb as `art`, and
@@ -39,7 +39,7 @@
 
 ## 3. The acts
 
-- [ ] 3.1 In `shows_projection/resolve.rs`, make `action_target` return the
+- [x] 3.1 In `shows_projection/resolve.rs`, make `action_target` return the
   picked series id, resolve `GuiListAct::RowAction` on a season header key to
   that season's id, and delete the seasons `Choose` arm. Verify with
   `make checks PKG=mbv-gui` and the existing `shows_resolve` fixture run.
@@ -51,7 +51,7 @@
 
 ## 4. Every season's episodes
 
-- [ ] 4.1 In `gui_core/gui_library/ensure.rs`, make `ensure_dependents` start
+- [x] 4.1 In `gui_core/gui_library/ensure.rs`, make `ensure_dependents` start
   `App::fetch_series_season_episodes` for the first season whose list has not
   landed and is not in flight, one season per pass, and report
   `GuiStepOutcome::LoadStarted`. Set `sections_landed` from
