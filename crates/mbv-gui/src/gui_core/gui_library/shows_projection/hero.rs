@@ -1,43 +1,37 @@
 //! The Shows destination's Hero (add-gui-library-panel design D12, D14;
-//! gui-collection-dropdown design D8): the shared series producer's facts for
-//! the selected series, the `Primary` poster arm this Client paints instead of
-//! the artwork policy's landscape chain, the series Hero's Workspace, and the
-//! neighbour artwork warm. The projection's own vocabulary and list rules live
-//! one level up.
+//! gui-collection-dropdown design D8; change `shows-hero-season-sections`
+//! design D2, D8): the shared series producer's facts for the selected series,
+//! the `Primary` poster arm this Client paints instead of the artwork policy's
+//! landscape chain, one Workspace section per season, and the neighbour artwork
+//! warm. The projection's own vocabulary and list rules live one level up.
 
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::library_hero::producers::{HeroContentData, hero_content_series_with_episode};
 use mbv_ui_model::library_hero::{ArtworkShape, ArtworkSource};
+use mbv_ui_model::ui_util::description_line;
 
+use super::super::artwork::{GuiRowMediaKind, emby_row_source, row_art};
 use super::super::hero_facts::hero_facts_series;
 use super::super::home::artwork_shape;
-use super::{GuiShowsHero, GuiShowsProjection, GuiShowsSeasonPill, GuiShowsWorkspace, episode_row};
+use super::{
+    GuiShowsHero, GuiShowsProjection, GuiShowsSeasonSection, GuiShowsWorkspace, episode_row,
+};
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
+use crate::bridge::frame::list::GuiRowThumbFrame;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
-/// The season whose episodes the Workspace shows (design D12): the stored
-/// choice while the detail holds it, else the first season — the season pills
-/// start on the first season and are not kept across a series change. `None`
-/// while the detail holds no season. It reads the core's detail cache and the
-/// destination's stored selection, so it takes both the `App` and the Client's
-/// state, as the Hero and the destination's load site do.
-pub(crate) fn shows_selected_season(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-    series_id: &str,
-) -> Option<String> {
-    let detail = app.series_detail(series_id)?;
-    let stored = gui
-        .tv_shows
-        .get(&lib_idx)
-        .cloned()
-        .unwrap_or_default()
-        .season_id;
-    stored
-        .filter(|stored| detail.seasons.iter().any(|season| &season.id == stored))
-        .or_else(|| detail.seasons.first().map(|season| season.id.clone()))
+/// The thumb a season's section header paints (change
+/// `shows-hero-season-sections` design D2): the row source the tree's season
+/// rows read, through the one thumb builder every Library row uses.
+fn season_art(app: &App, season: &EmbyItem) -> GuiRowThumbFrame {
+    // The tree offers no List layout, so its rows stay Compact.
+    let art = row_art(app, None, emby_row_source(season).as_ref());
+    row_thumb_frame(
+        &GuiRowArtFrame::from(&art),
+        GuiRowMediaKindFrame::from(GuiRowMediaKind::Video),
+    )
 }
 
 /// The artwork source the Hero paints for `item_id`, from the same producer and
@@ -88,7 +82,7 @@ impl GuiCore {
             .app
             .series_detail(selected)
             .map(|detail| detail.seasons.len());
-        let workspace = self.gui_shows_workspace(lib_idx, selected);
+        let workspace = self.gui_shows_workspace(selected);
         Some(self.gui_shows_series_hero_facts(&series, seasons, workspace))
     }
 
@@ -97,7 +91,7 @@ impl GuiCore {
     /// the release date), the season count, and the network. The producer
     /// names the artwork source — the `Primary` poster arm this Client
     /// paints — and the season count comes from the cached detail, so the
-    /// season pill appears as soon as the detail lands.
+    /// season count appears as soon as the detail lands.
     fn gui_shows_series_hero_facts(
         &mut self,
         series: &EmbyItem,
@@ -127,48 +121,59 @@ impl GuiCore {
         }
     }
 
-    /// A series Hero's Workspace (design D12): the detail's season pills and
-    /// the selected season's episodes. `None` while the series detail has
-    /// not landed — the projection's `workspace_loading` names that load.
-    fn gui_shows_workspace(&self, lib_idx: usize, series_id: &str) -> Option<GuiShowsWorkspace> {
+    /// A series Hero's Workspace (change `shows-hero-season-sections` design
+    /// D2): one section per season of the cached detail, in the detail's order,
+    /// each carrying the season's header facts and its episodes. `None` while
+    /// the series detail has not landed — the projection's `workspace_loading`
+    /// names that load.
+    fn gui_shows_workspace(&self, series_id: &str) -> Option<GuiShowsWorkspace> {
         let detail = self.app.series_detail(series_id)?;
-        let selected_season = shows_selected_season(&self.app, &self.gui, lib_idx, series_id)?;
-        let rows = detail
-            .episodes
-            .get(&selected_season)
-            .map(|episodes| {
-                episodes
-                    .iter()
-                    .enumerate()
-                    .map(|(position, episode)| episode_row(episode, position))
-                    .collect()
-            })
-            .unwrap_or_default();
         let seasons = detail
             .seasons
             .iter()
-            .map(|season| GuiShowsSeasonPill {
+            .map(|season| GuiShowsSeasonSection {
                 season_id: season.id.clone(),
-                number: season_number(season),
-                selected: selected_season == season.id,
+                // The Service's own name, because no static `Season` label
+                // leads the section header (design D2).
+                name: season.name.clone(),
+                episode_count: detail
+                    .episodes
+                    .get(&season.id)
+                    .map(Vec::len)
+                    .or_else(|| super::listed_child_count(season)),
+                overview: description_line(&season.overview),
+                art: Some(season_art(&self.app, season)),
+                episodes: detail
+                    .episodes
+                    .get(&season.id)
+                    .map(|episodes| {
+                        episodes
+                            .iter()
+                            .enumerate()
+                            .map(|(position, episode)| episode_row(episode, position))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                landed: self.app.series_season_landed(series_id, &season.id),
             })
             .collect();
-        Some(GuiShowsWorkspace {
-            seasons,
-            selected_season: Some(selected_season),
-            episodes: rows,
-        })
+        Some(GuiShowsWorkspace { seasons })
     }
 
-    /// Whether the Workspace's loads have not landed yet (design D12): the
-    /// selected series' detail fetch, or the selected season's episodes
-    /// fetch — the in-flight marks the shared fetch helpers keep.
-    pub(super) fn shows_workspace_loading(&self, lib_idx: usize, series_id: &str) -> bool {
+    /// Whether the Workspace's loads have not landed yet (design D12, change
+    /// `shows-hero-season-sections` design D8): the selected series' detail
+    /// fetch, or any season's episode fetch — the in-flight marks and the
+    /// landed lists the shared fetch helpers keep.
+    pub(super) fn shows_workspace_loading(&self, series_id: &str) -> bool {
         if self.app.series_detail_loading(series_id) {
             return true;
         }
-        shows_selected_season(&self.app, &self.gui, lib_idx, series_id)
-            .is_some_and(|season_id| self.app.series_season_loading(series_id, &season_id))
+        self.app.series_detail(series_id).is_none_or(|detail| {
+            detail
+                .seasons
+                .iter()
+                .any(|season| !self.app.series_season_landed(series_id, &season.id))
+        })
     }
 
     /// Warm the Hero artwork of the entries neighbouring the picked one in the
@@ -199,21 +204,4 @@ impl GuiCore {
             |app, id| shows_hero_source(app, gui, lib_idx, id),
         );
     }
-}
-
-/// The word a season's dropdown paints: the season's own number, because the
-/// static `Season` heading leads the dropdown and the trigger and its rows
-/// repeat no word of it. A Service that gives no number names the season
-/// instead, and a name that spells the number out (`Season 3`) keeps only its
-/// number, so no entry reads `Season` twice.
-fn season_number(season: &EmbyItem) -> String {
-    if season.index_number > 0 {
-        return season.index_number.to_string();
-    }
-    let name = season.name.trim();
-    let bare = name
-        .strip_prefix("Season ")
-        .filter(|bare| !bare.is_empty() && bare.chars().all(|c| c.is_ascii_digit()))
-        .unwrap_or(name);
-    bare.to_owned()
 }

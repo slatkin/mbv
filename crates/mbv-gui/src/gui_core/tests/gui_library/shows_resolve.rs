@@ -146,10 +146,11 @@ fn an_upcoming_row_resolves_no_act() {
     );
 }
 
-/// Contract (Hero look audit): the series Hero's Shuffle runs the shuffle of
-/// the Hero's selected season, the same entry the season row's menu carries.
+/// Contract (change `shows-hero-season-sections` design D7): the Hero's
+/// buttons act on the picked series, whose shared folder paths expand it into
+/// every episode, so the series Hero's Shuffle shuffles the series itself.
 #[test]
-fn the_series_heros_shuffle_shuffles_its_selected_season() {
+fn the_series_heros_shuffle_shuffles_the_series() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = series_tree_app();
 
@@ -160,7 +161,7 @@ fn the_series_heros_shuffle_shuffles_its_selected_season() {
     assert_eq!(
         command,
         Some(GuiLibraryCommand::Shuffle {
-            row: GuiLibraryMenuRow::Emby("season-1".into()),
+            row: GuiLibraryMenuRow::Emby("series-a".into()),
         })
     );
 }

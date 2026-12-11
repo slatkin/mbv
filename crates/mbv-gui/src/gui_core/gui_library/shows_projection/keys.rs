@@ -108,6 +108,14 @@ pub(crate) fn episode_row_id(branch: ShowsBranch, episode_id: &str) -> String {
     format!("{}episode:{episode_id}", branch.prefix())
 }
 
+/// The row key of a season section of a series Hero's body (change
+/// `shows-hero-season-sections` design D3): the bare season id, because the
+/// body shows one series at a time.
+#[must_use]
+pub(crate) fn season_section_row_id(season_id: &str) -> String {
+    format!("shows-season:{season_id}")
+}
+
 /// The row key of an episode under Recent.
 #[must_use]
 pub(crate) fn recent_row_id(episode_id: &str) -> String {

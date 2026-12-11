@@ -1,7 +1,8 @@
 //! The Shows tree's rows and its letter rail (design D6): the Recent, Upcoming,
-//! and Favourites sections, then one section for each series letter. One
-//! episode row serves the tree and the Hero's body, and the two differ only in
-//! the key they address a row by and in the playing mark.
+//! and Favourites sections, then one section for each series letter. The Hero's
+//! seasons body keeps its own rows (change `shows-hero-season-sections` design
+//! D3), because its headings and detailed episode rows paint facts no tree row
+//! carries.
 //!
 //! The tree holds every row the projection carries. The window's open nodes and
 //! its filter text pick the rows it paints, so the rows here carry no open state
@@ -237,34 +238,13 @@ fn tree_episode_row(branch: ShowsBranch, episode: &GuiShowsEpisodeRow) -> GuiLis
         GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
         3,
         episode,
-        false,
     )
 }
 
-/// One episode row of the Hero's body: a leaf whose key is the episode's own
-/// stable id, the value the Workspace's commands name. `playing` is the carried
-/// playhead fact: the row that plays paints its own mark.
-pub(super) fn workspace_episode_row(
-    episode: &GuiShowsEpisodeRow,
-    playing: Option<&str>,
-) -> GuiListRowFrame {
-    episode_row(
-        GuiRowKey::new(episode.episode_id.clone()),
-        0,
-        episode,
-        playing == Some(episode.episode_id.as_str()),
-    )
-}
-
-/// The cells an episode row carries, on the tree or in the Hero's body: the
-/// number and the runtime in the number and trailing cells, and the carried
-/// played or resume state.
-fn episode_row(
-    key: GuiRowKey,
-    depth: usize,
-    episode: &GuiShowsEpisodeRow,
-    playing: bool,
-) -> GuiListRowFrame {
+/// The cells a tree episode row carries: the number and the runtime in the
+/// number and trailing cells, and the carried played or resume state. The tree
+/// paints no playing mark, so no row here is the playing row.
+fn episode_row(key: GuiRowKey, depth: usize, episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
     GuiListRowFrame {
         key,
         role: GuiRowRole::Leaf,
@@ -279,7 +259,7 @@ fn episode_row(
         columns: Vec::new(),
         description: None,
         play: Some(GuiHomeRowStateFrame::from(&episode.state)),
-        playing,
+        playing: false,
         span: None,
         art: None,
         expandable: false,

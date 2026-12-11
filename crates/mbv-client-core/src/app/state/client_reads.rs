@@ -116,6 +116,16 @@ impl App {
             .contains(&(series_id.to_string(), season_id.to_string()))
     }
 
+    /// Whether the cached detail of `series_id` holds a landed episode list for
+    /// `season_id`, even when the list holds no episode (change
+    /// `shows-hero-season-sections` design D8). A season the detail does not
+    /// hold, and a detail that has not landed, have not landed theirs.
+    #[must_use]
+    pub fn series_season_landed(&self, series_id: &str, season_id: &str) -> bool {
+        self.series_detail(series_id)
+            .is_some_and(|detail| detail.episodes.contains_key(season_id))
+    }
+
     /// Whether the cached detail of `series_id` waits for an in-view refresh to
     /// replace it (design D9).
     #[must_use]

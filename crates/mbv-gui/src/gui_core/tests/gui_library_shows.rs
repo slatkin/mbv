@@ -2,15 +2,17 @@
 //! design D14; gui-collection-dropdown design D8): the series list's tree —
 //! the series nodes with their rail letters, their seasons, and each season's
 //! episodes or `None` while unloaded — the series Hero from the TUI's series
-//! producer with its season pills and Workspace, and the stale selection's
-//! first-row fallback. The projection reads the seeded `App` data alone, so no
+//! producer with its one Workspace section per season, and the stale
+//! selection's first-row fallback. The projection reads the seeded `App` data alone, so no
 //! Service, worker, or mock transport runs.
 
 use super::*;
 use mbv_queue::ServiceKind;
 
-use crate::bridge::frame::hero::{GuiHeroFrame, GuiHeroMetaFrame};
-use crate::bridge::frame::list::GuiMetaKindFrame;
+use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMetaFrame};
+use crate::bridge::frame::list::{
+    GuiHomeRowStateFrame, GuiMetaKindFrame, GuiRowActionId, GuiRowRole,
+};
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_queue::TvContentMode;
@@ -220,8 +222,9 @@ fn presenting_an_empty_shows_root_starts_the_root_load_once_without_an_open_dest
 
 /// The series Hero comes from the D1 series builder (design D14;
 /// gui-hero-design-polish design D1): the year range, each genre, and the
-/// season count as pills over the Network row — and the Workspace holds the
-/// season pills on the first season with the episodes' played/progress states.
+/// season count as pills over the Network row — and the Workspace holds one
+/// section per season, each with its own landed episodes and their
+/// played/progress states (change `shows-hero-season-sections` design D2).
 #[test]
 fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     let _guard = TestStateDirGuard::new();
@@ -254,14 +257,26 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     let workspace = hero
         .workspace
         .expect("the series Hero carries its Workspace");
+    let sections: Vec<(&str, &str)> = workspace
+        .seasons
+        .iter()
+        .map(|season| (season.season_id.as_str(), season.name.as_str()))
+        .collect();
     assert_eq!(
-        workspace.selected_season.as_deref(),
-        Some("season-1"),
-        "the season pills start on the first season"
+        sections,
+        [("season-1", "Season 1"), ("season-2", "Season 2"),],
+        "the Workspace holds one section per season, under the Service's names"
     );
-    assert_eq!(workspace.seasons.len(), 2);
-    assert!(workspace.seasons[0].selected);
-    let states: Vec<MediaSemanticState> = workspace
+    assert!(
+        workspace.seasons[0].art.is_some(),
+        "a season section carries its own thumb"
+    );
+    assert_eq!(
+        workspace.seasons[0].episode_count,
+        Some(2),
+        "the landed list names the first season's episode count"
+    );
+    let states: Vec<MediaSemanticState> = workspace.seasons[0]
         .episodes
         .iter()
         .map(|row| row.state.clone())
@@ -274,14 +289,22 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
                 progress: Some(ActiveProgress::new(25))
             },
         ],
-        "the Workspace rows carry the played/progress states"
+        "the landed section's rows carry the played/progress states"
+    );
+    assert!(
+        workspace.seasons[0].landed && !workspace.seasons[1].landed,
+        "only the season whose list landed counts as arrived"
+    );
+    assert!(
+        workspace.seasons[1].episodes.is_empty(),
+        "an unlanded season holds no episode row"
     );
 
-    // The painted Hero (design D3, D6): the series' own name titles it, and
-    // its pills lead the meta line — the year span, the genres, and the
-    // season count — with the selected season's episode count after them. A
-    // series is its own largest unit, so nothing leads the line and no entry
-    // opens a place.
+    // The painted Hero (design D3, D6; change `shows-hero-season-sections`
+    // design D3): the series' own name titles it, and its pills lead the meta
+    // line — the year span, the genres, and the season count. A series is its
+    // own largest unit, so nothing leads the line and no entry opens a place,
+    // and the open season's header carries its episode count.
     let frame = painted_hero(&mut app);
     assert_eq!(
         frame.title, "Alfred",
@@ -290,12 +313,96 @@ fn the_series_hero_carries_the_d1_facts_and_the_workspace() {
     assert!(!frame.title_link, "a series sits in no larger unit");
     assert_eq!(
         meta_text(&frame.meta),
-        ["2013 - 2022", "Drama", "2 Seasons", "2 episodes"],
-        "the series' own short facts lead, and the season's count follows"
+        ["2013 - 2022", "Drama", "2 Seasons"],
+        "the series' own short facts lead, and no season count follows"
     );
     assert!(
         frame.cast.is_empty(),
         "no Shows item carries a cast, so none rides"
+    );
+}
+
+/// The series Hero's body is the seasons list (change
+/// `shows-hero-season-sections` design D1, D3): one expandable `Heading` row per
+/// season, keyed by `shows-season:{season_id}`, carrying the Service's name,
+/// the episode count, the season's thumb, and its Play, Enqueue, and Shuffle;
+/// then the landed season's episode leaves, keyed by the bare episode id with
+/// the runtime as the trailing value and the play state. A season whose list has
+/// not landed paints its heading alone, so the body does not count as landed.
+#[test]
+fn the_series_hero_paints_one_season_section_per_season() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = series_tree_app();
+
+    let frame = painted_hero(&mut app);
+
+    let GuiHeroBodyFrame::Tracklist {
+        list,
+        sections_landed,
+        section_seed,
+    } = &frame.body
+    else {
+        panic!("a series Hero paints the seasons body");
+    };
+    let keys: Vec<&str> = list.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "shows-season:season-1",
+            "ep-1",
+            "ep-2",
+            "shows-season:season-2"
+        ],
+        "one heading per season, over the landed season's bare-id leaves"
+    );
+    let heading = &list.rows[0];
+    assert_eq!(heading.role, GuiRowRole::Heading);
+    assert!(heading.expandable, "a season section opens");
+    assert_eq!(heading.cells.title, "Season 1");
+    assert_eq!(
+        heading.cells.subtitle.as_deref(),
+        Some("2 episodes"),
+        "the heading carries the season's episode count"
+    );
+    assert!(
+        heading.art.is_some(),
+        "the heading carries the season's own thumb"
+    );
+    assert_eq!(
+        heading.hover_actions.actions,
+        vec![
+            GuiRowActionId::Play,
+            GuiRowActionId::Enqueue,
+            GuiRowActionId::Shuffle
+        ],
+        "a season's own controls act on the season"
+    );
+    let leaves = &list.rows[1];
+    assert_eq!(leaves.role, GuiRowRole::Leaf);
+    assert_eq!(leaves.key.as_str(), "ep-1");
+    assert_eq!(leaves.cells.title, "Pilot");
+    assert_eq!(
+        leaves.play,
+        Some(GuiHomeRowStateFrame::from(&MediaSemanticState::Played)),
+        "the leaf carries the episode's play state"
+    );
+    assert_eq!(
+        list.rows[2]
+            .cells
+            .trailing
+            .as_ref()
+            .map(|value| value.text.as_str()),
+        Some("20:00"),
+        "the leaf's trailing value is the episode's runtime"
+    );
+    assert!(
+        !sections_landed,
+        "a season whose list has not landed leaves the body unlanded"
+    );
+    assert_eq!(*section_seed, None, "the core asks for no section seed yet");
+    assert!(
+        list.header.choices.is_empty(),
+        "the body carries no season dropdown"
     );
 }
 

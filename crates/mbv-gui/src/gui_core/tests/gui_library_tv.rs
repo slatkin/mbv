@@ -7,6 +7,7 @@
 //! assertion.
 
 use super::*;
+use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use mbv_queue::ServiceKind;
 
 use crate::gui_core::gui_library::GuiSectionRequest;
@@ -268,6 +269,117 @@ fn the_frame_path_loads_the_first_seasons_episodes_without_a_select() {
             .collect::<Vec<_>>(),
         ["ep-1a"],
         "the Workspace's first season loads without a season select"
+    );
+}
+
+/// The frame path loads every season's episodes, one season per pass (change
+/// `shows-hero-season-sections` design D8): the first pass starts the first
+/// season's fetch, and the next pass starts the second, because the first has
+/// landed. The Hero's body then carries both sections landed, each over its own
+/// leaves, and its headings keyed by the season.
+#[test]
+fn the_frame_path_loads_every_seasons_episodes_one_pass_at_a_time() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when(
+        "ParentId=season-1",
+        200,
+        r#"{"Items":[{"Id":"ep-1a","Name":"First","Type":"Episode"}],"TotalRecordCount":1}"#,
+    );
+    http.respond_when(
+        "ParentId=season-2",
+        200,
+        r#"{"Items":[{"Id":"ep-2a","Name":"Second","Type":"Episode"}],"TotalRecordCount":1}"#,
+    );
+    let mut app = tv_app(&http);
+    app.edit_library_for_test(0, |library| {
+        library.tv_content_mode = Some(TvContentMode::All);
+        library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
+    });
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.tv_shows.insert(
+            0,
+            crate::gui_core::gui_library::GuiTvShowsSelection {
+                series_id: Some("series-a".into()),
+                ..Default::default()
+            },
+        );
+    });
+    let mut first = make_item("Season 1", "Season");
+    first.id = "season-1".into();
+    let mut second = make_item("Season 2", "Season");
+    second.id = "season-2".into();
+    app.seed_series_detail_for_test(
+        "series-a",
+        SeriesDetail {
+            seasons: vec![first, second],
+            episodes: std::collections::HashMap::new(),
+        },
+    );
+
+    // The first pass starts the first season alone, and its landing lets the
+    // next pass start the second.
+    crate::gui_core::test_support::ensure_gui_destination(
+        &mut app,
+        GuiDestinationKind::Shows { lib_idx: 0 },
+    );
+    assert!(
+        app.series_season_loading("series-a", "season-1"),
+        "the first pass starts the first season"
+    );
+    assert!(
+        !app.series_season_loading("series-a", "season-2"),
+        "one season loads per pass"
+    );
+    land(&mut app);
+    crate::gui_core::test_support::ensure_gui_destination(
+        &mut app,
+        GuiDestinationKind::Shows { lib_idx: 0 },
+    );
+    assert!(
+        app.series_season_loading("series-a", "season-2"),
+        "the landing re-runs the ladder for the next season"
+    );
+    land(&mut app);
+
+    assert!(
+        app.series_season_landed("series-a", "season-1")
+            && app.series_season_landed("series-a", "season-2"),
+        "every season's list lands"
+    );
+    crate::gui_core::test_support::ensure_gui_destination(
+        &mut app,
+        GuiDestinationKind::Shows { lib_idx: 0 },
+    );
+    assert!(
+        app.try_recv_lib_event().is_none(),
+        "a landed series starts no further request"
+    );
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the presented destination paints a section");
+    let GuiHeroBodyFrame::Tracklist {
+        list,
+        sections_landed,
+        ..
+    } = section.hero.expect("the series Hero paints").body
+    else {
+        panic!("the series Hero paints the seasons body");
+    };
+    let keys: Vec<&str> = list.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "shows-season:season-1",
+            "ep-1a",
+            "shows-season:season-2",
+            "ep-2a"
+        ],
+        "each landed section heads its own leaf"
+    );
+    assert!(
+        sections_landed,
+        "both sections landed, so the body counts as arrived"
     );
 }
 

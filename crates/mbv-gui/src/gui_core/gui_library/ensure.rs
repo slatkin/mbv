@@ -414,8 +414,9 @@ fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome 
 
 /// The Shows destination's site (design D3): the root step starts the All
 /// series list when the library holds none, the selection step starts the
-/// Hero series' detail, and the dependents step starts the selected
-/// season's episodes once that detail is cached.
+/// Hero series' detail, and the dependents step starts one season's episodes
+/// per pass once that detail is cached (change
+/// `shows-hero-season-sections` design D8).
 ///
 /// An aggregate Shows destination takes its root step over the checked
 /// members instead (change `aggregate-libraries` design D4): each member
@@ -463,12 +464,20 @@ impl GuiDestinationLoads for ShowsLoads {
         else {
             return;
         };
-        let Some(season_id) = super::shows_projection::hero::shows_selected_season(
-            app,
-            gui,
-            self.lib_idx,
-            &series_id,
-        ) else {
+        // The Hero's body paints one section per season (change
+        // `shows-hero-season-sections` design D8), so every season's list
+        // loads: one season per pass, the first whose list has not landed and
+        // is not in flight. Each landing re-runs the ladder for the next one.
+        let Some(season_id) = app.series_detail(&series_id).and_then(|detail| {
+            detail
+                .seasons
+                .iter()
+                .find(|season| {
+                    !app.series_season_landed(&series_id, &season.id)
+                        && !app.series_season_loading(&series_id, &season.id)
+                })
+                .map(|season| season.id.clone())
+        }) else {
             return;
         };
         app.fetch_series_season_episodes(series_id, season_id);
