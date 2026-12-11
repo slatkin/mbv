@@ -1895,10 +1895,10 @@ button[data-control] {
 }
 
 /* A Settings field over a saved credential (change `unify-service-setup-
-   lifecycle`, design D6): the field stays empty and an empty field keeps the
-   credential, so the hint says so. Its label still names the field, so the hint
-   paints on the input's own box — the frame's bottom edge, one input tall and
-   inset by the input's border and padding — and not under the label. */
+   lifecycle`, design D6): the field holds no value, so it paints the mask over
+   the input's own box — the frame's bottom edge, one input tall and inset by the
+   input's border and padding — and no text. Its label still names the field, so
+   the mask does not paint under the label. */
 [data-field="settings"][data-field-saved] {
 	--field-placeholder-display: flex;
 	--field-placeholder-inset: 13px;

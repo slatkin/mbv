@@ -126,9 +126,8 @@ pub(super) fn field_clear_style() -> &'static str {
 /// The empty field's hint: the placeholder over the input's text box, in the
 /// typed text's face, dimmed to the hint's own ink. It takes no press, so a
 /// press on it reaches the field's frame and hands the input the focus. A look
-/// that names its field with a label above the input paints none by default; it
-/// shows one where the empty field says a saved credential is kept, and its top,
-/// bottom, and height tokens then move the hint off the label and onto the
+/// that names its field with a label above the input paints none by default. A
+/// saved credential's mask paints in the same box, which the look moves onto the
 /// input's own box (change `unify-service-setup-lifecycle`, design D6).
 pub(super) fn field_placeholder_style() -> &'static str {
     concat!(
@@ -146,6 +145,17 @@ pub(super) fn field_placeholder_style() -> &'static str {
         "color: var(--field-placeholder-ink); ",
         "font-family: var(--field-input-font-family); ",
         "font-size: var(--field-input-font-size); ",
+    )
+}
+
+/// A saved credential's mask, appended to the hint's style: the typed text's own
+/// ink and the secret input's face, so a stored password reads as the standard
+/// run of discs every password box paints, in the box the hint would fill
+/// (change `unify-service-setup-lifecycle`, design D6).
+pub(super) fn field_saved_mask_style() -> &'static str {
+    concat!(
+        "color: var(--field-input-ink); ",
+        "font-family: var(--field-secret-font-family); ",
     )
 }
 

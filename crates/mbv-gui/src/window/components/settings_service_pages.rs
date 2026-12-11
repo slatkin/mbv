@@ -25,9 +25,9 @@
 //! password inputs whose value rides the submit and stays in the window's own
 //! field, so a secret the user typed never returns in a frame (the spec's
 //! *Secrets never return*, change `unify-service-setup-lifecycle` design D2). A
-//! saved credential paints as an empty field with the saved-credential hint,
-//! and each secret field carries a show/hide control at its input's trailing
-//! edge (design D6).
+//! saved credential paints as the mask every password field paints, and each
+//! secret field carries a show/hide control at its input's trailing edge
+//! (design D6).
 //!
 //! The form host owns the keyboard hold's focus facts: its `focusin` arms the
 //! hold (`focusSettingsField`) and its `focusout` drops it
@@ -499,18 +499,6 @@ fn disabled_setup_values(card: SetupCard, setup: &GuiSettingsSetup) -> Vec<Setti
     values
 }
 
-/// The hint a secret field paints over a saved credential (change
-/// `unify-service-setup-lifecycle`, design D6): the field stays empty, and an
-/// empty field keeps the credential the Service already holds.
-const SAVED_CREDENTIAL_HINT: &str = "Saved – leave empty to keep";
-
-/// The hint a secret field paints, where a saved credential covers the
-/// connection: the field over a changed connection paints the label's own hint
-/// instead, beside the required mark the same fact drives.
-fn saved_credential_hint(saved: bool) -> Option<String> {
-    saved.then(|| SAVED_CREDENTIAL_HINT.to_owned())
-}
-
 /// The field a form's refusal names, or `None` while the form reports none: the
 /// one field whose next keystroke clears the refusal (change
 /// `per-source-settings-pages`, design D11 *Timing*).
@@ -520,12 +508,12 @@ fn refused_field(refusal: Option<&FormRefusal>) -> Option<&'static str> {
 
 /// The Emby setup form's fields, over the window's field list, in
 /// [`EMBY_SETUP_RULES`] order. The password field fills empty: an empty field
-/// keeps the saved credential, which the field says with the saved-credential
-/// hint while it covers the connection, and which covers the field's
-/// requirement only while the fields still name the committed connection — the
-/// fact the core's check reads (change `unify-service-setup-lifecycle`, design
-/// D2, D4, D6). `refused` is the field the form's refusal names, whose next
-/// keystroke clears it (design D11 *Timing*).
+/// keeps the saved credential, which the field paints as its mask while it
+/// covers the connection, and which covers the field's requirement only while
+/// the fields still name the committed connection — the fact the core's check
+/// reads (change `unify-service-setup-lifecycle`, design D2, D4, D6). `refused`
+/// is the field the form's refusal names, whose next keystroke clears it (design
+/// D11 *Timing*).
 fn emby_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -592,7 +580,6 @@ fn emby_setup_fields(
         )
         .secret(true)
         .saved(saved)
-        .hint(saved_credential_hint(saved))
         .reveal(
             settings.secret_shown(SetupCard::Emby, EMBY_SETUP_RULES[2].name),
             settings.reveal_secret(SetupCard::Emby, EMBY_SETUP_RULES[2].name),
@@ -602,12 +589,12 @@ fn emby_setup_fields(
 
 /// The Audiobookshelf setup form's fields, over the window's field list, in
 /// [`AUDIOBOOKSHELF_SETUP_RULES`] order. The API key field fills empty: an empty
-/// field keeps the saved key, which the field says with the saved-credential
-/// hint while it covers the connection, and which covers the field's
-/// requirement only while the fields still name the committed server — the fact
-/// the core's check reads (change `unify-service-setup-lifecycle`, design D2,
-/// D4, D6). `refused` is the field the form's refusal names, whose next
-/// keystroke clears it (design D11 *Timing*).
+/// field keeps the saved key, which the field paints as its mask while it covers
+/// the connection, and which covers the field's requirement only while the
+/// fields still name the committed server — the fact the core's check reads
+/// (change `unify-service-setup-lifecycle`, design D2, D4, D6). `refused` is the
+/// field the form's refusal names, whose next keystroke clears it (design D11
+/// *Timing*).
 fn audiobookshelf_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -653,7 +640,6 @@ fn audiobookshelf_setup_fields(
         )
         .secret(true)
         .saved(saved)
-        .hint(saved_credential_hint(saved))
         .reveal(
             settings.secret_shown(
                 SetupCard::Audiobookshelf,

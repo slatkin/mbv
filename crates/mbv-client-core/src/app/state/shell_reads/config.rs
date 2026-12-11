@@ -101,8 +101,8 @@ pub struct ServiceSetupCommitted {
     /// field shows it. Audiobookshelf has none: its credential is an API key.
     pub username: String,
     /// Whether a saved Service credential (the password's token or the API
-    /// key) exists in the secret store: the page's secret field shows that a
-    /// credential is saved, and an empty field keeps it (change
+    /// key) exists in the secret store: the page's secret field paints its mask
+    /// over it, and an empty field keeps it (change
     /// `per-source-settings-pages`).
     pub credential_present: bool,
 }

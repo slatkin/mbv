@@ -12,18 +12,18 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use parley::PositionedLayoutItem;
 use parley::style::{FontFamily, StyleProperty};
 
-use super::super::input::Field;
+use super::super::input::{Field, FieldSecret};
 use super::super::look::FieldLook;
 use crate::window::net::font_bytes;
 
 /// The face's family name in `app.css`'s `@font-face` rule.
 const MASK_FAMILY: &str = "mbv Password Dots";
 
-/// A document whose root mounts one Settings field, secret or not.
-fn mounted(secret: bool) -> DioxusDocument {
+/// A document whose root mounts one Settings field hiding what `secret` says.
+fn mounted(secret: FieldSecret) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
-            |secret: bool| {
+            |secret: FieldSecret| {
                 rsx! {
                     Field {
                         look: FieldLook::Settings,
@@ -59,7 +59,7 @@ fn input_attr(doc: &DioxusDocument, attr: &str) -> Option<String> {
 /// through the field token, and an ordinary field asks for neither.
 #[test]
 fn a_secret_input_asks_for_the_mask_face() {
-    let secret = mounted(true);
+    let secret = mounted(FieldSecret::Typed);
     assert_eq!(input_attr(&secret, "type").as_deref(), Some("password"));
     assert!(
         input_attr(&secret, "style")
@@ -67,7 +67,7 @@ fn a_secret_input_asks_for_the_mask_face() {
         "a secret input's own style names the mask face's token"
     );
 
-    let plain = mounted(false);
+    let plain = mounted(FieldSecret::None);
     assert_eq!(input_attr(&plain, "type").as_deref(), Some("text"));
     assert!(
         input_attr(&plain, "style").is_some_and(|style| !style.contains("secret")),

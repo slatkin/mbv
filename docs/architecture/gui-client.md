@@ -1975,9 +1975,11 @@ plain credential
 ([`gui-settings-screen`](../../openspec/specs/gui-settings-screen/spec.md)). The
 fields fill from the saved values when the page first shows, when the Settings
 screen opens, and when the frame's saved count changes — nothing else fills
-them. A secret field over a saved credential paints an empty value, the
-"Saved – leave empty to keep" hint, and a show/hide control that switches the
-input between password and text, resetting to hidden at every fill. The form's
+them. A secret field over a saved credential paints the password mask — one
+fixed run of discs, because no frame carries the credential's length — and its
+value stays empty, so a Save sends the kept credential. The field paints no
+text of its own over a saved credential. A show/hide control switches the input
+between password and text, resetting to hidden at every fill. The form's
 footer puts Remove at the leading edge, apart from Test and Save at the
 trailing edge, and Enter in a field runs Save. A running Save or a Test paints
 nothing in the form: its progress and its result both arrive as toasts, and no

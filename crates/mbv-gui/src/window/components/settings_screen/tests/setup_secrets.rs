@@ -1,8 +1,8 @@
 //! A Service setup form's secret field (change `unify-service-setup-lifecycle`,
-//! design D6): a saved credential paints as an empty field with the
-//! saved-credential hint, and the field's show/hide control flips the input's
-//! `type`. Each test builds the screen over a carried frame and reads the tree
-//! Blitz holds; no window opens, and nothing reaches the core.
+//! design D6): a saved credential paints as the mask every password field paints,
+//! and the field's show/hide control flips the input's `type`. Each test builds
+//! the screen over a carried frame and reads the tree Blitz holds; no window
+//! opens, and nothing reaches the core.
 
 use blitz_dom::Document as _;
 
@@ -61,14 +61,13 @@ fn press(fixture: &mut Fixture, content: &GuiSettingsContent, id: &str) {
     fixture.poll_until_idle();
 }
 
-/// Contract (spec `gui-settings-screen` *A saved password paints an empty
-/// field*, change `unify-service-setup-lifecycle` design D6): the credential
-/// field over a saved credential paints no value and says that the empty field
-/// keeps the credential, while the same field over a changed connection paints
-/// no value and its label's own hint, so nothing claims a credential it would
-/// not keep.
+/// Contract (spec `gui-settings-screen` *A saved password paints the mask*,
+/// change `unify-service-setup-lifecycle` design D6): the credential field over a
+/// saved credential paints the mask and no value, and the same field over a
+/// changed connection paints neither, so nothing claims a credential it would not
+/// keep.
 #[test]
-fn a_saved_credential_paints_an_empty_field_with_its_hint() {
+fn a_saved_credential_paints_the_mask() {
     let mut fixture = built(GuiSettingsSection::ServiceEmby, GuiArrangement::Wide);
     let carried = emby_frame(GuiSettingsSetup {
         saved_setup: SavedSetup::WithCredential,
@@ -86,15 +85,14 @@ fn a_saved_credential_paints_an_empty_field_with_its_hint() {
         "a saved credential paints no value"
     );
     assert_eq!(
-        field_hint(&fixture, "password").as_deref(),
-        Some("Saved – leave empty to keep"),
-        "the field says that an empty field keeps the saved credential"
+        marked_fields(&fixture, "data-field-saved-mask"),
+        ["password"],
+        "the field a saved credential covers paints the mask"
     );
     assert_eq!(
-        marked_fields(&fixture, "data-field-saved"),
-        ["password"],
-        "the settings look shows the hint over the field a credential covers, \
-         which its label alone would hide"
+        field_hint(&fixture, "password"),
+        None,
+        "the mask is the whole of it: no text says a credential is saved"
     );
 
     fixture.doc.vdom.in_runtime(move || {
@@ -113,14 +111,14 @@ fn a_saved_credential_paints_an_empty_field_with_its_hint() {
         "a changed connection paints no value either"
     );
     assert_eq!(
-        field_hint(&fixture, "password").as_deref(),
-        Some("Password"),
-        "the changed connection paints the label's hint, not the saved-credential one"
+        marked_fields(&fixture, "data-field-saved-mask"),
+        Vec::<String>::new(),
+        "a changed connection paints no mask, because an empty field no longer keeps the credential"
     );
     assert_eq!(
-        marked_fields(&fixture, "data-field-saved"),
-        Vec::<String>::new(),
-        "the changed connection shows no saved-credential hint"
+        field_hint(&fixture, "password").as_deref(),
+        Some("Password"),
+        "the changed connection falls back to the label's hint"
     );
 }
 

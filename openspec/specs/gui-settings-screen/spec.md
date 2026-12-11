@@ -585,14 +585,14 @@ The Settings screen SHALL provide one page per Service underneath the Sources gr
 
 ### Requirement: The setup fields show the saved values
 
-Each connection page's fields SHALL show the saved server URL and account name. A saved password or API key SHALL show as an empty field whose hint says a credential is saved and an empty field keeps it; no stand-in characters SHALL be its value, and the credential never leaves the core. Saving with the secret field empty SHALL keep and validate the saved credential; a changed server URL or Emby account name SHALL demand the password again.
+Each connection page's fields SHALL show the saved server URL and account name. A saved password or API key SHALL paint as the mask every password field paints, a fixed run of discs over an empty value: no text SHALL say a credential is saved, no stand-in characters SHALL be its value, and the credential never leaves the core. Saving with the secret field empty SHALL keep and validate the saved credential; a changed server URL or Emby account name SHALL demand the password again.
 
 #### Scenario: The saved values fill the Emby page
 
 - **GIVEN** Emby has a saved setup with the account name the server reported
 - **WHEN** the user opens the Emby page
 - **THEN** the server URL and username fields show the saved values
-- **THEN** the password field is empty and its hint says a credential is saved
+- **THEN** the password field paints the mask over an empty value
 
 #### Scenario: Typing into a field over a saved credential
 
@@ -775,7 +775,7 @@ A Save or Test SHALL keep the typed password or API key in the form until the at
 #### Scenario: A successful Save clears the password
 
 - **WHEN** a Save on the Emby page succeeds
-- **THEN** the password field is empty and shows that a saved credential exists
+- **THEN** the password field paints the mask again, over an empty value
 
 ### Requirement: Test is available before the first Save
 

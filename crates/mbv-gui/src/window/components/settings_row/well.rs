@@ -16,7 +16,7 @@ use dioxus_native::prelude::*;
 use mbv_client_core::forms::{FormFieldRule, FormRefusal};
 
 use crate::window::components::control::pick_button::PickLook;
-use crate::window::components::field::input::{Field, SecretReveal};
+use crate::window::components::field::input::{Field, FieldSecret, SecretReveal};
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::settings_row::card::{SettingsActionData, SettingsNotice};
 use crate::window::components::settings_row::row::{SettingsInk, SettingsRowPick};
@@ -100,8 +100,8 @@ pub struct SettingsWellField {
     /// typed text now, the press that flips it, and the control's own markers.
     pub reveal: Option<SecretReveal>,
     /// Whether a saved credential covers a
-    /// `RequiredUnlessSaved` rule, so the field paints no mark
-    /// while it does (spec `gui-settings-screen`).
+    /// `RequiredUnlessSaved` rule, so the field paints no mark and paints the
+    /// mask over the kept credential while it does (spec `gui-settings-screen`).
     pub saved: bool,
     /// The refusal this field paints under its input, where the form's refusal
     /// names it.
@@ -192,15 +192,6 @@ impl SettingsWellField {
         self
     }
 
-    /// The text an empty field shows, where the consumer names one only for one
-    /// fact: a secret field over a saved credential says that the empty field
-    /// keeps the credential (change `unify-service-setup-lifecycle`, design D6).
-    #[must_use]
-    pub fn hint(mut self, placeholder: Option<String>) -> Self {
-        self.placeholder = placeholder;
-        self
-    }
-
     /// Whether the field shows its typed text now, and the show/hide control's
     /// press (change `unify-service-setup-lifecycle`, design D6).
     #[must_use]
@@ -220,8 +211,8 @@ impl SettingsWellField {
         self
     }
 
-    /// Whether a saved credential covers this field, which paints no mark while
-    /// it does.
+    /// Whether a saved credential covers this field, which paints no mark and
+    /// paints the mask over the kept credential while it does.
     #[must_use]
     pub fn saved(mut self, saved: bool) -> Self {
         self.saved = saved;
@@ -407,24 +398,17 @@ impl SettingsWellBlock {
 
 /// One field of the well: FIELD BASE under its label, with the show/hide
 /// control a secret field carries (change `unify-service-setup-lifecycle`,
-/// design D6). A field a saved credential covers marks its frame, so the
-/// stylesheet shows the saved-credential hint the Settings look hides: the
-/// field stays empty and the hint says an empty field keeps the credential.
+/// design D6). A field a saved credential covers paints the mask, so the empty
+/// field reads as the password it will keep, and no text says so.
 fn paint_field(field: SettingsWellField) -> Element {
     let required = field.required();
-    let attrs = if field.saved {
-        vec![Attribute::new("data-field-saved", "", None, false)]
-    } else {
-        Vec::new()
-    };
     rsx! {
         Field {
             look: FieldLook::Settings,
-            attrs: attrs,
             label: Some(field.label),
             aria_label: field.aria_label,
             placeholder: field.placeholder,
-            secret: field.secret,
+            secret: FieldSecret::of(field.secret, field.saved),
             reveal: field.reveal,
             required: required,
             error: field.error,

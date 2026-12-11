@@ -15,17 +15,17 @@ use crate::window::components::settings_row::{
 use crate::window::settings::service_setup::{SUBSONIC_LAYOUTS, SetupCard, subsonic_layout_index};
 use crate::window::settings::state::SettingsState;
 
-use super::{SetupPick, disabled_value, field_value, saved_credential_hint, setup_pick_choice};
+use super::{SetupPick, disabled_value, field_value, setup_pick_choice};
 
 /// The Subsonic setup form's fields, over the window's field list, in
 /// [`SUBSONIC_SETUP_RULES`] order (change `add-subsonic-service`, design D9).
 /// The form is Emby's shape: a server URL, an account name, and a password. The
 /// password field fills empty: an empty field keeps the saved credential, which
-/// the field says with the saved-credential hint while it covers the connection
-/// — the fact the core's check reads (change `unify-service-setup-lifecycle`,
-/// design D2, D4, D6). `refused` is the field the form's refusal names, whose
-/// next keystroke clears it (design D11 *Timing*). The Library layout field is
-/// the pick under these fields, so it names no text input here.
+/// the field paints as its mask while it covers the connection — the fact the
+/// core's check reads (change `unify-service-setup-lifecycle`, design D2, D4,
+/// D6). `refused` is the field the form's refusal names, whose next keystroke
+/// clears it (design D11 *Timing*). The Library layout field is the pick under
+/// these fields, so it names no text input here.
 pub(in crate::window::components) fn subsonic_setup_fields(
     settings: &SettingsState,
     committed: &GuiSettingsSetup,
@@ -92,7 +92,6 @@ pub(in crate::window::components) fn subsonic_setup_fields(
         )
         .secret(true)
         .saved(saved)
-        .hint(saved_credential_hint(saved))
         .reveal(
             settings.secret_shown(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),
             settings.reveal_secret(SetupCard::Subsonic, SUBSONIC_SETUP_RULES[2].name),

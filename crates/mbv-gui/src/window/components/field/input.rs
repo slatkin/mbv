@@ -1,9 +1,9 @@
 //! The field (`gui-component-architecture` design D1, D2, D10, change
 //! `per-source-settings-pages` design D11): the frame, the label above the
 //! input, the input itself, the required mark beside the label, the error line
-//! under the input, the clear control, and a secret field's show/hide control.
-//! The look's values come from the field tokens (`assets/app.css`), so this
-//! component names no colour, size, or radius.
+//! under the input, the clear control, a secret field's show/hide control, and
+//! the mask a saved credential paints. The look's values come from the field
+//! tokens (`assets/app.css`), so this component names no colour, size, or radius.
 //!
 //! The frame is a `label`, as every field's frame is today: a press inside the
 //! frame — on its padding, on the label, or on the clear control's surroundings
@@ -19,6 +19,11 @@
 //! it hides its text, and the show/hide control the consumer names flips both
 //! (change `unify-service-setup-lifecycle`, design D6): the shown fact is the
 //! consumer's — the window's own state — so the field paints what it is given.
+//!
+//! A field a saved credential covers holds no value, because no frame carries a
+//! credential, so it paints the mask itself: the same run of discs a password
+//! input paints, in the input's own box. Typing or showing replaces it with the
+//! field's text.
 
 use dioxus_native::prelude::*;
 
@@ -31,8 +36,56 @@ use crate::window::components::field::reveal::paint_reveal;
 use crate::window::components::field::style::{
     field_attrs, field_error_style, field_frame_style, field_input_style,
     field_invalid_input_style, field_placeholder_style, field_required_style,
-    field_secret_input_style, field_secret_row_input_style, field_secret_row_style,
+    field_saved_mask_style, field_secret_input_style, field_secret_row_input_style,
+    field_secret_row_style,
 };
+
+/// The discs a saved credential paints: one fixed run, because no frame carries
+/// the credential's length, in the field's mask face (change
+/// `unify-service-setup-lifecycle`, design D6).
+const SAVED_SECRET_MASK: &str = "••••••••";
+
+/// What a field hides (change `unify-service-setup-lifecycle`, design D6): an
+/// ordinary text field hides nothing, a secret field masks the text the user
+/// types, and a field a saved credential covers holds no value and paints the
+/// mask in place of one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FieldSecret {
+    /// An ordinary text field.
+    #[default]
+    None,
+    /// A secret field over no saved credential: its typed text paints masked.
+    Typed,
+    /// A secret field a saved credential covers: it holds no value, so it paints
+    /// the mask.
+    Saved,
+}
+
+impl FieldSecret {
+    /// The mask `secret` and `saved` name: a saved credential covers a secret
+    /// field only, so a non-secret field hides nothing whatever `saved` says.
+    #[must_use]
+    pub fn of(secret: bool, saved: bool) -> Self {
+        match (secret, saved) {
+            (false, _) => Self::None,
+            (true, true) => Self::Saved,
+            (true, false) => Self::Typed,
+        }
+    }
+
+    /// Whether the field holds a secret, so it paints the mask face and carries
+    /// the show/hide control's row.
+    #[must_use]
+    fn holds_secret(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether a saved credential covers the field, so it paints the mask.
+    #[must_use]
+    fn is_saved(self) -> bool {
+        matches!(self, Self::Saved)
+    }
+}
 
 /// The show/hide control a secret field paints at its input's trailing edge
 /// (change `unify-service-setup-lifecycle`, design D6): whether the field shows
@@ -82,9 +135,11 @@ pub struct FieldProps {
     /// A setup well's first field names the ask that puts the keyboard in it.
     #[props(default)]
     pub open: Option<bool>,
-    /// Whether the input holds a secret, which paints masked.
+    /// What the input hides, and how it paints: a secret field masks its text,
+    /// and a field a saved credential covers paints the mask (change
+    /// `unify-service-setup-lifecycle`, design D6).
     #[props(default)]
-    pub secret: bool,
+    pub secret: FieldSecret,
     /// The show/hide control a secret field paints at its input's trailing
     /// edge; `None` paints no control, so the field keeps its mask.
     #[props(default)]
@@ -169,9 +224,9 @@ pub fn Field(props: FieldProps) -> Element {
     // so (change `unify-service-setup-lifecycle`, design D6): the input's type
     // and its face both follow the one fact, so a shown field paints its text.
     let shown = secret_reveal.as_ref().is_some_and(|reveal| reveal.shown);
-    let masked = secret && !shown;
+    let masked = secret.holds_secret() && !shown;
     let mut input_style = field_input_style().to_owned();
-    if secret {
+    if secret.holds_secret() {
         // The input is one item of the secret field's row, so the control takes
         // the row's trailing edge.
         input_style.push_str(field_secret_row_input_style());
@@ -183,14 +238,26 @@ pub fn Field(props: FieldProps) -> Element {
         input_style.push_str(field_invalid_input_style());
     }
     let holds_text = !value.is_empty();
+    // A saved credential marks the frame, so the look moves the mask onto the
+    // input's own box (change `unify-service-setup-lifecycle`, design D6).
+    if secret.is_saved() {
+        attrs.push(Attribute::new("data-field-saved", "", None, false));
+    }
+    // A saved credential paints the mask where the field would hold a password
+    // (change `unify-service-setup-lifecycle`, design D6): the field is empty
+    // because no frame carries the credential, so the discs stand in for it, and
+    // the typed text or the shown fact replaces them.
+    let saved_mask = secret.is_saved() && masked && !holds_text;
     // A Settings field's placeholder names its label, as the field painted
     // before FIELD BASE owned it; a look with no label paints what it is given.
     let placeholder = placeholder.or_else(|| label.clone()).unwrap_or_default();
     // The hint (user request 2026-11-29): Blitz paints no `placeholder`
     // attribute (`blitz-dom` 0.3.0-beta.6 paints only the input's editor text),
     // so the field paints the hint itself, over the input's text box, while the
-    // field holds no text. The look decides whether it paints one.
-    let hint = if holds_text {
+    // field holds no text. The look decides whether it paints one, and a saved
+    // credential paints its mask and no hint at all (change
+    // `unify-service-setup-lifecycle`, design D6).
+    let hint = if holds_text || secret.is_saved() {
         String::new()
     } else {
         placeholder.clone()
@@ -206,7 +273,7 @@ pub fn Field(props: FieldProps) -> Element {
     let input = rsx! {
         input {
             "type": if masked { "password" } else { "text" },
-            "data-field-secret": if secret { "true" } else { "false" },
+            "data-field-secret": if secret.holds_secret() { "true" } else { "false" },
             "data-field-input": "",
             "aria-required": if required { "true" } else { "false" },
             "aria-invalid": if error.is_some() { "true" } else { "false" },
@@ -240,7 +307,7 @@ pub fn Field(props: FieldProps) -> Element {
             ..input_attrs,
         }
     };
-    let input = if secret {
+    let input = if secret.holds_secret() {
         rsx! {
             div {
                 style: field_secret_row_style(),
@@ -274,6 +341,14 @@ pub fn Field(props: FieldProps) -> Element {
                 }
             }
             {input}
+            if saved_mask {
+                span {
+                    "data-field-saved-mask": "",
+                    "aria-hidden": "true",
+                    style: [field_placeholder_style(), field_saved_mask_style()].concat(),
+                    "{SAVED_SECRET_MASK}"
+                }
+            }
             if !hint.is_empty() {
                 span {
                     "data-field-placeholder": "",
