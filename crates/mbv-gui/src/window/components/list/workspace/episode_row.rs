@@ -13,11 +13,13 @@
 //! weight, so the mark alone names the row (design D4, spec "A season band's
 //! playing row shows only the mark").
 //!
-//! The description wraps under the title line and is cut to two lines: a fixed
-//! line height, those lines' height as the box's `max-height`, and hidden
-//! overflow, because Blitz paints no `-webkit-line-clamp` (see
-//! `hero/overview.rs`). A row whose Service gave no description paints no box,
-//! and the level's row height keeps the same pitch either way ([`super::heights`]).
+//! The description wraps under the title line and is cut to two lines: the
+//! shared wrapped cut measures it at the box's width and ends the text it hides
+//! in `…`, and the box keeps its fixed line height, those lines' height as its
+//! `max-height`, and hidden overflow for the frames before it reports its width
+//! (see [`crate::window::truncate`]). A row whose Service gave no description
+//! paints no box, and the level's row height keeps the same pitch either way
+//! ([`super::heights`]).
 //!
 //! The rest of the row is the table's, reused rather than restated: the name
 //! button with its press and double-click ([`super::row::name_button`]), the
@@ -35,8 +37,11 @@ use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::PLAY_MARK_SLOT_PX;
 use crate::window::theme::canvas_var;
+use crate::window::truncate::{TextStyle, TruncateLines};
 
-use super::heights::{DESCRIPTION_CUT_HEIGHT, DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT};
+use super::heights::{
+    DESCRIPTION_CUT_HEIGHT, DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, DESCRIPTION_LINES,
+};
 use super::row::{name_button, playing_mark, row_attrs, trailing_cell};
 use super::source::WorkspaceCells;
 
@@ -95,9 +100,10 @@ fn playing_slot(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
 }
 
 /// The episode's description (design D6): the text wrapped under the title line
-/// and cut to two lines — the line height, the cut height as the box's
-/// `max-height`, and hidden overflow. A row whose Service gave no description
-/// paints no box at all, and the level's row height keeps the same pitch.
+/// and cut to two lines — the shared wrapped cut ends the text it hides in `…`,
+/// and the box's line height, cut height, and hidden overflow clip the frames
+/// before it reports its width. A row whose Service gave no description paints
+/// no box at all, and the level's row height keeps the same pitch.
 fn description(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let text = paint
         .row
@@ -110,11 +116,13 @@ fn description(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     );
     rsx! {
         if let Some(text) = text {
-            div {
-                class: "min-w-0",
-                style: "{style}",
-                "data-list-description": "{text}",
-                "{text}"
+            TruncateLines {
+                text: text.clone(),
+                lines: usize::from(DESCRIPTION_LINES),
+                class: "min-w-0".to_owned(),
+                css: style,
+                style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                attrs: vec![Attribute::new("data-list-description", text, None, false)],
             }
         }
     }

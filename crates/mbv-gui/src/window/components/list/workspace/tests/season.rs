@@ -153,9 +153,11 @@ fn a_season_block_paints_the_season_and_its_height() {
         SECTION_HEADER_HEIGHT + SECTION_BLOCK_HEIGHT,
         "the open header's row adds no block height"
     );
-    // The overview is one elided line no longer: it wraps to the text column's
-    // width, and the block cuts it with a fixed line height, the cut's height,
-    // and hidden overflow, because Blitz paints no line clamp (design D5).
+    // The overview is one elided line no longer: the wrapped cut ends the text it
+    // hides in `…` at the box's own width, and the box keeps a fixed line height,
+    // the cut's height, and hidden overflow for the frames before it reports that
+    // width, because Blitz paints no line clamp (design D5). A document that
+    // reports no width paints the whole text, which the data hook carries here.
     let cut = values(&open, "[data-list-section-overview]", "style")
         .pop()
         .expect("the block paints its overview");
@@ -166,7 +168,7 @@ fn a_season_block_paints_the_season_and_its_height() {
     ] {
         assert!(
             cut.contains(&named),
-            "the block's overview is not cut to its height, which needs {named}: {cut}"
+            "the block's overview keeps no clip for the frames before it measures, which needs {named}: {cut}"
         );
     }
     assert!(
@@ -248,8 +250,9 @@ fn season_body(episodes: Vec<GuiListRowFrame>) -> GuiListFrame {
 
 /// Contract (change `shows-hero-season-sections` design D6): the `Seasons`
 /// look's leaf paints the episode's name and its runtime over the episode's
-/// description, and the description is cut to two lines by a fixed line height,
-/// the cut's height, and hidden overflow. A row whose Service gave no
+/// description, and the description is a wrapped cut of two lines — the shared
+/// ellipsis, the line height, the cut's height, and hidden overflow for the
+/// frames before the box measures its width. A row whose Service gave no
 /// description keeps the detailed row's height.
 #[test]
 fn a_detailed_episode_row_paints_its_name_runtime_and_cut_description() {
@@ -284,6 +287,10 @@ fn a_detailed_episode_row_paints_its_name_runtime_and_cut_description() {
         vec![DESCRIPTION.to_owned()],
         "the detailed row does not paint the episode's description"
     );
+    // The description is cut to two lines by the wrapped cut, which ends the text
+    // it hides in `…` at the box's own width; the box keeps the line height, the
+    // cut's height, and hidden overflow for the frames before it reports that
+    // width.
     let cut = values(&table, "[data-list-description]", "style")
         .pop()
         .expect("the described row paints its description");
@@ -294,7 +301,7 @@ fn a_detailed_episode_row_paints_its_name_runtime_and_cut_description() {
     ] {
         assert!(
             cut.contains(&named),
-            "the description is not cut to two lines, which needs {named}: {cut}"
+            "the description keeps no clip for the frames before it measures, which needs {named}: {cut}"
         );
     }
     let detailed = workspace_heights(WorkspaceLook::Seasons).leaf;
