@@ -760,13 +760,14 @@ fn the_tracklist_look_paints_no_column_header_row(
 
 /// Contract (change `artist-page-album-sections` design D2): the playing mark in
 /// the number cell alone names a playing row of the Tracklist look, whose title
-/// keeps the rest look, while a Table row keeps its emphasised title.
+/// is the bold sand every sectioned row's title is, while a Table row keeps its
+/// emphasised title.
 #[rstest]
-#[case::tracklist(WorkspaceLook::Tracklist, "text", 400.0)]
-#[case::table(WorkspaceLook::Table, "heading", 600.0)]
-fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
+#[case::tracklist(WorkspaceLook::Tracklist, "#DABC7F".to_owned(), 600.0)]
+#[case::table(WorkspaceLook::Table, canvas_var("heading"), 600.0)]
+fn a_tracklist_playing_row_paints_the_playing_mark_and_the_section_title_look(
     #[case] look: WorkspaceLook,
-    #[case] tone: &str,
+    #[case] tone: String,
     #[case] weight: f32,
 ) {
     let table = painted_table(playing_body(), look);
@@ -781,7 +782,7 @@ fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
     let titles = values(&table, "[data-list-title]", "style");
     assert_eq!(titles.len(), 1, "the body paints one title");
     assert!(
-        titles[0].contains(&format!("color: {};", canvas_var(tone))),
+        titles[0].contains(&format!("color: {tone};")),
         "the playing row's title paints no {tone} tone: {}",
         titles[0]
     );

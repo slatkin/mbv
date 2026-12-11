@@ -19,8 +19,8 @@
 //! The `Table` look is that card, and the `Tracklist` and `Seasons` looks are
 //! the same grid flat (change `artist-page-album-sections` design D2; change
 //! `shows-hero-season-sections` design D4): no card, no stripe, no playing
-//! fill, and a playing row's title in the rest look, so the bars mark in its
-//! number cell alone names the row.
+//! fill, and a playing row's title in the same bold sand as every other row's
+//! title, so the bars mark in its number cell alone names the row.
 //!
 //! The grid follows the table's fit (design D12): a Hero pane too narrow for
 //! every column drops the resume run first and the duration next, and keeps the
@@ -67,27 +67,33 @@ pub(super) fn playing_mark() -> Element {
     }
 }
 
-/// The title colour of a `Seasons` episode row (user direction 2026-12-11): the
-/// panel accent's sand, whether the episode is played or not.
-const EPISODE_TITLE_COLOR: &str = "#DABC7F";
+/// The title colour of a sectioned body's row (user direction 2026-12-11): the
+/// panel accent's sand, shared by a Music track and a Shows episode, whether
+/// the row is played or not.
+const SECTION_ROW_TITLE_COLOR: &str = "#DABC7F";
 
-/// A row's title tone: the playing row's own heading tone — the bars mark in
-/// the number cell, which no carried state changes — otherwise the tone
-/// [`RowPlay`] derives from the row's carried state, or the text tone on a row
-/// that carries none. A `Tracklist` or `Seasons` row's playing mark alone names
-/// the row (change `artist-page-album-sections` design D2; change
-/// `shows-hero-season-sections` design D4), so its title keeps the rest tone.
+/// Whether the row belongs to a sectioned body (the `Tracklist` and `Seasons`
+/// looks), whose titles share one style: bold and sand in every state.
+fn is_section_row(row: &LevelRow<'_, WorkspaceCells>) -> bool {
+    matches!(
+        row.row.extra.look(),
+        WorkspaceLook::Tracklist | WorkspaceLook::Seasons
+    )
+}
+
+/// A row's title tone: a sectioned body's row is the sand accent in every
+/// state (the played state is the check mark's to show, and the playing mark
+/// in the number cell alone names the playing row; change
+/// `artist-page-album-sections` design D2; change `shows-hero-season-sections`
+/// design D4). On a `Table` row the playing row takes its own heading tone,
+/// otherwise the tone [`RowPlay`] derives from the row's carried state, or the
+/// text tone on a row that carries none.
 fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
-    // A `Seasons` row's title is the sand accent in every state: the played
-    // state is the check mark's to show, not the title's.
-    if row.row.extra.look() == WorkspaceLook::Seasons {
-        return EPISODE_TITLE_COLOR.to_owned();
+    if is_section_row(row) {
+        return SECTION_ROW_TITLE_COLOR.to_owned();
     }
     if row.row.playing {
-        return match row.row.extra.look() {
-            WorkspaceLook::Table => canvas_var("heading"),
-            WorkspaceLook::Tracklist | WorkspaceLook::Seasons => canvas_var("text"),
-        };
+        return canvas_var("heading");
     }
     match row.row.play.as_ref() {
         Some(state) => RowPlay::of_row(state).title_tone().to_owned(),
@@ -95,21 +101,16 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
     }
 }
 
-/// A row's title weight: the playing row's 600, otherwise the weight
-/// [`RowPlay`] derives from the row's carried state; a row that carries no
-/// state keeps 400. A `Tracklist` row keeps the rest weight while it plays
-/// (change `artist-page-album-sections` design D2). A `Seasons` row is bold in
-/// every state (user direction 2026-12-11).
+/// A row's title weight: a sectioned body's row is bold in every state, the
+/// weight of an unplayed title. On a `Table` row the playing row takes 600,
+/// otherwise the weight [`RowPlay`] derives from the row's carried state; a row
+/// that carries no state keeps 400.
 fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
-    // A `Seasons` row's title is bold whether the episode is played or not.
-    if row.row.extra.look() == WorkspaceLook::Seasons {
+    if is_section_row(row) {
         return UNPLAYED_TITLE_WEIGHT;
     }
     if row.row.playing {
-        return match row.row.extra.look() {
-            WorkspaceLook::Table => 600.0,
-            WorkspaceLook::Tracklist | WorkspaceLook::Seasons => 400.0,
-        };
+        return 600.0;
     }
     match row.row.play.as_ref() {
         Some(state) => RowPlay::of_row(state).title_weight(),
