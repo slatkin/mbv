@@ -1373,6 +1373,18 @@ A press outside it, a destination change, or Esc closes it and clears the
 filter text. The window owns the open state and the filter text (design D7);
 the core owns the checked set it paints back.
 
+Every dropdown in the window paints one trigger box (user request
+2026-12-11): `--dropdown-*` in `assets/app.css` holds the height, padding,
+radius, fill, border, ink, glyph ink, and type, and the Library trigger
+(`trigger`), the Queue header's playback target (`nav`), the Queue switcher
+(`switcher`), and the Snapcast screen's stream pick each read those tokens, so
+no surface can invent a second shape. A trigger leads with its consumer's mark
+only where the consumer names one — the playback target's output mark, the
+switcher's list mark, the stream pick's playing dot — and a Library trigger
+paints no mark, because the list narrows by a word the reader already knows.
+The chevron trails every one of them, and the pointer and open pairs are the
+same three values in all four.
+
 ### The Library section
 
 The core mints one neutral Library section per paint (design D6). The section
@@ -2273,9 +2285,12 @@ tracklist paints the plain Tracklist look instead
 `LibraryWorkspaceTable` paints the list band's rows,
 `hero/actions.rs` the action buttons and the More actions control,
 `LibraryDropdown` the Shows Workspace's season dropdown (a radio row per
-season and a filter field, one open state in `LibraryUiState.shows_seasons`),
-`RowHost`
-(`crates/mbv-gui/src/window/components/list/host.rs`) the one row painter of
+season and a filter field, one open state in `LibraryUiState.shows_seasons`):
+its static `Season` heading and its trigger lead the band, unlike a list
+header's trailing slot, and its trigger and its rows name a season by its
+number alone, or by the season's own name while the Service gives no number
+(user request 2026-12-11),
+`RowHost` (`crates/mbv-gui/src/window/components/list/host.rs`) the one row painter of
 every list, `LibraryLetterHeading` the letter and section headings, and
 `LibraryVirtualList` the scroller of every list.
 The episode row state is one module

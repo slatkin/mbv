@@ -39,6 +39,7 @@ pub fn collections_choice(id: &str, collections: &GuiCollections) -> GuiChoiceFr
     }));
     GuiChoiceFrame {
         id: GuiChoiceId::new(id),
+        heading: None,
         label: collections.label(),
         mark: GuiChoiceMarkFrame::Checkbox,
         filter: Some(collections_filter(collections.noun)),

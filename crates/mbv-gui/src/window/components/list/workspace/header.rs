@@ -34,6 +34,10 @@ use super::view::WorkspaceLook;
 /// line; the dropdowns never do. The names follow the table's own fit (design
 /// D12), so `TIME` goes exactly when the rows' duration goes, and `#` and
 /// `TITLE` always stay. A `Tracklist` body paints no names at all (design D2).
+///
+/// A dropdown leads the band: its trigger and its open popover sit at the
+/// band's left edge, unlike the list header's trailing slot (user request
+/// 2026-12-11).
 pub(super) fn workspace_header(
     frame: &GuiListFrame,
     state: &ListState,
@@ -46,7 +50,10 @@ pub(super) fn workspace_header(
         .header
         .choices
         .iter()
-        .map(|choice| choice_dropdown(choice, state, &frame.id, states, send))
+        .map(|choice| LibraryDropdownProps {
+            align_end: false,
+            ..choice_dropdown(choice, state, &frame.id, states, send)
+        })
         .collect();
     rsx! {
         div {

@@ -146,8 +146,11 @@ pub struct GuiShowsSeasonNode {
 pub struct GuiShowsSeasonPill {
     /// The season's stable Service id: the select-season command carries it.
     pub season_id: String,
-    /// The pill's label.
-    pub name: String,
+    /// The pill's label: the season's number, or its name while the Service
+    /// gives no number (a `Specials` season). The static `Season` heading leads
+    /// the dropdown, so the label never repeats the word (user request
+    /// 2026-12-11).
+    pub number: String,
     /// Whether this is the Workspace's selected season.
     pub selected: bool,
 }

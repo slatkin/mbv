@@ -874,22 +874,43 @@ button[data-control] {
 	--control-glyph-ink: var(--mbv-textMuted);
 }
 
+/* The one dropdown trigger (user request 2026-12-11): the box every dropdown
+   in the window paints — the Queue header's playback target and Queue
+   switcher, and every Library dropdown of either column. The values are the
+   Queue header's own, so the columns paint one dropdown and a new one cannot
+   invent a second shape. A consumer's mark leads the box when it names one;
+   the chevron always trails it. */
+:root {
+	--dropdown-height: 26px;
+	--dropdown-padding: 0 8px 0 10px;
+	--dropdown-gap: 6px;
+	--dropdown-radius: 6px;
+	--dropdown-fill: var(--ef-bg2);
+	--dropdown-border: 1px solid var(--ef-bg4);
+	--dropdown-ink: var(--ef-fg);
+	--dropdown-glyph-ink: var(--ef-grey2);
+	--dropdown-font-size: 13px;
+	--dropdown-font-weight: 600;
+	--dropdown-fill-hover: var(--ef-bg3);
+	--dropdown-border-hover: 1px solid var(--ef-bg5);
+	--dropdown-border-open: 1px solid var(--ef-grey0);
+}
+
 /* The Queue header's playback-target control: a bordered dropdown trigger with
    the output's mark, the host's name, and a chevron, in the local or the
-   remote role. Its rest fill and border, its pointer pair, and its open pair
-   are the Queue header's `--ef-*` values, in the 26 px box the header's
-   controls keep beside it. The name clips where the box ends, so the trigger
-   shrinks with the bar and never moves its own edge. */
+   remote role. Its box is the one dropdown's, and its name clips where the box
+   ends, so the trigger shrinks with the bar and never moves its own edge. */
 [data-control="pill"][data-control-kind="nav"] {
-	--control-height: 26px;
-	--control-padding: 0 8px 0 10px;
-	--control-gap: 6px;
-	--control-radius: 6px;
-	--control-fill: var(--ef-bg2);
-	--control-border: 1px solid var(--ef-bg4);
+	--control-height: var(--dropdown-height);
+	--control-padding: var(--dropdown-padding);
+	--control-gap: var(--dropdown-gap);
+	--control-radius: var(--dropdown-radius);
+	--control-fill: var(--dropdown-fill);
+	--control-border: var(--dropdown-border);
 	--control-ink: var(--mbv-playbackTargetLocalFg);
-	--control-font-size: 13px;
-	--control-font-weight: 600;
+	--control-glyph-ink: var(--dropdown-glyph-ink);
+	--control-font-size: var(--dropdown-font-size);
+	--control-font-weight: var(--dropdown-font-weight);
 	--control-flex: 0 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -906,34 +927,41 @@ button[data-control] {
 	--control-ink: var(--mbv-playbackTargetRemoteFg);
 }
 
-/* The trigger answers the pointer with the raised fill and the brighter
+/* The dropdown answers the pointer with the raised fill and the brighter
    border. The open pair follows this rule, so an open trigger keeps its own
    fill and border while the pointer crosses it. */
 [data-control="pill"][data-control-kind="nav"]:hover {
-	--control-fill: var(--ef-bg3);
-	--control-border: 1px solid var(--ef-bg5);
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-hover);
 }
 
 [data-control="pill"][data-control-kind="nav"][aria-expanded="true"] {
-	--control-fill: var(--ef-bg3);
-	--control-border: 1px solid var(--ef-grey0);
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-open);
 }
 
-/* The Library list header's dropdown trigger: the active choice's label with a
-   trailing chevron and no border. The label clips where the box ends, so the
-   trigger never moves its own edge. */
+/* A Library dropdown's trigger: the active choice's label with a trailing
+   chevron, in the one dropdown box, and no leading mark — a list narrows by a
+   word the reader already knows, so no icon earns the room. The label clips
+   where the box ends, so the trigger never moves its own edge. The trigger
+   paints its own pointer and open pairs, so it silences the shared veil. */
 [data-control="pill"][data-control-kind="trigger"] {
-	--control-height: 28px;
-	--control-padding: 0 12px;
-	--control-gap: 6px;
-	--control-radius: 6px;
-	--control-fill: none;
-	--control-border: 0;
-	--control-ink: var(--canvas-heading);
-	--control-glyph-ink: var(--canvas-accent);
-	--control-font-size: 14px;
-	--control-flex: none;
+	--control-height: var(--dropdown-height);
+	--control-padding: var(--dropdown-padding);
+	--control-gap: var(--dropdown-gap);
+	--control-radius: var(--dropdown-radius);
+	--control-fill: var(--dropdown-fill);
+	--control-border: var(--dropdown-border);
+	--control-ink: var(--dropdown-ink);
+	--control-glyph-ink: var(--dropdown-glyph-ink);
+	--control-font-size: var(--dropdown-font-size);
+	--control-font-weight: var(--dropdown-font-weight);
+	--control-flex: 0 1 auto;
+	--hover-veil: transparent;
+	min-width: 0;
 	max-width: 18rem;
+	overflow: hidden;
+	white-space: nowrap;
 }
 
 [data-control="pill"][data-control-kind="trigger"] [data-control-label] {
@@ -941,6 +969,16 @@ button[data-control] {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+[data-control="pill"][data-control-kind="trigger"]:hover {
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-hover);
+}
+
+[data-control="pill"][data-control-kind="trigger"][aria-expanded="true"] {
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-open);
 }
 
 [data-control="pill"][data-control-kind="badge"] {
@@ -998,21 +1036,22 @@ button[data-control] {
 	--control-ink: var(--mbv-accent);
 }
 
-/* The Queue header's switcher: the shown queue's name in the header's raised
-   pair, its slot count in the canvas's chip, and the chevron at its trailing
-   edge. Its pointer and open pairs are the Queue's own `--ef-*` values, so an
-   open switcher keeps its fill and border while the pointer crosses it. */
+/* The Queue header's switcher: the shown queue's name, its slot count in the
+   canvas's chip, and the chevron at its trailing edge, in the one dropdown box.
+   Its own padding leaves the chevron the room the count chip takes, and its
+   pointer and open pairs are the one dropdown's, so an open switcher keeps its
+   fill and border while the pointer crosses it. */
 [data-control="pill"][data-control-kind="switcher"] {
-	--control-height: 26px;
+	--control-height: var(--dropdown-height);
 	--control-padding: 0 6px 0 8px;
-	--control-gap: 6px;
-	--control-radius: 6px;
-	--control-fill: var(--ef-bg2);
-	--control-border: 1px solid var(--ef-bg4);
-	--control-ink: var(--ef-fg);
-	--control-glyph-ink: var(--ef-grey2);
-	--control-font-size: 13px;
-	--control-font-weight: 600;
+	--control-gap: var(--dropdown-gap);
+	--control-radius: var(--dropdown-radius);
+	--control-fill: var(--dropdown-fill);
+	--control-border: var(--dropdown-border);
+	--control-ink: var(--dropdown-ink);
+	--control-glyph-ink: var(--dropdown-glyph-ink);
+	--control-font-size: var(--dropdown-font-size);
+	--control-font-weight: var(--dropdown-font-weight);
 	--control-flex: 0 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -1037,13 +1076,13 @@ button[data-control] {
 }
 
 [data-control="pill"][data-control-kind="switcher"]:hover {
-	--control-fill: var(--ef-bg3);
-	--control-border: 1px solid var(--ef-bg5);
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-hover);
 }
 
 [data-control="pill"][data-control-kind="switcher"][aria-expanded="true"] {
-	--control-fill: var(--ef-bg3);
-	--control-border: 1px solid var(--ef-grey0);
+	--control-fill: var(--dropdown-fill-hover);
+	--control-border: var(--dropdown-border-open);
 }
 
 /* The switch: a 44 by 24 track with an 18 px knob, the accent fill while it is

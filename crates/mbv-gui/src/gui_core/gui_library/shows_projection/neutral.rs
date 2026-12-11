@@ -109,12 +109,12 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `seasons` | the header's one `GuiChoiceFrame` (id `seasons`, the selected season's name as its label, and one entry per season with its checked flag) |
+//! | `seasons` | the header's one `GuiChoiceFrame` (id `seasons`, the static `Season` heading, the selected season's number as its label, and one entry per season with its checked flag) |
 //! | `selected_season` | the checked entry and the choice's label |
 //! | `episodes` | the body's rows, keyed by the bare episode id |
 //!
 //! [`GuiShowsSeasonPillFrame`] → one entry of the seasons choice: `season_id`
-//! is the entry's key, `name` its label, and `selected` its checked flag.
+//! is the entry's key, `number` its label, and `selected` its checked flag.
 
 mod hero;
 mod list;
@@ -137,8 +137,9 @@ pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 /// The choice id the Hero body's season dropdown carries (design D7).
 pub(super) const SEASONS_CHOICE_ID: &str = "seasons";
 
-/// The word the season dropdown's trigger paints while no season is selected.
-const NO_SEASON_LABEL: &str = "Season";
+/// The word the Hero body's season dropdown leads with: the group's name, which
+/// the trigger then leaves out so its own label is the season's number alone.
+pub(super) const SEASON_HEADING: &str = "Season";
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.

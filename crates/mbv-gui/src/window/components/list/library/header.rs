@@ -229,6 +229,7 @@ pub(in crate::window::components::list) fn choice_dropdown(
         })
     });
     LibraryDropdownProps {
+        heading: choice.heading.clone(),
         label: choice.label.clone(),
         open,
         entries: choice_entries(choice, &state.choice_filter),

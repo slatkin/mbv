@@ -21,7 +21,7 @@ use crate::gui_core::{GuiHeroHeart, GuiShowsHero, GuiShowsProjection, GuiShowsWo
 
 use super::rows::workspace_episode_row;
 use super::{
-    EPISODES_LOADING_TEXT, HERO_ACTIONS, NO_SEASON_LABEL, SEASONS_CHOICE_ID, WORKSPACE_HERO_ACTIONS,
+    EPISODES_LOADING_TEXT, HERO_ACTIONS, SEASON_HEADING, SEASONS_CHOICE_ID, WORKSPACE_HERO_ACTIONS,
 };
 
 /// The Shows Hero's neutral frame (design D3, D6): the picked item's own name
@@ -160,13 +160,15 @@ fn body_header(workspace: &GuiShowsWorkspace) -> GuiListHeaderFrame {
     }
 }
 
-/// The season dropdown's data (design D6, D7): the selected season's name as
-/// the trigger, one entry per season with its checked flag, the radio mark
-/// that single choice paints, and the filter row the open popover mounts — a
-/// series can hold many seasons, so the menu narrows by name.
+/// The season dropdown's data (design D6, D7): the selected season's number as
+/// the trigger under the static `Season` heading, one entry per season with its
+/// checked flag, the radio mark that single choice paints, and the filter row
+/// the open popover mounts — a series can hold many seasons, so the menu
+/// narrows by name.
 fn seasons_choice(workspace: &GuiShowsWorkspace) -> GuiChoiceFrame {
     GuiChoiceFrame {
         id: GuiChoiceId::new(SEASONS_CHOICE_ID),
+        heading: Some(SEASON_HEADING.to_owned()),
         mark: GuiChoiceMarkFrame::Radio,
         filter: Some(GuiChoiceFilterFrame {
             placeholder: "Find a season".to_owned(),
@@ -175,13 +177,13 @@ fn seasons_choice(workspace: &GuiShowsWorkspace) -> GuiChoiceFrame {
             .seasons
             .iter()
             .find(|season| season.selected)
-            .map_or_else(|| NO_SEASON_LABEL.to_owned(), |season| season.name.clone()),
+            .map_or_else(String::new, |season| season.number.clone()),
         entries: workspace
             .seasons
             .iter()
             .map(|season| GuiChoiceEntryFrame {
                 key: GuiChoiceKey::new(season.season_id.clone()),
-                label: season.name.clone(),
+                label: season.number.clone(),
                 checked: season.selected,
             })
             .collect(),

@@ -149,7 +149,7 @@ impl GuiCore {
             .iter()
             .map(|season| GuiShowsSeasonPill {
                 season_id: season.id.clone(),
-                name: season.name.clone(),
+                number: season_number(season),
                 selected: selected_season == season.id,
             })
             .collect();
@@ -199,4 +199,21 @@ impl GuiCore {
             |app, id| shows_hero_source(app, gui, lib_idx, id),
         );
     }
+}
+
+/// The word a season's dropdown paints: the season's own number, because the
+/// static `Season` heading leads the dropdown and the trigger and its rows
+/// repeat no word of it. A Service that gives no number names the season
+/// instead, and a name that spells the number out (`Season 3`) keeps only its
+/// number, so no entry reads `Season` twice.
+fn season_number(season: &EmbyItem) -> String {
+    if season.index_number > 0 {
+        return season.index_number.to_string();
+    }
+    let name = season.name.trim();
+    let bare = name
+        .strip_prefix("Season ")
+        .filter(|bare| !bare.is_empty() && bare.chars().all(|c| c.is_ascii_digit()))
+        .unwrap_or(name);
+    bare.to_owned()
 }

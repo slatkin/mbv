@@ -129,6 +129,7 @@ fn view_choice(lib_idx: usize, projection: &GuiShowsProjection) -> GuiChoiceFram
     let destination = GuiDestinationKind::Shows { lib_idx };
     GuiChoiceFrame {
         id: GuiChoiceId::new(VIEW_CHOICE_ID),
+        heading: None,
         label: projection.view.label().to_owned(),
         mark: GuiChoiceMarkFrame::Radio,
         filter: None,

@@ -383,7 +383,7 @@ fn stream_control(
         button {
             "type": "button",
             class: "row-hover-face flex-none",
-            style: "display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid var(--canvas-library-control); border-radius: 6px; background: var(--canvas-library-raise); font-size: 13px; cursor: pointer;",
+            style: "display: flex; align-items: center; gap: 8px; height: var(--dropdown-height); padding: var(--dropdown-padding); border: var(--dropdown-border); border-radius: var(--dropdown-radius); background: var(--dropdown-fill); color: var(--dropdown-ink); font-size: var(--dropdown-font-size); font-weight: var(--dropdown-font-weight); cursor: pointer;",
             "aria-haspopup": "menu",
             "aria-label": "Stream for this group",
             "data-snapcast-stream": "{stream}",

@@ -74,6 +74,7 @@ fn full_header() -> GuiListHeaderFrame {
         columns: Vec::new(),
         choices: vec![GuiChoiceFrame {
             id: GuiChoiceId::new("collection"),
+            heading: None,
             label: "Collection".to_owned(),
             mark: GuiChoiceMarkFrame::Radio,
             filter: None,
