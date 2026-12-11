@@ -2,8 +2,8 @@
 //! 38): the list level whose rows are a table — the Hero's list band and the
 //! Music artist page's body. It extends LIST BASE with what only a table has:
 //! the column grid, the column header row, the playing bars in the number
-//! cell, and the album header its expandable `Heading` rows paint
-//! ([`album_header`]).
+//! cell, and the section header its expandable `Heading` rows paint
+//! ([`section_header`]).
 //!
 //! The level paints three looks ([`WorkspaceLook`]): the `Table` of a Hero's
 //! list band (change `artist-page-album-sections` design D2), the `Tracklist`
@@ -30,8 +30,8 @@
 //! sends the core one `Press` act, a double-click sends `Activate`, a
 //! right-press sends `Menu`, and the core resolves each to the destination's
 //! own behaviour (design D7). A non-expandable heading row takes no press, as
-//! every list's heading does (design D3); an expandable heading — the album
-//! header ([`album_header`]) — is a button whose press toggles its section and
+//! every list's heading does (design D3); an expandable heading — the section
+//! header ([`section_header`]) — is a button whose press toggles its section and
 //! sends no act.
 //!
 //! HERO BASE mounts the level for its body list (`hero/frame.rs`): a
@@ -39,11 +39,11 @@
 //! its `section_rows` names — `Tracklist` for a Music track list, and `Seasons`
 //! for a Shows series' seasons (change `shows-hero-season-sections` design D6).
 
-mod album_header;
 mod fit;
 mod header;
 mod heights;
 mod row;
+mod section_header;
 mod sections;
 mod source;
 #[cfg(test)]

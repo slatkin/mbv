@@ -34,9 +34,9 @@ use crate::window::components::list::sink::ListSink;
 use crate::window::components::list::{ListCap, ListCaps, ListRow, ListSource, RowExtra};
 use crate::window::components::list_drag::DragSourceSpec;
 
-use super::album_header;
 use super::fit::WorkspaceFit;
 use super::row::workspace_row;
+use super::section_header::{self, SECTION_BLOCK_HEIGHT};
 use super::view::WorkspaceLook;
 
 /// The mechanics a Workspace table turns on: the playing row's active fill
@@ -48,7 +48,7 @@ pub(super) const WORKSPACE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 /// table's column grid is the level's look. The cells carry the table's fit
 /// (design D12), so every row paints the columns the table's measured width
 /// holds, the level's look, so the painter knows which table it is painting
-/// (change `artist-page-album-sections` design D2), and an album header's facts
+/// (change `artist-page-album-sections` design D2), and a section header's facts
 /// (design D6), so the header's painter reads data only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct WorkspaceCells {
@@ -56,20 +56,16 @@ pub(super) struct WorkspaceCells {
     fit: WorkspaceFit,
     /// The table the row belongs to (design D2).
     look: WorkspaceLook,
-    /// The album header's facts, `None` on every row that heads no section.
-    section: Option<AlbumSection>,
+    /// The section header's facts, `None` on every row that heads no section.
+    section: Option<Section>,
 }
 
 impl WorkspaceCells {
     /// The cells of one row: the columns the table's measured width holds, the
-    /// table the row belongs to, and the album header's facts while the row
+    /// table the row belongs to, and the section header's facts while the row
     /// heads a section.
     #[must_use]
-    pub(super) fn new(
-        fit: WorkspaceFit,
-        look: WorkspaceLook,
-        section: Option<AlbumSection>,
-    ) -> Self {
+    pub(super) fn new(fit: WorkspaceFit, look: WorkspaceLook, section: Option<Section>) -> Self {
         Self { fit, look, section }
     }
 
@@ -85,18 +81,19 @@ impl WorkspaceCells {
         self.look
     }
 
-    /// The album header's facts (design D6), `None` on a row that heads no
+    /// The section header's facts (design D6), `None` on a row that heads no
     /// section.
     #[must_use]
-    pub(super) fn section(&self) -> Option<&AlbumSection> {
+    pub(super) fn section(&self) -> Option<&Section> {
         self.section.as_ref()
     }
 }
 
-/// One album header's facts (change `artist-page-album-sections` design D1, D4,
-/// D6): what its painter paints and what its press writes.
+/// One section header's facts (change `artist-page-album-sections` design D1,
+/// D4, D6; change `shows-hero-season-sections` design D5): what its painter
+/// paints and what its press writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct AlbumSection {
+pub(super) struct Section {
     /// The header's position among the body's expandable headings, counted in
     /// the frame's order (design D1): the swatch colour it paints.
     pub(super) position: usize,
@@ -108,8 +105,12 @@ pub(super) struct AlbumSection {
 
 /// The rows of one body with the level's cells (change `artist-page-album-sections`
 /// design D5, D6): every row carries the table's fit and its look, and each
-/// expandable heading also carries its album header's facts. The headings are
-/// counted in the frame's paint order, which the fold keeps.
+/// expandable heading also carries its section header's facts. The headings are
+/// counted in the frame's paint order, which the fold keeps. An open season's
+/// header also carries its block's height (change
+/// `shows-hero-season-sections` design D5), so the row the block paints in is
+/// as tall as the block plus the title line, and the virtual window, the scroll
+/// extent, and the drag source read that height.
 #[must_use]
 pub(super) fn workspace_rows(
     frame: &GuiListFrame,
@@ -122,26 +123,35 @@ pub(super) fn workspace_rows(
         .rows
         .iter()
         .map(|row| {
-            let section = album_section(row, &mut position, open, &frame.id);
-            ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section))
+            let section = section_of(row, &mut position, open, &frame.id);
+            let mut painted =
+                ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section));
+            // The open season's block (design D5): it belongs to the `Seasons`
+            // look alone, and the level adds its height to that one row.
+            if painted.extra.section().is_some_and(|section| section.open)
+                && look == WorkspaceLook::Seasons
+            {
+                painted.extra_height = SECTION_BLOCK_HEIGHT;
+            }
+            painted
         })
         .collect()
 }
 
-/// One row's album header facts (design D5, D6): an expandable `Heading` row
+/// One row's section header facts (design D5, D6): an expandable `Heading` row
 /// heads a section and takes the next position, and every other row heads none.
-fn album_section(
+fn section_of(
     row: &GuiListRowFrame,
     position: &mut usize,
     open: Option<&GuiRowKey>,
     id: &GuiListId,
-) -> Option<AlbumSection> {
+) -> Option<Section> {
     if !row.heads_section() {
         return None;
     }
     let at = *position;
     *position += 1;
-    Some(AlbumSection {
+    Some(Section {
         position: at,
         open: open == Some(&row.key),
         id: id.clone(),
@@ -158,12 +168,12 @@ impl RowExtra for WorkspaceCells {
 
 impl private::RowPainter for WorkspaceCells {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
-        // An album header is the level's own row (change
+        // A section header is the level's own row (change
         // `artist-page-album-sections` design D6): a heading the shared host
         // handed over, with the section facts its press writes. Every other row
         // is the table's.
         Some(match paint.row.extra.section() {
-            Some(section) => album_header::album_header(paint, section),
+            Some(section) => section_header::section_header(paint, section),
             None => workspace_row(paint),
         })
     }

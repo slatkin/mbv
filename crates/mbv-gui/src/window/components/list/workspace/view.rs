@@ -138,7 +138,7 @@ pub fn WorkspaceView(
     let sink = ListSink::new(id.clone(), send, Callback::new(|key: GuiRowKey| key));
 
     // The painted rows and the source over them (design D6, D11): the frame's
-    // rows, with the stripes the level's painter reads and, on an album header,
+    // rows, with the stripes the level's painter reads and, on a section header,
     // the facts its press writes. The build takes the sink, so every row carries
     // its box in the list's table — the place a press names to arm the drag
     // (design D3).

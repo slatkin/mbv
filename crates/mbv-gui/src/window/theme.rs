@@ -43,10 +43,10 @@ pub fn canvas_var(name: &str) -> String {
 pub const HEADING_STYLE: &str =
     "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
 
-/// The artist page's album header's name measure (change
-/// `artist-page-album-sections` design D6): the app's body face at the heading
-/// weight, as [`TextStyle`] — the measure a truncated name reads. Keep it in
-/// step with the painted `ALBUM_TITLE_STYLE` in `workspace/album_header.rs`.
+/// A section header's name measure (change `artist-page-album-sections` design
+/// D6): the app's body face at the heading weight, as [`TextStyle`] — the
+/// measure a truncated name reads. Keep it in step with the painted
+/// `SECTION_TITLE_STYLE` in `workspace/section_header.rs`.
 #[must_use]
 pub fn album_header_text_style(size: f32) -> TextStyle {
     TextStyle::sans(size, 500.0)

@@ -39,7 +39,8 @@ use crate::bridge::frame::list::{
     GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::window::clock::{Clock, RecordingClock};
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list::host::RowHandlers;
 use crate::window::components::list::workspace::WorkspaceLook;
@@ -441,10 +442,14 @@ fn table_app(props: TableProps) -> Element {
     } = props;
     let states = use_hook(ListStates::new);
     provide_context(states.clone());
+    // A season's block paints its image through the shared art painter.
+    provide_context(use_hook(ArtEvents::new));
+    provide_context(use_hook(FiredTimers::new));
     sections.borrow_mut().replace(states);
     let gesture = use_hook(DragGesture::new);
     provide_context(gesture);
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    provide_context(Arc::clone(&clock));
     let session = use_hook(|| ListDragSession::new(Some(gesture), Arc::clone(&clock)));
     provide_context(session.clone());
     handles.borrow_mut().replace((gesture, session));
@@ -792,3 +797,4 @@ fn a_tracklist_playing_row_paints_the_playing_mark_and_the_rest_title_look(
 
 mod look;
 mod mark;
+mod season;

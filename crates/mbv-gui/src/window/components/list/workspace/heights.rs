@@ -1,10 +1,11 @@
 //! WORKSPACE's row heights (design D3): the one constant per row role the
 //! table paints. A data row is its 36 px card plus the 2 px gap the card paints
-//! above itself, a heading is the artist page's album header, and a `Seasons`
+//! above itself, a heading is a section header, and a `Seasons`
 //! body's leaf is the detailed episode row, which carries a description under
 //! its title line (change `shows-hero-season-sections` design D6). The spacer
 //! and the draft field row keep the base's Library values; a body carries
-//! neither today.
+//! neither today. An open section's block is no role height: the level adds it
+//! to that one row through the row's `extra_height` (`section_header.rs`).
 
 use crate::window::components::list::viewport::RowHeights;
 
@@ -14,10 +15,11 @@ use super::view::WorkspaceLook;
 /// under its title line (`row::WORKSPACE_ROW_FONT_PX`).
 const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 
-/// An album header's height, in logical pixels: the
-/// mockup's pitch between two closed headers (change
-/// `artist-page-album-sections` design D6).
-const TRACKLIST_HEADER_HEIGHT: f32 = 28.0;
+/// A section header's height, in logical pixels: the mockup's pitch between two
+/// closed headers (change `artist-page-album-sections` design D6), and the title
+/// line's own height on a body whose open section heads a block (change
+/// `shows-hero-season-sections` design D5).
+pub(super) const SECTION_HEADER_HEIGHT: f32 = 28.0;
 
 /// A description line's height, in logical pixels: the row's description paints
 /// at 12 px (`row::WORKSPACE_ROW_FONT_PX`) at the app's 1.5 leading, the one
@@ -50,7 +52,7 @@ pub(super) fn workspace_heights(look: WorkspaceLook) -> RowHeights {
             // title line (change `shows-hero-season-sections` design D6).
             WorkspaceLook::Seasons => DETAILED_ROW_HEIGHT,
         },
-        heading: TRACKLIST_HEADER_HEIGHT,
+        heading: SECTION_HEADER_HEIGHT,
         // A Workspace body carries no section gap and no rename draft today;
         // the values are the Library list's, so a body that gains one paints
         // the same gap every other list paints.
