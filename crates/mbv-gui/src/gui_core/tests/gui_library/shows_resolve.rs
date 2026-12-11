@@ -10,6 +10,7 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use mbv_queue::TvContentMode;
+use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
 
 /// The stub's Shows library id.
@@ -143,6 +144,64 @@ fn an_upcoming_row_resolves_no_act() {
         ),
         None,
         "an Upcoming row's play control plays nothing"
+    );
+}
+
+/// Contract (change `shows-hero-season-sections` design D7): a season header's
+/// own Play, Enqueue, and Shuffle act on that season's id, the same three the
+/// tree's season rows take, while the Hero's own buttons keep acting on the
+/// picked series, whose folder paths expand it into every episode.
+#[test]
+fn a_season_headers_action_targets_that_season() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = series_tree_app();
+    let header = GuiRowKey::new("shows-season:season-1");
+    let season_row = |verb| GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Shows { lib_idx: 0 },
+        verb,
+        id: "season-1".to_string(),
+    };
+    let cases: [(&str, GuiRowActionId, GuiLibraryCommand); 3] = [
+        ("play", GuiRowActionId::Play, season_row(GuiRowVerb::Play)),
+        (
+            "enqueue",
+            GuiRowActionId::Enqueue,
+            season_row(GuiRowVerb::Queue(QueueInsertAt::Tail)),
+        ),
+        (
+            "shuffle",
+            GuiRowActionId::Shuffle,
+            GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Emby("season-1".into()),
+            },
+        ),
+    ];
+
+    for (control, action, expected) in cases {
+        let command = with_stub_gui(&mut app, |core| {
+            core.resolve_library_hero(&GuiHeroAct::Body(GuiListAct::RowAction(
+                header.clone(),
+                action,
+            )))
+        });
+        assert_eq!(
+            command,
+            Some(expected),
+            "a season header's {control} acts on its season"
+        );
+    }
+
+    let hero_play = with_stub_gui(&mut app, |core| {
+        core.resolve_library_hero(&GuiHeroAct::Action(GuiHeroActionId::new("play")))
+    });
+    assert_eq!(
+        hero_play,
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Shows { lib_idx: 0 },
+            verb: GuiRowVerb::Play,
+            id: "series-a".to_string(),
+        }),
+        "the Hero's own play still acts on the picked series"
     );
 }
 

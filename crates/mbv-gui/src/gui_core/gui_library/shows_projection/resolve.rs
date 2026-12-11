@@ -16,7 +16,8 @@
 //! Enqueue act on the picked series while the series Hero paints its seasons
 //! body and on the selected episode otherwise, its heart flips the item's
 //! favourite, and its body — the other Shows list — resolves the episode rows
-//! of every season section.
+//! of every season section and each season header's own Play, Enqueue, and
+//! Shuffle on that season.
 
 use super::super::GuiLibraryCommand;
 use crate::bridge::frame::hero::GuiHeroActionId;
@@ -30,8 +31,8 @@ use crate::gui_core::{
 use mbv_ui_msg::QueueInsertAt;
 
 use super::keys::{
-    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, series_row_id,
-    upcoming_row_id,
+    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id,
+    season_section_row_id, series_row_id, upcoming_row_id,
 };
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 
@@ -207,10 +208,9 @@ fn menu(list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand>
     })
 }
 
-/// A hover control's press (gui-row-hover-actions design D3, D4): Play and
-/// Enqueue run the commands the row's keys run, and Shuffle runs the row's own
-/// menu entry. A series and a season are collections, so their menu carries
-/// Shuffle; an episode is no collection, so its does not.
+/// A hover control's press on a tree row (gui-row-hover-actions design D3, D4):
+/// the item the row names, and whether that item is a collection whose menu
+/// carries Shuffle.
 fn row_action(
     lib_idx: usize,
     list: &GuiShowsProjection,
@@ -219,6 +219,20 @@ fn row_action(
 ) -> Option<GuiLibraryCommand> {
     let row = list_row(list, key)?;
     let item_id = row_item_id(&row)?;
+    let collection = matches!(row, ShowsListRow::Series(_) | ShowsListRow::Season(_));
+    item_action(lib_idx, item_id, collection, action)
+}
+
+/// The commands an item's hover control runs (gui-row-hover-actions design D3,
+/// D4): Play and Enqueue run the commands the row's keys run, and Shuffle runs
+/// the item's own menu entry, which only a collection — a series or a season —
+/// carries. Shows offers no delete control on an item.
+fn item_action(
+    lib_idx: usize,
+    item_id: String,
+    collection: bool,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
     match action {
         GuiRowActionId::Play => Some(play(lib_idx, &item_id)),
         GuiRowActionId::Enqueue => Some(row_act(
@@ -226,14 +240,10 @@ fn row_action(
             GuiRowVerb::Queue(QueueInsertAt::Tail),
             item_id,
         )),
-        GuiRowActionId::Shuffle => match row {
-            ShowsListRow::Series(_) | ShowsListRow::Season(_) => Some(GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Emby(item_id),
-            }),
-            ShowsListRow::Episode(_) | ShowsListRow::Item(_) | ShowsListRow::Premiere => None,
-        },
-        // Shows offers no delete control on a row.
-        GuiRowActionId::Delete => None,
+        GuiRowActionId::Shuffle if collection => Some(GuiLibraryCommand::Shuffle {
+            row: GuiLibraryMenuRow::Emby(item_id),
+        }),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
     }
 }
 
@@ -447,24 +457,34 @@ fn body_play(
     body_episode(hero, key).map(|episode_id| play(lib_idx, episode_id))
 }
 
-/// The body's hover controls: Play plays the episode, Enqueue appends it, and an
-/// episode is no collection, so it offers no Shuffle and no Delete.
+/// The body's hover controls (design D5; change `shows-hero-season-sections`
+/// design D7): a season header's Play, Enqueue, and Shuffle act on that season,
+/// the same three controls the tree's season rows take, while an episode row's
+/// Play and Enqueue act on the episode it names.
 fn body_row_action(
     lib_idx: usize,
     hero: Option<&GuiShowsHero>,
     key: &GuiRowKey,
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
-    let episode_id = body_episode(hero, key)?;
-    match action {
-        GuiRowActionId::Play => Some(play(lib_idx, episode_id)),
-        GuiRowActionId::Enqueue => Some(row_act(
-            lib_idx,
-            GuiRowVerb::Queue(QueueInsertAt::Tail),
-            episode_id.to_owned(),
-        )),
-        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    if let Some(season_id) = body_season(hero, key) {
+        return item_action(lib_idx, season_id.to_owned(), true, action);
     }
+    let episode_id = body_episode(hero, key)?;
+    item_action(lib_idx, episode_id.to_owned(), false, action)
+}
+
+/// The season a body header key names (change `shows-hero-season-sections`
+/// design D7): the section keys `keys::season_section_row_id` mints, matched
+/// inside the carried workspace. A key the carried workspace no longer holds
+/// names no season.
+fn body_season<'a>(hero: Option<&'a GuiShowsHero>, key: &GuiRowKey) -> Option<&'a str> {
+    let workspace = hero?.workspace.as_ref()?;
+    workspace
+        .seasons
+        .iter()
+        .find(|season| season_section_row_id(&season.season_id) == key.as_str())
+        .map(|season| season.season_id.as_str())
 }
 
 /// The episode the Hero's body carries under `key` (design D5): the rows of the
