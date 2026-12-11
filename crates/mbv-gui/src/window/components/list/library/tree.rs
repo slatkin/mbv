@@ -59,7 +59,7 @@ use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
 use super::rows::{opening_rail_entries, rail_entries};
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
-use super::view::{LIST_TOKENS, SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
+use super::view::{SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
 
 mod branch;
 pub(super) mod geometry;
@@ -496,7 +496,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            style: "{LIST_TOKENS}{tokens}",
+            style: "{tokens}",
             "data-library-tree": "",
             {library_list_header(frame, &state, &states, send)}
             {shell}

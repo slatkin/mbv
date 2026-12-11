@@ -1427,7 +1427,10 @@ button[data-control] {
 	--bar-lead-gap: 2px;
 	--bar-trail-gap: 2px;
 	--bar-fill: var(--canvas-dim);
-	--bar-border-bottom: 1px solid var(--canvas-border);
+	/* The band draws no rule under itself (user request 2026-12-11): the top bar
+	   and the Library panel below it meet flush, with no line between the bar
+	   and the list's heading line. */
+	--bar-border-bottom: 0;
 	--bar-title-flex: 1 1 0;
 	/* The bar's one control height (user request 2026-12-11): the route marks,
 	   the destination tabs, and the trail icons all paint their 6 px hover box
