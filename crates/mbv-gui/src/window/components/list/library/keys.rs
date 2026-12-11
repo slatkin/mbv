@@ -38,7 +38,7 @@
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
-    GuiChoiceId, GuiChoiceKey, GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
+    GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
 };
 use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
 use crate::bridge::keys::DomKey;
@@ -87,7 +87,7 @@ pub fn route_library_list_key(
     // pointer's marker, and its keys are this map's too.
     if let Some(body) = hero_body(section)
         && &body.id == id
-        && let Some(outcome) = route_body_key(key, pointer, body, id, link)
+        && let Some(outcome) = route_body_key(key, pointer, id, link)
     {
         return Some(outcome);
     }
@@ -163,14 +163,12 @@ fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
 
 /// Route one key over the Hero's body (design D7, task 8.3): Enter
 /// and `a` act on the row the pointer marks through the Hero's own identity,
-/// Left and Right step the body's one radio choice — the Shows season — while
-/// it carries one, and the movement keys change nothing, because the body
-/// keeps no cursor. Every other key falls through to the core, as the
-/// destination routes answer it today.
+/// and the movement keys change nothing, because the body keeps no cursor.
+/// Every other key falls through to the core, as the destination routes answer
+/// it today.
 fn route_body_key(
     key: &DomKey,
     pointer: &PointerTarget,
-    body: &GuiListFrame,
     id: &GuiListId,
     link: &CoreLink,
 ) -> Option<KeyOutcome> {
@@ -181,8 +179,6 @@ fn route_body_key(
     let act = match key.key.as_str() {
         "Enter" => row.map(GuiListAct::Activate),
         "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
-        "ArrowRight" | "ArrowLeft" => stepped_choice(body, key.key == "ArrowRight")
-            .map(|(choice, entry)| GuiListAct::Choose(choice, entry)),
         // The body keeps no cursor: any other key of the Library's answers
         // nothing, so it falls through to the destination route and the core.
         _ => return None,
@@ -194,17 +190,4 @@ fn route_body_key(
         });
     }
     Some(KeyOutcome::Handled)
-}
-
-/// The body's one radio choice stepped to the checked entry's neighbour
-/// (design D7): the choice's id and the neighbour entry's key. `None` while
-/// the body carries no radio choice, the checked entry is the end the step
-/// runs past, or the body carries none at all — the step clamps, as the
-/// season step did.
-fn stepped_choice(body: &GuiListFrame, next: bool) -> Option<(GuiChoiceId, GuiChoiceKey)> {
-    let choice = body.header.choices.first()?;
-    let at = choice.entries.iter().position(|entry| entry.checked)?;
-    let neighbour = if next { at + 1 } else { at.checked_sub(1)? };
-    let entry = choice.entries.get(neighbour)?;
-    Some((choice.id.clone(), entry.key.clone()))
 }

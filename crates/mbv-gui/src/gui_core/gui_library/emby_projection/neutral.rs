@@ -299,7 +299,6 @@ pub(in crate::gui_core::gui_library) fn view_choice(
 ) -> GuiChoiceFrame {
     GuiChoiceFrame {
         id: GuiChoiceId::new(VIEW_CHOICE_ID),
-        heading: None,
         label: active.label().to_owned(),
         mark: GuiChoiceMarkFrame::Radio,
         filter: None,

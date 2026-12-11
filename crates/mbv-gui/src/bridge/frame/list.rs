@@ -555,18 +555,14 @@ pub struct GuiChoiceFilterFrame {
     pub placeholder: String,
 }
 
-/// One dropdown's data (design D6): the control's identity, the static word
-/// that leads it, its trigger label, the mark its entries paint, the filter
-/// row its open menu paints, and the entries themselves. The window paints the
-/// menu through MENU and sends a press back as `Choose` (design D7).
+/// One dropdown's data (design D6): the control's identity, its trigger label,
+/// the mark its entries paint, the filter row its open menu paints, and the
+/// entries themselves. The window paints the menu through MENU and sends a
+/// press back as `Choose` (design D7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiChoiceFrame {
     /// The control's identity.
     pub id: GuiChoiceId,
-    /// The static word the band paints before the trigger: a choice's group
-    /// name, such as `Season`, which the trigger then leaves out of its own
-    /// label. `None` paints no word.
-    pub heading: Option<String>,
     /// The trigger's label.
     pub label: String,
     /// The mark each entry paints.

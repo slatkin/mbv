@@ -1,9 +1,9 @@
 //! The Library dropdown's shared presentation (gui-collection-dropdown design
 //! D6, D8): the borderless trigger in CONTROL BASE's trigger pill and the
-//! MENU popover under it. The collection dropdown, the view dropdown, the Mini
-//! arrangement's destination dropdown, and the Shows Hero's season dropdown
-//! supply the label, the entries, the hooks, and the callbacks; this component
-//! owns no destination vocabulary and no selection rule. The collection
+//! MENU popover under it. The collection dropdown, the view dropdown, and the
+//! Mini arrangement's destination dropdown supply the label, the entries, the
+//! hooks, and the callbacks; this component owns no destination vocabulary and
+//! no selection rule. The collection
 //! dropdown keeps its filter; the others omit it, so a view press replaces the
 //! active entry and closes the popover.
 //!
@@ -13,9 +13,7 @@
 //!
 //! The dropdown paints the same box wherever it sits — the one trigger look
 //! `assets/app.css`'s `trigger` pill carries, which is the Queue header's
-//! dropdown box — and a consumer that names a group paints its static word
-//! before the trigger (`heading`), so the trigger's own label stays the chosen
-//! value alone.
+//! dropdown box — and the trigger's own label is the chosen value alone.
 
 use dioxus_native::prelude::*;
 
@@ -43,10 +41,6 @@ fn trailing_shift(trigger_right: f32) -> f32 {
 /// The props of the one dropdown presentation.
 #[derive(Props, Clone, PartialEq)]
 pub struct LibraryDropdownProps {
-    /// The static word the band paints before the trigger, when the trigger's
-    /// label is the choice's value alone (the Shows Hero's `Season`).
-    #[props(default)]
-    pub heading: Option<String>,
     /// The trigger's label, naming the active choice.
     pub label: String,
     /// Whether the popover paints.
@@ -83,7 +77,6 @@ pub struct LibraryDropdownProps {
 impl std::fmt::Debug for LibraryDropdownProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LibraryDropdownProps")
-            .field("heading", &self.heading)
             .field("label", &self.label)
             .field("open", &self.open)
             .field("entries", &self.entries)
@@ -176,7 +169,6 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
     let menu_attrs = vec![Attribute::new(props.menu_attr, "", None, false)];
     let label = props.label;
     let aria_label = props.aria_label;
-    let heading = props.heading;
     let entries = props.entries;
     let filter = props.filter;
     rsx! {
@@ -198,16 +190,6 @@ pub fn LibraryDropdown(props: LibraryDropdownProps) -> Element {
                     event.stop_propagation();
                     on_inside_press.call(());
                 },
-                // The group's static word leads the trigger, so the trigger's
-                // own label stays the chosen value alone.
-                if let Some(heading) = heading {
-                    span {
-                        class: "flex-none",
-                        style: "color: var(--canvas-muted); font-size: 13px;",
-                        "data-library-choice-heading": "",
-                        "{heading}"
-                    }
-                }
                 Pill {
                     label,
                     kind: PillKind::Trigger,

@@ -1,6 +1,6 @@
 //! WORKSPACE's header (design D4): the body frame's own header facts over the
-//! table — the dropdowns the frame carries (the Shows body's season choice)
-//! as MENU data — and the column header row the table paints above its rows.
+//! table — the dropdowns the frame carries, as MENU data — and the column
+//! header row the table paints above its rows.
 //!
 //! A Hero's list band paints the column header row and the artist page's body
 //! does not (change `artist-page-album-sections` design D2): the `Table` look's
@@ -11,8 +11,7 @@
 //! the HERO section over the table paints (`view`'s [`body_title`]), so the
 //! title cannot drift from the section header that carries it. A loading
 //! notice replaces only the column header row, as the former table's loading
-//! line did; the dropdowns stay painted, so a season choice remains available
-//! while its fetch lands.
+//! line did; the dropdowns stay painted.
 //!
 //! The column header row takes no press: `#`, `TITLE`, and `TIME` name the
 //! columns, and no control hides in them (design D4).
@@ -34,10 +33,6 @@ use super::view::WorkspaceLook;
 /// line; the dropdowns never do. The names follow the table's own fit (design
 /// D12), so `TIME` goes exactly when the rows' duration goes, and `#` and
 /// `TITLE` always stay. A `Tracklist` body paints no names at all (design D2).
-///
-/// A dropdown leads the band: its trigger and its open popover sit at the
-/// band's left edge, unlike the list header's trailing slot (user request
-/// 2026-12-11).
 pub(super) fn workspace_header(
     frame: &GuiListFrame,
     state: &ListState,
@@ -50,10 +45,7 @@ pub(super) fn workspace_header(
         .header
         .choices
         .iter()
-        .map(|choice| LibraryDropdownProps {
-            align_end: false,
-            ..choice_dropdown(choice, state, &frame.id, states, send)
-        })
+        .map(|choice| choice_dropdown(choice, state, &frame.id, states, send))
         .collect();
     rsx! {
         div {
