@@ -167,6 +167,13 @@ a `WindowRoute` value that the daemon sets and clears on the Player through a
 the holder's ctrl client id and the sender the route `StartFn` uses for the
 core request. A run that already started keeps its host until it ends.
 
+The cold start has one more host source: a pre-warmed session
+(`pre_warmed_mpv`, taken at every cold start in `submit.rs` and used by
+`run_player_thread` without reaching `start_session`). A run that would take
+the route never consumes it — the pre-warmed child is dropped instead — so
+the first video run after Owner start still plays on the route when the audio
+pipe pre-warmed a headless child.
+
 ### D6. The ctrl vocabulary
 
 Additive within protocol version 10, behind `CTRL_CAP_WINDOW_VIDEO_ROUTE =

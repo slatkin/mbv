@@ -78,6 +78,12 @@ While the Owner holds a route and its playback output is local playback, the Own
 - **WHEN** a window offers the route
 - **THEN** that run continues in its child, and the next video run takes the route
 
+#### Scenario: A pre-warmed child is waiting
+
+- **GIVEN** the audio pipe is configured, so a pre-warmed headless `mpv` child exists, and the Owner holds a route
+- **WHEN** a run starts for a video item
+- **THEN** the run plays on the route and the pre-warmed child is dropped, not consumed
+
 ### Requirement: A run on the route behaves as a run in a child
 
 A run on the route SHALL keep every behavior of a local Playback run: commands from any Client, position, progress reports, resume, track choice, completion, and advance on a natural end. Each run SHALL get a new mpv core in the window, made with the options a child would get, and that core SHALL end with its run.
