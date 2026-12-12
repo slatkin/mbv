@@ -260,13 +260,15 @@ window closes.
 
 ### D10. The GUI renders on wgpu's GL backend
 
-`main` sets `WGPU_BACKEND=gl` as one of its first statements, before any
-thread spawns, beside the existing `FONTCONFIG_FILE` set and with the same
-safety comment, unless the user already set `WGPU_BACKEND`. The route is
-offered only when the active adapter's backend is `wgpu::Backend::Gl`, so a
-user override to Vulkan leaves the setting with no effect and the mpv window in
-use. The GL backend is used whether or not the setting is on, because the
-backend is chosen once at start and the setting changes at run time.
+**Blocked.** `wgpu_context` 0.11 builds its `wgpu::Instance` with
+`display: None` (`wgpu_context-0.11.0/src/lib.rs:119-133`), so wgpu-hal's
+gles adapter picks the surfaceless EGL platform and cannot configure a Wayland
+surface: `RequestAdapterError(NotFound { active_backends: GL,
+incompatible_surface_backends: GL })`. The unconditional `WGPU_BACKEND=gl`
+forcing is removed until display-handle support lands in
+`wgpu_context`/`anyrender_vello_gpu`. The `renders_on_gl` gate keeps the route
+offer off on a non-GL renderer, so the route is never offered on the default
+Vulkan backend and the separate mpv window stays in use.
 
 *Alternatives rejected:* GL into a dmabuf imported into Vulkan (a large amount
 of unsafe EGL and Vulkan interop code for the same result); software rendering
