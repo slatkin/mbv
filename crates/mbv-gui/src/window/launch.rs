@@ -33,6 +33,8 @@ use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
+use crate::window::video_route::{FrameWake, VideoRoute};
+use anyrender::RenderContext as _;
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -47,7 +49,8 @@ use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
-    DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
+    DeviceHandle, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig,
+    RendererOptions,
 };
 use redock_guard::{RedockGuard, focus_lost};
 
@@ -94,6 +97,22 @@ pub enum ShellCommand {
     /// Only a pinned window toggles (`toggle_pinned_window`), so the gate is
     /// always pinned.
     PanelToggled,
+}
+
+/// The embedder event libmpv's update callback sends (`add-gui-inline-video`
+/// design D9): the run's core has a frame the window can draw. The callback runs
+/// on mpv's render thread, so it sends this event and nothing else, and
+/// [`MbvApplication::render_video_frame`] draws the frame on the main thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoFrameEvent;
+
+impl VideoFrameEvent {
+    /// The frame wake the route installs on its render context (design D9).
+    #[must_use]
+    pub fn wake(proxy: &BlitzShellProxy) -> FrameWake {
+        let proxy = proxy.clone();
+        Arc::new(move || proxy.send_event(BlitzShellEvent::embedder_event(Self)))
+    }
 }
 
 /// The dioxus-native application, owned by this crate (D5): the copy of
@@ -519,10 +538,45 @@ impl ApplicationHandler for MbvApplication {
                         self.redock(event_loop, redock);
                     } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
                         self.handle_shell_command(event_loop, *command);
+                    } else if event.downcast_ref::<VideoFrameEvent>().is_some() {
+                        self.render_video_frame();
                     }
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
             }
+        }
+    }
+}
+
+impl MbvApplication {
+    /// Render the frame the core announced (`add-gui-inline-video` design D9).
+    ///
+    /// The route sits in the root scope, which a re-dock keeps, and the window's
+    /// device comes from its renderer's own context. The route renders the frame
+    /// into its texture — the mpv calls, the adapter-context lock and the bind of
+    /// framebuffer 0 are its own — and answers `true` only when a stage widget
+    /// shows that texture, so an unmounted stage costs the window no frame.
+    fn render_video_frame(&mut self) {
+        let Some(window_id) = self.current_window else {
+            return;
+        };
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
+        };
+        // `None` while the renderer is suspended, which a re-dock's old window
+        // is: the frame arrives again once the new one resumes.
+        let Some(device) = device_handle(&view.renderer) else {
+            return;
+        };
+        let route = view
+            .downcast_doc_mut::<DioxusDocument>()
+            .vdom
+            .in_scope(ScopeId::ROOT, try_consume_context::<VideoRoute>);
+        let Some(route) = route else {
+            return;
+        };
+        if route.frame(&device) {
+            view.request_redraw();
         }
     }
 }
@@ -542,6 +596,19 @@ fn provide_window_contexts(
         .in_scope(ScopeId::ROOT, move || provide_context(renderer));
     doc.vdom
         .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
+}
+
+/// The window's device, as its renderer carries it (`add-gui-inline-video`
+/// design D9): the renderer's own context is the `DeviceHandle` the video
+/// route's render context and frame texture are made on. `None` while the
+/// renderer is suspended (a window a re-dock replaced) or on a backend that
+/// hands out none.
+fn device_handle(renderer: &DioxusNativeWindowRenderer) -> Option<DeviceHandle> {
+    renderer
+        .renderer_specific_context()?
+        .downcast::<DeviceHandle>()
+        .ok()
+        .map(|device| *device)
 }
 
 /// Give the root element the DOM focus back when it sits outside the window's

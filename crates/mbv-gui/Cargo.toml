@@ -136,6 +136,11 @@ pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.2", default-fe
 libmpv2 = { version = "=7.0.1" }
 wgpu = { version = "=30.0.2", features = ["gles"] }
 glow = { version = "=0.17.0" }
+# The renderer's own context (`add-gui-inline-video` design D9): the trait whose
+# `renderer_specific_context()` hands out the `DeviceHandle` the video route
+# makes its render context and frame texture on. The version `vello-gpu` builds
+# with, so the trait and the renderer are one copy.
+anyrender = { version = "=0.15.1" }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build
@@ -176,7 +181,6 @@ mbv-subsonic = { path = "../mbv-subsonic" }
 # versions are the window stack's own (`Cargo.lock`), and `blitz-paint`'s
 # `svg` feature is the one the window builds with.
 blitz-paint = { version = "=0.3.0-beta.6" }
-anyrender = { version = "=0.15.1" }
 kurbo = { version = "=0.13.1" }
 rstest.workspace = true
 # The `sections` bench times one core step per fixture (design D12 of

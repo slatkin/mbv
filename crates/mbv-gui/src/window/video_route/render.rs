@@ -35,6 +35,20 @@ const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// flipped for the widget to sample it the right way up.
 const FLIP_Y: bool = true;
 
+/// The extent a frame renders at while no stage shows it (design D9), and the
+/// window's stand-in for `MPV_RENDER_PARAM_SKIP_RENDERING`. That parameter is
+/// valid for `mpv_render_context_render()` only, and libmpv2 7.0.1's
+/// `RenderContext::render` builds its own parameter array (the framebuffer and
+/// the flip) with no way to add one; `set_parameter` cannot carry a per-render
+/// parameter, and the raw context it would take is private to that crate. A
+/// skipped render is not an option either: mpv's video output waits for the
+/// embedder's render, and not calling it makes mpv log that render is not
+/// being called and drop frames. A two-pixel target keeps the one thing that
+/// parameter buys — the video output consumes the frame and keeps its pace —
+/// while the scalers cover two pixels, so the GPU does no work of consequence.
+/// Two, not one, so a 4:2:0 chroma plane is still a whole pixel.
+const HIDDEN_EXTENT: (i32, i32) = (2, 2);
+
 /// The EGL instance of a wgpu adapter's GL context, as the raw pointer mpv's
 /// init params carry. The adapter context outlives every render context the
 /// route makes (it belongs to the device the route holds a handle of).
@@ -116,11 +130,16 @@ impl GlRender {
     /// the texture are re-made on it first, and the core keeps running. A target
     /// size that changed re-creates the texture, and no target size draws
     /// nothing, because there is no box to draw for yet.
+    ///
+    /// An unmounted stage draws at [`HIDDEN_EXTENT`] instead: the frame reaches
+    /// the core's own pace with almost no GPU work, and the first mounted frame
+    /// draws the texture in full again.
     pub(super) fn frame(
         &mut self,
         core: &Mpv,
         device: &DeviceHandle,
         target: Option<FrameSize>,
+        mounted: bool,
     ) -> bool {
         if adapter_context(&self.device) != adapter_context(device) {
             self.renew(core, device);
@@ -128,10 +147,19 @@ impl GlRender {
         let Some(size) = target else {
             return false;
         };
-        if let Err(error) = self.ensure_target(size) {
-            tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
-            return false;
-        }
+        let extent = if mounted {
+            if let Err(error) = self.ensure_target(size) {
+                tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
+                return false;
+            }
+            let Some(extent) = frame_extent(size) else {
+                tracing::debug!(target: "gui_video", "the stage box is too large for a frame");
+                return false;
+            };
+            extent
+        } else {
+            HIDDEN_EXTENT
+        };
         let Some(framebuffer) = self.target.as_ref().map(|target| target.framebuffer) else {
             return false;
         };
@@ -141,10 +169,7 @@ impl GlRender {
         let Some(context) = self.context.as_ref() else {
             return false;
         };
-        let Some((width, height)) = frame_extent(size) else {
-            tracing::debug!(target: "gui_video", "the stage box is too large for a frame");
-            return false;
-        };
+        let (width, height) = extent;
         let drawn = self.with_gl(|gl| {
             let Ok(update) = context.update() else {
                 return false;

@@ -24,7 +24,8 @@
 //!
 //! - the request handler starts a run with [`VideoRoute::start`];
 //! - the frame event drains and renders with [`VideoRoute::frame`], and asks
-//!   the window for a redraw when it returns `true` (task 8.3). Both need the
+//!   the window for a redraw when it returns `true` (task 8.3; the event and
+//!   the wake that sends it are `launch::VideoFrameEvent`). Both need the
 //!   window's device: `anyrender::RenderContext::renderer_specific_context()`
 //!   on the window renderer, downcast to `dioxus_native::DeviceHandle`;
 //! - the stage widget reports its box's physical pixels with
@@ -173,9 +174,10 @@ impl Run {
     }
 
     /// Render the core's next frame into the route's texture (design D9).
-    /// `true` when a frame went into it.
-    fn frame(&mut self, device: &DeviceHandle, target: Option<FrameSize>) -> bool {
-        self.render.frame(self.core.mpv(), device, target)
+    /// `true` when a frame went into it, at the stage's size or, while no stage
+    /// shows it, at the hidden one.
+    fn frame(&mut self, device: &DeviceHandle, target: Option<FrameSize>, mounted: bool) -> bool {
+        self.render.frame(self.core.mpv(), device, target, mounted)
     }
 }
 
@@ -327,8 +329,9 @@ impl VideoRoute {
 
     /// Render the frame the core announces into the route's texture (design
     /// D9). `true` when a frame went in *and* a stage shows it, so the window
-    /// paints; the core keeps its pace and the position advances either way. A
-    /// route with no run, no target size, or no frame due draws nothing.
+    /// paints; an unmounted stage still renders, at the hidden extent, so the
+    /// core keeps its pace and the position advances either way. A route with
+    /// no run, no target size, or no frame due draws nothing.
     ///
     /// It drains the worker's reports first, so the one call a frame event makes
     /// reads the video the frame belongs to; a window that wants the size change
@@ -342,7 +345,7 @@ impl VideoRoute {
         let Some(run) = state.run.as_mut() else {
             return false;
         };
-        run.frame(device, target) && mounted
+        run.frame(device, target, mounted) && mounted
     }
 }
 
