@@ -123,6 +123,19 @@ time = { workspace = true, features = ["local-offset"] }
 # feature builds no tray, daemon socket, or TOML/JSON code, and the GUI never
 # runs the pinwin executable.
 pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.2", default-features = false, features = ["embed"] }
+# The inline video stage (`add-gui-inline-video` design D14): mpv's render API
+# in this process, painting into a `wgpu` texture the window's renderer draws.
+# Default features keep `render`, whose `RenderParam` carries the wayland
+# display and the block-for-target-time and skip-rendering flags. The pins are
+# not the latest on purpose and move only with the Blitz stack (ADR 0039):
+# `wgpu` must be the one `anyrender_vello_gpu` and `wgpu_context` build, so a
+# `DeviceHandle`'s types are this crate's types, and `glow` must be the one
+# `wgpu-hal` derefs `AdapterContextLock` to. `gles` builds the GL backend the
+# window renders on (design D10), which is the backend the stage shares its
+# texture through.
+libmpv2 = { version = "=7.0.1" }
+wgpu = { version = "=30.0.2", features = ["gles"] }
+glow = { version = "=0.17.0" }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build
@@ -189,7 +202,7 @@ maintainer = "slatkin <slatkin@gmail.com>"
 copyright = "2024, slatkin"
 license-file = ["../../LICENSE", "0"]
 extended-description = "mpv/Emby and Audiobookshelf front-end. Runs mpv in a child process for playback, syncs position with Emby, and supports full remote control via Emby's websocket API."
-depends = "mpv, libc6, pipewire, libpipewire-0.3-0, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libfontconfig1, libvulkan1"
+depends = "mpv, libmpv2, libc6, pipewire, libpipewire-0.3-0, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libfontconfig1, libvulkan1"
 section = "video"
 priority = "optional"
 assets = [

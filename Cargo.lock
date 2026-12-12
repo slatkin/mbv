@@ -1132,7 +1132,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.117",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -3029,6 +3029,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "libmpv2"
+version = "7.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e0af058d13863e58383df4a2b4f5242815afada24506cba24ea049683b9c80"
+dependencies = [
+ "libmpv2-sys",
+]
+
+[[package]]
+name = "libmpv2-sys"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edb32cabe7176b7d270b0dca6ff418b75187ae8d3854423e3d06fbff376841e4"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3496,8 +3511,10 @@ dependencies = [
  "dioxus-native",
  "futures-channel",
  "futures-util",
+ "glow",
  "image",
  "kurbo",
+ "libmpv2",
  "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
@@ -3534,6 +3551,7 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "usvg",
+ "wgpu 30.0.2",
 ]
 
 [[package]]
