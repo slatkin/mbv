@@ -51,6 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
+use crate::window::video_route::VideoRoute;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use render::{
@@ -242,6 +243,13 @@ pub fn App() -> Element {
     let drag_session = use_hook(|| ListDragSession::new(Some(drag_gesture), Arc::clone(&clock)));
     provide_context(drag_session.clone());
     drag::use_autoscroll(drag_session.clone());
+    // The window's video route (`add-gui-inline-video` design D8): the
+    // root-scope value that hosts a video run's mpv core, its render context,
+    // and the frame texture the stage widget samples. The Pin or Unpin re-dock
+    // keeps the `VirtualDom`, so the route survives it and re-creates its
+    // render context on the new window's device (design D9).
+    let video_route = use_hook(VideoRoute::new);
+    provide_context(video_route.clone());
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections

@@ -35,3 +35,4 @@ pub(crate) mod test_fixture;
 pub mod theme;
 pub mod time;
 pub mod truncate;
+pub mod video_route;
