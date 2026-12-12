@@ -32,7 +32,9 @@ use mimalloc::MiMalloc;
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-use mbv_client_core::ACTIVATION_TOKEN_ENV;
+/// The environment variable a compositor sets to the activation token of the
+/// launch it started (`add-gui-inline-video` design D17).
+const ACTIVATION_TOKEN_ENV: &str = "XDG_ACTIVATION_TOKEN";
 
 fn main() {
     // The launch's start instant, before anything else runs: every startup mark
@@ -63,6 +65,7 @@ fn main() {
         return;
     }
     reject_bitmap_emoji_font();
+    render_on_gl_backend();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
     // inherits it, and the first Owner Hello presents it.
@@ -127,7 +130,28 @@ fn main() {
             });
         }
     });
-    let start = load_pin_start();
+    // The startup state (`gui-pin-window` design D4 step 3), loaded once before
+    // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
+    // settings a pinned window docks with. The core thread reads the same launch
+    // state file itself; that second read is intended. A configuration that
+    // fails to load leaves the panel defaults.
+    let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
+    let widths = mbv_config::load_gui_panel_widths();
+    let panel = match mbv_config::load_config() {
+        Ok(config) => config.panel,
+        Err(error) => {
+            tracing::warn!(
+                target: "gui_pin",
+                error = %error,
+                "configuration failed to load; the panel uses its defaults"
+            );
+            PanelConfig::default()
+        }
+    };
+    // `--pin` starts the window pinned (the Owner's Tray Pin with no GUI attached
+    // launches it so, `gui-pin-window` design D13). A saved pinned bit does the same.
+    let pin_at_start = launch_state.pinned || std::env::args().skip(1).any(|arg| arg == "--pin");
+    let start = PinStart::new(panel, widths, pin_at_start);
     // The panel host (D4 steps 4 and 5): the proxy starts before the event loop,
     // and its client end becomes the window's Wayland connection.
     let pin = start_panel_host();
@@ -139,19 +163,8 @@ fn main() {
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle) = mbv_gui::core_thread::spawn(
-        sink,
-        quit,
-        pin_toggle,
-        window_video,
-        focus_window,
-        Box::new({
-            let events = events.clone();
-            move || {
-                let _ = events.unbounded_send(WindowEvent::StopVideoRoute);
-            }
-        }),
-    );
+    let (core, core_handle) =
+        mbv_gui::core_thread::spawn(sink, quit, pin_toggle, window_video, focus_window);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
@@ -294,29 +307,17 @@ fn reject_bitmap_emoji_font() {
     unsafe { std::env::set_var("FONTCONFIG_FILE", &path) };
 }
 
-/// The startup state (`gui-pin-window` design D4 step 3): the saved pinned bit,
-/// the saved widths, and the `[panel]` settings a pinned window docks with.
-fn load_pin_start() -> PinStart {
-    let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
-    let widths = mbv_config::load_gui_panel_widths();
-    let panel = match mbv_config::load_config() {
-        Ok(config) => config.panel,
-        Err(error) => {
-            tracing::warn!(
-                target: "gui_pin",
-                error = %error,
-                "configuration failed to load; the panel uses its defaults"
-            );
-            PanelConfig::default()
-        }
-    };
-    let pin_at_start = launch_state.pinned || std::env::args().skip(1).any(|arg| arg == "--pin");
-    PinStart::new(panel, widths, pin_at_start)
+/// Point wgpu at its GL backend (`add-gui-inline-video` design D10): the inline
+/// video stage hands mpv's frames to the window as GL textures, so both must
+/// run on GL. Runs before any thread spawns, and a user-set `WGPU_BACKEND`
+/// wins over mbv's rule — a user on another backend keeps the separate mpv
+/// window in use instead of the stage.
+fn render_on_gl_backend() {
+    if std::env::var_os("WGPU_BACKEND").is_some() {
+        return;
+    }
+    // Safety: main's early statements — no thread has spawned, so the
+    // environment is still single-threaded, and wgpu reads the variable when it
+    // picks its backend, which is necessarily later.
+    unsafe { std::env::set_var("WGPU_BACKEND", "gl") };
 }
-
-// GL backend forcing is removed: wgpu_context 0.11 builds its wgpu Instance
-// with `display: None`, so wgpu-hal's gles adapter picks the surfaceless EGL
-// platform and cannot configure a Wayland surface (`RequestAdapterError
-// (NotFound { active_backends: GL, incompatible_surface_backends: GL })`).
-// Inline video waits on display-handle support in wgpu_context/anyrender_vello_gpu.
-// The `renders_on_gl` gate keeps the route offer off on non-GL renderers.
