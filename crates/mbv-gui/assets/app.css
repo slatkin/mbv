@@ -685,7 +685,7 @@ button[data-control] {
 
 /* The Library top bar's routes and the Queue header's controls. The top bar
    icons sit in the header's 56 px band: the Home and Playlists marks in a
-  44 px wide box, the Settings cog and the Pin control in a 34 px one. Every
+  36 px wide box, the Settings cog and the Pin control in a 28 px one. Every
    control in that band paints the same 34 px hover box height
   (`--top-bar-control-height`, the cog's), so no two hovers in the bar differ
   (user request 2026-12-11). The Queue
@@ -698,7 +698,7 @@ button[data-control] {
    look. */
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"] {
-	--control-width: 44px;
+	--control-width: 36px;
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0;
 	--control-radius: 6px;
@@ -710,7 +710,7 @@ button[data-control] {
 }
 
 [data-control="icon"][data-control-kind="top-bar-trail"] {
-	--control-width: 34px;
+	--control-width: 28px;
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0;
 	--control-radius: 6px;
@@ -771,7 +771,7 @@ button[data-control] {
    neighbour needs. */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
-	--control-padding: 0 12px;
+	--control-padding: 0 10px;
 	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
@@ -1423,9 +1423,13 @@ button[data-control] {
 [data-bar="top-bar"] {
 	--bar-height: 56px;
 	--bar-padding: 0 12px 0 8px;
-	--bar-gap: 2px;
-	--bar-lead-gap: 2px;
-	--bar-trail-gap: 2px;
+	/* The bar's own controls hold no space between them (user request
+	   2026-12-12): each control's own 18 px glyph and hover box carry the
+	   separation, so the routes, the tabs, and the trail icons read as one
+	   run instead of one control per gap. */
+	--bar-gap: 0;
+	--bar-lead-gap: 0;
+	--bar-trail-gap: 0;
 	--bar-fill: var(--canvas-dim);
 	/* The band draws no rule under itself (user request 2026-12-11): the top bar
 	   and the Library panel below it meet flush, with no line between the bar
