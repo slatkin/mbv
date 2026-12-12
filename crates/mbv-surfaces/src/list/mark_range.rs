@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
-use super::MarkSelectionState;
+use super::{MarkSelection, MarkSelectionState};
 
 /// One list's mark range: the marks, the set an extension keeps, and the row
 /// it extends from.
@@ -33,7 +33,7 @@ impl<T> Default for MarkRange<T> {
     }
 }
 
-impl<T: Clone + Eq + Hash> MarkRange<T> {
+impl<T> MarkRange<T> {
     /// A range with no marks.
     #[must_use]
     pub fn new() -> Self {
@@ -57,7 +57,18 @@ impl<T: Clone + Eq + Hash> MarkRange<T> {
     pub fn len(&self) -> usize {
         self.marks.len()
     }
+}
 
+impl<T: PartialEq> MarkRange<T> {
+    /// Discard every mark, the frozen set, and the anchor.
+    pub fn clear(&mut self) {
+        self.marks.clear();
+        self.frozen.clear();
+        self.anchor = None;
+    }
+}
+
+impl<T: Clone + Eq + Hash> MarkRange<T> {
     /// Whether `key` is marked.
     #[must_use]
     pub fn contains(&self, key: &T) -> bool {
@@ -75,6 +86,19 @@ impl<T: Clone + Eq + Hash> MarkRange<T> {
     /// plain press replaces it.
     pub fn select(&mut self, key: &T) {
         self.clear();
+        self.anchor = Some(key.clone());
+    }
+
+    /// Begin an extension at `key`: a range with no marks holds `key` alone, a
+    /// range that already holds marks keeps them frozen, and `key` anchors the
+    /// next extension.
+    pub fn begin_extension(&mut self, key: &T) {
+        if self.marks.is_empty() {
+            self.marks.set_targets([key.clone()]);
+            self.frozen.clear();
+        } else {
+            self.frozen = self.marks.targets().to_vec();
+        }
         self.anchor = Some(key.clone());
     }
 
@@ -159,10 +183,20 @@ impl<T: Clone + Eq + Hash> MarkRange<T> {
             self.anchor = reanchor.cloned();
         }
     }
+}
 
-    /// Discard every mark, the frozen set, and the anchor.
-    pub fn clear(&mut self) {
-        self.marks.clear();
+impl<Target: PartialEq> MarkSelection<Target> for MarkRange<Target> {
+    fn mark_selection(&self) -> &MarkSelectionState<Target> {
+        &self.marks
+    }
+
+    fn mark_selection_mut(&mut self) -> &mut MarkSelectionState<Target> {
+        &mut self.marks
+    }
+
+    /// A raw mutation leaves the extent unknown, so no frozen set and no
+    /// anchor survive it.
+    fn after_mark_mutation(&mut self) {
         self.frozen.clear();
         self.anchor = None;
     }

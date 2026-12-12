@@ -9,11 +9,12 @@
 
 use mbv_ui_model::media_list::{MediaListRow, MediaListTitleReveal, SelectionOrigin};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, SelectionSummary};
+use std::hash::Hash;
 use std::time::Instant;
 
 use crate::list::{
-    Cursored, MarkSelection, MarkSelectionState, Row, RowFlow, ViewportAnchor, Viewported,
-    scrolled_viewport_offset,
+    Cursored, MarkRange, MarkSelection, MarkSelectionState, Row, RowFlow, ViewportAnchor,
+    Viewported, scrolled_viewport_offset,
 };
 
 mod selection;
@@ -68,12 +69,9 @@ pub struct MediaList<Target> {
     /// Display-row index parked at the viewport top. Height-aware clamping
     /// happens in `resolve_viewport` at paint time.
     scroll: usize,
-    /// Stable targets selected for a bulk action, in selection order.
-    multi_selection: MarkSelectionState<Target>,
-    /// The stable target from which range selection is extended.
-    selection_anchor: Option<Target>,
-    /// Selection retained when a live range is re-anchored or extended.
-    frozen_selection: Vec<Target>,
+    /// The marks: the marked rows, the set an extension keeps, and the row it
+    /// extends from.
+    marks: MarkRange<Target>,
     /// Whether cursor movement currently recomputes the anchored range.
     live_range: bool,
     /// The list's title-reveal policy (see [`MediaListTitleReveal`]).
@@ -99,9 +97,7 @@ impl<Target> MediaList<Target> {
             selectable: Vec::new(),
             cursor: 0,
             scroll: 0,
-            multi_selection: MarkSelectionState::new(),
-            selection_anchor: None,
-            frozen_selection: Vec::new(),
+            marks: MarkRange::new(),
             live_range: false,
             title_reveal: MediaListTitleReveal::Always,
             marquee_text: String::new(),
@@ -141,7 +137,7 @@ impl<Target> MediaList<Target> {
     pub fn paint_borrow(&mut self) -> MediaListPaintBorrow<'_, Target> {
         MediaListPaintBorrow {
             rows: &self.rows,
-            multi_selection: self.multi_selection.targets(),
+            multi_selection: self.marks.marks(),
             title_reveal: self.title_reveal,
             marquee_text: &mut self.marquee_text,
             marquee_started_at: &mut self.marquee_started_at,
@@ -194,13 +190,13 @@ impl<Target> MediaList<Target> {
     /// Stable targets currently selected for a bulk action.
     #[must_use]
     pub fn multi_selection(&self) -> &[Target] {
-        self.multi_selection.targets()
+        self.marks.marks()
     }
 
     /// A non-empty multi-selection is Visual mode.
     #[must_use]
     pub fn is_visual_mode(&self) -> bool {
-        !self.multi_selection.is_empty()
+        !self.marks.is_empty()
     }
 
     /// Whether cursor movement currently recomputes the anchored range.
@@ -291,7 +287,7 @@ impl<Target> MediaList<Target> {
     }
 }
 
-impl<Target: Clone + Eq> MediaList<Target> {
+impl<Target: Clone + Eq + Hash> MediaList<Target> {
     /// The neutral visual-mode key rule (moved from the destination-side
     /// carrier, extract-client-core row 4.3): Ctrl+A selects every row, Shift+V
     /// begins Visual mode at the cursor, and inside Visual mode an unmodified
@@ -326,7 +322,7 @@ impl<Target: Clone + Eq> MediaList<Target> {
 
     fn outcome(&self, marks_replaced: bool) -> VisualKeyOutcome {
         VisualKeyOutcome {
-            selected: self.multi_selection.len(),
+            selected: self.marks.len(),
             marks_replaced,
         }
     }
@@ -381,7 +377,7 @@ impl<Target: Clone + Eq> MediaList<Target> {
         viewport_len: usize,
     ) -> MediaListTransition<Target> {
         let before = self.selected_target().cloned();
-        let before_count = self.multi_selection.len();
+        let before_count = self.marks.len();
         let extends_range = matches!(
             operation,
             MediaListOperation::Move(_)
@@ -469,7 +465,7 @@ impl<Target: Clone + Eq> MediaList<Target> {
         } else if before.is_some()
             || after.is_some()
             || external_intent.is_some()
-            || before_count != self.multi_selection.len()
+            || before_count != self.marks.len()
         {
             MediaListDisposition::Consumed
         } else {
@@ -478,12 +474,10 @@ impl<Target: Clone + Eq> MediaList<Target> {
         MediaListTransition {
             disposition,
             selected_target: (before != after).then_some(after).flatten(),
-            selection_summary: (before_count != self.multi_selection.len()).then_some(
-                SelectionSummary {
-                    count: self.multi_selection.len(),
-                    origin: SelectionOrigin::Queue,
-                },
-            ),
+            selection_summary: (before_count != self.marks.len()).then_some(SelectionSummary {
+                count: self.marks.len(),
+                origin: SelectionOrigin::Queue,
+            }),
             external_intent,
         }
     }
@@ -498,9 +492,7 @@ impl<Target: Clone + Eq> MediaList<Target> {
     pub fn reset_presentation(&mut self) {
         self.cursor = 0;
         self.scroll = 0;
-        self.multi_selection.clear();
-        self.frozen_selection.clear();
-        self.selection_anchor = None;
+        self.marks.clear();
         self.live_range = false;
     }
 
@@ -509,6 +501,14 @@ impl<Target: Clone + Eq> MediaList<Target> {
         self.selectable
             .iter()
             .position(|&row| self.rows[row].selectable_target() == Some(target))
+    }
+
+    /// The selectable rows' stable targets in display order.
+    fn selectable_order(&self) -> Vec<Target> {
+        self.selectable
+            .iter()
+            .filter_map(|&row| self.rows[row].selectable_target().cloned())
+            .collect()
     }
 
     /// Move the cursor to `target` when it is present; returns whether it was.
@@ -524,11 +524,27 @@ impl<Target: Clone + Eq> MediaList<Target> {
 }
 
 impl<Target: Clone + Eq> MediaList<Target> {
+    /// Replace one existing row by stable target without rebuilding indexes or
+    /// disturbing selection/scroll. This is for live presentation patches.
+    pub fn patch_row(&mut self, target: &Target, row: MediaListRow<Target>) -> bool {
+        let Some(index) = self
+            .rows
+            .iter()
+            .position(|existing| existing.selectable_target() == Some(target))
+        else {
+            return false;
+        };
+        self.rows[index] = row;
+        true
+    }
+}
+
+impl<Target: Clone + Eq + Hash> MediaList<Target> {
     fn context_intent(&mut self, target: Target) -> RowIntent<Target> {
         if self.is_visual_mode() {
             if self
-                .multi_selection
-                .targets()
+                .marks
+                .marks()
                 .iter()
                 .any(|selected| selected == &target)
             {
@@ -547,29 +563,9 @@ impl<Target: Clone + Eq> MediaList<Target> {
     /// Begin keyboard Visual mode, anchored at the current cursor target.
     pub fn enter_visual_mode(&mut self) {
         if let Some(target) = self.selected_target().cloned() {
-            if self.multi_selection.is_empty() {
-                self.multi_selection.add(target.clone());
-                self.frozen_selection.clear();
-            } else {
-                self.frozen_selection = self.multi_selection.targets().to_vec();
-            }
-            self.selection_anchor = Some(target);
+            self.marks.begin_extension(&target);
             self.live_range = true;
         }
-    }
-
-    /// Replace one existing row by stable target without rebuilding indexes or
-    /// disturbing selection/scroll. This is for live presentation patches.
-    pub fn patch_row(&mut self, target: &Target, row: MediaListRow<Target>) -> bool {
-        let Some(index) = self
-            .rows
-            .iter()
-            .position(|existing| existing.selectable_target() == Some(target))
-        else {
-            return false;
-        };
-        self.rows[index] = row;
-        true
     }
 
     /// Replace the display rows. The selected target is preserved when it is
@@ -597,25 +593,11 @@ impl<Target: Clone + Eq> MediaList<Target> {
         if self.selectable.is_empty() {
             self.cursor = 0;
         }
-        let present: Vec<Target> = self
-            .selectable
-            .iter()
-            .filter_map(|&row| self.rows[row].selectable_target().cloned())
-            .collect();
-        self.multi_selection
-            .retain(|target| present.contains(target));
-        self.frozen_selection
-            .retain(|target| present.contains(target));
-        if self
-            .selection_anchor
-            .as_ref()
-            .is_some_and(|target| !present.contains(target))
-        {
-            self.selection_anchor = self.selected_target().cloned();
-        }
-        if self.multi_selection.is_empty() {
-            self.frozen_selection.clear();
-            self.selection_anchor = None;
+        let order = self.selectable_order();
+        let cursor = self.selected_target().cloned();
+        self.marks.retain(&order, cursor.as_ref());
+        if self.marks.is_empty() {
+            self.marks.clear();
             self.live_range = false;
         }
         let flow = self.row_flow();
@@ -659,18 +641,17 @@ impl<Target: Clone + Eq> Viewported<Target> for MediaList<Target> {
     }
 }
 
-impl<Target: Clone + Eq> MarkSelection<Target> for MediaList<Target> {
+impl<Target: Clone + Eq + Hash> MarkSelection<Target> for MediaList<Target> {
     fn mark_selection(&self) -> &MarkSelectionState<Target> {
-        &self.multi_selection
+        self.marks.mark_selection()
     }
 
     fn mark_selection_mut(&mut self) -> &mut MarkSelectionState<Target> {
-        &mut self.multi_selection
+        self.marks.mark_selection_mut()
     }
 
     fn after_mark_mutation(&mut self) {
-        self.frozen_selection.clear();
-        self.selection_anchor = None;
+        self.marks.after_mark_mutation();
         self.live_range = false;
     }
 }
