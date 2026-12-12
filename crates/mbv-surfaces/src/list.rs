@@ -6,12 +6,15 @@
 //! arithmetic counts in items.
 
 mod cursor;
+mod mark_range;
 mod marks;
 mod row_flow;
 mod viewport;
 
 #[doc(inline)]
 pub use self::cursor::Cursored;
+#[doc(inline)]
+pub use self::mark_range::MarkRange;
 #[doc(inline)]
 pub use self::marks::{AggregateMarkState, MarkSelection, MarkSelectionState};
 #[doc(inline)]

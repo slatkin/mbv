@@ -13,6 +13,7 @@ mod hit_map {
 mod list {
     mod cursor;
     mod helpers;
+    mod mark_range;
     mod marks;
     mod row_flow;
     mod viewport;
