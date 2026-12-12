@@ -1,12 +1,14 @@
 //! Headless tests of the player stage's video (`add-gui-inline-video` design
-//! D11, D12): the media box paints the route's frame in place of the still
-//! while the route's core has video, and the stage marks that fact so the
-//! stylesheet can keep its layers out of the frame's way. The stage takes the
-//! fact as a prop and the widget's route from the root scope, so a test needs
-//! no mpv core, no window, and no GL context: the frames themselves are design
-//! D9's, and the widget's paint is the window's manual check.
+//! D11, D12): the stage paints the route's frame in place of the still while the
+//! window's video fact holds, and it rides the fact's own edge — a write of the
+//! root's signal — so a run that starts or ends swaps the stage with no
+//! unrelated re-render in between. The frames themselves are design D9's: no
+//! test starts an mpv core, opens a window, or reaches a GL context.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use blitz_dom::LocalName;
@@ -14,29 +16,29 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_client_core::NowPlayingMediaKind;
 
-use super::art_stage::{ArtStage, ControlRowHandles};
 use crate::art::GuiArtRef;
-use crate::bridge::frame::playback::GuiTransportAvailability;
+use crate::bridge::frame::playback::{
+    GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
+};
+use crate::core_thread::CoreInput;
+use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
+use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
 use crate::window::playhead::{Playhead, Times};
+use crate::window::sections::Sections;
 use crate::window::test_fixture::poll_until_idle;
-use crate::window::video_route::VideoRoute;
+use crate::window::video_route::{VideoRoute, VideoStage};
 
-/// The stage's two facts a test picks: whether the route has video, and the
-/// core's auto-hide preference.
-#[derive(Clone, Copy)]
-struct StageProps {
-    /// Whether the window's video route has video (design D11).
-    video: bool,
-    /// Whether the core-owned auto-hide preference is on (design D5).
-    auto_hide: bool,
-}
+/// The video the fact reports: the test's whole fact, since only a run's core
+/// reports a display size and the stage's swap reads the ratio alone.
+const ASPECT: f32 = 16.0 / 9.0;
 
 /// The times the fixture drives: a frozen monotonic clock, so the prediction
-/// never moves and no test waits (D10).
+/// never moves and no test waits (design D10).
 struct FrozenTimes;
 
 impl Times for FrozenTimes {
@@ -49,16 +51,55 @@ impl Times for FrozenTimes {
     }
 }
 
-/// The root: the contexts the stage reads, and the stage over a still.
-///
-/// The route is provided only while the stage paints video, as the window
-/// provides it from its root and a run's core reports the display size (design
-/// D8, D11): a stage with no video paints the still, exactly as the window
-/// before a run does.
-fn stage_app(props: StageProps) -> Element {
-    let StageProps { video, auto_hide } = props;
-    if video {
-        provide_context(VideoRoute::with_video(1920, 1080));
+/// The video fact's two fixtures: whether the window provides the fact at all,
+/// and whether it starts true, so a test can build either side of the edge.
+#[derive(Clone, Copy)]
+struct PanelProps {
+    has_fact: bool,
+    starts_with_video: bool,
+}
+
+/// The stores the root hands the test: the sections it paints from, the video
+/// fact it provided, and the signal behind it.
+type FixtureHandles = (Sections, Option<VideoStage>, Signal<Option<f32>>);
+
+/// The fixture root's props: the facts it builds with, and the cell it hands its
+/// stores back through.
+#[derive(Clone)]
+struct RootProps {
+    props: PanelProps,
+    handle: Rc<RefCell<Option<FixtureHandles>>>,
+    core: Sender<CoreInput>,
+}
+
+/// The root: the contexts the panel reads, as the window's root provides them,
+/// and the panel over a still.
+fn panel_app(props: RootProps) -> Element {
+    let RootProps {
+        props,
+        handle,
+        core,
+    } = props;
+    let sections = use_hook(Sections::new);
+    // The window's video fact (design D11): the root's signal, provided through
+    // the store the frame event writes. A tree with no fact provides no store.
+    let stage = use_hook(|| props.has_fact.then(VideoStage::new));
+    let aspect: Signal<Option<f32>> = use_signal(move || props.starts_with_video.then_some(ASPECT));
+    let provided = stage.clone();
+    use_hook(move || {
+        if let Some(stage) = provided.clone() {
+            stage.provide(aspect);
+        }
+    });
+    let mut painted = sections.clone();
+    use_hook(move || painted.playback.set(playing()));
+    provide_context(sections.clone());
+    provide_context(CoreLink::new(core));
+    // The window's route hosts the run (design D8): a tree with no run still
+    // carries it, and the stage's widget reads it for the frame it paints.
+    provide_context(VideoRoute::new());
+    if let Some(stage) = stage.clone() {
+        provide_context(stage);
     }
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FrozenTimes);
@@ -68,49 +109,101 @@ fn stage_app(props: StageProps) -> Element {
     provide_context(use_hook(FiredTimers::new));
     provide_context(use_hook(DragGesture::new));
     provide_context(Arc::clone(&clock));
+    handle.borrow_mut().replace((sections, stage, aspect));
     rsx! {
-        ArtStage {
-            art: GuiArtRef::Image {
-                src: "mbv-art://localhost/card/k".to_owned(),
-            },
-            episode_badge: None,
-            chips: None,
-            overlay: None,
-            paused: false,
-            availability: GuiTransportAvailability {
-                stop: true,
-                next: true,
-                previous: false,
-            },
-            auto_hide,
-            video,
-            scale: 1.0,
-            stage_resize: EventHandler::new(|_: Event<ResizeData>| {}),
-            rows: ControlRowHandles::default(),
-        }
+        QueuePlaybackPanel {}
     }
 }
 
-/// One mounted stage over its document.
+/// The playing transport band's facts: a titled item over a still, with the
+/// core's auto-hide preference off (task 9.2's case).
+fn playing() -> GuiQueuePlayback {
+    GuiQueuePlayback {
+        host: String::new(),
+        host_is_remote: false,
+        shown: true,
+        show_controls: true,
+        now_playing_title: Some("Track title".to_owned()),
+        now_playing_media: NowPlayingMediaKind::default(),
+        parent_line: None,
+        episode_badge: None,
+        availability: GuiTransportAvailability {
+            stop: true,
+            next: true,
+            previous: false,
+        },
+        status_indicators: None,
+        artwork: Some(GuiArtRef::Image {
+            src: "mbv-art://localhost/card/k".to_owned(),
+        }),
+        track_chips: None,
+        target_choices: Vec::new(),
+        controls: GuiPlayerControls {
+            auto_hide: false,
+            can_start: false,
+        },
+    }
+}
+
+/// One mounted panel over its document, and the stores a test writes through.
 struct Fixture {
     doc: DioxusDocument,
+    stage: Option<VideoStage>,
+    _aspect: Signal<Option<f32>>,
+    _sections: Sections,
+    _core: Receiver<CoreInput>,
 }
 
 impl Fixture {
-    /// Build the stage over a 640 × 900 viewport and resolve its layout, so the
-    /// widget's box is the laid-out one.
-    fn built(props: StageProps) -> Self {
+    /// Build the panel over a 640 × 900 viewport and resolve its layout, so the
+    /// media box is the laid-out one.
+    fn built(props: PanelProps) -> Self {
+        let (core, receiver) = channel();
+        let handle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
-            VirtualDom::new_with_props(stage_app, props),
+            VirtualDom::new_with_props(
+                panel_app,
+                RootProps {
+                    props,
+                    handle: Rc::clone(&handle),
+                    core,
+                },
+            ),
             DocumentConfig {
                 viewport: Some(Viewport::new(640, 900, 1.0, ColorScheme::Light)),
                 ..DocumentConfig::default()
             },
         );
         doc.initial_build();
-        doc.inner.borrow_mut().resolve(0.0);
-        poll_until_idle(&mut doc);
-        Self { doc }
+        let (sections, stage, aspect) = handle
+            .borrow_mut()
+            .take()
+            .expect("the root handed its stores over");
+        let mut fixture = Self {
+            doc,
+            stage,
+            _aspect: aspect,
+            _sections: sections,
+            _core: receiver,
+        };
+        fixture.lay_out();
+        fixture
+    }
+
+    /// Write the video fact, as the frame event does when the route's worker
+    /// reports a display size or the run's end (design D11), and let the write's
+    /// re-render land.
+    fn set_video(&mut self, aspect: Option<f32>) {
+        let stage = self.stage.clone().expect("the fixture provides the fact");
+        stage.set(&self.doc.vdom, aspect);
+        self.lay_out();
+    }
+
+    /// Resolve the document's style and layout, as the renderer's frame would,
+    /// and let the re-render land.
+    fn lay_out(&mut self) {
+        self.doc.inner.borrow_mut().resolve(0.0);
+        poll_until_idle(&mut self.doc);
     }
 
     /// Whether the selector names a node in the painted tree.
@@ -128,59 +221,40 @@ impl Fixture {
     }
 }
 
-/// Contract (`add-gui-inline-video` design D11, task 9.1): the media box paints
-/// the route's frame widget while the route's core has video, and the still
-/// while it does not, so a run shows its video in the stage and the stage it is
-/// not in keeps its artwork.
+/// Contract (`add-gui-inline-video` design D11, D12, tasks 9.1 and 9.2): the
+/// stage paints the route's frame in place of the still while the video fact
+/// holds and marks `data-video` with it, and both swap back when the fact goes —
+/// the run's end included — on that write alone.
 #[test]
-fn the_media_box_paints_the_route_frame_while_the_route_has_video() {
-    let playing_video = Fixture::built(StageProps {
-        video: true,
-        auto_hide: true,
+fn the_stage_swaps_to_the_run_frame_and_back_with_the_video_fact() {
+    let mut fixture = Fixture::built(PanelProps {
+        has_fact: true,
+        starts_with_video: false,
     });
-
-    assert!(
-        playing_video.presents("[data-target='visualSlot'] object"),
-        "the media box painted no widget over a run's video"
-    );
-    assert!(
-        !playing_video.presents("[data-target='visualSlot'] img"),
-        "the media box kept the still under a run's video"
-    );
-
-    let still = Fixture::built(StageProps {
-        video: false,
-        auto_hide: true,
-    });
-
-    assert!(
-        still.presents("[data-target='visualSlot'] img"),
-        "the media box painted no still while the route had no video"
-    );
-    assert!(
-        !still.presents("[data-target='visualSlot'] object"),
-        "the media box painted a widget while the route had no video"
-    );
-}
-
-/// Contract (`add-gui-inline-video` design D12, task 9.2): the stage carries
-/// `data-video` only while it paints a run's video, never `"false"`, because
-/// the stylesheet's selectors test presence — and it carries it whatever the
-/// core's auto-hide preference is, since the video's own rules name it.
-#[test]
-fn the_stage_marks_its_video_only_while_it_paints_one() {
-    let no_auto_hide = Fixture::built(StageProps {
-        video: true,
-        auto_hide: false,
-    });
-
+    assert!(fixture.presents("[data-target='visualSlot'] img"));
+    assert!(!fixture.presents("[data-target='visualSlot'] object"));
     assert_eq!(
-        no_auto_hide.attr_of("[data-target='visualSlot']", LocalName::from("data-video")),
+        fixture.attr_of("[data-target='visualSlot']", LocalName::from("data-video")),
+        None
+    );
+
+    fixture.set_video(Some(ASPECT));
+
+    assert!(
+        fixture.presents("[data-target='visualSlot'] object"),
+        "the fact's write painted no widget over the run's video"
+    );
+    assert!(
+        !fixture.presents("[data-target='visualSlot'] img"),
+        "the fact's write kept the still under the run's video"
+    );
+    assert_eq!(
+        fixture.attr_of("[data-target='visualSlot']", LocalName::from("data-video")),
         Some(String::new()),
-        "the stage carried no video attribute while it painted a run's video"
+        "the stage carried no video attribute while it painted the run's video"
     );
     assert_eq!(
-        no_auto_hide.attr_of(
+        fixture.attr_of(
             "[data-target='visualSlot']",
             LocalName::from("data-auto-hide")
         ),
@@ -188,14 +262,29 @@ fn the_stage_marks_its_video_only_while_it_paints_one() {
         "the stage carried the auto-hide attribute with the preference off"
     );
 
-    let still = Fixture::built(StageProps {
-        video: false,
-        auto_hide: false,
+    fixture.set_video(None);
+
+    assert!(
+        fixture.presents("[data-target='visualSlot'] img"),
+        "the run's end painted no still back"
+    );
+    assert!(!fixture.presents("[data-target='visualSlot'] object"));
+}
+
+/// Contract (`add-gui-inline-video` design D11): a tree that carries no video
+/// fact — the panel's own tests, and a window whose root has not built one —
+/// paints the still, so the stage never requires the fact to mount.
+#[test]
+fn a_tree_without_the_video_fact_paints_the_still() {
+    let fixture = Fixture::built(PanelProps {
+        has_fact: false,
+        starts_with_video: false,
     });
 
+    assert!(fixture.presents("[data-target='visualSlot'] img"));
+    assert!(!fixture.presents("[data-target='visualSlot'] object"));
     assert_eq!(
-        still.attr_of("[data-target='visualSlot']", LocalName::from("data-video")),
-        None,
-        "the stage carried the video attribute while it painted a still"
+        fixture.attr_of("[data-target='visualSlot']", LocalName::from("data-video")),
+        None
     );
 }

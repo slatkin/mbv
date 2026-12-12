@@ -33,7 +33,7 @@ use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
-use crate::window::video_route::{FrameWake, VideoRoute};
+use crate::window::video_route::{FrameWake, VideoRoute, VideoStage};
 use anyrender::RenderContext as _;
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
@@ -591,13 +591,25 @@ impl MbvApplication {
         let Some(device) = device_handle(&view.renderer) else {
             return;
         };
-        let route = view
-            .downcast_doc_mut::<DioxusDocument>()
-            .vdom
-            .in_scope(ScopeId::ROOT, try_consume_context::<VideoRoute>);
-        let Some(route) = route else {
+        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
+        // Both root-scope values (design D8, D11): the route that hosts the run
+        // and the signal the stage's fact is written through.
+        let facts = vdom.in_scope(ScopeId::ROOT, || {
+            Some((
+                try_consume_context::<VideoRoute>()?,
+                try_consume_context::<VideoStage>()?,
+            ))
+        });
+        let Some((route, stage)) = facts else {
             return;
         };
+        // The worker's reports are this event's to drain (design D8, D11): a new
+        // display size, or the run's end, changes the stage's fact, and the
+        // write is what swaps the still for the frame and the frame for the
+        // still.
+        if route.poll() {
+            stage.set(vdom, route.aspect());
+        }
         if route.frame(&device) {
             view.request_redraw();
         }
@@ -849,6 +861,11 @@ pub fn launch(
     // (`gui-pointer-target-interaction` D1).
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
+    // The stage's video fact (`add-gui-inline-video` design D11) is handed back
+    // the same way: the root provides its signal, and the frame event writes it
+    // when the route's worker reports a display size or the run's end.
+    let video_stage = VideoStage::new();
+    vdom.provide_root_context(video_stage.clone());
     vdom.provide_root_context(proxy.clone());
     // The host is shared the same way: the root's size effect and Pin control
     // read it, and the shell's redock drives it.

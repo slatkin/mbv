@@ -51,7 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
-use crate::window::video_route::VideoRoute;
+use crate::window::video_route::{VideoRoute, VideoStage};
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use render::{
@@ -250,6 +250,14 @@ pub fn App() -> Element {
     // render context on the new window's device (design D9).
     let video_route = use_hook(VideoRoute::new);
     provide_context(video_route.clone());
+    // The stage's video fact (`add-gui-inline-video` design D11): the aspect
+    // ratio the route's worker last reported, `None` while the run has no video
+    // and after it ends. The frame event writes it, and the stage subscribes to
+    // it here, so the swap between the still and the run's frame rides that
+    // write's own edge and never waits for an unrelated re-render.
+    let video_stage = consume_context::<VideoStage>();
+    let video_aspect: Signal<Option<f32>> = use_signal(|| None);
+    use_hook(move || video_stage.provide(video_aspect));
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections

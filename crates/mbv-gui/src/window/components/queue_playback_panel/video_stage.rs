@@ -14,6 +14,13 @@
 //! clears the route's mounted flag, so the core plays on and its frames keep
 //! their pace (design D9).
 //!
+//! The mounted flag is the widget's paint and its drop (design D11): this
+//! Blitz revision calls neither `Widget::connected` nor `Widget::disconnected`
+//! (`blitz-dom` 0.3.0-beta.6 has no caller), so a widget that reported only
+//! through those two hooks was never mounted — the route kept rendering at the
+//! hidden extent and asked the window for no frame. A box that paints is
+//! mounted, and the removal that unmounts it drops the widget.
+//!
 //! Redraws are the route's own (design D9): libmpv's update callback sends the
 //! window's frame event, and the window paints the frame after rendering it.
 //! The widget never asks for a redraw of its own.
@@ -85,19 +92,15 @@ impl VideoWidget {
     }
 }
 
-impl Widget for VideoWidget {
-    /// A mounted stage (design D8, D11): the route renders in full and asks the
-    /// window for a frame.
-    fn connected(&mut self) {
-        self.route.set_mounted(true);
-    }
-
-    /// An unmounted stage (design D8, D11): the run plays on, at the hidden
+impl Drop for VideoWidget {
+    /// The stage unmounted (design D8, D11): the run plays on, at the hidden
     /// extent, and the window paints no frame for it.
-    fn disconnected(&mut self) {
+    fn drop(&mut self) {
         self.route.set_mounted(false);
     }
+}
 
+impl Widget for VideoWidget {
     /// The renderer is live (design D9, D11): the frame the route already draws
     /// into is the one the box samples.
     fn can_create_surfaces(&mut self, render_ctx: &mut dyn RenderContext) {
@@ -163,6 +166,9 @@ impl Widget for VideoWidget {
         scale: f64,
     ) -> Scene {
         self.scale = scale;
+        // A box that paints is a mounted stage (design D8, D11): the route
+        // renders in full and asks the window for the frame.
+        self.route.set_mounted(true);
         self.route.set_target(width, height);
         let mut scene = Scene::new();
         let Some(id) = self.resource(render_ctx) else {

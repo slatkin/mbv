@@ -41,6 +41,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use dioxus_native::DeviceHandle;
+use dioxus_native::prelude::{ReadableExt as _, Signal, VirtualDom, WritableExt as _};
 use dioxus_native::winit::raw_window_handle::RawDisplayHandle;
 use mbv_client_core::WindowVideoCoreRequest;
 
@@ -216,16 +217,6 @@ impl VideoRoute {
         }
     }
 
-    /// A route whose worker has reported `width` × `height`, for the stage's
-    /// paint tests (design D11): only a run's core reports a display size, and a
-    /// test starts no core.
-    #[cfg(test)]
-    pub(crate) fn with_video(width: u32, height: u32) -> Self {
-        let route = Self::new();
-        route.state.borrow_mut().video = Some(FrameSize { width, height });
-        route
-    }
-
     /// Host the run `request` names (design D3, D9): the core, the options, the
     /// render context, then the worker thread, and `reply` carries the outcome
     /// under the request's run id. A route that already hosts a run ends it
@@ -261,8 +252,9 @@ impl VideoRoute {
         self.state.borrow().run.as_ref().map(|run| run.id)
     }
 
-    /// Whether the core has a video: the stage paints the widget instead of the
-    /// still while it does (design D11).
+    /// Whether the core has a video (design D11). The stage reads the fact
+    /// through the window's signal ([`VideoStage`]), which a poll's change writes,
+    /// so this is the route's own copy and no component reads it.
     #[must_use]
     pub fn has_video(&self) -> bool {
         self.state.borrow().video.is_some()
@@ -310,8 +302,10 @@ impl VideoRoute {
     }
 
     /// Take what the worker reported since the last call (design D8): the
-    /// video's display size, and the run's end. `true` when the video size
-    /// changed.
+    /// video's display size, and the run's end. `true` when the video fact
+    /// changed — a new display size, or the run's end, which leaves the route
+    /// with no video — so the caller that mirrors the fact into the window's
+    /// signal writes that change and nothing else.
     #[must_use]
     pub fn poll(&self) -> bool {
         let mut state = self.state.borrow_mut();
@@ -326,9 +320,10 @@ impl VideoRoute {
             Drained::Video(video) => video,
             Drained::Ended => {
                 // The run is over: this drop frees the render context before
-                // the core (design D2).
+                // the core (design D2), and the route's video goes with it, so
+                // the stage returns to the still.
                 state.stop();
-                return false;
+                return true;
             }
         };
         state.run = Some(run);
@@ -373,5 +368,61 @@ impl fmt::Debug for VideoRoute {
 impl Default for VideoRoute {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The stage's video fact (design D11) as the window's reactive copy of it: the
+/// video's aspect ratio while the route's core has video, `None` while it has
+/// none and after the run ends. The root hands its signal over and the frame
+/// event writes it when [`VideoRoute::poll`] reports the change, so the stage's
+/// swap between the still and the run's frame — and the still's return — rides
+/// that write's own edge rather than the next unrelated re-render.
+#[derive(Clone, Default)]
+pub struct VideoStage {
+    /// The root's signal, `None` until its tree builds.
+    aspect: Rc<RefCell<Option<Signal<Option<f32>>>>>,
+}
+
+impl fmt::Debug for VideoStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VideoStage")
+            .field("provided", &self.aspect.borrow().is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl VideoStage {
+    /// A fact no root has provided its signal through yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The root handed its signal over (design D11): called once, while its tree
+    /// builds.
+    pub fn provide(&self, aspect: Signal<Option<f32>>) {
+        *self.aspect.borrow_mut() = Some(aspect);
+    }
+
+    /// The video's aspect ratio while the route has video, `None` while it does
+    /// not. A component reads the fact here, so its read is what subscribes it to
+    /// the frame event's write.
+    #[must_use]
+    pub fn get(&self) -> Option<f32> {
+        self.aspect.borrow().as_ref()?.cloned()
+    }
+
+    /// Write the fact the worker reported, from the vdom's runtime, when it
+    /// differs from the one the signal holds (design D11). A signal write marks
+    /// its subscribers, an equal value included, so the comparison is what keeps
+    /// a frame's poll from re-rendering the window.
+    pub fn set(&self, vdom: &VirtualDom, aspect: Option<f32>) {
+        let Some(mut signal) = *self.aspect.borrow() else {
+            return;
+        };
+        if *signal.peek() == aspect {
+            return;
+        }
+        vdom.in_runtime(move || signal.set(aspect));
     }
 }
