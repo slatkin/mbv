@@ -109,6 +109,7 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
         },
     )
@@ -567,6 +568,7 @@ fn connect_with_advertised_hello(
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
         },
     )
@@ -728,6 +730,7 @@ fn a_late_partial_seed_line_is_never_consumed() {
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
         },
         Duration::from_millis(200),
@@ -755,6 +758,74 @@ fn a_late_partial_seed_line_is_never_consumed() {
     );
     // No Drop impl: disconnect() is what shuts the client end down, so
     // the fake daemon's read loop observes EOF and the join completes.
+    player.disconnect();
+    peer.join().unwrap();
+}
+
+/// add-gui-inline-video task 6.1 (design D6, D7): the Owner's core request is
+/// the Client's cue to host the run's mpv core, so the read loop must forward
+/// it as the `PlayerEvent` the Client core drains, payload intact. The loop
+/// keeps no route state of its own.
+#[test]
+fn the_window_video_core_request_decodes_to_the_player_event() {
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
+        )
+        .unwrap();
+        let mut client_hello = String::new();
+        reader.read_line(&mut client_hello).unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::StatusOnly(PlayerStatus::default())).unwrap()
+        )
+        .unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::WindowVideoCoreRequest {
+                run: 6,
+                socket_path: "/run/user/1000/mbv/window-video-6.sock".to_string(),
+                options: vec!["--no-config".to_string(), "--vo=gpu".to_string()],
+            })
+            .unwrap()
+        )
+        .unwrap();
+        for held in reader.lines() {
+            let _ = held;
+        }
+    });
+    let (player, event_rx) = connect_stream(
+        SocketStream::Unix(client),
+        &crate::ClientHelloClaims {
+            named_queues: false,
+            pinned_window: false,
+            window_video_route: true,
+            swap_token: None,
+        },
+    )
+    .unwrap();
+
+    match event_rx.recv().unwrap() {
+        PlayerEvent::WindowVideoCoreRequest {
+            run,
+            socket_path,
+            options,
+        } => {
+            assert_eq!(run, 6);
+            assert_eq!(socket_path, "/run/user/1000/mbv/window-video-6.sock");
+            assert_eq!(options, ["--no-config", "--vo=gpu"]);
+        }
+        other => panic!("expected WindowVideoCoreRequest, got {other:?}"),
+    }
+    // No Drop impl: disconnect() is what shuts the client end down, so the
+    // fake daemon's read loop observes EOF and the join completes.
     player.disconnect();
     peer.join().unwrap();
 }

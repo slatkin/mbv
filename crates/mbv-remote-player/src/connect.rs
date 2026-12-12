@@ -79,6 +79,22 @@ fn apply_ctrl_event(
         CtrlEvent::SetPinnedWindow { pinned } => {
             send_if_notifying(notify, event_tx, PlayerEvent::SetPinnedWindow { pinned });
         }
+        // The core request names the run this window must host. The read loop
+        // keeps no route state: the Client core stores the request, and its
+        // `Ready` / `Failed` reply crosses back as a `CtrlCmd`.
+        CtrlEvent::WindowVideoCoreRequest {
+            run,
+            socket_path,
+            options,
+        } => send_if_notifying(
+            notify,
+            event_tx,
+            PlayerEvent::WindowVideoCoreRequest {
+                run,
+                socket_path,
+                options,
+            },
+        ),
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
         // documented no-op here, grouped with the other reply-only no-ops.
@@ -741,6 +757,7 @@ pub fn connect_stub_daemon_pair() -> Result<
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
         },
     )

@@ -71,6 +71,7 @@ pub(crate) mod connect;
 mod error;
 mod named_queue;
 mod queue_op;
+mod window_video;
 #[doc(inline)]
 pub use error::RemotePlayerError;
 
@@ -113,6 +114,11 @@ pub struct ClientHelloClaims {
     /// can show or hide (add-gui-pin-window D12). Only the Client role's Hello
     /// carries it; restricted-role hellos stay plain.
     pub pinned_window: bool,
+    /// Advertise `window-video-route`: this Client's window can host the mpv
+    /// core of a video playback run (add-gui-inline-video D6, D7). Only the GUI
+    /// Client's link to the local Owner claims it; the TUI never does, so the
+    /// Owner keeps spawning its own mpv child there.
+    pub window_video_route: bool,
 }
 
 impl RemotePlayer {

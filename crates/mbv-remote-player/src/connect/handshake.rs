@@ -201,6 +201,15 @@ where
         if claims.pinned_window {
             client_hello = client_hello.with_pinned_window();
         }
+        // `window-video-route` (add-gui-inline-video D6, D7): only a Client
+        // whose window can host the mpv core of a video run advertises it, so
+        // the Owner offers that window the route and keeps spawning its own
+        // mpv child everywhere else.
+        if claims.window_video_route {
+            client_hello
+                .capabilities
+                .push(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
+        }
     }
     client_hello.protocol_version = compatibility.client_protocol_version;
     let client_hello = serde_json::to_string(&CtrlCmd::Hello(client_hello))

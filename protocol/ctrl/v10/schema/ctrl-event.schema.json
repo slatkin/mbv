@@ -1491,6 +1491,40 @@
             "SetPinnedWindow"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client's window to host the mpv core of `run`,\nforwarded from `CtrlEvent::WindowVideoCoreRequest`\n(`window-video-route` capability; add-gui-inline-video D6, D7). The\nwire tag stays the Rust variant name like its siblings; `socket_path`\nis the core's IPC socket and `options` the run's mpv options. Sent only\nto the Client whose route offer the Owner holds.",
+          "properties": {
+            "WindowVideoCoreRequest": {
+              "properties": {
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "run": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "socket_path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "run",
+                "socket_path",
+                "options"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "WindowVideoCoreRequest"
+          ],
+          "type": "object"
         }
       ]
     },

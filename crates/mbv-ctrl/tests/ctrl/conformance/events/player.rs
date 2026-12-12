@@ -43,6 +43,7 @@ pub(crate) enum PlayerShape {
     NamedQueue,
     TogglePinnedWindow,
     SetPinnedWindow,
+    WindowVideoCoreRequest,
 }
 
 impl PlayerShape {
@@ -79,6 +80,7 @@ impl PlayerShape {
             PlayerShape::NamedQueue => "NamedQueue",
             PlayerShape::TogglePinnedWindow => "TogglePinnedWindow",
             PlayerShape::SetPinnedWindow => "SetPinnedWindow",
+            PlayerShape::WindowVideoCoreRequest => "WindowVideoCoreRequest",
         }
     }
 
@@ -154,6 +156,11 @@ impl PlayerShape {
             PlayerShape::PlaybackOutput => PlayerEvent::PlaybackOutput(OutputState::Local),
             PlayerShape::TogglePinnedWindow => PlayerEvent::TogglePinnedWindow,
             PlayerShape::SetPinnedWindow => PlayerEvent::SetPinnedWindow { pinned: true },
+            PlayerShape::WindowVideoCoreRequest => PlayerEvent::WindowVideoCoreRequest {
+                run: WINDOW_VIDEO_RUN,
+                socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
+                options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
+            },
             PlayerShape::NamedQueue => PlayerEvent::NamedQueue(mbv_ctrl::NamedQueueEvent::List {
                 queues: named_queue_entries(),
                 current: named_queue_id(),
@@ -193,5 +200,6 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::NamedQueue(_) => PlayerShape::NamedQueue,
         PlayerEvent::TogglePinnedWindow => PlayerShape::TogglePinnedWindow,
         PlayerEvent::SetPinnedWindow { .. } => PlayerShape::SetPinnedWindow,
+        PlayerEvent::WindowVideoCoreRequest { .. } => PlayerShape::WindowVideoCoreRequest,
     }
 }

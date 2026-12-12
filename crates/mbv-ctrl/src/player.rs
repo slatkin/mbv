@@ -426,6 +426,17 @@ pub enum PlayerEvent {
     SetPinnedWindow {
         pinned: bool,
     },
+    /// The Owner asks this Client's window to host the mpv core of `run`,
+    /// forwarded from `CtrlEvent::WindowVideoCoreRequest`
+    /// (`window-video-route` capability; add-gui-inline-video D6, D7). The
+    /// wire tag stays the Rust variant name like its siblings; `socket_path`
+    /// is the core's IPC socket and `options` the run's mpv options. Sent only
+    /// to the Client whose route offer the Owner holds.
+    WindowVideoCoreRequest {
+        run: u64,
+        socket_path: String,
+        options: Vec<String>,
+    },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
