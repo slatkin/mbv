@@ -517,7 +517,7 @@ pub(super) fn start_session(
     let started = start_host(spawner, route, request).map_err(|error| {
         PlayerError::mpv_init(format!("[player] mpv start failed: {error}"), error)
     })?;
-    let mpv = Mpv::from_child(started).map_err(|error| {
+    let mpv = Mpv::from_host(started).map_err(|error| {
         PlayerError::mpv_init(format!("[player] mpv connect failed: {error}"), error)
     })?;
 

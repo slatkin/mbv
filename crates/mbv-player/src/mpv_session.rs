@@ -56,7 +56,7 @@ impl Mpv {
     /// Wraps a started run host: drives its connected socket in a session and
     /// keeps the host so it lives and dies with the session. The host kind
     /// tells the session what an unrequested close means (design D4 and D5).
-    pub(crate) fn from_child((host, stream): Started) -> Result<Self, MpvError> {
+    pub(crate) fn from_host((host, stream): Started) -> Result<Self, MpvError> {
         let session = IpcSession::with_host(stream, host.kind())?;
         Ok(Self {
             _host: Some(host),

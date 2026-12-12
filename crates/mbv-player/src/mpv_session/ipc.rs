@@ -86,7 +86,7 @@ pub(crate) struct IpcSession {
 impl IpcSession {
     /// Wraps a connected socket to a child, for tests that build the session
     /// over a socket pair instead of starting mpv (design D9). Production
-    /// passes the started host's kind through `Mpv::from_child`.
+    /// passes the started host's kind through `Mpv::from_host`.
     #[cfg(test)]
     pub(crate) fn from_stream(stream: UnixStream) -> Result<Self, MpvError> {
         Self::with_host(stream, HostKind::Child)

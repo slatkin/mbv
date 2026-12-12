@@ -71,6 +71,8 @@ pub fn come_forward(
     token: Option<&str>,
     show_panel: impl FnOnce(),
 ) {
+    // `global` is always `true`: the bind failure in `activate` already falls
+    // back to attention, so the no-global branch is unreachable here.
     match step(pinned, panel_hidden, token, true) {
         Step::ShowPanel => show_panel(),
         Step::Nothing => {}
