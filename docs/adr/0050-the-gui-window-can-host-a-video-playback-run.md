@@ -75,3 +75,32 @@ other Client alive.
   the window's renderer, and
   [Invariant 22](../invariants/22-mpv-child-never-outlives-the-owner.md)
   keeps the one-run-per-core rule that the route's core follows too.
+
+## Amendment (GL presents only with the display handle)
+
+The GL backend of the decision is not reachable on the pinned stack as
+published. `wgpu_context` 0.11.0 builds its wgpu `Instance` with
+`display: None`, and `wgpu-hal`'s GL/ES backend takes its EGL platform from
+that display handle alone. An instance built without one falls to the
+surfaceless platform, and a Wayland surface cannot be configured on it: the
+adapter request fails with `NotFound { incompatible_surface_backends: GL }`
+before a window shows. The stack, in other words, cannot present GL on Wayland
+without the window's display handle at instance creation.
+
+**The window builds the instance with its own display handle.** wgpu carries
+the hook in `InstanceDescriptor::display`, and the window's
+[ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) handle is a
+display handle source available before its surface is made. The two published
+crates between the window and wgpu do not pass it, so both are vendored at the
+versions the stack pins, swapped in by `[patch.crates-io]`: `wgpu_context`
+builds its instance lazily, on the first surface, with that surface's window
+display handle (and with none for offscreen work), one instance per context,
+and `anyrender_vello_gpu` reads the instance through the accessor that patch
+adds. The versions stay as pinned, so the swap is a drop-in and no `mbv-*`
+crate names either patch. Both patches belong upstream in the repository that
+publishes the two crates, and each vendored copy says so in its own header.
+
+**The decision stands.** GL stays the window's backend and the route is still
+offered only when the active adapter is on it, so a user override away from GL
+keeps the mpv window in use. The vendored copies are build plumbing for that
+backend, not a second renderer.

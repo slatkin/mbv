@@ -268,6 +268,30 @@ user override to Vulkan leaves the setting with no effect and the mpv window in
 use. The GL backend is used whether or not the setting is on, because the
 backend is chosen once at start and the setting changes at run time.
 
+The pinned stack cannot do this on its own, so two of its crates ship vendored
+under `[patch.crates-io]`, at exactly the versions the stack pins:
+
+- **The bug.** `wgpu_context` 0.11.0 builds its wgpu `Instance` with
+  `display: None`. `wgpu-hal`'s gles backend takes its EGL platform from that
+  display handle alone (`InstanceDescriptor::display`), so a GL instance built
+  without one falls to the surfaceless platform, and configuring a Wayland
+  surface on it fails: adapter selection reports
+  `RequestAdapterError(NotFound { incompatible_surface_backends: GL })` and the
+  process panics before the window shows.
+- **The hook.** wgpu 30 carries `InstanceDescriptor::display`, and
+  `anyrender`'s `WindowHandle` is `HasWindowHandle + HasDisplayHandle`, so the
+  display handle is available before `create_surface`.
+- **The patch.** `vendor/wgpu_context` builds the `Instance` lazily, on the
+  first `create_surface`, with that window's display handle, and with none when
+  an offscreen renderer reaches the instance first. It keeps one instance per
+  context and adds the `instance()` accessor. `vendor/anyrender_vello_gpu`
+  reads the instance through that accessor instead of the field the patch makes
+  private, and is otherwise unchanged. Both keep their published versions, so
+  the swap is a drop-in, and each crate carries a header naming the upstream
+  bug and the upstream fix. The patches belong upstream in
+  `dioxuslabs/anyrender`, which publishes both crates; `vendor/` and the two
+  `[patch.crates-io]` lines go once a published release carries them.
+
 *Alternatives rejected:* GL into a dmabuf imported into Vulkan (a large amount
 of unsafe EGL and Vulkan interop code for the same result); software rendering
 with an upload per frame (about 500 MB/s of copies at 1080p60, and CPU
@@ -407,9 +431,13 @@ pinwin is not changed.
 | `glow` | `=0.17.0` | default | `mbv-gui` | Not the latest (0.18.0): it must be the glow that `wgpu-hal` 30.0.2 derefs `AdapterContextLock` to. |
 | `wayland-client` | `=0.31.15` | default | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `wayland-backend` 0.3.17 already has `client_system` on, which `from_foreign_display` needs. |
 | `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`. |
+| `wgpu_context` | `=0.11.0`, vendored | default | `vendor/wgpu_context`, swapped in by `[patch.crates-io]` | Exactly the version `anyrender_vello_gpu` 0.12.1 requires, kept so the patch is a drop-in (D10). Replaces the registry copy; no `mbv-*` crate names it. |
+| `anyrender_vello_gpu` | `=0.12.1`, vendored | default | `vendor/anyrender_vello_gpu`, swapped in by `[patch.crates-io]` | Exactly the version `dioxus-native` 0.8.0-alpha.4 requires, kept for the same reason. Its one change is the instance accessor (D10). |
 
 No other dependency is added. `winit::raw_window_handle` gives the display
-handle. The pins move only with the Blitz stack (ADR 0039).
+handle. The pins move only with the Blitz stack (ADR 0039); the two vendored
+crates move with it, and `vendor/` goes once a published release carries the
+two patches.
 
 ### D15. Packaging and docs
 
