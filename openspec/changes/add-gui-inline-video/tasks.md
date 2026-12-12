@@ -16,8 +16,8 @@ gates of the whole change.
 
 ## 3. The ctrl vocabulary
 
-- [ ] 3.1 Add `CTRL_CAP_WINDOW_VIDEO_ROUTE` and the four `CtrlCmd` variants and the one `CtrlEvent` variant of design D6 in `crates/mbv-ctrl` (`protocol.rs`, `lib.rs`, `commands.rs`, `events.rs`), with pinned wire tags and the `requires_owner` and `mutates_owner_queue` arms (recipe steps 1 and 2). Verify: `make checks PKG=mbv-ctrl`.
-- [ ] 3.2 Add the handshake case (local Owner advertises, packaged does not) to `crates/mbv-ctrl/tests/ctrl/handshake.rs` and the pinned-tag and round-trip cases to `tests/ctrl/wire.rs`, then add the fixtures in `protocol/ctrl/v10/` and bless the schemas (recipe steps 3, 4, 8). Verify: `make test PKG=mbv-ctrl`.
+- [x] 3.1 Add `CTRL_CAP_WINDOW_VIDEO_ROUTE` and the four `CtrlCmd` variants and the one `CtrlEvent` variant of design D6 in `crates/mbv-ctrl` (`protocol.rs`, `lib.rs`, `commands.rs`, `events.rs`), with pinned wire tags and the `requires_owner` and `mutates_owner_queue` arms (recipe steps 1 and 2). Verify: `make checks PKG=mbv-ctrl`.
+- [x] 3.2 Add the handshake case (local Owner advertises, packaged does not) to `crates/mbv-ctrl/tests/ctrl/handshake.rs` and the pinned-tag and round-trip cases to `tests/ctrl/wire.rs`, then add the fixtures in `protocol/ctrl/v10/` and bless the schemas (recipe steps 3, 4, 8). Verify: `make test PKG=mbv-ctrl`.
 
 ## 4. The Owner's run host
 
