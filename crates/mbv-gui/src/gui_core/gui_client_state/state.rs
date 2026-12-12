@@ -115,10 +115,10 @@ pub struct GuiClientState {
     /// The album a Music destination's Hero last showed, by Music destination
     /// (change `tree-accordion-library-roots` design D9): one kept album for
     /// each destination whatever collection holds it, so opening or closing a
-    /// collection never changes the Hero. The projection falls back to the
-    /// first album of the first collection when the library no longer holds
-    /// it, and the launch file saves it as the destination's one pick.
-    pub(crate) music_kept_albums: std::collections::HashMap<MusicDestination, String>,
+    /// collection never changes the Hero. The Hero shows it while the
+    /// destination's collections still list it ([`Pick::resolve`]); the launch
+    /// file saves it as the destination's one pick.
+    pub(crate) music_kept_albums: std::collections::HashMap<MusicDestination, Pick<String>>,
     /// The albums the launch file's Music picks named, most preferred first, by
     /// Music destination (change `tree-accordion-library-roots` design D9): the
     /// restore keeps the entry's picks before any album list has landed, and
@@ -136,14 +136,14 @@ pub struct GuiClientState {
     /// The Music artist page pick, by Music destination (gui-music-artist-page
     /// design D1; change `tree-accordion-library-roots` design D5): the
     /// collection whose artist list painted the pressed row, and the artist's
-    /// identity there, while that collection still holds the artist. The key
-    /// names the Service, so an Emby library and a Subsonic folder of equal
-    /// indexes never share a page (change `add-subsonic-service`, design D13).
-    /// Session state — the launch file never saves it, and a pick of an artist
-    /// writes no album pick, so the destination keeps the album it showed
-    /// before the page.
+    /// identity there, while that collection still holds the artist
+    /// ([`Pick::resolve`]). The key names the Service, so an Emby library and a
+    /// Subsonic folder of equal indexes never share a page (change
+    /// `add-subsonic-service`, design D13). Session state — the launch file
+    /// never saves it, and a pick of an artist writes no album pick, so the
+    /// destination keeps the album it showed before the page.
     pub(crate) music_artist_pages:
-        std::collections::HashMap<MusicDestination, GuiMusicArtistPagePick>,
+        std::collections::HashMap<MusicDestination, Pick<GuiMusicArtistPagePick>>,
     /// The Music collection each destination has open, by destination (change
     /// `tree-accordion-library-roots` design D10): the collection row the tree
     /// last reported open, by its stable Service id, so the launch entry saves

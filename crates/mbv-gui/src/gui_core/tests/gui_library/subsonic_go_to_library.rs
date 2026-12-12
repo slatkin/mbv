@@ -159,6 +159,7 @@ fn a_landing_presents_the_album_with_the_track_selected() {
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_kept_albums
             .get(&dest)
+            .and_then(|pick| pick.saved())
             .cloned()),
         Some(ALBUM.to_string()),
         "the album is the destination's kept album"
@@ -187,6 +188,7 @@ fn a_member_landing_keeps_its_own_folders_album() {
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_kept_albums
             .get(&dest)
+            .and_then(|pick| pick.saved())
             .cloned()),
         Some(ALBUM.to_string()),
         "the album is the aggregate destination's kept album"

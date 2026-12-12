@@ -224,6 +224,7 @@ fn a_landed_album_becomes_the_music_pick() {
     assert_eq!(
         gui.music_kept_albums
             .get(&MusicDestination::emby(0))
+            .and_then(|pick| pick.saved())
             .map(String::as_str),
         Some("album-b")
     );

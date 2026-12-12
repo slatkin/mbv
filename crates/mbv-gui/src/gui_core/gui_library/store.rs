@@ -194,10 +194,12 @@ pub(crate) fn open_music_collection(
 /// as the launch file's one Music pick (change `tree-accordion-library-roots`
 /// design D9). The album is the one the Hero keeps, and the one the entry's
 /// picks left while the session picked none. `None` while the destination keeps
-/// no album. The collection is the one whose loaded list holds the album, so the
-/// entry names a collection the destination still lists; an album no loaded list
-/// names falls under the first collection, and a destination with no collection
-/// at all saves none.
+/// no album. The stored pick is read through [`Pick::saved`](super::Pick::saved),
+/// because this is the store's own read: the launch file saves the pick
+/// whatever the loaded lists hold. The collection is the one whose loaded list
+/// holds the album, so the entry names a collection the destination still
+/// lists; an album no loaded list names falls under the first collection, and a
+/// destination with no collection at all saves none.
 pub(super) fn saved_music_pick(
     app: &App,
     gui: &GuiClientState,
@@ -206,6 +208,7 @@ pub(super) fn saved_music_pick(
     let album_id = gui
         .music_kept_albums
         .get(&dest)
+        .and_then(|pick| pick.saved())
         .or_else(|| gui.music_launch_albums.get(&dest)?.first())?;
     let sources = super::projection::music_source_keys(app, dest);
     let group_id = sources

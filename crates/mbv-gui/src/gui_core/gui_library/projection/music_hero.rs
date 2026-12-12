@@ -10,6 +10,7 @@ use mbv_ui_model::library_hero::producers::music_album_source;
 use mbv_ui_model::ui_util::fmt_duration_short;
 
 use super::super::music::GuiMusicArtistPagePick;
+use super::super::pick::Pick;
 use super::super::tabs::MusicDestination;
 use super::{GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage, GuiMusicCollection};
 use super::{GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrackTotal};
@@ -64,9 +65,10 @@ pub(super) fn warm_music_hero_neighbours(
 /// an artist the picked collection still lists, the subject is that artist's
 /// page, built from that collection's row for it, so one artist's page under
 /// Jazz holds Jazz's albums alone. Otherwise the subject is the destination's
-/// kept album, and the header reads the album's own artist. The projection
-/// test is the one rule that drops the page: a collection change clears no
-/// entry, so a dropped artist's page simply stops resolving.
+/// kept album, and the header reads the album's own artist. Each pick is read
+/// through [`Pick::resolve`] against these collections — the one rule that
+/// drops a pick — so a collection change clears no entry and a dropped
+/// artist's page or lost album simply stops resolving.
 pub(super) fn music_hero(
     app: &App,
     gui: &GuiClientState,
@@ -76,7 +78,7 @@ pub(super) fn music_hero(
     if let Some((collection, artist)) = gui
         .music_artist_pages
         .get(&dest)
-        .and_then(|pick| find_artist(collections, pick))
+        .and_then(|pick| listed_artist(collections, pick))
     {
         return Some(GuiMusicHero {
             artist: artist.name.clone(),
@@ -119,8 +121,10 @@ fn kept_album_id(
                 .any(|artist| artist.albums.iter().any(|album| album.album_id == album_id))
         })
     };
-    if let Some(kept) = gui.music_kept_albums.get(&dest)
-        && holds(kept.as_str())
+    if let Some(kept) = gui
+        .music_kept_albums
+        .get(&dest)
+        .and_then(|pick| pick.resolve(|kept| holds(kept)))
     {
         return Some(kept.clone());
     }
@@ -188,6 +192,19 @@ pub(super) fn music_picked_track(
         .iter()
         .find(|((pick_dest, album_id), _)| *pick_dest == dest && album_id == &album.album_id)
         .map(|(_, track_id)| track_id.clone())
+}
+
+/// The artist page a destination's pick names while the collections still list
+/// it (design D5; change `tree-accordion-library-roots` design D5): the
+/// collection whose artist list painted the row, and the artist's row there.
+/// This is the one rule that drops the page — a collection change clears no
+/// entry, so a page whose artist left its collection simply stops resolving.
+pub(super) fn listed_artist<'a>(
+    collections: &'a [GuiMusicCollection],
+    pick: &Pick<GuiMusicArtistPagePick>,
+) -> Option<(&'a GuiMusicCollection, &'a GuiMusicArtist)> {
+    let page = pick.resolve(|page| find_artist(collections, page).is_some())?;
+    find_artist(collections, page)
 }
 
 /// The collection the pick names, and the artist row it holds (change

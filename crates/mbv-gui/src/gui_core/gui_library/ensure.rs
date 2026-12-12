@@ -214,7 +214,7 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
 fn install_navigated_album(gui: &mut GuiClientState, dest: MusicDestination, album_id: String) {
     gui.music_artist_pages.remove(&dest);
     gui.music_launch_albums.remove(&dest);
-    gui.music_kept_albums.insert(dest, album_id);
+    gui.music_kept_albums.entry(dest).or_default().set(album_id);
 }
 
 /// Run one site's steps in the shared order (design D1): root, then selection,

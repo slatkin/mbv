@@ -128,7 +128,11 @@ impl GuiCore {
         dest: MusicDestination,
         pick: GuiMusicArtistPagePick,
     ) {
-        self.gui.music_artist_pages.insert(dest, pick);
+        self.gui
+            .music_artist_pages
+            .entry(dest)
+            .or_default()
+            .set(pick);
         let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
         load_music_album_tracks(&mut self.app, dest, album_ids);
         self.app.stamp_navigation();
@@ -252,10 +256,14 @@ fn pick_music_album(
 ) {
     gui.music_artist_pages.remove(&dest);
     gui.music_launch_albums.remove(&dest);
-    if gui.music_kept_albums.get(&dest) == Some(&item_id) {
+    let unchanged = gui
+        .music_kept_albums
+        .get(&dest)
+        .is_some_and(|pick| pick.resolve(|kept| kept == &item_id).is_some());
+    if unchanged {
         return;
     }
-    gui.music_kept_albums.insert(dest, item_id);
+    gui.music_kept_albums.entry(dest).or_default().set(item_id);
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();

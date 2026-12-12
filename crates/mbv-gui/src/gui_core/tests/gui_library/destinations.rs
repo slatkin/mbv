@@ -379,14 +379,16 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
     let mut app = app_with_two_music_libraries();
     stub_gui_state(|gui| {
         gui.music_kept_albums
-            .insert(MusicDestination::emby(0), "alb-a".to_string());
-        gui.music_artist_pages.insert(
-            MusicDestination::emby(0),
-            GuiMusicArtistPagePick {
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set("alb-a".to_string());
+        gui.music_artist_pages
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(GuiMusicArtistPagePick {
                 collection: "lib-a".to_string(),
                 artist_key: ArtistKey::Fallback("An Artist".to_string()),
-            },
-        );
+            });
         gui.emby_library_sets.insert(
             0,
             GuiCollectionSelection {

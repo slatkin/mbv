@@ -494,6 +494,7 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             gui.music_kept_albums
                 .get(&MusicDestination::emby(lib_idx))
+                .and_then(|pick| pick.saved())
                 .cloned()
         })
     }
@@ -553,7 +554,9 @@ impl GuiStateSeams for App {
     fn pick_gui_album_for_test(&mut self, lib_idx: usize, album_id: &str) {
         gui(self, |gui| {
             gui.music_kept_albums
-                .insert(MusicDestination::emby(lib_idx), album_id.to_string());
+                .entry(MusicDestination::emby(lib_idx))
+                .or_default()
+                .set(album_id.to_string());
         });
     }
 }
