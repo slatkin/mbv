@@ -285,13 +285,16 @@ fn a_repeated_offer_from_the_holder_keeps_the_waiting_start() {
         .request_core("/run/mpv.sock".to_string(), Vec::new())
         .expect("the holder receives the core request");
     let run = wait.run();
-    let outcome = wait.outcome();
+    let replies = wait.replies();
 
     clients.set_window_video_route(host);
 
     clients.complete_window_video_core(host, run, WindowVideoCoreOutcome::Ready);
     assert_eq!(
-        outcome.recv().expect("the start receives the reply"),
+        replies
+            .recv()
+            .expect("the start receives the reply")
+            .outcome,
         WindowVideoCoreOutcome::Ready
     );
 }
@@ -316,7 +319,7 @@ fn another_windows_offer_fails_the_previous_waiting_start() {
     clients.set_window_video_route(second);
 
     assert!(
-        wait.outcome().recv().is_err(),
+        wait.replies().recv().is_err(),
         "the replaced route drops its waiting start"
     );
 }
@@ -404,7 +407,10 @@ fn the_ready_reply_reaches_the_waiting_start() {
     clients.complete_window_video_core(host, wait.run(), WindowVideoCoreOutcome::Ready);
 
     assert_eq!(
-        wait.outcome().recv().expect("the start receives the reply"),
+        wait.replies()
+            .recv()
+            .expect("the start receives the reply")
+            .outcome,
         WindowVideoCoreOutcome::Ready
     );
 }
@@ -433,7 +439,10 @@ fn a_failed_reply_reaches_the_waiting_start_with_its_reason() {
     );
 
     assert_eq!(
-        wait.outcome().recv().expect("the start receives the reply"),
+        wait.replies()
+            .recv()
+            .expect("the start receives the reply")
+            .outcome,
         WindowVideoCoreOutcome::Failed {
             reason: "no GL renderer".to_string()
         }
@@ -459,7 +468,7 @@ fn a_withdrawal_fails_the_waiting_start() {
 
     assert!(clients.window_video_route.is_none());
     assert!(
-        wait.outcome().recv().is_err(),
+        wait.replies().recv().is_err(),
         "the withdrawn route drops the waiting start"
     );
 }
@@ -480,15 +489,18 @@ fn a_reply_from_another_connection_or_for_another_run_changes_nothing() {
         .request_core("/run/mpv.sock".to_string(), Vec::new())
         .expect("the holder receives the core request");
     let run = wait.run();
-    let outcome = wait.outcome();
+    let replies = wait.replies();
 
     clients.complete_window_video_core(other, run, WindowVideoCoreOutcome::Ready);
     clients.complete_window_video_core(host, run + 1, WindowVideoCoreOutcome::Ready);
 
-    let _ = outcome.try_recv().unwrap_err();
+    let _ = replies.try_recv().unwrap_err();
     clients.complete_window_video_core(host, run, WindowVideoCoreOutcome::Ready);
     assert_eq!(
-        outcome.recv().expect("the holder's own reply arrives"),
+        replies
+            .recv()
+            .expect("the holder's own reply arrives")
+            .outcome,
         WindowVideoCoreOutcome::Ready
     );
 }

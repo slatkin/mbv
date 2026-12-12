@@ -385,10 +385,15 @@ impl DaemonLoop {
         EventOutcome::CONTINUE
     }
 
-    /// `DaemonEvent::CtrlDisconnected`: drop the client and invalidate any
-    /// playback intent it owned.
+    /// `DaemonEvent::CtrlDisconnected`: drop the client, invalidate any playback
+    /// intent it owned, and end its window video route (add-gui-inline-video
+    /// design D6) — the route ends with the connection that offered it, so the
+    /// Player stops playing on it.
     pub(super) fn handle_ctrl_disconnected(&mut self, client_id: CtrlClientId) -> EventOutcome {
-        self.ctrl_clients.lock().unwrap().remove(client_id);
+        let mut clients = self.ctrl_clients.lock().unwrap();
+        clients.remove(client_id);
+        crate::window_video::sync_player_route(&clients, &self.player);
+        drop(clients);
         self.owner.intents.invalidate_connection(client_id);
         EventOutcome::CONTINUE
     }

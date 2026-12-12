@@ -7,6 +7,26 @@
 use super::*;
 use crate::window_video::WindowVideoCoreOutcome;
 
+/// Connects one local Client that advertised `window-video-route`, returning its
+/// id and the receiver of the events the Owner sends it.
+pub(super) fn connect_route_host(
+    clients: &mut CtrlClients,
+) -> (crate::CtrlClientId, mpsc::Receiver<CtrlOutbound>) {
+    let (tx, rx) = mpsc::channel();
+    let id = clients.connect_with_role(
+        tx,
+        CtrlTransport::Local,
+        false,
+        false,
+        crate::ctrl::PeerHelloCapabilities {
+            window_video_route: true,
+            ..crate::ctrl::PeerHelloCapabilities::default()
+        },
+        crate::ctrl::CtrlConnectionRole::Client,
+    );
+    (id, rx)
+}
+
 /// One Controller connection that advertised `window-video-route`, with the
 /// registry and Owner state a route command runs against.
 struct RouteHarness {
@@ -30,18 +50,7 @@ impl RouteHarness {
     fn new(role: crate::DaemonRole) -> Self {
         let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
         let registry = Arc::new(Mutex::new(test_clients(merged_tx.clone())));
-        let (route_tx, holder_rx) = mpsc::channel();
-        let client_id = registry.lock().unwrap().connect_with_role(
-            route_tx,
-            CtrlTransport::Local,
-            false,
-            false,
-            crate::ctrl::PeerHelloCapabilities {
-                window_video_route: true,
-                ..crate::ctrl::PeerHelloCapabilities::default()
-            },
-            crate::ctrl::CtrlConnectionRole::Client,
-        );
+        let (client_id, holder_rx) = connect_route_host(&mut registry.lock().unwrap());
         let (reply_tx, reply_rx) = mpsc::channel();
         Self {
             player: cold_player(),
@@ -183,7 +192,46 @@ fn the_ready_command_reaches_the_waiting_start() {
     harness.run(CtrlCmd::WindowVideoCoreReady { run });
 
     assert_eq!(
-        wait.outcome().recv().expect("the start receives the reply"),
+        wait.replies()
+            .recv()
+            .expect("the start receives the reply")
+            .outcome,
         WindowVideoCoreOutcome::Ready
     );
+}
+
+/// Drops the whole registry — its connections and the route it records — so the
+/// only thing left that can keep the holder's channel open is the Player's copy
+/// of the route.
+fn drop_registry(harness: &mut RouteHarness) {
+    let registry = std::mem::take(&mut *harness.registry.lock().unwrap());
+    drop(registry);
+}
+
+/// Contract: add-gui-inline-video design D5 — an offer installs the route on the
+/// Player, so the Owner's next video run starts on that window instead of an mpv
+/// child. The Player's copy of the route holds the holder's sender, so the still
+/// open channel is the observable.
+#[test]
+fn a_local_offer_installs_the_route_on_the_player() {
+    let mut harness = RouteHarness::new(crate::DaemonRole::Local);
+
+    harness.run(CtrlCmd::WindowVideoRouteOffer);
+
+    drop_registry(&mut harness);
+    assert!(holder_connected(&harness.holder_rx));
+}
+
+/// Contract: add-gui-inline-video design D5, D6 — a withdrawal clears the Player's
+/// route, so a run after it spawns its own child instead of asking a window that
+/// withdrew.
+#[test]
+fn a_withdrawal_clears_the_player_route() {
+    let mut harness = RouteHarness::new(crate::DaemonRole::Local);
+    harness.run(CtrlCmd::WindowVideoRouteOffer);
+
+    harness.run(CtrlCmd::WindowVideoRouteWithdraw);
+
+    drop_registry(&mut harness);
+    assert!(!holder_connected(&harness.holder_rx));
 }

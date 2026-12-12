@@ -519,19 +519,18 @@ fn dispatch_ctrl_command(
             log_output_selection_outside_loop();
         }
         // The window video route (add-gui-inline-video design D5, D6): the
-        // latest offer holds the route, a withdrawal clears it, and the
-        // holder's reply reaches the run start waiting for it.
+        // latest offer holds the route, a withdrawal clears it, the Player's
+        // next video run starts on whatever the registry holds, and the holder's
+        // reply reaches the run start waiting for it.
         CtrlCmd::WindowVideoRouteOffer => {
-            ctx.ctrl_clients
-                .lock()
-                .unwrap()
-                .set_window_video_route(ctx.client_id);
+            let mut clients = ctx.ctrl_clients.lock().unwrap();
+            clients.set_window_video_route(ctx.client_id);
+            crate::window_video::sync_player_route(&clients, ctx.player);
         }
         CtrlCmd::WindowVideoRouteWithdraw => {
-            ctx.ctrl_clients
-                .lock()
-                .unwrap()
-                .clear_window_video_route(ctx.client_id);
+            let mut clients = ctx.ctrl_clients.lock().unwrap();
+            clients.clear_window_video_route(ctx.client_id);
+            crate::window_video::sync_player_route(&clients, ctx.player);
         }
         CtrlCmd::WindowVideoCoreReady { run } => {
             complete_window_video_core(ctx, run, WindowVideoCoreOutcome::Ready);

@@ -11,47 +11,21 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use mbv_ctrl::CtrlEvent;
+use mbv_player::{Player, WindowRoute};
 
-use crate::ctrl::{CtrlClientId, CtrlOutbound, CtrlSender, serialize_ctrl_event};
+use crate::ctrl::{CtrlClientId, CtrlClients, CtrlOutbound, CtrlSender, serialize_ctrl_event};
 
-/// What the route Client replied to one core request (design D3): the run start
-/// connects to the core on `Ready`, and fails the run with `Failed`'s reason.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WindowVideoCoreOutcome {
-    Ready,
-    Failed { reason: String },
-}
-
-/// The reply a run start waits for after asking the route for an mpv core
-/// (design D3, D6). A sender dropped before a reply is a withdrawal: the holder
-/// withdrew its offer or its connection closed, and the run fails.
-#[derive(Debug)]
-pub struct WindowVideoCoreWait {
-    run: u64,
-    outcome: mpsc::Receiver<WindowVideoCoreOutcome>,
-}
-
-impl WindowVideoCoreWait {
-    /// The run counter this request carries (design D3): a late reply for an
-    /// older run is never this one's.
-    #[must_use]
-    pub fn run(&self) -> u64 {
-        self.run
-    }
-
-    /// The channel the Client's reply arrives on.
-    #[must_use]
-    pub fn outcome(self) -> mpsc::Receiver<WindowVideoCoreOutcome> {
-        self.outcome
-    }
-}
+/// The core request and reply vocabulary the Player's run start owns (design D3):
+/// the Owner asks the holder for a core through the same request counter, reply
+/// type, and wait the Player waits on, so the two sides cannot drift.
+pub use mbv_player::{WindowVideoCoreOutcome, WindowVideoCoreReply, WindowVideoCoreWait};
 
 /// The run start waiting on the route holder's reply (design D3, D6). A newer
 /// request replaces it: only one run starts at a time.
 #[derive(Debug)]
 struct PendingWindowVideoCore {
     run: u64,
-    reply: mpsc::Sender<WindowVideoCoreOutcome>,
+    reply: mpsc::Sender<WindowVideoCoreReply>,
 }
 
 /// The window video route the Owner holds (design D5, D6): the ctrl Client
@@ -118,9 +92,18 @@ impl WindowVideoRoute {
         if !sent {
             return None;
         }
-        let (reply, outcome) = mpsc::channel();
+        let (reply, replies) = mpsc::channel();
         *self.pending.lock().unwrap() = Some(PendingWindowVideoCore { run, reply });
-        Some(WindowVideoCoreWait { run, outcome })
+        Some(WindowVideoCoreWait::new(run, replies))
+    }
+
+    /// The Player's route to this route (design D5): the Player's run start asks
+    /// the holder for its mpv core through the request and run counter here, so
+    /// the Owner keeps one route rather than two that can drift.
+    #[must_use]
+    pub(crate) fn player_route(&self) -> WindowRoute {
+        let route = self.clone();
+        WindowRoute::new(move |socket_path, options| route.request_core(socket_path, options))
     }
 
     /// Routes the holder's reply to the run start waiting for it (design D3,
@@ -136,7 +119,20 @@ impl WindowVideoRoute {
             _ => return,
         }
         if let Some(waiting) = pending.take() {
-            let _ = waiting.reply.send(outcome);
+            let _ = waiting.reply.send(WindowVideoCoreReply { run, outcome });
         }
     }
+}
+
+/// Hands the route the registry holds to `player` (design D5, D6): an offer
+/// installs it, and a withdrawal or a holder disconnect clears it, so the next
+/// video run plays on the route the Owner holds and spawns its own child once it
+/// holds none. The control path calls this after every change to the recorded
+/// route, so the Player never plays on a route the Owner has ended.
+pub(crate) fn sync_player_route(clients: &CtrlClients, player: &Player) {
+    let route = clients
+        .window_video_route
+        .as_ref()
+        .map(WindowVideoRoute::player_route);
+    player.set_window_route(route);
 }
