@@ -106,6 +106,12 @@ impl App {
             return;
         }
         self.apply_settings_activation(key);
+        // The window video route is offered only while this setting is on, so
+        // the toggle states the route now instead of at the next tick
+        // (`add-gui-inline-video` design D7).
+        if key == SettingKey::VideoInWindow {
+            self.sync_window_video_route_offer();
+        }
         if key == SettingKey::AutoReconnect && self.config.lock().unwrap().auto_reconnect {
             self.persist_current_auto_reconnect_target();
         }

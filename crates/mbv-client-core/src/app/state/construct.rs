@@ -268,6 +268,8 @@ impl App {
             direct_remote_session_id: None,
             suspended_local: None,
             local_owner_connections: 0,
+            window_video_route_offer: crate::app::WindowVideoRouteOffer::default(),
+            window_video_core_request: None,
             active_route: None,
             left_remote_this_run: false,
             library_route_cache: std::collections::HashMap::new(),

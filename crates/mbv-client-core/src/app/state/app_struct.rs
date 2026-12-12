@@ -11,6 +11,7 @@ use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
 };
+use crate::app::state::window_video::{WindowVideoCoreRequest, WindowVideoRouteOffer};
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -459,8 +460,17 @@ pub struct App {
     /// How many Owner connections this Client has opened to its local Owner
     /// (`DaemonEndpoint::Local`). A pinned-window fact lives with one connection
     /// on the Owner, so a Client that re-attaches re-reports it (`gui-pin-window`
-    /// D12); the count moves at every such connect.
+    /// D12); the count moves at every such connect. A window video route offer
+    /// lives with one connection too, so it moves with the same count
+    /// (`add-gui-inline-video` D7).
     pub(in crate::app) local_owner_connections: u64,
+    /// The window video route's Client-side state (`add-gui-inline-video` design
+    /// D7): the availability the Client reported, and the state the local Owner
+    /// link was last sent.
+    pub(in crate::app) window_video_route_offer: WindowVideoRouteOffer,
+    /// The Owner's request that this Client's window host a playback run's mpv
+    /// core, until a Client takes it (`add-gui-inline-video` design D7).
+    pub(in crate::app) window_video_core_request: Option<WindowVideoCoreRequest>,
     /// The library route currently driving playback, if any (#223):
     /// `Some(name)` holds the lowercased library name whose configured
     /// daemon is the active player target. `None` means local playback,

@@ -30,6 +30,7 @@ pub(in crate::app) mod service_setup;
 pub mod shell_reads;
 pub(in crate::app) mod shell_writes;
 pub(in crate::app) mod toasts;
+pub(in crate::app) mod window_video;
 
 pub mod events;
 pub mod home_latest;

@@ -455,13 +455,18 @@ impl App {
     }
 
     /// Periodic maintenance between ticks: delayed settings save, websocket
-    /// keepalive, capability refresh.
+    /// keepalive, capability refresh, and the window video route the local
+    /// Owner link holds.
     ///
     /// # Panics
     ///
     /// Panics while saving when the configuration lock is poisoned: a writer
     /// panicked holding it, and the cached configuration cannot be trusted.
     pub fn run_periodic_maintenance(&mut self) {
+        // A re-attached Owner link holds no route offer, so the state this
+        // Client last sent is re-stated here, and the setting and the peer's
+        // capability stay the only gates (`add-gui-inline-video` design D7).
+        self.sync_window_video_route_offer();
         if let Some(at) = self.settings_save_at
             && Instant::now() >= at
         {

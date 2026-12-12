@@ -104,6 +104,8 @@ pub use self::state::app_struct::App;
 pub use self::state::audio_output::AudioOutputAvailability;
 pub use self::state::library_fetch_events::LibraryFetchEvent;
 pub use self::state::playback::{HomeContent, PlayOrigin};
+pub use self::state::window_video::WindowVideoCoreRequest;
+pub(in crate::app) use self::state::window_video::WindowVideoRouteOffer;
 pub use self::status_bar_projection::StatusBarProjection;
 pub(in crate::app) use self::waking_relay::spawn_waking_relay;
 /// The stream control one `App::snapcast_stream_control` request carries: a

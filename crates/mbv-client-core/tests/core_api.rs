@@ -21,4 +21,5 @@ mod core_api {
     mod player_volume;
     mod queue_view;
     mod user_play_epoch;
+    mod window_video_route;
 }

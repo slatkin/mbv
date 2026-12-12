@@ -168,7 +168,9 @@ pub fn attach_owner(
 /// The Hello claims one connection to `endpoint` makes, built from
 /// `capabilities` (design D6a of `decouple-client-core`). A Client that shows
 /// one queue entry at a time claims `named-queues` on its local Owner link,
-/// and one that reports its pinned window claims `pinned-window` there too.
+/// one that reports its pinned window claims `pinned-window` there too, and one
+/// whose window can host a video run's mpv core claims `window-video-route`
+/// there as well (design D7 of `add-gui-inline-video`).
 /// Every Client presents the window-launch token it was started with, so an
 /// Owner Open launch of the GUI Client completes.
 #[must_use]
@@ -180,6 +182,8 @@ pub(in crate::app) fn hello_claims(
         swap_token: crate::app::open_token::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
         pinned_window: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
+        window_video_route: endpoint.is_local()
+            && capabilities.has(ClientCapability::WindowVideoRoute),
     }
 }
 

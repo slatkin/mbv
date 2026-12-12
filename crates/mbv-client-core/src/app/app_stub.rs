@@ -103,6 +103,7 @@ pub fn transport_client_capabilities() -> crate::ClientCapabilities {
         .with(crate::ClientCapability::ShownQueueEntries)
         .with(crate::ClientCapability::TransportChipKeys)
         .with(crate::ClientCapability::PinnedWindow)
+        .with(crate::ClientCapability::WindowVideoRoute)
 }
 
 fn apply_app_stub_defaults(app: &mut App) {

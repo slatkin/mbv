@@ -27,7 +27,7 @@ pub use self::app::{
     RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
     SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
     StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
-    WorkspaceRelayout,
+    WindowVideoCoreRequest, WorkspaceRelayout,
 };
 
 /// The rest of the core's own names a Client uses: the events both Clients

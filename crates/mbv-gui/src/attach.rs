@@ -417,7 +417,10 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
                 .with(ClientCapability::TransportChipKeys)
                 // The pin window reports its pinned state and takes the toggle
                 // (`add-gui-pin-window` design D12).
-                .with(ClientCapability::PinnedWindow),
+                .with(ClientCapability::PinnedWindow)
+                // The window can host a video run's mpv core
+                // (`add-gui-inline-video` design D7).
+                .with(ClientCapability::WindowVideoRoute),
         )
     }
 

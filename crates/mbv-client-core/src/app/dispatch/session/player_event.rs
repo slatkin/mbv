@@ -153,6 +153,17 @@ impl App {
                 self.adopt_named_queue_event(event);
                 PlayerEventFlow::Proceed
             }
+            // The request is stored for the Client's window, which takes it
+            // after the tick and answers it (design D7 of
+            // `add-gui-inline-video`).
+            PlayerEvent::WindowVideoCoreRequest {
+                run,
+                socket_path,
+                options,
+            } => {
+                self.store_window_video_core_request(run, socket_path, options);
+                PlayerEventFlow::Proceed
+            }
         }
     }
 
