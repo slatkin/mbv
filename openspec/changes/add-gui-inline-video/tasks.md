@@ -6,8 +6,8 @@ gates of the whole change.
 
 ## 1. Decision records and terms
 
-- [ ] 1.1 Write ADR 0050 "The GUI Window Can Host a Video Playback Run" in `docs/adr/` (read `docs/adr/README.md` first): the decision of design D1, D2, D10, the rejected options from the design, and the consequences (libmpv in the GUI process, the Owner never loads it, a libmpv fault ends the window and the run ends as a stop). Add the amendment lines to ADR 0032 (the route exception) and ADR 0039 (wgpu on the GL backend). Verify: `make docs-links` passes.
-- [ ] 1.2 Add `### Window video route` to `CONTEXT.md` beside the *Playback output* term, with its *Avoid* line (design D15), and add a note to `docs/invariants/22-mpv-child-never-outlives-the-owner.md` that a route core lives in the GUI process and ends with its run. Verify: `make docs-links` passes.
+- [x] 1.1 Write ADR 0050 "The GUI Window Can Host a Video Playback Run" in `docs/adr/` (read `docs/adr/README.md` first): the decision of design D1, D2, D10, the rejected options from the design, and the consequences (libmpv in the GUI process, the Owner never loads it, a libmpv fault ends the window and the run ends as a stop). Add the amendment lines to ADR 0032 (the route exception) and ADR 0039 (wgpu on the GL backend). Verify: `make docs-links` passes.
+- [x] 1.2 Add `### Window video route` to `CONTEXT.md` beside the *Playback output* term, with its *Avoid* line (design D15), and add a note to `docs/invariants/22-mpv-child-never-outlives-the-owner.md` that a route core lives in the GUI process and ends with its run. Verify: `make docs-links` passes.
 
 ## 2. The setting
 
