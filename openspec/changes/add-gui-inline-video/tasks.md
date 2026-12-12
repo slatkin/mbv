@@ -11,8 +11,8 @@ gates of the whole change.
 
 ## 2. The setting
 
-- [ ] 2.1 Add `video_in_window: bool` (default `false`) to `mbv-config`: `types_paths.rs`, `parse/mpv.rs`, `parse.rs`, and `save.rs`, as `show_audio_window` does (design D13). Extend the existing mpv parse and save round-trip test with the key. Verify: `make test PKG=mbv-config`.
-- [ ] 2.2 Add `SettingKey::VideoInWindow` (wire name `videoInWindow`, label "Video in window", toggle kind) at the end of the Mpv section in `crates/mbv-ui-model/src/settings.rs` and `settings/presentation.rs`, and the toggle arm in `crates/mbv-client-core/src/app/dispatch/settings.rs`. Extend the existing wire-name round-trip table with the key. Verify: `make test PKG=mbv-ui-model` and `make checks PKG=mbv-client-core`.
+- [x] 2.1 Add `video_in_window: bool` (default `false`) to `mbv-config`: `types_paths.rs`, `parse/mpv.rs`, `parse.rs`, and `save.rs`, as `show_audio_window` does (design D13). Extend the existing mpv parse and save round-trip test with the key. Verify: `make test PKG=mbv-config`.
+- [x] 2.2 Add `SettingKey::VideoInWindow` (wire name `videoInWindow`, label "Video in window", toggle kind) at the end of the Mpv section in `crates/mbv-ui-model/src/settings.rs` and `settings/presentation.rs`, and the toggle arm in `crates/mbv-client-core/src/app/dispatch/settings.rs`. Extend the existing wire-name round-trip table with the key. Verify: `make test PKG=mbv-ui-model` and `make checks PKG=mbv-client-core`.
 
 ## 3. The ctrl vocabulary
 
