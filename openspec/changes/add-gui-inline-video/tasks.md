@@ -1,0 +1,65 @@
+# Tasks
+
+A unit does not need to leave the workspace building when its task says so;
+the next unit expects that state. `make checks` and `make test` stay the
+gates of the whole change.
+
+## 1. Decision records and terms
+
+- [ ] 1.1 Write ADR 0050 "The GUI Window Can Host a Video Playback Run" in `docs/adr/` (read `docs/adr/README.md` first): the decision of design D1, D2, D10, the rejected options from the design, and the consequences (libmpv in the GUI process, the Owner never loads it, a libmpv fault ends the window and the run ends as a stop). Add the amendment lines to ADR 0032 (the route exception) and ADR 0039 (wgpu on the GL backend). Verify: `make docs-links` passes.
+- [ ] 1.2 Add `### Window video route` to `CONTEXT.md` beside the *Playback output* term, with its *Avoid* line (design D15), and add a note to `docs/invariants/22-mpv-child-never-outlives-the-owner.md` that a route core lives in the GUI process and ends with its run. Verify: `make docs-links` passes.
+
+## 2. The setting
+
+- [ ] 2.1 Add `video_in_window: bool` (default `false`) to `mbv-config`: `types_paths.rs`, `parse/mpv.rs`, `parse.rs`, and `save.rs`, as `show_audio_window` does (design D13). Extend the existing mpv parse and save round-trip test with the key. Verify: `make test PKG=mbv-config`.
+- [ ] 2.2 Add `SettingKey::VideoInWindow` (wire name `videoInWindow`, label "Video in window", toggle kind) at the end of the Mpv section in `crates/mbv-ui-model/src/settings.rs` and `settings/presentation.rs`, and the toggle arm in `crates/mbv-client-core/src/app/dispatch/settings.rs`. Extend the existing wire-name round-trip table with the key. Verify: `make test PKG=mbv-ui-model` and `make checks PKG=mbv-client-core`.
+
+## 3. The ctrl vocabulary
+
+- [ ] 3.1 Add `CTRL_CAP_WINDOW_VIDEO_ROUTE` and the four `CtrlCmd` variants and the one `CtrlEvent` variant of design D6 in `crates/mbv-ctrl` (`protocol.rs`, `lib.rs`, `commands.rs`, `events.rs`), with pinned wire tags and the `requires_owner` and `mutates_owner_queue` arms (recipe steps 1 and 2). Verify: `make checks PKG=mbv-ctrl`.
+- [ ] 3.2 Add the handshake case (local Owner advertises, packaged does not) to `crates/mbv-ctrl/tests/ctrl/handshake.rs` and the pinned-tag and round-trip cases to `tests/ctrl/wire.rs`, then add the fixtures in `protocol/ctrl/v10/` and bless the schemas (recipe steps 3, 4, 8). Verify: `make test PKG=mbv-ctrl`.
+
+## 4. The Owner's run host
+
+- [ ] 4.1 Replace `Option<Child>` with `RunHost::Child(Child) | RunHost::Window` in `crates/mbv-player/src/mpv_session.rs` and `mpv_session/spawn.rs` (`Started` becomes `(RunHost, UnixStream)`), and make `IpcSession` report `MpvEvent::Shutdown` for an unrequested peer close of a `Window` host (design D4). Add one test in `mpv_session/ipc` tests: a `Window` session whose peer closes with no quit yields `Shutdown`; the existing child test keeps `Failed(ProcessExited)`. Verify: `make test PKG=mbv-player`.
+- [ ] 4.2 Add the `WindowRoute` value and the route `StartFn` to `crates/mbv-player` (design D3, D5): it sends the core request with the run counter, the socket path, and the `spawn_args` list, waits for the reply within `CONNECT_ATTEMPTS` × `CONNECT_INTERVAL`, drops a reply for another run, fails with `MpvError::Spawn("window video route: …")` on a failed reply, a timeout, or a withdrawal, and connects with the existing retry. Inject the reply and a zero budget in tests (no sleeps). Tests: a ready reply connects over a socket pair; a failed reply fails the start with the route named. Verify: `make test PKG=mbv-player`.
+- [ ] 4.3 In `start_session` (`runtime.rs`) pick the route `StartFn` when a route is held and the item is not audio, and the child spawner otherwise (design D5). Test with stub start functions: a video item with a route starts no child; an audio item with a route starts a child. Verify: `make test PKG=mbv-player`.
+
+## 5. The Owner's ctrl handling
+
+- [ ] 5.1 Handle `WindowVideoRouteOffer` and `WindowVideoRouteWithdraw` in `crates/mbv-daemon/src/control.rs`: set and clear the Player's route with the client id, the latest offer replacing the holder; clear the route when the holder's ctrl connection closes (`ctrl.rs`); advertise the capability in `DaemonHelloCaps` for `DaemonRole::Local` only (`core_ctrl_spawn.rs`). Tests: an offer then a disconnect leaves no route; a second offer replaces the first. Verify: `make test PKG=mbv-daemon`.
+- [ ] 5.2 Send `WindowVideoCoreRequest` only to the holder's client, and route `WindowVideoCoreReady` and `WindowVideoCoreFailed` from that client to the waiting route `StartFn` (design D6). Test: a request reaches only the holder and the ready reply reaches the waiting start. Verify: `make test PKG=mbv-daemon` and `make test PKG=mbvd`.
+
+## 6. The Client core
+
+- [ ] 6.1 Add the Client side in `crates/mbv-remote-player` (send the four commands; decode the event to `PlayerEvent::WindowVideoCoreRequest`) and advertise the capability in the GUI's hello only (recipe step 6). Verify: `make checks PKG=mbv-remote-player`.
+- [ ] 6.2 Add `App::set_window_video_route_offer`, the dispatch arm that stores the request, `App::take_window_video_core_request`, and `App::reply_window_video_core` in `crates/mbv-client-core` (design D7); re-evaluate the offer on the setting toggle and on reconnect. Tests in the crate's `tests/` binary: available and setting on sends one offer; the setting turned off sends one withdraw; a peer without the capability gets nothing. Verify: `make test PKG=mbv-client-core`.
+
+## 7. The GUI backend and dependencies
+
+- [ ] 7.1 Add `libmpv2 = "=7.0.1"`, `wgpu = { version = "=30.0.2", features = ["gles"] }`, and `glow = "=0.17.0"` to `crates/mbv-gui/Cargo.toml` (design D14), and `libmpv2` to the Debian `depends` line. Verify: `make checks PKG=mbv-gui` and `Cargo.lock` holds one `wgpu` 30.0.2 and one `glow` 0.17.0 for the GUI.
+- [ ] 7.2 Set `WGPU_BACKEND=gl` in `crates/mbv-gui/src/main.rs` before any thread spawns, unless it is already set, with a safety comment as for `FONTCONFIG_FILE` (design D10). Verify: `make checks PKG=mbv-gui`.
+
+## 8. The window's route
+
+- [ ] 8.1 Add `crates/mbv-gui/src/window/video_route.rs` with the `VideoRoute` root context and its worker thread (design D8): create a core from a request (option conversion of design D3, the added options, `vo=libmpv` again after init), observe `dwidth` and `dheight`, end the core on its shutdown, and forward pointer commands. Put the option conversion in a pure function and test it: `--name=value`, `--no-name`, and the added options. Verify: `make test PKG=mbv-gui`.
+- [ ] 8.2 Add the GL render path (design D9): the render context with the OpenGL API, the EGL `get_proc_address`, and the Wayland display; the framebuffer and texture sized to the target; the wrap through `texture_from_raw` and `create_texture_from_hal`; the free of the render context before the core ends; the re-create on a changed device. The render context reply sends `ready` or `failed` through `CoreLink`. Verify: `make checks PKG=mbv-gui`.
+- [ ] 8.3 Add `VideoFrameEvent` to the embedder events in `crates/mbv-gui/src/window/launch.rs` `proxy_wake_up`: lock the adapter context, update and render with `BLOCK_FOR_TARGET_TIME = 0`, bind framebuffer 0, and request a redraw when a widget is mounted, else render with `SKIP_RENDERING` (design D9). Verify: `make checks PKG=mbv-gui`.
+- [ ] 8.4 Push the core's window video core request to the window as a window event from the GUI core thread (`core_thread.rs`), and report route availability (`set_window_video_route_offer`) when the renderer is active on `wgpu::Backend::Gl`, and `false` at window close (design D7, D8, D10). Test with the GUI core fixtures: a stored request reaches the window channel once. Verify: `make test PKG=mbv-gui`.
+
+## 9. The stage
+
+- [ ] 9.1 Add `VideoWidget` in `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs` (design D11) and paint it in `ArtStage`'s media box while the route has video, keeping `ArtImage` in the compact strip and the rail. Extend the existing stage paint test: with a video fixture the media box holds the widget's `object`, and the compact strip still holds the still. Verify: `make test PKG=mbv-gui`.
+- [ ] 9.2 Add the `data-video` attribute and its CSS in `assets/app.css` so the top and bottom layers show only on hover or pause (design D12), and regenerate `assets/app.generated.css`. Extend the existing auto-hide paint test with one case: video with auto-hide off sets `data-video`. Verify: `make test PKG=mbv-gui`.
+- [ ] 9.3 Add the route section to `docs/architecture/gui-client.md`: the root-scope route, the render path, the widget, the overlay, and the GL backend. Verify: `make docs-links`.
+
+## 10. Integration
+
+- [ ] 10.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
+
+## Workflow follow-up
+
+- The user checks the GUI on the GL backend and a video on the route before
+  the merge (acceptance testing is after implementation).
+- Sync the deltas and archive the change only when the user approves the PR
+  for merge.
