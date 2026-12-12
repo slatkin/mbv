@@ -310,7 +310,9 @@ before.
 
 The window comes forward in place (`src/window/activate.rs`). The core thread
 forwards the request as `WindowEvent::FocusWindow`, and the choice is the pure
-`activate::step` over four facts — pinned, panel hidden, token, global:
+`activate::step` over the three facts the window holds — pinned, panel hidden,
+token. Whether the compositor has `xdg_activation_v1` is not one of them: only
+the bind answers that, and its failure takes the attention request.
 
 - **Pinned:** a hidden panel shows through the existing toggle path, and a
   shown panel does nothing. A layer-shell surface takes no activation.
@@ -320,9 +322,9 @@ forwards the request as `WindowEvent::FocusWindow`, and the choice is the pure
   lives only for that call, and roundtrips. pinwin's proxy forwards the bind
   and the `activate` request unchanged, so the window is never re-created and
   the video route and every window fact continue.
-- **Unpinned with no token, or a missing `xdg_activation_v1` global:** the
-  window asks the compositor for attention, and a failed bind logs one warning
-  and takes the same request.
+- **Unpinned with no token:** the window asks the compositor for attention. A
+  failed bind — no `xdg_activation_v1` global, or a refused request — logs one
+  warning and takes the same request.
 
 ## The bridge contract
 

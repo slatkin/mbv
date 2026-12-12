@@ -14,8 +14,8 @@
 //! with no `xdg_activation_v1` to bind, the window asks the compositor for
 //! attention instead.
 //!
-//! The choice is [`step`], a pure function of the four facts, so every outcome
-//! is testable without a display.
+//! The choice is [`step`], a pure function of the three facts the window holds,
+//! so every outcome is testable without a display.
 
 use std::ffi::c_void;
 use std::fmt;
@@ -40,24 +40,26 @@ pub enum Step {
     /// Pinned with a shown panel: the panel is already there, and an
     /// activation is not this window's to take.
     Nothing,
-    /// Unpinned with a token and the compositor's `xdg_activation_v1`: activate
-    /// the window's own surface.
+    /// Unpinned with a token: activate the window's own surface. A bind the
+    /// compositor refuses takes the outcome below.
     Activate,
-    /// Unpinned with no token, or with no `xdg_activation_v1` global: ask the
-    /// compositor for attention.
+    /// Unpinned with no token: ask the compositor for attention. So does a
+    /// failed bind, an [`ActivationError::NoGlobal`] included.
     Attention,
 }
 
-/// The step a focus request takes (design D19), over the four facts: whether
-/// the window is pinned, whether its panel is hidden, the token the launch
-/// brought (if any), and whether the compositor offers `xdg_activation_v1`.
+/// The step a focus request takes (design D19), over the three facts the window
+/// holds: whether the window is pinned, whether its panel is hidden, and the
+/// token the launch brought (if any). Whether the compositor offers
+/// `xdg_activation_v1` is not one of them: only the bind answers that, and
+/// [`activate`]'s failure is what falls back to [`Step::Attention`].
 #[must_use]
-pub fn step(pinned: bool, panel_hidden: bool, token: Option<&str>, global: bool) -> Step {
-    match (pinned, panel_hidden, token.is_some(), global) {
-        (true, true, ..) => Step::ShowPanel,
-        (true, false, ..) => Step::Nothing,
-        (false, _, true, true) => Step::Activate,
-        (false, ..) => Step::Attention,
+pub fn step(pinned: bool, panel_hidden: bool, token: Option<&str>) -> Step {
+    match (pinned, panel_hidden) {
+        (true, true) => Step::ShowPanel,
+        (true, false) => Step::Nothing,
+        (false, _) if token.is_some() => Step::Activate,
+        (false, _) => Step::Attention,
     }
 }
 
@@ -71,9 +73,7 @@ pub fn come_forward(
     token: Option<&str>,
     show_panel: impl FnOnce(),
 ) {
-    // `global` is always `true`: the bind failure in `activate` already falls
-    // back to attention, so the no-global branch is unreachable here.
-    match step(pinned, panel_hidden, token, true) {
+    match step(pinned, panel_hidden, token) {
         Step::ShowPanel => show_panel(),
         Step::Nothing => {}
         Step::Attention => request_attention(window),

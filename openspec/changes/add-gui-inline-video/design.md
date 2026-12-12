@@ -373,6 +373,13 @@ window:
 - A failed bind (no `xdg_activation_v1` global) logs one warning and falls
   back to the attention request.
 
+The choice is `activate::step`, a pure function over the three facts the window
+holds: pinned, panel hidden, and the token. The global is deliberately not a
+fourth: nothing but the bind can answer whether the compositor has
+`xdg_activation_v1`, and the bind is the activation itself, so its failure is
+what takes the attention request. A caller that passed an assumed global would
+be naming a fact it does not have.
+
 *Alternative rejected:* re-create the window with the token through the
 Pin/Unpin re-dock. It works through winit alone, but it flickers and can move
 the window to another workspace. The user chose activation in place.
