@@ -210,6 +210,16 @@ where
                 .capabilities
                 .push(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
         }
+        // `single-gui-window` (add-gui-inline-video D16): only the Client that
+        // is the one GUI window claims it, so the Owner refuses a second one
+        // over it. Its hello also carries the launch's activation token, so
+        // the Owner can bring the attached window forward instead.
+        if let crate::GuiWindowClaim::Single(activation_token) = &claims.gui_window {
+            client_hello
+                .capabilities
+                .push(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
+            client_hello.activation_token.clone_from(activation_token);
+        }
     }
     client_hello.protocol_version = compatibility.client_protocol_version;
     let client_hello = serde_json::to_string(&CtrlCmd::Hello(client_hello))

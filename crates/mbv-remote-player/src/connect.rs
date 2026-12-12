@@ -813,6 +813,7 @@ pub fn connect_stub_daemon_pair() -> Result<
             pinned_window: false,
             window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .map_err(|error| error.to_string())?;

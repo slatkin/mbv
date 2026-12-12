@@ -111,6 +111,7 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
             pinned_window: false,
             window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .unwrap();
@@ -570,6 +571,7 @@ fn connect_with_advertised_hello(
             pinned_window: false,
             window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .unwrap();
@@ -732,6 +734,7 @@ fn a_late_partial_seed_line_is_never_consumed() {
             pinned_window: false,
             window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
         Duration::from_millis(200),
     )
@@ -808,6 +811,7 @@ fn the_window_video_core_request_decodes_to_the_player_event() {
             pinned_window: false,
             window_video_route: true,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .unwrap();

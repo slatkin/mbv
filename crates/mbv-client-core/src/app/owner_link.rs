@@ -31,6 +31,10 @@ use mbv_emby::EmbyClient;
 use mbv_remote_player::{ClientHelloClaims, DaemonEndpoint, RemotePlayer, RemotePlayerError};
 use start::spawn_detached;
 
+/// The environment variable a compositor sets to the activation token of the
+/// launch it started (design D17).
+const ACTIVATION_TOKEN_ENV: &str = "XDG_ACTIVATION_TOKEN";
+
 /// What the local Owner process is doing, as a Client sees it: the step the
 /// Client runs next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,23 +172,44 @@ pub fn attach_owner(
 /// The Hello claims one connection to `endpoint` makes, built from
 /// `capabilities` (design D6a of `decouple-client-core`). A Client that shows
 /// one queue entry at a time claims `named-queues` on its local Owner link,
-/// one that reports its pinned window claims `pinned-window` there too, and one
+/// one that reports its pinned window claims `pinned-window` there too, one
 /// whose window can host a video run's mpv core claims `window-video-route`
-/// there as well (design D7 of `add-gui-inline-video`).
+/// there as well (design D7 of `add-gui-inline-video`), and the one GUI window
+/// claims `single-gui-window` (design D16).
 /// Every Client presents the window-launch token it was started with, so an
-/// Owner Open launch of the GUI Client completes.
+/// Owner Open launch of the GUI Client completes. The one GUI window also
+/// presents the activation token its launch carried, so the Owner can hand it
+/// to the window it brings forward (design D17 to D19).
 #[must_use]
 pub(in crate::app) fn hello_claims(
     capabilities: ClientCapabilities,
     endpoint: &DaemonEndpoint,
 ) -> ClientHelloClaims {
+    let single_gui_window =
+        endpoint.is_local() && capabilities.has(ClientCapability::SingleGuiWindow);
     ClientHelloClaims {
         swap_token: crate::app::open_token::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
         pinned_window: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
         window_video_route: endpoint.is_local()
             && capabilities.has(ClientCapability::WindowVideoRoute),
+        gui_window: if single_gui_window {
+            mbv_remote_player::GuiWindowClaim::Single(activation_token())
+        } else {
+            mbv_remote_player::GuiWindowClaim::None
+        },
     }
+}
+
+/// The activation token this launch was started with, `None` when it had none.
+/// A compositor hands one to the program it launches for a user action, and
+/// `mbv` presents it in its first Owner Hello so the Owner can bring the
+/// window forward in place (design D17, D19). winit also reads it for the
+/// window this launch opens, so the variable is read, never removed here.
+fn activation_token() -> Option<String> {
+    std::env::var(ACTIVATION_TOKEN_ENV)
+        .ok()
+        .filter(|token| !token.is_empty())
 }
 
 /// The notice a Client shows when a live Owner holds the lock but does not

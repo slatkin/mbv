@@ -168,6 +168,19 @@ impl Drain {
                 self.proxy
                     .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));
             }
+            // The Owner's request that this window come forward
+            // (`add-gui-inline-video` design D19). Bringing the window forward
+            // in place — the pinned panel's show, the activation with a token,
+            // the attention request without one — belongs to the window's
+            // `activate` step (task 11.4), so the drain reports the request for
+            // now and the window stays where it is.
+            WindowEvent::FocusWindow { activation_token } => {
+                tracing::info!(
+                    target: "gui_window",
+                    activation = activation_token.is_some(),
+                    "the Owner asked this window to come forward"
+                );
+            }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
             // A passed timer reaches the surface that armed it (D10). The

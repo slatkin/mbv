@@ -17,7 +17,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::gui_core::{GuiCore, GuiPinCommand};
-use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, WindowVideoCoreRequest, load_config};
+use mbv_client_core::{
+    CLIENT_IDLE_CADENCE, ClientCore, WindowFocusRequest, WindowVideoCoreRequest, load_config,
+};
 use mbv_config::ensure_runtime_dir;
 use mbv_surfaces::FocusStack;
 use mbv_surfaces::queue::QueueSurface;
@@ -170,6 +172,12 @@ pub type PinnedWindowSink = Box<dyn Fn(PinnedWindowRequest) + Send + 'static>;
 /// capture it with a channel.
 pub type WindowVideoSink = Box<dyn Fn(WindowVideoCoreRequest) + Send + 'static>;
 
+/// The edge that pushes the Owner's request that this window come forward
+/// (`add-gui-inline-video` design D16, D19): `main` wires it to the window
+/// channel, and the window brings itself forward. The tests capture it with a
+/// channel.
+pub type FocusWindowSink = Box<dyn Fn(WindowFocusRequest) + Send + 'static>;
+
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
 /// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
@@ -188,6 +196,7 @@ pub fn spawn(
     quit: QuitSink,
     pin_toggle: PinnedWindowSink,
     window_video: WindowVideoSink,
+    focus_window: FocusWindowSink,
 ) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
@@ -219,7 +228,16 @@ pub fn spawn(
         // `named-queues` (gui-named-queues design D7) before its first Owner
         // connection, and its attach claims no Pin-swap participation.
         let steps = LibraryOwnerSteps::new(&config);
-        attach_and_run(rx, sink, quit, pin_toggle, window_video, &steps, waker_tx);
+        attach_and_run(
+            rx,
+            sink,
+            quit,
+            pin_toggle,
+            window_video,
+            focus_window,
+            &steps,
+            waker_tx,
+        );
     });
     (tx, handle)
 }
@@ -234,6 +252,7 @@ fn attach_and_run(
     quit: QuitSink,
     pin_toggle: PinnedWindowSink,
     window_video: WindowVideoSink,
+    focus_window: FocusWindowSink,
     steps: &LibraryOwnerSteps,
     waker: Sender<CoreInput>,
 ) {
@@ -249,8 +268,15 @@ fn attach_and_run(
     };
     match outcome {
         (Ok(app), sent, pinned, video_route) => {
-            let mut core =
-                CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle, window_video);
+            let mut core = CoreThread::new(
+                GuiCore::new(app),
+                rx,
+                sink,
+                quit,
+                pin_toggle,
+                window_video,
+                focus_window,
+            );
             core.resume_after_attach(sent);
             if let Some(pinned) = pinned {
                 core.apply_pre_attach_pin(pinned);
@@ -299,6 +325,9 @@ pub struct CoreThread {
     /// The edge that pushes the Owner's request that this window host a video
     /// run's mpv core (`add-gui-inline-video` design D7).
     window_video: WindowVideoSink,
+    /// The edge that pushes the Owner's request that this window come forward
+    /// (`add-gui-inline-video` design D16, D19).
+    focus_window: FocusWindowSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -327,6 +356,7 @@ impl CoreThread {
         quit: QuitSink,
         pin_toggle: PinnedWindowSink,
         window_video: WindowVideoSink,
+        focus_window: FocusWindowSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
@@ -386,6 +416,7 @@ impl CoreThread {
             quit,
             pin_toggle,
             window_video,
+            focus_window,
             pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),
@@ -684,6 +715,11 @@ impl CoreThread {
         // (`add-gui-inline-video` design D7): the App hands it out once, and
         // the window's answer crosses back on `CoreLink`.
         self.push_window_video_request();
+        // The Owner's request that this window come forward reaches the window
+        // after the tick that stored it (`add-gui-inline-video` design D19): the
+        // App hands it out once, so two requests ahead of one drain are one
+        // window that comes forward once.
+        self.push_focus_window_request();
         // A tick that re-attached the local Owner re-reports the held pinned fact
         // on the new connection (`gui-pin-window` D12).
         self.core.resync_pinned_report();
@@ -750,6 +786,16 @@ impl CoreThread {
             return;
         };
         (self.window_video)(request);
+    }
+
+    /// Push the Owner's request that this window come forward to the window
+    /// (`add-gui-inline-video` design D19): the App hands the request out once,
+    /// so a tick that stored none pushes nothing.
+    fn push_focus_window_request(&mut self) {
+        let Some(request) = self.core.app_mut().take_focus_window_request() else {
+            return;
+        };
+        (self.focus_window)(request);
     }
 
     /// Run the per-tick prologue and send the batch of the sections this tick

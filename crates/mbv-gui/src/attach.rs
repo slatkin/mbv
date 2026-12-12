@@ -444,7 +444,10 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
                 .with(ClientCapability::PinnedWindow)
                 // The window can host a video run's mpv core
                 // (`add-gui-inline-video` design D7).
-                .with(ClientCapability::WindowVideoRoute),
+                .with(ClientCapability::WindowVideoRoute)
+                // This Client is the one GUI window: the Owner refuses a
+                // second one over it (`add-gui-inline-video` design D16).
+                .with(ClientCapability::SingleGuiWindow),
         )
     }
 

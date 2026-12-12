@@ -27,6 +27,10 @@ pub enum ClientCapability {
     /// `window-video-route` on the local Owner link only, so the Owner keeps
     /// spawning its own mpv child for every other Client.
     WindowVideoRoute,
+    /// The Client *is* the one GUI window: its Hello claims `single-gui-window`
+    /// on the local Owner link, so the Owner refuses a second one over it and
+    /// forwards a launch's focus request to it (add-gui-inline-video D16).
+    SingleGuiWindow,
 }
 
 impl ClientCapability {
@@ -39,6 +43,7 @@ impl ClientCapability {
             Self::TransportChipKeys => 1 << 3,
             Self::PinnedWindow => 1 << 4,
             Self::WindowVideoRoute => 1 << 5,
+            Self::SingleGuiWindow => 1 << 6,
         }
     }
 }

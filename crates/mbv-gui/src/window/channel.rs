@@ -72,6 +72,11 @@ pub enum WindowEvent {
     /// the main thread, and the answer names the run and crosses back on
     /// [`CoreLink`].
     WindowVideoCoreRequest(WindowVideoCoreRequest),
+    /// The Owner's request that this window come forward, forwarded by the
+    /// core thread (`add-gui-inline-video` design D16, D19). `activation_token`
+    /// is the token the launch that asked read from `XDG_ACTIVATION_TOKEN`, and
+    /// `None` asks the compositor for attention instead.
+    FocusWindow { activation_token: Option<String> },
 }
 
 /// The window channel's sender, cloned by every producer (D4).

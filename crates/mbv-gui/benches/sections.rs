@@ -26,7 +26,8 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::{
-    CoreInput, CoreThread, PinnedWindowSink, QuitSink, SectionSink, WindowVideoSink,
+    CoreInput, CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink, SectionSink,
+    WindowVideoSink,
 };
 use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
@@ -82,7 +83,16 @@ impl Harness {
         });
         let pin_toggle: PinnedWindowSink = Box::new(|_| {});
         let window_video: WindowVideoSink = Box::new(|_| {});
-        let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle, window_video);
+        let focus_window: FocusWindowSink = Box::new(|_| {});
+        let mut core = CoreThread::new(
+            GuiCore::new(app),
+            rx,
+            sink,
+            quit,
+            pin_toggle,
+            window_video,
+            focus_window,
+        );
         core.set_idle_cadence_for_test(Duration::ZERO);
         core.install_waker(tx.clone());
         Self {
