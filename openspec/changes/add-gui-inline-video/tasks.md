@@ -27,8 +27,8 @@ gates of the whole change.
 
 ## 5. The Owner's ctrl handling
 
-- [ ] 5.1 Handle `WindowVideoRouteOffer` and `WindowVideoRouteWithdraw` in `crates/mbv-daemon/src/control.rs`: set and clear the Player's route with the client id, the latest offer replacing the holder; clear the route when the holder's ctrl connection closes (`ctrl.rs`); advertise the capability in `DaemonHelloCaps` for `DaemonRole::Local` only (`core_ctrl_spawn.rs`). Tests: an offer then a disconnect leaves no route; a second offer replaces the first. Verify: `make test PKG=mbv-daemon`.
-- [ ] 5.2 Send `WindowVideoCoreRequest` only to the holder's client, and route `WindowVideoCoreReady` and `WindowVideoCoreFailed` from that client to the waiting route `StartFn` (design D6). Test: a request reaches only the holder and the ready reply reaches the waiting start. Verify: `make test PKG=mbv-daemon` and `make test PKG=mbvd`.
+- [x] 5.1 Handle `WindowVideoRouteOffer` and `WindowVideoRouteWithdraw` in `crates/mbv-daemon/src/control.rs`: set and clear the Player's route with the client id, the latest offer replacing the holder; clear the route when the holder's ctrl connection closes (`ctrl.rs`); advertise the capability in `DaemonHelloCaps` for `DaemonRole::Local` only (`core_ctrl_spawn.rs`). Tests: an offer then a disconnect leaves no route; a second offer replaces the first. Verify: `make test PKG=mbv-daemon`.
+- [x] 5.2 Send `WindowVideoCoreRequest` only to the holder's client, and route `WindowVideoCoreReady` and `WindowVideoCoreFailed` from that client to the waiting route `StartFn` (design D6). Test: a request reaches only the holder and the ready reply reaches the waiting start. Verify: `make test PKG=mbv-daemon` and `make test PKG=mbvd`.
 
 ## 6. The Client core
 
