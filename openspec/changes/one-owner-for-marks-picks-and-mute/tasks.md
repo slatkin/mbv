@@ -36,8 +36,8 @@ that in its own line.
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make format`, `make checks`, and `make test`. Fix every failure in this change's files. Verify: all three exit 0 and the nextest run stays inside the `local` profile cap.
-- [ ] 5.2 Run `make check-code-file-lines` and `make docs-links`. Verify: both exit 0; no touched file exceeds 800 lines (`app_struct.rs` and `emby_projection.rs` are the near cases).
+- [x] 5.1 Run `make format`, `make checks`, and `make test`. Fix every failure in this change's files. Verify: all three exit 0 and the nextest run stays inside the `local` profile cap.
+- [x] 5.2 Run `make check-code-file-lines` and `make docs-links`. Verify: both exit 0; no touched file exceeds 800 lines (`app_struct.rs` and `emby_projection.rs` are the near cases).
 
 ## Workflow follow-up
 
