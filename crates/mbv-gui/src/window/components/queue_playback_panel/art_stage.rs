@@ -39,8 +39,10 @@ use crate::window::components::track_chips::TrackChips;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
+use crate::window::video_route::VideoRoute;
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
+use super::video_stage::video_frame;
 
 /// The transport row's height at scale 1.0 (design D3): the play/pause
 /// circle's 44 px, the row's tallest control.
@@ -125,6 +127,10 @@ pub struct ArtStageProps {
     pub availability: GuiTransportAvailability,
     /// Whether the core-owned auto-hide preference is on (design D5).
     pub auto_hide: bool,
+    /// Whether the window's video route has video: the media box paints the
+    /// route's frame in place of the still, and the stage marks `data-video` so
+    /// its layers keep out of the frame's way (design D11, D12).
+    pub video: bool,
     /// The control row's scale (design D3): the measured stage height's
     /// one-third share of the rows' full height, never above 1.0.
     pub scale: f32,
@@ -143,6 +149,7 @@ impl std::fmt::Debug for ArtStageProps {
             .field("paused", &self.paused)
             .field("availability", &self.availability)
             .field("auto_hide", &self.auto_hide)
+            .field("video", &self.video)
             .field("scale", &self.scale)
             .finish_non_exhaustive()
     }
@@ -156,9 +163,14 @@ impl std::fmt::Debug for ArtStageProps {
 pub fn ArtStage(props: ArtStageProps) -> Element {
     let scale = format!("{:.4}", props.scale);
     let stage_resize = props.stage_resize;
-    // The media box's content: the image, or the empty 16:9 box a loading
-    // reference reserves at the panel's width (design D6).
-    let media = if matches!(props.art, GuiArtRef::Image { .. }) {
+    // The media box's content (design D6, D11): the route's video frame while
+    // the route has video, the image, or the empty 16:9 box a loading
+    // reference reserves at the panel's width.
+    let media = if props.video {
+        rsx! {
+            VideoFrame {}
+        }
+    } else if matches!(props.art, GuiArtRef::Image { .. }) {
         rsx! {
             ArtImage {
                 art: Some(props.art.clone()),
@@ -183,6 +195,7 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
             // presence (design D2).
             "data-auto-hide": props.auto_hide.then_some(""),
             "data-playing": (!props.paused).then_some(""),
+            "data-video": props.video.then_some(""),
             onresize: move |event: Event<ResizeData>| stage_resize.call(event),
             // The clip belongs to the media box, never to the stage: the
             // overlay layers and the chip popovers paint past its edges
@@ -191,9 +204,11 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
             // The top layer anchors the chips and the badge. It is a sibling
             // of the clipped media box, so a chip's popover hangs past the
             // artwork's bottom edge and, at its own above-panel stacking
-            // class, paints over the panel's content and the queue rows.
+            // class, paints over the panel's content and the queue rows. Its
+            // `top` hook is the stylesheet's, as the bottom layer's `bottom`
+            // is (design D12).
             div {
-                class: "absolute inset-x-0 top-0",
+                class: "top absolute inset-x-0 top-0",
                 style: "padding: 10px 12px;",
                 ChipsAndBadge {
                     chips: props.chips.clone(),
@@ -211,6 +226,28 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
                 }
             }
         }
+    }
+}
+
+/// The media box's video frame (design D11): the route's frames as the stage's
+/// widget, over the element the widget owns.
+///
+/// This component is the widget's lifetime. A run that has video mounts it and
+/// the run that follows mounts a new one, so each mount registers the frame its
+/// route draws into and each unmount drops only that registration. The window's
+/// route comes from the root scope (design D8); a tree with no route paints the
+/// box the loading reference reserves, so the column's height never collapses.
+#[component]
+fn VideoFrame() -> Element {
+    let route = try_consume_context::<VideoRoute>();
+    let frame = use_hook(move || route.map(video_frame));
+    match frame {
+        Some(frame) => rsx! {
+            object { "data": frame, style: "width: 100%; height: auto;" }
+        },
+        None => rsx! {
+            div { style: "width: 100%; aspect-ratio: 16 / 9;" }
+        },
     }
 }
 

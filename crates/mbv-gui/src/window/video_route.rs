@@ -216,6 +216,16 @@ impl VideoRoute {
         }
     }
 
+    /// A route whose worker has reported `width` × `height`, for the stage's
+    /// paint tests (design D11): only a run's core reports a display size, and a
+    /// test starts no core.
+    #[cfg(test)]
+    pub(crate) fn with_video(width: u32, height: u32) -> Self {
+        let route = Self::new();
+        route.state.borrow_mut().video = Some(FrameSize { width, height });
+        route
+    }
+
     /// Host the run `request` names (design D3, D9): the core, the options, the
     /// render context, then the worker thread, and `reply` carries the outcome
     /// under the request's run id. A route that already hosts a run ends it

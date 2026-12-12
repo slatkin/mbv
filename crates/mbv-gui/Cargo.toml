@@ -141,6 +141,12 @@ glow = { version = "=0.17.0" }
 # makes its render context and frame texture on. The version `vello-gpu` builds
 # with, so the trait and the renderer are one copy.
 anyrender = { version = "=0.15.1" }
+# The stage widget's drawing (`add-gui-inline-video` design D11): the paint's
+# brush, fill rule, and geometry, as `anyrender` names them. Both are the
+# versions the window stack already builds (`Cargo.lock`), so the widget's scene
+# and the renderer's painter are one set of types.
+peniko = { version = "=0.6.1" }
+kurbo = { version = "=0.13.1" }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build
@@ -179,9 +185,9 @@ mbv-subsonic = { path = "../mbv-subsonic" }
 # by pushing `anyrender` drawing commands out of `blitz_paint::paint_scene`,
 # so a test records one frame as those commands and reads its geometry. The
 # versions are the window stack's own (`Cargo.lock`), and `blitz-paint`'s
-# `svg` feature is the one the window builds with.
+# `svg` feature is the one the window builds with. `kurbo` is the window's own
+# dependency too (the stage widget's geometry, design D11).
 blitz-paint = { version = "=0.3.0-beta.6" }
-kurbo = { version = "=0.13.1" }
 rstest.workspace = true
 # The `sections` bench times one core step per fixture (design D12 of
 # `gui-change-driven-sections`); the `list_window` bench times the GUI list
