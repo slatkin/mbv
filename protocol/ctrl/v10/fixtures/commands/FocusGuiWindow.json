@@ -1,0 +1,6 @@
+{
+  "focus_gui_window": {
+    "activation_token": "conformance-activation-token",
+    "pin": true
+  }
+}

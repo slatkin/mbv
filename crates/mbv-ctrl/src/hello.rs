@@ -56,6 +56,13 @@ pub struct CtrlHello {
     /// Open-launched Client. `None` for every Client the user started.
     #[serde(default)]
     pub swap_token: Option<String>,
+    /// The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window
+    /// this Client greets with forward as the launch asked (design D19). Only
+    /// a GUI Client sends it, and `None` is any launch with no token.
+    /// `#[serde(default)]` keeps the field additive: a peer that predates it
+    /// decodes `None`, which no handshake refuses.
+    #[serde(default)]
+    pub activation_token: Option<String>,
 }
 
 impl CtrlHello {
@@ -88,6 +95,7 @@ impl CtrlHello {
             ],
             control_token: None,
             swap_token: None,
+            activation_token: None,
         }
     }
 

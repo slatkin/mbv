@@ -12,11 +12,11 @@ use mbv_queue::ServiceKind;
 use strum::IntoEnumIterator;
 
 pub(crate) use super::builders::{
-    ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, CAST_NAME, CAST_RECEIVER_ID,
-    EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME, EMBY_SERIES_ID, GENERATION,
-    POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN, WINDOW_VIDEO_SOCKET_PATH,
-    named_queue_entries, named_queue_id, named_queue_state, player_status, resting_queue_id,
-    unified_queue_state,
+    ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, ACTIVATION_TOKEN, CAST_NAME,
+    CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME,
+    EMBY_SERIES_ID, GENERATION, POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN,
+    WINDOW_VIDEO_SOCKET_PATH, named_queue_entries, named_queue_id, named_queue_state,
+    player_status, resting_queue_id, unified_queue_state,
 };
 use super::*;
 use player::PlayerShape;
@@ -73,6 +73,9 @@ enum EventShape {
     TogglePinnedWindow,
     SetPinnedWindow,
     WindowVideoCoreRequest,
+    GuiWindowFocused,
+    NoGuiWindow,
+    FocusWindow,
 }
 
 impl EventShape {
@@ -122,7 +125,10 @@ impl EventShape {
                 | EventShape::NamedQueueSnapshot
                 | EventShape::TogglePinnedWindow
                 | EventShape::SetPinnedWindow
-                | EventShape::WindowVideoCoreRequest => shapes.push(shape),
+                | EventShape::WindowVideoCoreRequest
+                | EventShape::GuiWindowFocused
+                | EventShape::NoGuiWindow
+                | EventShape::FocusWindow => shapes.push(shape),
             }
         }
         shapes
@@ -161,6 +167,9 @@ impl EventShape {
             EventShape::TogglePinnedWindow => "TogglePinnedWindow".into(),
             EventShape::SetPinnedWindow => "SetPinnedWindow".into(),
             EventShape::WindowVideoCoreRequest => "WindowVideoCoreRequest".into(),
+            EventShape::GuiWindowFocused => "GuiWindowFocused".into(),
+            EventShape::NoGuiWindow => "NoGuiWindow".into(),
+            EventShape::FocusWindow => "FocusWindow".into(),
         }
     }
 
@@ -229,6 +238,11 @@ impl EventShape {
                 socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
                 options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
             },
+            EventShape::GuiWindowFocused => CtrlEvent::GuiWindowFocused,
+            EventShape::NoGuiWindow => CtrlEvent::NoGuiWindow,
+            EventShape::FocusWindow => CtrlEvent::FocusWindow {
+                activation_token: Some(ACTIVATION_TOKEN.to_owned()),
+            },
             EventShape::NamedQueueSnapshot => CtrlEvent::NamedQueueSnapshot {
                 queue: resting_queue_id(),
                 data: named_queue_state(),
@@ -275,6 +289,9 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::TogglePinnedWindow => EventShape::TogglePinnedWindow,
         CtrlEvent::SetPinnedWindow { .. } => EventShape::SetPinnedWindow,
         CtrlEvent::WindowVideoCoreRequest { .. } => EventShape::WindowVideoCoreRequest,
+        CtrlEvent::GuiWindowFocused => EventShape::GuiWindowFocused,
+        CtrlEvent::NoGuiWindow => EventShape::NoGuiWindow,
+        CtrlEvent::FocusWindow { .. } => EventShape::FocusWindow,
     }
 }
 
@@ -290,6 +307,7 @@ enum DisconnectKind {
     DaemonShutdown,
     ExclusiveOwner,
     OwnerShuttingDown,
+    GuiWindowAlreadyOpen,
 }
 
 impl DisconnectKind {
@@ -301,6 +319,7 @@ impl DisconnectKind {
             DisconnectKind::DaemonShutdown => "DaemonShutdown",
             DisconnectKind::ExclusiveOwner => "ExclusiveOwner",
             DisconnectKind::OwnerShuttingDown => "OwnerShuttingDown",
+            DisconnectKind::GuiWindowAlreadyOpen => "GuiWindowAlreadyOpen",
         }
     }
 
@@ -313,6 +332,7 @@ impl DisconnectKind {
                 pid: EXCLUSIVE_OWNER_PID,
             },
             DisconnectKind::OwnerShuttingDown => DisconnectReason::OwnerShuttingDown,
+            DisconnectKind::GuiWindowAlreadyOpen => DisconnectReason::GuiWindowAlreadyOpen,
         }
     }
 }
@@ -324,6 +344,7 @@ fn disconnect_kind_of(reason: DisconnectReason) -> DisconnectKind {
         DisconnectReason::DaemonShutdown => DisconnectKind::DaemonShutdown,
         DisconnectReason::ExclusiveOwner { .. } => DisconnectKind::ExclusiveOwner,
         DisconnectReason::OwnerShuttingDown => DisconnectKind::OwnerShuttingDown,
+        DisconnectReason::GuiWindowAlreadyOpen => DisconnectKind::GuiWindowAlreadyOpen,
     }
 }
 

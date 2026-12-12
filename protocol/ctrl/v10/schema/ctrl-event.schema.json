@@ -203,6 +203,14 @@
     },
     "CtrlHello": {
       "properties": {
+        "activation_token": {
+          "default": null,
+          "description": "The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window\nthis Client greets with forward as the launch asked (design D19). Only\na GUI Client sends it, and `None` is any launch with no token.\n`#[serde(default)]` keeps the field additive: a peer that predates it\ndecodes `None`, which no handshake refuses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "app_version": {
           "type": "string"
         },
@@ -286,6 +294,11 @@
             "ExclusiveOwner"
           ],
           "type": "object"
+        },
+        {
+          "const": "GuiWindowAlreadyOpen",
+          "description": "A GUI window is already attached to the Owner, so it refuses this\nsecond GUI window (design D16). The Owner brings the attached window\nforward, and this window closes with no error and no notification.",
+          "type": "string"
         }
       ]
     },
@@ -2630,6 +2643,38 @@
       },
       "required": [
         "window_video_core_request"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "gui_window_focused",
+      "description": "The Owner brought a GUI window forward for a launch's\n`CtrlCmd::FocusGuiWindow`, so the launch exits 0 and opens no window.\nSent to the launch's `owner-action` connection. Additive — no\nprotocol-version bump.",
+      "type": "string"
+    },
+    {
+      "const": "no_gui_window",
+      "description": "No GUI window is attached to the Owner, so a launch's\n`CtrlCmd::FocusGuiWindow` has nothing to bring forward and the launch\nopens its own window. Sent to the launch's `owner-action` connection.\nAdditive — no protocol-version bump.",
+      "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner asks the attached GUI window to come forward: the window a\nsecond GUI window's hello asked to bring forward, or the one an\n`OwnerAction::Open` aims at. `activation_token` is the launch's\nXDG activation token, and `None` asks the compositor for attention\ninstead. Sent only to a peer that advertised `single-gui-window`.\nAdditive — no protocol-version bump.",
+      "properties": {
+        "focus_window": {
+          "properties": {
+            "activation_token": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "focus_window"
       ],
       "type": "object"
     },

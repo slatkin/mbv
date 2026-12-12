@@ -175,6 +175,13 @@ pub const CTRL_CAP_QUEUE_CREDENTIALS: &str = "queue-credentials";
 /// do, so the Owner keeps spawning its own mpv child there. Additive — no
 /// protocol-version bump.
 pub const CTRL_CAP_WINDOW_VIDEO_ROUTE: &str = "window-video-route";
+/// Peer keeps at most one GUI window: a GUI Client advertises it in its hello,
+/// and so does the local Owner, while packaged `mbvd` never does. A hello
+/// carrying it asks to bring the attached window forward instead of opening a
+/// second one (`CtrlCmd::FocusGuiWindow`, `CtrlEvent::GuiWindowFocused` /
+/// `NoGuiWindow` / `FocusWindow`, and `DisconnectReason::GuiWindowAlreadyOpen`).
+/// Additive — no protocol-version bump.
+pub const CTRL_CAP_SINGLE_GUI_WINDOW: &str = "single-gui-window";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

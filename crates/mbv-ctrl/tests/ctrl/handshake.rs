@@ -481,3 +481,47 @@ fn window_video_route_capability_is_advertised_only_on_request() {
             .supports(CTRL_CAP_WINDOW_VIDEO_ROUTE)
     );
 }
+
+// add-gui-inline-video task 10.1: the single-GUI-window capability is additive
+// within protocol version 10 (design D16). Only the local Owner's hello and a
+// GUI Client's hello advertise it, so the default hello never carries it and a
+// launch reads a peer without it as one that opens a window as before.
+#[test]
+fn single_gui_window_capability_is_advertised_only_on_request() {
+    assert_eq!(CTRL_PROTOCOL_VERSION, 10);
+    assert_eq!(CTRL_CAP_SINGLE_GUI_WINDOW, "single-gui-window");
+    assert!(!CtrlHello::current().supports(CTRL_CAP_SINGLE_GUI_WINDOW));
+
+    let mut advertising = CtrlHello::current();
+    advertising
+        .capabilities
+        .push(CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
+    advertising.validate_peer().unwrap();
+    assert!(advertising.supports(CTRL_CAP_SINGLE_GUI_WINDOW));
+    assert!(
+        advertising
+            .compatibility()
+            .unwrap()
+            .supports(CTRL_CAP_SINGLE_GUI_WINDOW)
+    );
+}
+
+// add-gui-inline-video task 10.1: the activation token is an additive hello
+// field (recipe step 1), so it round-trips and a peer that predates the field
+// decodes `None`.
+#[test]
+fn hello_activation_token_round_trips_and_missing_field_decodes_none() {
+    let mut hello = CtrlHello::current();
+    hello.activation_token = Some("conformance-activation-token".to_string());
+    let wire = serde_json::to_string(&hello).unwrap();
+    let decoded: CtrlHello = serde_json::from_str(&wire).unwrap();
+    assert_eq!(
+        decoded.activation_token.as_deref(),
+        Some("conformance-activation-token")
+    );
+
+    let stale: CtrlHello =
+        serde_json::from_str(r#"{"protocol_version":10,"app_version":"0.0.0","capabilities":[]}"#)
+            .unwrap();
+    assert_eq!(stale.activation_token, None);
+}

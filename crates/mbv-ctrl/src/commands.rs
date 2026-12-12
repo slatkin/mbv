@@ -272,6 +272,22 @@ pub enum CtrlCmd {
         reason: String,
     },
 
+    // ── Single GUI window commands (require `single-gui-window`) ─────────
+    /// A launch asks the Owner to bring the attached GUI window forward
+    /// instead of opening a second one (design D17). Admitted on an
+    /// `owner-action` connection, like `RunOwnerAction`: the launch is not a
+    /// Client. `activation_token` is the launch's `XDG_ACTIVATION_TOKEN`, and
+    /// `pin` is true for `mbv --pin`, so the Owner pins an unpinned window
+    /// before it brings it forward. The Owner answers `GuiWindowFocused`, or
+    /// `NoGuiWindow` when no GUI window is attached. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "focus_gui_window")]
+    FocusGuiWindow {
+        #[serde(default)]
+        activation_token: Option<String>,
+        pin: bool,
+    },
+
     // ── Named queue commands (require `named-queues`) ───────────────────
     /// Create one Named queue, resting and empty. The Owner broadcasts
     /// `CtrlEvent::NamedQueueList` and answers `op` with the new queue's own
@@ -335,6 +351,9 @@ pub enum OwnerGateRejection {
     /// no desktop window to host the mpv core, so it refuses the four route
     /// commands.
     WindowVideoRoute,
+    /// One GUI window is a local-Owner rule: a packaged `mbvd` has no desktop
+    /// window to bring forward, so it refuses `FocusGuiWindow`.
+    SingleGuiWindow,
 }
 
 /// Owner-role gate for a ctrl command: whether acceptance depends on the
@@ -377,6 +396,9 @@ impl CtrlCmd {
             | CtrlCmd::WindowVideoCoreReady { .. }
             | CtrlCmd::WindowVideoCoreFailed { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)
+            }
+            CtrlCmd::FocusGuiWindow { .. } => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::SingleGuiWindow)
             }
             CtrlCmd::Hello(_)
             | CtrlCmd::PlayerCmd(_)
@@ -448,7 +470,9 @@ impl CtrlCmd {
             | CtrlCmd::WindowVideoRouteOffer
             | CtrlCmd::WindowVideoRouteWithdraw
             | CtrlCmd::WindowVideoCoreReady { .. }
-            | CtrlCmd::WindowVideoCoreFailed { .. } => false,
+            | CtrlCmd::WindowVideoCoreFailed { .. }
+            // Bringing a window forward edits no queue state.
+            | CtrlCmd::FocusGuiWindow { .. } => false,
         }
     }
 

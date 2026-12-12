@@ -2,6 +2,14 @@
   "$id": "https://mbv.dev/schemas/ctrl/v10/ctrl-hello.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "activation_token": {
+      "default": null,
+      "description": "The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window\nthis Client greets with forward as the launch asked (design D19). Only\na GUI Client sends it, and `None` is any launch with no token.\n`#[serde(default)]` keeps the field additive: a peer that predates it\ndecodes `None`, which no handshake refuses.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "app_version": {
       "type": "string"
     },

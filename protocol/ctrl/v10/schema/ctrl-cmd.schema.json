@@ -139,6 +139,14 @@
     },
     "CtrlHello": {
       "properties": {
+        "activation_token": {
+          "default": null,
+          "description": "The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window\nthis Client greets with forward as the launch asked (design D19). Only\na GUI Client sends it, and `None` is any launch with no token.\n`#[serde(default)]` keeps the field additive: a peer that predates it\ndecodes `None`, which no handshake refuses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "app_version": {
           "type": "string"
         },
@@ -2323,6 +2331,34 @@
       },
       "required": [
         "window_video_core_failed"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A launch asks the Owner to bring the attached GUI window forward\ninstead of opening a second one (design D17). Admitted on an\n`owner-action` connection, like `RunOwnerAction`: the launch is not a\nClient. `activation_token` is the launch's `XDG_ACTIVATION_TOKEN`, and\n`pin` is true for `mbv --pin`, so the Owner pins an unpinned window\nbefore it brings it forward. The Owner answers `GuiWindowFocused`, or\n`NoGuiWindow` when no GUI window is attached. Additive — no\nprotocol-version bump.",
+      "properties": {
+        "focus_gui_window": {
+          "properties": {
+            "activation_token": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pin": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pin"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "focus_gui_window"
       ],
       "type": "object"
     },

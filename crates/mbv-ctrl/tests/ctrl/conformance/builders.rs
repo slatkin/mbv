@@ -51,6 +51,8 @@ pub(crate) const WINDOW_VIDEO_SOCKET_PATH: &str = "/run/user/1000/mbv/window-vid
 /// The Client-computed failure reason the window video core failed fixture
 /// carries.
 pub(crate) const WINDOW_VIDEO_FAILURE_REASON: &str = "the window renderer is not active";
+/// The launch's XDG activation token the single-GUI-window fixtures carry.
+pub(crate) const ACTIVATION_TOKEN: &str = "conformance-activation-token";
 /// The queued transition's request id, distinct from `REQUEST_ID` so the
 /// two `TransitionSummary` rows of the transitions fixture stay separable.
 pub(crate) const QUEUED_REQUEST_ID: u64 = 8;

@@ -146,6 +146,13 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
     },
     false
 )]
+#[case::focus_gui_window(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: Some("activation-token".to_owned()),
+        pin: true,
+    },
+    false
+)]
 fn owner_persists_only_after_queue_edits(#[case] cmd: CtrlCmd, #[case] persists: bool) {
     assert_eq!(cmd.mutates_owner_queue(), persists);
 }
@@ -312,6 +319,66 @@ fn window_video_core_request_keeps_its_pinned_tag_and_round_trips() {
     );
     let wire = serde_json::to_string(&request).expect("the event encodes");
     let decoded: CtrlEvent = serde_json::from_str(&wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
+}
+
+// add-gui-inline-video task 10.1: the launch's focus request keeps its pinned
+// tag and round-trips, with and without an activation token and with either
+// pin flag (design D17).
+#[rstest::rstest]
+#[case(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: Some("activation-token".to_owned()),
+        pin: true,
+    },
+    r#"{"focus_gui_window":{"activation_token":"activation-token","pin":true}}"#
+)]
+#[case(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: None,
+        pin: false,
+    },
+    r#"{"focus_gui_window":{"activation_token":null,"pin":false}}"#
+)]
+fn focus_gui_window_keeps_its_pinned_tag(#[case] cmd: CtrlCmd, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&cmd).expect("the command encodes"),
+        wire
+    );
+    let decoded: CtrlCmd = serde_json::from_str(wire).expect("the command decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded command encodes"),
+        wire
+    );
+}
+
+// add-gui-inline-video task 10.1: the Owner's answers to a launch and its
+// focus request to the attached window keep their pinned tags and round-trip
+// (design D16, D18).
+#[rstest::rstest]
+#[case(CtrlEvent::GuiWindowFocused, r#""gui_window_focused""#)]
+#[case(CtrlEvent::NoGuiWindow, r#""no_gui_window""#)]
+#[case(
+    CtrlEvent::FocusWindow {
+        activation_token: Some("activation-token".to_owned()),
+    },
+    r#"{"focus_window":{"activation_token":"activation-token"}}"#
+)]
+#[case(
+    CtrlEvent::FocusWindow {
+        activation_token: None,
+    },
+    r#"{"focus_window":{"activation_token":null}}"#
+)]
+fn single_gui_window_events_keep_their_pinned_tags(#[case] event: CtrlEvent, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&event).expect("the event encodes"),
+        wire
+    );
+    let decoded: CtrlEvent = serde_json::from_str(wire).expect("the event decodes");
     assert_eq!(
         serde_json::to_string(&decoded).expect("the decoded event encodes"),
         wire
