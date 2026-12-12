@@ -14,7 +14,9 @@ use mbv_client_core::{
 use mbv_config::TestStateDirGuard;
 use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
-use mbv_gui::core_thread::{CoreInput, CoreThread, PinnedWindowSink, QuitSink, SectionSink};
+use mbv_gui::core_thread::{
+    CoreInput, CoreThread, PinnedWindowSink, QuitSink, SectionSink, WindowVideoSink,
+};
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
 
@@ -43,7 +45,8 @@ fn core_over(app: App) -> CoreThread {
     let sink: SectionSink = Box::new(|_| {});
     let quit: QuitSink = Box::new(|| {});
     let pin_toggle: PinnedWindowSink = Box::new(|_| {});
-    CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle)
+    let window_video: WindowVideoSink = Box::new(|_| {});
+    CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle, window_video)
 }
 
 /// Whether the catalog holds the Music library tab.

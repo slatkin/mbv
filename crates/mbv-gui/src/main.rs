@@ -15,7 +15,7 @@ use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
 use mbv_gui::core_thread::{
-    CoreInput, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+    CoreInput, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink, WindowVideoSink,
 };
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -96,6 +96,15 @@ fn main() {
             let _ = events.unbounded_send(event);
         }
     });
+    // The window's video route (`add-gui-inline-video` design D7): the core
+    // thread forwards the Owner's request that this window host a run's mpv
+    // core, and the root starts the route and answers through the link.
+    let window_video: WindowVideoSink = Box::new({
+        let events = events.clone();
+        move |request| {
+            let _ = events.unbounded_send(WindowEvent::WindowVideoCoreRequest(request));
+        }
+    });
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
     // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
     // settings a pinned window docks with. The core thread reads the same launch
@@ -129,7 +138,7 @@ fn main() {
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle);
+    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle, window_video);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.

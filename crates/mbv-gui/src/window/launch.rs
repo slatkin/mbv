@@ -47,11 +47,13 @@ use dioxus_native::winit::application::ApplicationHandler;
 use dioxus_native::winit::dpi::LogicalSize;
 use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
+use dioxus_native::winit::raw_window_handle::HasDisplayHandle as _;
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
     DeviceHandle, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig,
     RendererOptions,
 };
+use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
 
 mod attributes;
@@ -114,6 +116,13 @@ impl VideoFrameEvent {
         Arc::new(move || proxy.send_event(BlitzShellEvent::embedder_event(Self)))
     }
 }
+
+/// The embedder event the root's drain sends the shell when the Owner asks the
+/// window to host a video run's mpv core (`add-gui-inline-video` design D7). The
+/// route starts on the main thread, because the window's device and display are
+/// its own and the core and the render context are made there (D9).
+#[derive(Debug)]
+pub struct StartVideoRoute(pub WindowVideoCoreRequest);
 
 /// The dioxus-native application, owned by this crate (D5): the copy of
 /// `DioxusNativeApplication` (`dioxus-native` 0.8.0-alpha.4
@@ -335,6 +344,7 @@ impl MbvApplication {
         match command {
             ShellCommand::CloseCurrent => {
                 if let Some(window_id) = self.current_window {
+                    self.withdraw_video_route();
                     self.inner.handle_blitz_shell_event(
                         event_loop,
                         BlitzShellEvent::CloseWindow { window_id },
@@ -434,6 +444,12 @@ impl ApplicationHandler for MbvApplication {
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
+            // The route's availability (`add-gui-inline-video` design D8, D10):
+            // the renderer is up, and the window hosts a video run's mpv core
+            // only on wgpu's GL backend — a user override to another backend
+            // keeps the video in mpv's own window.
+            self.core
+                .video_route_available(renders_on_gl(&window.renderer));
             let doc = window.downcast_doc_mut::<DioxusDocument>();
 
             // `This crate:` the source provides the `dioxus_document::Document`
@@ -486,6 +502,11 @@ impl ApplicationHandler for MbvApplication {
         // take lets the next answer request its own frame.
         if redraw {
             let _ = self.loads.take();
+        }
+        // The user closes the window: the route is withdrawn before the shell
+        // drops the window and the loop ends (`add-gui-inline-video` design D8).
+        if matches!(event, WinitWindowEvent::CloseRequested) {
+            self.withdraw_video_route();
         }
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).
@@ -540,6 +561,8 @@ impl ApplicationHandler for MbvApplication {
                         self.handle_shell_command(event_loop, *command);
                     } else if event.downcast_ref::<VideoFrameEvent>().is_some() {
                         self.render_video_frame();
+                    } else if let Some(start) = event.downcast_ref::<StartVideoRoute>() {
+                        self.start_video_route(&start.0);
                     }
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
@@ -579,7 +602,60 @@ impl MbvApplication {
             view.request_redraw();
         }
     }
+
+    /// The window goes away (`add-gui-inline-video` design D8): the route offer
+    /// is withdrawn, so the Owner releases the route before this process ends
+    /// and the next video run plays in an `mpv` child again.
+    fn withdraw_video_route(&mut self) {
+        self.core.video_route_available(false);
+    }
+
+    /// Host the run the Owner asked this window for (`add-gui-inline-video`
+    /// design D7).
+    ///
+    /// The route sits in the root scope, and the window's device and display are
+    /// its renderer's and its winit window's own. The frame wake is the window's
+    /// frame event, so the core's update callback redraws the stage without a
+    /// poll, and the answer names the request's run and crosses back on
+    /// `CoreLink`. A window with no renderer, no display, or no route answers
+    /// `failed` with the reason, so the Owner fails the run instead of waiting.
+    fn start_video_route(&mut self, request: &WindowVideoCoreRequest) {
+        let route = self.current_window.and_then(|window_id| {
+            let view = self.inner.windows.get_mut(&window_id)?;
+            let device = device_handle(&view.renderer)?;
+            let display = view
+                .window
+                .display_handle()
+                .ok()
+                .map(|handle| handle.as_raw())?;
+            let route = view
+                .downcast_doc_mut::<DioxusDocument>()
+                .vdom
+                .in_scope(ScopeId::ROOT, try_consume_context::<VideoRoute>)?;
+            Some((device, display, route))
+        });
+        let Some((device, display, route)) = route else {
+            tracing::warn!(
+                target: "gui_video",
+                run = request.run,
+                "the window holds no route; the run fails"
+            );
+            self.core
+                .reply_window_video_core(request.run, Err(NO_VIDEO_ROUTE_REASON.to_owned()));
+            return;
+        };
+        let core = self.core.clone();
+        let wake = VideoFrameEvent::wake(&self.inner.proxy);
+        let reply = move |run: u64, result: Result<(), String>| {
+            core.reply_window_video_core(run, result);
+        };
+        route.start(request, &device, display, wake, &reply);
+    }
 }
+
+/// Why a run asked for on a window that cannot host it fails
+/// (`add-gui-inline-video` design D7): the Owner shows it as the run's error.
+const NO_VIDEO_ROUTE_REASON: &str = "the window has no video route to host the run";
 
 /// Provides the window-bound root contexts: the shell provider, the renderer
 /// and the winit window.
@@ -609,6 +685,16 @@ fn device_handle(renderer: &DioxusNativeWindowRenderer) -> Option<DeviceHandle> 
         .downcast::<DeviceHandle>()
         .ok()
         .map(|device| *device)
+}
+
+/// Whether the window renders on wgpu's GL backend (`add-gui-inline-video`
+/// design D10): the route's frames arrive as GL textures, so the route is
+/// offered only when the adapter's backend is GL. A user's `WGPU_BACKEND`
+/// override to another backend leaves the setting with no effect and the video
+/// in mpv's own window.
+fn renders_on_gl(renderer: &DioxusNativeWindowRenderer) -> bool {
+    device_handle(renderer)
+        .is_some_and(|device| device.adapter.get_info().backend == wgpu::Backend::Gl)
 }
 
 /// Give the root element the DOM focus back when it sits outside the window's

@@ -17,7 +17,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::gui_core::{GuiCore, GuiPinCommand};
-use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, load_config};
+use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, WindowVideoCoreRequest, load_config};
 use mbv_config::ensure_runtime_dir;
 use mbv_surfaces::FocusStack;
 use mbv_surfaces::queue::QueueSurface;
@@ -114,6 +114,20 @@ pub enum CoreInput {
     /// The wake value the installed `ClientWaker` sends (design D3), so
     /// Owner events and timers wake the core as they wake the TUI.
     Wake,
+    /// Whether the window can host a video run's mpv core
+    /// (`add-gui-inline-video` design D7, D8): `true` once its renderer runs
+    /// on the GL backend, `false` when the window closes. The App keeps the
+    /// fact; the `video_in_window` setting and the Owner's advertised
+    /// capability gate the offer it sends (design D7).
+    WindowVideoRoute { available: bool },
+    /// The window's answer to the Owner's request that it host `run`'s mpv
+    /// core (`add-gui-inline-video` design D7): `Ok(())` when the core lives
+    /// and its IPC socket listens, `Err(reason)` with the text the Owner fails
+    /// the run with.
+    WindowVideoCoreReply {
+        run: u64,
+        result: Result<(), String>,
+    },
     /// The window closed (design D9). The `main` window's `Destroyed` event
     /// delivers it (design D9's close delivery): the App's waker keeps the
     /// channel connected for the core thread's whole life, so a sender drop
@@ -150,6 +164,12 @@ pub enum PinnedWindowRequest {
 /// The tests capture it with a channel.
 pub type PinnedWindowSink = Box<dyn Fn(PinnedWindowRequest) + Send + 'static>;
 
+/// The edge that pushes the Owner's request that this window host a video run's
+/// mpv core (`add-gui-inline-video` design D7): `main` wires it to the window
+/// channel, and the window's route answers through `CoreLink`. The tests
+/// capture it with a channel.
+pub type WindowVideoSink = Box<dyn Fn(WindowVideoCoreRequest) + Send + 'static>;
+
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
 /// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
@@ -167,6 +187,7 @@ pub fn spawn(
     sink: SectionSink,
     quit: QuitSink,
     pin_toggle: PinnedWindowSink,
+    window_video: WindowVideoSink,
 ) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
@@ -198,30 +219,55 @@ pub fn spawn(
         // `named-queues` (gui-named-queues design D7) before its first Owner
         // connection, and its attach claims no Pin-swap participation.
         let steps = LibraryOwnerSteps::new(&config);
-        let outcome = {
-            let mut campaign = AttachCampaign::new(&rx, &sink, &steps);
-            let outcome = campaign.run();
-            (outcome, campaign.sent_revisions(), campaign.pinned_fact())
-        };
-        match outcome {
-            (Ok(app), sent, pinned) => {
-                let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle);
-                core.resume_after_attach(sent);
-                if let Some(pinned) = pinned {
-                    core.apply_pre_attach_pin(pinned);
-                }
-                core.install_waker(waker_tx);
-                core.run();
-            }
-            (Err(end), _, _) => tracing::info!(
-                name: "gui_core.attach_ended",
-                target: "gui_core",
-                end = ?end,
-                "the attach ended without an App"
-            ),
-        }
+        attach_and_run(rx, sink, quit, pin_toggle, window_video, &steps, waker_tx);
     });
     (tx, handle)
+}
+
+/// Attach to the Owner and run the core's loop (`add-gui-inline-video` put the
+/// attached core's held facts on one path): the campaign's pre-attach states
+/// first, then the [`CoreThread`] over the `App` it attached, the facts the
+/// window reported before the attach, the waker, and the loop.
+fn attach_and_run(
+    rx: Receiver<CoreInput>,
+    sink: SectionSink,
+    quit: QuitSink,
+    pin_toggle: PinnedWindowSink,
+    window_video: WindowVideoSink,
+    steps: &LibraryOwnerSteps,
+    waker: Sender<CoreInput>,
+) {
+    let outcome = {
+        let mut campaign = AttachCampaign::new(&rx, &sink, steps);
+        let outcome = campaign.run();
+        (
+            outcome,
+            campaign.sent_revisions(),
+            campaign.pinned_fact(),
+            campaign.video_route_fact(),
+        )
+    };
+    match outcome {
+        (Ok(app), sent, pinned, video_route) => {
+            let mut core =
+                CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle, window_video);
+            core.resume_after_attach(sent);
+            if let Some(pinned) = pinned {
+                core.apply_pre_attach_pin(pinned);
+            }
+            if let Some(available) = video_route {
+                core.apply_pre_attach_video_route(available);
+            }
+            core.install_waker(waker);
+            core.run();
+        }
+        (Err(end), ..) => tracing::info!(
+            name: "gui_core.attach_ended",
+            target: "gui_core",
+            end = ?end,
+            "the attach ended without an App"
+        ),
+    }
 }
 
 /// The core thread's state (design D3): the [`GuiCore`] wrapping the attached
@@ -250,6 +296,9 @@ pub struct CoreThread {
     quit: QuitSink,
     /// The edge that forwards the Owner's pinned-window toggle (design D12).
     pin_toggle: PinnedWindowSink,
+    /// The edge that pushes the Owner's request that this window host a video
+    /// run's mpv core (`add-gui-inline-video` design D7).
+    window_video: WindowVideoSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -277,6 +326,7 @@ impl CoreThread {
         sink: SectionSink,
         quit: QuitSink,
         pin_toggle: PinnedWindowSink,
+        window_video: WindowVideoSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
@@ -335,6 +385,7 @@ impl CoreThread {
             sink,
             quit,
             pin_toggle,
+            window_video,
             pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),
@@ -395,6 +446,13 @@ impl CoreThread {
     pub fn apply_pre_attach_pin(&mut self, pinned: bool) {
         self.core
             .apply_gui_pin_command(GuiPinCommand::Pinned(pinned));
+    }
+
+    /// Apply the route availability the window reported before the attach
+    /// (`add-gui-inline-video` design D7, D8). It applies directly, so the offer
+    /// goes out on the connection the attach made, before the first tick.
+    pub fn apply_pre_attach_video_route(&mut self, available: bool) {
+        self.core.app_mut().set_window_video_route_offer(available);
     }
 
     /// Adopt the wait cadence a test pins; production keeps
@@ -621,6 +679,11 @@ impl CoreThread {
             }
         }
         let outcome = ClientCore::tick(self, Instant::now());
+        // The Owner's request that this window host a video run's mpv core
+        // reaches the window after the tick that stored it
+        // (`add-gui-inline-video` design D7): the App hands it out once, and
+        // the window's answer crosses back on `CoreLink`.
+        self.push_window_video_request();
         // A tick that re-attached the local Owner re-reports the held pinned fact
         // on the new connection (`gui-pin-window` D12).
         self.core.resync_pinned_report();
@@ -676,6 +739,17 @@ impl CoreThread {
         }
         self.queue.set_cursor(&update.cursor);
         self.queue.set_link(update.link);
+    }
+
+    /// Push the Owner's request that this window host a video run's mpv core to
+    /// the window (`add-gui-inline-video` design D7): the App hands the request
+    /// out once, so a tick that stored none pushes nothing, and the window's
+    /// reply names the run it answers.
+    fn push_window_video_request(&mut self) {
+        let Some(request) = self.core.app_mut().take_window_video_core_request() else {
+            return;
+        };
+        (self.window_video)(request);
     }
 
     /// Run the per-tick prologue and send the batch of the sections this tick

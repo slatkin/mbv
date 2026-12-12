@@ -15,7 +15,7 @@ use crate::gui_core::GuiPinCommand;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
-use crate::window::launch::ShellCommand;
+use crate::window::launch::{ShellCommand, StartVideoRoute};
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::{redock_event, set_pin_changes};
@@ -159,6 +159,14 @@ impl Drain {
                 if set_pin_changes(state, pinned) {
                     self.request_pin(pinned);
                 }
+            }
+            // The Owner's request that this window host a video run's mpv core
+            // (`add-gui-inline-video` design D7): the shell starts the route,
+            // because the window's device and display are its own and the
+            // route's core and render context are made on the main thread.
+            WindowEvent::WindowVideoCoreRequest(request) => {
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));
             }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),

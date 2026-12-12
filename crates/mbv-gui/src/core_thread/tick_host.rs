@@ -540,6 +540,27 @@ impl ClientTickHost for CoreThread {
                     // Unreachable here: every art request drained above, before
                     // this loop (design D7). The arm exists for exhaustiveness.
                 }
+                CoreInput::WindowVideoRoute { available } => {
+                    // The window's availability (`add-gui-inline-video` design
+                    // D7, D8): the App sends the offer, or its withdraw, when
+                    // the setting and the Owner's capability allow it. No
+                    // section paints it.
+                    self.core.app_mut().set_window_video_route_offer(available);
+                }
+                CoreInput::WindowVideoCoreReply { run, result } => {
+                    // The window's answer crosses back to the Owner
+                    // (`add-gui-inline-video` design D7). No section paints
+                    // it; a Client with no local Owner link drops it, as the
+                    // App's `false` reports.
+                    let answered = self.core.app_mut().reply_window_video_core(run, result);
+                    if !answered {
+                        tracing::debug!(
+                            target: "gui_video",
+                            run,
+                            "no local Owner link; the route's reply drops"
+                        );
+                    }
+                }
                 CoreInput::Close => {
                     // The window closed (design D9): the run ends as a quit
                     // does, so the same edge runs — a no-op on the window

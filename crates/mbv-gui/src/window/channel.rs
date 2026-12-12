@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use dioxus_native::prelude::Callback;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
+use mbv_client_core::WindowVideoCoreRequest;
 use mbv_ui_msg::KeyEvent;
 
 use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct, GuiPointerGesture};
@@ -65,6 +66,12 @@ pub enum WindowEvent {
     /// design D13). The window re-docks as a header press does, and does nothing
     /// when its state already matches `pinned`.
     SetPinnedWindow { pinned: bool },
+    /// The Owner's request that the window host the mpv core of a video
+    /// playback run, forwarded by the core thread (`add-gui-inline-video`
+    /// design D7). The drain hands it to the shell, which starts the route on
+    /// the main thread, and the answer names the run and crosses back on
+    /// [`CoreLink`].
+    WindowVideoCoreRequest(WindowVideoCoreRequest),
 }
 
 /// The window channel's sender, cloned by every producer (D4).
@@ -197,6 +204,27 @@ impl CoreLink {
     /// committed.
     pub fn pin(&self, command: GuiPinCommand) {
         self.push(CoreInput::Pin(command), "pin");
+    }
+
+    /// Report whether the window can host a video run's mpv core
+    /// (`add-gui-inline-video` design D7, D8): `true` once the renderer runs on
+    /// the GL backend, `false` when the window closes.
+    pub fn video_route_available(&self, available: bool) {
+        self.push(
+            CoreInput::WindowVideoRoute { available },
+            "video_route_available",
+        );
+    }
+
+    /// Answer the Owner's request that this window host `run`'s mpv core
+    /// (`add-gui-inline-video` design D7): `Ok(())` when the route's core lives
+    /// and its IPC socket listens, `Err(reason)` with the text the Owner fails
+    /// the run with.
+    pub fn reply_window_video_core(&self, run: u64, result: Result<(), String>) {
+        self.push(
+            CoreInput::WindowVideoCoreReply { run, result },
+            "reply_window_video_core",
+        );
     }
 
     /// Push one input into the core channel (D4).
