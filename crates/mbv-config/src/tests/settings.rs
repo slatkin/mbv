@@ -46,6 +46,20 @@ fn parse_video_cache_settings_and_save_round_trip() {
         assert_eq!(cfg.video_cache_back_mb, back, "toml: {body:?}");
     }
 
+    // `video_in_window` parses as a `[mpv]` boolean and defaults off
+    // (change `add-gui-inline-video`, design D13).
+    assert!(!parse_config("[mpv]").unwrap().video_in_window);
+    assert!(
+        parse_config("[mpv]\nvideo_in_window = true")
+            .unwrap()
+            .video_in_window
+    );
+    assert!(
+        !parse_config("[mpv]\nvideo_in_window = \"true\"")
+            .unwrap()
+            .video_in_window
+    );
+
     let _g = SYS_ENV_LOCK.lock().unwrap();
     let dir = std::env::temp_dir().join(format!(
         "mbv-config-test-{}",
@@ -67,6 +81,7 @@ fn parse_video_cache_settings_and_save_round_trip() {
     let cfg = Config {
         video_cache_forward_mb: 75,
         video_cache_back_mb: 125,
+        video_in_window: true,
         ..Default::default()
     };
     save_config_settings(&cfg).unwrap();
@@ -75,6 +90,7 @@ fn parse_video_cache_settings_and_save_round_trip() {
     let reparsed = parse_config(&saved).unwrap();
     assert_eq!(reparsed.video_cache_forward_mb, 75);
     assert_eq!(reparsed.video_cache_back_mb, 125);
+    assert!(reparsed.video_in_window);
     crate::remove_test_env_var("XDG_CONFIG_HOME");
     let _ = std::fs::remove_dir_all(&dir);
 }

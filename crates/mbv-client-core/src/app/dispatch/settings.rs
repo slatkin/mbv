@@ -66,7 +66,8 @@ fn setting_row_kind(key: SettingKey) -> SettingRowKind {
         | K::ShowAudioWindow
         | K::UseMpvConfig
         | K::NoScripts
-        | K::Autoload => SettingRowKind::ConfigToggle,
+        | K::Autoload
+        | K::VideoInWindow => SettingRowKind::ConfigToggle,
         K::PanelSide
         | K::PanelReserve
         | K::PanelGutterTop
@@ -394,6 +395,9 @@ impl App {
         }
         if key == SettingKey::Autoload {
             c.autoload = !c.autoload;
+        }
+        if key == SettingKey::VideoInWindow {
+            c.video_in_window = !c.video_in_window;
         }
     }
 }
