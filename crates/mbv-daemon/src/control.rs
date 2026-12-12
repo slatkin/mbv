@@ -246,6 +246,10 @@ fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &Reje
             ctx,
             "the window video route is supported only by the Stay-alive owner",
         ),
+        mbv_ctrl::OwnerGateRejection::SingleGuiWindow => reject_command(
+            ctx,
+            "a single GUI window is supported only by the Stay-alive owner",
+        ),
     }
 }
 
@@ -537,6 +541,25 @@ fn dispatch_ctrl_command(
         }
         CtrlCmd::WindowVideoCoreFailed { run, reason } => {
             complete_window_video_core(ctx, run, WindowVideoCoreOutcome::Failed { reason });
+        }
+        // A launch asks the Owner to bring the attached GUI window forward
+        // instead of opening a second one (add-gui-inline-video design D18).
+        // With none attached the launch opens its own window.
+        CtrlCmd::FocusGuiWindow {
+            activation_token,
+            pin,
+        } => {
+            let focused = ctx
+                .ctrl_clients
+                .lock()
+                .unwrap()
+                .focus_gui_window(activation_token, pin);
+            let reply = if focused {
+                CtrlEvent::GuiWindowFocused
+            } else {
+                CtrlEvent::NoGuiWindow
+            };
+            send_to(ctx.reply_tx, &reply);
         }
         cmd @ (CtrlCmd::NamedQueueCreate { .. }
         | CtrlCmd::NamedQueueRename { .. }

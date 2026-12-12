@@ -48,6 +48,7 @@ mod abs_queue;
 mod audio_only;
 mod ctrl_auth;
 mod feed;
+mod gui_window;
 mod playback_intent;
 mod service_independent;
 mod subsonic_queue;

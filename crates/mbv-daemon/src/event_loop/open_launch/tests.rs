@@ -53,12 +53,18 @@ fn empty_registry() -> ClientRegistry {
     )))
 }
 
-/// Attaches one local GUI window that reported its pin state. Returns its
-/// receiver so a test can read what the window was sent.
-fn attach_gui_window(clients: &ClientRegistry, pinned: bool) -> mpsc::Receiver<CtrlOutbound> {
+/// Attaches one local GUI window that reported its pin state, marking it as
+/// the one GUI window when `gui_window` asks. Returns its receiver so a test
+/// can read what the window was sent.
+fn attach_gui_window(
+    clients: &ClientRegistry,
+    pinned: bool,
+    gui_window: bool,
+) -> mpsc::Receiver<CtrlOutbound> {
     let (client_tx, client_rx) = mpsc::channel::<CtrlOutbound>();
     let capabilities = PeerHelloCapabilities {
         pinned_window: PinnedWindow::Supported,
+        single_gui_window: gui_window,
         ..PeerHelloCapabilities::default()
     };
     let id = clients.lock().unwrap().connect_with_role(
@@ -95,7 +101,7 @@ fn notified(calls: &NotifyCalls) -> Vec<String> {
 fn tray_unpin_asks_a_pinned_gui_window_to_unpin() {
     let (mut swap, asked, calls) = machine();
     let clients = empty_registry();
-    let window = attach_gui_window(&clients, true);
+    let window = attach_gui_window(&clients, true, false);
 
     swap.start(Instant::now(), &clients).unwrap();
 
@@ -114,7 +120,7 @@ fn tray_unpin_asks_a_pinned_gui_window_to_unpin() {
 fn tray_pin_asks_an_unpinned_gui_window_to_pin() {
     let (mut swap, asked, _calls) = machine();
     let clients = empty_registry();
-    let window = attach_gui_window(&clients, false);
+    let window = attach_gui_window(&clients, false, false);
 
     swap.start(Instant::now(), &clients).unwrap();
 
@@ -142,20 +148,47 @@ fn tray_pin_with_no_gui_window_opens_a_born_pinned_gui() {
 }
 
 /// Contract: spec pin-swap "Open starts a GUI Client" — `open` asks the hook
-/// for the GUI command and sends nothing to any attached Client.
+/// for the GUI command and sends nothing to an attached Client that is not the
+/// GUI window.
 #[test]
 fn open_resolves_without_touching_attached_clients() {
     let (mut swap, asked, calls) = machine();
     let clients = empty_registry();
-    let window = attach_gui_window(&clients, true);
+    let window = attach_gui_window(&clients, true, false);
 
-    let result = swap.open(Instant::now());
+    let result = swap.open(Instant::now(), &clients);
 
     assert_eq!(result, Err(REFUSED.to_string()));
     assert_eq!(*asked.lock().unwrap(), vec![LaunchFlavor::Open]);
     assert!(window.try_recv().is_err(), "open must not reach a Client");
     assert!(matches!(swap.phase, Phase::Idle));
     assert_eq!(notified(&calls), vec![REFUSED.to_string()]);
+}
+
+/// Contract: spec pin-swap "Open while a GUI window is attached" and design
+/// D18 — with a GUI window attached, `open` brings it forward with no
+/// activation token and starts no program.
+#[test]
+fn open_with_a_gui_window_attached_starts_no_launch() {
+    let (mut swap, asked, calls) = machine();
+    let clients = empty_registry();
+    let window = attach_gui_window(&clients, false, true);
+
+    let result = swap.open(Instant::now(), &clients);
+
+    assert_eq!(result, Ok(()));
+    assert!(
+        asked.lock().unwrap().is_empty(),
+        "no launch command is resolved"
+    );
+    assert!(matches!(
+        last_client_event(&window),
+        Some(CtrlEvent::FocusWindow {
+            activation_token: None
+        })
+    ));
+    assert!(matches!(swap.phase, Phase::Idle));
+    assert_eq!(notified(&calls), Vec::<String>::new());
 }
 
 /// Contract: spec pin-swap "Second click during a swap" — a request while a

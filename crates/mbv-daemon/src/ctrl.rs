@@ -171,6 +171,10 @@ pub(crate) struct PeerHelloCapabilities {
     /// The `pinned-window` capability the peer advertised (add-gui-pin-window
     /// D12). Only such a peer may report its window pinned.
     pub(crate) pinned_window: PinnedWindow,
+    /// The `single-gui-window` capability the peer advertised
+    /// (add-gui-inline-video design D16). A GUI Client marks its window with
+    /// it, so the Owner keeps at most one attached and brings it forward.
+    pub(crate) single_gui_window: bool,
 }
 
 /// Whether one Hello advertised `pinned-window` (add-gui-pin-window D12). A
@@ -494,6 +498,41 @@ impl CtrlClients {
         // A pinned GUI window counts as an attached pinned Client (design D13), so
         // the Tray's state follows the report.
         self.refresh_attached_clients();
+    }
+
+    /// The attached GUI window (add-gui-inline-video design D16): the newest
+    /// local `Client` whose Hello advertised `single-gui-window`. The Owner
+    /// keeps at most one, and it is the only peer that receives `FocusWindow`.
+    pub(crate) fn gui_window(&self) -> Option<CtrlClientId> {
+        self.connection
+            .iter()
+            .rev()
+            .find(|client| {
+                client.role == CtrlConnectionRole::Client
+                    && client.transport == CtrlTransport::Local
+                    && client.capabilities.single_gui_window
+            })
+            .map(|client| client.id)
+    }
+
+    /// Asks the attached GUI window to come forward (add-gui-inline-video
+    /// design D18): with `pin` and a window that does not report pinned, the
+    /// existing pin path asks it to pin first. `false` means no GUI window is
+    /// attached and nothing was sent, so a launch opens its own window.
+    pub(crate) fn focus_gui_window(&self, activation_token: Option<String>, pin: bool) -> bool {
+        let Some(window) = self.gui_window() else {
+            return false;
+        };
+        let pinned = self
+            .connection
+            .iter()
+            .find(|client| client.id == window)
+            .is_some_and(|client| client.pinned_window.is_pinned());
+        if pin && !pinned {
+            self.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: true });
+        }
+        self.send_to_client(window, &CtrlEvent::FocusWindow { activation_token });
+        true
     }
 
     /// The newest local Client whose window reported pinned (add-gui-pin-window

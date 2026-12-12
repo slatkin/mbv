@@ -149,10 +149,18 @@ impl OpenLaunchState {
     }
 
     /// Opens a fresh GUI Client window from an Owner action (spec pin-swap
-    /// "Open starts a GUI Client"). No Client is read or affected: the
-    /// window attaches with the one-shot token and the admission path
-    /// completes the launch.
-    pub(crate) fn open(&mut self, now: Instant) -> Result<(), String> {
+    /// "Open starts a GUI Client"). With a GUI window attached the Owner brings
+    /// it forward and starts no program (add-gui-inline-video design D18); with
+    /// none attached the new window attaches with the one-shot token and the
+    /// admission path completes the launch.
+    pub(crate) fn open(
+        &mut self,
+        now: Instant,
+        ctrl_clients: &ClientRegistry,
+    ) -> Result<(), String> {
+        if ctrl_clients.lock().unwrap().focus_gui_window(None, false) {
+            return Ok(());
+        }
         self.open_with(now, LaunchFlavor::Open)
     }
 
