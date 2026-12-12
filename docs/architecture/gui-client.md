@@ -1286,7 +1286,7 @@ state on `App`, the GUI's own stores on `GuiClientState`.
 | --- | --- |
 | Hover (the pointer target), scroll, open tree nodes | The active destination (`App::tab`) |
 | Filter text, the collection dropdown's open state and filter text, and Search query text | The selected collections of each destination |
-| The open Hero overlay, item menu, and row menu | The album each collection last showed in the Hero (`GuiClientState::library_picks`) |
+| The open Hero overlay, item menu, and row menu | The album each collection last showed in the Hero (a `Pick<K>` in that destination's own state) |
 | The Library's keys, sent to their pointer target | Service data, its loading, and the artwork |
 | No cursor and no focus inside the panel | Panel focus (`FocusStack`) and the actions |
 
