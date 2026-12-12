@@ -519,10 +519,13 @@ that report for page keys and the wheel-follow rule.
 
 Every list but the Queue keeps its multi-selection in the core's mark store
 (`GuiClientState::list_marks`, `src/gui_core/gui_client_state/marks.rs`), keyed by
-`GuiListId`: a Ctrl press toggles one row, a Shift press extends the anchored span
-keeping the rows the presses before it marked, and a drag box replaces the set with
-the rows it crossed. A bare press clears the set and anchors its row, so the Shift
-press after it knows where the span starts. The drag box is LIST BASE's
+`GuiListId`. One type owns the mark range rules: `MarkRange` (`mbv_surfaces::list`,
+`crates/mbv-surfaces/src/list/mark_range.rs`). A plain press clears the set and
+anchors its row. A Ctrl press toggles one row. A Shift press extends the anchored
+span and keeps the frozen set the presses before it left. A drag box replaces the
+set with the rows it crossed. `MediaList` holds one `MarkRange` for the Queue's
+marks. `ListMarks` holds one `MarkRange` per list and adds only the per-list keying
+and the prune of a list the window no longer paints. The drag box is LIST BASE's
 (`src/window/components/list/viewport/box_drag.rs`): a press anywhere in the list
 arms the window's one drag on the scroller, the rows the box crosses are
 hit-tested against the level's row table, and the release sends
@@ -541,7 +544,7 @@ that reads it. A release that never moved is a click, and only a click on the em
 space clears the marks — the row's own click sends the rest. The marks
 section (`Section::Marks`) carries those
 sets, LIST BASE paints a row the set names with the marked fill, and a row the list
-stops painting leaves the set. The Queue keeps its own marks in its Surface state,
+stops painting leaves the set. The Queue keeps its own marks in its `MediaList` state,
 beside the bulk acts and the footer total that read them.
 
 ## Layout reports
