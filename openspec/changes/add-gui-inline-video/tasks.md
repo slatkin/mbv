@@ -68,7 +68,7 @@ gates of the whole change.
 
 ## 12. Integration
 
-- [ ] 12.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
+- [x] 12.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
 
 ## Workflow follow-up
 
