@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use futures_channel::mpsc::unbounded;
+use mbv_client_core::ACTIVATION_TOKEN_ENV;
 use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
@@ -31,10 +32,6 @@ use mimalloc::MiMalloc;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
-
-/// The environment variable a compositor sets to the activation token of the
-/// launch it started (`add-gui-inline-video` design D17).
-const ACTIVATION_TOKEN_ENV: &str = "XDG_ACTIVATION_TOKEN";
 
 fn main() {
     // The launch's start instant, before anything else runs: every startup mark
