@@ -244,3 +244,16 @@ blitz-dom = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bc
 blitz-traits = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
 blitz-shell = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
 blitz-paint = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
+
+# The pinned Blitz stack cannot present GL on Wayland on its own: wgpu_context
+# 0.11.0 builds the wgpu Instance with `display: None`, wgpu-hal's gles backend
+# picks its EGL platform from that handle alone, and without it the GL instance
+# falls to the surfaceless platform and cannot configure a Wayland surface, so
+# adapter selection fails with `NotFound { incompatible_surface_backends: GL }`.
+# `vendor/wgpu_context` keeps version 0.11.0 and builds the instance lazily on
+# the first surface, with the window's display handle; `vendor/anyrender_vello_gpu`
+# keeps 0.12.1 and reads that instance through an accessor instead of a public
+# field. Both patches belong upstream in dioxuslabs/anyrender: drop these two
+# lines once a published release carries them (design D10, D14).
+wgpu_context = { path = "vendor/wgpu_context" }
+anyrender_vello_gpu = { path = "vendor/anyrender_vello_gpu" }
