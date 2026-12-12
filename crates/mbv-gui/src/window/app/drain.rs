@@ -4,14 +4,17 @@
 //! event from outside the tree dispatches here.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
+use dioxus_native::winit::window::Window;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
 
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
+use crate::window::activate;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
@@ -23,6 +26,7 @@ use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view,
     toggle_pinned_window,
 };
+use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
@@ -108,8 +112,27 @@ impl Drain {
         }
     }
 
-    /// Dispatch one drained event (D4).
-    fn dispatch(&mut self, event: WindowEvent) {
+    /// Bring the window forward in place (`add-gui-inline-video` design D19).
+    /// The window is never re-created, so the video route, the document, and
+    /// every window fact continue.
+    fn come_forward(&mut self, token: Option<&str>, window: &dyn Window, hidden: bool) {
+        let pinned = matches!(*self.pin_state.peek(), PinState::Pinned { .. });
+        tracing::info!(
+            target: "gui_window",
+            pinned,
+            hidden,
+            activation = token.is_some(),
+            "the Owner asked this window to come forward"
+        );
+        // A pinned window shows its panel through the one toggle path, so the
+        // shell flips the frame gate with it.
+        activate::come_forward(window, pinned, hidden, token, || self.toggle_panel());
+    }
+
+    /// Dispatch one drained event (D4). `visibility` is the panel's hidden fact
+    /// as the accepted toggles left it, which a focus request reads (design
+    /// D19).
+    fn dispatch(&mut self, event: WindowEvent, visibility: &mut PanelVisibility) {
         match event {
             // The quit names no window: the shell closes the window the
             // application holds current (`gui-pin-window` design D5).
@@ -145,8 +168,13 @@ impl Drain {
                 self.link.pin(GuiPinCommand::Pinned(pinned));
             }
             // The panel's hidden state after the window's show or hide: the core holds
-            // it and reports it to the Owner with the pinned fact.
+            // it and reports it to the Owner with the pinned fact. The drain keeps its
+            // own copy for the focus request (`add-gui-inline-video` design D19), and
+            // this write is its only source, so it matches the shell's frame gate.
             WindowEvent::PanelVisibility { hidden } => {
+                if visibility.hidden() != hidden {
+                    visibility.toggle();
+                }
                 self.link.pin(GuiPinCommand::PanelHidden(hidden));
             }
             // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
@@ -169,17 +197,15 @@ impl Drain {
                     .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));
             }
             // The Owner's request that this window come forward
-            // (`add-gui-inline-video` design D19). Bringing the window forward
-            // in place — the pinned panel's show, the activation with a token,
-            // the attention request without one — belongs to the window's
-            // `activate` step (task 11.4), so the drain reports the request for
-            // now and the window stays where it is.
+            // (`add-gui-inline-video` design D19): a pinned window shows its
+            // hidden panel through the toggle path, an unpinned one activates
+            // its own surface with the launch's token, and without a token it
+            // asks for attention. The window is read here, at the request: a
+            // re-dock replaces the context, and a copy the drain held would
+            // keep the old toplevel and its surface alive.
             WindowEvent::FocusWindow { activation_token } => {
-                tracing::info!(
-                    target: "gui_window",
-                    activation = activation_token.is_some(),
-                    "the Owner asked this window to come forward"
-                );
+                let window = consume_context::<Arc<dyn Window>>();
+                self.come_forward(activation_token.as_deref(), &*window, visibility.hidden());
             }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
@@ -237,12 +263,17 @@ pub(super) fn use_window_drain(drain: Drain, slot: EventSlot) {
             let Some(mut events) = slot.take() else {
                 return;
             };
+            // The panel's hidden fact as the accepted toggles left it, the one
+            // a pinned focus request reads (`add-gui-inline-video` design D19).
+            let mut visibility = PanelVisibility::default();
             loop {
                 let Some(event) = events.next().await else {
                     return;
                 };
-                drain.dispatch(event);
-                if drain_queued(&mut events, &mut |event| drain.dispatch(event)) {
+                drain.dispatch(event, &mut visibility);
+                if drain_queued(&mut events, &mut |event| {
+                    drain.dispatch(event, &mut visibility);
+                }) {
                     return;
                 }
             }

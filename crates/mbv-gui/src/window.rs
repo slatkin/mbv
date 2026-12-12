@@ -3,6 +3,7 @@
 //! port lands them. One Rust module per the former client component or TypeScript
 //! module of the former `ui/src` tree (D15).
 
+pub mod activate;
 pub mod app;
 pub mod arrangement;
 pub mod brand_icons;

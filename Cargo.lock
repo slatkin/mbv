@@ -3552,6 +3552,8 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "usvg",
+ "wayland-client",
+ "wayland-protocols",
  "wgpu 30.0.2",
 ]
 
