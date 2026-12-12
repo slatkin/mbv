@@ -268,7 +268,7 @@ fn a_second_gui_window_hello_is_refused_and_the_attached_window_takes_its_token(
         false,
         false,
         crate::ctrl::PeerHelloCapabilities {
-            single_gui_window: true,
+            single_gui_window: crate::ctrl::Capability::Supported,
             ..crate::ctrl::PeerHelloCapabilities::default()
         },
         crate::ctrl::CtrlConnectionRole::Client,

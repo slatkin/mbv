@@ -17,7 +17,7 @@ fn attach_gui_window(clients: &mut CtrlClients, pinned: bool) -> mpsc::Receiver<
         false,
         crate::ctrl::PeerHelloCapabilities {
             pinned_window: crate::ctrl::PinnedWindow::Supported,
-            single_gui_window: true,
+            single_gui_window: crate::ctrl::Capability::Supported,
             ..crate::ctrl::PeerHelloCapabilities::default()
         },
         crate::ctrl::CtrlConnectionRole::Client,

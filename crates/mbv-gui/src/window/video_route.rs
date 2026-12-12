@@ -246,20 +246,6 @@ impl VideoRoute {
         self.state.borrow_mut().stop();
     }
 
-    /// The run the route hosts, while its core lives.
-    #[must_use]
-    pub fn run(&self) -> Option<u64> {
-        self.state.borrow().run.as_ref().map(|run| run.id)
-    }
-
-    /// Whether the core has a video (design D11). The stage reads the fact
-    /// through the window's signal ([`VideoStage`]), which a poll's change writes,
-    /// so this is the route's own copy and no component reads it.
-    #[must_use]
-    pub fn has_video(&self) -> bool {
-        self.state.borrow().video.is_some()
-    }
-
     /// The video's aspect ratio, from `dwidth` and `dheight`, so the stage takes
     /// its height from the video as it does from artwork (design D8, D11).
     #[must_use]

@@ -114,11 +114,7 @@ impl WindowVideoRoute {
             return;
         }
         let mut pending = self.pending.lock().unwrap();
-        match pending.as_ref() {
-            Some(waiting) if waiting.run == run => {}
-            _ => return,
-        }
-        if let Some(waiting) = pending.take() {
+        if let Some(waiting) = pending.take_if(|waiting| waiting.run == run) {
             let _ = waiting.reply.send(WindowVideoCoreReply { run, outcome });
         }
     }

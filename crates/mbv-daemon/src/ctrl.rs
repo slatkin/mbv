@@ -94,47 +94,19 @@ pub(crate) struct QueueTransport {
     pub(crate) subsonic: SubsonicQueueTransport,
 }
 
-/// Whether one Hello advertised `subsonic-queue`, the additive transport of
-/// `QueueItem::Subsonic`.
+/// Whether one Hello advertised an optional capability. A state rather than a
+/// bool keeps [`PeerHelloCapabilities`] and `DaemonHelloCaps` under the
+/// excessive-bools lint.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
-pub(crate) enum SubsonicQueueTransport {
-    /// The peer did not advertise `subsonic-queue`.
+pub(crate) enum Capability {
+    /// The peer did not advertise the capability.
     #[default]
     Unsupported,
-    /// The peer advertised `subsonic-queue`.
+    /// The peer advertised the capability.
     Supported,
 }
 
-impl SubsonicQueueTransport {
-    /// The transport a Hello advertised.
-    pub(crate) fn of(advertised: bool) -> Self {
-        if advertised {
-            Self::Supported
-        } else {
-            Self::Unsupported
-        }
-    }
-
-    /// Whether this peer transports `QueueItem::Subsonic`.
-    pub(crate) fn is_supported(self) -> bool {
-        self == Self::Supported
-    }
-}
-
-/// Whether one Hello advertised `named-queues` (gui-named-queues design D3).
-/// The capability is a state, not a trailing flag: a peer either holds several
-/// Named queues and reads the `NamedQueue*` events, or it holds one queue and
-/// receives no Named-queue event at all.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum NamedQueues {
-    /// The peer did not advertise `named-queues`.
-    #[default]
-    Unsupported,
-    /// The peer advertised `named-queues`.
-    Supported,
-}
-
-impl NamedQueues {
+impl Capability {
     /// The capability a Hello advertised.
     pub(crate) fn of(advertised: bool) -> Self {
         if advertised {
@@ -144,11 +116,19 @@ impl NamedQueues {
         }
     }
 
-    /// Whether this peer reads the Named-queue events.
+    /// Whether the peer advertised the capability.
     pub(crate) fn is_supported(self) -> bool {
         self == Self::Supported
     }
 }
+
+/// The `subsonic-queue` transport of `QueueItem::Subsonic`.
+pub(crate) type SubsonicQueueTransport = Capability;
+
+/// `named-queues` (gui-named-queues design D3): a peer either holds several
+/// Named queues and reads the `NamedQueue*` events, or it holds one queue and
+/// receives no Named-queue event at all.
+pub(crate) type NamedQueues = Capability;
 
 /// The optional per-peer capabilities negotiated at Hello beyond the
 /// Audiobookshelf progress pair, each independently advertised (see the
@@ -156,10 +136,6 @@ impl NamedQueues {
 /// surfaces, Named queues, the window video route, and the per-item-kind queue
 /// transports ([`QueueTransport`]).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each field is one capability a Hello negotiates on its own; a Hello may carry any subset"
-)]
 pub(crate) struct PeerHelloCapabilities {
     pub(crate) owner_queue_source_update: bool,
     pub(crate) playback_output: bool,
@@ -167,7 +143,7 @@ pub(crate) struct PeerHelloCapabilities {
     /// The `window-video-route` capability the peer advertised
     /// (add-gui-inline-video design D6). Only such a peer may offer its window
     /// as the host of a run's mpv core.
-    pub(crate) window_video_route: bool,
+    pub(crate) window_video_route: Capability,
     /// The Named-queue capability the peer advertised (design D3). A peer
     /// without it never receives one of those events.
     pub(crate) named_queues: NamedQueues,
@@ -178,7 +154,7 @@ pub(crate) struct PeerHelloCapabilities {
     /// The `single-gui-window` capability the peer advertised
     /// (add-gui-inline-video design D16). A GUI Client marks its window with
     /// it, so the Owner keeps at most one attached and brings it forward.
-    pub(crate) single_gui_window: bool,
+    pub(crate) single_gui_window: Capability,
 }
 
 struct CtrlClient {
@@ -278,13 +254,12 @@ impl CtrlClients {
     /// (add-gui-inline-video design D6): a run start waiting on the route sees
     /// the drop as a withdrawal.
     fn drop_route_of_a_closed_holder(&mut self) {
+        let connection = &self.connection;
         let closed = self
             .window_video_route
-            .clone()
-            .filter(|route| !self.connection.iter().any(|client| route.holds(client.id)));
+            .take_if(|route| !connection.iter().any(|client| route.holds(client.id)));
         if let Some(route) = closed {
             route.withdraw();
-            self.window_video_route = None;
         }
     }
 
@@ -388,7 +363,7 @@ impl CtrlClients {
         let holder = self
             .connection
             .iter()
-            .find(|client| client.id == id && client.capabilities.window_video_route)
+            .find(|client| client.id == id && client.capabilities.window_video_route.is_supported())
             .map(|client| client.tx.clone());
         let Some(tx) = holder else { return };
         if let Some(previous) = &self.window_video_route {
@@ -401,13 +376,8 @@ impl CtrlClients {
     /// withdrawal from any other connection changes nothing, and a run start
     /// waiting on the route fails as a withdrawal.
     pub(crate) fn clear_window_video_route(&mut self, id: CtrlClientId) {
-        let withdrawn = self
-            .window_video_route
-            .clone()
-            .filter(|route| route.holds(id));
-        if let Some(route) = withdrawn {
+        if let Some(route) = self.window_video_route.take_if(|route| route.holds(id)) {
             route.withdraw();
-            self.window_video_route = None;
         }
     }
 
@@ -451,15 +421,9 @@ impl CtrlClients {
     /// local `Client` whose Hello advertised `single-gui-window`. The Owner
     /// keeps at most one, and it is the only peer that receives `FocusWindow`.
     pub(crate) fn gui_window(&self) -> Option<CtrlClientId> {
-        self.connection
-            .iter()
-            .rev()
-            .find(|client| {
-                client.role == CtrlConnectionRole::Client
-                    && client.transport == CtrlTransport::Local
-                    && client.capabilities.single_gui_window
-            })
-            .map(|client| client.id)
+        self.newest_local_client_where(|client| {
+            client.capabilities.single_gui_window.is_supported()
+        })
     }
 
     /// Asks the attached GUI window to come forward (add-gui-inline-video
@@ -497,14 +461,24 @@ impl CtrlClients {
     /// The newest local `Client` with the `pinned-window` capability whose
     /// reported state is `pinned`.
     fn newest_pinned_window_where(&self, pinned: bool) -> Option<CtrlClientId> {
+        self.newest_local_client_where(|client| {
+            client.capabilities.pinned_window.is_supported()
+                && client.pinned_window.is_pinned() == pinned
+        })
+    }
+
+    /// The newest local `Client` connection that `keep` accepts.
+    fn newest_local_client_where(
+        &self,
+        keep: impl Fn(&CtrlClient) -> bool,
+    ) -> Option<CtrlClientId> {
         self.connection
             .iter()
             .rev()
             .find(|client| {
                 client.role == CtrlConnectionRole::Client
                     && client.transport == CtrlTransport::Local
-                    && client.capabilities.pinned_window.is_supported()
-                    && client.pinned_window.is_pinned() == pinned
+                    && keep(client)
             })
             .map(|client| client.id)
     }

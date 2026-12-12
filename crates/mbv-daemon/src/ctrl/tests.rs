@@ -211,7 +211,7 @@ fn connect_route_host(clients: &mut CtrlClients) -> (CtrlClientId, mpsc::Receive
         false,
         false,
         PeerHelloCapabilities {
-            window_video_route: true,
+            window_video_route: crate::ctrl::Capability::Supported,
             ..PeerHelloCapabilities::default()
         },
         CtrlConnectionRole::Client,

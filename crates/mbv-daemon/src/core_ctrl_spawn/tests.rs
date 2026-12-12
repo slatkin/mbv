@@ -86,7 +86,7 @@ fn client_hello(
         abs_progress: false,
         abs_book_progress: false,
         capabilities: crate::ctrl::PeerHelloCapabilities {
-            single_gui_window: gui_window,
+            single_gui_window: crate::ctrl::Capability::of(gui_window),
             ..Default::default()
         },
         role: CtrlConnectionRole::Client,
@@ -450,7 +450,7 @@ fn registry_with_gui_window() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {
         false,
         false,
         crate::ctrl::PeerHelloCapabilities {
-            single_gui_window: true,
+            single_gui_window: crate::ctrl::Capability::Supported,
             ..crate::ctrl::PeerHelloCapabilities::default()
         },
         CtrlConnectionRole::Client,

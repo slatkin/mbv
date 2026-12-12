@@ -19,7 +19,7 @@ pub(super) fn connect_route_host(
         false,
         false,
         crate::ctrl::PeerHelloCapabilities {
-            window_video_route: true,
+            window_video_route: crate::ctrl::Capability::Supported,
             ..crate::ctrl::PeerHelloCapabilities::default()
         },
         crate::ctrl::CtrlConnectionRole::Client,

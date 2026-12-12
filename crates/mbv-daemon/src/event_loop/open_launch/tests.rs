@@ -64,7 +64,7 @@ fn attach_gui_window(
     let (client_tx, client_rx) = mpsc::channel::<CtrlOutbound>();
     let capabilities = PeerHelloCapabilities {
         pinned_window: PinnedWindow::Supported,
-        single_gui_window: gui_window,
+        single_gui_window: crate::ctrl::Capability::of(gui_window),
         ..PeerHelloCapabilities::default()
     };
     let id = clients.lock().unwrap().connect_with_role(

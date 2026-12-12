@@ -1,33 +1,9 @@
 //! The pinned-window facts a ctrl connection carries: the capability a Hello
 //! advertises, and the pinned and hidden state a connection last reported.
 
-/// Whether one Hello advertised `pinned-window` (add-gui-pin-window D12). A
-/// state rather than a bool, like [`NamedQueues`], keeps
-/// [`PeerHelloCapabilities`] under the excessive-bools lint.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum PinnedWindow {
-    /// The peer did not advertise `pinned-window`.
-    #[default]
-    Unsupported,
-    /// The peer advertised `pinned-window`.
-    Supported,
-}
-
-impl PinnedWindow {
-    /// The capability a Hello advertised.
-    pub(crate) fn of(advertised: bool) -> Self {
-        if advertised {
-            Self::Supported
-        } else {
-            Self::Unsupported
-        }
-    }
-
-    /// Whether this peer may report its window pinned.
-    pub(crate) fn is_supported(self) -> bool {
-        self == Self::Supported
-    }
-}
+/// `pinned-window` (add-gui-pin-window D12): only such a peer may report its
+/// window pinned.
+pub(crate) type PinnedWindow = crate::ctrl::Capability;
 
 /// The pinned and hidden state a connection last reported (add-gui-pin-window
 /// D12, local-daemon-tray Show/Hide). A state rather than two bools, so a hidden

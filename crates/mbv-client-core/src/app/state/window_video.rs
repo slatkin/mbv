@@ -134,7 +134,7 @@ impl App {
             && owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE);
         // A withdraw is owed only for an offer this connection took: the Owner
         // holds nothing else from this Client.
-        if held == Some(wants) || (!wants && held.is_none()) {
+        if held.unwrap_or(false) == wants {
             return;
         }
         let sent = if wants {

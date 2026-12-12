@@ -126,14 +126,18 @@ fn ctrl_client_capabilities(
                     owner_queue_source_update: info.supports(CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE),
                     playback_output: info.supports(CTRL_CAP_PLAYBACK_OUTPUT),
                     emby_session_output: info.supports(CTRL_CAP_EMBY_SESSION_OUTPUT),
-                    window_video_route: info.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE),
+                    window_video_route: crate::ctrl::Capability::of(
+                        info.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE),
+                    ),
                     named_queues: crate::ctrl::NamedQueues::of(
                         info.supports(CTRL_CAP_NAMED_QUEUES),
                     ),
                     pinned_window: crate::ctrl::PinnedWindow::of(
                         info.supports(CTRL_CAP_PINNED_WINDOW),
                     ),
-                    single_gui_window: info.supports(CTRL_CAP_SINGLE_GUI_WINDOW),
+                    single_gui_window: crate::ctrl::Capability::of(
+                        info.supports(CTRL_CAP_SINGLE_GUI_WINDOW),
+                    ),
                     queue_transport: crate::ctrl::QueueTransport {
                         abs_episode: info.supports(CTRL_CAP_ABS_QUEUE),
                         abs_book: info.supports(CTRL_CAP_ABS_BOOK_QUEUE),
@@ -239,7 +243,7 @@ fn send_admission_refusal(
     // would otherwise refuse the second window with no focus request.
     if transport == CtrlTransport::Local
         && hello.role == CtrlConnectionRole::Client
-        && hello.capabilities.single_gui_window
+        && hello.capabilities.single_gui_window.is_supported()
         && clients.focus_gui_window(hello.activation_token.clone(), false)
     {
         crate::send_to(
