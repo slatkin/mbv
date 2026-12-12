@@ -595,7 +595,9 @@ fn stale_podcast_ids_change_nothing() {
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::podcasts::podcast_picked_episode(gui, 1)
+            gui.podcast_libs
+                .get(&1)
+                .and_then(|selection| selection.picked_episode.saved())
                 .map(GuiPodcastEpisodeId::from)
                 .map(|episode| episode.encode())
         }),

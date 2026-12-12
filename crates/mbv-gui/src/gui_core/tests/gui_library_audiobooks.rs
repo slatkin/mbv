@@ -215,7 +215,11 @@ fn the_frame_paths_ensure_loads_the_picks_detail() {
         state.books = vec![book("book-a", "A Book")];
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.abs_libs.entry(0).or_default().picked_book = Some("book-a".to_owned());
+        gui.abs_libs
+            .entry(0)
+            .or_default()
+            .picked_book
+            .set("book-a".to_owned());
     });
 
     crate::gui_core::test_support::ensure_gui_destination(

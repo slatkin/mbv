@@ -48,7 +48,7 @@ fn projection_app(
     }
     let first = books[0].0.to_owned();
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.abs_libs.entry(0).or_default().picked_book = Some(first);
+        gui.abs_libs.entry(0).or_default().picked_book.set(first);
     });
     app
 }

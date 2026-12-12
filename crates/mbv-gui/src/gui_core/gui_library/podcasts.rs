@@ -19,6 +19,7 @@ use mbv_ui_msg::PodcastEpisodeTarget;
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::ensure::catalog_unloaded;
+use super::pick::Pick;
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::tabs::GuiDestinationKind;
 
@@ -38,14 +39,15 @@ use mbv_client_core::App;
 /// provider's stable `(library_item_id, episode_id)` identity — the identity
 /// the progress map and the queue-item resolver use — because an episode id
 /// alone names no row across shows. A pick the checked shows' list no longer
-/// holds falls back to that list's first row in the projection, as every
-/// selection's stale arm does.
+/// holds stays stored while that list hides it, so it returns when its row
+/// does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiPodcastsSelection {
     /// The checked shows.
     pub selection: GuiCollectionSelection,
-    /// The episode the Hero shows. `None` before a select command names one.
-    pub picked_episode: Option<PodcastEpisodeTarget>,
+    /// The episode the Hero shows. Empty before a select command names one,
+    /// and the pick a list no longer carries stays stored ([`Pick`]).
+    pub(crate) picked_episode: Pick<PodcastEpisodeTarget>,
 }
 
 impl Default for GuiPodcastsSelection {
@@ -54,7 +56,7 @@ impl Default for GuiPodcastsSelection {
     fn default() -> Self {
         Self {
             selection: GuiCollectionSelection::default(),
-            picked_episode: None,
+            picked_episode: Pick::default(),
         }
     }
 }
@@ -249,7 +251,11 @@ fn select_podcast(
         super::log_stale_library_item("podcastSelect", target.episode_id());
         return;
     }
-    gui.podcast_libs.entry(lib_idx).or_default().picked_episode = Some(target.clone());
+    gui.podcast_libs
+        .entry(lib_idx)
+        .or_default()
+        .picked_episode
+        .set(target.clone());
 }
 
 /// Whether `lib_idx`'s show catalog is unloaded in a shape a show-list load
@@ -349,13 +355,18 @@ pub(crate) fn podcast_effective_set<'a>(
     GuiPodcastsCollectionSite(lib_idx).effective_set(app, gui)
 }
 
-/// The episode the Hero shows (row 10.1): the stored pick.
+/// The episode the Hero shows (row 10.1): the stored pick while the active
+/// list still carries it, else none.
 #[must_use]
 pub fn podcast_picked_episode(
     gui: &GuiClientState,
     lib_idx: usize,
+    listed: impl Fn(&PodcastEpisodeTarget) -> bool,
 ) -> Option<&PodcastEpisodeTarget> {
-    gui.podcast_libs.get(&lib_idx)?.picked_episode.as_ref()
+    gui.podcast_libs
+        .get(&lib_idx)?
+        .picked_episode
+        .resolve(listed)
 }
 
 /// Commit the checked shows' scope to the browse state the bounded fan-out

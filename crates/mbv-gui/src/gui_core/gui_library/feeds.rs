@@ -26,6 +26,7 @@ use mbv_queue::FeedEntry;
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
+use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -43,15 +44,15 @@ use mbv_client_core::App;
 /// `(subscription url, guid)` identity, encoded as one opaque string — two
 /// subscriptions can publish the same `guid`, so the entry's own `guid` alone
 /// names no row — and a pick the checked subscriptions' list no longer holds
-/// falls back to that list's first row in the projection, as every
-/// selection's stale arm does.
+/// stays stored while that list hides it, so it returns when its row does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiFeedsSelection {
     /// The checked subscriptions.
     pub selection: GuiCollectionSelection,
     /// The entry the Hero shows, as [`GuiFeedEntryId::encode`] writes it.
-    /// `None` before a select command names one.
-    pub picked_entry: Option<String>,
+    /// Empty before a select command names one, and the pick a list no longer
+    /// carries stays stored ([`Pick`]).
+    pub(crate) picked_entry: Pick<String>,
 }
 
 impl Default for GuiFeedsSelection {
@@ -60,7 +61,7 @@ impl Default for GuiFeedsSelection {
     fn default() -> Self {
         Self {
             selection: GuiCollectionSelection::default(),
-            picked_entry: None,
+            picked_entry: Pick::default(),
         }
     }
 }
@@ -209,7 +210,7 @@ pub(in crate::gui_core::gui_library) fn select_feed(
         super::log_stale_library_item("feedsSelect", &entry.encode());
         return;
     }
-    gui.feeds_selection.picked_entry = Some(entry.encode());
+    gui.feeds_selection.picked_entry.set(entry.encode());
 }
 
 /// Play the entry a row id names (row 11.1).
@@ -257,10 +258,17 @@ pub(crate) fn feeds_effective_set<'a>(
     GuiFeedsCollectionSite.effective_set(app, gui)
 }
 
-/// The entry the Hero shows (row 11.1): the stored pick.
+/// The entry the Hero shows (row 11.1): the stored pick while the active list
+/// still carries it, else none.
 #[must_use]
-pub(crate) fn feeds_picked_entry(gui: &GuiClientState) -> Option<&str> {
-    gui.feeds_selection.picked_entry.as_deref()
+pub(crate) fn feeds_picked_entry(
+    gui: &GuiClientState,
+    listed: impl Fn(&str) -> bool,
+) -> Option<&str> {
+    gui.feeds_selection
+        .picked_entry
+        .resolve(|picked| listed(picked))
+        .map(String::as_str)
 }
 
 /// The entries the selection lists (row 11.1), in App order.

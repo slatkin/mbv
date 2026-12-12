@@ -34,7 +34,7 @@ use super::GuiListSort;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowMediaKind, catalog_show_row_source, row_art};
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
-use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_if_listed};
+use super::entry_list::{GuiEntryListProjection, GuiEntryRow};
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
@@ -321,12 +321,12 @@ fn podcast_selected(
     lib_idx: usize,
     rows: &[GuiPodcastsRow],
 ) -> Option<String> {
-    picked_if_listed(
-        super::podcasts::podcast_picked_episode(gui, lib_idx)
-            .map(GuiPodcastEpisodeId::from)
-            .map(|episode| episode.encode()),
-        |picked| rows.iter().any(|row| row.id == picked),
-    )
+    super::podcasts::podcast_picked_episode(gui, lib_idx, |picked| {
+        let picked = GuiPodcastEpisodeId::from(picked).encode();
+        rows.iter().any(|row| row.id == picked)
+    })
+    .map(GuiPodcastEpisodeId::from)
+    .map(|episode| episode.encode())
 }
 
 /// The selected episode's Hero (row 10.1): the shared

@@ -116,16 +116,6 @@ impl<H> Default for GuiEntryListProjection<H> {
     }
 }
 
-/// The row the Hero shows (rows 9.1, 10.1, 11.1): the core's pick while the
-/// list still carries it, else none, so the Hero is hidden until a row is
-/// picked. `listed` is the list's membership test over a row id.
-pub(in crate::gui_core::gui_library) fn picked_if_listed(
-    picked: Option<String>,
-    listed: impl Fn(&str) -> bool,
-) -> Option<String> {
-    picked.filter(|picked| listed(picked))
-}
-
 /// One entry row's neutral frame (design D6, D8): a flat `Leaf` at depth zero
 /// that carries the entry's played or resume state, its facts in the Fact
 /// columns `columns` names — one cell per column, a column the row holds no

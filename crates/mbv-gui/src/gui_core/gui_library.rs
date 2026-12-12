@@ -36,6 +36,7 @@ mod list_sort;
 pub(crate) mod marks;
 mod music;
 pub(super) mod neutral_common;
+mod pick;
 pub(crate) mod podcasts;
 mod podcasts_projection;
 mod projection;
@@ -88,8 +89,6 @@ pub(crate) use self::favourites::apply_favourite_change;
 pub(crate) use self::favourites::{FavouritesFetch, favourites_fetch};
 use self::feeds::GuiFeedsCollectionSite;
 pub use self::feeds::GuiFeedsSelection;
-#[cfg(test)]
-pub(crate) use self::feeds::feeds_picked_entry;
 #[cfg(test)]
 pub(crate) use self::feeds::{feeds_effective_set, feeds_entries};
 #[cfg(test)]
