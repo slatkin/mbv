@@ -49,8 +49,8 @@ gates of the whole change.
 
 ## 9. The stage
 
-- [ ] 9.1 Add `VideoWidget` in `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs` (design D11) and paint it in `ArtStage`'s media box while the route has video, keeping `ArtImage` in the compact strip and the rail. Extend the existing stage paint test: with a video fixture the media box holds the widget's `object`, and the compact strip still holds the still. Verify: `make test PKG=mbv-gui`.
-- [ ] 9.2 Add the `data-video` attribute and its CSS in `assets/app.css` so the top and bottom layers show only on hover or pause (design D12), and regenerate `assets/app.generated.css`. Extend the existing auto-hide paint test with one case: video with auto-hide off sets `data-video`. Verify: `make test PKG=mbv-gui`.
+- [x] 9.1 Add `VideoWidget` in `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs` (design D11) and paint it in `ArtStage`'s media box while the route has video, keeping `ArtImage` in the compact strip and the rail. Extend the existing stage paint test: with a video fixture the media box holds the widget's `object`, and the compact strip still holds the still. Verify: `make test PKG=mbv-gui`.
+- [x] 9.2 Add the `data-video` attribute and its CSS in `assets/app.css` so the top and bottom layers show only on hover or pause (design D12), and regenerate `assets/app.generated.css`. Extend the existing auto-hide paint test with one case: video with auto-hide off sets `data-video`. Verify: `make test PKG=mbv-gui`.
 - [ ] 9.3 Add the route section to `docs/architecture/gui-client.md`: the root-scope route, the render path, the widget, the overlay, and the GL backend. Verify: `make docs-links`.
 
 ## 10. One GUI window: ctrl and Owner
