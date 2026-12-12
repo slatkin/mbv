@@ -335,7 +335,7 @@ fn snapcast_toggle_icon(
         glyph: ControlGlyph::Snapcast,
         label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
         title: None,
-        look: IconButtonLook::TopBar,
+        look: IconButtonLook::TopBarTrail,
         tone: if facts.play_here {
             IconButtonTone::Selected
         } else {

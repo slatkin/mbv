@@ -131,12 +131,14 @@ pub fn LibrarySearchControl() -> Element {
     // box. The slide box inside it carries the width the expansion animates
     // (user request 2026-11-30): the box persists across both states, so its
     // width transition plays on the expansion and the collapse — the icon's
-    // 44 px while closed, the field's 220 px while open — and its overflow
+    // one icon box while closed, the field's 220 px while open — and its overflow
     // clips the field the widening or narrowing box does not cover yet. The
     // width is definite in both states: a flex basis alone sizes the item but
     // leaves the bar's trailing group with the field's intrinsic (text) width,
     // so the group runs wider than its slots and the Settings control stops
-    // short of the bar's right edge.
+    // short of the bar's right edge. The closed width is the bar's one icon box
+    // (`--top-bar-icon-width`), the box the glyph inside it paints, so the slot
+    // measures the same in both states.
     rsx! {
         div {
             class: "relative flex flex-none items-center",
@@ -146,7 +148,7 @@ pub fn LibrarySearchControl() -> Element {
                 style: if expanded {
                     "transition: width 160ms ease-out; flex: 0 1 220px; width: 220px; min-width: 0;"
                 } else {
-                    "transition: width 160ms ease-out; flex: none; width: 44px;"
+                    "transition: width 160ms ease-out; flex: none; width: var(--top-bar-icon-width, 28px);"
                 },
                 if let Some(field) = field {
                     {field}
@@ -154,7 +156,7 @@ pub fn LibrarySearchControl() -> Element {
                     IconButton {
                         glyph: ControlGlyph::Search,
                         label: "Search".to_owned(),
-                        look: IconButtonLook::TopBar,
+                        look: IconButtonLook::TopBarTrail,
                         attrs: vec![Attribute::new("data-library-search-control", "", None, false)],
                         onpress: move |()| {
                             expand_library.expand_search();

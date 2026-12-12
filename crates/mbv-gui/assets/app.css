@@ -684,11 +684,13 @@ button[data-control] {
 }
 
 /* The Library top bar's routes and the Queue header's controls. The top bar
-   icons sit in the header's 56 px band: the Home and Playlists marks in a
-  36 px wide box, the Settings cog and the Pin control in a 28 px one. Every
-   control in that band paints the same 34 px hover box height
-  (`--top-bar-control-height`, the cog's), so no two hovers in the bar differ
-  (user request 2026-12-11). The Queue
+   icons sit in the header's 56 px band, every one in the bar's one icon box
+   width (`--top-bar-icon-width`): the Home and Playlists marks, the Settings
+   cog, the Search icon, the Connect-to-Snapserver shortcut, and the Pin
+   control share it, so no two icons in the bar differ. Every control in that
+   band paints the same 34 px hover box height
+   (`--top-bar-control-height`, the cog's), so no two hovers in the bar differ
+   (user request 2026-12-11). The Queue
    header's controls are
    the header's own 32 px squares on the queue's `--ef-*` palette, with its
    raised pointer fill. The Queue header's bar sets `--hover-veil:
@@ -697,20 +699,9 @@ button[data-control] {
    2026-12-10): the routes, the tabs, and the trail icons share one hover
    look. */
 [data-control="icon"][data-control-kind="top-bar"],
-[data-control="icon"][data-control-kind="top-bar-home"] {
-	--control-width: 36px;
-	--control-height: var(--top-bar-control-height, 34px);
-	--control-padding: 0;
-	--control-radius: 6px;
-	--control-fill: none;
-	--control-border: 0;
-	--control-ink: var(--canvas-muted);
-	--control-justify: center;
-	--control-flex: none;
-}
-
+[data-control="icon"][data-control-kind="top-bar-home"],
 [data-control="icon"][data-control-kind="top-bar-trail"] {
-	--control-width: 28px;
+	--control-width: var(--top-bar-icon-width, 28px);
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0;
 	--control-radius: 6px;
@@ -1436,6 +1427,11 @@ button[data-control] {
 	   and the list's heading line. */
 	--bar-border-bottom: 0;
 	--bar-title-flex: 1 1 0;
+	/* The bar's one icon box width (user request 2026-12-12): the routes, the
+	   tabs beside them, and every trail icon — Search included, whose slide box
+	   at rest takes this width — paint the same box, so the glyph-to-glyph
+	   spacing is the same across the whole bar. */
+	--top-bar-icon-width: 28px;
 	/* The bar's one control height (user request 2026-12-11): the route marks,
 	   the destination tabs, and the trail icons all paint their 6 px hover box
 	   this tall, the Settings cog's height, so no two hovers in the bar
