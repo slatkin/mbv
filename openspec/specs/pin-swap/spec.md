@@ -95,10 +95,7 @@ the Owner process refuses the request, the CLI SHALL report the reason and exit 
 
 ### Requirement: Open starts a GUI Client
 
-Choosing **Open** SHALL start the `mbv` program, the GUI Client, as a new Client window. Open SHALL
-use no terminal: `[panel] terminal` and `TERMINAL` SHALL have no effect on it. Open SHALL end no
-Client. The Owner process SHALL run Open also when a Client is attached. The GUI Client SHALL present
-the launch token in its Hello, so its attach completes the Open launch.
+Choosing **Open** SHALL start the `mbv` program, the GUI Client, as a new Client window when no GUI window is attached. When a GUI window is attached, Open SHALL bring it forward and SHALL start no program. Open SHALL use no terminal: `[panel] terminal` and `TERMINAL` SHALL have no effect on it. Open SHALL end no Client. The GUI Client SHALL present the launch token in its Hello, so its attach completes the Open launch.
 
 #### Scenario: Open with no Client attached
 
@@ -109,9 +106,15 @@ the launch token in its Hello, so its attach completes the Open launch.
 
 #### Scenario: Open while a Client is attached
 
-- **WHEN** one unpinned Client is attached and the user runs `mbv-tui --open`
+- **WHEN** one unpinned Client that is not a GUI window is attached and the user runs `mbv-tui --open`
 - **THEN** a GUI Client window SHALL start
 - **THEN** the first Client SHALL stay attached
+
+#### Scenario: Open while a GUI window is attached
+
+- **WHEN** a GUI window is attached and Open runs
+- **THEN** that window SHALL come forward
+- **THEN** no `mbv` program SHALL start
 
 #### Scenario: Pin after Open with no GUI window
 
@@ -188,4 +191,3 @@ attached, the menu SHALL list **Open** directly above **Pin**.
 
 - **WHEN** a Client is attached over TCP only and the user opens the Tray menu
 - **THEN** the menu SHALL show **Open**
-
