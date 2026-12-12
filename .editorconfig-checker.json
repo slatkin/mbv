@@ -8,6 +8,7 @@
     "^docs/\\.obsidian/",
     "^docs/palette\\.(json|html)$",
     "^crates/mbv-gui/assets/vendor/",
+    "^vendor/",
     "^crates/mbv-gui/assets/app\\.generated\\.css$",
     "^crates/mbv-gui/assets/app\\.css$",
     "\\.diff$"
