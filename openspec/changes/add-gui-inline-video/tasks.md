@@ -32,8 +32,8 @@ gates of the whole change.
 
 ## 6. The Client core
 
-- [ ] 6.1 Add the Client side in `crates/mbv-remote-player` (send the four commands; decode the event to `PlayerEvent::WindowVideoCoreRequest`) and advertise the capability in the GUI's hello only (recipe step 6). Verify: `make checks PKG=mbv-remote-player`.
-- [ ] 6.2 Add `App::set_window_video_route_offer`, the dispatch arm that stores the request, `App::take_window_video_core_request`, and `App::reply_window_video_core` in `crates/mbv-client-core` (design D7); re-evaluate the offer on the setting toggle and on reconnect. Tests in the crate's `tests/` binary: available and setting on sends one offer; the setting turned off sends one withdraw; a peer without the capability gets nothing. Verify: `make test PKG=mbv-client-core`.
+- [x] 6.1 Add the Client side in `crates/mbv-remote-player` (send the four commands; decode the event to `PlayerEvent::WindowVideoCoreRequest`) and advertise the capability in the GUI's hello only (recipe step 6). Verify: `make checks PKG=mbv-remote-player`.
+- [x] 6.2 Add `App::set_window_video_route_offer`, the dispatch arm that stores the request, `App::take_window_video_core_request`, and `App::reply_window_video_core` in `crates/mbv-client-core` (design D7); re-evaluate the offer on the setting toggle and on reconnect. Tests in the crate's `tests/` binary: available and setting on sends one offer; the setting turned off sends one withdraw; a peer without the capability gets nothing. Verify: `make test PKG=mbv-client-core`.
 
 ## 7. The GUI backend and dependencies
 
