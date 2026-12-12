@@ -15,6 +15,7 @@ mod core_api {
     mod client_capabilities;
     mod feeds_manage;
     mod forms;
+    mod gui_window;
     mod library_route;
     mod music_fetch;
     mod owner_restart;

@@ -121,10 +121,14 @@ fn apply_ctrl_event(
             log_ignored_gui_window_reply();
         }
         // The Owner's request that this Client's window come forward reaches
-        // only a Client advertising `single-gui-window`, which no Client claims
-        // yet: the GUI's Hello, drain, and activation are its own unit (design
-        // D19), so this read loop has no window to forward it to.
-        CtrlEvent::FocusWindow { .. } => log_ignored_focus_window_request(),
+        // only a Client advertising `single-gui-window`. This read loop keeps
+        // no window state, so it forwards the request for the Client core to
+        // drain and its window to act on (design D18, D19).
+        CtrlEvent::FocusWindow { activation_token } => send_if_notifying(
+            notify,
+            event_tx,
+            PlayerEvent::FocusWindow { activation_token },
+        ),
         CtrlEvent::Disconnected { reason } => {
             apply_disconnected_event(reason, event_tx, notify);
         }
@@ -181,12 +185,6 @@ fn log_ignored_owner_action_reply() {
 /// D17): the answer travels only on the launch's own owner-action connection.
 fn log_ignored_gui_window_reply() {
     tracing::debug!(name: "remote.gui_window_reply.ignored", target: "remote", "ignoring a window focus answer on a Client connection");
-}
-
-/// Documented no-op for `CtrlEvent::FocusWindow` (design D19): the Owner sends
-/// it only to a Client advertising `single-gui-window`, which none does yet.
-fn log_ignored_focus_window_request() {
-    tracing::debug!(name: "remote.focus_window_request.ignored", target: "remote", "ignoring a window focus request on a Client connection");
 }
 
 fn log_ignored_service_setup_event() {
@@ -272,9 +270,10 @@ fn apply_disconnected_event(
         // The Owner refuses this second GUI window and closes the connection
         // (design D16): the run ends with no toast and no notification. The
         // window's own quit edge is the GUI Client's (add-gui-inline-video
-        // task 11.2), so this read loop reports the refusal and nothing more.
+        // task 11.2), so this read loop reports the refusal and nothing more —
+        // and nothing follows it, see `RemoteLine::WindowRefused`.
         DisconnectReason::GuiWindowAlreadyOpen => {
-            let _ = event_tx.send(PlayerEvent::RemoteDisconnected(msg));
+            let _ = event_tx.send(PlayerEvent::GuiWindowAlreadyOpen);
         }
     }
 }
@@ -571,21 +570,24 @@ fn read_remote_events(reader: impl BufRead, state: ReaderThreadState) {
         event_tx,
     } = state;
     let mut expected_disconnect = false;
+    let mut window_refused = false;
     for line in reader.lines() {
         match line {
             Err(_) => break,
             Ok(l) if l.is_empty() => {}
-            Ok(l) => {
-                expected_disconnect |= handle_remote_line(
-                    &l,
-                    &status,
-                    &unified_queue,
-                    &playback_output,
-                    &pending_playback,
-                    &shutdown_request,
-                    &event_tx,
-                );
-            }
+            Ok(l) => match handle_remote_line(
+                &l,
+                &status,
+                &unified_queue,
+                &playback_output,
+                &pending_playback,
+                &shutdown_request,
+                &event_tx,
+            ) {
+                RemoteLine::Open => {}
+                RemoteLine::DaemonShutdown => expected_disconnect = true,
+                RemoteLine::WindowRefused => window_refused = true,
+            },
         }
     }
     disconnected.store(true, Ordering::SeqCst);
@@ -616,7 +618,7 @@ fn read_remote_events(reader: impl BufRead, state: ReaderThreadState) {
         // deliberate daemon shutdown.
         shutdown_announced.store(true, Ordering::SeqCst);
         let _ = event_tx.send(PlayerEvent::DaemonShutdownAnnounced);
-    } else if !disconnect_notified.swap(true, Ordering::SeqCst) {
+    } else if !window_refused && !disconnect_notified.swap(true, Ordering::SeqCst) {
         let _ = event_tx.send(PlayerEvent::RemoteDisconnected(
             mbv_ctrl::player::CONNECTION_LOST_MESSAGE.to_string(),
         ));
@@ -662,8 +664,23 @@ fn retain_playback_output(
     }
 }
 
-/// Applies one decoded daemon line. Returns true when the line was a
-/// structured disconnect that closes the connection.
+/// What one decoded daemon line says about the connection that carried it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RemoteLine {
+    /// The connection stays open.
+    Open,
+    /// The line announced a deliberate daemon shutdown, which closes it
+    /// (`DisconnectReason::DaemonShutdown`).
+    DaemonShutdown,
+    /// The line refused this second GUI window, which closes it with the
+    /// refusal (`DisconnectReason::GuiWindowAlreadyOpen`, design D16). The
+    /// refusal is the window's whole answer, so the closed connection adds no
+    /// connection-lost event after it.
+    WindowRefused,
+}
+
+/// Applies one decoded daemon line, and reports what it said about the
+/// connection.
 fn handle_remote_line(
     line: &str,
     status: &Arc<Mutex<PlayerStatus>>,
@@ -672,10 +689,10 @@ fn handle_remote_line(
     pending_playback: &Arc<Mutex<HashMap<u64, PlaybackIntent>>>,
     shutdown_request: &Arc<Mutex<Option<mpsc::Sender<crate::ShutdownResponse>>>>,
     event_tx: &mpsc::Sender<PlayerEvent>,
-) -> bool {
+) -> RemoteLine {
     let Ok(ev) = serde_json::from_str::<CtrlEvent>(line) else {
         tracing::warn!(name: "remote.daemon_event_parse.failed", target: "remote", bytes = line.len(), "unrecognized event from daemon");
-        return false;
+        return RemoteLine::Open;
     };
 
     // Handle shutdown request responses directly.
@@ -696,16 +713,22 @@ fn handle_remote_line(
     }
 
     // Under multi-connection (v5), `Disconnected { TakenOverByEmbyRemote }` is
-    // a notification — the connection stays open. Only set expected_disconnect
-    // for events that actually close the connection. Exhaustive match ensures
+    // a notification — the connection stays open. Only the reasons that close
+    // the connection without a `Stopped` are reported. Exhaustive match ensures
     // new DisconnectReason variants are evaluated.
-    let is_structured_disconnect = match &ev {
-        CtrlEvent::Disconnected { reason } => matches!(reason, DisconnectReason::DaemonShutdown),
-        _ => false,
+    let close = match &ev {
+        CtrlEvent::Disconnected { reason } => match reason {
+            DisconnectReason::DaemonShutdown => RemoteLine::DaemonShutdown,
+            DisconnectReason::GuiWindowAlreadyOpen => RemoteLine::WindowRefused,
+            DisconnectReason::TakenOverByEmbyRemote
+            | DisconnectReason::ExclusiveOwner { .. }
+            | DisconnectReason::OwnerShuttingDown => RemoteLine::Open,
+        },
+        _ => RemoteLine::Open,
     };
     retain_playback_output(&ev, playback_output);
     apply_ctrl_event(ev, status, unified_queue, event_tx, pending_playback, true);
-    is_structured_disconnect
+    close
 }
 
 fn write_remote_commands(

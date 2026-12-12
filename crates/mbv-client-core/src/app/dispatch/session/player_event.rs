@@ -108,9 +108,7 @@ impl App {
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::MpvQuit => {
-                self.next_up_item = None;
-                self.toasts.clear();
-                self.refresh_after_stop();
+                self.handle_mpv_quit();
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::CommandRejected(reason) => {
@@ -118,11 +116,7 @@ impl App {
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::PlaybackIntent(event) => {
-                // Only a rejection shows a toast: a play that works is heard,
-                // so its progress outcomes stay silent.
-                if let Some(message) = playback_rejection_message(&event.outcome) {
-                    self.flash(message.to_string(), ToastSeverity::Error);
-                }
+                self.handle_playback_intent(&event);
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::RemoteDisconnected(reason) => {
@@ -156,12 +150,19 @@ impl App {
             // The request is stored for the Client's window, which takes it
             // after the tick and answers it (design D7 of
             // `add-gui-inline-video`).
-            PlayerEvent::WindowVideoCoreRequest {
-                run,
-                socket_path,
-                options,
-            } => {
+            PlayerEvent::WindowVideoCoreRequest { run, socket_path, options } => {
                 self.store_window_video_core_request(run, socket_path, options);
+                PlayerEventFlow::Proceed
+            }
+            // The focus request is stored for the window to take; the Owner's
+            // refusal of a second window ends the run showing nothing (design
+            // D16, D18, D19 of `add-gui-inline-video`).
+            PlayerEvent::FocusWindow { activation_token } => {
+                self.store_focus_window_request(activation_token);
+                PlayerEventFlow::Proceed
+            }
+            PlayerEvent::GuiWindowAlreadyOpen => {
+                QUIT_REQUESTED.store(true, Ordering::Relaxed);
                 PlayerEventFlow::Proceed
             }
         }
@@ -684,6 +685,24 @@ impl App {
         self.restore_local_mode(reason);
         self.refresh_after_stop();
         true
+    }
+
+    /// mpv exited on its own (the user pressed `q` inside it, or it crashed):
+    /// nothing is up next, and the playback and browse a stop invalidated are
+    /// refreshed (extracted from `handle_player_event`).
+    fn handle_mpv_quit(&mut self) {
+        self.next_up_item = None;
+        self.toasts.clear();
+        self.refresh_after_stop();
+    }
+
+    /// The one presented fact of a playback intent: its rejection. Only a
+    /// rejection shows a toast — a play that works is heard, so its progress
+    /// outcomes stay silent (extracted from `handle_player_event`).
+    fn handle_playback_intent(&mut self, event: &mbv_ctrl::PlaybackIntentEvent) {
+        if let Some(message) = playback_rejection_message(&event.outcome) {
+            self.flash(message.to_string(), ToastSeverity::Error);
+        }
     }
 
     /// Persist a Feed slot's current player position, when the slot still

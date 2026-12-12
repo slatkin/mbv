@@ -3,6 +3,7 @@ use crate::app::QueueDeferrals;
 use crate::app::infra::audio_output::{AudioOutputHandle, AudioOutputStartFn};
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
+use crate::app::state::focus_window::WindowFocusRequest;
 use crate::app::state::playback::{
     DestinationLatestSource, HomeContent, PlaylistMutationState, SuspendedLocalSession, UndoEntry,
 };
@@ -471,6 +472,9 @@ pub struct App {
     /// The Owner's request that this Client's window host a playback run's mpv
     /// core, until a Client takes it (`add-gui-inline-video` design D7).
     pub(in crate::app) window_video_core_request: Option<WindowVideoCoreRequest>,
+    /// The Owner's request that this Client's window come forward, until a
+    /// Client takes it (`add-gui-inline-video` design D18, D19).
+    pub(in crate::app) focus_window_request: Option<WindowFocusRequest>,
     /// The library route currently driving playback, if any (#223):
     /// `Some(name)` holds the lowercased library name whose configured
     /// daemon is the active player target. `None` means local playback,

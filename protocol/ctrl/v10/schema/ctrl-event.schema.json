@@ -1538,6 +1538,32 @@
             "WindowVideoCoreRequest"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client's window to come forward, forwarded from\n`CtrlEvent::FocusWindow` (`single-gui-window` capability;\nadd-gui-inline-video D18, D19). `activation_token` is the token the\nsecond launch read from `XDG_ACTIVATION_TOKEN`, when it had one: the\nwindow activates itself with it, and with none it only asks for\nattention. Sent only to the attached GUI window.",
+          "properties": {
+            "FocusWindow": {
+              "properties": {
+                "activation_token": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "FocusWindow"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "GuiWindowAlreadyOpen",
+          "description": "Emitted by `RemotePlayer` when the Owner refuses this Client as a second\nGUI window over an already-attached one, forwarded from\n`DisconnectReason::GuiWindowAlreadyOpen` (add-gui-inline-video D16).\nThe Owner closes the connection with the refusal, and the Client quits\nwith no toast and no notification: the refusal is the window's whole\nanswer.",
+          "type": "string"
         }
       ]
     },

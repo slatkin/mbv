@@ -44,6 +44,8 @@ pub(crate) enum PlayerShape {
     TogglePinnedWindow,
     SetPinnedWindow,
     WindowVideoCoreRequest,
+    FocusWindow,
+    GuiWindowAlreadyOpen,
 }
 
 impl PlayerShape {
@@ -81,6 +83,8 @@ impl PlayerShape {
             PlayerShape::TogglePinnedWindow => "TogglePinnedWindow",
             PlayerShape::SetPinnedWindow => "SetPinnedWindow",
             PlayerShape::WindowVideoCoreRequest => "WindowVideoCoreRequest",
+            PlayerShape::FocusWindow => "FocusWindow",
+            PlayerShape::GuiWindowAlreadyOpen => "GuiWindowAlreadyOpen",
         }
     }
 
@@ -161,6 +165,10 @@ impl PlayerShape {
                 socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
                 options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
             },
+            PlayerShape::FocusWindow => PlayerEvent::FocusWindow {
+                activation_token: Some(ACTIVATION_TOKEN.to_owned()),
+            },
+            PlayerShape::GuiWindowAlreadyOpen => PlayerEvent::GuiWindowAlreadyOpen,
             PlayerShape::NamedQueue => PlayerEvent::NamedQueue(mbv_ctrl::NamedQueueEvent::List {
                 queues: named_queue_entries(),
                 current: named_queue_id(),
@@ -201,5 +209,7 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::TogglePinnedWindow => PlayerShape::TogglePinnedWindow,
         PlayerEvent::SetPinnedWindow { .. } => PlayerShape::SetPinnedWindow,
         PlayerEvent::WindowVideoCoreRequest { .. } => PlayerShape::WindowVideoCoreRequest,
+        PlayerEvent::FocusWindow { .. } => PlayerShape::FocusWindow,
+        PlayerEvent::GuiWindowAlreadyOpen => PlayerShape::GuiWindowAlreadyOpen,
     }
 }

@@ -144,3 +144,63 @@ fn an_owner_without_the_capability_opens_the_launch_window() {
         "an Owner without single-gui-window must receive no focus request"
     );
 }
+
+/// Contract: design D18 and D19 — the Owner's focus request reaches the Client
+/// as its own event with the second launch's token intact. This read loop keeps
+/// no window state, so the request is all it forwards.
+#[test]
+fn the_owner_focus_request_carries_its_activation_token() {
+    let status = Arc::new(Mutex::new(status_with_idx(0)));
+    let unified_queue = Arc::new(Mutex::new(None));
+    let (tx, rx) = mpsc::channel();
+
+    apply_ctrl_event(
+        CtrlEvent::FocusWindow {
+            activation_token: Some(LAUNCH_ACTIVATION_TOKEN.to_string()),
+        },
+        &status,
+        &unified_queue,
+        &tx,
+        &Arc::new(Mutex::new(std::collections::HashMap::new())),
+        true,
+    );
+
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(PlayerEvent::FocusWindow { activation_token })
+            if activation_token.as_deref() == Some(LAUNCH_ACTIVATION_TOKEN)
+    ));
+}
+
+/// Contract: design D16 — the refusal reaches the Client as its own event, and
+/// the line is reported as the refusal, so the connection the Owner closes with
+/// it adds no connection-lost event after the window's quit edge.
+#[test]
+fn the_refusal_is_its_own_event_and_ends_the_connection_silently() {
+    let status = Arc::new(Mutex::new(status_with_idx(0)));
+    let unified_queue = Arc::new(Mutex::new(None));
+    let playback_output = Arc::new(Mutex::new(None));
+    let pending_playback = Arc::new(Mutex::new(std::collections::HashMap::new()));
+    let (shutdown_request, _shutdown_rx) = mpsc::channel();
+    let (tx, rx) = mpsc::channel();
+    let line = serde_json::to_string(&CtrlEvent::Disconnected {
+        reason: DisconnectReason::GuiWindowAlreadyOpen,
+    })
+    .unwrap();
+
+    let close = handle_remote_line(
+        &line,
+        &status,
+        &unified_queue,
+        &playback_output,
+        &pending_playback,
+        &Arc::new(Mutex::new(Some(shutdown_request))),
+        &tx,
+    );
+
+    assert_eq!(close, RemoteLine::WindowRefused);
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(PlayerEvent::GuiWindowAlreadyOpen)
+    ));
+}
