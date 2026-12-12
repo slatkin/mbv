@@ -16,7 +16,7 @@ use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
 use mbv_gui::core_thread::{
     CoreInput, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
-    WindowVideoSink,
+    StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -158,13 +158,25 @@ fn main() {
     // The window's event loop (D4 step 6): created before the core thread
     // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
     // the roundtrip first.
+    let stop_video_route: StopVideoRouteSink = Box::new({
+        let events = events.clone();
+        move || {
+            let _ = events.unbounded_send(WindowEvent::StopVideoRoute);
+        }
+    });
     let event_loop = create_event_loop();
     startup_mark!(
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle) =
-        mbv_gui::core_thread::spawn(sink, quit, pin_toggle, window_video, focus_window);
+    let (core, core_handle) = mbv_gui::core_thread::spawn(
+        sink,
+        quit,
+        pin_toggle,
+        window_video,
+        focus_window,
+        stop_video_route,
+    );
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
