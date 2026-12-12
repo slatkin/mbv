@@ -46,6 +46,10 @@ pub(crate) struct CtrlClients {
     /// [`OpenLaunchState`](crate::event_loop::OpenLaunchState) machine, which
     /// publishes and clears it; the admission path consumes it.
     pending_open: Arc<crate::PendingOpenToken>,
+    /// The window video route the Owner holds (add-gui-inline-video design D5,
+    /// D6): the Client whose window hosts the mpv core of a video run. It sits
+    /// beside the connection it belongs to, so it ends with that connection.
+    pub(crate) window_video_route: Option<crate::window_video::WindowVideoRoute>,
 }
 
 /// Which role a ctrl connection plays, classified from its Hello
@@ -145,13 +149,21 @@ impl NamedQueues {
 /// The optional per-peer capabilities negotiated at Hello beyond the
 /// Audiobookshelf progress pair, each independently advertised (see the
 /// `CTRL_CAP_*` docs): owner-queue source updates, the playback-output
-/// surfaces, Named queues, and the per-item-kind queue transports
-/// ([`QueueTransport`]).
+/// surfaces, Named queues, the window video route, and the per-item-kind queue
+/// transports ([`QueueTransport`]).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one capability a Hello negotiates on its own; a Hello may carry any subset"
+)]
 pub(crate) struct PeerHelloCapabilities {
     pub(crate) owner_queue_source_update: bool,
     pub(crate) playback_output: bool,
     pub(crate) emby_session_output: bool,
+    /// The `window-video-route` capability the peer advertised
+    /// (add-gui-inline-video design D6). Only such a peer may offer its window
+    /// as the host of a run's mpv core.
+    pub(crate) window_video_route: bool,
     /// The Named-queue capability the peer advertised (design D3). A peer
     /// without it never receives one of those events.
     pub(crate) named_queues: NamedQueues,
@@ -306,7 +318,22 @@ impl CtrlClients {
         self.connection.retain(keep);
         self.notify_last_client_gone(before > 0);
         if self.connection.len() != before {
+            self.drop_route_of_a_closed_holder();
             self.refresh_attached_clients();
+        }
+    }
+
+    /// Ends the window video route when its holder's connection closed
+    /// (add-gui-inline-video design D6): a run start waiting on the route sees
+    /// the drop as a withdrawal.
+    fn drop_route_of_a_closed_holder(&mut self) {
+        let closed = self
+            .window_video_route
+            .clone()
+            .filter(|route| !self.connection.iter().any(|client| route.holds(client.id)));
+        if let Some(route) = closed {
+            route.withdraw();
+            self.window_video_route = None;
         }
     }
 
@@ -389,6 +416,61 @@ impl CtrlClients {
                     PinnedSurfaceState::WindowShown
                 }
             }
+        }
+    }
+
+    /// Records `id` as the window video route holder (add-gui-inline-video
+    /// design D5, D6): a different window's offer replaces the holder and fails
+    /// the previous route's waiting start as a withdrawal, while the holder's own
+    /// re-offer (the Client re-evaluates its offer on a setting toggle or a
+    /// reconnect) changes nothing. A peer that did not advertise
+    /// `window-video-route` holds no route, so its offer changes nothing. Task
+    /// 4.3 of the change hands the recorded route to the Player's route setter.
+    pub(crate) fn set_window_video_route(&mut self, id: CtrlClientId) {
+        if self
+            .window_video_route
+            .as_ref()
+            .is_some_and(|route| route.holds(id))
+        {
+            return;
+        }
+        let holder = self
+            .connection
+            .iter()
+            .find(|client| client.id == id && client.capabilities.window_video_route)
+            .map(|client| client.tx.clone());
+        let Some(tx) = holder else { return };
+        if let Some(previous) = &self.window_video_route {
+            previous.withdraw();
+        }
+        self.window_video_route = Some(crate::window_video::WindowVideoRoute::new(id, tx));
+    }
+
+    /// Clears the window video route when `id` holds it (design D6): a
+    /// withdrawal from any other connection changes nothing, and a run start
+    /// waiting on the route fails as a withdrawal.
+    pub(crate) fn clear_window_video_route(&mut self, id: CtrlClientId) {
+        let withdrawn = self
+            .window_video_route
+            .clone()
+            .filter(|route| route.holds(id));
+        if let Some(route) = withdrawn {
+            route.withdraw();
+            self.window_video_route = None;
+        }
+    }
+
+    /// Routes the route holder's reply to the run start waiting for it (design
+    /// D3, D6). A reply from any other connection, or for another run, changes
+    /// nothing.
+    pub(crate) fn complete_window_video_core(
+        &self,
+        id: CtrlClientId,
+        run: u64,
+        outcome: crate::window_video::WindowVideoCoreOutcome,
+    ) {
+        if let Some(route) = &self.window_video_route {
+            route.complete(id, run, outcome);
         }
     }
 

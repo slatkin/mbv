@@ -18,6 +18,7 @@ pub(crate) use ctrl::{
 };
 #[cfg(test)]
 pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
+pub mod window_video;
 
 mod connection_limit;
 mod context;

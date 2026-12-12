@@ -80,3 +80,4 @@ mod named_queues;
 mod queue_credentials;
 mod snapclient_setup;
 mod stop_release;
+mod window_video_route;

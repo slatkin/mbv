@@ -7,8 +7,8 @@ use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CtrlCmd,
-    CtrlEvent, CtrlHello,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -122,6 +122,7 @@ fn ctrl_client_capabilities(
                     owner_queue_source_update: info.supports(CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE),
                     playback_output: info.supports(CTRL_CAP_PLAYBACK_OUTPUT),
                     emby_session_output: info.supports(CTRL_CAP_EMBY_SESSION_OUTPUT),
+                    window_video_route: info.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE),
                     named_queues: crate::ctrl::NamedQueues::of(
                         info.supports(CTRL_CAP_NAMED_QUEUES),
                     ),
@@ -654,12 +655,17 @@ fn daemon_hello(
     }
     // Only the Local Owner holds Named queues, and only it hosts a
     // Snapclient output (add-snapcast-service design D12): the packaged
-    // `mbvd` role advertises neither.
+    // `mbvd` role advertises neither. Only the Local Owner has a desktop
+    // window to host the mpv core of a video run, so only it advertises the
+    // window video route (add-gui-inline-video design D6).
     if role == DaemonRole::Local {
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
         daemon_hello = daemon_hello.with_snapclient_host();
+        daemon_hello
+            .capabilities
+            .push(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
     }
     daemon_hello
 }

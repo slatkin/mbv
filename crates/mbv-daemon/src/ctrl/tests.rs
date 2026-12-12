@@ -1,4 +1,5 @@
 use super::*;
+use crate::window_video::WindowVideoCoreOutcome;
 
 fn clients() -> CtrlClients {
     let (tx, _rx) = mpsc::channel();
@@ -198,4 +199,296 @@ fn pinned_state_clears_when_the_pinned_window_leaves() {
     clients.remove(window);
 
     assert_eq!(clients.attached_clients.load(), AttachedClients::None);
+}
+
+/// Connects one local Client that advertised `window-video-route`, returning its
+/// id and the receiver of the events the Owner sends it.
+fn connect_route_host(clients: &mut CtrlClients) -> (CtrlClientId, mpsc::Receiver<CtrlOutbound>) {
+    let (tx, rx) = mpsc::channel();
+    let id = clients.connect_with_role(
+        tx,
+        CtrlTransport::Local,
+        false,
+        false,
+        PeerHelloCapabilities {
+            window_video_route: true,
+            ..PeerHelloCapabilities::default()
+        },
+        CtrlConnectionRole::Client,
+    );
+    (id, rx)
+}
+
+/// The next event the Owner sent one connection.
+fn next_event(rx: &mpsc::Receiver<CtrlOutbound>) -> CtrlEvent {
+    match rx.try_recv().expect("the Owner sent an event") {
+        CtrlOutbound::Event(json) => serde_json::from_str(&json).unwrap(),
+        CtrlOutbound::Flush(_) => panic!("expected a control event"),
+    }
+}
+
+/// Contract: add-gui-inline-video design D6 — a route ends with its holder's
+/// connection, so an offer followed by that connection's close leaves no route.
+#[test]
+fn an_offer_then_a_disconnect_leaves_no_route() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    assert!(clients.window_video_route.is_some());
+
+    clients.remove(host);
+
+    assert!(clients.window_video_route.is_none());
+}
+
+/// Contract: add-gui-inline-video design D6 — the latest offer replaces the
+/// holder, so only the second window receives the core request.
+#[test]
+fn a_second_offer_replaces_the_first_holder() {
+    let mut clients = clients();
+    let (first, first_rx) = connect_route_host(&mut clients);
+    let (second, second_rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(first);
+
+    clients.set_window_video_route(second);
+
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the second offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), vec!["--idle=yes".to_string()])
+        .expect("the holder receives the core request");
+    assert!(matches!(
+        next_event(&second_rx),
+        CtrlEvent::WindowVideoCoreRequest { run, .. } if run == wait.run()
+    ));
+    assert!(
+        first_rx.try_recv().is_err(),
+        "the replaced holder receives nothing"
+    );
+}
+
+/// Contract: add-gui-inline-video design D5 — the holder's own re-offer (the
+/// Client re-evaluates it on a setting toggle or a reconnect) changes nothing,
+/// so a start already waiting on the route still receives its reply.
+#[test]
+fn a_repeated_offer_from_the_holder_keeps_the_waiting_start() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+    let run = wait.run();
+    let outcome = wait.outcome();
+
+    clients.set_window_video_route(host);
+
+    clients.complete_window_video_core(host, run, WindowVideoCoreOutcome::Ready);
+    assert_eq!(
+        outcome.recv().expect("the start receives the reply"),
+        WindowVideoCoreOutcome::Ready
+    );
+}
+
+/// Contract: add-gui-inline-video design D5, D6 — another window's offer
+/// replaces the holder and fails the previous route's waiting start, so a run
+/// never starts on a core nobody is hosting.
+#[test]
+fn another_windows_offer_fails_the_previous_waiting_start() {
+    let mut clients = clients();
+    let (first, _first_rx) = connect_route_host(&mut clients);
+    let (second, _second_rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(first);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+
+    clients.set_window_video_route(second);
+
+    assert!(
+        wait.outcome().recv().is_err(),
+        "the replaced route drops its waiting start"
+    );
+}
+
+/// Contract: add-gui-inline-video design D6 — a peer that did not advertise
+/// `window-video-route` cannot offer its window as a host.
+#[test]
+fn a_peer_without_the_capability_holds_no_route() {
+    let mut clients = clients();
+    let plain = connect_plain_client(&mut clients, CtrlTransport::Local);
+
+    clients.set_window_video_route(plain);
+
+    assert!(clients.window_video_route.is_none());
+}
+
+/// Contract: add-gui-inline-video design D3, D6 — the core request reaches only
+/// the holder, carries the run counter, socket path, and options, and counts up
+/// per request.
+#[test]
+fn a_core_request_reaches_only_the_holder_and_counts_runs() {
+    let mut clients = clients();
+    let (host, host_rx) = connect_route_host(&mut clients);
+    let (_other, other_rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+
+    let first = route
+        .request_core("/run/mpv.sock".to_string(), vec!["--idle=yes".to_string()])
+        .expect("the holder receives the first core request");
+    let second = route
+        .request_core("/run/mpv-2.sock".to_string(), vec![])
+        .expect("the holder receives the second core request");
+
+    let first_event = next_event(&host_rx);
+    let CtrlEvent::WindowVideoCoreRequest {
+        run,
+        socket_path,
+        options,
+    } = first_event
+    else {
+        panic!("expected a core request, got {first_event:?}");
+    };
+    assert_eq!(run, first.run());
+    assert_eq!(socket_path, "/run/mpv.sock");
+    assert_eq!(options, vec!["--idle=yes".to_string()]);
+
+    let second_event = next_event(&host_rx);
+    let CtrlEvent::WindowVideoCoreRequest {
+        run,
+        socket_path,
+        options,
+    } = second_event
+    else {
+        panic!("expected a core request, got {second_event:?}");
+    };
+    assert_eq!(run, second.run());
+    assert_eq!(socket_path, "/run/mpv-2.sock");
+    assert_eq!(options, Vec::<String>::new());
+    assert!(second.run() > first.run());
+    assert!(
+        other_rx.try_recv().is_err(),
+        "a peer without the route receives no core request"
+    );
+}
+
+/// Contract: add-gui-inline-video design D3, D6 — the holder's `ready` reply
+/// reaches the run start waiting on the route.
+#[test]
+fn the_ready_reply_reaches_the_waiting_start() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+
+    clients.complete_window_video_core(host, wait.run(), WindowVideoCoreOutcome::Ready);
+
+    assert_eq!(
+        wait.outcome().recv().expect("the start receives the reply"),
+        WindowVideoCoreOutcome::Ready
+    );
+}
+
+/// Contract: add-gui-inline-video design D3, D6 — a `failed` reply reaches the
+/// waiting start with the Client's reason, so the run fails with it.
+#[test]
+fn a_failed_reply_reaches_the_waiting_start_with_its_reason() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+
+    clients.complete_window_video_core(
+        host,
+        wait.run(),
+        WindowVideoCoreOutcome::Failed {
+            reason: "no GL renderer".to_string(),
+        },
+    );
+
+    assert_eq!(
+        wait.outcome().recv().expect("the start receives the reply"),
+        WindowVideoCoreOutcome::Failed {
+            reason: "no GL renderer".to_string()
+        }
+    );
+}
+
+/// Contract: add-gui-inline-video design D5 — a withdrawal fails the waiting
+/// start instead of leaving it to time out.
+#[test]
+fn a_withdrawal_fails_the_waiting_start() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+
+    clients.clear_window_video_route(host);
+
+    assert!(clients.window_video_route.is_none());
+    assert!(
+        wait.outcome().recv().is_err(),
+        "the withdrawn route drops the waiting start"
+    );
+}
+
+/// Contract: add-gui-inline-video design D3, D6 — only the holder's reply, and
+/// only for the run it was asked for, answers a waiting start.
+#[test]
+fn a_reply_from_another_connection_or_for_another_run_changes_nothing() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    let (other, _other_rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+    let run = wait.run();
+    let outcome = wait.outcome();
+
+    clients.complete_window_video_core(other, run, WindowVideoCoreOutcome::Ready);
+    clients.complete_window_video_core(host, run + 1, WindowVideoCoreOutcome::Ready);
+
+    let _ = outcome.try_recv().unwrap_err();
+    clients.complete_window_video_core(host, run, WindowVideoCoreOutcome::Ready);
+    assert_eq!(
+        outcome.recv().expect("the holder's own reply arrives"),
+        WindowVideoCoreOutcome::Ready
+    );
 }

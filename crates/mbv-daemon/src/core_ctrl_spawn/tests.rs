@@ -159,6 +159,26 @@ fn only_the_local_owner_advertises_snapclient_host() {
     assert!(local.supports(CTRL_CAP_SNAPCLIENT_HOST));
 }
 
+/// Contract: add-gui-inline-video design D6 — only the local Owner advertises
+/// `window-video-route`. A Client that connects to a packaged `mbvd` never
+/// offers its window as the host of a run's mpv core.
+#[test]
+fn only_the_local_owner_advertises_the_window_video_route() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+    assert!(local.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+}
+
 /// Contract: spec `ctrl-protocol` *Queue credential transport is additively
 /// negotiated* — only packaged `mbvd` advertises `queue-credentials`, so the
 /// Local Owner never receives a Queue credential it would reject.
