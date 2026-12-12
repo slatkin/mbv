@@ -186,7 +186,11 @@ fn the_layout_act_writes_only_the_destinations_layout() {
     stub_gui_state(|gui| {
         gui.emby_feed_sets.entry(0).or_default().set =
             GuiCollectionSet::Checked(vec![CHANNEL.to_string()]);
-        gui.emby_libs.entry(0).or_default().picked_row = Some(PICKED.to_string());
+        gui.emby_libs
+            .entry(0)
+            .or_default()
+            .picked_row
+            .set(PICKED.to_string());
     });
     let before = with_stub_gui(&mut app, list_facts);
     assert_eq!(

@@ -550,9 +550,14 @@ fn a_subsonic_membership_change_keeps_an_emby_kept_album() {
     let emby = MusicDestination::emby(0);
     let subsonic = MusicDestination::subsonic(0);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.music_kept_albums.insert(emby, "alb-ill".to_string());
         gui.music_kept_albums
-            .insert(subsonic, "alb-folder-a".to_string());
+            .entry(emby)
+            .or_default()
+            .set("alb-ill".to_string());
+        gui.music_kept_albums
+            .entry(subsonic)
+            .or_default()
+            .set("alb-folder-a".to_string());
     });
     // The first pass takes the two-folder aggregate as its observation.
     reconcile_destinations(&mut app);
@@ -564,6 +569,7 @@ fn a_subsonic_membership_change_keeps_an_emby_kept_album() {
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_kept_albums
             .get(&emby)
+            .and_then(|pick| pick.saved())
             .cloned()),
         Some("alb-ill".to_string()),
         "the Emby destination at the same index keeps its kept album"
@@ -572,6 +578,7 @@ fn a_subsonic_membership_change_keeps_an_emby_kept_album() {
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_kept_albums
             .get(&subsonic)
+            .and_then(|pick| pick.saved())
             .cloned()),
         None,
         "the Subsonic destination whose membership changed is cleared"

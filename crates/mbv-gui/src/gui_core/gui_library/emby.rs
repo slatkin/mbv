@@ -26,6 +26,7 @@ use mbv_ui_model::feed::FeedHomeVideoTarget;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
+use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -53,13 +54,14 @@ pub(crate) enum GuiEmbyRootItems {
 /// GUI's own store beside it
 /// ([`emby_feed_effective_set`]), read over the
 /// library tab's shared `feed_home_video` cache without writing its
-/// `selection` — the TUI's selection stays the TUI's. A stored row the active
-/// list no longer carries falls back to the list's first row in the
-/// projection, as every selection's stale arm does.
+/// `selection` — the TUI's selection stays the TUI's. A stored row its active
+/// list no longer carries is hidden without being cleared, so the Hero returns
+/// to it when the list lists the row again (`Pick::resolve`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiEmbyLibrarySelection {
-    /// The row the Hero shows. `None` before a select command names one.
-    pub picked_row: Option<String>,
+    /// The row the Hero shows, by stable Service id: the stored pick while the
+    /// active list still carries it ([`Pick::resolve`]).
+    pub(crate) picked_row: Pick<String>,
     /// The GUI's claim on a feed-view library's fetched results (design D2,
     /// D3): the frame path's shown pass marks it, so the result arm accepts a
     /// target the GUI's checked set wants while the stored set stays absent
@@ -287,15 +289,20 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         super::log_stale_library_item("embySelect", item_id);
         return;
     }
-    let unchanged = gui
-        .emby_libs
-        .get(&lib_idx)
-        .and_then(|selection| selection.picked_row.as_deref())
-        == Some(item_id);
+    let unchanged = gui.emby_libs.get(&lib_idx).is_some_and(|selection| {
+        selection
+            .picked_row
+            .resolve(|picked| picked.as_str() == item_id)
+            .is_some()
+    });
     if unchanged {
         return;
     }
-    gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id.to_string());
+    gui.emby_libs
+        .entry(lib_idx)
+        .or_default()
+        .picked_row
+        .set(item_id.to_string());
     // A pick move is library navigation: it closes the image warm gate, so fast
     // arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();

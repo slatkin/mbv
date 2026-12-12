@@ -369,7 +369,9 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     gui_podcast_select(&mut app, 1, &target);
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::podcasts::podcast_picked_episode(gui, 1).cloned()
+            gui.podcast_libs
+                .get(&1)
+                .and_then(|selection| selection.picked_episode.saved().cloned())
         }),
         Some(target.clone()),
         "the picked episode is the select command's"
@@ -382,7 +384,9 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::podcasts::podcast_picked_episode(gui, 1).cloned()
+            gui.podcast_libs
+                .get(&1)
+                .and_then(|selection| selection.picked_episode.saved().cloned())
         }),
         Some(target),
         "a stale episode id changes nothing"

@@ -23,6 +23,17 @@ sound".
 
 ## How the code upholds it today
 
+- `App::push_mute_to_owner`
+  (`crates/mbv-client-core/src/app/state/playback_target/local.rs`) is the one
+  code path that sends `SetMute(mute_on)` to an owner. `App::reconcile_owner_mute`
+  calls it. Its memo and once-per-generation rule are unchanged. The post-play
+  pushes call it too: `play_items_routed`, `play_series_continuation`,
+  `play_single_item`, `submit_queue_item`, `start_pending_queue_playback`, and
+  `play_subsonic_music`. The `m` key and the remote-sent mute and toggle arms in
+  `ws_event.rs` call it as well.
+- The post-play push stays. A cold start can drop it. The reconcile runs only
+  after the owner's first active status. `start_pending_queue_playback` targets
+  the playing queue's owner; the reconcile checks the active link only.
 - `App::reconcile_owner_mute` runs at every adoption of the shown owner's status. It pushes only
   when the owner's report disagrees, and only for the active link, so a background owner's mirror
   never takes a command meant for the shown one.

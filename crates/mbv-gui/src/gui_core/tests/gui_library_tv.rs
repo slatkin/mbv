@@ -206,8 +206,10 @@ fn selecting_a_series_lands_its_seasons_and_their_episodes_through_the_loader() 
         "every season the loader started brings its own episodes"
     );
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui.tv_shows[&0].series_id.clone())
-            .as_deref(),
+        crate::gui_core::test_support::stub_gui_state(|gui| {
+            gui.tv_shows[&0].series_id.saved().cloned()
+        })
+        .as_deref(),
         Some("series-a")
     );
 }
@@ -223,13 +225,11 @@ fn selected_series_app(http: &MockHttp, season_ids: &[&str]) -> App {
         library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.tv_shows.insert(
-            0,
-            crate::gui_core::gui_library::GuiTvShowsSelection {
-                series_id: Some("series-a".into()),
-                ..Default::default()
-            },
-        );
+        gui.tv_shows
+            .entry(0)
+            .or_default()
+            .series_id
+            .set("series-a".into());
     });
     let seasons = season_ids
         .iter()
@@ -287,13 +287,11 @@ fn shown_series_app(http: &MockHttp) -> App {
         library.nav_stack[0].items = vec![series_item("series-a", "Alfred")];
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.tv_shows.insert(
-            0,
-            crate::gui_core::gui_library::GuiTvShowsSelection {
-                series_id: Some("series-a".into()),
-                ..Default::default()
-            },
-        );
+        gui.tv_shows
+            .entry(0)
+            .or_default()
+            .series_id
+            .set("series-a".into());
     });
     app
 }

@@ -15,7 +15,7 @@ mod music_sources;
 use std::collections::HashMap;
 
 use self::music_hero::{
-    find_artist, music_hero, music_picked_row, music_picked_track, warm_music_hero_neighbours,
+    listed_artist, music_hero, music_picked_row, music_picked_track, warm_music_hero_neighbours,
 };
 use self::music_sources::{MusicSource, music_sources};
 use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
@@ -539,7 +539,7 @@ pub(in crate::gui_core::gui_library) fn artist_page_album_ids(
         return Vec::new();
     };
     let lists = music_collection_artists(app, gui, dest);
-    find_artist(&lists.collections, pick)
+    listed_artist(&lists.collections, pick)
         .map(|(_, artist)| {
             artist
                 .albums

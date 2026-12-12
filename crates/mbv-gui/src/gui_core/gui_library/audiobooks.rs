@@ -16,7 +16,7 @@ use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind;
 use mbv_ui_model::audiobookshelf_browse::books::audiobookshelf_book_queue_item_for_id;
 
 use super::ensure::catalog_unloaded;
-use super::entry_list::picked_if_listed;
+use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -27,12 +27,13 @@ use mbv_client_core::dispatch::notify::ToastSeverity;
 /// book the Hero shows, by stable `library_item_id`. The TUI's own resting
 /// selection is the browse state's `selected_id`, which this store never
 /// writes, so the two Clients' selections stay independent; a stored book the
-/// published catalog no longer carries falls back to the catalog's first book
-/// in the projection, as every selection's stale arm does.
+/// published catalog no longer carries stays stored while the catalog hides
+/// it, so it returns when the book does.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiAudiobooksSelection {
-    /// The book the Hero shows. `None` before a select command names one.
-    pub picked_book: Option<String>,
+    /// The book the Hero shows. Empty before a select command names one, and
+    /// the pick a catalog no longer carries stays stored ([`Pick`]).
+    pub(crate) picked_book: Pick<String>,
 }
 
 impl GuiCore {
@@ -139,7 +140,11 @@ pub(in crate::gui_core::gui_library) fn select_abs(
         super::log_stale_library_item("absSelect", book_id);
         return;
     }
-    gui.abs_libs.entry(lib_idx).or_default().picked_book = Some(book_id.to_string());
+    gui.abs_libs
+        .entry(lib_idx)
+        .or_default()
+        .picked_book
+        .set(book_id.to_string());
     // The loader reads the active tab's own browse state, so the load starts
     // for the destination that is open; the frame path's ensure covers the
     // pick a restore or a late select left unloaded.
@@ -171,26 +176,20 @@ pub(in crate::gui_core::gui_library) fn clear_abs_catalog_failed(app: &mut App, 
 }
 
 /// The book the Hero shows (row 9.1): the stored pick while the published
-/// catalog still carries it, else none, so the Hero is hidden. The selection
-/// arm is the shared `picked_if_listed` rule every destination's list applies
-/// (row 7C.4).
+/// catalog still carries it, else none, so the Hero is hidden.
 pub(crate) fn abs_effective_pick(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> Option<String> {
     let state = app.audiobookshelf_book_browse_state(lib_idx)?;
-    picked_if_listed(
-        gui.abs_libs
-            .get(&lib_idx)
-            .and_then(|selection| selection.picked_book.clone()),
-        |picked| {
-            state
-                .books
-                .iter()
-                .any(|book| book.library_item_id == picked)
-        },
-    )
+    let picked = gui.abs_libs.get(&lib_idx)?.picked_book.resolve(|picked| {
+        state
+            .books
+            .iter()
+            .any(|book| book.library_item_id == *picked)
+    })?;
+    Some(picked.clone())
 }
 
 /// Whether the published catalog can still name `book_id` (row 9.1): a

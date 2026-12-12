@@ -102,7 +102,9 @@ fn a_music_entry_round_trips_the_open_collection_and_the_kept_album() {
     crate::gui_core::test_support::stub_gui_state(|state| {
         state
             .music_kept_albums
-            .insert(MusicDestination::emby(0), "alb-paul".to_string());
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set("alb-paul".to_string());
         state
             .music_open_collections
             .insert(MusicDestination::emby(0), HIPHOP.to_string());

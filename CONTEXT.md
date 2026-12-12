@@ -366,7 +366,7 @@ The set of rows that a user picked in one MediaList for a bulk action. The user 
 _Avoid_: marked rows, selection (for the set), checked items
 
 ### Mark
-Membership of one stable target in a Multi-selection. The seam `MarkSelection` carrier owns the ordered marks of a list. Add, remove, toggle, and clear of marks are the operations on that carrier. A mark is multi-selection membership. It is not a row highlight. Selection alone continues to mean the cursor row.
+Membership of one stable target in a Multi-selection. The seam carrier `MarkSelection` owns the ordered marks of a list. `MarkRange` owns the anchor, the frozen set, and the range rules. A rule is a plain press, a toggle, an extension, or a box. A mark is multi-selection membership. It is not a row highlight. Selection alone continues to mean the cursor row.
 _Avoid_: marked rows (for the membership), mark (for the cursor row)
 
 ### Region mark

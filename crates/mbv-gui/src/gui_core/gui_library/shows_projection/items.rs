@@ -140,43 +140,71 @@ pub(crate) fn shows_subject(
     lib_idx: usize,
 ) -> Option<GuiShowsSubject> {
     let stored = gui.tv_shows.get(&lib_idx);
-    let row = stored.and_then(|selection| selection.row.as_deref());
+    // The series the destination holds: the stored pick while its list still
+    // carries it (`Pick::resolve`).
+    let series = stored
+        .and_then(|selection| {
+            selection
+                .series_id
+                .resolve(|id| shows_holds_series(app, gui, lib_idx, id))
+        })
+        .map(String::as_str);
+    // The picked tree row, while the destination still holds what it names.
+    let row = stored.and_then(|selection| {
+        selection
+            .row
+            .resolve(|row| shows_row_listed(app, gui, lib_idx, series, row))
+    });
     if let Some(row) = row {
+        // The row key carries the episode's own id, which is the id the
+        // listing test above matched, so the subject reads no item.
         let episode = match row_pick(row) {
-            Some(ShowsPick::Recent(id)) => {
-                super::super::shows::shows_new_item(app, gui, lib_idx, id).map(|item| item.id)
-            }
-            Some(ShowsPick::FavouriteEpisode(id)) => {
-                shows_favourite(app, gui, lib_idx, id).map(|item| item.id)
-            }
+            Some(ShowsPick::Recent(id) | ShowsPick::FavouriteEpisode(id)) => Some(id),
             Some(ShowsPick::Series(_) | ShowsPick::Season { .. }) | None => None,
         };
         if let Some(id) = episode {
             return Some(GuiShowsSubject::Episode {
-                id,
-                row: row.to_owned(),
+                id: id.to_owned(),
+                row: row.clone(),
             });
         }
     }
-    let series = stored
-        .and_then(|selection| selection.series_id.as_deref())
-        .filter(|id| shows_holds_series(app, gui, lib_idx, id));
-    if let Some(id) = series {
-        let row = row
-            .filter(|row| {
-                matches!(
-                    row_pick(row),
-                    Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. })
-                        if series_id == id
-                )
-            })
-            .map_or_else(|| series_row_id(ShowsBranch::Letter, id), str::to_owned);
-        return Some(GuiShowsSubject::Series {
-            id: id.to_owned(),
-            row,
-        });
+    let id = series?;
+    let row = row
+        .filter(|row| {
+            matches!(
+                row_pick(row),
+                Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. })
+                    if series_id == id
+            )
+        })
+        .map_or_else(|| series_row_id(ShowsBranch::Letter, id), String::clone);
+    Some(GuiShowsSubject::Series {
+        id: id.to_owned(),
+        row,
+    })
+}
+
+/// Whether the destination still carries the tree row `row` names: an episode
+/// its Recent or Favourites list holds, or a branch of the series the Hero
+/// holds (`series`, `None` while it holds none).
+fn shows_row_listed(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    series: Option<&str>,
+    row: &str,
+) -> bool {
+    match row_pick(row) {
+        Some(ShowsPick::Recent(id)) => {
+            super::super::shows::shows_new_item(app, gui, lib_idx, id).is_some()
+        }
+        Some(ShowsPick::FavouriteEpisode(id)) => shows_favourite(app, gui, lib_idx, id).is_some(),
+        Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. }) => {
+            series == Some(series_id)
+        }
+        None => false,
     }
-    None
 }
 
 /// The series whose detail and episodes the Hero needs: `None` while the Hero

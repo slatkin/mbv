@@ -270,7 +270,7 @@ fn an_empty_home_projects_no_rows_and_no_hero() {
 
 /// Store `row` as Home's selection, as a press on it does.
 fn select_home_row(row: GuiHomeRowId) {
-    crate::gui_core::test_support::stub_gui_state(|gui| gui.home_selection = Some(row));
+    crate::gui_core::test_support::stub_gui_state(|gui| gui.home_selection.set(row));
 }
 
 #[test]
@@ -281,9 +281,10 @@ fn a_stale_selection_leaves_no_hero() {
         continue_item("cw-second", "Movie Two", 0, 0),
     ]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(GuiHomeRowId::Recent(QueueItemContentId::Feed(
-            "gone".into(),
-        )));
+        gui.home_selection
+            .set(GuiHomeRowId::Recent(QueueItemContentId::Feed(
+                "gone".into(),
+            )));
     });
 
     let projection = gui_home_projection(&mut app);
@@ -524,7 +525,7 @@ fn the_home_heros_title_links_only_to_a_library_place(
     let _guard = TestStateDirGuard::new();
     let (mut app, selection) = parent_case(case);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(selection);
+        gui.home_selection.set(selection);
     });
 
     let projection = gui_home_projection(&mut app);
@@ -557,7 +558,7 @@ fn the_home_heros_parent_is_the_split_titles_context(
     let _guard = TestStateDirGuard::new();
     let (mut app, selection) = parent_case(case);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(selection);
+        gui.home_selection.set(selection);
     });
 
     let projection = gui_home_projection(&mut app);

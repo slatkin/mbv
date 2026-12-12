@@ -379,7 +379,9 @@ fn a_kept_album_the_destination_lost_shows_no_hero() {
     );
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_kept_albums
-            .insert(MusicDestination::emby(0), "alb-gone".to_string());
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set("alb-gone".to_string());
     });
 
     assert_eq!(hero_album_id(&mut app), None);
@@ -492,7 +494,9 @@ fn seed_page_pick(app: &mut App, page_pick: PagePick) {
     };
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_artist_pages
-            .insert(MusicDestination::emby(0), pick);
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(pick);
     });
 }
 

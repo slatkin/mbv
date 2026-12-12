@@ -5,7 +5,6 @@ use crate::app::dispatch::queue::QueueOpEdit;
 use crate::app::tests::QueueViewTestExt;
 use crate::app::{App, PanelFocus, PendingQueueAction};
 pub(in crate::app) use mbv_ctrl::player::CONNECTION_LOST_MESSAGE;
-use mbv_ctrl::player::PlayerCommand;
 use mbv_emby_model::EmbyItem;
 use mbv_ids::ItemId;
 use mbv_queue::QueueItem;
@@ -194,9 +193,7 @@ impl App {
             return;
         }
         self.advance_user_play_epoch();
-        let _ = self
-            .player
-            .send_command(PlayerCommand::SetMute(self.mute_on));
+        self.push_mute_to_owner(&self.player);
         if let Some(count) = mixed_unplayable {
             self.flash(unavailable_message(count), ToastSeverity::Warning);
         }
@@ -276,9 +273,7 @@ impl App {
             return true;
         }
         self.advance_user_play_epoch();
-        let _ = self
-            .player
-            .send_command(PlayerCommand::SetMute(self.mute_on));
+        self.push_mute_to_owner(&self.player);
         true
     }
 
@@ -296,9 +291,7 @@ impl App {
             return;
         }
         self.advance_user_play_epoch();
-        let _ = self
-            .player
-            .send_command(PlayerCommand::SetMute(self.mute_on));
+        self.push_mute_to_owner(&self.player);
     }
 
     /// Defers an unplayable item for confirmation. The deferred play must carry
@@ -428,9 +421,7 @@ impl App {
         }
         self.advance_user_play_epoch();
         if answered {
-            let _ = self
-                .player
-                .send_command(PlayerCommand::SetMute(self.mute_on));
+            self.push_mute_to_owner(&self.player);
         }
         if !matches!(self.effective_panel_focus(), PanelFocus::Library) {
             self.set_panel_focus(PanelFocus::Queue);

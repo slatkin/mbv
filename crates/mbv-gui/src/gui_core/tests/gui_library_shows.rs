@@ -416,7 +416,11 @@ fn a_stale_selection_leaves_no_hero() {
         series_item("series-b", "Bridgerton", "Bridgerton"),
     ]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.tv_shows.entry(0).or_default().series_id = Some("series-gone".into());
+        gui.tv_shows
+            .entry(0)
+            .or_default()
+            .series_id
+            .set("series-gone".into());
     });
 
     let projection = crate::gui_core::test_support::gui_shows_projection(&mut app, 0);

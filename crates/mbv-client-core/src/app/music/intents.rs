@@ -274,9 +274,7 @@ impl App {
             return;
         }
         self.advance_user_play_epoch();
-        let _ = self
-            .player
-            .send_command(mbv_ctrl::player::PlayerCommand::SetMute(self.mute_on));
+        self.push_mute_to_owner(&self.player);
     }
 
     /// The Subsonic arm of [`App::enqueue_music`] (design D12): the same album

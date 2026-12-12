@@ -223,8 +223,7 @@ impl GuiCore {
             .into_iter()
             .map(|book| book_row(&self.app, layout, book, sort))
             .collect();
-        let selected = super::audiobooks::abs_effective_pick(&self.app, &self.gui, lib_idx)
-            .filter(|pick| rows.iter().any(|row| &row.id == pick));
+        let selected = super::audiobooks::abs_effective_pick(&self.app, &self.gui, lib_idx);
         let workspace_loading = selected
             .as_deref()
             .is_some_and(|pick| state.detail_loading_ids.contains_key(pick));

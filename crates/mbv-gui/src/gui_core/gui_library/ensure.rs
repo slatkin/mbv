@@ -181,17 +181,21 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
     match super::launch::destinations::emby_destination_kind(app, lead) {
         GuiDestinationKind::Shows { lib_idx } => {
             let entry = gui.tv_shows.entry(lib_idx).or_default();
-            entry.row = Some(super::shows_projection::keys::series_row_id(
+            entry.row.set(super::shows_projection::keys::series_row_id(
                 super::shows_projection::keys::ShowsBranch::Letter,
                 &item_id,
             ));
-            entry.series_id = Some(item_id);
+            entry.series_id.set(item_id);
         }
         GuiDestinationKind::Music { dest } => {
             install_navigated_album(gui, dest, item_id);
         }
         GuiDestinationKind::Library { lib_idx } => {
-            gui.emby_libs.entry(lib_idx).or_default().picked_row = Some(item_id);
+            gui.emby_libs
+                .entry(lib_idx)
+                .or_default()
+                .picked_row
+                .set(item_id);
         }
         // A navigation lands only on an Emby library, so no other destination
         // kind can occur here.
@@ -210,7 +214,7 @@ pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, memb
 fn install_navigated_album(gui: &mut GuiClientState, dest: MusicDestination, album_id: String) {
     gui.music_artist_pages.remove(&dest);
     gui.music_launch_albums.remove(&dest);
-    gui.music_kept_albums.insert(dest, album_id);
+    gui.music_kept_albums.entry(dest).or_default().set(album_id);
 }
 
 /// Run one site's steps in the shared order (design D1): root, then selection,

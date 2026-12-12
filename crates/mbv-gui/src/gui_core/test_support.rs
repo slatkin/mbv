@@ -229,11 +229,11 @@ pub(crate) fn gui_feeds_effective_set_seeded(app: &App) -> crate::gui_core::GuiC
     stub_gui_state(|gui| crate::gui_core::gui_library::feeds_effective_set(app, gui).into_owned())
 }
 
-/// The entry the Feeds Hero shows over the state a test seeded beside the stub
-/// `App` it holds.
+/// The entry pick the Feeds store holds over the state a test seeded beside
+/// the stub `App` it holds: the saved value, whatever list a projection paints.
 #[cfg(test)]
 pub(crate) fn gui_feeds_picked_entry_seeded() -> Option<String> {
-    stub_gui_state(|gui| crate::gui_core::gui_library::feeds_picked_entry(gui).map(str::to_string))
+    stub_gui_state(|gui| gui.feeds_selection.picked_entry.saved().cloned())
 }
 
 /// Open one Shows library over a stub `App` a test holds.
@@ -494,6 +494,7 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             gui.music_kept_albums
                 .get(&MusicDestination::emby(lib_idx))
+                .and_then(|pick| pick.saved())
                 .cloned()
         })
     }
@@ -518,7 +519,7 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             gui.emby_libs
                 .get(&lib_idx)
-                .and_then(|selection| selection.picked_row.clone())
+                .and_then(|selection| selection.picked_row.saved().cloned())
         })
     }
 
@@ -546,14 +547,16 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             gui.abs_libs
                 .get(&lib_idx)
-                .and_then(|selection| selection.picked_book.clone())
+                .and_then(|selection| selection.picked_book.saved().cloned())
         })
     }
 
     fn pick_gui_album_for_test(&mut self, lib_idx: usize, album_id: &str) {
         gui(self, |gui| {
             gui.music_kept_albums
-                .insert(MusicDestination::emby(lib_idx), album_id.to_string());
+                .entry(MusicDestination::emby(lib_idx))
+                .or_default()
+                .set(album_id.to_string());
         });
     }
 }

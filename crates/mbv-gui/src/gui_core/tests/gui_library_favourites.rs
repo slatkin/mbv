@@ -79,7 +79,9 @@ fn favourite_rows_put_collections_first_then_media_in_title_order() {
     ]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites_picks
-            .insert(LIB_ID.to_string(), "box-a".to_string());
+            .entry(LIB_ID.to_string())
+            .or_default()
+            .set("box-a".to_string());
     });
 
     let favourites = favourites_of(&mut app);

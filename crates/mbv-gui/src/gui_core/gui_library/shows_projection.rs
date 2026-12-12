@@ -227,7 +227,9 @@ pub struct GuiShowsProjection {
     /// `None` while no section shows open, which the tree does by default and
     /// which the user leaves by closing every section.
     pub open_section: Option<GuiShowsSection>,
-    /// The row the list fills: the pick, or the Hero default.
+    /// The row the list fills: the subject's own row, and no row while the
+    /// destination holds no subject — the stored pick is what fills it, so a
+    /// pick the list hides fills nothing (`Pick::resolve`).
     pub picked_row: Option<String>,
     /// The Hero's item: a series id or an episode id. `None` while the
     /// destination holds neither.

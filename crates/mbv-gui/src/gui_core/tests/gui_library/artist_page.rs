@@ -113,6 +113,7 @@ fn show_artist_stores_the_page_pick_and_starts_the_uncached_album_loads() {
         crate::gui_core::test_support::stub_gui_state(|gui| gui
             .music_artist_pages
             .get(&MusicDestination::emby(0))
+            .and_then(|pick| pick.saved())
             .cloned()),
         Some(pick),
         "the library's page pick is the pressed artist"
@@ -298,7 +299,9 @@ fn the_ensure_pass_loads_the_pages_uncached_albums_only_while_a_page_shows(
         let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
         crate::gui_core::test_support::stub_gui_state(|gui| {
             gui.music_artist_pages
-                .insert(MusicDestination::emby(0), pick);
+                .entry(MusicDestination::emby(0))
+                .or_default()
+                .set(pick);
         });
     }
 
@@ -337,7 +340,9 @@ fn the_artist_page_body_is_a_tracklist_of_album_headers() {
     let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_artist_pages
-            .insert(MusicDestination::emby(0), pick);
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(pick);
     });
 
     let section = crate::gui_core::test_support::with_stub_gui(
@@ -404,7 +409,9 @@ fn artist_body_sections_landed(app: &mut App, landed: &[&str]) -> bool {
     let pick = first_artist_pick(&gui_music_projection(app, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.music_artist_pages
-            .insert(MusicDestination::emby(0), pick);
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(pick);
     });
     let section = crate::gui_core::test_support::with_stub_gui(
         app,

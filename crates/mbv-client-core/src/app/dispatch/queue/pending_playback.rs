@@ -1,5 +1,4 @@
 use super::{App, QueueOpEdit, ToastSeverity};
-use mbv_ctrl::player::PlayerCommand;
 use mbv_emby_model::EmbyItem;
 
 impl App {
@@ -40,9 +39,7 @@ impl App {
         // is the shown owner's: a resting local queue replaces and starts on the
         // local Owner, which a connected peer never mutes (design D7 of
         // `gui-named-queues`).
-        let _ = self
-            .queue_owner_player(link)
-            .send_command(PlayerCommand::SetMute(self.mute_on));
+        self.push_mute_to_owner(self.queue_owner_player(link));
     }
 
     pub(super) fn execute_pending_queue_clear(&mut self) {

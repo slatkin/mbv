@@ -54,13 +54,13 @@ impl App {
             }
             WsEvent::SetMute(muted) => {
                 self.mute_on = muted;
-                let _ = self.player.send_command(PlayerCommand::SetMute(muted));
+                self.push_mute_to_owner(&self.player);
                 self.save_prefs();
             }
             WsEvent::ToggleMute => {
                 let muted = !self.player.status_snapshot().muted;
                 self.mute_on = muted;
-                let _ = self.player.send_command(PlayerCommand::SetMute(muted));
+                self.push_mute_to_owner(&self.player);
                 self.save_prefs();
             }
             WsEvent::SetAudio(index) => {

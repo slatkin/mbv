@@ -14,6 +14,7 @@
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
+use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
@@ -114,10 +115,10 @@ pub struct GuiClientState {
     /// The album a Music destination's Hero last showed, by Music destination
     /// (change `tree-accordion-library-roots` design D9): one kept album for
     /// each destination whatever collection holds it, so opening or closing a
-    /// collection never changes the Hero. The projection falls back to the
-    /// first album of the first collection when the library no longer holds
-    /// it, and the launch file saves it as the destination's one pick.
-    pub(crate) music_kept_albums: std::collections::HashMap<MusicDestination, String>,
+    /// collection never changes the Hero. The Hero shows it while the
+    /// destination's collections still list it ([`Pick::resolve`]); the launch
+    /// file saves it as the destination's one pick.
+    pub(crate) music_kept_albums: std::collections::HashMap<MusicDestination, Pick<String>>,
     /// The albums the launch file's Music picks named, most preferred first, by
     /// Music destination (change `tree-accordion-library-roots` design D9): the
     /// restore keeps the entry's picks before any album list has landed, and
@@ -135,14 +136,14 @@ pub struct GuiClientState {
     /// The Music artist page pick, by Music destination (gui-music-artist-page
     /// design D1; change `tree-accordion-library-roots` design D5): the
     /// collection whose artist list painted the pressed row, and the artist's
-    /// identity there, while that collection still holds the artist. The key
-    /// names the Service, so an Emby library and a Subsonic folder of equal
-    /// indexes never share a page (change `add-subsonic-service`, design D13).
-    /// Session state — the launch file never saves it, and a pick of an artist
-    /// writes no album pick, so the destination keeps the album it showed
-    /// before the page.
+    /// identity there, while that collection still holds the artist
+    /// ([`Pick::resolve`]). The key names the Service, so an Emby library and a
+    /// Subsonic folder of equal indexes never share a page (change
+    /// `add-subsonic-service`, design D13). Session state — the launch file
+    /// never saves it, and a pick of an artist writes no album pick, so the
+    /// destination keeps the album it showed before the page.
     pub(crate) music_artist_pages:
-        std::collections::HashMap<MusicDestination, GuiMusicArtistPagePick>,
+        std::collections::HashMap<MusicDestination, Pick<GuiMusicArtistPagePick>>,
     /// The Music collection each destination has open, by destination (change
     /// `tree-accordion-library-roots` design D10): the collection row the tree
     /// last reported open, by its stable Service id, so the launch entry saves
@@ -153,8 +154,9 @@ pub struct GuiClientState {
     /// The artwork rows the GUI last had in view, by row-art scope.
     pub(crate) rows_in_view:
         std::collections::HashMap<crate::gui_core::gui_library::GuiRowArtScope, Vec<String>>,
-    /// The Home surface's selected row.
-    pub(crate) home_selection: Option<GuiHomeRowId>,
+    /// The Home surface's selected row: the stored pick while the list it
+    /// paints still carries the row ([`Pick::resolve`]).
+    pub(crate) home_selection: Pick<GuiHomeRowId>,
     /// The top-level row each Shows tree has open, by library index: `None`
     /// after the user closed every one. A library with no entry shows every
     /// section closed, which is how the tree opens.
@@ -195,9 +197,10 @@ pub struct GuiClientState {
     /// starts nothing.
     pub(crate) favourites_refreshing: std::collections::HashSet<String>,
     /// The Favourites list's own pick, by library id (emby-favourites design
-    /// D6): the row the Favourites Hero shows. It never writes the All list's
-    /// pick, so pressing All finds the All selection as it was.
-    pub(crate) favourites_picks: std::collections::HashMap<String, String>,
+    /// D6): the row the Favourites Hero shows, while that list still carries
+    /// it. It never writes the All list's pick, so pressing All finds the All
+    /// selection as it was.
+    pub(crate) favourites_picks: std::collections::HashMap<String, Pick<String>>,
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
@@ -341,7 +344,7 @@ impl GuiClientState {
             music_open_collections: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
-            home_selection: None,
+            home_selection: Pick::default(),
             shows_open_sections: std::collections::HashMap::new(),
             library_views: std::collections::HashMap::new(),
             shows_open_in_view: None,

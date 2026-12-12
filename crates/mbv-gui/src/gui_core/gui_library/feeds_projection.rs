@@ -32,7 +32,7 @@ use super::GuiListSort;
 use super::GuiSortTarget;
 use super::artwork::{feed_media_kind, feed_row_source, row_art};
 use super::collection::{GuiCollectionTarget, GuiCollections};
-use super::entry_list::{GuiEntryListProjection, GuiEntryRow, picked_if_listed};
+use super::entry_list::{GuiEntryListProjection, GuiEntryRow};
 use super::hero_facts::{GuiHeroFacts, hero_facts_feed};
 use super::home::{GuiArtShape, artwork_shape};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
@@ -343,10 +343,8 @@ fn entry_duration(entry: &FeedEntry) -> Option<String> {
 /// The entry the Hero shows (row 11.1): the core's pick while the active
 /// list still carries it, else none, so the Hero is hidden.
 fn feeds_selected(gui: &GuiClientState, rows: &[GuiFeedsRow]) -> Option<String> {
-    picked_if_listed(
-        super::feeds::feeds_picked_entry(gui).map(str::to_string),
-        |picked| rows.iter().any(|row| row.id == picked),
-    )
+    super::feeds::feeds_picked_entry(gui, |picked| rows.iter().any(|row| row.id == picked))
+        .map(str::to_string)
 }
 
 /// The selected entry's Hero (row 11.1): the D1 feed builder's facts and the

@@ -36,6 +36,7 @@ mod list_sort;
 pub(crate) mod marks;
 mod music;
 pub(super) mod neutral_common;
+mod pick;
 pub(crate) mod podcasts;
 mod podcasts_projection;
 mod projection;
@@ -89,8 +90,6 @@ pub(crate) use self::favourites::{FavouritesFetch, favourites_fetch};
 use self::feeds::GuiFeedsCollectionSite;
 pub use self::feeds::GuiFeedsSelection;
 #[cfg(test)]
-pub(crate) use self::feeds::feeds_picked_entry;
-#[cfg(test)]
 pub(crate) use self::feeds::{feeds_effective_set, feeds_entries};
 #[cfg(test)]
 pub(crate) use self::feeds_projection::feeds_projection;
@@ -120,6 +119,7 @@ pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
 pub use self::music::{GuiMusicArtistPagePick, MusicRowTarget};
 
+pub(crate) use self::pick::Pick;
 use self::podcasts::GuiPodcastsCollectionSite;
 
 pub use self::library_view::GuiLibraryView;

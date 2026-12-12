@@ -37,7 +37,7 @@ pub fn list() -> MediaList<u8> {
 /// A target whose clones the test counts: the old wheel path cloned every
 /// selectable target through `row_flow()` (#926), so a large list floods the
 /// counter while a length-only scroll stays constant.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub struct Counted(u32);
 
 thread_local! {
