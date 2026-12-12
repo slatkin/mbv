@@ -293,10 +293,8 @@ pub struct GuiHomeProjection {
     /// omitted, and the spacer paints only between two non-empty sections —
     /// the TUI's flat list's rules. An all-empty list projects no rows.
     pub rows: Vec<GuiHomeRow>,
-    /// The core's selected row (design D2, D12): the row the select command
-    /// last named while its row still exists, else the first item row —
-    /// Home's Hero default, so the Hero paints as soon as a section lands.
-    /// `None` while no item row exists.
+    /// The core's selected row (design D2, D12): the stored pick while the
+    /// list still carries its row, else none, so the Hero is hidden.
     pub selected: Option<GuiHomeRowId>,
     /// The selected row's Hero facts; `None` while no row is selected.
     pub hero: Option<GuiHomeHero>,
@@ -393,8 +391,8 @@ pub(in crate::gui_core::gui_library) fn home_projection(
     let items: Vec<&GuiHomeItem> = continue_rows.iter().chain(recent_rows.iter()).collect();
     let selected = gui
         .home_selection
-        .clone()
-        .filter(|selected| items.iter().any(|item| item.id() == selected));
+        .resolve(|selected| items.iter().any(|item| item.id() == selected))
+        .cloned();
     let hero = selected
         .as_ref()
         .and_then(|selected| home_hero(app, &items, selected));

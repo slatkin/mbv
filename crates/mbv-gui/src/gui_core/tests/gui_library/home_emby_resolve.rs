@@ -128,7 +128,8 @@ fn the_home_hero_title_opens_the_selected_rows_library_place() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = home_app();
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(crate::gui_core::GuiHomeRowId::Continue("cw-1".to_owned()));
+        gui.home_selection
+            .set(crate::gui_core::GuiHomeRowId::Continue("cw-1".to_owned()));
     });
 
     assert_eq!(

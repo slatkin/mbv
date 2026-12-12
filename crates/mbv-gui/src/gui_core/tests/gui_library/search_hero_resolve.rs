@@ -77,7 +77,8 @@ fn home_app() -> App {
     app.seed_home_content_for_test(vec![movie("cw-1")]);
     app.seed_active_tab_for_test(TabSelection::Home);
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(GuiHomeRowId::Continue("cw-1".to_owned()));
+        gui.home_selection
+            .set(GuiHomeRowId::Continue("cw-1".to_owned()));
     });
     app
 }

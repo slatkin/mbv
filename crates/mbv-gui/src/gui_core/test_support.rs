@@ -518,7 +518,7 @@ impl GuiStateSeams for App {
         gui(self, |gui| {
             gui.emby_libs
                 .get(&lib_idx)
-                .and_then(|selection| selection.picked_row.clone())
+                .and_then(|selection| selection.picked_row.saved().cloned())
         })
     }
 

@@ -284,7 +284,7 @@ impl GuiCore {
     /// selection is the core's, so the frame carries it back and the launch
     /// of a window-content reload keeps it.
     pub(super) fn select_gui_home_row(&mut self, row: &GuiHomeRowId) {
-        self.gui.home_selection = Some(row.clone());
+        self.gui.home_selection.set(row.clone());
     }
 
     /// Play a Home row (design D12): the Home flat list's play path, whose

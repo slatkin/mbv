@@ -16,6 +16,7 @@
 
 use mbv_queue::TvContentMode;
 
+use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -27,11 +28,12 @@ use mbv_client_core::App;
 /// Hero's body.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiTvShowsSelection {
-    /// The series the Hero shows, by stable Service id.
-    pub series_id: Option<String>,
-    /// The tree row the user picked: a series or season row, a Recent row, or
-    /// a favourite episode row.
-    pub row: Option<String>,
+    /// The series the Hero shows, by stable Service id: the stored pick while
+    /// the destination still holds the series ([`Pick::resolve`]).
+    pub(crate) series_id: Pick<String>,
+    /// The tree row the user picked ([`Pick::resolve`]): a series or season
+    /// row, a Recent row, or a favourite episode row.
+    pub(crate) row: Pick<String>,
     /// The section a tree season press asked the Hero's body to open, while it
     /// names a series: the body of that series alone carries it.
     pub section_seed: Option<GuiTvSectionSeed>,
@@ -143,8 +145,8 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
         return false;
     }
     let entry = gui.tv_shows.entry(lib_idx).or_default();
-    entry.series_id = Some(series_id.to_string());
-    entry.row = Some(super::shows_projection::keys::series_row_id(
+    entry.series_id.set(series_id.to_string());
+    entry.row.set(super::shows_projection::keys::series_row_id(
         super::shows_projection::keys::ShowsBranch::Letter,
         series_id,
     ));

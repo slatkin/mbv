@@ -285,11 +285,12 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
         );
         return;
     }
-    let moved = gui
-        .tv_shows
-        .get(&lib_idx)
-        .and_then(|selection| selection.row.as_deref())
-        != Some(row);
+    let moved = gui.tv_shows.get(&lib_idx).is_none_or(|selection| {
+        selection
+            .row
+            .resolve(|picked| picked.as_str() == row)
+            .is_none()
+    });
     let picked = match row_pick(row) {
         Some(ShowsPick::Series(series_id)) => {
             super::tv::select_tv_series(app, gui, lib_idx, series_id)
@@ -308,7 +309,11 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
         super::log_stale_library_item("showsSelect", row);
         return;
     }
-    gui.tv_shows.entry(lib_idx).or_default().row = Some(row.to_owned());
+    gui.tv_shows
+        .entry(lib_idx)
+        .or_default()
+        .row
+        .set(row.to_owned());
     if moved {
         // A pick move is library navigation: it closes the image warm gate, so
         // fast arrow traffic warms no neighbour art.

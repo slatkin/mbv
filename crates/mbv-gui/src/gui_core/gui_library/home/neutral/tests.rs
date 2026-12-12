@@ -67,7 +67,8 @@ fn seed_recently_added(app: &mut App) {
 /// paints only after a pick.
 fn pick_continue_row(id: &str) {
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.home_selection = Some(crate::gui_core::GuiHomeRowId::Continue(id.to_owned()));
+        gui.home_selection
+            .set(crate::gui_core::GuiHomeRowId::Continue(id.to_owned()));
     });
 }
 

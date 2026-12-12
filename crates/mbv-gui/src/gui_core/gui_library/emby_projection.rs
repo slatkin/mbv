@@ -429,12 +429,11 @@ impl GuiCore {
         lib_idx: usize,
         rows: &[GuiEmbyRow],
     ) -> Option<String> {
-        let stored = self
-            .gui
-            .emby_libs
-            .get(&lib_idx)
-            .and_then(|selection| selection.picked_row.clone());
-        stored.filter(|stored| rows.iter().any(|row| &row.id == stored))
+        let selection = self.gui.emby_libs.get(&lib_idx)?;
+        selection
+            .picked_row
+            .resolve(|picked| rows.iter().any(|row| &row.id == picked))
+            .cloned()
     }
 
     /// The library's display name (row 8.1): the list header's title.

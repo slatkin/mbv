@@ -119,6 +119,7 @@ pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
 pub use self::music::{GuiMusicArtistPagePick, MusicRowTarget};
 
+pub(crate) use self::pick::Pick;
 use self::podcasts::GuiPodcastsCollectionSite;
 
 pub use self::library_view::GuiLibraryView;

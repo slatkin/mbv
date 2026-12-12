@@ -14,6 +14,7 @@
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
+use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
@@ -153,8 +154,9 @@ pub struct GuiClientState {
     /// The artwork rows the GUI last had in view, by row-art scope.
     pub(crate) rows_in_view:
         std::collections::HashMap<crate::gui_core::gui_library::GuiRowArtScope, Vec<String>>,
-    /// The Home surface's selected row.
-    pub(crate) home_selection: Option<GuiHomeRowId>,
+    /// The Home surface's selected row: the stored pick while the list it
+    /// paints still carries the row ([`Pick::resolve`]).
+    pub(crate) home_selection: Pick<GuiHomeRowId>,
     /// The top-level row each Shows tree has open, by library index: `None`
     /// after the user closed every one. A library with no entry shows every
     /// section closed, which is how the tree opens.
@@ -195,9 +197,10 @@ pub struct GuiClientState {
     /// starts nothing.
     pub(crate) favourites_refreshing: std::collections::HashSet<String>,
     /// The Favourites list's own pick, by library id (emby-favourites design
-    /// D6): the row the Favourites Hero shows. It never writes the All list's
-    /// pick, so pressing All finds the All selection as it was.
-    pub(crate) favourites_picks: std::collections::HashMap<String, String>,
+    /// D6): the row the Favourites Hero shows, while that list still carries
+    /// it. It never writes the All list's pick, so pressing All finds the All
+    /// selection as it was.
+    pub(crate) favourites_picks: std::collections::HashMap<String, Pick<String>>,
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
@@ -341,7 +344,7 @@ impl GuiClientState {
             music_open_collections: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
-            home_selection: None,
+            home_selection: Pick::default(),
             shows_open_sections: std::collections::HashMap::new(),
             library_views: std::collections::HashMap::new(),
             shows_open_in_view: None,

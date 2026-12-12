@@ -162,7 +162,8 @@ fn a_landed_series_becomes_the_shows_selection() {
     assert_eq!(
         gui.tv_shows
             .get(&0)
-            .and_then(|selection| selection.series_id.as_deref()),
+            .and_then(|selection| selection.series_id.saved())
+            .map(String::as_str),
         Some("series-b")
     );
 }
@@ -188,7 +189,8 @@ fn a_landed_emby_item_becomes_the_library_pick() {
     assert_eq!(
         gui.emby_libs
             .get(&0)
-            .and_then(|selection| selection.picked_row.as_deref()),
+            .and_then(|selection| selection.picked_row.saved())
+            .map(String::as_str),
         Some("movie-b")
     );
 }

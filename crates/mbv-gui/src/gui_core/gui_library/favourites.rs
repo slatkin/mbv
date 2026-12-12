@@ -105,7 +105,7 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     let selected = gui
         .favourites_picks
         .get(library_id)
-        .filter(|pick| rows.iter().any(|row| &row.id == *pick))
+        .and_then(|pick| pick.resolve(|picked| rows.iter().any(|row| &row.id == picked)))
         .cloned();
     let hero = selected
         .as_deref()
@@ -313,10 +313,17 @@ pub(in crate::gui_core::gui_library) fn select_favourites_row(
     if !holds {
         return false;
     }
-    if gui.favourites_picks.get(&library_id).map(String::as_str) == Some(item_id) {
+    let unchanged = gui
+        .favourites_picks
+        .get(&library_id)
+        .is_some_and(|pick| pick.resolve(|picked| picked.as_str() == item_id).is_some());
+    if unchanged {
         return true;
     }
-    gui.favourites_picks.insert(library_id, item_id.to_string());
+    gui.favourites_picks
+        .entry(library_id)
+        .or_default()
+        .set(item_id.to_string());
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();

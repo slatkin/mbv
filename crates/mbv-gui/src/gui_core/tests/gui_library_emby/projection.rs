@@ -452,13 +452,11 @@ fn a_folder_or_a_boxset_row_paints_no_hero() {
     boxset.id = "box-1".into();
     let mut app = plain_movies_app(vec![boxset]);
     stub_gui_state(|gui| {
-        gui.emby_libs.insert(
-            0,
-            crate::gui_core::gui_library::GuiEmbyLibrarySelection {
-                picked_row: Some("box-1".into()),
-                ..Default::default()
-            },
-        );
+        gui.emby_libs
+            .entry(0)
+            .or_default()
+            .picked_row
+            .set("box-1".into());
     });
 
     let projection = gui_emby_projection(&mut app, 0);

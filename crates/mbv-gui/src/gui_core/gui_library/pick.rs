@@ -48,6 +48,12 @@ impl<K> Pick<K> {
     pub(crate) fn saved(&self) -> Option<&K> {
         self.picked.as_ref()
     }
+
+    /// Discard the pick: the UI reset's own write, never a filter's — a row a
+    /// list hides leaves the pick stored.
+    pub(crate) fn clear(&mut self) {
+        self.picked = None;
+    }
 }
 
 #[cfg(test)]
