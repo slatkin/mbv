@@ -14,8 +14,9 @@ use strum::IntoEnumIterator;
 pub(crate) use super::builders::{
     ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, CAST_NAME, CAST_RECEIVER_ID,
     EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME, EMBY_SERIES_ID, GENERATION,
-    POSITION_TICKS, REQUEST_ID, REVISION, named_queue_entries, named_queue_id, named_queue_state,
-    player_status, resting_queue_id, unified_queue_state,
+    POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN, WINDOW_VIDEO_SOCKET_PATH,
+    named_queue_entries, named_queue_id, named_queue_state, player_status, resting_queue_id,
+    unified_queue_state,
 };
 use super::*;
 use player::PlayerShape;
@@ -71,6 +72,7 @@ enum EventShape {
     NamedQueueSnapshot,
     TogglePinnedWindow,
     SetPinnedWindow,
+    WindowVideoCoreRequest,
 }
 
 impl EventShape {
@@ -119,7 +121,8 @@ impl EventShape {
                 | EventShape::NamedQueueList
                 | EventShape::NamedQueueSnapshot
                 | EventShape::TogglePinnedWindow
-                | EventShape::SetPinnedWindow => shapes.push(shape),
+                | EventShape::SetPinnedWindow
+                | EventShape::WindowVideoCoreRequest => shapes.push(shape),
             }
         }
         shapes
@@ -157,6 +160,7 @@ impl EventShape {
             EventShape::NamedQueueSnapshot => "NamedQueueSnapshot".into(),
             EventShape::TogglePinnedWindow => "TogglePinnedWindow".into(),
             EventShape::SetPinnedWindow => "SetPinnedWindow".into(),
+            EventShape::WindowVideoCoreRequest => "WindowVideoCoreRequest".into(),
         }
     }
 
@@ -220,6 +224,11 @@ impl EventShape {
             },
             EventShape::TogglePinnedWindow => CtrlEvent::TogglePinnedWindow,
             EventShape::SetPinnedWindow => CtrlEvent::SetPinnedWindow { pinned: true },
+            EventShape::WindowVideoCoreRequest => CtrlEvent::WindowVideoCoreRequest {
+                run: WINDOW_VIDEO_RUN,
+                socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
+                options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
+            },
             EventShape::NamedQueueSnapshot => CtrlEvent::NamedQueueSnapshot {
                 queue: resting_queue_id(),
                 data: named_queue_state(),
@@ -265,6 +274,7 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::NamedQueueSnapshot { .. } => EventShape::NamedQueueSnapshot,
         CtrlEvent::TogglePinnedWindow => EventShape::TogglePinnedWindow,
         CtrlEvent::SetPinnedWindow { .. } => EventShape::SetPinnedWindow,
+        CtrlEvent::WindowVideoCoreRequest { .. } => EventShape::WindowVideoCoreRequest,
     }
 }
 

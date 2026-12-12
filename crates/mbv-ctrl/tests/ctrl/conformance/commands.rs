@@ -10,8 +10,9 @@ use strum::IntoEnumIterator;
 use super::builders::{
     CAST_HOST, CAST_NAME, CAST_PORT, CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME,
     EMBY_ITEM_ID, GENERATION, NAMED_QUEUE_NAME, REQUEST_ID, REVISION, START_POSITION_SECS,
-    emby_queue_item, feed_queue_item, named_queue_id, progress_update, queue_credentials,
-    queue_source, resting_queue_id, subsonic_queue_credential, unified_queue_replace_slots,
+    WINDOW_VIDEO_FAILURE_REASON, WINDOW_VIDEO_RUN, emby_queue_item, feed_queue_item,
+    named_queue_id, progress_update, queue_credentials, queue_source, resting_queue_id,
+    subsonic_queue_credential, unified_queue_replace_slots,
 };
 use super::*;
 
@@ -45,6 +46,10 @@ enum CommandShape {
     SelectPlaybackOutput(OutputChoice),
     SwitchPlaybackOutput(OutputChoice),
     ReportPinnedWindow,
+    WindowVideoRouteOffer,
+    WindowVideoRouteWithdraw,
+    WindowVideoCoreReady,
+    WindowVideoCoreFailed,
 }
 
 impl CommandShape {
@@ -85,7 +90,11 @@ impl CommandShape {
                 | CommandShape::RunOwnerActionOpen
                 | CommandShape::RunOwnerActionTogglePanel
                 | CommandShape::UnifiedAdoptQueue
-                | CommandShape::ReportPinnedWindow => shapes.push(shape),
+                | CommandShape::ReportPinnedWindow
+                | CommandShape::WindowVideoRouteOffer
+                | CommandShape::WindowVideoRouteWithdraw
+                | CommandShape::WindowVideoCoreReady
+                | CommandShape::WindowVideoCoreFailed => shapes.push(shape),
             }
         }
         shapes
@@ -115,6 +124,10 @@ impl CommandShape {
             CommandShape::NamedQueue(shape) => shape.name().into(),
             CommandShape::UnifiedAdoptQueue => "UnifiedAdoptQueue".into(),
             CommandShape::ReportPinnedWindow => "ReportPinnedWindow".into(),
+            CommandShape::WindowVideoRouteOffer => "WindowVideoRouteOffer".into(),
+            CommandShape::WindowVideoRouteWithdraw => "WindowVideoRouteWithdraw".into(),
+            CommandShape::WindowVideoCoreReady => "WindowVideoCoreReady".into(),
+            CommandShape::WindowVideoCoreFailed => "WindowVideoCoreFailed".into(),
             CommandShape::SelectPlaybackOutput(choice) => {
                 format!("SelectPlaybackOutput.{}", choice.name())
             }
@@ -163,6 +176,15 @@ impl CommandShape {
             CommandShape::ReportPinnedWindow => CtrlCmd::ReportPinnedWindow {
                 pinned: true,
                 hidden: false,
+            },
+            CommandShape::WindowVideoRouteOffer => CtrlCmd::WindowVideoRouteOffer,
+            CommandShape::WindowVideoRouteWithdraw => CtrlCmd::WindowVideoRouteWithdraw,
+            CommandShape::WindowVideoCoreReady => CtrlCmd::WindowVideoCoreReady {
+                run: WINDOW_VIDEO_RUN,
+            },
+            CommandShape::WindowVideoCoreFailed => CtrlCmd::WindowVideoCoreFailed {
+                run: WINDOW_VIDEO_RUN,
+                reason: WINDOW_VIDEO_FAILURE_REASON.to_owned(),
             },
             CommandShape::UnifiedAdoptQueue => CtrlCmd::UnifiedAdoptQueue {
                 items: vec![emby_queue_item()],
@@ -468,6 +490,10 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         }
         CtrlCmd::UnifiedAdoptQueue { .. } => CommandShape::UnifiedAdoptQueue,
         CtrlCmd::ReportPinnedWindow { .. } => CommandShape::ReportPinnedWindow,
+        CtrlCmd::WindowVideoRouteOffer => CommandShape::WindowVideoRouteOffer,
+        CtrlCmd::WindowVideoRouteWithdraw => CommandShape::WindowVideoRouteWithdraw,
+        CtrlCmd::WindowVideoCoreReady { .. } => CommandShape::WindowVideoCoreReady,
+        CtrlCmd::WindowVideoCoreFailed { .. } => CommandShape::WindowVideoCoreFailed,
         CtrlCmd::SelectPlaybackOutput(selection) => {
             CommandShape::SelectPlaybackOutput(output_of(selection))
         }

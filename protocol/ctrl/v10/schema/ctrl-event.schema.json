@@ -2567,6 +2567,40 @@
     },
     {
       "additionalProperties": false,
+      "description": "The Owner asks the Client whose route offer it holds to host a new mpv\ncore for `run`: `socket_path` is the IPC socket the core listens on and\n`options` the mpv options for the run. Sent only to that Client, and\nonly when it advertised `window-video-route`. Additive — no\nprotocol-version bump.",
+      "properties": {
+        "window_video_core_request": {
+          "properties": {
+            "options": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "socket_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "socket_path",
+            "options"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "The local Owner's Named queues in queue order and the current queue.\nSent when a Client attaches and after every create, rename, close,\nand swap (design D3 of `gui-named-queues`).",
       "properties": {
         "NamedQueueList": {

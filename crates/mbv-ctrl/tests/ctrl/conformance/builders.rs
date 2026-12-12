@@ -44,6 +44,13 @@ pub(crate) const POSITION_TICKS: i64 = 30_000_000;
 /// The start position the start-position replace fixture carries (the spec
 /// scenario's 95 seconds).
 pub(crate) const START_POSITION_SECS: f64 = 95.5;
+/// The run counter the window video route fixtures carry.
+pub(crate) const WINDOW_VIDEO_RUN: u64 = 6;
+/// The mpv IPC socket path the window video core request fixture carries.
+pub(crate) const WINDOW_VIDEO_SOCKET_PATH: &str = "/run/user/1000/mbv/window-video-6.sock";
+/// The Client-computed failure reason the window video core failed fixture
+/// carries.
+pub(crate) const WINDOW_VIDEO_FAILURE_REASON: &str = "the window renderer is not active";
 /// The queued transition's request id, distinct from `REQUEST_ID` so the
 /// two `TransitionSummary` rows of the transitions fixture stay separable.
 pub(crate) const QUEUED_REQUEST_ID: u64 = 8;

@@ -107,6 +107,19 @@ pub enum CtrlEvent {
         pinned: bool,
     },
 
+    // ── Window video route events (require `window-video-route`) ────────
+    /// The Owner asks the Client whose route offer it holds to host a new mpv
+    /// core for `run`: `socket_path` is the IPC socket the core listens on and
+    /// `options` the mpv options for the run. Sent only to that Client, and
+    /// only when it advertised `window-video-route`. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "window_video_core_request")]
+    WindowVideoCoreRequest {
+        run: u64,
+        socket_path: String,
+        options: Vec<String>,
+    },
+
     // ── Named queue events (require `named-queues`) ─────────────────────
     /// The local Owner's Named queues in queue order and the current queue.
     /// Sent when a Client attaches and after every create, rename, close,

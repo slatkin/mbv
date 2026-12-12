@@ -1,0 +1,6 @@
+{
+  "window_video_core_failed": {
+    "reason": "the window renderer is not active",
+    "run": 6
+  }
+}

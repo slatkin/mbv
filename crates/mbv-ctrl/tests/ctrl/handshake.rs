@@ -456,3 +456,28 @@ fn supports_queue_credentials_follows_the_capability() {
     assert!(!absent.supports(CTRL_CAP_QUEUE_CREDENTIALS));
     absent.validate_peer().unwrap();
 }
+
+// add-gui-inline-video task 3.2: the window video route capability is additive
+// within protocol version 10 (design D6). Only the local Owner's
+// `DaemonHelloCaps` and the GUI Client's hello advertise it — task 5.1 adds the
+// Owner's site in `mbv-daemon` — so the default hello never carries it, and a
+// Client reads a peer without it as unable to host the route.
+#[test]
+fn window_video_route_capability_is_advertised_only_on_request() {
+    assert_eq!(CTRL_PROTOCOL_VERSION, 10);
+    assert_eq!(CTRL_CAP_WINDOW_VIDEO_ROUTE, "window-video-route");
+    assert!(!CtrlHello::current().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+
+    let mut advertising = CtrlHello::current();
+    advertising
+        .capabilities
+        .push(CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
+    advertising.validate_peer().unwrap();
+    assert!(advertising.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+    assert!(
+        advertising
+            .compatibility()
+            .unwrap()
+            .supports(CTRL_CAP_WINDOW_VIDEO_ROUTE)
+    );
+}

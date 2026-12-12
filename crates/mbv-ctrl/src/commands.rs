@@ -245,6 +245,33 @@ pub enum CtrlCmd {
         hidden: bool,
     },
 
+    // ── Window video route commands (require `window-video-route`) ───────
+    /// Offer this Client's window as the host of the mpv core for a video
+    /// playback run. Requires the `window-video-route` capability; additive —
+    /// no protocol-version bump. The latest offer replaces the holder, and only
+    /// one GUI window can attach. A fact report only: the Owner records it and
+    /// changes no queue state.
+    #[serde(rename = "window_video_route_offer")]
+    WindowVideoRouteOffer,
+    /// Withdraw the window video route offer: the window can no longer host a
+    /// run, so the Owner spawns its own mpv child again. The Owner also drops
+    /// the offer when the holding Client's connection closes.
+    #[serde(rename = "window_video_route_withdraw")]
+    WindowVideoRouteWithdraw,
+    /// The route Client hosts the mpv core for `run` and has its IPC socket
+    /// listening, so the Owner's run start connects to it.
+    #[serde(rename = "window_video_core_ready")]
+    WindowVideoCoreReady {
+        run: u64,
+    },
+    /// The route Client could not host the core for `run`; `reason` is a
+    /// human-readable, Client-computed text and the run fails with it.
+    #[serde(rename = "window_video_core_failed")]
+    WindowVideoCoreFailed {
+        run: u64,
+        reason: String,
+    },
+
     // ── Named queue commands (require `named-queues`) ───────────────────
     /// Create one Named queue, resting and empty. The Owner broadcasts
     /// `CtrlEvent::NamedQueueList` and answers `op` with the new queue's own
@@ -304,6 +331,10 @@ pub enum OwnerGateRejection {
     /// The Snapclient host is a local-Owner feature, so a packaged daemon
     /// refuses `ApplySnapclientSetup`.
     SnapclientSetup,
+    /// The window video route is a local-Owner feature: a packaged `mbvd` has
+    /// no desktop window to host the mpv core, so it refuses the four route
+    /// commands.
+    WindowVideoRoute,
 }
 
 /// Owner-role gate for a ctrl command: whether acceptance depends on the
@@ -340,6 +371,12 @@ impl CtrlCmd {
             }
             CtrlCmd::ApplySnapclientSetup { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::SnapclientSetup)
+            }
+            CtrlCmd::WindowVideoRouteOffer
+            | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoCoreReady { .. }
+            | CtrlCmd::WindowVideoCoreFailed { .. } => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)
             }
             CtrlCmd::Hello(_)
             | CtrlCmd::PlayerCmd(_)
@@ -406,7 +443,12 @@ impl CtrlCmd {
             | CtrlCmd::SelectPlaybackOutput(_)
             | CtrlCmd::SwitchPlaybackOutput(_)
             // A pin report is a client fact, not queue state (design D12).
-            | CtrlCmd::ReportPinnedWindow { .. } => false,
+            | CtrlCmd::ReportPinnedWindow { .. }
+            // The window video route is not part of the persisted queue.
+            | CtrlCmd::WindowVideoRouteOffer
+            | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoCoreReady { .. }
+            | CtrlCmd::WindowVideoCoreFailed { .. } => false,
         }
     }
 
