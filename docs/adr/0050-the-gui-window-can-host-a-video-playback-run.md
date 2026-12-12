@@ -1,0 +1,77 @@
+---
+status: accepted
+---
+
+# The GUI Window Can Host a Video Playback Run
+
+The GUI Client can host a local Playback run's mpv core in its own process,
+on the window video route. The Owner process keeps its child-process rule
+([ADR 0032](0032-mpv-runs-in-a-child-process.md)): it still never loads
+libmpv.
+
+## Context
+
+[ADR 0032](0032-mpv-runs-in-a-child-process.md) moved mpv out of the Player
+owner into a child process, one child per Playback run, controlled over JSON
+IPC. A video run could show its picture only in that child's own window. The
+GUI Client renders its window itself
+([ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md)), so it
+can host the run's picture inside its own window instead.
+
+Putting the run's mpv core in the GUI process puts libmpv — and a fault in
+libmpv, libav, or a decoder — into the process that draws the user's window.
+That risk is the core of this decision, and it is accepted on purpose: the
+window is one Client, and the Owner keeps the queue, the run state, and every
+other Client alive.
+
+## Decision
+
+- **The route is a run host, not an output.** `PlaybackOutput::Local` stays
+  the active output. The route changes only what serves the run's IPC socket:
+  a start function for the route replaces the child start for a video run,
+  and everything after the connect is the existing run. The Owner keeps the
+  queue, the active slot, and the run lifecycle, as for any local run.
+- **One new mpv core per run, made in the GUI process.** Each run on the
+  route asks the window for a new core, and the core ends with the run, as a
+  child does. No state leaks from one run to the next, and the run's existing
+  quit and shutdown path stays correct: the Owner sends `quit`, the window's
+  core shuts down, the socket closes after the quit, and the session reports
+  `Shutdown`. The window keeps the render context only for the life of the
+  core, and frees the render context before it destroys the core, as libmpv
+  requires.
+- **The GUI renders on wgpu's GL backend.** `main` sets `WGPU_BACKEND=gl`
+  as one of its first statements, before any thread spawns, unless the user
+  already set it. The route is offered only when the active adapter's backend
+  is `wgpu::Backend::Gl`, so a user override to Vulkan leaves the setting
+  with no effect and the mpv window in use. The GL backend is used whether or
+  not the setting is on, because the backend is chosen once at start and the
+  setting changes at run time.
+
+## Considered options
+
+- **A fourth `PlaybackOutput` variant with hand-off, as a Cast receiver has
+  (rejected).** It needs a second transport, its own position and end
+  inference, and its own progress reports. The user chose a special route,
+  not an output.
+- **GL rendered into a dmabuf imported into Vulkan (rejected).** It needs a
+  large amount of unsafe EGL and Vulkan interop code for the same result.
+- **Software rendering with an upload per frame (rejected).** About 500 MB/s
+  of copies at 1080p60, and CPU scaling.
+
+## Consequences
+
+- libmpv loads only in the GUI process. The Owner process never loads it,
+  and [ADR 0032](0032-mpv-runs-in-a-child-process.md) keeps its rule for
+  every run the Owner starts as a child.
+- A libmpv fault ends the window and the run ends as a stop. The Owner ends
+  the run with the position kept, and the queue and the other Clients stay
+  up. This is the accepted cost of hosting the core in the window process.
+- A user override of `WGPU_BACKEND` away from GL leaves the route with no
+  effect and the mpv window in use. The setting changes at run time; the
+  backend does not.
+- Related decisions: [ADR 0032](0032-mpv-runs-in-a-child-process.md) keeps
+  the child process as the Owner's run host,
+  [ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) keeps
+  the window's renderer, and
+  [Invariant 22](../invariants/22-mpv-child-never-outlives-the-owner.md)
+  keeps the one-run-per-core rule that the route's core follows too.

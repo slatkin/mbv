@@ -81,3 +81,10 @@ and the run ends with an error and the last known position.
 - Related decisions: [ADR 0001](0001-core-playback-queue.md) (the queue
   authority stays with the owner, not with mpv) and
   [ADR 0030](0030-owner-process-is-the-only-local-player-owner.md).
+
+## Amendments
+
+- 2026-12-12: The GUI window can host a video Playback run on the window
+  video route: the GUI process makes one new mpv core per run there, and the
+  Owner process still never loads libmpv
+  ([ADR 0050](0050-the-gui-window-can-host-a-video-playback-run.md)).

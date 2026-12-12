@@ -61,3 +61,11 @@ No known violation. Known limits:
   lost ([invariant 24](24-run-ends-when-nothing-can-play.md) names that
   residual window). It never leaves a second child: the next submission
   reads `run_exited` set, cold-starts, and joins the exited run first.
+
+## The window video route
+
+A run on the window video route has no mpv child of the Owner. The GUI
+process makes one mpv core per run in the window, and that core ends with
+its run ([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)).
+The Owner keeps no handle to it, and the child-process rules above do not
+apply to it.

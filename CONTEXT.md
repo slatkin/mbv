@@ -138,6 +138,10 @@ _Avoid_: ALSA mode, direct audio, hardware output
 The one place where a Player owner plays its active slot. It is local playback, one Cast receiver, or one Emby Session. It differs from *Clocked audio output*. *Clocked audio output* is the audio device of a Playback run. *Playback output* is where the active slot plays. When the output is a Cast receiver, *Cast attachment* names the relation of the Owner to that receiver. When the output is an Emby Session, *Session output* names the relation of the Owner to that Session.
 _Avoid_: output target, active player, sink, enqueue, cast queue, load (bare)
 
+### Window video route
+The GUI window's hosting of a local Playback run. The Owner starts one mpv core per run in the GUI process, and the core ends with its run. It is a run host, never a *Playback output*: the output of the run stays local playback, a Cast receiver, or an Emby Session, and the Owner keeps the queue, the active slot, and the run lifecycle ([ADR 0050](docs/adr/0050-the-gui-window-can-host-a-video-playback-run.md)).
+_Avoid_: inline player, embedded output, GUI output, video output
+
 ### Session output
 The relation of a Player owner to the Emby Session that is its *Playback output*. The Owner keys it by the Emby device identity and never by the Session identity. It observes the Session by polling the Emby Sessions and infers its end from the Session. A user selection makes the Session the output. A selection while local playback or a Cast receiver is the output is a hand-off of the active slot. It differs from Direct remote control and from a *Session* used as a remote-control target. Those are Client relations to another device. The Session output is an Owner output relation.
 _Avoid_: session watch, attach (bare), session attach, monitor, remote session (bare), tracked session, tracking, Queue handoff
