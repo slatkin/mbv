@@ -128,12 +128,13 @@ impl GlRender {
     ///
     /// A device the route has not seen yet is a re-dock: the render context and
     /// the texture are re-made on it first, and the core keeps running. A target
-    /// size that changed re-creates the texture, and no target size draws
-    /// nothing, because there is no box to draw for yet.
+    /// size that changed re-creates the texture.
     ///
     /// An unmounted stage draws at [`HIDDEN_EXTENT`] instead: the frame reaches
     /// the core's own pace with almost no GPU work, and the first mounted frame
-    /// draws the texture in full again.
+    /// draws the texture in full again. When unmounted and no target size is
+    /// known yet, the hidden target is made at the hidden extent, so mpv never
+    /// stalls for a missing render.
     pub(super) fn frame(
         &mut self,
         core: &Mpv,
@@ -144,22 +145,26 @@ impl GlRender {
         if adapter_context(&self.device) != adapter_context(device) {
             self.renew(core, device);
         }
-        let Some(size) = target else {
-            return false;
-        };
-        let extent = if mounted {
-            if let Err(error) = self.ensure_target(size) {
-                tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
+        let (size, extent) = if mounted {
+            let Some(size) = target else {
                 return false;
-            }
+            };
             let Some(extent) = frame_extent(size) else {
                 tracing::debug!(target: "gui_video", "the stage box is too large for a frame");
                 return false;
             };
-            extent
+            (size, extent)
         } else {
-            HIDDEN_EXTENT
+            let size = target.unwrap_or(FrameSize {
+                width: HIDDEN_EXTENT.0.cast_unsigned(),
+                height: HIDDEN_EXTENT.1.cast_unsigned(),
+            });
+            (size, HIDDEN_EXTENT)
         };
+        if let Err(error) = self.ensure_target(size) {
+            tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
+            return false;
+        }
         let Some(framebuffer) = self.target.as_ref().map(|target| target.framebuffer) else {
             return false;
         };
@@ -197,16 +202,27 @@ impl GlRender {
     /// Take the window's new device (design D8, D9): a Pin or Unpin re-dock
     /// keeps the `VirtualDom` and so keeps the route, and the window it opens can
     /// build a new device. The render context and the texture follow the device;
-    /// the core does not.
+    /// the core does not. After the new render context is made, `vid` is re-set
+    /// to its current value so mpv restarts its video output on the new context
+    /// (design D9).
     fn renew(&mut self, core: &Mpv, device: &DeviceHandle) {
+        let vid: Result<String, _> = core.get_property("vid");
         self.free();
         self.device = device.clone();
         if let Err(error) = self.make_context(core) {
             tracing::warn!(target: "gui_video", error = %error, "the video render context was not re-made");
+            return;
+        }
+        if let Ok(vid) = vid
+            && let Err(error) = core.set_property("vid", vid.as_str())
+        {
+            tracing::debug!(target: "gui_video", error = %error, "vid was not re-set after renew");
         }
     }
 
-    /// Make the render context mpv draws through (design D9).
+    /// Make the render context mpv draws through (design D9). The GL context
+    /// is made current for the `mpv_render_context_create` call, as mpv's
+    /// render API requires for every `mpv_render_*` entry point.
     fn make_context(&mut self, core: &Mpv) -> Result<(), RouteError> {
         let mut params = vec![
             RenderParam::ApiType(RenderParamApiType::OpenGl),
@@ -218,9 +234,12 @@ impl GlRender {
         if let Some(display) = wayland_display(self.display) {
             params.push(RenderParam::WaylandDisplay(display));
         }
-        let context = core
-            .create_render_context::<ProcContext>(params)
-            .map_err(|error| RouteError::new(format!("the render context was refused: {error}")))?;
+        let context = self.with_gl(|_gl| {
+            core.create_render_context::<ProcContext>(params)
+                .map_err(|error| {
+                    RouteError::new(format!("the render context was refused: {error}"))
+                })
+        })??;
         // SAFETY: `context` borrows the run's core, and the rest of this module
         // is what keeps that borrow: the core sits in a `Box` for the life of
         // the route's `Run`, and `Run`'s drop frees this context before the core
