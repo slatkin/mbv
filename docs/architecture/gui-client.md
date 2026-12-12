@@ -1290,6 +1290,13 @@ state on `App`, the GUI's own stores on `GuiClientState`.
 | The Library's keys, sent to their pointer target | Service data, its loading, and the artwork |
 | No cursor and no focus inside the panel | Panel focus (`FocusStack`) and the actions |
 
+Each destination stores its pick in one `Pick<K>`
+(`src/gui_core/gui_library/pick.rs`) and reads it only through
+`Pick::resolve`, which returns the stored pick only while the list still
+shows its row. A filter that hides the row does not clear the pick: the
+pick counts again when the list shows the row again. `Pick::saved()` is
+for launch-state persistence only.
+
 The data selection is core state because the core decides what to load and
 what to save at exit. The window content changes it only by a command, and the
 frame carries it back, so the collection dropdown paints the core's set. The
