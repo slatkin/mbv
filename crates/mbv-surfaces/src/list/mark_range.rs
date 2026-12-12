@@ -168,6 +168,14 @@ impl<T: Clone + Eq + Hash> MarkRange<T> {
         self.anchor = self.marks.targets().first().cloned();
     }
 
+    /// Replace the marks with every row of `order`, in display order: the
+    /// whole set is the frozen set, and `anchor` — the cursor row, untouched by
+    /// the press — is the row the next extension starts from.
+    pub fn set_all(&mut self, order: &[T], anchor: Option<&T>) {
+        self.set(order, order);
+        self.anchor = anchor.cloned();
+    }
+
     /// Drop the marks and frozen rows the list no longer paints. An anchor the
     /// list no longer paints becomes `reanchor`, so a refresh keeps a row to
     /// extend from.

@@ -34,10 +34,12 @@ impl<Target: Clone + Eq + Hash> MediaList<Target> {
     }
 
     /// Multi-select every selectable row in display order (Ctrl+A), freezing
-    /// the full set: the cursor stays, `Esc` clears, `Space` toggles one row.
+    /// the full set: the cursor stays and anchors the next Shift press, `Esc`
+    /// clears, `Space` toggles one row.
     pub fn select_all(&mut self) {
         let order = self.selectable_order();
-        self.marks.set(&order, &order);
+        let cursor = self.selected_target().cloned();
+        self.marks.set_all(&order, cursor.as_ref());
         self.live_range = false;
     }
 

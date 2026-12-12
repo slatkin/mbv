@@ -6,7 +6,7 @@
 use mbv_surfaces::list::{ViewportAnchor, Viewported};
 use mbv_surfaces::media_list::{MediaList, MediaListDisposition, MediaListOperation};
 
-use super::helpers::{counted_row, item, list, reset_target_clones, target_clones};
+use super::helpers::{counted_row, item, list, reset_target_clones, target_clones, u8_item};
 
 #[test]
 fn refresh_preserves_target_and_resolves_a_missing_target_to_the_first_row() {
@@ -150,6 +150,20 @@ fn select_all_marks_every_selectable_row_and_keeps_the_cursor() {
     assert_eq!(list.multi_selection(), &[1, 2, 3, 4, 5, 6, 7, 8]);
     assert!(list.is_visual_mode());
     assert_eq!(list.selected_target(), Some(&5));
+}
+
+/// Regression for the review finding on commit 4f311ce5a: Ctrl+A anchors the
+/// next extension at the cursor row, not the first mark, so a row that a live
+/// refresh inserts between the cursor and the pressed row joins the span.
+#[test]
+fn select_all_anchors_the_next_extension_at_the_cursor() {
+    let mut list = MediaList::new();
+    list.set_content(vec![u8_item(1), u8_item(2), u8_item(3)]);
+    list.select_target(&3);
+    list.select_all();
+    list.set_content(vec![u8_item(1), u8_item(2), u8_item(9), u8_item(3)]);
+    list.extend_selection_to(&2);
+    assert_eq!(list.multi_selection(), &[1, 2, 9, 3]);
 }
 
 #[test]
