@@ -1,7 +1,7 @@
 use super::{
     EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin, PlaybackRun, Player,
     PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard, QueueItem,
-    QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs,
+    QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs, WindowRoute,
     active_file_load_location, init_mpv, init_volume, make_wakeup_pipe, observe_properties,
     prepare_source, queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
     spawn_progress_reporter, start_queue_playback,
@@ -226,7 +226,7 @@ impl Player {
         let wakeup_pipe = make_wakeup_pipe();
         let wakeup_read_fd = wakeup_pipe.as_ref().map_or(-1, |(r, _)| *r);
         *self.wakeup_fd.lock().unwrap() = wakeup_pipe.map(|(_, w)| w);
-        let pre_warmed = self.pre_warmed_mpv.lock().unwrap().take();
+        let (route, pre_warmed) = self.cold_start_hosts(items[start_idx].item.is_audio());
         let spawner = Arc::clone(&self.spawner);
         // A fresh exit flag for this run (design D7): the dying run's thread
         // can still set the previous flag after this point, and it must never
@@ -237,6 +237,7 @@ impl Player {
         let handle = thread::spawn(move || {
             run_player_thread(PlayerThreadStart {
                 pre_warmed,
+                route,
                 spawner,
                 config,
                 status,
@@ -445,6 +446,9 @@ fn make_reporter(
 
 struct PlayerThreadStart {
     pre_warmed: Option<(Mpv, bool)>,
+    /// The window video route this run plays on (design D5); `None` when the run
+    /// starts its own `mpv` child.
+    route: Option<WindowRoute>,
     /// The controller's long-lived child spawner; the on-demand start uses it
     /// when no run was pre-warmed (design D5).
     spawner: Arc<Spawner>,
@@ -495,7 +499,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
     let _run_exit = RunExitGuard(Arc::clone(&start.run_exited));
     let (mpv, startup_pause_for_pipe) = match start.pre_warmed.take() {
         Some(warmed) => warmed,
-        None => match init_mpv(&start.spawner, &start.config) {
+        None => match init_mpv(&start.spawner, start.route.as_ref(), &start.config) {
             Ok(value) => value,
             Err(error) => {
                 tracing::error!(name: "player.startup.failed", target: "player", error = %error, "mpv startup failed");

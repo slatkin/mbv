@@ -192,6 +192,31 @@ fn connect_with_retry(
     attempts: u32,
     interval: Duration,
 ) -> Result<UnixStream, MpvError> {
+    connect_retrying(socket_path, attempts, interval, || {
+        check_child_alive(process, stderr, program)
+    })
+}
+
+/// Connects to a socket that appears some time after its owner starts, with the
+/// same retry as a child start and no child to check: the window route's core
+/// creates its socket after it is ready, so the first tries can find no path
+/// yet (design D3).
+pub(crate) fn connect_socket(
+    socket_path: &Path,
+    attempts: u32,
+    interval: Duration,
+) -> Result<UnixStream, MpvError> {
+    connect_retrying(socket_path, attempts, interval, || Ok(()))
+}
+
+/// One retry loop: an attempt that fails runs `on_failed`, which can fail the
+/// start itself, before the next try.
+fn connect_retrying(
+    socket_path: &Path,
+    attempts: u32,
+    interval: Duration,
+    mut on_failed: impl FnMut() -> Result<(), MpvError>,
+) -> Result<UnixStream, MpvError> {
     let attempts = attempts.max(1);
     let mut attempt = 0;
     loop {
@@ -199,7 +224,7 @@ fn connect_with_retry(
         match connect_once(socket_path) {
             Ok(stream) => return Ok(stream),
             Err(error) => {
-                check_child_alive(process, stderr, program)?;
+                on_failed()?;
                 if attempt >= attempts {
                     return Err(error);
                 }

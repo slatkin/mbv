@@ -3,7 +3,7 @@ use std::os::unix::io::RawFd;
 use super::PlaybackOrigin;
 use super::{
     AudiobookshelfPlayerContext, EmbyClient, Mpv, MpvRunConfig, PlayerCommand, PlayerEvent,
-    PlayerStatus, SubsonicPlayerContext, SubtitlePrefs, init_mpv,
+    PlayerStatus, SubsonicPlayerContext, SubtitlePrefs, WindowRoute, init_mpv,
 };
 use mbv_queue::QueueItem;
 use std::sync::atomic::AtomicBool;
@@ -119,6 +119,10 @@ pub struct Player {
     pub cmd_tx: Arc<Mutex<Option<mpsc::Sender<PlayerCommand>>>>,
     pub(super) wakeup_fd: Arc<Mutex<Option<WakeupWriter>>>,
     pub(super) pre_warmed_mpv: Arc<Mutex<Option<(Mpv, bool)>>>,
+    /// The window video route the Owner holds (design D5): the daemon's control
+    /// path sets it while a Client's window offers one, and each run start reads
+    /// it. `None` on every Owner without a route.
+    pub(super) window_route: Mutex<Option<WindowRoute>>,
     /// The one long-lived child spawner. Every playback run and `pre_warm`
     /// start their `mpv` child through it, so `PR_SET_PDEATHSIG` ties each
     /// child to a thread that outlives the run (design D5).
@@ -194,6 +198,7 @@ impl Player {
             cmd_tx: Arc::new(Mutex::new(None)),
             wakeup_fd: Arc::new(Mutex::new(None)),
             pre_warmed_mpv: Arc::new(Mutex::new(None)),
+            window_route: Mutex::new(None),
             spawner: Arc::new(Spawner::new()),
             mpv_inhibited: AtomicBool::new(false),
             status: Arc::new(Mutex::new(PlayerStatus::default())),
@@ -241,7 +246,7 @@ impl Player {
             audio_pipe_bitdepth: bitdepth,
             audio_device: None,
         };
-        match init_mpv(&self.spawner, &config) {
+        match init_mpv(&self.spawner, None, &config) {
             Ok(warmed) => {
                 tracing::info!(name: "player.mpv.prewarmed", target: "player", "pre-warmed mpv for pipe output");
                 *self.pre_warmed_mpv.lock().unwrap() = Some(warmed);
@@ -250,6 +255,47 @@ impl Player {
                 tracing::warn!(name: "player.mpv.prewarm_failed", target: "player", error = %e, "mpv pre-warm failed");
             }
         }
+    }
+
+    /// Holds or clears the window video route (design D5): the daemon's control
+    /// path sets it when a Client's window offers one and clears it when that
+    /// Client's connection closes. Each run start reads it, so a run that
+    /// already started keeps its host until it ends.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `window_route` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    pub fn set_window_route(&self, route: Option<WindowRoute>) {
+        *self.window_route.lock().unwrap() = route;
+    }
+
+    /// The hosts one cold start may use (design D5): the window video route the
+    /// run plays on, and the pre-warmed session it may take. The route is taken
+    /// when the Owner holds one and the item is not audio (the same `is_audio`
+    /// fact `headless_for` uses). A run that takes the route never takes the
+    /// pre-warmed session — a pre-warmed headless child is the wrong host, so it
+    /// is dropped instead — and the first video run after Owner start still
+    /// plays on the route.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `window_route` or `pre_warmed_mpv` mutex is poisoned: a
+    /// previous owner panicked while holding it.
+    pub(super) fn cold_start_hosts(
+        &self,
+        is_audio: bool,
+    ) -> (Option<WindowRoute>, Option<(Mpv, bool)>) {
+        let route = if is_audio {
+            None
+        } else {
+            self.window_route.lock().unwrap().clone()
+        };
+        let pre_warmed = self.pre_warmed_mpv.lock().unwrap().take();
+        if route.is_some() {
+            return (route, None);
+        }
+        (route, pre_warmed)
     }
 
     /// Update the local Player owner's Emby access after late Service setup.
