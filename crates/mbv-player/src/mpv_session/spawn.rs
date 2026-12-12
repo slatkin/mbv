@@ -15,6 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::mpv_error::MpvError;
+use crate::mpv_session::ipc::HostKind;
 use crate::runtime::MpvRunConfig;
 
 /// How many connect attempts one start makes before it fails, and how long it
@@ -254,8 +255,30 @@ pub(crate) struct Child {
     process: ProcessChild,
 }
 
-/// A started child and the connected IPC socket it serves.
-pub(crate) type Started = (Child, UnixStream);
+/// What serves one run's IPC socket (design D4). The run owns a child host's
+/// process and owns no process for a window host, so the host decides what a
+/// peer close means.
+pub(crate) enum RunHost {
+    /// The `mpv` child this run started. The field is never read: it exists so
+    /// the child lives exactly as long as the run and its `Drop` kills and
+    /// reaps the process (design D5).
+    Child { _child: Child },
+    /// The window host that owns the video surface and outlives the run.
+    Window,
+}
+
+impl RunHost {
+    /// What an unrequested socket close means for this host (design D4).
+    pub(crate) fn kind(&self) -> HostKind {
+        match self {
+            Self::Child { .. } => HostKind::Child,
+            Self::Window => HostKind::Window,
+        }
+    }
+}
+
+/// A started run host and the connected IPC socket it serves.
+pub(crate) type Started = (RunHost, UnixStream);
 
 impl Child {
     /// Starts `program` with `args` and connects to the IPC socket it serves.
@@ -278,7 +301,12 @@ impl Child {
             attempts,
             interval,
         ) {
-            Ok(stream) => Ok((Self { process }, stream)),
+            Ok(stream) => Ok((
+                RunHost::Child {
+                    _child: Self { process },
+                },
+                stream,
+            )),
             // `std::process::Child` has no `Drop`, so a failed connect must
             // reap the process itself. Otherwise mpv stays alive (it runs with
             // `--idle=yes`) or becomes a zombie (design D5). A child that

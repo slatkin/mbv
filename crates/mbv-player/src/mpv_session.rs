@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::mpv_error::MpvError;
 use crate::mpv_event::MpvEvent;
 use crate::mpv_session::ipc::IpcSession;
-use crate::mpv_session::spawn::{Child, Started};
+use crate::mpv_session::spawn::{RunHost, Started};
 
 /// How long one request waits for mpv's reply before the session treats the
 /// child as hung (design D3). A `request` that passes this bound returns
@@ -37,15 +37,15 @@ pub(crate) enum Format {
 }
 
 /// The player's one mpv session. One playback run owns one session, and one
-/// thread owns the session. The session owns the child, so the child lives
-/// exactly as long as the run (design D5); the socket lives in a `RefCell`
-/// because the player's read and write calls all take `&self`.
+/// thread owns the session. The session owns the run host, so the host lives
+/// exactly as long as the run (design D4 and D5); the socket lives in a
+/// `RefCell` because the player's read and write calls all take `&self`.
 pub(crate) struct Mpv {
-    /// Owns the child process. The field is never read: it exists so the
-    /// child lives exactly as long as the session and its `Drop` kills and
-    /// reaps the process (design D5). It is `None` only in tests, which build
-    /// the session over a socket pair and start no child (design D9).
-    _child: Option<Child>,
+    /// Owns the run host. The field is never read: it exists so a child host
+    /// lives exactly as long as the session and its `Drop` kills and reaps the
+    /// process (design D5). It is `None` only in tests, which build the session
+    /// over a socket pair and start no child (design D9).
+    _host: Option<RunHost>,
     session: RefCell<IpcSession>,
     /// How long a request waits for its reply (design D3). Production uses
     /// `REQUEST_TIMEOUT`; the test constructor passes zero.
@@ -53,24 +53,25 @@ pub(crate) struct Mpv {
 }
 
 impl Mpv {
-    /// Wraps a started child: drives its connected socket in a session and
-    /// keeps the child so it lives and dies with the session (design D5).
-    pub(crate) fn from_child((child, stream): Started) -> Result<Self, MpvError> {
-        let session = IpcSession::from_stream(stream)?;
+    /// Wraps a started run host: drives its connected socket in a session and
+    /// keeps the host so it lives and dies with the session. The host kind
+    /// tells the session what an unrequested close means (design D4 and D5).
+    pub(crate) fn from_child((host, stream): Started) -> Result<Self, MpvError> {
+        let session = IpcSession::with_host(stream, host.kind())?;
         Ok(Self {
-            _child: Some(child),
+            _host: Some(host),
             session: RefCell::new(session),
             request_timeout: REQUEST_TIMEOUT,
         })
     }
 
-    /// A session over an already-connected socket and no child, for tests that
+    /// A session over an already-connected socket and no host, for tests that
     /// exercise the run loop's event handling without starting mpv (design
     /// D9).
     #[cfg(test)]
     pub(crate) fn for_test(session: IpcSession) -> Self {
         Self {
-            _child: None,
+            _host: None,
             session: RefCell::new(session),
             // A zero timeout makes a request against a silent peer time out
             // at once, so the test needs no wait (design D9).

@@ -7,14 +7,18 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::IpcSession;
+use super::{HostKind, IpcSession};
 use crate::mpv_error::MpvError;
 use crate::mpv_event::{MpvEvent, MpvFailure, PropertyValue};
 use crate::mpv_session::Mpv;
 
 fn session_with_peer() -> (IpcSession, UnixStream) {
+    hosted_session_with_peer(HostKind::Child)
+}
+
+fn hosted_session_with_peer(host: HostKind) -> (IpcSession, UnixStream) {
     let (ours, peer) = UnixStream::pair().expect("socket pair");
-    let session = IpcSession::from_stream(ours).expect("session over a socket pair");
+    let session = IpcSession::with_host(ours, host).expect("session over a socket pair");
     (session, peer)
 }
 
@@ -117,4 +121,15 @@ fn s8_close_without_quit_is_process_exited() {
         session.next_event(),
         Some(MpvEvent::Failed(MpvFailure::ProcessExited))
     ));
+}
+
+// Design D4: the window host owns no process, so its socket closing with no
+// quit requested is the run's normal stop, reported once, not a process exit.
+#[test]
+fn window_host_close_without_quit_is_shutdown_once() {
+    let (mut session, peer) = hosted_session_with_peer(HostKind::Window);
+    drop(peer);
+
+    assert!(matches!(session.next_event(), Some(MpvEvent::Shutdown)));
+    assert!(session.next_event().is_none());
 }
