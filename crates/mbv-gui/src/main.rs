@@ -10,7 +10,7 @@ use std::os::fd::IntoRawFd;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use futures_channel::mpsc::unbounded;
+use futures_channel::mpsc::{UnboundedSender, unbounded};
 use mbv_client_core::ACTIVATION_TOKEN_ENV;
 use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
@@ -32,6 +32,81 @@ use mimalloc::MiMalloc;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
+
+/// The core thread's edges into this window (D4): every one of them is a
+/// `WindowEvent` on the one channel the root's drain task reads. Once the
+/// window has closed, an event has no reader, so a failed send is expected.
+struct CoreSinks {
+    /// The batch a tick changed state in.
+    batches: SectionSink,
+    /// The quit edge: the root answers with the shell's close, which ends the
+    /// event loop and lets `main`'s join run (D4).
+    quit: QuitSink,
+    /// The Owner's pinned-window toggle (`gui-pin-window` design D12): the
+    /// window calls the host while pinned.
+    pin_toggle: PinnedWindowSink,
+    /// The video route (`add-gui-inline-video` design D7): the Owner's request
+    /// that this window host a run's mpv core, which the root starts and
+    /// answers through the link.
+    window_video: WindowVideoSink,
+    /// The Owner's request that this window come forward
+    /// (`add-gui-inline-video` design D19): the window brings itself forward
+    /// with the launch's activation token.
+    focus_window: FocusWindowSink,
+    /// The lost Owner link (`add-gui-inline-video` design D7): the route stops
+    /// and the stage returns to the still.
+    stop_video_route: StopVideoRouteSink,
+}
+
+impl CoreSinks {
+    /// The sinks over `events`, the window channel's sender.
+    fn new(events: &UnboundedSender<WindowEvent>) -> Self {
+        Self {
+            batches: Box::new({
+                let events = events.clone();
+                move |batch| {
+                    let _ = events.unbounded_send(WindowEvent::Batch(Box::new(batch)));
+                }
+            }),
+            quit: Box::new({
+                let events = events.clone();
+                move || {
+                    let _ = events.unbounded_send(WindowEvent::Quit);
+                }
+            }),
+            pin_toggle: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let event = match request {
+                        PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
+                        PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
+                    };
+                    let _ = events.unbounded_send(event);
+                }
+            }),
+            window_video: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let _ = events.unbounded_send(WindowEvent::WindowVideoCoreRequest(request));
+                }
+            }),
+            focus_window: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let _ = events.unbounded_send(WindowEvent::FocusWindow {
+                        activation_token: request.activation_token,
+                    });
+                }
+            }),
+            stop_video_route: Box::new({
+                let events = events.clone();
+                move || {
+                    let _ = events.unbounded_send(WindowEvent::StopVideoRoute);
+                }
+            }),
+        }
+    }
+}
 
 fn main() {
     // The launch's start instant, before anything else runs: every startup mark
@@ -81,52 +156,7 @@ fn main() {
     // root's drain task reads it. Once the window has closed, an event has no
     // reader, so a failed send is expected.
     let (events, event_receiver) = unbounded::<WindowEvent>();
-    let sink: SectionSink = Box::new({
-        let events = events.clone();
-        move |batch| {
-            let _ = events.unbounded_send(WindowEvent::Batch(Box::new(batch)));
-        }
-    });
-    // The quit edge sends `Quit`; the root answers with the shell's close,
-    // which ends the event loop (D4) and lets the join below run.
-    let quit: QuitSink = Box::new({
-        let events = events.clone();
-        move || {
-            let _ = events.unbounded_send(WindowEvent::Quit);
-        }
-    });
-    // The Owner's pinned-window toggle (`gui-pin-window` design D12): the core
-    // thread forwards it, and the window calls the host while pinned.
-    let pin_toggle: PinnedWindowSink = Box::new({
-        let events = events.clone();
-        move |request| {
-            let event = match request {
-                PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
-                PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
-            };
-            let _ = events.unbounded_send(event);
-        }
-    });
-    // The window's video route (`add-gui-inline-video` design D7): the core
-    // thread forwards the Owner's request that this window host a run's mpv
-    // core, and the root starts the route and answers through the link.
-    let window_video: WindowVideoSink = Box::new({
-        let events = events.clone();
-        move |request| {
-            let _ = events.unbounded_send(WindowEvent::WindowVideoCoreRequest(request));
-        }
-    });
-    // The Owner's request that this window come forward (`add-gui-inline-video`
-    // design D19): the core thread forwards it, and the window brings itself
-    // forward with the launch's activation token.
-    let focus_window: FocusWindowSink = Box::new({
-        let events = events.clone();
-        move |request| {
-            let _ = events.unbounded_send(WindowEvent::FocusWindow {
-                activation_token: request.activation_token,
-            });
-        }
-    });
+    let sinks = CoreSinks::new(&events);
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
     // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
     // settings a pinned window docks with. The core thread reads the same launch
@@ -155,24 +185,18 @@ fn main() {
     // The window's event loop (D4 step 6): created before the core thread
     // spawns, so winit removes `WAYLAND_SOCKET` and the proxy thread answers
     // the roundtrip first.
-    let stop_video_route: StopVideoRouteSink = Box::new({
-        let events = events.clone();
-        move || {
-            let _ = events.unbounded_send(WindowEvent::StopVideoRoute);
-        }
-    });
     let event_loop = create_event_loop();
     startup_mark!(
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
     let (core, core_handle) = mbv_gui::core_thread::spawn(
-        sink,
-        quit,
-        pin_toggle,
-        window_video,
-        focus_window,
-        stop_video_route,
+        sinks.batches,
+        sinks.quit,
+        sinks.pin_toggle,
+        sinks.window_video,
+        sinks.focus_window,
+        sinks.stop_video_route,
     );
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
