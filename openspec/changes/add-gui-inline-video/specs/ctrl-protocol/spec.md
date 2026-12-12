@@ -48,3 +48,22 @@ The Owner SHALL send its request for a new mpv core only to the Client whose off
 - **GIVEN** the Owner holds the route of a Client
 - **WHEN** that Client's ctrl connection closes
 - **THEN** the Owner holds no route
+
+### Requirement: The single GUI window is additively negotiated
+
+The per-user Owner process SHALL advertise the `single-gui-window` capability in its ctrl hello, and a GUI Client SHALL advertise it too. The launch's request to bring the window forward, its reply, the Owner's focus request to the attached window, and the refusal of a second GUI window SHALL be additive within protocol version 10. The launch's request SHALL be an Owner action request, not a Client.
+
+#### Scenario: A launch meets an Owner with the capability
+
+- **WHEN** a launch of `mbv` asks an Owner that advertises `single-gui-window`
+- **THEN** the Owner replies whether it brought a window forward, and the launch opens its window only when none was
+
+#### Scenario: A launch meets an Owner without the capability
+
+- **WHEN** a launch of `mbv` reaches an Owner that does not advertise `single-gui-window`
+- **THEN** the launch opens its window as before
+
+#### Scenario: The focus request carries the token
+
+- **WHEN** the Owner asks the attached window to come forward for a launch with an activation token
+- **THEN** the request carries that token to the window

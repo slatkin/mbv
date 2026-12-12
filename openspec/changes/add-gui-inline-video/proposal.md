@@ -49,6 +49,13 @@ setting keeps the mpv window as the default.
 - A new additive ctrl capability lets a GUI Client offer the route and lets the
   Owner ask the window for a new mpv core. The protocol version does not
   change.
+- **One GUI window only**, with Stay-alive on or off. A new launch of `mbv`
+  asks the running Owner first. When a GUI window is attached, the Owner brings
+  it forward and the launch exits with no window. The Owner also refuses a
+  second GUI window that races in. `--open` and the Tray's Open bring the open
+  window forward instead of starting a second. `mbv --pin` pins the open
+  window. On Wayland the window comes forward in place, with the launch's
+  activation token. A pinned window shows its panel.
 - A new ADR records why the GUI process may load libmpv while ADR 0032 still
   keeps mpv out of the Owner process. `CONTEXT.md` gets the term *Window video
   route*.
@@ -71,6 +78,11 @@ setting keeps the mpv window as the default.
   the prompts and pointer input, and the end of a run when the window goes
   away.
 
+- `gui-single-window`: one GUI window per user. It covers the launch check,
+  the refusal of a second window, how the window comes forward (in place with
+  the activation token, or a shown panel when pinned), and `mbv --pin` against
+  an open window.
+
 ### Modified Capabilities
 
 - `mpv-process-isolation`: a run on the window video route is served by an mpv
@@ -78,7 +90,11 @@ setting keeps the mpv window as the default.
   still never loads libmpv. A close of the route's socket that the Owner did not
   request ends the run as a stop, not as a fault.
 - `ctrl-protocol`: an additive capability for the route offer, its withdrawal,
-  and the Owner's request for a new mpv core in the window.
+  and the Owner's request for a new mpv core in the window; and an additive
+  capability for the launch's focus request, the Owner's focus request to the
+  window, and the refusal of a second GUI window.
+- `pin-swap`: Open brings an attached GUI window forward instead of starting a
+  second one.
 - `gui-client`: the auto-hide requirement gets an exception. While video shows
   in the stage, the whole overlay, the track chips and the badge included,
   hides away from the pointer during playback.
@@ -91,9 +107,13 @@ setting keeps the mpv window as the default.
   and the route choice for a run), `mbv-ctrl` (the capability and the
   messages), `mbv-remote-player` and `mbv-client-core` (the Client side of the
   messages and an `App` intent method), `mbv-config` and `mbv-ui-model` (the
-  setting).
+  setting). The single window touches `mbv-gui` (the launch check and the
+  activation), `mbv-daemon` (the refusal and the focus request), `mbv-ctrl`,
+  and `mbv-remote-player`.
 - **Dependencies:** `mbv-gui` adds `libmpv2`, and direct `wgpu` and `glow`
-  dependencies pinned to the versions that the Blitz stack already locks.
+  dependencies pinned to the versions that the Blitz stack already locks. It
+  also adds direct `wayland-client` and `wayland-protocols` dependencies (the
+  versions winit already locks) to activate its window with a token.
 - **Packages:** the GUI package depends on the system libmpv library
   (`libmpv2` on Debian). The Owner package does not.
 - **License:** `libmpv2` is LGPL-2.1. The `mbv` binary is already a GPL-3.0

@@ -31,7 +31,7 @@ The Mpv section of the Settings screen SHALL carry a "Video in window" toggle. I
 
 ### Requirement: A GUI window offers the route while the setting is on
 
-A GUI window attached to the local Owner SHALL offer the window video route while the setting is on and SHALL withdraw it when the setting turns off or the window closes. At most one window SHALL hold the route. A later offer SHALL replace an earlier one. Packaged `mbvd` SHALL NOT accept the route.
+A GUI window attached to the local Owner SHALL offer the window video route while the setting is on and SHALL withdraw it when the setting turns off or the window closes. Packaged `mbvd` SHALL NOT accept the route.
 
 #### Scenario: The setting turns on while the window is open
 
@@ -44,12 +44,6 @@ A GUI window attached to the local Owner SHALL offer the window video route whil
 - **GIVEN** the Owner holds the route of a window
 - **WHEN** the setting turns off
 - **THEN** the window withdraws the route and the next video run plays in an `mpv` child process
-
-#### Scenario: A second GUI window offers the route
-
-- **GIVEN** the Owner holds the route of one window
-- **WHEN** a second window offers the route
-- **THEN** the Owner holds the second window's route, and a run already active on the first route continues until it ends
 
 #### Scenario: The window is attached to packaged mbvd
 

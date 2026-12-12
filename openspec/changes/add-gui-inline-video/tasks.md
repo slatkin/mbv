@@ -53,13 +53,26 @@ gates of the whole change.
 - [ ] 9.2 Add the `data-video` attribute and its CSS in `assets/app.css` so the top and bottom layers show only on hover or pause (design D12), and regenerate `assets/app.generated.css`. Extend the existing auto-hide paint test with one case: video with auto-hide off sets `data-video`. Verify: `make test PKG=mbv-gui`.
 - [ ] 9.3 Add the route section to `docs/architecture/gui-client.md`: the root-scope route, the render path, the widget, the overlay, and the GL backend. Verify: `make docs-links`.
 
-## 10. Integration
+## 10. One GUI window: ctrl and Owner
 
-- [ ] 10.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
+- [ ] 10.1 Add `CTRL_CAP_SINGLE_GUI_WINDOW = "single-gui-window"`, `CtrlCmd::FocusGuiWindow { activation_token: Option<String>, pin: bool }` (admitted on an `OwnerAction`-role connection), `CtrlEvent::GuiWindowFocused`, `CtrlEvent::NoGuiWindow`, `CtrlEvent::FocusWindow { activation_token: Option<String> }`, `DisconnectReason::GuiWindowAlreadyOpen`, and an `activation_token` hello field with `#[serde(default)]` in `crates/mbv-ctrl` (design D16 to D18, recipe steps 1 to 4 and 8), with handshake, wire, and fixture cases. Verify: `make test PKG=mbv-ctrl`.
+- [ ] 10.2 In `crates/mbv-daemon`, refuse a second Client that advertises `single-gui-window` while one is attached, with `GuiWindowAlreadyOpen`, and send the attached one `FocusWindow` with the refused hello's token (design D16); answer `FocusGuiWindow` with `GuiWindowFocused` after `SetPinnedWindow` (when `pin` and unpinned) and `FocusWindow`, or `NoGuiWindow` (design D18); make `OwnerAction::Open` send `FocusWindow` and start nothing while a GUI Client is attached (`event_loop/owner_action.rs`); advertise the capability for `DaemonRole::Local` only. Tests: a second GUI hello is refused and the first gets `FocusWindow`; `FocusGuiWindow` with none attached replies `NoGuiWindow`; Open with a GUI attached starts no launch. Verify: `make test PKG=mbv-daemon` and `make test PKG=mbvd`.
+
+## 11. One GUI window: the launch and the window
+
+- [ ] 11.1 Add the launch check in `crates/mbv-remote-player` (a `focus_local_gui_window(token, pin)` beside `run_local_owner_action`, 1 s read timeout, returning focused, no window, or continue) and call it in `crates/mbv-gui/src/main.rs` after the Owner-action branch: take `XDG_ACTIVATION_TOKEN` out of the environment, exit 0 when focused, else put it back and continue (design D17). Test the reply mapping over a socket pair in the crate's `tests/` binary: focused, no window, and an Owner without the capability. Verify: `make test PKG=mbv-remote-player` and `make checks PKG=mbv-gui`.
+- [ ] 11.2 Advertise `single-gui-window` and send the launch's activation token in the GUI's hello; on `DisconnectReason::GuiWindowAlreadyOpen`, quit the window with no toast and no notification; forward `CtrlEvent::FocusWindow` from the core thread as `WindowEvent::FocusWindow` (design D16, D19). Test with the GUI core fixtures: the refusal reason ends the run through the quit edge with no toast. Verify: `make test PKG=mbv-gui`.
+- [ ] 11.3 Read pinwin 0.5.2's `src/proxy/registry.rs` and `src/proxy/routing.rs` (the git checkout of the locked tag) and confirm that an `xdg_activation_v1` bind and its `activate` request on an unpinned window's `wl_surface` pass through unchanged. Record the finding, with the file and line, in design D19. pinwin is not changed in either case; when the request does not pass, the attention request of design D19 is the behaviour and D19 says so.
+- [ ] 11.4 Add `wayland-client = "=0.31.15"` and `wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }` to `crates/mbv-gui/Cargo.toml`, and `crates/mbv-gui/src/window/activate.rs` (design D19): pinned shows a hidden panel through the existing toggle path; unpinned with a token activates the current surface; unpinned with no token, or a missing global, requests attention. Put the choice in a pure function over (pinned, panel shown, token present, global present) and test its four outcomes. Verify: `make test PKG=mbv-gui`.
+- [ ] 11.5 Add a section on the single window to `docs/architecture/gui-client.md` (the launch check, the refusal, and the activation), and update the *Owner action* term in `CONTEXT.md` for Open's new rule. Verify: `make docs-links`.
+
+## 12. Integration
+
+- [ ] 12.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
 
 ## Workflow follow-up
 
-- The user checks the GUI on the GL backend and a video on the route before
-  the merge (acceptance testing is after implementation).
+- The user checks the GUI on the GL backend, a video on the route, and a
+  second launch of `mbv` (with and without a pinned window) before the merge (acceptance testing is after implementation).
 - Sync the deltas and archive the change only when the user approves the PR
   for merge.

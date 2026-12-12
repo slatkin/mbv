@@ -54,6 +54,23 @@ design was written (2026-12-12):
   returns an empty element when the Queue column is not visible, so the
   stage's subtree is dropped, not hidden.
 
+- **More than one GUI window can attach today.** `crates/mbv-gui/src/main.rs`
+  starts the window in parallel with the Owner attach, and `OwnerAction::Open`
+  starts "a fresh GUI Client window" even with one attached. The Tray's Open
+  item shows only when no Client is attached.
+- **The pre-startup Owner request exists.** `mbv --toggle` and the other
+  Owner-action flags run `run_local_owner_action`
+  (`crates/mbv-remote-player/src/connect/owner_actions.rs`) before any startup
+  work: an `OwnerAction`-role connection that sends one command and reads one
+  reply. It is not a Client.
+- **winit cannot raise a window on Wayland.** In `winit-wayland`
+  0.31.0-beta.4, `focus_window` is an empty function (`window/common.rs:209`).
+  winit applies an activation token only when it creates a window.
+  `request_user_attention` asks for its own token and marks the window urgent.
+- **pinwin's proxy forwards unknown globals.** pinwin 0.5.2
+  (`src/proxy/registry.rs`) intercepts only its own binds and "forwards every
+  other bind", so `xdg_activation_v1` reaches the compositor.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -171,7 +188,7 @@ Additive within protocol version 10, behind `CTRL_CAP_WINDOW_VIDEO_ROUTE =
 - None of the commands mutates the queue. `requires_owner` is true for all
   four commands. `mutates_owner_queue` is false.
 - A client disconnect that holds the route clears it (`ctrl.rs` client
-  record). The latest offer replaces an earlier holder.
+  record). Only one GUI window can attach (D16), so only one offer exists.
 - The fixtures in `protocol/ctrl/v10/` are regenerated.
 
 ### D7. The Client core's part
@@ -287,6 +304,72 @@ the top layer included. The auto-hide choice in the core is not touched.
 in `dispatch/settings.rs` flips it and re-evaluates the offer (D7). The Owner
 does not read it: the Owner routes only on an offer.
 
+### D16. One GUI window: the Owner decides
+
+The Owner is the one process every launch reaches, with Stay-alive on or off,
+so it keeps the rule. A GUI Client marks itself with the
+`single-gui-window` capability in its hello. When a GUI Client is attached and
+a second one greets, the Owner refuses the second with
+`DisconnectReason::GuiWindowAlreadyOpen` (`events.rs`), sends the attached window a
+focus request with the second hello's activation token, and the second window
+quits with no toast and no error (it shows nothing). This covers two launches
+that race past the launch check (D17).
+
+*Alternative rejected:* a lock file in the GUI. It does not see a window that
+another build or a stale process holds, and it needs its own cleanup. The
+Owner already knows every attached Client.
+
+### D17. The launch check before the window
+
+`main` runs the check right after the Owner-action flag branch and before
+`reject_bitmap_emoji_font`, the applog, and the event loop:
+
+1. Read `XDG_ACTIVATION_TOKEN` and remove it from the environment (with the
+   same safety comment as the other early `set_var` calls), so no child
+   inherits it.
+2. Connect as an `OwnerAction`-role request (the existing handshake) and send
+   `CtrlCmd::FocusGuiWindow { activation_token, pin }`, where `pin` is true for
+   `mbv --pin`.
+3. On `CtrlEvent::GuiWindowFocused`, exit 0. On `CtrlEvent::NoGuiWindow`, a
+   connect failure (no Owner), or an Owner without `single-gui-window`, put
+   the token back in the environment and continue the normal startup, so
+   winit applies it to the new window.
+
+The request uses a short read timeout (1 s), so a hung Owner does not hold
+the launch; a timeout continues the startup.
+
+### D18. The Owner's focus request
+
+`CtrlEvent::FocusWindow { activation_token: Option<String> }` goes only to
+the attached GUI Client. `FocusGuiWindow { pin: true }` sends
+`SetPinnedWindow { pinned: true }` first when the window is not pinned (the
+existing pin path), then `FocusWindow`. `OwnerAction::Open` with a GUI Client
+attached sends `FocusWindow { activation_token: None }` and starts no program
+(the `pin-swap` delta); with none attached it starts `mbv` as before.
+
+### D19. The window comes forward in place
+
+The core thread forwards `FocusWindow` as `WindowEvent::FocusWindow`. The
+window:
+
+- **Pinned:** shows the panel through the existing toggle path when
+  `PanelVisibility` is hidden; a shown panel does nothing. A layer-shell
+  surface takes no activation.
+- **Unpinned with a token:** `crates/mbv-gui/src/window/activate.rs` makes a
+  `wayland_client::backend::Backend::from_foreign_display` over the window's
+  raw display handle (`winit::raw_window_handle`), binds `xdg_activation_v1`
+  on its own event queue, and calls `activate(token, surface)` with the
+  window's `wl_surface` from its raw window handle, then a roundtrip. The
+  binding lives only for that call. The window is not re-created, so the
+  video route and every window state continue.
+- **Unpinned with no token:** `Window::request_user_attention(Some(Informational))`.
+- A failed bind (no `xdg_activation_v1` global) logs one warning and falls
+  back to the attention request.
+
+*Alternative rejected:* re-create the window with the token through the
+Pin/Unpin re-dock. It works through winit alone, but it flickers and can move
+the window to another workspace. The user chose activation in place.
+
 ### D14. Dependencies
 
 | Crate | Version | Features | Where | Why this version |
@@ -294,6 +377,8 @@ does not read it: the Owner routes only on an offer.
 | `libmpv2` | `=7.0.1` | default (`render`) | `mbv-gui` | Latest stable (crates.io, checked 2026-12-12). Its `RenderParam` has `WaylandDisplay`, `BlockForTargetTime`, and `SkipRendering`. It brings `libmpv2-sys` 4.0.1 and links the system libmpv (mpv 0.42.0 here). |
 | `wgpu` | `=30.0.2` | `gles` | `mbv-gui` | Not the latest (31.0.1): it must be the wgpu that `anyrender_vello_gpu` 0.12.1 and `wgpu_context` 0.11.0 build, so `DeviceHandle`'s types are this crate's types. |
 | `glow` | `=0.17.0` | default | `mbv-gui` | Not the latest (0.18.0): it must be the glow that `wgpu-hal` 30.0.2 derefs `AdapterContextLock` to. |
+| `wayland-client` | `=0.31.15` | default | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `wayland-backend` 0.3.17 already has `client_system` on, which `from_foreign_display` needs. |
+| `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`. |
 
 No other dependency is added. `winit::raw_window_handle` gives the display
 handle. The pins move only with the Blitz stack (ADR 0039).
@@ -336,6 +421,12 @@ handle. The pins move only with the Blitz stack (ADR 0039).
 - [The user's `mpv.conf` sets options that conflict with the route] → D3
   sets `vo=libmpv` again after init. Other user options apply as they do to a
   child.
+- [A compositor refuses the activation token] → The window stays where it
+  is and no second window opens; the rule (one window) still holds. The
+  compositor decides focus on Wayland.
+- [A launch check times out while the Owner is busy] → The launch continues
+  and opens its window; the Owner's hello refusal (D16) still closes it if a
+  window is attached.
 - [`requires_owner` on the new commands] → The commands are rejected by a
   peer with no Owner role, as other Owner commands are.
 
@@ -347,4 +438,5 @@ handle. The pins move only with the Blitz stack (ADR 0039).
   `WGPU_BACKEND=vulkan` in the environment. Rollback for the route is the
   setting.
 - An older GUI does not advertise the capability, and an older Owner does not
-  either. Each side sends nothing to a peer without it.
+  either. Each side sends nothing to a peer without it. An older Owner lets a
+  second window attach, as before.
