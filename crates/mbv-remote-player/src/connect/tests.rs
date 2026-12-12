@@ -831,5 +831,6 @@ fn the_window_video_core_request_decodes_to_the_player_event() {
 }
 
 mod daemon_endpoint;
+mod gui_window;
 mod hello;
 mod queue;

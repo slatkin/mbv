@@ -94,6 +94,8 @@ pub use connect::signal_local_daemon_service_setup;
 pub use connect::signal_local_snapclient_setup;
 #[doc(inline)]
 pub use connect::{DaemonEndpoint, resolve_library_route};
+#[doc(inline)]
+pub use connect::{FocusGuiWindowOutcome, focus_local_gui_window};
 pub(crate) use mbv_net::stream::SocketStream;
 
 /// What one Client connection claims in its Hello beyond the standard Client

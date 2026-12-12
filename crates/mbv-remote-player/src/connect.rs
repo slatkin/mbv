@@ -30,7 +30,8 @@ mod owner_actions;
 pub use endpoint::{DaemonEndpoint, resolve_library_route};
 
 pub use owner_actions::{
-    run_local_owner_action, signal_local_daemon_service_setup, signal_local_snapclient_setup,
+    FocusGuiWindowOutcome, focus_local_gui_window, run_local_owner_action,
+    signal_local_daemon_service_setup, signal_local_snapclient_setup,
 };
 
 use handshake::{
@@ -114,6 +115,16 @@ fn apply_ctrl_event(
         CtrlEvent::OwnerActionAccepted | CtrlEvent::OwnerActionRefused { .. } => {
             log_ignored_owner_action_reply();
         }
+        // A launch's focus answer travels only on that launch's own
+        // owner-action connection (`focus_local_gui_window`), never here.
+        CtrlEvent::GuiWindowFocused | CtrlEvent::NoGuiWindow => {
+            log_ignored_gui_window_reply();
+        }
+        // The Owner's request that this Client's window come forward reaches
+        // only a Client advertising `single-gui-window`, which no Client claims
+        // yet: the GUI's Hello, drain, and activation are its own unit (design
+        // D19), so this read loop has no window to forward it to.
+        CtrlEvent::FocusWindow { .. } => log_ignored_focus_window_request(),
         CtrlEvent::Disconnected { reason } => {
             apply_disconnected_event(reason, event_tx, notify);
         }
@@ -164,6 +175,18 @@ fn send_if_notifying(notify: bool, event_tx: &mpsc::Sender<PlayerEvent>, event: 
 /// connection.
 fn log_ignored_owner_action_reply() {
     tracing::debug!(name: "remote.owner_action_reply.ignored", target: "remote", "ignoring owner-action reply on a Client connection");
+}
+
+/// Documented no-op for `CtrlEvent::GuiWindowFocused`/`NoGuiWindow` (design
+/// D17): the answer travels only on the launch's own owner-action connection.
+fn log_ignored_gui_window_reply() {
+    tracing::debug!(name: "remote.gui_window_reply.ignored", target: "remote", "ignoring a window focus answer on a Client connection");
+}
+
+/// Documented no-op for `CtrlEvent::FocusWindow` (design D19): the Owner sends
+/// it only to a Client advertising `single-gui-window`, which none does yet.
+fn log_ignored_focus_window_request() {
+    tracing::debug!(name: "remote.focus_window_request.ignored", target: "remote", "ignoring a window focus request on a Client connection");
 }
 
 fn log_ignored_service_setup_event() {
@@ -246,6 +269,13 @@ fn apply_disconnected_event(
         DisconnectReason::DaemonShutdown
         | DisconnectReason::ExclusiveOwner { .. }
         | DisconnectReason::OwnerShuttingDown => {}
+        // The Owner refuses this second GUI window and closes the connection
+        // (design D16): the run ends with no toast and no notification. The
+        // window's own quit edge is the GUI Client's (add-gui-inline-video
+        // task 11.2), so this read loop reports the refusal and nothing more.
+        DisconnectReason::GuiWindowAlreadyOpen => {
+            let _ = event_tx.send(PlayerEvent::RemoteDisconnected(msg));
+        }
     }
 }
 
@@ -257,6 +287,7 @@ fn disconnect_reason_message(reason: DisconnectReason) -> &'static str {
         DisconnectReason::DaemonShutdown => "the daemon was stopped",
         DisconnectReason::ExclusiveOwner { .. } => "the owner already has a client",
         DisconnectReason::OwnerShuttingDown => "the owner is shutting down",
+        DisconnectReason::GuiWindowAlreadyOpen => "another mbv window is already open",
     }
 }
 
