@@ -49,10 +49,7 @@ impl LocalPlaybackTarget {
 
     pub(in crate::app) fn toggle_command_mute(app: &mut App) {
         app.mute_on = !app.mute_on;
-        let mute = app.mute_on;
-        let _ = app
-            .shown_queue_owner_player()
-            .send_command(PlayerCommand::SetMute(mute));
+        app.push_mute_to_owner(app.shown_queue_owner_player());
         app.save_prefs();
     }
 
@@ -242,6 +239,18 @@ impl LocalPlaybackTarget {
 }
 
 impl App {
+    /// Push the Client's own mute at `player`, the owner `Player` the caller
+    /// resolved: the one place a Client sends `SetMute` carrying `mute_on`.
+    ///
+    /// Every path that carries the GUI's mute names its owner through this
+    /// method — the post-play pushes and [`App::reconcile_owner_mute`] alike —
+    /// so the GUI's mute has one sender and one value (invariant 42). The
+    /// callers still differ in *which* owner they mean: a post-play site names
+    /// the owner that starts playing, and the reconcile names the active link.
+    pub(in crate::app) fn push_mute_to_owner(&self, player: &mbv_player::PlayerProxy) {
+        let _ = player.send_command(PlayerCommand::SetMute(self.mute_on));
+    }
+
     /// Push `mute_on` at the shown Player owner when its own report disagrees,
     /// once per run generation. Returns whether a command was sent.
     ///
@@ -273,9 +282,7 @@ impl App {
             return false;
         }
         self.mute_reconcile = Some((generation, wanted));
-        let _ = self
-            .queue_owner_player(link)
-            .send_command(PlayerCommand::SetMute(wanted));
+        self.push_mute_to_owner(self.queue_owner_player(link));
         true
     }
 }
