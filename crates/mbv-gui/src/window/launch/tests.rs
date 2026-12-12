@@ -26,10 +26,8 @@ use crate::window::pin::start::PinStart;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::{
-    RedockGuard, focus_lost, focus_within, redock_attributes, restore_root_focus,
-    startup_attributes,
-};
+use super::document::{focus_within, restore_root_focus};
+use super::{RedockGuard, focus_lost, redock_attributes, startup_attributes};
 
 /// The window's root, as `window::app` paints it: the element that carries the
 /// window's one `keydown` handler, with a queue row as a `button` beside a text

@@ -12,7 +12,7 @@ use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
 };
-use crate::app::state::window_video::{WindowVideoCoreRequest, WindowVideoRouteOffer};
+use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -466,12 +466,8 @@ pub struct App {
     /// (`add-gui-inline-video` D7).
     pub(in crate::app) local_owner_connections: u64,
     /// The window video route's Client-side state (`add-gui-inline-video` design
-    /// D7): the availability the Client reported, and the state the local Owner
-    /// link was last sent.
-    pub(in crate::app) window_video_route_offer: WindowVideoRouteOffer,
-    /// The Owner's request that this Client's window host a playback run's mpv
-    /// core, until a Client takes it (`add-gui-inline-video` design D7).
-    pub(in crate::app) window_video_core_request: Option<WindowVideoCoreRequest>,
+    /// D7): the reported availability, and the Owner's host request until taken.
+    pub(in crate::app) window_video: WindowVideoState,
     /// The Owner's request that this Client's window come forward, until a
     /// Client takes it (`add-gui-inline-video` design D18, D19).
     pub(in crate::app) focus_window_request: Option<WindowFocusRequest>,

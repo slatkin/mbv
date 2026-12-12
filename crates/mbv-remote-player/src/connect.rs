@@ -22,6 +22,7 @@ use crate::ClientHelloClaims;
 
 use crate::RemotePlayer;
 
+mod disconnect;
 mod endpoint;
 mod handshake;
 mod owner_actions;
@@ -34,6 +35,7 @@ pub use owner_actions::{
     signal_local_daemon_service_setup, signal_local_snapclient_setup,
 };
 
+use disconnect::apply_disconnected_event;
 use handshake::{
     DAEMON_HANDSHAKE_HARD_BOUND, HandshakeRole, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT, SeedLineRead,
     perform_handshake_with_role, read_playback_output_seed,
@@ -246,48 +248,6 @@ fn apply_player_event(
         _ => {}
     }
     send_if_notifying(notify, event_tx, event);
-}
-
-fn apply_disconnected_event(
-    reason: DisconnectReason,
-    event_tx: &mpsc::Sender<PlayerEvent>,
-    notify: bool,
-) {
-    if !notify {
-        return;
-    }
-    let msg = disconnect_reason_message(reason).to_string();
-    match reason {
-        DisconnectReason::TakenOverByEmbyRemote => {
-            let _ = event_tx.send(PlayerEvent::EmbyAuthorityTaken(msg));
-        }
-        // Handled by the reader thread's end-of-loop logic below
-        // (`is_structured_disconnect`), which sends
-        // `PlayerEvent::DaemonShutdownAnnounced` once the connection closes.
-        DisconnectReason::DaemonShutdown
-        | DisconnectReason::ExclusiveOwner { .. }
-        | DisconnectReason::OwnerShuttingDown => {}
-        // The Owner refuses this second GUI window and closes the connection
-        // (design D16): the run ends with no toast and no notification. The
-        // window's own quit edge is the GUI Client's (add-gui-inline-video
-        // task 11.2), so this read loop reports the refusal and nothing more —
-        // and nothing follows it, see `RemoteLine::WindowRefused`.
-        DisconnectReason::GuiWindowAlreadyOpen => {
-            let _ = event_tx.send(PlayerEvent::GuiWindowAlreadyOpen);
-        }
-    }
-}
-
-fn disconnect_reason_message(reason: DisconnectReason) -> &'static str {
-    match reason {
-        DisconnectReason::TakenOverByEmbyRemote => {
-            "Emby remote control took over — returned to local mode"
-        }
-        DisconnectReason::DaemonShutdown => "the daemon was stopped",
-        DisconnectReason::ExclusiveOwner { .. } => "the owner already has a client",
-        DisconnectReason::OwnerShuttingDown => "the owner is shutting down",
-        DisconnectReason::GuiWindowAlreadyOpen => "another mbv window is already open",
-    }
 }
 
 /// Applies a unified-queue state snapshot to the status and canonical queue,

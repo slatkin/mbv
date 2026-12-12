@@ -39,6 +39,20 @@ pub(in crate::app) struct WindowVideoRouteOffer {
     sent: Option<(u64, bool)>,
 }
 
+/// The window video route's Client-side state (`add-gui-inline-video` design D7):
+/// the offer the local Owner link holds, and the Owner's one run request until a
+/// Client takes it. It lives as one field so the route's whole Client half has
+/// one owner, and a re-attached link re-states the offer and nothing else.
+#[derive(Debug, Default)]
+pub(in crate::app) struct WindowVideoState {
+    /// The availability this Client reported, and what the local Owner link was
+    /// last sent.
+    pub(in crate::app) route_offer: WindowVideoRouteOffer,
+    /// The Owner's request that this Client's window host a playback run's mpv
+    /// core.
+    pub(in crate::app) core_request: Option<WindowVideoCoreRequest>,
+}
+
 impl App {
     /// Report whether this Client's window can host the mpv core of a video
     /// playback run (design D7): the intent a Client calls once its renderer is
@@ -49,7 +63,7 @@ impl App {
     /// withdraws it when that stops holding. A state the link was already sent
     /// sends nothing.
     pub fn set_window_video_route_offer(&mut self, available: bool) {
-        self.window_video_route_offer.available = available;
+        self.window_video.route_offer.available = available;
         self.sync_window_video_route_offer();
     }
 
@@ -57,7 +71,7 @@ impl App {
     /// mpv core (design D7). The request is handed out once: a Client drains it
     /// after each tick and pushes it to its window.
     pub fn take_window_video_core_request(&mut self) -> Option<WindowVideoCoreRequest> {
-        self.window_video_core_request.take()
+        self.window_video.core_request.take()
     }
 
     /// Store the Owner's request that this Client's window host the mpv core of
@@ -71,7 +85,7 @@ impl App {
         socket_path: String,
         options: Vec<String>,
     ) {
-        self.window_video_core_request = Some(WindowVideoCoreRequest {
+        self.window_video.core_request = Some(WindowVideoCoreRequest {
             run,
             socket_path,
             options,
@@ -107,14 +121,15 @@ impl App {
     pub(in crate::app) fn sync_window_video_route_offer(&mut self) {
         let connection = self.local_owner_connections;
         let held = self
-            .window_video_route_offer
+            .window_video
+            .route_offer
             .sent
             .filter(|(on, _)| *on == connection)
             .map(|(_, offered)| offered);
         let Some(owner) = self.local_owner_link() else {
             return;
         };
-        let wants = self.window_video_route_offer.available
+        let wants = self.window_video.route_offer.available
             && self.config.lock().unwrap().video_in_window
             && owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE);
         // A withdraw is owed only for an offer this connection took: the Owner
@@ -129,7 +144,7 @@ impl App {
         };
         // A closed channel keeps the state, so the next tick tries again.
         if sent {
-            self.window_video_route_offer.sent = Some((connection, wants));
+            self.window_video.route_offer.sent = Some((connection, wants));
         }
     }
 }

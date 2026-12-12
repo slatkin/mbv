@@ -53,11 +53,20 @@ use dioxus_native::{
     DeviceHandle, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig,
     RendererOptions,
 };
+use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
+use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts, renders_on_gl};
+
+#[doc(inline)]
+pub use window_video::{StartVideoRoute, VideoFrameEvent};
 
 mod attributes;
+mod document;
 mod redock_guard;
+mod renderer;
+mod shell_events;
+mod window_video;
 
 /// The first window before its attributes are decided (`gui-pin-window` design
 /// D10): the document and renderer, and the startup pin context the attributes
@@ -100,29 +109,6 @@ pub enum ShellCommand {
     /// always pinned.
     PanelToggled,
 }
-
-/// The embedder event libmpv's update callback sends (`add-gui-inline-video`
-/// design D9): the run's core has a frame the window can draw. The callback runs
-/// on mpv's render thread, so it sends this event and nothing else, and
-/// [`MbvApplication::render_video_frame`] draws the frame on the main thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VideoFrameEvent;
-
-impl VideoFrameEvent {
-    /// The frame wake the route installs on its render context (design D9).
-    #[must_use]
-    pub fn wake(proxy: &BlitzShellProxy) -> FrameWake {
-        let proxy = proxy.clone();
-        Arc::new(move || proxy.send_event(BlitzShellEvent::embedder_event(Self)))
-    }
-}
-
-/// The embedder event the root's drain sends the shell when the Owner asks the
-/// window to host a video run's mpv core (`add-gui-inline-video` design D7). The
-/// route starts on the main thread, because the window's device and display are
-/// its own and the core and the render context are made there (D9).
-#[derive(Debug)]
-pub struct StartVideoRoute(pub WindowVideoCoreRequest);
 
 /// The dioxus-native application, owned by this crate (D5): the copy of
 /// `DioxusNativeApplication` (`dioxus-native` 0.8.0-alpha.4
@@ -663,140 +649,6 @@ impl MbvApplication {
         };
         route.start(request, &device, display, wake, &reply);
     }
-}
-
-/// Why a run asked for on a window that cannot host it fails
-/// (`add-gui-inline-video` design D7): the Owner shows it as the run's error.
-const NO_VIDEO_ROUTE_REASON: &str = "the window has no video route to host the run";
-
-/// Provides the window-bound root contexts: the shell provider, the renderer
-/// and the winit window.
-fn provide_window_contexts(
-    doc: &mut DioxusDocument,
-    renderer: DioxusNativeWindowRenderer,
-    winit_window: Arc<dyn dioxus_native::winit::window::Window>,
-) {
-    let shell_provider =
-        Arc::<dyn blitz_traits::shell::ShellProvider>::clone(&doc.inner.borrow().shell_provider);
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(renderer));
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
-}
-
-/// The window's device, as its renderer carries it (`add-gui-inline-video`
-/// design D9): the renderer's own context is the `DeviceHandle` the video
-/// route's render context and frame texture are made on. `None` while the
-/// renderer is suspended (a window a re-dock replaced) or on a backend that
-/// hands out none.
-fn device_handle(renderer: &DioxusNativeWindowRenderer) -> Option<DeviceHandle> {
-    renderer
-        .renderer_specific_context()?
-        .downcast::<DeviceHandle>()
-        .ok()
-        .map(|device| *device)
-}
-
-/// Whether the window renders on wgpu's GL backend (`add-gui-inline-video`
-/// design D10): the route's frames arrive as GL textures, so the route is
-/// offered only when the adapter's backend is GL. A user's `WGPU_BACKEND`
-/// override to another backend leaves the setting with no effect and the video
-/// in mpv's own window.
-fn renders_on_gl(renderer: &DioxusNativeWindowRenderer) -> bool {
-    device_handle(renderer)
-        .is_some_and(|device| device.adapter.get_info().backend == wgpu::Backend::Gl)
-}
-
-/// Give the root element the DOM focus back when it sits outside the window's
-/// tree ([`ROOT_ELEMENT_ID`], D8).
-///
-/// The shell delivers a keydown to the document's focused node, and the
-/// window's one `keydown` handler lives on the root. Blitz clears the focus
-/// after a click that matches no text input, checkbox, radio, summary, label
-/// or link (blitz-dom's `handle_click`'s `if !matched { clear_focus() }`) —
-/// a press on a queue row is such a click — and the focus then lands on the
-/// document's `<html>` element, which carries no Dioxus id: the keydown
-/// reaches no handler and every key in the window is dead from the first row
-/// click on (live run of `replace-tauri-with-blitz`). A focused node the
-/// click removed (a closed search field) leaves the focus the same way. A
-/// node inside the root — a text input a click landed on, a field a shortcut
-/// armed — keeps the focus, so only the outside ones are answered here.
-fn restore_root_focus(document: &mut BaseDocument) {
-    let Some(root) = document.get_element_by_id(ROOT_ELEMENT_ID) else {
-        return;
-    };
-    if focus_within(document, root) {
-        return;
-    }
-    document.set_focus_to(root);
-}
-
-/// Whether the document's focus sits inside `root`, the window's own tree: the
-/// focused node or one of its ancestors is `root`. Focus on the document's
-/// `<html>` (`NodeId` 2 in a document built by `blitz-dom`) is not inside it,
-/// and neither is no focus at all.
-fn focus_within(document: &BaseDocument, root: blitz_dom::NodeId) -> bool {
-    let mut candidate = document.get_focussed_node_id();
-    while let Some(node) = candidate {
-        if node == root {
-            return true;
-        }
-        candidate = document.get_node(node).and_then(|node| node.parent);
-    }
-    false
-}
-
-impl MbvApplication {
-    /// `This crate:` the pointer target (`gui-pointer-target-interaction` D1).
-    ///
-    /// The node under the pointer is Blitz's own: `BaseDocument::resolve`
-    /// refreshes the hovered node from the last pointer position, so the walk
-    /// below reads the row that shows the `:hover` look even after a scroll
-    /// under a still pointer. The chain is read from the window's document, and
-    /// the value is written from the vdom's runtime only when it changed, as a
-    /// resize writes the viewport size (D9).
-    fn apply_pointer_target(&mut self, window_id: WindowId) {
-        let Some(view) = self.inner.windows.get_mut(&window_id) else {
-            return;
-        };
-        let target = pointer_target(&hover_chain(&view.doc.inner()));
-        let doc = view.downcast_doc_mut::<DioxusDocument>();
-        self.pointer_target.set(&doc.vdom, target);
-    }
-
-    /// `This crate:` apply a resize to the window's tree (D9).
-    ///
-    /// The shell has already put the new size on the document's viewport
-    /// (`blitz_shell::View::handle_winit_event`), without touching the tree, so
-    /// the size has to reach the tree here: the size signal is written from the
-    /// vdom's runtime and the tree is rendered, all before the redraw the
-    /// resize asked for resolves. That frame then lays out the arrangement,
-    /// panel state, and column widths the new size picks, and a continuous drag
-    /// presents every frame instead of holding them for a channel hop that lands
-    /// a turn late.
-    fn apply_viewport(&mut self, window_id: WindowId) {
-        if let Some(view) = self.inner.windows.get_mut(&window_id) {
-            let size = viewport_layout_size(view.doc.inner().viewport());
-            let doc = view.downcast_doc_mut::<DioxusDocument>();
-            apply_viewport_size(doc, self.viewport_size.clone(), size);
-        }
-        // The art caps divide by the scale factor (D7), which the drain writes
-        // from the window on this event. The layout size does not travel here;
-        // it reached the tree above.
-        let _ = self.events.unbounded_send(WindowEvent::Viewport);
-    }
-}
-
-/// The document a moved-out view keeps in its place until it drops (design D5,
-/// step 2): an empty tree that nothing rebuilds.
-fn placeholder_document() -> DioxusDocument {
-    DioxusDocument::new(VirtualDom::new(placeholder_app), DocumentConfig::default())
-}
-
-fn placeholder_app() -> Element {
-    rsx! {}
 }
 
 /// Create the window's event loop (D4 step 6). The window creates it before the
