@@ -16,7 +16,7 @@ use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
 use mbv_gui::core_thread::{
     CoreInput, CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink, SectionSink,
-    WindowVideoSink,
+    StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
@@ -48,6 +48,7 @@ fn core_over(app: App) -> CoreThread {
     let pin_toggle: PinnedWindowSink = Box::new(|_| {});
     let window_video: WindowVideoSink = Box::new(|_| {});
     let focus_window: FocusWindowSink = Box::new(|_| {});
+    let stop_video_route: StopVideoRouteSink = Box::new(|| {});
     CoreThread::new(
         GuiCore::new(app),
         rx,
@@ -56,6 +57,7 @@ fn core_over(app: App) -> CoreThread {
         pin_toggle,
         window_video,
         focus_window,
+        stop_video_route,
     )
 }
 

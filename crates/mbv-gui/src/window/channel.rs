@@ -72,6 +72,10 @@ pub enum WindowEvent {
     /// the main thread, and the answer names the run and crosses back on
     /// [`CoreLink`].
     WindowVideoCoreRequest(WindowVideoCoreRequest),
+    /// The daemon-lost edge: the Owner link is gone, so the Client stops the
+    /// window's video route and returns the stage to the still
+    /// (`add-gui-inline-video` design D7).
+    StopVideoRoute,
     /// The Owner's request that this window come forward, forwarded by the
     /// core thread (`add-gui-inline-video` design D16, D19). `activation_token`
     /// is the token the launch that asked read from `XDG_ACTIVATION_TOKEN`, and

@@ -633,6 +633,9 @@ impl App {
         // for every Named-queue command the link owed an answer.
         self.pending_new_queue = None;
         self.pending_named_queue_ops.clear();
+        // The window's video route runs its own mpv core; a lost Owner link
+        // means the run has no authority any more, so the Client stops it.
+        self.window_video.stop_video_route = true;
         // Closing the context menu is re-homed: the DaemonLost `OverlayRequest`
         // arm calls `dismiss_blocking_modals`, which now also unmounts the
         // ContextMenu component (task 5.3c). `pending_overlay` is a single slot,

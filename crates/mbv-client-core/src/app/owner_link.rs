@@ -33,7 +33,7 @@ use start::spawn_detached;
 
 /// The environment variable a compositor sets to the activation token of the
 /// launch it started (design D17).
-const ACTIVATION_TOKEN_ENV: &str = "XDG_ACTIVATION_TOKEN";
+pub const ACTIVATION_TOKEN_ENV: &str = "XDG_ACTIVATION_TOKEN";
 
 /// What the local Owner process is doing, as a Client sees it: the step the
 /// Client runs next.

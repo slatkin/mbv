@@ -33,7 +33,7 @@ use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, Region
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{
     CoreInput, CoreThread, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink,
-    SectionSink, WindowVideoSink,
+    SectionSink, StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::gui_core::{GuiCore, GuiPinCommand};
 use mbv_net::mock_http::MockHttp;
@@ -335,6 +335,7 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
     // A test that pins its own guard keeps it: the guard installs only when
     // this thread has none, so an explicitly seeded launch state stands.
     let state_dir_ownership = TestStateDirGuard::new_if_unset();
+    let stop_video_route: StopVideoRouteSink = Box::new(|| {});
     let mut core = CoreThread::new(
         GuiCore::new(app),
         rx,
@@ -343,6 +344,7 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
         pin_toggle,
         window_video,
         focus_window,
+        stop_video_route,
     );
     core.set_idle_cadence_for_test(Duration::ZERO);
     // Every core-thread test audits its section marks (design D3): a clean

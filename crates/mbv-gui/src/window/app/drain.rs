@@ -18,7 +18,7 @@ use crate::window::activate;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
-use crate::window::launch::{ShellCommand, StartVideoRoute};
+use crate::window::launch::{ShellCommand, StartVideoRoute, StopVideoRouteEvent};
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::{redock_event, set_pin_changes};
@@ -195,6 +195,13 @@ impl Drain {
             WindowEvent::WindowVideoCoreRequest(request) => {
                 self.proxy
                     .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));
+            }
+            // The daemon-lost edge (`add-gui-inline-video` design D7): the
+            // Owner link is gone, so the route stops and the stage returns
+            // to the still. The shell handles it on the main thread.
+            WindowEvent::StopVideoRoute => {
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(StopVideoRouteEvent));
             }
             // The Owner's request that this window come forward
             // (`add-gui-inline-video` design D19): a pinned window shows its

@@ -7,6 +7,8 @@
 //! window never reports availability, and its Hello never claims the
 //! capability, so no traffic is ever gated on a Client kind.
 
+use std::mem;
+
 use crate::app::App;
 use mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE;
 
@@ -51,6 +53,9 @@ pub(in crate::app) struct WindowVideoState {
     /// The Owner's request that this Client's window host a playback run's mpv
     /// core.
     pub(in crate::app) core_request: Option<WindowVideoCoreRequest>,
+    /// A one-shot flag: the daemon-lost edge sets it so the Client stops the
+    /// window's video route and returns the stage to the still.
+    pub(in crate::app) stop_video_route: bool,
 }
 
 impl App {
@@ -90,6 +95,12 @@ impl App {
             socket_path,
             options,
         });
+    }
+
+    /// Take the one-shot stop flag the daemon-lost edge set, so the Client
+    /// stops the window's video route and returns the stage to the still.
+    pub fn take_stop_video_route(&mut self) -> bool {
+        mem::take(&mut self.window_video.stop_video_route)
     }
 
     /// Answer the Owner's core request for `run` (design D7): `Ok(())` when the

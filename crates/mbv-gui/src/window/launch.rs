@@ -59,7 +59,7 @@ use redock_guard::{RedockGuard, focus_lost};
 use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts, renders_on_gl};
 
 #[doc(inline)]
-pub use window_video::{StartVideoRoute, VideoFrameEvent};
+pub use window_video::{StartVideoRoute, StopVideoRouteEvent, VideoFrameEvent};
 
 mod attributes;
 mod document;
@@ -549,6 +549,8 @@ impl ApplicationHandler for MbvApplication {
                         self.render_video_frame();
                     } else if let Some(start) = event.downcast_ref::<StartVideoRoute>() {
                         self.start_video_route(&start.0);
+                    } else if event.downcast_ref::<StopVideoRouteEvent>().is_some() {
+                        self.stop_video_route_on_daemon_lost();
                     }
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
@@ -606,6 +608,29 @@ impl MbvApplication {
     /// and the next video run plays in an `mpv` child again.
     fn withdraw_video_route(&mut self) {
         self.core.video_route_available(false);
+    }
+
+    /// The daemon-lost edge (`add-gui-inline-video` design D7): the Owner link
+    /// is gone, so the route stops and the stage returns to the still.
+    fn stop_video_route_on_daemon_lost(&mut self) {
+        let Some(window_id) = self.current_window else {
+            return;
+        };
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
+        };
+        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
+        let facts = vdom.in_scope(ScopeId::ROOT, || {
+            Some((
+                try_consume_context::<VideoRoute>()?,
+                try_consume_context::<VideoStage>()?,
+            ))
+        });
+        let Some((route, stage)) = facts else {
+            return;
+        };
+        route.stop();
+        stage.set(vdom, None);
     }
 
     /// Host the run the Owner asked this window for (`add-gui-inline-video`

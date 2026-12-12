@@ -157,6 +157,7 @@ fn event_kind(event: &WindowEvent) -> &'static str {
         WindowEvent::TogglePinnedWindow => "toggle_pinned_window",
         WindowEvent::SetPinnedWindow { .. } => "set_pinned_window",
         WindowEvent::WindowVideoCoreRequest(_) => "window_video_core_request",
+        WindowEvent::StopVideoRoute => "stop_video_route",
         WindowEvent::FocusWindow { .. } => "focus_window",
     }
 }

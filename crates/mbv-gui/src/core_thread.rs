@@ -179,6 +179,11 @@ pub type WindowVideoSink = Box<dyn Fn(WindowVideoCoreRequest) + Send + 'static>;
 /// channel.
 pub type FocusWindowSink = Box<dyn Fn(WindowFocusRequest) + Send + 'static>;
 
+/// The edge that tells the window to stop its video route when the Owner link
+/// is lost (`add-gui-inline-video` design D7): `main` wires it to the window
+/// channel, and the window stops the route and clears the stage fact.
+pub type StopVideoRouteSink = Box<dyn Fn() + Send + 'static>;
+
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
 /// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
@@ -198,6 +203,7 @@ pub fn spawn(
     pin_toggle: PinnedWindowSink,
     window_video: WindowVideoSink,
     focus_window: FocusWindowSink,
+    stop_video_route: StopVideoRouteSink,
 ) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
@@ -236,6 +242,7 @@ pub fn spawn(
             pin_toggle,
             window_video,
             focus_window,
+            stop_video_route,
             &steps,
             waker_tx,
         );
@@ -254,6 +261,7 @@ fn attach_and_run(
     pin_toggle: PinnedWindowSink,
     window_video: WindowVideoSink,
     focus_window: FocusWindowSink,
+    stop_video_route: StopVideoRouteSink,
     steps: &LibraryOwnerSteps,
     waker: Sender<CoreInput>,
 ) {
@@ -277,6 +285,7 @@ fn attach_and_run(
                 pin_toggle,
                 window_video,
                 focus_window,
+                stop_video_route,
             );
             core.resume_after_attach(sent);
             if let Some(pinned) = pinned {
@@ -329,6 +338,8 @@ pub struct CoreThread {
     /// The edge that pushes the Owner's request that this window come forward
     /// (`add-gui-inline-video` design D16, D19).
     focus_window: FocusWindowSink,
+    /// The edge that stops the video route on a lost Owner link.
+    stop_video_route: StopVideoRouteSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -358,6 +369,7 @@ impl CoreThread {
         pin_toggle: PinnedWindowSink,
         window_video: WindowVideoSink,
         focus_window: FocusWindowSink,
+        stop_video_route: StopVideoRouteSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
@@ -418,6 +430,7 @@ impl CoreThread {
             pin_toggle,
             window_video,
             focus_window,
+            stop_video_route,
             pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),
@@ -610,6 +623,7 @@ impl CoreThread {
         // (`add-gui-inline-video` design D7): the App hands it out once, and
         // the window's answer crosses back on `CoreLink`.
         self.push_window_video_request();
+        self.push_stop_video_route();
         // The Owner's request that this window come forward reaches the window
         // after the tick that stored it (`add-gui-inline-video` design D19): the
         // App hands it out once, so two requests ahead of one drain are one
@@ -681,6 +695,14 @@ impl CoreThread {
             return;
         };
         (self.window_video)(request);
+    }
+
+    /// Push the daemon-lost stop to the window when the flag is set: the
+    /// window stops the video route and clears the stage's video fact.
+    fn push_stop_video_route(&mut self) {
+        if self.core.app_mut().take_stop_video_route() {
+            (self.stop_video_route)();
+        }
     }
 
     /// Push the Owner's request that this window come forward to the window

@@ -25,3 +25,8 @@ impl VideoFrameEvent {
 /// its own and the core and the render context are made there (D9).
 #[derive(Debug)]
 pub struct StartVideoRoute(pub WindowVideoCoreRequest);
+
+/// The embedder event the daemon-lost edge sends the shell to stop the video
+/// route and return the stage to the still (`add-gui-inline-video` design D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StopVideoRouteEvent;
