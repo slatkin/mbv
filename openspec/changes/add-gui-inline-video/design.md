@@ -377,6 +377,20 @@ window:
 Pin/Unpin re-dock. It works through winit alone, but it flickers and can move
 the window to another workspace. The user chose activation in place.
 
+*Verified in pinwin 0.5.2* (the locked tag `v0.5.2`, checkout `0259b95`,
+2026-12-12): the bind and its `activate` request pass through unchanged.
+`ClientRegistry::handle_bind` (`src/proxy/registry.rs:154`) sets handlers only
+on the interfaces it intercepts — the synthetic decoration manager, `xdg_wm_base`,
+and the decoration, viewporter, fractional-scale, `wl_shm`, dmabuf, syncobj,
+seat, and output binds — and forwards every other bind unchanged with
+`registry.send_bind(name, id)` at its tail (`src/proxy/registry.rs:236`);
+`xdg_activation_v1` is none of them, so its bind goes through with no handler
+set and requests on the bound object reach the compositor. The `activate`
+request carries the app's own `wl_surface` id, valid upstream because the
+window's surfaces forward (the pass-through path in
+`src/proxy/routing/xdg_surface.rs` `forward`, reached from `src/proxy/routing.rs`).
+pinwin is not changed.
+
 ### D14. Dependencies
 
 | Crate | Version | Features | Where | Why this version |

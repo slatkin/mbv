@@ -283,6 +283,47 @@ while a pinned surface is attached
 `PinwinHost` implementation over pinwin's embed host is the change's last
 wiring step, and a toggle through the real host may refuse until it lands.
 
+## One GUI window
+
+One `mbv` window attaches at a time (`add-gui-inline-video` design D16 to
+D19). The GUI Client advertises the `single-gui-window` capability in its
+hello, and the Owner — the one process every launch reaches — holds the rule.
+
+Before the window opens, `main` runs the launch check, right after the
+Owner-action flag branch: it takes `XDG_ACTIVATION_TOKEN` out of the
+environment (so no child inherits it) and connects as an `OwnerAction`-role
+request that sends `CtrlCmd::FocusGuiWindow` (`focus_local_gui_window` in
+`crates/mbv-remote-player`, with a 1 s read timeout so a hung Owner holds no
+launch). `CtrlEvent::GuiWindowFocused` ends the launch with exit 0;
+`CtrlEvent::NoGuiWindow`, a failed connect, an Owner without the capability,
+and a timeout put the token back and continue the normal startup, so winit
+applies it to the new window.
+
+Two launches that race past the check meet the Owner's rule instead: a second
+GUI hello while one is attached is refused with
+`DisconnectReason::GuiWindowAlreadyOpen`, the refused window quits with no
+toast and no notification (it shows nothing), and the attached one receives
+`CtrlEvent::FocusWindow` with the refused hello's activation token. The Tray's
+Open action runs the same rule: with a GUI Client attached it sends
+`FocusWindow` and starts no program; with none attached it starts `mbv` as
+before.
+
+The window comes forward in place (`src/window/activate.rs`). The core thread
+forwards the request as `WindowEvent::FocusWindow`, and the choice is the pure
+`activate::step` over four facts — pinned, panel hidden, token, global:
+
+- **Pinned:** a hidden panel shows through the existing toggle path, and a
+  shown panel does nothing. A layer-shell surface takes no activation.
+- **Unpinned with a token:** the window binds `xdg_activation_v1` over the
+  `wl_display` winit holds (`Backend::from_foreign_display` on the raw display
+  handle), activates its own `wl_surface` with the token on a binding that
+  lives only for that call, and roundtrips. pinwin's proxy forwards the bind
+  and the `activate` request unchanged, so the window is never re-created and
+  the video route and every window fact continue.
+- **Unpinned with no token, or a missing `xdg_activation_v1` global:** the
+  window asks the compositor for attention, and a failed bind logs one warning
+  and takes the same request.
+
 ## The bridge contract
 
 The core sends the window its updates on the window channel as `WindowEvent`
@@ -1255,6 +1296,65 @@ claimed closes it (D4); the collapse control's press runs the same toggle as
 the `z` chord.
 No surface paints the now-playing status word (D5): the footer carries no
 status fact, and the `playback` section no longer carries one.
+
+## The window's video route
+
+With the "Video in window" setting on (`video_in_window` in the `[mpv]`
+section), a video run of the local playback hosts its mpv core in the GUI
+process instead of an Owner child, and the stage paints the run's frames
+(`add-gui-inline-video` design D1 to D12). The route is a run host, not a
+`PlaybackOutput` variant: `PlaybackOutput::Local` stays the active output, and
+everything after the IPC connect is the existing run. The Owner holds the
+route only while the GUI Client advertises the `window-video-route`
+capability and the setting is on; the offer and its withdrawal ride the ctrl
+connection (`App::set_window_video_route_offer`), and a disconnect clears it.
+
+The route (`src/window/video_route.rs`) is a root-scope context (`VideoRoute`)
+beside the other root contexts, so a Pin or Unpin re-dock keeps it with the
+`VirtualDom`. It holds the run it hosts: the core (`libmpv2::Mpv`, made from
+the Owner's request), the GL render context with its framebuffer and texture,
+the video's aspect ratio, and the stage's mounted flag. A route worker thread
+runs the core's event loop — the shutdown watch, `dwidth` and `dheight`, and
+the pointer commands the stage forwards (`mouse`, `keydown MBTN_LEFT`,
+`keyup MBTN_LEFT`) — and it is the only thread that calls the core's normal
+API.
+
+The render path (`video_route/render.rs`) runs on the main thread. libmpv's
+update callback sends the window's `VideoFrameEvent` embedder event, and
+`proxy_wake_up` answers it by calling `VideoRoute::frame`: it locks the
+window's GL `AdapterContext` (the context is current), renders the frame mpv
+announced into the route's framebuffer, and binds framebuffer 0 again before
+the window's own wgpu work continues. A drawn frame with a stage mounted asks
+for one redraw; with no stage mounted, the frame still renders — at the hidden
+2×2 extent (`video_route/render.rs` `HIDDEN_EXTENT`, two pixels so a 4:2:0
+chroma plane is still a whole pixel) — because mpv's video output waits for
+each render: a skipped one logs and drops frames. The two pixels keep the
+video output consuming frames and keeping its pace, so the audio and the
+position continue either way.
+
+The stage widget (`src/window/components/queue_playback_panel/video_stage.rs`)
+is a `blitz_dom::Widget` on the media box's `object` element. `ArtStage` paints
+it in place of `ArtImage` while the route's core has video (`dwidth` > 0); the
+compact strip and the rail keep the still. Its `intrinsic_sizes` gives the box
+the video's aspect ratio, its `paint` reports the box's physical pixels to the
+route and paints the registered texture, and its `handle_event` forwards
+pointer moves and left presses in the texture's pixel space, so mpv's own OSD
+hit tests line up. This Blitz revision calls neither `Widget::connected` nor
+`Widget::disconnected` (`blitz-dom` 0.3.0-beta.6 has no caller), so the
+mounted flag is the widget's paint and its drop.
+
+While the stage paints video, `ArtStage` sets `data-video` on the stage, and
+`assets/app.css` hides the top layer (the chips and the badge) and the bottom
+layer (the scrim and the controls) unless the stage is hovered or the playback
+is paused — the same mechanism `data-auto-hide` uses, with the top layer
+included. The core's auto-hide choice is untouched.
+
+The route is offered only while the renderer is active on wgpu's GL backend.
+`main` sets `WGPU_BACKEND=gl` before any thread spawns, unless the user set it,
+and an override to Vulkan leaves the setting with no effect: the runs play on
+mpv's own window as before. The GL backend is chosen whether or not the setting
+is on, because the backend is picked once at start and the setting changes at
+run time.
 
 ## The Status bar in the footer line
 

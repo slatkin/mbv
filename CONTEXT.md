@@ -208,7 +208,7 @@ The desktop status icon shown by a Local process. It gives playback controls and
 _Avoid_: systray, status icon, indicator, mbvd tray
 
 ### Owner action
-A user action the Owner process runs on request. The request comes from the Tray or from a CLI flag of a Local program, for example `mbv --toggle`. The request is not a Client. It attaches to no queue and holds no playback. Pin or Unpin is the first Owner action (code `OwnerAction::SwapPanel`, wire name `swap-panel`). Open is the second (code `OwnerAction::Open`): it starts a GUI Client window. Show or hide the newest pinned surface is the third (code `OwnerAction::TogglePanel`, CLI flag `mbv --toggle`).
+A user action the Owner process runs on request. The request comes from the Tray or from a CLI flag of a Local program, for example `mbv --toggle`. The request is not a Client. It attaches to no queue and holds no playback. Pin or Unpin is the first Owner action (code `OwnerAction::SwapPanel`, wire name `swap-panel`). Open is the second (code `OwnerAction::Open`): with no GUI Client attached it starts a GUI Client window; with one attached it brings the attached window forward instead — it sends the window's ctrl link a focus request and starts no program. Show or hide the newest pinned surface is the third (code `OwnerAction::TogglePanel`, CLI flag `mbv --toggle`).
 _Avoid_: owner command, daemon action, admin action
 
 ### Player endpoint
