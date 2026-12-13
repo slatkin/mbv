@@ -1388,14 +1388,15 @@ nothing to do — and reads the stage box's rectangle
 events and takes the surface's step over the facts the window holds: a moved
 box moves the subsurface (`set_position` — window-surface state, which lands
 with the window's present in the same frame), and a box that changed size, or
-a fresh map, puts the subsurface in sync mode and asks the render thread for
-the new size (the buffer in physical pixels, the viewport destination in
-logical pixels). The thread renders the current frame, also when paused, and
-commits, and the window waits for that commit for at most 32 ms. In sync mode
-the compositor holds the commit until the window's next commit, so the box and
-the video change in the same frame; past the wait the window presents, and the
-video takes its new size one frame later. A redraw that finds the size
-unchanged returns the subsurface to desync mode.
+a fresh map, takes its size in two parts. The window sets the viewport's
+destination in logical pixels, commits the video surface, and the render
+thread takes the buffer in physical pixels, draws the frame it has at that
+size, and swaps. The route puts the subsurface in sync mode for the resize, so
+the compositor holds the video surface's commit until the window's next
+commit: the new destination reaches the compositor in the same frame as the
+box, and the buffer the surface holds then scales to it. The window waits for
+no frame. A redraw that finds the size unchanged returns the subsurface to
+desync mode.
 
 A Pin or Unpin re-dock makes a new window surface. The video surface, the EGL
 objects, and the render context stay; only the subsurface is made again on the

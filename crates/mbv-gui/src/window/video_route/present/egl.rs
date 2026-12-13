@@ -149,8 +149,9 @@ impl Egl {
         }
     }
 
-    /// Put the frame on the surface (design D9): the swap commits the buffer,
-    /// and the viewport's destination with it.
+    /// Put the frame on the surface (design D9): the swap commits the buffer it
+    /// drew. The box's destination is the main thread's, and the window's own
+    /// commit carries both (design D11).
     pub(super) fn swap_buffers(&self) -> Result<(), egl::Error> {
         self.instance.swap_buffers(self.display, self.surface)
     }

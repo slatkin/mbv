@@ -32,10 +32,11 @@
 //! window surface, the `wl_egl_window`, the GL context, and the EGL display go
 //! after it. The route joins this thread before the core drops.
 //!
-//! What the main thread calls: [`Present::show`] with the box's two sizes and
-//! the reply channel whose answer is that frame's commit, [`Present::hide`], and
-//! [`Present::end`]. The route forwards the first two to the window through
-//! `VideoRoute`, where task 14.5's geometry step reads them.
+//! What the main thread calls: [`Present::show`] with the box's buffer size,
+//! [`Present::hide`], and [`Present::end`]. The route forwards the first two to
+//! the window through `VideoRoute`, where task 14.5's geometry step reads them.
+//! The box's destination is no command of this thread's: the main thread sets it
+//! on the video surface and commits it (design D11).
 
 use std::ffi::c_void;
 use std::sync::Arc;
@@ -48,7 +49,6 @@ use libmpv2::render::{
 };
 use wayland_client::backend::ObjectId;
 use wayland_egl::WlEglSurface;
-use wayland_protocols::wp::viewporter::client::wp_viewport;
 
 use self::egl::{Egl, ProcContext};
 use super::{Extent, RouteError};
@@ -96,8 +96,7 @@ impl Display {
 }
 
 /// What the thread presents into (design D9): the video surface it makes its
-/// `wl_egl_window` on, the viewport that sizes that surface to the stage box,
-/// and the window's own display. The route builds it from its
+/// `wl_egl_window` on, and the window's own display. The route builds it from its
 /// [`VideoSurface`](super::surface::VideoSurface).
 pub(super) struct Target {
     /// The window's `wl_display`, which the EGL display is made from.
@@ -105,9 +104,6 @@ pub(super) struct Target {
     /// The video surface's own `wl_surface`, which the `wl_egl_window` is made
     /// on.
     pub(super) surface: ObjectId,
-    /// The video surface's `wp_viewport`, sized from this thread so that the
-    /// destination commits with the frame's own swap (design D9, D11).
-    pub(super) viewport: wp_viewport::WpViewport,
 }
 
 /// The run's render thread (design D2, D9): its commands' channel and its
@@ -122,14 +118,8 @@ pub(super) struct Present {
 
 /// What one command asks the thread for (design D9).
 enum Command {
-    /// Present the stage box: its physical buffer size, the logical size its
-    /// viewport takes, and the channel answered once the frame at that size is
-    /// committed.
-    Show {
-        buffer: Extent,
-        logical: Extent,
-        reply: Sender<()>,
-    },
+    /// Present the stage box at its physical buffer size.
+    Show { buffer: Extent },
     /// Show no picture: two pixels, still drawing on wakes.
     Hide,
     /// mpv's update callback says a frame is waiting, or the display state
@@ -183,18 +173,13 @@ impl Present {
         }
     }
 
-    /// Present the box at `buffer`'s physical pixels, sized by the viewport to
-    /// `logical` (design D9, D11), and answer when that frame is committed. The
-    /// answer's arrival is what the redraw's bounded wait for a resize reads.
-    #[must_use]
-    pub(super) fn show(&self, buffer: Extent, logical: Extent) -> Receiver<()> {
-        let (reply, answered) = mpsc::channel();
-        let _ = self.inputs.send(Command::Show {
-            buffer,
-            logical,
-            reply,
-        });
-        answered
+    /// Present the box at `buffer`'s physical pixels (design D9, D11): the
+    /// surface's destination is the main thread's, so this thread resizes the
+    /// `wl_egl_window`, draws the frame it has at the new size, and swaps. The
+    /// swap and the main thread's destination commit land in the same frame,
+    /// because a resize leaves the subsurface in sync mode.
+    pub(super) fn show(&self, buffer: Extent) {
+        let _ = self.inputs.send(Command::Show { buffer });
     }
 
     /// Show no picture while keeping mpv's pace (design D9): the buffer shrinks
@@ -235,11 +220,7 @@ fn run(
     wake: Sender<Command>,
     started: &Sender<Started>,
 ) {
-    let Target {
-        display,
-        surface,
-        viewport,
-    } = target;
+    let Target { display, surface } = target;
     let window = match WlEglSurface::new(surface, HIDDEN.width, HIDDEN.height) {
         Ok(window) => window,
         Err(error) => {
@@ -281,7 +262,7 @@ fn run(
     if started.send(Started::Made).is_err() {
         return;
     }
-    serve(&egl, &context, &viewport, input);
+    serve(&egl, &context, input);
 }
 
 /// Make mpv's render context on this thread (design D9): the OpenGL API, EGL's
@@ -306,12 +287,7 @@ fn make_context<'a>(
 
 /// The thread's loop (design D9): a shown box, a hidden one, and mpv's wakes,
 /// until the run's end.
-fn serve(
-    egl: &Egl,
-    context: &RenderContext<'_>,
-    viewport: &wp_viewport::WpViewport,
-    input: &Receiver<Command>,
-) {
+fn serve(egl: &Egl, context: &RenderContext<'_>, input: &Receiver<Command>) {
     let mut current = HIDDEN;
     for command in input {
         match command {
@@ -321,19 +297,10 @@ fn serve(
                 current = HIDDEN;
                 egl.resize(current);
             }
-            Command::Show {
-                buffer,
-                logical,
-                reply,
-            } => {
+            Command::Show { buffer } => {
                 current = buffer;
                 egl.resize(current);
-                // The destination is surface state, not a request of its own:
-                // the swap below commits it with the frame at the new size, so
-                // the box and the video change together (design D9, D11).
-                viewport.set_destination(logical.width, logical.height);
                 draw(egl, context, current, true);
-                let _ = reply.send(());
             }
         }
     }

@@ -18,6 +18,12 @@
 //! subsurface, and mapped again — on a new window surface after a Pin/Unpin
 //! re-dock — by making a new one, at the last position.
 //!
+//! The box's destination is set here, on the main thread, and committed here
+//! (design D11). The render thread never sets it: a resize leaves the subsurface
+//! in sync mode, so the compositor applies this commit with the window's own
+//! next commit, and the buffer the surface has then is scaled to the new box in
+//! the frame that moves the hole. The window waits for no frame.
+//!
 //! The decisions are [`step`], a pure function of the facts the window holds at
 //! each redraw, so every outcome is testable without a display.
 
@@ -31,6 +37,7 @@ use wayland_client::protocol::{
 use wayland_client::{Connection, EventQueue, Proxy as _};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
+use super::Extent;
 use super::RouteError;
 use super::present::{Display, Target};
 use crate::window::wayland::{NoEvents, foreign_connection, wayland_pointer};
@@ -221,13 +228,13 @@ impl VideoSurface {
         Ok(video)
     }
 
-    /// The render thread's target (design D9): the surface's own id, the
-    /// viewport it is sized with, and the window's `wl_display` (task 14.4).
+    /// The render thread's target (design D9): the surface's own id and the
+    /// window's `wl_display` (task 14.4). The destination stays here, on the main
+    /// thread (design D11).
     pub(crate) fn target(&self) -> Target {
         Target {
             display: Display::new(self.display),
             surface: self.surface.id(),
-            viewport: self.viewport.clone(),
         }
     }
 
@@ -271,6 +278,18 @@ impl VideoSurface {
             mapped.subsurface.set_position(x, y);
             self.flush();
         }
+    }
+
+    /// Size the video to the stage box (design D11): the viewport's destination
+    /// in surface coordinates, then the surface's own commit. The subsurface is
+    /// in sync mode on a resize, so the compositor applies that commit with the
+    /// window's next one: the buffer the surface holds then is scaled to the new
+    /// box in the frame that moves the hole. A freshly mapped surface takes its
+    /// destination here too, in desync mode, before the window presents.
+    pub(crate) fn set_destination(&mut self, logical: Extent) {
+        self.viewport.set_destination(logical.width, logical.height);
+        self.surface.commit();
+        self.flush();
     }
 
     /// Put the subsurface in sync mode for a resize, or back in desync mode

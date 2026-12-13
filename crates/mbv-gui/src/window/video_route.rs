@@ -37,7 +37,6 @@ use std::ffi::c_void;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 use dioxus_native::prelude::{ReadableExt as _, Signal, VirtualDom, WritableExt as _};
 use mbv_client_core::WindowVideoCoreRequest;
@@ -101,11 +100,6 @@ pub const STAGE_BOX_ID: &str = "mbv-video-box";
 /// never made its video surface (design D9). The Owner shows it as the run's
 /// error.
 const NO_SURFACE_REASON: &str = "the window has no video surface to present on";
-
-/// The longest a redraw waits for the render thread's commit of a frame at the
-/// box's new size (design D11): past it the window presents, and the video takes
-/// its new size one frame later.
-const RESIZE_WAIT: Duration = Duration::from_millis(32);
 
 /// Whether this redraw's step leaves the video surface mapped (design D9): the
 /// outcomes that show the box, and so the only ones a size may be asked on.
@@ -320,23 +314,6 @@ impl VideoRoute {
         Ok(())
     }
 
-    /// Ask the run's render thread for the stage box's size (design D9, D11):
-    /// `buffer` is the box's physical pixels and `logical` its size in surface
-    /// coordinates. The answer channel is answered once the frame at that size
-    /// is committed, which is the redraw's bounded wait. `None` while the route
-    /// hosts no run.
-    #[must_use]
-    pub fn resize_video(&self, buffer: Extent, logical: Extent) -> Option<Receiver<()>> {
-        Some(
-            self.state
-                .borrow()
-                .run
-                .as_ref()?
-                .present
-                .show(buffer, logical),
-        )
-    }
-
     /// Show no picture while the run keeps playing (design D9, D11): the stage
     /// unmounted, so its subsurface is unmapped and a swap must not wait for a
     /// frame callback. A route with no run does nothing.
@@ -359,8 +336,9 @@ impl VideoRoute {
     /// Take this redraw's step on the video surface (design D9, D11) over the
     /// facts the window holds: whether a stage widget is mounted, whether the
     /// panel is fully shown, the window the redraw presents, and whether the
-    /// stage box changed size since the last redraw. `Step::Sync` is the resize
-    /// whose commit the caller waits for (task 14.4).
+    /// stage box changed size since the last redraw. `Step::Sync` is a resize,
+    /// which holds the video surface's commit until the window's own (task
+    /// 14.4).
     pub(crate) fn surface_step(
         &self,
         mounted: bool,
@@ -412,9 +390,9 @@ impl VideoRoute {
     /// The surface's events drain first, so no event piles up between redraws.
     /// Then the redraw takes its surface step over the facts the window holds, a
     /// moved box moves the subsurface, and a changed — or a freshly mapped — box
-    /// asks the render thread for the new size and waits for that frame's commit
-    /// no longer than [`RESIZE_WAIT`]. A stage that went hides the video once, so
-    /// the run keeps its pace with no picture.
+    /// takes the new size here: the surface's destination on this thread, and the
+    /// render thread's buffer. No frame is waited for. A stage that went hides
+    /// the video once, so the run keeps its pace with no picture.
     pub(crate) fn follow_stage(
         &self,
         stage: Option<StageBox>,
@@ -435,7 +413,7 @@ impl VideoRoute {
             // pixels, so an unmapped surface holds no box-sized buffer (design
             // D9).
             if shows(step) && (placed || resized) {
-                self.resize_and_wait(stage);
+                self.size_video(stage);
             }
         }
         self.set_shown(mounted);
@@ -457,19 +435,16 @@ impl VideoRoute {
         change
     }
 
-    /// Ask the render thread for the box's two sizes and wait, once, for that
-    /// frame's commit (design D11): past [`RESIZE_WAIT`] the window presents, and
-    /// the video takes its new size one frame later.
-    fn resize_and_wait(&self, stage: StageBox) {
-        let Some(answer) = self.resize_video(stage.buffer, stage.logical) else {
-            return;
-        };
-        if let Err(error) = answer.recv_timeout(RESIZE_WAIT) {
-            tracing::debug!(
-                target: "gui_video",
-                error = %error,
-                "the frame at the box's new size was not committed in time"
-            );
+    /// Give the video the box's size (design D9, D11): the surface's destination
+    /// in surface coordinates, on this thread and committed with the window's
+    /// own, and the render thread's buffer in physical pixels.
+    fn size_video(&self, stage: StageBox) {
+        let mut held = self.state.borrow_mut();
+        if let Some(video) = held.surface.as_mut() {
+            video.set_destination(stage.logical);
+        }
+        if let Some(run) = held.run.as_ref() {
+            run.present.show(stage.buffer);
         }
     }
 

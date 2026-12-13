@@ -17,8 +17,8 @@ pub(crate) enum Change {
     /// The box moved: the subsurface takes the new position, which is window
     /// surface state and lands with this redraw's present.
     Move,
-    /// The box changed size: the render thread takes the new buffer and the
-    /// viewport the new destination.
+    /// The box changed size: the surface takes the new destination and the
+    /// render thread the new buffer.
     Resize,
     /// The box is new, or moved and changed size at once: both of the above.
     Both,
@@ -26,7 +26,7 @@ pub(crate) enum Change {
 
 /// The change from the box the last redraw read to the one this redraw read
 /// (design D11). A first box is [`Change::Both`]: the subsurface has to be put
-/// at the box and the render thread told its size.
+/// at the box and the video told its size.
 #[must_use]
 pub(crate) fn change(last: Option<StageBox>, now: StageBox) -> Change {
     let Some(last) = last else {

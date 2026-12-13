@@ -387,14 +387,15 @@ nothing to do) and reads the stage box's rectangle
 - A moved box moves the subsurface (`set_position`). The position is state of
   the window surface, so it takes effect with the window's present in that same
   redraw.
-- A resized box puts the subsurface in sync mode and asks the render thread
-  for the new size. The thread resizes the `wl_egl_window` and the viewport,
-  renders the current frame (also when paused), and commits. In sync mode the
-  compositor holds that commit until the window's next commit, so the window
-  waits for the thread's commit, for one bounded time, before it presents. The
-  box and the video then change in the same frame. Past that time the frame
-  presents, and the video takes its new size one frame later. When a redraw
-  finds the size unchanged, the subsurface goes back to desync mode.
+- A resized box puts the subsurface in sync mode, and the window sets the
+  viewport's destination in surface coordinates and commits the video surface.
+  The render thread takes the buffer in physical pixels, resizes the
+  `wl_egl_window`, draws the current frame (also when paused), and swaps. In
+  sync mode the compositor holds the video surface's commit until the window's
+  next commit, so the destination reaches the compositor in the same frame as
+  the box, and the buffer the surface holds then scales to it. The window waits
+  for no frame. When a redraw finds the size unchanged, the subsurface goes back
+  to desync mode.
 
 `ArtStage` paints the widget in the media box in place of `ArtImage` while the
 route's core has video (`dwidth` > 0). The compact strip and the rail keep
@@ -542,9 +543,9 @@ read of D10.
   window include pre-multiplied alpha), and offers itself only then; otherwise
   the video plays in mpv's own window.
 - [The video and the box move a frame apart] → A move is window-surface
-  state and goes with the window's present. A resize uses sync mode and one
-  bounded wait (D11); past it the video takes its size one frame late, at its
-  place.
+  state and goes with the window's present. A resize uses sync mode, so the
+  destination and the box reach the compositor together (D11); the buffer may
+  be one frame behind, and it scales to the box meanwhile.
 - [pinwin's slide crops the panel but not the video] → The video surface is
   unmapped while the panel is not fully shown (D9).
 - [An unmapped video surface stops mpv's swaps] → The swap interval is 0
@@ -556,9 +557,8 @@ read of D10.
 - [A re-dock gives the window a new surface] → Only the `wl_subsurface` is
   made again; the video surface, the EGL objects, and the render context stay
   (D9). The run does not end.
-- [mpv's render thread falls behind] → It is its own thread; the window's
-  main thread never waits for a frame, except for the one bounded wait of a
-  resize (D11).
+- [mpv's render thread falls behind] → It is its own thread, and the window's
+  main thread never waits for a frame.
 - [The user's `mpv.conf` sets options that conflict with the route] → D3
   sets `vo=libmpv` again after init. Other user options apply as they do to a
   child.
