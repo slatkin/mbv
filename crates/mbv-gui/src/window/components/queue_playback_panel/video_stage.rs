@@ -2,11 +2,13 @@
 //! media box paints in place of the still while the route's core has video.
 //!
 //! The widget is one `blitz_dom::Widget` on the media box's `object` element. It
-//! paints nothing: the picture is the route's own Wayland surface under the
+//! paints no picture: the picture is the route's own Wayland surface under the
 //! window (design D9), not a texture the window's renderer samples, so the box
-//! is the hole the picture shows through. What the widget still does is mark the
-//! stage mounted, and forward the pointer to the route's worker so mpv's own
-//! OSD hit tests line up with the box.
+//! is the hole the picture shows through. Its paint clears the box — a layer
+//! composed with `Copy` over a fully transparent fill — so the window is
+//! transparent there and the stage overlay painted after it composes over the
+//! video. What the widget still does is mark the stage mounted, and forward the
+//! pointer to the route's worker so mpv's own OSD hit tests line up with the box.
 //!
 //! The route keeps the run, not the widget (design D2): a stage that unmounts
 //! only clears the route's mounted flag, so the core plays on.
@@ -20,12 +22,14 @@
 //! The widget never asks for a redraw of its own: the picture is not the
 //! window's to paint.
 
-use anyrender::RenderContext;
 use anyrender::recording::Scene;
+use anyrender::{AntiAliasing, PaintScene as _, RenderContext};
 use blitz_dom::Widget;
 use blitz_dom::node::ComputedStyles;
 use blitz_traits::events::{MouseEventButton, UiEvent};
 use dioxus_native::CustomWidgetAttr;
+use kurbo::{Affine, Rect};
+use peniko::{BlendMode, Color, Compose, Fill, Mix};
 
 use crate::window::video_route::{Pointer, VideoRoute};
 
@@ -90,20 +94,42 @@ impl Widget for VideoWidget {
         self.route.pointer(pointer);
     }
 
-    /// The box's paint (design D11): an empty scene. The picture is the route's
-    /// own surface below the window (design D9), so the window has nothing to
-    /// draw here; a box that paints is a mounted stage, which is the fact the
-    /// paint reports.
+    /// The box's paint (design D11): the box clears itself rather than drawing.
+    /// A layer composed with `Copy` replaces what the window painted under the
+    /// box with a fully transparent fill, so the window's surface is transparent
+    /// there and the video below shows through; the stage's overlay layers, which
+    /// the window paints after this one, compose over the video. A box that
+    /// paints is a mounted stage, which is the fact the paint reports.
     fn paint(
         &mut self,
         _render_ctx: &mut dyn RenderContext,
         _styles: &ComputedStyles,
-        _width: u32,
-        _height: u32,
+        width: u32,
+        height: u32,
         scale: f64,
     ) -> Scene {
         self.scale = scale;
         self.route.set_mounted(true);
-        Scene::new()
+        let box_ = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let mut scene = Scene::new();
+        scene.push_layer(
+            Fill::NonZero,
+            BlendMode::new(Mix::Normal, Compose::Copy),
+            1.0,
+            Affine::IDENTITY,
+            &box_,
+            None,
+            None,
+        );
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::TRANSPARENT,
+            None,
+            &box_,
+            AntiAliasing::Disabled,
+        );
+        scene.pop_layer();
+        scene
     }
 }

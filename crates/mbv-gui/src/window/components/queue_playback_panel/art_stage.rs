@@ -39,7 +39,7 @@ use crate::window::components::track_chips::TrackChips;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
-use crate::window::video_route::{VideoRoute, VideoStage};
+use crate::window::video_route::{STAGE_BOX_ID, VideoRoute, VideoStage};
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
 use super::video_stage::video_frame;
@@ -237,6 +237,9 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
 /// its stage mounted and each unmount reports it gone. The window's route comes
 /// from the root scope (design D8); a tree with no route paints the box the
 /// loading reference reserves, so the column's height never collapses.
+///
+/// The `object` carries a fixed `id`, which is how the redraw finds the box's
+/// rectangle in the document before it presents (design D11).
 #[component]
 fn VideoFrame() -> Element {
     let route = try_consume_context::<VideoRoute>();
@@ -250,7 +253,11 @@ fn VideoFrame() -> Element {
     let frame = use_hook(move || route.map(video_frame));
     match frame {
         Some(frame) => rsx! {
-            object { "data": frame, style: format!("width: 100%; aspect-ratio: {ratio};") }
+            object {
+                id: "{STAGE_BOX_ID}",
+                "data": frame,
+                style: format!("width: 100%; aspect-ratio: {ratio};"),
+            }
         },
         None => rsx! {
             div { style: "width: 100%; aspect-ratio: 16 / 9;" }

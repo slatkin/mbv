@@ -140,6 +140,11 @@ libmpv2 = { version = "=7.0.1" }
 # `RenderContext` and the `Scene` its `paint` takes and returns. The version
 # `vello-gpu` builds with, so the trait and the renderer are one copy.
 anyrender = { version = "=0.15.1" }
+# The stage box's transparent layer (`add-gui-inline-video` design D11): the
+# `BlendMode` and `Compose::Copy` that clear the box, the `Color` it fills with,
+# and the `Fill` rule. The version `anyrender` builds with, so the widget's
+# scene and the renderer read one set of paint types.
+peniko = { version = "=0.6.1" }
 # The scene's geometry (`add-gui-inline-video` design D11) and the paint tests'
 # paths, as the window stack already builds them (`Cargo.lock`), so the widget's
 # scene and the renderer's painter are one set of types.

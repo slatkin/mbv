@@ -3544,6 +3544,7 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "parley",
+ "peniko",
  "pinwin",
  "rstest",
  "serde_json",

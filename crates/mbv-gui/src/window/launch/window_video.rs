@@ -22,11 +22,12 @@ pub struct StopVideoRouteEvent;
 impl MbvApplication {
     /// Offer the Owner the window's video route, once per launch (design D8,
     /// D10). The facts the offer rests on are read here and logged with the
-    /// outcome, so a launch says why the route is on or off. The alpha fact is
-    /// the capability the renderer's own surface was configured on, so the offer
-    /// waits for the device the renderer makes during its first frame. The route
-    /// shows no video until mpv's own surface and render thread exist (design
-    /// D9, tasks 14.3 to 14.5), so the offer still says no.
+    /// outcome, so a launch says why the route is on or off. The offer is what
+    /// [`support::support`] decides: the compositor's globals, and a window
+    /// surface whose modes include the pre-multiplied alpha the renderer asked
+    /// its own surface for. That alpha fact needs the device the renderer makes
+    /// during its first frame, so the offer waits for the first redraw that finds
+    /// the renderer active.
     pub(super) fn offer_video_route_when_ready(&mut self) {
         if self.video_route_offer.is_some() {
             return;
@@ -43,7 +44,8 @@ impl MbvApplication {
         };
         let facts = support::facts(&*window, &device);
         let offer = support::support(facts);
-        self.video_route_offer = Some(false);
+        let offered = offer == support::Support::Offered;
+        self.video_route_offer = Some(offered);
         tracing::info!(
             target: "gui_video",
             globals = ?facts.globals,
@@ -51,8 +53,7 @@ impl MbvApplication {
             offer = ?offer,
             "the window's video route support"
         );
-        // Task 14.5 offers `offer == support::Support::Offered` here.
-        self.core.video_route_available(false);
+        self.core.video_route_available(offered);
     }
 
     /// The window goes away (`add-gui-inline-video` design D8): the route offer

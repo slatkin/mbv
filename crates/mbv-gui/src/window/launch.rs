@@ -64,6 +64,7 @@ mod document;
 mod redock_guard;
 mod renderer;
 mod shell_events;
+mod video_geometry;
 mod window_video;
 
 /// The first window before its attributes are decided (`gui-pin-window` design
@@ -498,6 +499,14 @@ impl ApplicationHandler for MbvApplication {
         // drops the window and the loop ends (`add-gui-inline-video` design D8).
         if matches!(event, WinitWindowEvent::CloseRequested) {
             self.withdraw_video_route();
+        }
+        // `This crate:` the video stage's geometry step runs before the shell's
+        // own redraw of the current window (`add-gui-inline-video` design D11):
+        // it resolves the layout the redraw paints, reads the stage box, and
+        // moves, sizes, or hides the video surface, so the box and the video
+        // change in the frame the redraw presents.
+        if redraw && self.current_window == Some(window_id) {
+            self.follow_video_stage(window_id);
         }
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).

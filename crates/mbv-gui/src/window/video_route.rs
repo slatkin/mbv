@@ -17,10 +17,9 @@
 //!
 //! The picture is not the window's to draw (design D9): mpv renders it into a
 //! Wayland surface of its own, below the window, and the compositor puts the two
-//! together. The render thread that draws it is `present` (task 14.4); tasks
-//! 14.5 and 14.6 drive its surface from the window's redraw. Until the widget's
-//! paint, the geometry step, and the offer land, the window offers no route
-//! (`launch::MbvApplication::offer_video_route_when_ready`).
+//! together. The render thread that draws it is `present` (task 14.4); the
+//! redraw drives its surface with [`VideoRoute::follow_stage`] (task 14.5), and
+//! task 14.6 supplies the panel's slide as one of that step's facts.
 //!
 //! What the window calls:
 //!
@@ -29,15 +28,16 @@
 //!   [`VideoRoute::poll`] and [`VideoRoute::aspect`];
 //! - the stage widget reports its mounted flag with [`VideoRoute::set_mounted`]
 //!   and forwards the pointer with [`VideoRoute::pointer`];
-//! - the redraw sizes and hides the video with [`VideoRoute::resize_video`] and
-//!   [`VideoRoute::hide_video`], and drains the surface's events with
-//!   [`VideoRoute::drain`].
+//! - the redraw follows the stage box with [`VideoRoute::follow_stage`], which
+//!   drains the surface's events, maps it, moves it, sizes the video, and hides
+//!   it while no stage is mounted.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use dioxus_native::prelude::{ReadableExt as _, Signal, VirtualDom, WritableExt as _};
 use mbv_client_core::WindowVideoCoreRequest;
@@ -45,10 +45,12 @@ use mbv_client_core::WindowVideoCoreRequest;
 use crate::window::input::f32_from_f64;
 
 use self::core::{Core, Report};
+use self::geometry::{Change, change};
 use self::present::{Present, Target};
 use self::surface::{Facts, Step, VideoSurface};
 
 mod core;
+mod geometry;
 mod options;
 mod present;
 mod surface;
@@ -65,10 +67,49 @@ pub struct Extent {
     pub height: i32,
 }
 
+/// The stage box as one redraw read it (design D11): where the media box's
+/// `object` sits in the window, how big it is in surface coordinates, and the
+/// physical pixels the render thread draws at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageBox {
+    /// The box's top-left corner in window-surface coordinates.
+    pub position: (i32, i32),
+    /// The box's size in surface coordinates: the viewport's destination.
+    pub logical: Extent,
+    /// The box's size in physical pixels: the render thread's buffer.
+    pub buffer: Extent,
+}
+
+impl StageBox {
+    /// The box's size, whichever of its two measures moved (design D11): a
+    /// scale change moves the buffer alone, and a box change moves the logical
+    /// size.
+    #[must_use]
+    fn size(&self) -> (Extent, Extent) {
+        (self.logical, self.buffer)
+    }
+}
+
+/// The `id` the stage's video box carries (design D11), so the redraw finds the
+/// box's rectangle in the document.
+pub const STAGE_BOX_ID: &str = "mbv-video-box";
+
 /// Why a run the window asked to host has no picture to draw on: a window that
 /// never made its video surface (design D9). The Owner shows it as the run's
 /// error.
 const NO_SURFACE_REASON: &str = "the window has no video surface to present on";
+
+/// The longest a redraw waits for the render thread's commit of a frame at the
+/// box's new size (design D11): past it the window presents, and the video takes
+/// its new size one frame later.
+const RESIZE_WAIT: Duration = Duration::from_millis(32);
+
+/// Whether this redraw's step leaves the video surface mapped (design D9): the
+/// outcomes that show the box, and so the only ones a size may be asked on.
+#[must_use]
+fn shows(step: Step) -> bool {
+    matches!(step, Step::Map | Step::Reparent | Step::Sync | Step::Desync)
+}
 
 /// One pointer command the stage widget forwards to the core (design D8, D11).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,6 +174,12 @@ struct RouteState {
     mounted: bool,
     /// The window's video surface, while the window hosts one (design D9).
     surface: Option<VideoSurface>,
+    /// The stage box the last redraw read (design D11), so a redraw does only
+    /// what changed.
+    stage: Option<StageBox>,
+    /// Whether the render thread was last asked to show the video (design D9):
+    /// a stage that goes hides it once, and a stage that mounts shows it.
+    shown: bool,
 }
 
 /// One hosted run: the render thread, the core, and the worker's report
@@ -362,6 +409,85 @@ impl VideoRoute {
     pub fn move_surface(&self, x: i32, y: i32) {
         if let Some(video) = self.state.borrow_mut().surface.as_mut() {
             video.set_position(x, y);
+        }
+    }
+
+    /// One redraw's geometry step (design D11): `stage` is the box the redraw
+    /// read, `None` while no stage widget is painted; `panel_shown` is whether
+    /// pinwin shows the panel whole, and `window` the `wl_surface` the window
+    /// holds now.
+    ///
+    /// The surface's events drain first, so no event piles up between redraws.
+    /// Then the redraw takes its surface step over the facts the window holds, a
+    /// moved box moves the subsurface, and a changed — or a freshly mapped — box
+    /// asks the render thread for the new size and waits for that frame's commit
+    /// no longer than [`RESIZE_WAIT`]. A stage that went hides the video once, so
+    /// the run keeps its pace with no picture.
+    pub fn follow_stage(&self, stage: Option<StageBox>, panel_shown: bool, window: *mut c_void) {
+        self.drain();
+        let mounted = self.state.borrow().mounted;
+        let change = self.record(stage);
+        let resized = matches!(change, Change::Resize | Change::Both);
+        let step = self.surface_step(mounted, panel_shown, window, resized);
+        if let Some(stage) = stage {
+            let placed = matches!(step, Step::Map | Step::Reparent);
+            if placed || matches!(change, Change::Move | Change::Both) {
+                self.move_surface(stage.position.0, stage.position.1);
+            }
+            // Only a mapped surface takes a size: a hidden one draws two pixels
+            // at interval 0, and a buffer at the box's size would wait for a
+            // frame callback an unmapped surface never gets (design D9).
+            if shows(step) && (placed || resized) {
+                self.resize_and_wait(stage);
+            }
+        }
+        self.set_shown(mounted);
+    }
+
+    /// Take this redraw's box as the one the next redraw compares against
+    /// (design D11), and answer what changed. A box read before the route has a
+    /// surface is no fact to keep: the surface's first map places and sizes it.
+    fn record(&self, box_: Option<StageBox>) -> Change {
+        let mut held = self.state.borrow_mut();
+        if held.surface.is_none() {
+            return Change::Nothing;
+        }
+        let Some(now) = box_ else {
+            return Change::Nothing;
+        };
+        let change = change(held.stage, now);
+        held.stage = Some(now);
+        change
+    }
+
+    /// Ask the render thread for the box's two sizes and wait, once, for that
+    /// frame's commit (design D11): past [`RESIZE_WAIT`] the window presents, and
+    /// the video takes its new size one frame later.
+    fn resize_and_wait(&self, stage: StageBox) {
+        let Some(answer) = self.resize_video(stage.buffer, stage.logical) else {
+            return;
+        };
+        if let Err(error) = answer.recv_timeout(RESIZE_WAIT) {
+            tracing::debug!(
+                target: "gui_video",
+                error = %error,
+                "the frame at the box's new size was not committed in time"
+            );
+        }
+    }
+
+    /// Follow the stage's mounted fact with the render thread (design D9, D11):
+    /// a stage that goes hides the picture once, and a stage that mounts shows it
+    /// through the map's own resize.
+    fn set_shown(&self, mounted: bool) {
+        let hide = {
+            let mut state = self.state.borrow_mut();
+            let shown = state.shown;
+            state.shown = mounted;
+            shown && !mounted
+        };
+        if hide {
+            self.hide_video();
         }
     }
 
