@@ -138,6 +138,10 @@ the render context before it destroys the core, as libmpv requires.
   a core option), and `terminal=no`. After
   `mpv_initialize` it sets `vo=libmpv` again as a property, because a user
   `mpv.conf` in the config directory loads at init and can name another `vo`.
+  `script-opts` replaces the whole key/value list rather than appending to it,
+  so a user `mpv.conf` that sets `script-opts` for another script keeps those
+  keys on a child and loses them on the route. The OSC it turns off is the one
+  the route must not show, so the trade-off is accepted and not worked around.
 - The window sends `ready` only after the render context exists, so the
   Owner's first `loadfile` never finds a core with no render context (which
   would make mpv open its own window).

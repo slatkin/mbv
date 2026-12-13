@@ -83,10 +83,38 @@ gates of the whole change.
 - [x] 14.2 Make the renderer with pre-multiplied alpha (`RendererOptions::alpha_mode`), find how the window reads the alpha mode its surface was configured with, and offer the route only with pre-multiplied alpha, `wl_subcompositor`, and `wp_viewporter` (design D8, D10). Verify: `make checks PKG=mbv-gui`.
 - [x] 14.3 Add the video surface in `video_route/surface.rs`: a `wl_surface` on winit's connection (the `activate.rs` pattern), its `wl_subsurface` below the window surface, an empty input region, a `wp_viewport`; map, unmap, move, sync and desync, and re-parent on a new window surface (design D9). Put the decisions (map or unmap, sync or desync, a new parent) in a pure function over the facts the window holds, and test its outcomes. Verify: `make test PKG=mbv-gui`.
 - [x] 14.4 Add the render thread in `video_route/present.rs`: the EGL display from the `wl_display`, the GL context, the `wl_egl_window`, mpv's render context, the wake from mpv's update callback, render and swap at interval 0 for the thread's whole life, a hidden stage unmapping at 2×2, the resize request with its commit answer, and the free order of design D2 and D9. Add `khronos-egl` and `wayland-egl` (design D14). Verify: `make checks PKG=mbv-gui`.
-- [x] 14.5 Change `VideoWidget` to paint the transparent box with `Compose::Copy`, and add the window's geometry step before each redraw: resolve the layout, read the stage box's rectangle, move the subsurface, and run a resize with sync mode and the bounded wait (design D11). Verify: `make checks PKG=mbv-gui`.
+- [x] 14.5 Change `VideoWidget` to paint the transparent box with `Compose::DestOut`, and add the window's geometry step before each redraw: resolve the layout, read the stage box's rectangle, move the subsurface, and run a resize with sync mode and the bounded wait (design D11). Verify: `make checks PKG=mbv-gui`.
 - [x] 14.6 Unmap the video while pinwin's slide shows the panel only in part, and re-parent it in the re-dock (design D9). Verify: `make checks PKG=mbv-gui`.
 - [x] 14.7 Update `docs/architecture/gui-client.md` (the route section) and ADR 0050 (the decision and the rejected texture path), and remove the texture-path text this change added. Verify: `make docs-links`.
 - [x] 14.8 Run `make format`, `make checks`, `make test`, `make format-check`, `make docs-links`, and `make check-code-file-lines`. The user then checks a video in the stage: playback, pause, resize, Pin and Unpin, the Library taking the narrow window, and the overlay on hover.
+
+## 15. Review fixes (PR 1134)
+
+- [x] 15.1 End a window host's core with its run: `PlaybackRun::run` calls
+  `Mpv::end_host` before `drop(mpv)`, and `RunHost::outlives_the_run` decides.
+  A child already dies with the session; a window's core does not exit on a
+  socket close, so a natural end, a queue end, an error end, and a panic each
+  left the core, its GL context and its render thread alive with the last frame
+  in the stage (design D2). Test: `the_run_end_tells_a_window_host_to_quit`.
+- [x] 15.2 Deliver the Owner's window requests on the suspended home link:
+  `drain_home_event` stores `WindowVideoCoreRequest` and `FocusWindow`, so a
+  local-Owner video run hosts its core while a peer holds the active link, and
+  a second launch still brings the window forward. Test:
+  `the_suspended_home_link_delivers_both_window_requests`.
+- [x] 15.3 Give the route's run counter to the Owner
+  (`CtrlClients::next_window_video_run`) instead of to the route value, so a
+  route installed after a withdraw never reuses a run number and a late reply
+  cannot answer the new route's start. Test:
+  `a_late_reply_for_an_abandoned_run_never_answers_the_new_route`.
+- [x] 15.4 Release the EGL display's init count and the GL context on a failed
+  start (`present/egl.rs`), answer for an undelivered `FocusWindow`
+  (`send_to_client`), and send `SetPinnedWindow` only to a window that
+  advertised `pinned-window`.
+- [x] 15.5 Correct the record: task 14.5 names `DestOut`, the `VideoWidget`
+  module doc matches its paint, design D3 states the `script-opts` replacement
+  as a trade-off, and the refusal test leaves `QUIT_REQUESTED` as it found it.
+- [x] 15.6 Run `make format`, `make checks`, `make test`, `make format-check`,
+  `make docs-links`, and `make check-code-file-lines`.
 
 ## Workflow follow-up
 
