@@ -3552,6 +3552,7 @@ dependencies = [
  "usvg",
  "wayland-client",
  "wayland-protocols",
+ "wgpu 30.0.2",
 ]
 
 [[package]]

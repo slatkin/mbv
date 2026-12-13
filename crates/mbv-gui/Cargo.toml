@@ -144,6 +144,12 @@ anyrender = { version = "=0.15.1" }
 # paths, as the window stack already builds them (`Cargo.lock`), so the widget's
 # scene and the renderer's painter are one set of types.
 kurbo = { version = "=0.13.1" }
+# The window surface's alpha capability (`add-gui-inline-video` design D10,
+# D14): the route reads the modes a surface on this window offers the
+# renderer's own adapter, so the fact it reads is the one the renderer decides
+# on. The version `wgpu_context` 0.11.0 builds with, so the `Surface`, the
+# `Adapter` and the mode types are one copy.
+wgpu = { version = "=30.0.2" }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build

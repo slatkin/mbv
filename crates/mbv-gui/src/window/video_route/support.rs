@@ -12,6 +12,7 @@
 
 use std::ffi::c_void;
 
+use dioxus_native::DeviceHandle;
 use dioxus_native::winit::raw_window_handle::{
     HasDisplayHandle as _, RawDisplayHandle, WaylandDisplayHandle,
 };
@@ -31,7 +32,8 @@ pub(crate) struct Facts {
     /// route none: the window is not on Wayland, or its registry cannot be
     /// read.
     pub(crate) globals: Option<Globals>,
-    /// The window surface's alpha mode is pre-multiplied.
+    /// A surface on this window offers its adapter pre-multiplied alpha, so the
+    /// renderer keeps the mode it asked its own surface for.
     pub(crate) pre_multiplied: bool,
 }
 
@@ -77,15 +79,39 @@ pub(crate) fn support(facts: Facts) -> Support {
     }
 }
 
-/// The window's facts (design D8). `pre_multiplied` is the window's own alpha
-/// fact: the surface's configured mode is not readable in this stack, so the
-/// caller states the one it asked the renderer for.
+/// The window's facts (design D8). The alpha fact is the one the renderer
+/// itself decides on: the modes a surface on this window offers the renderer's
+/// own adapter (see [`pre_multiplied`]).
 #[must_use]
-pub(crate) fn facts(window: &dyn Window, pre_multiplied: bool) -> Facts {
+pub(crate) fn facts(window: &dyn Window, device: &DeviceHandle) -> Facts {
     Facts {
         globals: wayland_globals(window),
-        pre_multiplied,
+        pre_multiplied: pre_multiplied(window, device),
     }
+}
+
+/// Whether a surface on this window offers pre-multiplied alpha (design D10).
+///
+/// The renderer asks its surface for `PreMultiplied`, and
+/// `anyrender_vello_gpu` 0.12.1 `resume` (`src/wgpu/window_renderer.rs`) keeps
+/// that mode only while `surface.get_capabilities(adapter).alpha_modes` holds
+/// it; otherwise it sorts the list pre-multiplied first and takes the head, so
+/// the surface ends up post-multiplied, opaque, or inherited. Its `Transparent`
+/// option is `PreMultiplied` off Apple, so this is the window's whole alpha
+/// fact.
+///
+/// The surface here is temporary and is never configured: it holds no
+/// swapchain, and it is made on the renderer's own `Instance` and `Adapter`, so
+/// it reports the capabilities the renderer's own surface does. The surface
+/// backs onto the window's `wl_surface`, which is not configured twice.
+fn pre_multiplied(window: &dyn Window, device: &DeviceHandle) -> bool {
+    let Ok(surface) = device.instance.create_surface(window) else {
+        return false;
+    };
+    surface
+        .get_capabilities(&device.adapter)
+        .alpha_modes
+        .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
 }
 
 /// The two binds on the window's own connection (design D8), or `None` when the

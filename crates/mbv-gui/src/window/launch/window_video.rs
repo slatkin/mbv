@@ -20,25 +20,26 @@ pub struct StopVideoRouteEvent;
 impl MbvApplication {
     /// Offer the Owner the window's video route, once per launch (design D8,
     /// D10). The facts the offer rests on are read here and logged with the
-    /// outcome, so a launch says why the route is on or off. The route shows no
-    /// video until mpv's own surface and render thread exist (design D9, tasks
-    /// 14.3 to 14.5), so the offer still says no.
+    /// outcome, so a launch says why the route is on or off. The alpha fact is
+    /// the capability the renderer's own surface was configured on, so the offer
+    /// waits for the device the renderer makes during its first frame. The route
+    /// shows no video until mpv's own surface and render thread exist (design
+    /// D9, tasks 14.3 to 14.5), so the offer still says no.
     pub(super) fn offer_video_route_when_ready(&mut self) {
         if self.video_route_offer.is_some() {
             return;
         }
-        let Some(window) = self
+        let Some((window, renderer)) = self
             .current_window
             .and_then(|window_id| self.inner.windows.get(&window_id))
-            .map(|view| Arc::clone(&view.window))
+            .map(|view| (Arc::clone(&view.window), view.renderer.clone()))
         else {
             return;
         };
-        // The renderer is made with `CompositeAlphaMode::Transparent`, which
-        // `anyrender_vello_gpu` 0.12.1 maps to wgpu's `PreMultiplied` off
-        // Apple. The mode the surface ended up with is not readable in this
-        // stack (task 14.2), so the window states the mode it asked for.
-        let facts = support::facts(&*window, true);
+        let Some(device) = device_handle(&renderer) else {
+            return;
+        };
+        let facts = support::facts(&*window, &device);
         let offer = support::support(facts);
         self.video_route_offer = Some(false);
         tracing::info!(

@@ -54,7 +54,7 @@ use dioxus_native::{
 use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
-use renderer::{NO_VIDEO_ROUTE_REASON, provide_window_contexts};
+use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts};
 
 #[doc(inline)]
 pub use window_video::{StartVideoRoute, StopVideoRouteEvent};

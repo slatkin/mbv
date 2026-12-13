@@ -493,11 +493,13 @@ pinwin is not changed.
 | `wayland-egl` | `=0.32.11` | default | `mbv-gui` | Latest stable (crates.io, checked 2026-12-13); it builds on the `wayland-backend` 0.3 and `wayland-sys` 0.31 the lock holds. The `wl_egl_window` on the video surface (D9). |
 | `wayland-client` | `=0.31.15` | default | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `wayland-backend` 0.3.17 already has `client_system` on, which `from_foreign_display` needs. |
 | `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`; the stable set holds `wp_viewporter`. |
+| `wgpu` | `=30.0.2` | default | `mbv-gui` | The version `wgpu_context` 0.11.0 builds with, so the renderer's `Instance`, `Adapter` and `Surface` are one copy: the route reads the window surface's alpha modes with them (D10). |
 
 No other dependency is added. `winit::raw_window_handle` gives the display
-and the window surface. The direct `wgpu` and `glow` dependencies, and the
-vendored `wgpu_context`, `anyrender_vello_gpu`, and `wgpu-hal` with their
-`[patch.crates-io]` lines, go (D10).
+and the window surface. The direct `glow` dependency, and the vendored
+`wgpu_context`, `anyrender_vello_gpu`, and `wgpu-hal` with their
+`[patch.crates-io]` lines, go (D10); `wgpu` stays for the alpha capability
+read of D10.
 
 ### D15. Packaging and docs
 
