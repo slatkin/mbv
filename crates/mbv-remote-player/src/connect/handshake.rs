@@ -206,18 +206,14 @@ where
         // the Owner offers that window the route and keeps spawning its own
         // mpv child everywhere else.
         if claims.window_video_route {
-            client_hello
-                .capabilities
-                .push(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
+            client_hello = client_hello.with_window_video_route();
         }
         // `single-gui-window` (add-gui-inline-video D16): only the Client that
         // is the one GUI window claims it, so the Owner refuses a second one
         // over it. Its hello also carries the launch's activation token, so
         // the Owner can bring the attached window forward instead.
         if let crate::GuiWindowClaim::Single(activation_token) = &claims.gui_window {
-            client_hello
-                .capabilities
-                .push(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
+            client_hello = client_hello.with_single_gui_window();
             client_hello.activation_token.clone_from(activation_token);
         }
     }

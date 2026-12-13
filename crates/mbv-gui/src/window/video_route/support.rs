@@ -17,13 +17,11 @@ use dioxus_native::winit::raw_window_handle::{
     HasDisplayHandle as _, RawDisplayHandle, WaylandDisplayHandle,
 };
 use dioxus_native::winit::window::Window;
-use wayland_client::backend::Backend;
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::{wl_registry, wl_subcompositor};
-use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_client::globals::registry_queue_init;
+use wayland_client::protocol::wl_subcompositor;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
 
-use crate::window::activate::wayland_pointer;
+use crate::window::wayland::{NoEvents, foreign_connection};
 
 /// The facts design D8 offers the route on, as the window reads them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,66 +125,23 @@ fn wayland_globals(window: &dyn Window) -> Option<Globals> {
 /// Each bind's answer over the window's `wl_display` (design D8): a global the
 /// compositor does not offer fails its bind, so the two answers are the fact.
 fn bind_globals(display: *mut c_void) -> Option<Globals> {
-    // SAFETY: `display` is the window's own `wl_display` from its live raw
-    // display handle, so it outlives this call; `from_foreign_display` builds a
-    // backend on it that owns nothing, and winit keeps the connection.
-    let backend = unsafe { Backend::from_foreign_display(wayland_pointer(display)) };
-    let conn = Connection::from_backend(backend);
-    let (globals, queue) = registry_queue_init::<Bind>(&conn).ok()?;
+    // SAFETY: `display` is the window's own live `wl_display` from its raw
+    // display handle, so it outlives this call.
+    let conn = unsafe { foreign_connection(display) };
+    let (globals, queue) = registry_queue_init::<NoEvents>(&conn).ok()?;
     // Both protocols are version 1, the compositor's lowest bind and the
     // version the subsurface and the viewport are made at (design D9).
     let subcompositor = globals
-        .bind::<wl_subcompositor::WlSubcompositor, Bind, ()>(&queue.handle(), 1..=1, ())
+        .bind::<wl_subcompositor::WlSubcompositor, NoEvents, ()>(&queue.handle(), 1..=1, ())
         .is_ok();
     let viewporter = globals
-        .bind::<wp_viewporter::WpViewporter, Bind, ()>(&queue.handle(), 1..=1, ())
+        .bind::<wp_viewporter::WpViewporter, NoEvents, ()>(&queue.handle(), 1..=1, ())
         .is_ok();
     Some(match (subcompositor, viewporter) {
         (true, true) => Globals::Both,
         (true, false) => Globals::NoViewporter,
         (false, _) => Globals::NoSubcompositor,
     })
-}
-
-/// The dispatch state the probe's own event queue needs (design D8). Neither
-/// interface reports an event, so every answer does nothing; the registry's
-/// contents arrive through [`GlobalListContents`].
-struct Bind;
-
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Bind {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_registry::WlRegistry,
-        _event: wl_registry::Event,
-        _data: &GlobalListContents,
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_subcompositor::WlSubcompositor, ()> for Bind {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_subcompositor::WlSubcompositor,
-        _event: wl_subcompositor::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wp_viewporter::WpViewporter, ()> for Bind {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wp_viewporter::WpViewporter,
-        _event: wp_viewporter::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
 }
 
 #[cfg(test)]

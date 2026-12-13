@@ -83,7 +83,7 @@ fn panel_app(props: RootProps) -> Element {
     let sections = use_hook(Sections::new);
     // The window's video fact (design D11): the root's signal, provided through
     // the store the window writes. A tree with no fact provides no store.
-    let stage = use_hook(|| props.has_fact.then(VideoStage::new));
+    let stage = use_hook(|| props.has_fact.then(VideoStage::default));
     let aspect: Signal<Option<f32>> = use_signal(move || props.starts_with_video.then_some(ASPECT));
     let provided = stage.clone();
     use_hook(move || {

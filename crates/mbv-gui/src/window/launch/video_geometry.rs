@@ -15,6 +15,7 @@
 //! only reads the document and the window, and hands the route the one box the
 //! redraw found.
 
+use super::window_video::root_video_facts;
 use super::*;
 use crate::window::activate;
 use crate::window::video_route::{Extent, STAGE_BOX_ID, StageBox, WindowSurface};
@@ -60,13 +61,7 @@ impl MbvApplication {
             stage_box(&doc, scale)
         };
         let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
-        let facts = vdom.in_scope(ScopeId::ROOT, || {
-            Some((
-                try_consume_context::<VideoRoute>()?,
-                try_consume_context::<VideoStage>()?,
-            ))
-        });
-        let Some((route, stage_fact)) = facts else {
+        let Some((route, stage_fact)) = root_video_facts(vdom) else {
             return;
         };
         // The worker's reports (design D8): the video's display size, and the

@@ -111,7 +111,7 @@ const RESIZE_WAIT: Duration = Duration::from_millis(32);
 /// outcomes that show the box, and so the only ones a size may be asked on.
 #[must_use]
 fn shows(step: Step) -> bool {
-    matches!(step, Step::Map | Step::Reparent | Step::Sync | Step::Desync)
+    matches!(step, Step::Map | Step::Sync | Step::Desync)
 }
 
 /// One pointer command the stage widget forwards to the core (design D8, D11).
@@ -139,12 +139,6 @@ impl RouteError {
         Self {
             reason: reason.into(),
         }
-    }
-
-    /// The reason text the Owner fails the run with.
-    #[must_use]
-    pub fn reason(&self) -> &str {
-        &self.reason
     }
 }
 
@@ -218,17 +212,6 @@ impl Run {
             core,
             reports,
         })
-    }
-
-    /// Ask the render thread for the stage box's size (design D9, D11), and take
-    /// the channel whose answer is that frame's commit.
-    fn resize(&self, buffer: Extent, logical: Extent) -> Receiver<()> {
-        self.present.show(buffer, logical)
-    }
-
-    /// Show no picture while the video keeps its pace (design D9).
-    fn hide(&self) {
-        self.present.hide();
     }
 
     /// Drain the worker's reports (design D8): the video's display size, and the
@@ -344,7 +327,14 @@ impl VideoRoute {
     /// hosts no run.
     #[must_use]
     pub fn resize_video(&self, buffer: Extent, logical: Extent) -> Option<Receiver<()>> {
-        Some(self.state.borrow().run.as_ref()?.resize(buffer, logical))
+        Some(
+            self.state
+                .borrow()
+                .run
+                .as_ref()?
+                .present
+                .show(buffer, logical),
+        )
     }
 
     /// Show no picture while the run keeps playing (design D9, D11): the stage
@@ -352,7 +342,7 @@ impl VideoRoute {
     /// frame callback. A route with no run does nothing.
     pub fn hide_video(&self) {
         if let Some(run) = self.state.borrow().run.as_ref() {
-            run.hide();
+            run.present.hide();
         }
     }
 
@@ -390,7 +380,7 @@ impl VideoRoute {
         };
         let decided = surface::step(facts);
         match decided {
-            Step::Map | Step::Reparent => {
+            Step::Map => {
                 if let Err(error) = video.map(window) {
                     tracing::debug!(
                         target: "gui_video",
@@ -437,7 +427,7 @@ impl VideoRoute {
         let resized = matches!(change, Change::Resize | Change::Both);
         let step = self.surface_step(mounted, panel_shown, window, resized);
         if let Some(stage) = stage {
-            let placed = matches!(step, Step::Map | Step::Reparent);
+            let placed = step == Step::Map;
             if placed || matches!(change, Change::Move | Change::Both) {
                 self.move_surface(stage.position.0, stage.position.1);
             }
@@ -514,28 +504,25 @@ impl VideoRoute {
     #[must_use]
     pub fn poll(&self) -> bool {
         let mut state = self.state.borrow_mut();
-        let Some(mut run) = state.run.take() else {
-            return false;
+        let drained = match state.run.as_mut() {
+            Some(run) => run.take_reports(),
+            None => return false,
         };
-        let video = match run.take_reports() {
-            Drained::Nothing => {
-                state.run = Some(run);
-                return false;
+        match drained {
+            Drained::Nothing => false,
+            Drained::Video(video) => {
+                let changed = state.video != video;
+                state.video = video;
+                changed
             }
-            Drained::Video(video) => video,
             Drained::Ended => {
                 // The run is over: its render thread and its core end before the
                 // surface they drew on, and the route's video goes with them, so
                 // the stage returns to the still (design D2, D9).
-                drop(run);
                 state.stop();
-                return true;
+                true
             }
-        };
-        state.run = Some(run);
-        let changed = state.video != video;
-        state.video = video;
-        changed
+        }
     }
 }
 
@@ -577,12 +564,6 @@ impl fmt::Debug for VideoStage {
 }
 
 impl VideoStage {
-    /// A fact no root has provided its signal through yet.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// The root handed its signal over (design D11): called once, while its tree
     /// builds.
     pub fn provide(&self, aspect: Signal<Option<f32>>) {

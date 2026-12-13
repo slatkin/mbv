@@ -10,7 +10,7 @@ use super::{Facts, Placement, Step, step};
 #[case::unmounted_with_no_subsurface(false, true, Placement::Unmapped, false, Step::Nothing)]
 #[case::panel_only_part_shown(true, false, Placement::Current, false, Step::Unmap)]
 #[case::mounted_on_no_surface(true, true, Placement::Unmapped, false, Step::Map)]
-#[case::new_window_surface(true, true, Placement::Replaced, false, Step::Reparent)]
+#[case::new_window_surface(true, true, Placement::Replaced, false, Step::Map)]
 #[case::unchanged_box(true, true, Placement::Current, false, Step::Desync)]
 #[case::resized_box(true, true, Placement::Current, true, Step::Sync)]
 fn the_step_is_the_fact_that_names_it(

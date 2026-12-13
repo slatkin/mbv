@@ -40,5 +40,8 @@ fn the_window_options_follow_the_run_options() {
 #[test]
 fn an_option_in_neither_form_is_refused_by_name() {
     let error = core_options(&["--idle".to_owned()]).expect_err("the option names no value");
-    assert_eq!(error.reason(), "the run's option '--idle' names no value");
+    assert_eq!(
+        error.to_string(),
+        "the run's option '--idle' names no value"
+    );
 }

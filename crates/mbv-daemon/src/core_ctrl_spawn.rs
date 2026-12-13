@@ -693,13 +693,10 @@ fn daemon_hello(
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
-        daemon_hello = daemon_hello.with_snapclient_host();
-        daemon_hello
-            .capabilities
-            .push(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
-        daemon_hello
-            .capabilities
-            .push(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
+        daemon_hello = daemon_hello
+            .with_snapclient_host()
+            .with_window_video_route()
+            .with_single_gui_window();
     }
     daemon_hello
 }

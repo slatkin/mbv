@@ -121,11 +121,11 @@ impl Egl {
             .map_err(|error| RouteError::new(format!("the GL context is not current: {error}")))
     }
 
-    /// Set the swap interval the surface paces on (design D9). The render thread
-    /// sets 0 once, for its whole life, so no swap waits for a frame callback.
-    /// mpv paces the frames by their display time.
-    pub(super) fn swap_interval(&self, interval: i32) -> Result<(), egl::Error> {
-        self.instance.swap_interval(self.display, interval)
+    /// Set the swap interval the surface paces on to 0 (design D9). The render
+    /// thread sets it once, for its whole life, so no swap waits for a frame
+    /// callback. mpv paces the frames by their display time.
+    pub(super) fn swap_interval(&self) -> Result<(), egl::Error> {
+        self.instance.swap_interval(self.display, 0)
     }
 
     /// Resize the `wl_egl_window` to the buffer's physical pixels (design D9).

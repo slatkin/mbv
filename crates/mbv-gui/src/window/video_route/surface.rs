@@ -23,17 +23,17 @@
 
 use std::ffi::c_void;
 
-use wayland_client::backend::{Backend, ObjectId};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::backend::ObjectId;
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{
-    wl_compositor, wl_region, wl_registry, wl_subcompositor, wl_subsurface, wl_surface,
+    wl_compositor, wl_region, wl_subcompositor, wl_subsurface, wl_surface,
 };
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
+use wayland_client::{Connection, EventQueue, Proxy as _};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 use super::RouteError;
 use super::present::{Display, Target};
-use crate::window::activate::wayland_pointer;
+use crate::window::wayland::{NoEvents, foreign_connection, wayland_pointer};
 
 /// Where the video surface's subsurface sits against the window surface the
 /// window holds now (design D9). A Pin/Unpin re-dock makes a new window surface,
@@ -102,8 +102,6 @@ pub(crate) struct Facts {
 pub enum Step {
     /// Make the subsurface on the window surface the window holds now.
     Map,
-    /// Make a new subsurface on the window surface that replaced the old one.
-    Reparent,
     /// Destroy the subsurface, which unmaps the video surface.
     Unmap,
     /// Put the subsurface in sync mode, so the resize's commit waits for the
@@ -119,17 +117,17 @@ pub enum Step {
 ///
 /// A video that is not shown is unmapped, and so is one whose panel is only
 /// part shown: pinwin crops the panel surface, which does not cut a child
-/// surface. A shown video is mapped, or re-parented onto the window's new
-/// surface, and its box's size decides the mode: a resize enters sync mode, and
-/// an unchanged box returns to desync.
+/// surface. A shown video is mapped, and a video on a replaced window surface is
+/// mapped again on the new one. Its box's size decides the mode of a video
+/// already on the window: a resize enters sync mode, and an unchanged box returns
+/// to desync.
 #[must_use]
 pub(crate) fn step(facts: Facts) -> Step {
     let shown = facts.mounted && facts.panel_shown;
     match (shown, facts.placement) {
         (false, Placement::Unmapped) => Step::Nothing,
         (false, _) => Step::Unmap,
-        (true, Placement::Unmapped) => Step::Map,
-        (true, Placement::Replaced) => Step::Reparent,
+        (true, Placement::Unmapped | Placement::Replaced) => Step::Map,
         (true, Placement::Current) if facts.resized => Step::Sync,
         (true, Placement::Current) => Step::Desync,
     }
@@ -144,7 +142,7 @@ pub(crate) struct VideoSurface {
     /// The window's connection, wrapped. It owns nothing, and winit keeps it.
     conn: Connection,
     /// The event queue this surface's objects report on (design D9).
-    queue: EventQueue<Queue>,
+    queue: EventQueue<NoEvents>,
     /// The video surface itself: what the render thread draws the video on.
     surface: wl_surface::WlSurface,
     /// The viewport that sizes the surface to the stage box.
@@ -153,17 +151,23 @@ pub(crate) struct VideoSurface {
     region: wl_region::WlRegion,
     /// The compositor's subcompositor, kept for the subsurface a map makes.
     subcompositor: wl_subcompositor::WlSubcompositor,
-    /// The subsurface that shows the video surface in the window, while it is
-    /// mapped.
-    subsurface: Option<wl_subsurface::WlSubsurface>,
-    /// The window the subsurface sits on, while it is mapped (design D9): its
-    /// [`Dock`], so a re-dock is seen as a new window. Never the window's
-    /// surface address: a new window can be given the old address, and the video
-    /// would stay on the dead parent (recycled-address risk, 2026-12-13).
-    parent: Option<Dock>,
+    /// The subsurface and the window it sits on, while the video is mapped.
+    mapped: Option<Mapping>,
     /// The position the subsurface is placed at, so a new one keeps it (design
     /// D9).
     position: (i32, i32),
+}
+
+/// A mapped video surface (design D9, D11): the subsurface that shows it, the
+/// window it sits on, and whether it is in sync mode.
+struct Mapping {
+    /// The subsurface that shows the video surface in the window.
+    subsurface: wl_subsurface::WlSubsurface,
+    /// The window the subsurface sits on (design D9): its [`Dock`], so a re-dock
+    /// is seen as a new window. Never the window's surface address: a new window
+    /// can be given the old address, and the video would stay on the dead parent
+    /// (recycled-address risk, 2026-12-13).
+    dock: Dock,
     /// Whether the subsurface is in sync mode (design D11).
     synced: bool,
 }
@@ -175,30 +179,27 @@ impl VideoSurface {
     /// shown (task 14.4), and the redraw's step maps the subsurface on the
     /// window surface the window holds then (task 14.5).
     pub(crate) fn create(display: *mut c_void) -> Result<Self, RouteError> {
-        // SAFETY: `display` is the window's own `wl_display` from its live raw
-        // display handle, so it outlives this surface; `from_foreign_display`
-        // builds a backend on it that owns nothing, and winit keeps the
-        // connection.
-        let backend = unsafe { Backend::from_foreign_display(wayland_pointer(display)) };
-        let conn = Connection::from_backend(backend);
-        let (globals, queue) = registry_queue_init::<Queue>(&conn).map_err(|error| {
+        // SAFETY: `display` is the window's own live `wl_display` from its raw
+        // display handle, so it outlives this surface.
+        let conn = unsafe { foreign_connection(display) };
+        let (globals, queue) = registry_queue_init::<NoEvents>(&conn).map_err(|error| {
             RouteError::new(format!("the window's registry could not be read: {error}"))
         })?;
         // Every bind is version 1: the surface, the region, the subsurface and
         // the viewport are all made at the compositor's lowest version (design
         // D9).
         let compositor = globals
-            .bind::<wl_compositor::WlCompositor, Queue, ()>(&queue.handle(), 1..=1, ())
+            .bind::<wl_compositor::WlCompositor, NoEvents, ()>(&queue.handle(), 1..=1, ())
             .map_err(|error| {
                 RouteError::new(format!("no wl_compositor to make the surface: {error}"))
             })?;
         let subcompositor = globals
-            .bind::<wl_subcompositor::WlSubcompositor, Queue, ()>(&queue.handle(), 1..=1, ())
+            .bind::<wl_subcompositor::WlSubcompositor, NoEvents, ()>(&queue.handle(), 1..=1, ())
             .map_err(|error| {
                 RouteError::new(format!("no wl_subcompositor for the subsurface: {error}"))
             })?;
         let viewporter = globals
-            .bind::<wp_viewporter::WpViewporter, Queue, ()>(&queue.handle(), 1..=1, ())
+            .bind::<wp_viewporter::WpViewporter, NoEvents, ()>(&queue.handle(), 1..=1, ())
             .map_err(|error| {
                 RouteError::new(format!("no wp_viewporter to size the surface: {error}"))
             })?;
@@ -214,10 +215,8 @@ impl VideoSurface {
             viewport,
             region,
             subcompositor,
-            subsurface: None,
-            parent: None,
+            mapped: None,
             position: (0, 0),
-            synced: false,
         };
         Ok(video)
     }
@@ -248,9 +247,11 @@ impl VideoSurface {
         subsurface.place_below(&parent);
         subsurface.set_position(self.position.0, self.position.1);
         subsurface.set_desync();
-        self.subsurface = Some(subsurface);
-        self.parent = Some(window.dock);
-        self.synced = false;
+        self.mapped = Some(Mapping {
+            subsurface,
+            dock: window.dock,
+            synced: false,
+        });
         self.flush();
         Ok(())
     }
@@ -266,8 +267,8 @@ impl VideoSurface {
     /// D11). A moved box takes effect with the window's own commit.
     pub(crate) fn set_position(&mut self, x: i32, y: i32) {
         self.position = (x, y);
-        if let Some(subsurface) = self.subsurface.as_ref() {
-            subsurface.set_position(x, y);
+        if let Some(mapped) = self.mapped.as_ref() {
+            mapped.subsurface.set_position(x, y);
             self.flush();
         }
     }
@@ -275,18 +276,18 @@ impl VideoSurface {
     /// Put the subsurface in sync mode for a resize, or back in desync mode
     /// (design D11). A subsurface that is not mapped has no mode to change.
     pub(crate) fn set_sync(&mut self, sync: bool) {
-        if self.synced == sync {
-            return;
-        }
-        let Some(subsurface) = self.subsurface.as_ref() else {
+        let Some(mapped) = self.mapped.as_mut() else {
             return;
         };
-        if sync {
-            subsurface.set_sync();
-        } else {
-            subsurface.set_desync();
+        if mapped.synced == sync {
+            return;
         }
-        self.synced = sync;
+        if sync {
+            mapped.subsurface.set_sync();
+        } else {
+            mapped.subsurface.set_desync();
+        }
+        mapped.synced = sync;
         self.flush();
     }
 
@@ -294,19 +295,19 @@ impl VideoSurface {
     /// D9): whether the dock it was mapped on is this window's, which holds
     /// however the two windows' surface addresses fall.
     pub(crate) fn placement(&self, window: WindowSurface) -> Placement {
-        match self.parent {
+        match self.mapped.as_ref() {
             None => Placement::Unmapped,
-            Some(on) if on == window.dock => Placement::Current,
+            Some(mapped) if mapped.dock == window.dock => Placement::Current,
             Some(_) => Placement::Replaced,
         }
     }
 
     /// Dispatch the events the compositor sent this surface without waiting for
     /// any (design D9). The queue is the main thread's — the render thread never
-    /// touches it — and its [`Queue`] answers every event with nothing, so this
-    /// is what keeps an unmapped surface's callbacks from piling up.
+    /// touches it — and its [`NoEvents`] state answers every event with nothing,
+    /// so this is what keeps an unmapped surface's callbacks from piling up.
     pub(crate) fn drain(&mut self) {
-        if let Err(error) = self.queue.dispatch_pending(&mut Queue) {
+        if let Err(error) = self.queue.dispatch_pending(&mut NoEvents) {
             tracing::debug!(
                 target: "gui_video",
                 error = %error,
@@ -317,10 +318,9 @@ impl VideoSurface {
 
     /// Destroy the subsurface, which unmaps the video surface (design D9).
     fn destroy_subsurface(&mut self) {
-        if let Some(subsurface) = self.subsurface.take() {
-            subsurface.destroy();
+        if let Some(mapped) = self.mapped.take() {
+            mapped.subsurface.destroy();
         }
-        self.parent = None;
     }
 
     /// The window's own `wl_surface` as a proxy on this connection (design D9).
@@ -355,116 +355,11 @@ impl Drop for VideoSurface {
     fn drop(&mut self) {
         // The subsurface goes first: a subsurface on a destroyed parent surface
         // is an unmapped one the compositor still holds.
-        if let Some(subsurface) = self.subsurface.take() {
-            subsurface.destroy();
-        }
+        self.destroy_subsurface();
         self.viewport.destroy();
         self.region.destroy();
         self.surface.destroy();
         self.flush();
-    }
-}
-
-/// The dispatch state the video surface's own event queue needs (design D9).
-/// The route reads no event from any of these interfaces: a `wl_surface`'s
-/// enters and leaves are the compositor's own bookkeeping, and the rest report
-/// no event at all. So every answer does nothing, and the registry's contents
-/// arrive through [`GlobalListContents`].
-struct Queue;
-
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_registry::WlRegistry,
-        _event: wl_registry::Event,
-        _data: &GlobalListContents,
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_compositor::WlCompositor, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_compositor::WlCompositor,
-        _event: wl_compositor::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_subcompositor::WlSubcompositor, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_subcompositor::WlSubcompositor,
-        _event: wl_subcompositor::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_surface::WlSurface, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_surface::WlSurface,
-        _event: wl_surface::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_region::WlRegion, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_region::WlRegion,
-        _event: wl_region::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_subsurface::WlSubsurface, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_subsurface::WlSubsurface,
-        _event: wl_subsurface::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wp_viewporter::WpViewporter, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wp_viewporter::WpViewporter,
-        _event: wp_viewporter::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wp_viewport::WpViewport, ()> for Queue {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wp_viewport::WpViewport,
-        _event: wp_viewport::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
     }
 }
 

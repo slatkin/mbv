@@ -25,11 +25,13 @@ use dioxus_native::winit::raw_window_handle::{
     WaylandDisplayHandle, WaylandWindowHandle,
 };
 use dioxus_native::winit::window::{UserAttentionType, Window};
-use wayland_client::backend::{Backend, ObjectId};
-use wayland_client::globals::{BindError, GlobalListContents, registry_queue_init};
-use wayland_client::protocol::{wl_registry, wl_surface};
-use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle};
-use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::{self, XdgActivationV1};
+use wayland_client::backend::ObjectId;
+use wayland_client::globals::{BindError, registry_queue_init};
+use wayland_client::protocol::wl_surface;
+use wayland_client::{Connection, Proxy as _};
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+
+use crate::window::wayland::{NoEvents, foreign_connection, wayland_pointer};
 
 /// What a focus request does to the window (design D19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,15 +170,13 @@ fn activate_over(
     surface: *mut c_void,
     token: &str,
 ) -> Result<(), ActivationError> {
-    // SAFETY: `display` is the window's own `wl_display` from its live raw
-    // display handle, so it outlives this call; `from_foreign_display` builds a
-    // backend on it that owns nothing, and winit keeps the connection.
-    let backend = unsafe { Backend::from_foreign_display(wayland_pointer(display)) };
-    let conn = Connection::from_backend(backend);
-    let (globals, queue) = registry_queue_init::<Bind>(&conn)
+    // SAFETY: `display` is the window's own live `wl_display` from its raw
+    // display handle, so it outlives this call.
+    let conn = unsafe { foreign_connection(display) };
+    let (globals, queue) = registry_queue_init::<NoEvents>(&conn)
         .map_err(|error| ActivationError::Failed(error.to_string()))?;
     let activation = globals
-        .bind::<XdgActivationV1, Bind, ()>(&queue.handle(), 1..=1, ())
+        .bind::<XdgActivationV1, NoEvents, ()>(&queue.handle(), 1..=1, ())
         .map_err(|error| match error {
             BindError::NotPresent => ActivationError::NoGlobal,
             other @ BindError::UnsupportedVersion => ActivationError::Failed(other.to_string()),
@@ -205,45 +205,6 @@ fn surface_proxy(
     wl_surface::WlSurface::from_id(conn, id).map_err(|_error| {
         ActivationError::Failed("the surface is not this connection's".to_owned())
     })
-}
-
-/// The raw handle as the pointer type a libwayland call names (design D19).
-/// `raw-window-handle` hands out `c_void` pointers, and the display and proxy
-/// types `wayland-sys` names are not this crate's to spell: the call site is
-/// what infers the target. The video route's facts bind over the same display
-/// (`crate::window::video_route::support`), so this is shared with it.
-pub(super) fn wayland_pointer<T>(handle: *mut c_void) -> *mut T {
-    handle.cast()
-}
-
-/// The dispatch state the activation's own event queue needs (design D19).
-/// Neither object on that queue reports an event — the registry's contents
-/// arrive through [`GlobalListContents`], and `xdg_activation_v1` has no
-/// events — so both answers do nothing.
-struct Bind;
-
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Bind {
-    fn event(
-        _state: &mut Self,
-        _proxy: &wl_registry::WlRegistry,
-        _event: wl_registry::Event,
-        _data: &GlobalListContents,
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<XdgActivationV1, ()> for Bind {
-    fn event(
-        _state: &mut Self,
-        _proxy: &XdgActivationV1,
-        _event: xdg_activation_v1::Event,
-        _data: &(),
-        _conn: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-    }
 }
 
 #[cfg(test)]

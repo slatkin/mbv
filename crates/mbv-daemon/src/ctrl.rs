@@ -443,8 +443,7 @@ impl CtrlClients {
         let pinned = self
             .connection
             .iter()
-            .find(|client| client.id == window)
-            .is_some_and(|client| client.pinned_window.is_pinned());
+            .any(|client| client.id == window && client.pinned_window.is_pinned());
         if pin && !pinned {
             self.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: true });
         }

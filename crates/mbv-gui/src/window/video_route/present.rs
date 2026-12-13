@@ -148,13 +148,6 @@ enum Started {
     Failed(String),
 }
 
-/// The physical pixels a surface draws at (design D9): the stage box's while
-/// it shows, two while it is unmapped.
-#[must_use]
-fn buffer_size(shown: Option<Extent>) -> Extent {
-    shown.unwrap_or(HIDDEN)
-}
-
 impl Present {
     /// Start the run's render thread over `core`, hidden at two pixels with
     /// interval 0 (design D9).
@@ -271,7 +264,7 @@ fn run(
     // The thread starts hidden (design D9), at the two pixels the
     // `wl_egl_window` was made at. Interval 0 for the thread's whole life: no
     // swap waits for a frame callback the compositor may never send.
-    pace(&egl, 0);
+    pace(&egl);
     let mut context = match make_context(core, &egl, display) {
         Ok(context) => context,
         Err(error) => {
@@ -319,13 +312,13 @@ fn serve(
     viewport: &wp_viewport::WpViewport,
     input: &Receiver<Command>,
 ) {
-    let mut current = buffer_size(None);
+    let mut current = HIDDEN;
     for command in input {
         match command {
             Command::End => break,
             Command::Wake => draw(egl, context, current, false),
             Command::Hide => {
-                current = buffer_size(None);
+                current = HIDDEN;
                 egl.resize(current);
             }
             Command::Show {
@@ -333,7 +326,7 @@ fn serve(
                 logical,
                 reply,
             } => {
-                current = buffer_size(Some(buffer));
+                current = buffer;
                 egl.resize(current);
                 // The destination is surface state, not a request of its own:
                 // the swap below commits it with the frame at the new size, so
@@ -346,13 +339,12 @@ fn serve(
     }
 }
 
-/// Set the swap interval (design D9). A refusal costs the
-/// pacing, not the picture: the driver's default stands.
-fn pace(egl: &Egl, interval: i32) {
-    if let Err(error) = egl.swap_interval(interval) {
+/// Set the swap interval to 0 (design D9). A refusal costs the pacing, not the
+/// picture: the driver's default stands.
+fn pace(egl: &Egl) {
+    if let Err(error) = egl.swap_interval() {
         tracing::debug!(
             target: "gui_video",
-            interval,
             error = %error,
             "the swap interval was not set"
         );

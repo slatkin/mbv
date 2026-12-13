@@ -648,7 +648,7 @@ pub fn launch(
     // The stage's video fact (`add-gui-inline-video` design D11) is handed back
     // the same way: the root provides its signal, and the window writes it when
     // the route's worker reports a display size or the run's end.
-    let video_stage = VideoStage::new();
+    let video_stage = VideoStage::default();
     vdom.provide_root_context(video_stage.clone());
     // The route is a root context too: the window reads it from the root scope
     // to host a run, and a component scope is out of that lookup's reach.

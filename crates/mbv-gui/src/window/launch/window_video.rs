@@ -73,13 +73,7 @@ impl MbvApplication {
             return;
         };
         let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
-        let facts = vdom.in_scope(ScopeId::ROOT, || {
-            Some((
-                try_consume_context::<VideoRoute>()?,
-                try_consume_context::<VideoStage>()?,
-            ))
-        });
-        let Some((route, stage)) = facts else {
+        let Some((route, stage)) = root_video_facts(vdom) else {
             return;
         };
         route.stop();
@@ -175,6 +169,17 @@ impl MbvApplication {
             stage.set(vdom, None);
         }
     }
+}
+
+/// The route and the stage's fact the root scope holds (`add-gui-inline-video`
+/// design D7, D11), or `None` while the root scope holds either one is missing.
+pub(super) fn root_video_facts(vdom: &VirtualDom) -> Option<(VideoRoute, VideoStage)> {
+    vdom.in_scope(ScopeId::ROOT, || {
+        Some((
+            try_consume_context::<VideoRoute>()?,
+            try_consume_context::<VideoStage>()?,
+        ))
+    })
 }
 
 /// Make the run's video surface, unmapped (design D9): the render thread makes

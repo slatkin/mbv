@@ -4,8 +4,9 @@ use super::{
     CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE,
     CTRL_CAP_PINNED_WINDOW, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
     CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
-    CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
+    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_WINDOW_VIDEO_ROUTE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -140,6 +141,24 @@ impl CtrlHello {
     #[must_use]
     pub fn with_pinned_window(mut self) -> Self {
         self.capabilities.push(CTRL_CAP_PINNED_WINDOW.to_string());
+        self
+    }
+
+    /// Add the `window-video-route` capability to the Hello of a Client whose
+    /// window can host the mpv core of a video run.
+    #[must_use]
+    pub fn with_window_video_route(mut self) -> Self {
+        self.capabilities
+            .push(CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
+        self
+    }
+
+    /// Add the `single-gui-window` capability to the Hello of the one GUI window
+    /// the Owner keeps.
+    #[must_use]
+    pub fn with_single_gui_window(mut self) -> Self {
+        self.capabilities
+            .push(CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
         self
     }
 
