@@ -643,7 +643,7 @@ fn answer(ctx: &CtrlContext<'_>, queue: NamedQueueId, data: UnifiedQueueStateDat
             },
         ),
         None => send_to(ctx.reply_tx, &CtrlEvent::NamedQueueSnapshot { queue, data }),
-    }
+    };
 }
 
 /// The snapshot the addressed queue's own answer carries (design D3, D5): the

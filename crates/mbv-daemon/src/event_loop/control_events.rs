@@ -56,7 +56,7 @@ impl DaemonLoop {
             match result {
                 Ok(()) => send_to(reply_tx, &CtrlEvent::OwnerActionAccepted),
                 Err(reason) => send_to(reply_tx, &CtrlEvent::OwnerActionRefused { reason }),
-            }
+            };
             return EventOutcome::CONTINUE;
         }
         // Both output-prompt answers reach the one selection handler before
@@ -251,7 +251,7 @@ impl DaemonLoop {
                     reason,
                 },
             ),
-        }
+        };
         if result.is_ok() && kind == mbv_queue::ServiceKind::Audiobookshelf {
             install_daemon_audiobookshelf_context(
                 &self.player,

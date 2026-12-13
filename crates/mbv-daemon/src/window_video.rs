@@ -46,11 +46,15 @@ pub struct WindowVideoRoute {
 
 impl WindowVideoRoute {
     /// The route holding connection `holder`, whose events go through `tx`.
-    pub(crate) fn new(holder: CtrlClientId, tx: CtrlSender) -> Self {
+    /// `next_run` is the Owner's run counter, shared with every route value it
+    /// installs after this one: a run number the Owner has spent is never
+    /// spent again, so a reply for a run of a route it has since replaced can
+    /// never answer the new route's request (design D3).
+    pub(crate) fn new(holder: CtrlClientId, tx: CtrlSender, next_run: Arc<AtomicU64>) -> Self {
         Self {
             holder,
             tx,
-            next_run: Arc::new(AtomicU64::new(0)),
+            next_run,
             pending: Arc::new(Mutex::new(None)),
             live: Arc::new(AtomicBool::new(true)),
         }

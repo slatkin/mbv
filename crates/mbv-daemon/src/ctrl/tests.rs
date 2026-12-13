@@ -346,6 +346,47 @@ fn another_windows_offer_fails_the_previous_waiting_start() {
     );
 }
 
+/// Contract: add-gui-inline-video design D3 — the run number belongs to the
+/// Owner, not to one route value, so a route installed after a withdraw never
+/// reuses a spent number: the reply to the abandoned run cannot answer the new
+/// route's start, which would connect a socket nobody serves.
+#[test]
+fn a_late_reply_for_an_abandoned_run_never_answers_the_new_route() {
+    let mut clients = clients();
+    let (host, _rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let abandoned = clients
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route")
+        .request_core("/run/mpv-1.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+    let abandoned_run = abandoned.run();
+
+    // The Client withdraws and offers again (a setting toggle), and the next
+    // run start asks the new route value for a core.
+    clients.clear_window_video_route(host);
+    clients.set_window_video_route(host);
+    let waiting = clients
+        .window_video_route
+        .clone()
+        .expect("the re-offer holds the route")
+        .request_core("/run/mpv-2.sock".to_string(), Vec::new())
+        .expect("the holder receives the new core request");
+    let run = waiting.run();
+    let replies = waiting.replies();
+
+    assert_ne!(
+        run, abandoned_run,
+        "a spent run number is never handed out again"
+    );
+    clients.complete_window_video_core(host, abandoned_run, WindowVideoCoreOutcome::Ready);
+    assert!(
+        replies.try_recv().is_err(),
+        "the abandoned run's reply does not answer the new run's start"
+    );
+}
+
 /// Contract: add-gui-inline-video design D6 — a peer that did not advertise
 /// `window-video-route` cannot offer its window as a host.
 #[test]

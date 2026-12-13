@@ -54,6 +54,11 @@ pub(crate) struct CtrlClients {
     /// D6): the Client whose window hosts the mpv core of a video run. It sits
     /// beside the connection it belongs to, so it ends with that connection.
     pub(crate) window_video_route: Option<crate::window_video::WindowVideoRoute>,
+    /// The run counter of the window video route (add-gui-inline-video design
+    /// D3): one per Owner, not one per route value, so the number a run start
+    /// asks for is never handed out twice, and a reply for a run of a replaced
+    /// route cannot answer the new route's request.
+    next_window_video_run: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// Which role a ctrl connection plays, classified from its Hello
@@ -181,10 +186,12 @@ pub(crate) type ClientRegistry = Arc<Mutex<CtrlClients>>;
 
 /// Send an event to a single ctrl-socket client, rather than every connected
 /// TUI. Used for per-request responses like a command rejection (#90).
-pub(crate) fn send_to(client: &CtrlSender, event: &CtrlEvent) {
-    if let Some(json) = serialize_ctrl_event(event) {
-        let _ = client.send(CtrlOutbound::Event(json));
-    }
+///
+/// `false` when the event could not be queued: either it does not serialize or
+/// the client's writer thread is gone. A caller that has to answer for delivery
+/// reads it; the rest ignore it.
+pub(crate) fn send_to(client: &CtrlSender, event: &CtrlEvent) -> bool {
+    serialize_ctrl_event(event).is_some_and(|json| client.send(CtrlOutbound::Event(json)).is_ok())
 }
 
 /// Shared by `broadcast` and `send_to` so both go through one serialization
@@ -375,7 +382,11 @@ impl CtrlClients {
         if let Some(previous) = &self.window_video_route {
             previous.withdraw();
         }
-        self.window_video_route = Some(crate::window_video::WindowVideoRoute::new(id, tx));
+        self.window_video_route = Some(crate::window_video::WindowVideoRoute::new(
+            id,
+            tx,
+            Arc::clone(&self.next_window_video_run),
+        ));
     }
 
     /// Clears the window video route when `id` holds it (design D6): a
@@ -434,21 +445,22 @@ impl CtrlClients {
 
     /// Asks the attached GUI window to come forward (add-gui-inline-video
     /// design D18): with `pin` and a window that does not report pinned, the
-    /// existing pin path asks it to pin first. `false` means no GUI window is
-    /// attached and nothing was sent, so a launch opens its own window.
+    /// existing pin path asks it to pin first, and only a window that advertised
+    /// `pinned-window` is asked. `false` means no GUI window is attached, or its
+    /// writer is gone, so nothing was sent and a launch opens its own window.
     pub(crate) fn focus_gui_window(&self, activation_token: Option<String>, pin: bool) -> bool {
         let Some(window) = self.gui_window() else {
             return false;
         };
-        let pinned = self
-            .connection
-            .iter()
-            .any(|client| client.id == window && client.pinned_window.is_pinned());
+        let pinned = self.connection.iter().any(|client| {
+            client.id == window
+                && client.capabilities.pinned_window.is_supported()
+                && client.pinned_window.is_pinned()
+        });
         if pin && !pinned {
             self.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: true });
         }
-        self.send_to_client(window, &CtrlEvent::FocusWindow { activation_token });
-        true
+        self.send_to_client(window, &CtrlEvent::FocusWindow { activation_token })
     }
 
     /// The newest local Client whose window reported pinned (add-gui-pin-window
@@ -599,10 +611,14 @@ impl CtrlClients {
             .is_some_and(|c| c.capabilities.owner_queue_source_update)
     }
 
-    pub(crate) fn send_to_client(&self, id: CtrlClientId, event: &CtrlEvent) {
-        if let Some(client) = self.connection.iter().find(|client| client.id == id) {
-            send_to(&client.tx, event);
-        }
+    /// Sends `event` to connection `id`. `false` when no such connection is
+    /// attached or its writer thread is gone, so a caller that must answer for
+    /// delivery can tell a queued request from a lost one.
+    pub(crate) fn send_to_client(&self, id: CtrlClientId, event: &CtrlEvent) -> bool {
+        let Some(client) = self.connection.iter().find(|client| client.id == id) else {
+            return false;
+        };
+        send_to(&client.tx, event)
     }
 
     pub(crate) fn has_driver(&self) -> bool {
