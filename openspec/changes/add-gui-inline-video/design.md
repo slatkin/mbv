@@ -33,7 +33,7 @@ design was written (2026-12-12):
   `object { data: CustomWidgetAttr::new(widget) }`. `paint` gets the box's
   size and scale, not its place; `BaseDocument::get_client_bounding_rect`
   gives a node's rectangle after layout. vello_gpu 0.4.0 has every Porter-Duff
-  compose, `Compose::Copy` among them.
+  compose, `Compose::DestOut` among them.
 - **A Wayland subsurface can hold the video.** `activate.rs` already builds a
   `wayland-client` `Backend` over winit's `wl_display` and wraps the window's
   `wl_surface`. The app opens every window through pinwin's proxy socket
@@ -285,10 +285,13 @@ draws nothing for a video frame and never redraws because of one.
   mpv's update callback only wakes the thread. The thread calls
   `mpv_render_context_update`; for a new frame it renders into framebuffer 0
   at the buffer size, calls `eglSwapBuffers`, and reports the swap.
-- The swap interval is 1 while the surface shows, so mpv paces the video to
-  the display through its own swaps, as in its own window. mpv's own timing
-  options keep their defaults (no `video-timing-offset`), because a wait now
-  stops only this thread.
+- Every swap is at interval 0. mpv paces the frames by their display time
+  itself (its timing options keep their defaults, no `video-timing-offset`,
+  because a wait stops only this thread). A swap at interval 1 waits for the
+  compositor's frame callback, and a compositor calls back no surface it does
+  not draw — an unmapped one, one under an opaque region, one on a hidden
+  workspace — so such a swap can block for good and stop mpv's video output
+  (live test).
 - Decode uses the run's normal hwdec policy. With a GL context of its own, mpv
   imports hardware frames with no copy (CUDA-GL interop for `nvdec`, dmabuf
   for VA-API), as in its own window.
@@ -298,13 +301,12 @@ draws nothing for a video frame and never redraws because of one.
 *The stage is not shown.*
 
 - When no stage widget is mounted, the window removes the `wl_subsurface`
-  (the video surface is unmapped), and the render thread sets the swap interval
-  to 0 and the `wl_egl_window` to 2×2. An unmapped surface gets no frame
-  callbacks, and a swap at interval 1 would wait for one; at interval 0 the
-  thread keeps rendering, and mpv's video output keeps its pace with almost no
-  GPU work, so the sound and the position continue.
+  (the video surface is unmapped), and the render thread sets the
+  `wl_egl_window` to 2×2. The thread keeps rendering, and mpv's video output
+  keeps its pace with almost no GPU work, so the sound and the position
+  continue.
 - When a stage mounts again, the window makes a new `wl_subsurface` on its
-  current surface, and the thread goes back to the box size and interval 1.
+  current surface, and the thread goes back to the box size.
 
 *Pin and Unpin.* The re-dock makes a new window surface on the same
 connection. The video surface, the EGL objects, and mpv's render context stay;
@@ -322,6 +324,11 @@ device.
 - The renderer is made with `RendererOptions::alpha_mode` set to
   pre-multiplied alpha. The rest of the window paints opaque, as now; only the
   stage box is transparent (D11).
+- The window is made transparent (`WindowAttributes::with_transparent`), so
+  winit sets no opaque region on its surface. With a full opaque region, the
+  compositor does not blend the box (it shows black) and treats the video
+  surface under it as covered, so it does not draw it and sends it no frame
+  callbacks (live test).
 - The route is offered only when the window surface's capabilities include
   pre-multiplied alpha. Where they do not, the setting has no effect and the
   video plays in mpv's own window.
@@ -347,8 +354,12 @@ device.
 `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs`
 holds `VideoWidget: blitz_dom::Widget`:
 
-- `paint` paints the box transparent: a layer with `Compose::Copy` that fills
-  the box with a transparent color (vello_gpu 0.4.0 has `Compose::Copy`). What
+- `paint` paints the box transparent: a layer with `Compose::DestOut` and an
+  opaque fill of the box, which keeps the destination times one minus the
+  fill's alpha, so only the box is cleared. (`Compose::Copy` with a
+  transparent fill replaces the destination wherever the layer reaches, and
+  vello_gpu's layer reaches past the box: it cleared what the window painted
+  before the stage; live test.) What
   the window paints after it, the stage overlay, composes over the transparent
   box and so over the video. It also marks the stage mounted.
 - The box takes its height from the video's aspect ratio through CSS

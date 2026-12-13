@@ -434,9 +434,9 @@ impl VideoRoute {
             if placed || matches!(change, Change::Move | Change::Both) {
                 self.move_surface(stage.position.0, stage.position.1);
             }
-            // Only a mapped surface takes a size: a hidden one draws two pixels
-            // at interval 0, and a buffer at the box's size would wait for a
-            // frame callback an unmapped surface never gets (design D9).
+            // Only a mapped surface takes a size: a hidden one draws two
+            // pixels, so an unmapped surface holds no box-sized buffer (design
+            // D9).
             if shows(step) && (placed || resized) {
                 self.resize_and_wait(stage);
             }

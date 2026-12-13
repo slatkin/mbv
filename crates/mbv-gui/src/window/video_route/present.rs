@@ -16,11 +16,14 @@
 //! reports the swap.
 //!
 //! Two sizes, one surface. A shown video draws at the stage box's physical
-//! pixels and swaps at interval 1, so mpv paces the video to the display. A
-//! hidden one — no stage widget, so the subsurface is unmapped — draws two
-//! pixels at interval 0: an unmapped surface gets no frame callback, and a swap
-//! at interval 1 would wait for one. It keeps drawing on wakes, so the video
-//! output keeps its pace and the sound and position continue (design D9).
+//! pixels; a hidden one — no stage widget, so the subsurface is unmapped —
+//! draws two pixels. Every swap is at interval 0, and mpv paces the frames by
+//! their display time itself. A swap at interval 1 waits for the compositor's
+//! frame callback, and a compositor calls back no surface it does not draw: an
+//! unmapped one, one under an opaque region, or one on a hidden workspace. Such
+//! a swap never returns, and mpv's video output stops for good (live test). The
+//! thread keeps drawing on wakes, so the video output keeps its pace and the
+//! sound and position continue (design D9).
 //!
 //! Lifetimes and order (design D2, D9). The core's handle is shared as an
 //! `Arc<Mpv>`, so mpv outlives the render context that borrows it; the render
@@ -51,8 +54,6 @@ use self::egl::{Egl, ProcContext};
 use super::{Extent, RouteError};
 
 mod egl;
-#[cfg(test)]
-mod tests;
 
 /// The thread's name, so a session's threads name the video's own.
 const THREAD_NAME: &str = "mbv-video-present";
@@ -119,16 +120,6 @@ pub(super) struct Present {
     thread: Option<JoinHandle<()>>,
 }
 
-/// What the buffer paces on and how big it is (design D9): the answer
-/// [`pacing`] gives a shown and a hidden surface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Layout {
-    /// The physical pixels the frame draws at.
-    pub(super) buffer: Extent,
-    /// The swap interval: 1 while the surface shows, 0 while it is unmapped.
-    pub(super) interval: i32,
-}
-
 /// What one command asks the thread for (design D9).
 enum Command {
     /// Present the stage box: its physical buffer size, the logical size its
@@ -139,7 +130,7 @@ enum Command {
         logical: Extent,
         reply: Sender<()>,
     },
-    /// Show no picture: two pixels at interval 0, still drawing on wakes.
+    /// Show no picture: two pixels, still drawing on wakes.
     Hide,
     /// mpv's update callback says a frame is waiting, or the display state
     /// changed.
@@ -157,24 +148,11 @@ enum Started {
     Failed(String),
 }
 
-/// The layout a surface draws with (design D9).
-///
-/// A shown surface takes the box's own physical pixels, and interval 1 paces
-/// its swaps on the compositor's frame callbacks. A hidden one takes two pixels
-/// and interval 0: nothing calls back an unmapped surface, and a swap that
-/// waits for a callback would stop the video output for good.
+/// The physical pixels a surface draws at (design D9): the stage box's while
+/// it shows, two while it is unmapped.
 #[must_use]
-pub(super) fn pacing(shown: Option<Extent>) -> Layout {
-    match shown {
-        Some(buffer) => Layout {
-            buffer,
-            interval: 1,
-        },
-        None => Layout {
-            buffer: HIDDEN,
-            interval: 0,
-        },
-    }
+fn buffer_size(shown: Option<Extent>) -> Extent {
+    shown.unwrap_or(HIDDEN)
 }
 
 impl Present {
@@ -290,11 +268,10 @@ fn run(
         failed(started, error.to_string());
         return;
     }
-    // The thread starts hidden (design D9): two pixels, which the `wl_egl_window`
-    // was made at, and interval 0, because an unmapped surface is called back
-    // for no frame and a swap at interval 1 would wait for one from the first
-    // frame on.
-    pace(&egl, pacing(None).interval);
+    // The thread starts hidden (design D9), at the two pixels the
+    // `wl_egl_window` was made at. Interval 0 for the thread's whole life: no
+    // swap waits for a frame callback the compositor may never send.
+    pace(&egl, 0);
     let mut context = match make_context(core, &egl, display) {
         Ok(context) => context,
         Err(error) => {
@@ -342,36 +319,34 @@ fn serve(
     viewport: &wp_viewport::WpViewport,
     input: &Receiver<Command>,
 ) {
-    let mut current = pacing(None);
+    let mut current = buffer_size(None);
     for command in input {
         match command {
             Command::End => break,
-            Command::Wake => draw(egl, context, current.buffer, false),
+            Command::Wake => draw(egl, context, current, false),
             Command::Hide => {
-                current = pacing(None);
-                egl.resize(current.buffer);
-                pace(egl, current.interval);
+                current = buffer_size(None);
+                egl.resize(current);
             }
             Command::Show {
                 buffer,
                 logical,
                 reply,
             } => {
-                current = pacing(Some(buffer));
-                egl.resize(current.buffer);
+                current = buffer_size(Some(buffer));
+                egl.resize(current);
                 // The destination is surface state, not a request of its own:
                 // the swap below commits it with the frame at the new size, so
                 // the box and the video change together (design D9, D11).
                 viewport.set_destination(logical.width, logical.height);
-                pace(egl, current.interval);
-                draw(egl, context, current.buffer, true);
+                draw(egl, context, current, true);
                 let _ = reply.send(());
             }
         }
     }
 }
 
-/// Set the swap interval the surface paces on (design D9). A refusal costs the
+/// Set the swap interval (design D9). A refusal costs the
 /// pacing, not the picture: the driver's default stands.
 fn pace(egl: &Egl, interval: i32) {
     if let Err(error) = egl.swap_interval(interval) {
