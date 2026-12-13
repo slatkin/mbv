@@ -1159,6 +1159,12 @@ impl Surface {
 
         unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None) };
         unsafe { gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(sc.framebuffer)) };
+        // mbv vendor patch: set the window surface's back buffer as the draw
+        // target before the blit. On NVIDIA's Wayland EGL (driver 620.85.02) the
+        // window stays black without this call, with no GL error and a
+        // successful swap, even though a query of the draw buffer reports
+        // `GL_BACK` first. The call is cheap, so it runs on every present.
+        unsafe { gl.draw_buffers(&[glow::BACK]) };
 
         if !matches!(self.srgb_kind, SrgbFrameBufferKind::None) {
             // Disable sRGB conversions for `glBlitFramebuffer` as behavior does diverge between

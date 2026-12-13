@@ -10,8 +10,8 @@ use super::core_options;
 #[case::named_value("--idle=yes", "idle", "yes")]
 #[case::no_prefix("--no-terminal", "terminal", "no")]
 #[case::a_value_with_equals(
-    "--script-opts-append=osc-visibility=never",
-    "script-opts-append",
+    "--script-opts=osc-visibility=never",
+    "script-opts",
     "osc-visibility=never"
 )]
 fn the_run_option_becomes_the_core_option(
@@ -31,10 +31,7 @@ fn the_window_options_follow_the_run_options() {
         added,
         [
             ("vo".to_owned(), "libmpv".to_owned()),
-            (
-                "script-opts-append".to_owned(),
-                "osc-visibility=never".to_owned()
-            ),
+            ("script-opts".to_owned(), "osc-visibility=never".to_owned()),
             ("terminal".to_owned(), "no".to_owned()),
             ("video-timing-offset".to_owned(), "0".to_owned()),
         ]

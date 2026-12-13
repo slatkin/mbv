@@ -24,16 +24,20 @@ use libmpv2::render::{
 use wgpu::hal::gles;
 
 use super::{FrameWake, RouteError};
+use shared_state::SharedGlState;
+
+mod shared_state;
 
 /// The GL texture format mpv draws frames in and vello samples (design D9): the
 /// render API writes 8-bit RGBA, and the window's target carries sRGB-encoded
 /// bytes, so the wrapper stays an unorm format and adds no transfer.
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// Whether mpv draws the frame flipped (design D9). GL's texture origin is the
-/// bottom row and `wgpu`'s is the top row, so the frame has to be stored
-/// flipped for the widget to sample it the right way up.
-const FLIP_Y: bool = true;
+/// Whether mpv draws the frame flipped (design D9). mpv's unflipped render into
+/// a framebuffer object already puts the picture's top row where vello samples
+/// the top of the texture; a flipped render shows the picture upside down (PR
+/// 1134 live test).
+const FLIP_Y: bool = false;
 
 /// The extent a frame renders at while no stage shows it (design D9), and the
 /// window's stand-in for `MPV_RENDER_PARAM_SKIP_RENDERING`. That parameter is
@@ -130,7 +134,7 @@ impl GlRender {
         let Some(context) = self.context.take() else {
             return;
         };
-        let _ = self.with_gl(|_gl| drop(context));
+        let _ = self.with_mpv_gl(|_gl| drop(context));
     }
 
     /// Render the frame the core announces, into this route's texture (design
@@ -189,7 +193,7 @@ impl GlRender {
             return false;
         };
         let (width, height) = extent;
-        let drawn = self.with_gl(|gl| {
+        let drawn = self.with_mpv_gl(|gl| {
             let Ok(update) = context.update() else {
                 return false;
             };
@@ -248,7 +252,7 @@ impl GlRender {
         if let Some(display) = wayland_display(self.display) {
             params.push(RenderParam::WaylandDisplay(display));
         }
-        let context = self.with_gl(|_gl| {
+        let context = self.with_mpv_gl(|_gl| {
             core.create_render_context::<ProcContext>(params)
                 .map_err(|error| {
                     RouteError::new(format!("the render context was refused: {error}"))
@@ -276,6 +280,20 @@ impl GlRender {
             .ok_or_else(|| RouteError::new("the window's renderer is not on the GL backend"))?;
         let context = hal_device.context().lock();
         Ok(with(&context))
+    }
+
+    /// Run `with` under [`Self::with_gl`], with the shared GL state handed over
+    /// to mpv's defaults for its length and put back after (see
+    /// [`SharedGlState`]): every call into mpv's render API goes through here.
+    fn with_mpv_gl<T>(&self, with: impl FnOnce(&glow::Context) -> T) -> Result<T, RouteError> {
+        self.with_gl(|gl| {
+            // SAFETY: `with_gl` made the GL context current for this closure.
+            let saved = unsafe { SharedGlState::enter_mpv(gl) };
+            let out = with(gl);
+            // SAFETY: the same context is still current.
+            unsafe { saved.leave_mpv(gl) };
+            out
+        })
     }
 
     /// Make the frame texture at `size`, or keep the one that already matches

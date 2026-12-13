@@ -27,8 +27,8 @@
 
 use anyrender::recording::Scene;
 use anyrender::{AntiAliasing, Paint, PaintScene as _, RenderContext, ResourceId};
+use blitz_dom::Widget;
 use blitz_dom::node::ComputedStyles;
-use blitz_dom::{IntrinsicSizes, Widget};
 use blitz_traits::events::{MouseEventButton, UiEvent};
 use dioxus_native::CustomWidgetAttr;
 use kurbo::{Affine, Rect};
@@ -38,7 +38,8 @@ use crate::window::video_route::{Pointer, VideoRoute};
 
 /// The stage's video frame as the media box's content (design D11): the
 /// element carries the widget as its `data`, which makes the box the widget's
-/// own — a replaced element sized by [`VideoWidget::intrinsic_sizes`].
+/// own. Blitz lays the `object` out as an ordinary block, so its height comes
+/// from the CSS `aspect-ratio` `VideoFrame` sets, not from the widget.
 #[must_use]
 pub(super) fn video_frame(route: VideoRoute) -> CustomWidgetAttr {
     CustomWidgetAttr::new(VideoWidget::new(route))
@@ -118,17 +119,6 @@ impl Widget for VideoWidget {
     /// document's own loop.
     fn requires_redraw(&self) -> bool {
         false
-    }
-
-    /// The video's aspect ratio (design D11): the stage takes its height from
-    /// the video as it does from artwork. A route with no video resolves no
-    /// ratio, so the layout's fallback stands.
-    fn intrinsic_sizes(&self) -> IntrinsicSizes {
-        IntrinsicSizes {
-            width: None,
-            height: None,
-            ratio: self.route.aspect(),
-        }
     }
 
     /// The pointer, in the frame's pixel space (design D11): mpv's own OSD hit

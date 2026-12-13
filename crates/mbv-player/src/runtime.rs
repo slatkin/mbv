@@ -264,16 +264,28 @@ fn resolve_overlay_fonts() -> PathBuf {
     fonts
 }
 
-/// Post-init demuxer cache budgets (and, when mbv owns the mpv config, the
-/// hwdec policy). Set after init so a user's mpv.conf cannot override them.
-fn configure_caches(mpv: &Mpv, config: &MpvRunConfig) {
+/// Post-init demuxer cache budgets and the hwdec policy. Set after init so a
+/// user's mpv.conf cannot override them.
+///
+/// A window host (`add-gui-inline-video`) always decodes copy-back: its frames
+/// reach mpv's renderer through the window's shared GL context, where a
+/// zero-copy decoder such as `nvdec` hands over a CUDA frame that draws black.
+/// A child host keeps mbv's `auto-safe` unless the user's own mpv config rules.
+fn configure_caches(mpv: &Mpv, config: &MpvRunConfig, window_host: bool) {
     if config.headless {
         configure_headless_caches(mpv);
         return;
     }
     configure_video_caches(mpv, config);
-    if !config.use_mpv_config
-        && let Err(e) = mpv.set_property("hwdec", "auto-safe")
+    let policy = if window_host {
+        Some("auto-copy")
+    } else if !config.use_mpv_config {
+        Some("auto-safe")
+    } else {
+        None
+    };
+    if let Some(policy) = policy
+        && let Err(e) = mpv.set_property("hwdec", policy)
     {
         tracing::warn!(name: "player.hardware_decode.configure_failed", target: "player", error = %e, "failed to configure hardware decode policy");
     }
@@ -530,7 +542,7 @@ pub(super) fn start_session(
     };
     let _ = mpv.request_log_messages(log_level);
 
-    configure_caches(&mpv, config);
+    configure_caches(&mpv, config, route.is_some());
     let startup_pause_armed = configure_audio_output(&mpv, config)?;
 
     Ok((mpv, startup_pause_armed))

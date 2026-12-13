@@ -47,7 +47,7 @@ use dioxus_native::winit::application::ApplicationHandler;
 use dioxus_native::winit::dpi::LogicalSize;
 use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
-use dioxus_native::winit::raw_window_handle::HasDisplayHandle as _;
+use dioxus_native::winit::raw_window_handle::{HasDisplayHandle as _, RawDisplayHandle};
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
     DeviceHandle, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig,
@@ -179,6 +179,11 @@ struct MbvApplication {
     /// `gui.startup.first_frame` mark per launch, so a re-dock and every later
     /// frame log nothing (`crate::startup`).
     first_frame_logged: bool,
+    /// The offer this launch's window made the Owner: whether it can host the
+    /// video route (`add-gui-inline-video` design D8, D10), or `None` before it
+    /// made one. The renderer's device exists only after its first frame, so
+    /// the offer waits for it.
+    video_route_offer: Option<bool>,
 }
 
 impl MbvApplication {
@@ -213,6 +218,7 @@ impl MbvApplication {
             window_pinned: false,
             panel_visibility: PanelVisibility::default(),
             first_frame_logged: false,
+            video_route_offer: None,
         }
     }
 
@@ -292,6 +298,13 @@ impl MbvApplication {
         } else {
             self.restore_size.take()
         };
+        // `View::suspend`, not only the renderer suspend `View::drop` does: it
+        // also tells the document's custom widgets that their surfaces are
+        // gone. The video stage widget then drops the resource it registered
+        // with the old renderer state and registers its frame again on the new
+        // window; without it, the stage paints a stale resource, which is black
+        // until a resize makes a new frame texture (`add-gui-inline-video` D11).
+        old.suspend();
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();
         // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
@@ -430,12 +443,9 @@ impl ApplicationHandler for MbvApplication {
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
-            // The route's availability (`add-gui-inline-video` design D8, D10):
-            // the renderer is up, and the window hosts a video run's mpv core
-            // only on wgpu's GL backend — a user override to another backend
-            // keeps the video in mpv's own window.
-            self.core
-                .video_route_available(renders_on_gl(&window.renderer));
+            // The route's availability (design D8, D10) is offered later, by
+            // `offer_video_route_when_ready`: the renderer is still pending
+            // here and holds no device to name a backend.
             let doc = window.downcast_doc_mut::<DioxusDocument>();
 
             // `This crate:` the source provides the `dioxus_document::Document`
@@ -503,6 +513,7 @@ impl ApplicationHandler for MbvApplication {
         // compositor, so a launch that took seconds is now fully accounted for.
         if redraw && self.current_window == Some(window_id) {
             self.redock_guard.clear();
+            self.offer_video_route_when_ready(window_id);
             if !self.first_frame_logged {
                 self.first_frame_logged = true;
                 startup_mark!("gui.startup.first_frame", "the first frame is presented");
@@ -555,147 +566,6 @@ impl ApplicationHandler for MbvApplication {
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
             }
-        }
-    }
-}
-
-impl MbvApplication {
-    /// Render the frame the core announced (`add-gui-inline-video` design D9).
-    ///
-    /// The route sits in the root scope, which a re-dock keeps, and the window's
-    /// device comes from its renderer's own context. The route renders the frame
-    /// into its texture — the mpv calls, the adapter-context lock and the bind of
-    /// framebuffer 0 are its own — and answers `true` only when a stage widget
-    /// shows that texture, so an unmounted stage costs the window no frame.
-    fn render_video_frame(&mut self) {
-        let Some(window_id) = self.current_window else {
-            return;
-        };
-        let Some(view) = self.inner.windows.get_mut(&window_id) else {
-            return;
-        };
-        // `None` while the renderer is suspended, which a re-dock's old window
-        // is: the frame arrives again once the new one resumes.
-        let Some(device) = device_handle(&view.renderer) else {
-            return;
-        };
-        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
-        // Both root-scope values (design D8, D11): the route that hosts the run
-        // and the signal the stage's fact is written through.
-        let facts = vdom.in_scope(ScopeId::ROOT, || {
-            Some((
-                try_consume_context::<VideoRoute>()?,
-                try_consume_context::<VideoStage>()?,
-            ))
-        });
-        let Some((route, stage)) = facts else {
-            return;
-        };
-        // The worker's reports are this event's to drain (design D8, D11): a new
-        // display size, or the run's end, changes the stage's fact, and the
-        // write is what swaps the still for the frame and the frame for the
-        // still.
-        if route.poll() {
-            stage.set(vdom, route.aspect());
-        }
-        if route.frame(&device) {
-            view.request_redraw();
-        }
-    }
-
-    /// The window goes away (`add-gui-inline-video` design D8): the route offer
-    /// is withdrawn, so the Owner releases the route before this process ends
-    /// and the next video run plays in an `mpv` child again.
-    fn withdraw_video_route(&mut self) {
-        self.core.video_route_available(false);
-    }
-
-    /// The daemon-lost edge (`add-gui-inline-video` design D7): the Owner link
-    /// is gone, so the route stops and the stage returns to the still.
-    fn stop_video_route_on_daemon_lost(&mut self) {
-        let Some(window_id) = self.current_window else {
-            return;
-        };
-        let Some(view) = self.inner.windows.get_mut(&window_id) else {
-            return;
-        };
-        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
-        let facts = vdom.in_scope(ScopeId::ROOT, || {
-            Some((
-                try_consume_context::<VideoRoute>()?,
-                try_consume_context::<VideoStage>()?,
-            ))
-        });
-        let Some((route, stage)) = facts else {
-            return;
-        };
-        route.stop();
-        stage.set(vdom, None);
-    }
-
-    /// Host the run the Owner asked this window for (`add-gui-inline-video`
-    /// design D7).
-    ///
-    /// The route sits in the root scope, and the window's device and display are
-    /// its renderer's and its winit window's own. The frame wake is the window's
-    /// frame event, so the core's update callback redraws the stage without a
-    /// poll, and the answer names the request's run and crosses back on
-    /// `CoreLink`. A window with no renderer, no display, or no route answers
-    /// `failed` with the reason, so the Owner fails the run instead of waiting.
-    fn start_video_route(&mut self, request: &WindowVideoCoreRequest) {
-        let route = self.current_window.and_then(|window_id| {
-            let view = self.inner.windows.get_mut(&window_id)?;
-            let device = device_handle(&view.renderer)?;
-            let display = view
-                .window
-                .display_handle()
-                .ok()
-                .map(|handle| handle.as_raw())?;
-            let route = view
-                .downcast_doc_mut::<DioxusDocument>()
-                .vdom
-                .in_scope(ScopeId::ROOT, try_consume_context::<VideoRoute>)?;
-            Some((device, display, route))
-        });
-        let Some((device, display, route)) = route else {
-            tracing::warn!(
-                target: "gui_video",
-                run = request.run,
-                "the window holds no route; the run fails"
-            );
-            self.reset_video_stage();
-            self.core
-                .reply_window_video_core(request.run, Err(NO_VIDEO_ROUTE_REASON.to_owned()));
-            return;
-        };
-        let core = self.core.clone();
-        let wake = VideoFrameEvent::wake(&self.inner.proxy);
-        let reply = move |run: u64, result: Result<(), String>| {
-            core.reply_window_video_core(run, result);
-        };
-        route.start(request, &device, display, wake, &reply);
-        // The route ended the run it hosted, and a start that failed hosts none:
-        // either way there is no video, so the stage's fact goes back to the
-        // still. Left alone it keeps the previous run's aspect, and the panel
-        // paints an empty video box until some later write (`add-gui-inline-video`
-        // design D11; PR 1134 review finding 5).
-        self.reset_video_stage();
-    }
-
-    /// The stage's video fact goes back to the still (`add-gui-inline-video`
-    /// design D11): the route holds no video, so the panel paints no video box
-    /// until the run's worker reports a display size.
-    fn reset_video_stage(&mut self) {
-        let Some(window_id) = self.current_window else {
-            return;
-        };
-        let Some(view) = self.inner.windows.get_mut(&window_id) else {
-            return;
-        };
-        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
-        let stage = vdom.in_scope(ScopeId::ROOT, try_consume_context::<VideoStage>);
-        if let Some(stage) = stage {
-            stage.set(vdom, None);
         }
     }
 }
@@ -767,6 +637,9 @@ pub fn launch(
     // when the route's worker reports a display size or the run's end.
     let video_stage = VideoStage::new();
     vdom.provide_root_context(video_stage.clone());
+    // The route is a root context too: the window reads it from the root scope
+    // to host a run, and a component scope is out of that lookup's reach.
+    vdom.provide_root_context(VideoRoute::new());
     vdom.provide_root_context(proxy.clone());
     // The host is shared the same way: the root's size effect and Pin control
     // read it, and the shell's redock drives it.

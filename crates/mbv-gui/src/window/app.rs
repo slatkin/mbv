@@ -51,7 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
-use crate::window::video_route::{VideoRoute, VideoStage};
+use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use render::{
@@ -247,9 +247,8 @@ pub fn App() -> Element {
     // root-scope value that hosts a video run's mpv core, its render context,
     // and the frame texture the stage widget samples. The Pin or Unpin re-dock
     // keeps the `VirtualDom`, so the route survives it and re-creates its
-    // render context on the new window's device (design D9).
-    let video_route = use_hook(VideoRoute::new);
-    provide_context(video_route.clone());
+    // render context on the new window's device (design D9). The window makes
+    // it as a root context (`launch.rs`), so its own root-scope lookup finds it.
     // The stage's video fact (`add-gui-inline-video` design D11): the aspect
     // ratio the route's worker last reported, `None` while the run has no video
     // and after it ends. The frame event writes it, and the stage subscribes to

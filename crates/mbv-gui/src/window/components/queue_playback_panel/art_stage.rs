@@ -39,7 +39,7 @@ use crate::window::components::track_chips::TrackChips;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
-use crate::window::video_route::VideoRoute;
+use crate::window::video_route::{VideoRoute, VideoStage};
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
 use super::video_stage::video_frame;
@@ -240,10 +240,17 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
 #[component]
 fn VideoFrame() -> Element {
     let route = try_consume_context::<VideoRoute>();
+    // The box's height comes from the video's aspect ratio through CSS: Blitz
+    // lays an `<object>` out as an ordinary block, never as a replaced element,
+    // so the widget's own `intrinsic_sizes` is never asked and a box with no
+    // CSS height has none, and a box with no size is never painted.
+    let ratio = try_consume_context::<VideoStage>()
+        .and_then(|stage| stage.get())
+        .unwrap_or(16.0 / 9.0);
     let frame = use_hook(move || route.map(video_frame));
     match frame {
         Some(frame) => rsx! {
-            object { "data": frame, style: "width: 100%; height: auto;" }
+            object { "data": frame, style: format!("width: 100%; aspect-ratio: {ratio};") }
         },
         None => rsx! {
             div { style: "width: 100%; aspect-ratio: 16 / 9;" }

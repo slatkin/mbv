@@ -16,7 +16,7 @@ use super::RouteError;
 /// libmpv2 7.0.1 does not pass; mpv's documented equivalent is this option.
 const WINDOW_OPTIONS: [(&str, &str); 4] = [
     ("vo", "libmpv"),
-    ("script-opts-append", "osc-visibility=never"),
+    ("script-opts", "osc-visibility=never"),
     ("terminal", "no"),
     ("video-timing-offset", "0"),
 ];
