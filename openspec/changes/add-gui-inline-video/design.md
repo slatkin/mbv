@@ -517,9 +517,10 @@ read of D10.
 ## Risks / Trade-offs
 
 - [The window surface gets no pre-multiplied alpha] → The renderer falls
-  back to another alpha mode with no error. The route reads the alpha mode the
-  surface was configured with, and offers itself only with pre-multiplied
-  alpha; otherwise the video plays in mpv's own window.
+  back to another alpha mode with no error. The route reads the same fact the
+  renderer decides on (whether the adapter's capabilities for a surface on the
+  window include pre-multiplied alpha), and offers itself only then; otherwise
+  the video plays in mpv's own window.
 - [The video and the box move a frame apart] → A move is window-surface
   state and goes with the window's present. A resize uses sync mode and one
   bounded wait (D11); past it the video takes its size one frame late, at its
