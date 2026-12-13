@@ -663,6 +663,7 @@ impl MbvApplication {
                 run = request.run,
                 "the window holds no route; the run fails"
             );
+            self.reset_video_stage();
             self.core
                 .reply_window_video_core(request.run, Err(NO_VIDEO_ROUTE_REASON.to_owned()));
             return;
@@ -673,6 +674,29 @@ impl MbvApplication {
             core.reply_window_video_core(run, result);
         };
         route.start(request, &device, display, wake, &reply);
+        // The route ended the run it hosted, and a start that failed hosts none:
+        // either way there is no video, so the stage's fact goes back to the
+        // still. Left alone it keeps the previous run's aspect, and the panel
+        // paints an empty video box until some later write (`add-gui-inline-video`
+        // design D11; PR 1134 review finding 5).
+        self.reset_video_stage();
+    }
+
+    /// The stage's video fact goes back to the still (`add-gui-inline-video`
+    /// design D11): the route holds no video, so the panel paints no video box
+    /// until the run's worker reports a display size.
+    fn reset_video_stage(&mut self) {
+        let Some(window_id) = self.current_window else {
+            return;
+        };
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
+        };
+        let vdom = &mut view.downcast_doc_mut::<DioxusDocument>().vdom;
+        let stage = vdom.in_scope(ScopeId::ROOT, try_consume_context::<VideoStage>);
+        if let Some(stage) = stage {
+            stage.set(vdom, None);
+        }
     }
 }
 

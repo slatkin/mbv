@@ -284,3 +284,22 @@ fn a_video_run_on_the_route_drops_the_pre_warmed_child() {
     assert!(pre_warmed.is_none());
     assert!(player.pre_warmed_mpv.lock().unwrap().is_none());
 }
+
+/// Contract: add-gui-inline-video design D5, D6 — a route the Owner ended is no
+/// run host (PR 1134 review finding 4): its holder's connection closed or another
+/// window holds it now, so the run starts its own child instead of failing on a
+/// route nobody hosts.
+#[test]
+fn an_ended_route_takes_no_route() {
+    let player = player_with_route();
+    let live = Arc::new(AtomicBool::new(true));
+    player.set_window_route(Some(
+        WindowRoute::new(|_, _| None).while_live(Arc::clone(&live)),
+    ));
+
+    live.store(false, Ordering::Relaxed);
+
+    let (route, _pre_warmed) = player.cold_start_hosts(false);
+
+    assert!(route.is_none());
+}

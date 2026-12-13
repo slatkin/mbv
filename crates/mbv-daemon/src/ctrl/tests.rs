@@ -219,6 +219,28 @@ fn connect_route_host(clients: &mut CtrlClients) -> (CtrlClientId, mpsc::Receive
     (id, rx)
 }
 
+/// Connects one peer that advertised `window-video-route` on `transport` in
+/// `role`, returning its id. The receiver goes with it, so the connection takes
+/// no event.
+fn connect_route_peer(
+    clients: &mut CtrlClients,
+    transport: CtrlTransport,
+    role: CtrlConnectionRole,
+) -> CtrlClientId {
+    let (tx, _rx) = mpsc::channel();
+    clients.connect_with_role(
+        tx,
+        transport,
+        false,
+        false,
+        PeerHelloCapabilities {
+            window_video_route: Capability::Supported,
+            ..PeerHelloCapabilities::default()
+        },
+        role,
+    )
+}
+
 /// The next event the Owner sent one connection.
 fn next_event(rx: &mpsc::Receiver<CtrlOutbound>) -> CtrlEvent {
     match rx.try_recv().expect("the Owner sent an event") {
@@ -334,6 +356,50 @@ fn a_peer_without_the_capability_holds_no_route() {
     clients.set_window_video_route(plain);
 
     assert!(clients.window_video_route.is_none());
+}
+
+/// Contract: add-gui-inline-video design D5, D6 — a route is a local Client's
+/// window (PR 1134 review finding 3): a TCP peer and an admin role advertise the
+/// capability, but neither hosts an mpv core, so their offer records nothing.
+#[test]
+fn only_a_local_client_holds_the_route() {
+    let mut clients = clients();
+    let tcp = connect_route_peer(&mut clients, CtrlTransport::Tcp, CtrlConnectionRole::Client);
+    let admin = connect_route_peer(
+        &mut clients,
+        CtrlTransport::Local,
+        CtrlConnectionRole::ServiceSetupAdmin,
+    );
+
+    clients.set_window_video_route(tcp);
+    clients.set_window_video_route(admin);
+
+    assert!(clients.window_video_route.is_none());
+}
+
+/// Contract: add-gui-inline-video design D6 — the Player's copy of the route ends
+/// with the holder, whichever path prunes it (PR 1134 review finding 4): a
+/// broadcast whose send fails drops the holder, and the copy then reports itself
+/// ended, so the next run spawns its own child instead of failing on it.
+#[test]
+fn a_prune_ends_the_players_route_copy() {
+    let mut clients = clients();
+    let (host, host_rx) = connect_route_host(&mut clients);
+    clients.set_window_video_route(host);
+    let route = clients
+        .window_video_route
+        .as_ref()
+        .expect("the offer holds the route")
+        .player_route();
+    drop(host_rx);
+
+    clients.broadcast_to_all("{}");
+
+    assert!(
+        clients.window_video_route.is_none(),
+        "the failed send prunes the holder"
+    );
+    assert!(!route.is_live(), "the Player's copy ends with it");
 }
 
 /// Contract: add-gui-inline-video design D3, D6 — the core request reaches only

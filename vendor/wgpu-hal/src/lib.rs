@@ -15,8 +15,10 @@
 //!    grants exactly the requested version, and GL 3.3 core has no compute
 //!    shaders (4.3+), which wgpu GL users such as vello_gpu require.
 //!
-//! The patches belong upstream in `gfx-rs/wgpu`; `vendor/wgpu-hal` can go once
-//! a published release carries them.
+//! mbv builds the workspace against this copy at version 30.0.2, so a GL-only
+//! adapter request finds a presentable adapter on NVIDIA Wayland and the GL
+//! context it gets carries compute. Both changes sit in the gles backend; the
+//! rest of the crate is the published 30.0.2 code.
 //!
 //! This crate defines a set of traits abstracting over modern graphics APIs,
 //! with implementations ("backends") for Vulkan, Metal, Direct3D, and GL.

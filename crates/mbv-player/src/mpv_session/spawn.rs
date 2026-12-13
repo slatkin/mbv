@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child as ProcessChild, ChildStderr, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::mpv_error::MpvError;
 use crate::mpv_session::ipc::HostKind;
@@ -192,7 +192,7 @@ fn connect_with_retry(
     attempts: u32,
     interval: Duration,
 ) -> Result<UnixStream, MpvError> {
-    connect_retrying(socket_path, attempts, interval, || {
+    connect_retrying(socket_path, attempts, interval, None, || {
         check_child_alive(process, stderr, program)
     })
 }
@@ -200,21 +200,27 @@ fn connect_with_retry(
 /// Connects to a socket that appears some time after its owner starts, with the
 /// same retry as a child start and no child to check: the window route's core
 /// creates its socket after it is ready, so the first tries can find no path
-/// yet (design D3).
+/// yet (design D3). `deadline` is the one budget the route start spends, and the
+/// reply wait before it spends part of it, so the two steps never add up to
+/// twice the budget.
 pub(crate) fn connect_socket(
     socket_path: &Path,
     attempts: u32,
     interval: Duration,
+    deadline: Instant,
 ) -> Result<UnixStream, MpvError> {
-    connect_retrying(socket_path, attempts, interval, || Ok(()))
+    connect_retrying(socket_path, attempts, interval, Some(deadline), || Ok(()))
 }
 
 /// One retry loop: an attempt that fails runs `on_failed`, which can fail the
-/// start itself, before the next try.
+/// start itself, before the next try. A `deadline` ends the loop as `attempts`
+/// does, and it bounds the wait between tries too, so the loop never runs past
+/// it.
 fn connect_retrying(
     socket_path: &Path,
     attempts: u32,
     interval: Duration,
+    deadline: Option<Instant>,
     mut on_failed: impl FnMut() -> Result<(), MpvError>,
 ) -> Result<UnixStream, MpvError> {
     let attempts = attempts.max(1);
@@ -225,13 +231,21 @@ fn connect_retrying(
             Ok(stream) => return Ok(stream),
             Err(error) => {
                 on_failed()?;
-                if attempt >= attempts {
+                if attempt >= attempts || deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(error);
                 }
             }
         }
-        thread::sleep(interval);
+        thread::sleep(remaining_wait(interval, deadline));
     }
+}
+
+/// How long the retry loop waits before its next try (design D3): `interval`,
+/// or less when the start's deadline comes first.
+fn remaining_wait(interval: Duration, deadline: Option<Instant>) -> Duration {
+    deadline.map_or(interval, |end| {
+        interval.min(end.saturating_duration_since(Instant::now()))
+    })
 }
 
 /// Returns `ChildExited` when the child is already gone, so a failed connect

@@ -349,8 +349,9 @@ impl CtrlClients {
     /// design D5, D6): a different window's offer replaces the holder and fails
     /// the previous route's waiting start as a withdrawal, while the holder's own
     /// re-offer (the Client re-evaluates its offer on a setting toggle or a
-    /// reconnect) changes nothing. A peer that did not advertise
-    /// `window-video-route` holds no route, so its offer changes nothing. Task
+    /// reconnect) changes nothing. Only a local `Client` holds a route: a peer
+    /// that did not advertise `window-video-route`, an admin role, and a TCP
+    /// connection all host no run's core, so their offer changes nothing. Task
     /// 4.3 of the change hands the recorded route to the Player's route setter.
     pub(crate) fn set_window_video_route(&mut self, id: CtrlClientId) {
         if self
@@ -363,7 +364,12 @@ impl CtrlClients {
         let holder = self
             .connection
             .iter()
-            .find(|client| client.id == id && client.capabilities.window_video_route.is_supported())
+            .find(|client| {
+                client.id == id
+                    && client.role == CtrlConnectionRole::Client
+                    && client.transport == CtrlTransport::Local
+                    && client.capabilities.window_video_route.is_supported()
+            })
             .map(|client| client.tx.clone());
         let Some(tx) = holder else { return };
         if let Some(previous) = &self.window_video_route {

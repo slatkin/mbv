@@ -8,6 +8,7 @@
 //! to that wait. A run that plays on a route never falls back to a child, so no
 //! mpv window opens by surprise (design D3).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -69,10 +70,11 @@ type RequestFn = dyn Fn(String, Vec<String>) -> Option<WindowVideoCoreWait> + Se
 /// The window video route the Owner holds (design D5): the sender the route
 /// start uses for its core request. It is cheap to clone, and a clone carries
 /// the same Owner-side route, so a run that already started keeps its host
-/// until it ends.
+/// until it ends. A route the Owner has ended hosts no run.
 #[derive(Clone)]
 pub struct WindowRoute {
     request: Arc<RequestFn>,
+    live: Arc<AtomicBool>,
 }
 
 impl WindowRoute {
@@ -86,7 +88,25 @@ impl WindowRoute {
     ) -> Self {
         Self {
             request: Arc::new(request),
+            live: Arc::new(AtomicBool::new(true)),
         }
+    }
+
+    /// The same route, live only while `live` holds `true`: the Owner's route
+    /// ends when it withdraws the offer or its holder's connection closes, and
+    /// the registry that keeps the flag ends it with the same call that drops
+    /// the Owner's side (design D5, D6).
+    #[must_use]
+    pub fn while_live(self, live: Arc<AtomicBool>) -> Self {
+        Self { live, ..self }
+    }
+
+    /// Whether the Owner still holds this route (design D5, D6). A run start on
+    /// an ended route would fail a run the Owner can still play, so it starts
+    /// its own child instead.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        self.live.load(Ordering::Relaxed)
     }
 
     /// Asks the route Client for the mpv core of one run (design D3).
@@ -107,37 +127,46 @@ impl std::fmt::Debug for WindowRoute {
 
 /// The route start (design D3): asks the window for the mpv core of one run,
 /// waits `budget` for the reply, and connects the core's socket with the same
-/// retry as a child start. A `failed` reply, a timeout, and a withdrawal each
-/// fail the start, and none of them falls back to a child.
+/// retry as a child start. The whole start spends that one budget: the connect
+/// step gets what the reply wait left, so a slow reply cannot block the player
+/// thread for twice the budget. A `failed` reply, a timeout, and a withdrawal
+/// each fail the start, and none of them falls back to a child.
 pub(crate) fn start_window(
     route: &WindowRoute,
     request: &StartRequest,
     budget: Duration,
 ) -> Result<Started, MpvError> {
     let socket_path = request.socket_path.display().to_string();
+    let deadline = Instant::now() + budget;
     let wait = route
         .request_core(socket_path, request.args.clone())
         .ok_or_else(|| refused("the route Client's connection is gone"))?;
     let run = wait.run();
     let replies = wait.replies();
-    match wait_reply(&replies, run, budget)? {
+    match wait_reply(&replies, run, deadline)? {
         WindowVideoCoreOutcome::Ready => {}
         WindowVideoCoreOutcome::Failed { reason } => {
             return Err(refused(&format!("run {run} failed: {reason}")));
         }
     }
-    let stream = connect_socket(&request.socket_path, request.attempts, request.interval)?;
+    let stream = connect_socket(
+        &request.socket_path,
+        request.attempts,
+        request.interval,
+        deadline,
+    )?;
     Ok((RunHost::Window, stream))
 }
 
 /// Waits for the reply to `run` (design D3), dropping a reply for another run:
-/// a late reply for an older run must never satisfy this start.
+/// a late reply for an older run must never satisfy this start. It spends the
+/// start's one `deadline`, so the connect step that follows gets what is left of
+/// the budget rather than a second one.
 fn wait_reply(
     replies: &mpsc::Receiver<WindowVideoCoreReply>,
     run: u64,
-    budget: Duration,
+    deadline: Instant,
 ) -> Result<WindowVideoCoreOutcome, MpvError> {
-    let deadline = Instant::now() + budget;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         match replies.recv_timeout(remaining) {

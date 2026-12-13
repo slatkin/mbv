@@ -278,6 +278,10 @@ impl Player {
     /// is dropped instead — and the first video run after Owner start still
     /// plays on the route.
     ///
+    /// A route the Owner has ended counts as no route (design D6): its holder's
+    /// connection closed or another window holds it now, so the run starts its
+    /// own child instead of failing on a route nobody hosts.
+    ///
     /// # Panics
     ///
     /// Panics if the `window_route` or `pre_warmed_mpv` mutex is poisoned: a
@@ -289,7 +293,8 @@ impl Player {
         let route = if is_audio {
             None
         } else {
-            self.window_route.lock().unwrap().clone()
+            let held = self.window_route.lock().unwrap().clone();
+            held.filter(WindowRoute::is_live)
         };
         let pre_warmed = self.pre_warmed_mpv.lock().unwrap().take();
         if route.is_some() {

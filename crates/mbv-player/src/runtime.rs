@@ -467,8 +467,9 @@ fn overlay_paths(config: &MpvRunConfig) -> Option<(PathBuf, PathBuf)> {
     Some((script, resolve_overlay_fonts()))
 }
 
-/// How long a run start waits for the route Client's core reply: the same total
-/// as a child start's socket retry (design D3).
+/// The one budget a route run start spends (design D3): the reply wait and the
+/// socket connect after it share it, so a start never blocks for twice its
+/// length, and it is the same total as a child start's socket retry.
 fn route_reply_budget() -> Duration {
     CONNECT_INTERVAL * CONNECT_ATTEMPTS
 }

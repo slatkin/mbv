@@ -7,7 +7,7 @@
 //! start asks the route for a core and waits for the Client's reply; the ctrl
 //! handler routes the reply back to that wait.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use mbv_ctrl::CtrlEvent;
@@ -38,6 +38,10 @@ pub struct WindowVideoRoute {
     tx: CtrlSender,
     next_run: Arc<AtomicU64>,
     pending: Arc<Mutex<Option<PendingWindowVideoCore>>>,
+    /// Whether the Owner still holds this route, shared with the Player's copy
+    /// of it (design D6): [`WindowVideoRoute::withdraw`] ends it, so the
+    /// Player's next run start stops choosing a host that is gone.
+    live: Arc<AtomicBool>,
 }
 
 impl WindowVideoRoute {
@@ -48,6 +52,7 @@ impl WindowVideoRoute {
             tx,
             next_run: Arc::new(AtomicU64::new(0)),
             pending: Arc::new(Mutex::new(None)),
+            live: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -56,10 +61,12 @@ impl WindowVideoRoute {
         self.holder == id
     }
 
-    /// Drops the waiting run start, if any: the Owner withdrew the route or its
-    /// holder's connection closed, and the start fails as a withdrawal
-    /// (design D5).
+    /// Ends the route (design D5, D6): the Owner withdrew it, replaced it, or its
+    /// holder's connection closed. A run start waiting on it fails as a
+    /// withdrawal, and the Player's copy of the route reports itself ended, so
+    /// the next run start spawns its own child instead of failing on it.
     pub(crate) fn withdraw(&self) {
+        self.live.store(false, Ordering::Relaxed);
         self.pending.lock().unwrap().take();
     }
 
@@ -67,6 +74,11 @@ impl WindowVideoRoute {
     /// the IPC socket the core listens on and `options` the run's mpv options
     /// (design D3, D6). `None` when the holder's connection has already closed,
     /// so the run start spawns its own child instead.
+    ///
+    /// The wait is registered before the request goes out: the holder can answer
+    /// as soon as it reads the event, and a reply that reached `complete` first
+    /// would find no `pending` to answer. A send that fails clears it again, so
+    /// no start waits on a request the holder never received.
     ///
     /// # Panics
     ///
@@ -82,6 +94,8 @@ impl WindowVideoRoute {
             .fetch_add(1, Ordering::Relaxed)
             .checked_add(1)
             .expect("window video route run counter exhausted");
+        let (reply, replies) = mpsc::channel();
+        *self.pending.lock().unwrap() = Some(PendingWindowVideoCore { run, reply });
         let event = CtrlEvent::WindowVideoCoreRequest {
             run,
             socket_path,
@@ -90,20 +104,25 @@ impl WindowVideoRoute {
         let sent = serialize_ctrl_event(&event)
             .is_some_and(|json| self.tx.send(CtrlOutbound::Event(json)).is_ok());
         if !sent {
+            self.pending
+                .lock()
+                .unwrap()
+                .take_if(|waiting| waiting.run == run);
             return None;
         }
-        let (reply, replies) = mpsc::channel();
-        *self.pending.lock().unwrap() = Some(PendingWindowVideoCore { run, reply });
         Some(WindowVideoCoreWait::new(run, replies))
     }
 
     /// The Player's route to this route (design D5): the Player's run start asks
     /// the holder for its mpv core through the request and run counter here, so
-    /// the Owner keeps one route rather than two that can drift.
+    /// the Owner keeps one route rather than two that can drift. The Player's
+    /// copy shares this route's liveness, so a route that ended after the copy
+    /// was set is no longer a host.
     #[must_use]
     pub(crate) fn player_route(&self) -> WindowRoute {
         let route = self.clone();
         WindowRoute::new(move |socket_path, options| route.request_core(socket_path, options))
+            .while_live(Arc::clone(&self.live))
     }
 
     /// Routes the holder's reply to the run start waiting for it (design D3,
@@ -124,7 +143,8 @@ impl WindowVideoRoute {
 /// installs it, and a withdrawal or a holder disconnect clears it, so the next
 /// video run plays on the route the Owner holds and spawns its own child once it
 /// holds none. The control path calls this after every change to the recorded
-/// route, so the Player never plays on a route the Owner has ended.
+/// route, and the route it hands over carries the registry route's liveness, so
+/// a registry drop this call did not follow is still no host for a run.
 pub(crate) fn sync_player_route(clients: &CtrlClients, player: &Player) {
     let route = clients
         .window_video_route

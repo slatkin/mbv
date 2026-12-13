@@ -49,6 +49,16 @@ const FLIP_Y: bool = true;
 /// Two, not one, so a 4:2:0 chroma plane is still a whole pixel.
 const HIDDEN_EXTENT: (i32, i32) = (2, 2);
 
+/// The texture the hidden frame draws into: [`HIDDEN_EXTENT`]'s own two pixels,
+/// so the hidden render fills its texture instead of drawing two pixels into a
+/// corner of a stage-sized one.
+fn hidden_size() -> FrameSize {
+    FrameSize {
+        width: HIDDEN_EXTENT.0.cast_unsigned(),
+        height: HIDDEN_EXTENT.1.cast_unsigned(),
+    }
+}
+
 /// The EGL instance of a wgpu adapter's GL context, as the raw pointer mpv's
 /// init params carry. The adapter context outlives every render context the
 /// route makes (it belongs to the device the route holds a handle of).
@@ -130,11 +140,16 @@ impl GlRender {
     /// the texture are re-made on it first, and the core keeps running. A target
     /// size that changed re-creates the texture.
     ///
-    /// An unmounted stage draws at [`HIDDEN_EXTENT`] instead: the frame reaches
-    /// the core's own pace with almost no GPU work, and the first mounted frame
-    /// draws the texture in full again. When unmounted and no target size is
-    /// known yet, the hidden target is made at the hidden extent, so mpv never
-    /// stalls for a missing render.
+    /// An unmounted stage draws at [`HIDDEN_EXTENT`] instead, into a texture of
+    /// that extent: the frame reaches the core's own pace with almost no GPU
+    /// work, and no full-size texture holds a two-pixel image. A re-mounted
+    /// stage changes the target size, which makes a new texture, and a new
+    /// texture is never left empty: it would show nothing at all while the core
+    /// is paused and announces no frame.
+    ///
+    /// So a target this call made — the first frame, a stage resize, a buried
+    /// stage's hidden frame, and a renewed device after a re-dock (design D8) —
+    /// is drawn into once, whether or not mpv announces a frame.
     pub(super) fn frame(
         &mut self,
         core: &Mpv,
@@ -155,16 +170,15 @@ impl GlRender {
             };
             (size, extent)
         } else {
-            let size = target.unwrap_or(FrameSize {
-                width: HIDDEN_EXTENT.0.cast_unsigned(),
-                height: HIDDEN_EXTENT.1.cast_unsigned(),
-            });
-            (size, HIDDEN_EXTENT)
+            (hidden_size(), HIDDEN_EXTENT)
         };
-        if let Err(error) = self.ensure_target(size) {
-            tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
-            return false;
-        }
+        let made = match self.ensure_target(size) {
+            Ok(made) => made,
+            Err(error) => {
+                tracing::debug!(target: "gui_video", error = %error, "the frame target was refused");
+                return false;
+            }
+        };
         let Some(framebuffer) = self.target.as_ref().map(|target| target.framebuffer) else {
             return false;
         };
@@ -179,7 +193,7 @@ impl GlRender {
             let Ok(update) = context.update() else {
                 return false;
             };
-            if update & mpv_render_update::Frame == 0 {
+            if !made && update & mpv_render_update::Frame == 0 {
                 return false;
             }
             let drawn = context
@@ -266,14 +280,15 @@ impl GlRender {
 
     /// Make the frame texture at `size`, or keep the one that already matches
     /// (design D9): a size change re-creates it, and the widget reads the new
-    /// handle at its next paint.
-    fn ensure_target(&mut self, size: FrameSize) -> Result<(), RouteError> {
+    /// handle at its next paint. `true` when it made a new texture, which starts
+    /// empty and so needs the frame that follows.
+    fn ensure_target(&mut self, size: FrameSize) -> Result<bool, RouteError> {
         if self
             .target
             .as_ref()
             .is_some_and(|target| target.size == size)
         {
-            return Ok(());
+            return Ok(false);
         }
         self.release_target();
         let (framebuffer, name) = self.with_gl(|gl| make_gl_frame(gl, size))??;
@@ -289,7 +304,7 @@ impl GlRender {
             texture,
             size,
         });
-        Ok(())
+        Ok(true)
     }
 
     /// Release the frame texture and its framebuffer (design D9). The `wgpu`

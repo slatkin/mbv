@@ -140,9 +140,10 @@ the render context before it destroys the core, as libmpv requires.
 - The window sends `ready` only after the render context exists, so the
   Owner's first `loadfile` never finds a core with no render context (which
   would make mpv open its own window).
-- The Owner waits for the reply for the same total time as the child connect
-  (`CONNECT_ATTEMPTS` × `CONNECT_INTERVAL`). A `failed` reply, a timeout, or a
-  withdrawal of the route fails the run with
+- The Owner spends one budget on the whole start, the same total as the child
+  connect (`CONNECT_ATTEMPTS` × `CONNECT_INTERVAL`): the reply wait uses it,
+  and the core socket connect after the reply gets what the wait left. A
+  `failed` reply, a timeout, or a withdrawal of the route fails the run with
   `MpvError::Spawn("window video route: …")`. The Owner does not fall back to a
   child (no mpv window opens by surprise).
 - `run` is a per-route counter that the Owner sets, so a late reply for an
@@ -167,7 +168,10 @@ Player only starts local runs), and the active item is not audio (the same
 a `WindowRoute` value that the daemon sets and clears on the Player through a
 `Mutex<Option<WindowRoute>>` shared with the daemon's control path. It holds
 the holder's ctrl client id and the sender the route `StartFn` uses for the
-core request. A run that already started keeps its host until it ends.
+core request. The value also carries the registry route's liveness, so a
+registry path that drops the holder without a following sync still leaves the
+Player no host to choose: an ended route counts as no route. A run that
+already started keeps its host until it ends.
 
 The cold start has one more host source: a pre-warmed session
 (`pre_warmed_mpv`, taken at every cold start in `submit.rs` and used by

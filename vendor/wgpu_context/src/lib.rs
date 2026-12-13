@@ -22,10 +22,12 @@
 //! hardware adapter instead of panicking. It never requests a fallback (CPU)
 //! adapter.
 //!
-//! These patches belong upstream in the `dioxuslabs/anyrender` repository
-//! that publishes both this crate and `anyrender_vello_gpu`, whose sibling
-//! patch reads the instance through [`WGPUContext::instance`]; `vendor/` can go
-//! once a published release carries it.
+//! mbv builds against this copy at version 0.11.0, and its window presents GL on
+//! Wayland through it: the instance is made once, with the window's display
+//! handle, and a GL-first adapter choice still starts the window on a hardware
+//! adapter where the EGL driver cannot present GL. The sibling
+//! `anyrender_vello_gpu` copy reads the instance through
+//! [`WGPUContext::instance`].
 
 use std::sync::OnceLock;
 
