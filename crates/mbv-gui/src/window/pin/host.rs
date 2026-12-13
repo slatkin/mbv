@@ -100,6 +100,20 @@ pub trait PanelHost {
 
     /// The logical size of the panel's output, once the host knows it.
     fn output_size(&self) -> Option<(u32, u32)>;
+
+    /// Whether the host crops the panel's surface now (`add-gui-inline-video`
+    /// design D9): a width change's tween crops it while it runs, and a crop
+    /// does not cut a child surface. A host that crops nothing keeps the panel
+    /// whole and reports `false`.
+    fn cropped(&self) -> bool {
+        false
+    }
+
+    /// Sets the listener called at each change of [`PanelHost::cropped`]
+    /// (`add-gui-inline-video` design D9). It runs on the host's own thread, so
+    /// it returns quickly and calls nothing on the host. A host that crops
+    /// nothing calls it never.
+    fn on_crop_change(&self, _listener: Box<dyn Fn(bool) + Send + 'static>) {}
 }
 
 /// Whether the GUI has a panel host. `Unavailable` hides the Pin control.

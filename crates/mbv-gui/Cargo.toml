@@ -122,7 +122,7 @@ time = { workspace = true, features = ["local-offset"] }
 # links pinwin's `embed` library and runs its proxy in-process. The `embed`
 # feature builds no tray, daemon socket, or TOML/JSON code, and the GUI never
 # runs the pinwin executable.
-pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.2", default-features = false, features = ["embed"] }
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.3", default-features = false, features = ["embed"] }
 # The focus request's activation (`add-gui-inline-video` design D14, D19): a
 # launch's token reaches this window's own `wl_surface` through
 # `xdg_activation_v1`, bound for that one call over the `wl_display` winit

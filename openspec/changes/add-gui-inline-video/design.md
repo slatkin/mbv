@@ -314,6 +314,11 @@ only the `wl_subsurface` is made again on the new window surface. The run does
 not notice. pinwin slides the panel by cropping the panel surface with its own
 `wp_viewport`, and a crop does not cut a child surface, so the video surface is
 unmapped while the panel is not fully shown, and mapped again when it is.
+`pinwin::embed::Host::cropped` is the source of that fact: it reads an atomic
+the panel thread publishes, so it sends nothing and waits for nothing. The
+window reads it in the geometry step of each redraw, and
+`Host::on_crop_change` wakes the event loop at each change, because the window
+does not redraw while pinwin crops the panel.
 
 ### D10. The window takes per-pixel alpha; the backend is the renderer's own
 

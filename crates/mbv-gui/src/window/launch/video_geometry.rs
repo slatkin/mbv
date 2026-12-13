@@ -37,6 +37,10 @@ impl MbvApplication {
         // is borrowed: the route compares it with the one its subsurface was
         // mapped on.
         let dock = self.dock;
+        // Whether the panel shows the window whole (design D9), read before the
+        // same borrow: pinwin crops the panel surface while a width tween runs,
+        // and a crop does not cut the video's subsurface.
+        let panel_shown = self.panel_shown();
         let Some(view) = self.inner.windows.get_mut(&window_id) else {
             return;
         };
@@ -75,9 +79,18 @@ impl MbvApplication {
         let Ok((_display, surface)) = activate::wayland_handles(&*view.window) else {
             return;
         };
-        // `panel_shown` is always true here: pinwin's slide is task 14.6's fact,
-        // and no redraw can see the panel part shown until that task reads it.
-        route.follow_stage(stage, true, WindowSurface { surface, dock });
+        route.follow_stage(stage, panel_shown, WindowSurface { surface, dock });
+    }
+
+    /// Whether the panel shows the whole window (`add-gui-inline-video` design
+    /// D9): a window that is not the pinned panel is never cropped, and the
+    /// panel host's crop is the fact while it is. A launch with no host has no
+    /// panel to crop the window.
+    fn panel_shown(&self) -> bool {
+        match &*self.pin {
+            PinAvailability::Available(host) if self.window_pinned => !host.cropped(),
+            _ => true,
+        }
     }
 }
 

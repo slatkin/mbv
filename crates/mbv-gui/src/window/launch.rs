@@ -671,6 +671,25 @@ pub fn launch(
         },
     );
     let doc_id = doc.id();
+    // pinwin's crop (`add-gui-inline-video` design D9): a width tween crops the
+    // panel surface, and a crop does not cut the video's subsurface. Nothing
+    // else redraws this window while the crop runs, so the listener asks for
+    // the redraw whose geometry step unmaps the video, and for the one whose
+    // step maps it again at the crop's end. It registers here, where the
+    // window's proxy exists to be the wake, and it runs on pinwin's panel
+    // thread: it sends that one event and reads nothing of the host, which the
+    // step reads itself.
+    if let PinAvailability::Available(host) = &*pin {
+        let proxy = proxy.clone();
+        host.on_crop_change(Box::new(move |cropped| {
+            tracing::debug!(
+                target: "gui_video",
+                cropped,
+                "pinwin's crop changed; the window redraws"
+            );
+            proxy.send_event(BlitzShellEvent::RequestRedraw { doc_id });
+        }));
+    }
     let renderer = DioxusNativeWindowRenderer::with_options(RendererOptions {
         base_color: None,
         // The video route's subsurface shows through this window
