@@ -17,7 +17,7 @@
 
 use super::*;
 use crate::window::activate;
-use crate::window::video_route::{Extent, STAGE_BOX_ID, StageBox};
+use crate::window::video_route::{Extent, STAGE_BOX_ID, StageBox, WindowSurface};
 use anyrender::WindowRenderer as _;
 use num_traits::ToPrimitive as _;
 
@@ -32,6 +32,11 @@ impl MbvApplication {
         if self.video_route_offer != Some(true) {
             return;
         }
+        // The dock of the window this redraw presents
+        // (`add-gui-inline-video` design D9), read before that window's own view
+        // is borrowed: the route compares it with the one its subsurface was
+        // mapped on.
+        let dock = self.dock;
         let Some(view) = self.inner.windows.get_mut(&window_id) else {
             return;
         };
@@ -72,7 +77,7 @@ impl MbvApplication {
         };
         // `panel_shown` is always true here: pinwin's slide is task 14.6's fact,
         // and no redraw can see the panel part shown until that task reads it.
-        route.follow_stage(stage, true, surface);
+        route.follow_stage(stage, true, WindowSurface { surface, dock });
     }
 }
 

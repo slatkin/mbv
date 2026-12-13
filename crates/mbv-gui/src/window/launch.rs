@@ -33,7 +33,7 @@ use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
-use crate::window::video_route::{VideoRoute, VideoStage};
+use crate::window::video_route::{Dock, VideoRoute, VideoStage};
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -156,6 +156,12 @@ struct MbvApplication {
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
     /// `ShellCommand::CloseCurrent` closes it.
     current_window: Option<WindowId>,
+    /// `This crate:` the identity of the window `current_window` names
+    /// (`add-gui-inline-video` design D9), which every accepted re-dock replaces
+    /// with the next one. The video route marks its subsurface with it, because
+    /// the new window's `wl_surface` can be given the address the old one had
+    /// (recycled-address risk, 2026-12-13).
+    dock: Dock,
     /// The re-dock guard (`gui-pin-window` design D5): armed by a re-dock, cleared
     /// by the new window's first presented frame.
     redock_guard: RedockGuard,
@@ -210,6 +216,7 @@ impl MbvApplication {
             load_framed: false,
             pointer_target,
             current_window: None,
+            dock: Dock::default(),
             redock_guard: RedockGuard::default(),
             pin,
             core,
@@ -321,6 +328,10 @@ impl MbvApplication {
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
+        // The window that replaced the old one (`add-gui-inline-video` design
+        // D9): the video surface sees a new dock, not the address the old window
+        // had and this one may have been given again.
+        self.dock = self.dock.next();
         self.window_pinned = pinned;
         apply_frame_gate(
             self.panel_visibility,

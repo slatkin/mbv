@@ -56,6 +56,9 @@ mod present;
 mod surface;
 // The offer's facts are read by the shell, which is outside this module.
 pub(crate) mod support;
+// The window's identity in the surface's placement (`add-gui-inline-video`
+// design D9): the shell counts the docks and builds the value a redraw hands in.
+pub(crate) use self::surface::{Dock, WindowSurface};
 
 /// A size in pixels (design D9, D11): a stage box's physical buffer, or its
 /// logical size in surface coordinates.
@@ -365,14 +368,14 @@ impl VideoRoute {
 
     /// Take this redraw's step on the video surface (design D9, D11) over the
     /// facts the window holds: whether a stage widget is mounted, whether the
-    /// panel is fully shown, the window surface the window holds now, and
-    /// whether the stage box changed size since the last redraw. `Step::Sync` is
-    /// the resize whose commit the caller waits for (task 14.4).
-    pub fn surface_step(
+    /// panel is fully shown, the window the redraw presents, and whether the
+    /// stage box changed size since the last redraw. `Step::Sync` is the resize
+    /// whose commit the caller waits for (task 14.4).
+    pub(crate) fn surface_step(
         &self,
         mounted: bool,
         panel_shown: bool,
-        window: *mut c_void,
+        window: WindowSurface,
         resized: bool,
     ) -> Step {
         let mut state = self.state.borrow_mut();
@@ -414,8 +417,7 @@ impl VideoRoute {
 
     /// One redraw's geometry step (design D11): `stage` is the box the redraw
     /// read, `None` while no stage widget is painted; `panel_shown` is whether
-    /// pinwin shows the panel whole, and `window` the `wl_surface` the window
-    /// holds now.
+    /// pinwin shows the panel whole, and `window` the window the redraw presents.
     ///
     /// The surface's events drain first, so no event piles up between redraws.
     /// Then the redraw takes its surface step over the facts the window holds, a
@@ -423,7 +425,12 @@ impl VideoRoute {
     /// asks the render thread for the new size and waits for that frame's commit
     /// no longer than [`RESIZE_WAIT`]. A stage that went hides the video once, so
     /// the run keeps its pace with no picture.
-    pub fn follow_stage(&self, stage: Option<StageBox>, panel_shown: bool, window: *mut c_void) {
+    pub(crate) fn follow_stage(
+        &self,
+        stage: Option<StageBox>,
+        panel_shown: bool,
+        window: WindowSurface,
+    ) {
         self.drain();
         let mounted = self.state.borrow().mounted;
         let change = self.record(stage);

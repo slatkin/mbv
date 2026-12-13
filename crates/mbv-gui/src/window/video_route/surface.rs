@@ -48,6 +48,40 @@ pub(crate) enum Placement {
     Replaced,
 }
 
+/// Which window a video surface is mapped on (design D9): the count of accepted
+/// Pin/Unpin re-docks this launch has made.
+///
+/// The identity is a count and not an address, because an address repeats. A
+/// re-dock drops the old window before it makes the new one, so the new
+/// `wl_surface` can be given the address the old one had (found on 2026-12-13);
+/// a video keyed by that address would stay on the dead parent instead of
+/// mapping again on the new window. winit's own `WindowId` is that address on
+/// Wayland — its backend builds it with `WindowId::from_raw(surface.id().as_ptr()
+/// as usize)` — so it repeats with it and cannot name a window here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Dock(u64);
+
+impl Dock {
+    /// The dock of the window that replaces this one, which no later window
+    /// repeats.
+    #[must_use]
+    pub(crate) fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+}
+
+/// The window the video surface maps into (design D9): what the wayland
+/// requests need, and which window it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WindowSurface {
+    /// The window's own `wl_surface`, from its raw window handle. Only the
+    /// wayland requests take it: it is no identity, because a new window can be
+    /// given the address the old one had.
+    pub(crate) surface: *mut c_void,
+    /// The window's [`Dock`], which no other window of this process repeats.
+    pub(crate) dock: Dock,
+}
+
 /// The facts the window holds at each redraw (design D9, D11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Facts {
@@ -122,9 +156,11 @@ pub(crate) struct VideoSurface {
     /// The subsurface that shows the video surface in the window, while it is
     /// mapped.
     subsurface: Option<wl_subsurface::WlSubsurface>,
-    /// The window surface the subsurface sits on, while it is mapped (design
-    /// D9): the window's identity, so a re-dock is seen as a new one.
-    parent: Option<*mut c_void>,
+    /// The window the subsurface sits on, while it is mapped (design D9): its
+    /// [`Dock`], so a re-dock is seen as a new window. Never the window's
+    /// surface address: a new window can be given the old address, and the video
+    /// would stay on the dead parent (recycled-address risk, 2026-12-13).
+    parent: Option<Dock>,
     /// The position the subsurface is placed at, so a new one keeps it (design
     /// D9).
     position: (i32, i32),
@@ -199,8 +235,12 @@ impl VideoSurface {
     /// Show the video surface in the window (design D9): a new subsurface on
     /// `window`, below it, at the last position, in desync mode. The same call
     /// re-parents after a re-dock, which makes a new window surface.
-    pub(crate) fn map(&mut self, window: *mut c_void) -> Result<(), RouteError> {
-        let parent = self.parent_proxy(window)?;
+    pub(crate) fn map(&mut self, window: WindowSurface) -> Result<(), RouteError> {
+        let parent = self.parent_proxy(window.surface)?;
+        // The old subsurface goes before the new one is made: its parent is the
+        // surface the re-dock destroyed. Nothing is sent on that dead parent —
+        // the surface keeps the dock, never a parent proxy, and both requests
+        // below name the new window.
         self.destroy_subsurface();
         let subsurface =
             self.subcompositor
@@ -209,7 +249,7 @@ impl VideoSurface {
         subsurface.set_position(self.position.0, self.position.1);
         subsurface.set_desync();
         self.subsurface = Some(subsurface);
-        self.parent = Some(window);
+        self.parent = Some(window.dock);
         self.synced = false;
         self.flush();
         Ok(())
@@ -250,12 +290,13 @@ impl VideoSurface {
         self.flush();
     }
 
-    /// Where the subsurface sits against the window surface the window holds now
-    /// (design D9).
-    pub(crate) fn placement(&self, window: *mut c_void) -> Placement {
+    /// Where the subsurface sits against the window the redraw presents (design
+    /// D9): whether the dock it was mapped on is this window's, which holds
+    /// however the two windows' surface addresses fall.
+    pub(crate) fn placement(&self, window: WindowSurface) -> Placement {
         match self.parent {
             None => Placement::Unmapped,
-            Some(on) if on == window => Placement::Current,
+            Some(on) if on == window.dock => Placement::Current,
             Some(_) => Placement::Replaced,
         }
     }
