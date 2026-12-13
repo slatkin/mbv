@@ -48,13 +48,19 @@ fn the_focus_request_is_handed_out_once_with_its_token() {
 #[test]
 fn the_refusal_ends_the_run_and_shows_nothing() {
     let _guard = TestStateDirGuard::new();
+    let previous = QUIT_REQUESTED.swap(false, Ordering::Relaxed);
     let (mut app, events) = app_with_player_events();
     events
         .send(PlayerEvent::GuiWindowAlreadyOpen)
         .expect("the fixture's event channel is open");
     app.drain_player_event();
 
-    assert!(QUIT_REQUESTED.load(Ordering::Relaxed));
+    let quit = QUIT_REQUESTED.load(Ordering::Relaxed);
+    // The flag is process-wide, so the test puts back what it found: a later
+    // test in this binary must not start with quit already requested.
+    QUIT_REQUESTED.store(previous, Ordering::Relaxed);
+
+    assert!(quit);
     assert_eq!(app.newest_toast_text(), "");
     assert!(app.pending_overlay_is_none_for_test());
 }

@@ -322,6 +322,19 @@ impl App {
             // Named-queue traffic a GUI Client negotiated arrives here while a
             // peer holds the active link (gui-named-queues design D7).
             PlayerEvent::NamedQueue(event) => self.adopt_named_queue_event(event),
+            // The local Owner is still this Client's window owner while a peer
+            // holds the active link, so its requests that the window host a
+            // run's mpv core and that the window come forward arrive here
+            // (`add-gui-inline-video` design D7, D19). Both are stored, and the
+            // Client's window takes them after the tick.
+            PlayerEvent::WindowVideoCoreRequest {
+                run,
+                socket_path,
+                options,
+            } => self.store_window_video_core_request(run, socket_path, options),
+            PlayerEvent::FocusWindow { activation_token } => {
+                self.store_focus_window_request(activation_token);
+            }
             _ => {}
         }
         HomeEventDrain::Consumed
