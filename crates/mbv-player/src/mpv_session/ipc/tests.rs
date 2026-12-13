@@ -1,7 +1,7 @@
 //! Socket-pair contracts of the IPC session (design D9). The peer is the other
 //! end of a `UnixStream::pair()`, so no mpv process runs.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
@@ -11,6 +11,7 @@ use super::{HostKind, IpcSession};
 use crate::mpv_error::MpvError;
 use crate::mpv_event::{MpvEvent, MpvFailure, PropertyValue};
 use crate::mpv_session::Mpv;
+use crate::mpv_session::spawn::RunHost;
 
 fn session_with_peer() -> (IpcSession, UnixStream) {
     hosted_session_with_peer(HostKind::Child)
@@ -132,4 +133,26 @@ fn window_host_close_without_quit_is_shutdown_once() {
 
     assert!(matches!(session.next_event(), Some(MpvEvent::Shutdown)));
     assert!(session.next_event().is_none());
+}
+
+// Design D2: a host that outlives the run ends with it, so the run tells the
+// window's core to quit. A child host needs no line here: its process dies
+// with the session (design D5).
+#[test]
+fn the_run_end_tells_a_window_host_to_quit() {
+    let (ours, mut peer) = UnixStream::pair().expect("socket pair");
+    let mpv = Mpv::from_host((RunHost::Window, ours)).expect("window host");
+
+    mpv.end_host();
+    // Closing our end bounds the peer's read: the line the run wrote, then
+    // end-of-file.
+    drop(mpv);
+
+    let mut written = String::new();
+    peer.read_to_string(&mut written).expect("peer read");
+
+    assert!(
+        written.contains("\"command\":[\"quit\"]"),
+        "the run tells its window host to quit: {written}"
+    );
 }

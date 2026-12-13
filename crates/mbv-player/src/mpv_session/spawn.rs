@@ -314,6 +314,13 @@ impl RunHost {
             Self::Window => HostKind::Window,
         }
     }
+
+    /// Whether this host outlives the run it serves (design D2, D4): a child
+    /// dies with the session, and the window's core lives in the GUI process
+    /// until it is told to quit.
+    pub(crate) fn outlives_the_run(&self) -> bool {
+        matches!(self, Self::Window)
+    }
 }
 
 /// A started run host and the connected IPC socket it serves.

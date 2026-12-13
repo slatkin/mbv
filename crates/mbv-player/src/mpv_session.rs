@@ -41,11 +41,12 @@ pub(crate) enum Format {
 /// exactly as long as the run (design D4 and D5); the socket lives in a
 /// `RefCell` because the player's read and write calls all take `&self`.
 pub(crate) struct Mpv {
-    /// Owns the run host. The field is never read: it exists so a child host
-    /// lives exactly as long as the session and its `Drop` kills and reaps the
-    /// process (design D5). It is `None` only in tests, which build the session
-    /// over a socket pair and start no child (design D9).
-    _host: Option<RunHost>,
+    /// Owns the run host. It lives exactly as long as the session, so a child's
+    /// `Drop` kills and reaps the process (design D5), and a host that outlives
+    /// the run is told to end with it ([`Mpv::end_host`], design D2). It is
+    /// `None` only in tests, which build the session over a socket pair and
+    /// start no child (design D9).
+    host: Option<RunHost>,
     session: RefCell<IpcSession>,
     /// How long a request waits for its reply (design D3). Production uses
     /// `REQUEST_TIMEOUT`; the test constructor passes zero.
@@ -59,7 +60,7 @@ impl Mpv {
     pub(crate) fn from_host((host, stream): Started) -> Result<Self, MpvError> {
         let session = IpcSession::with_host(stream, host.kind())?;
         Ok(Self {
-            _host: Some(host),
+            host: Some(host),
             session: RefCell::new(session),
             request_timeout: REQUEST_TIMEOUT,
         })
@@ -71,11 +72,31 @@ impl Mpv {
     #[cfg(test)]
     pub(crate) fn for_test(session: IpcSession) -> Self {
         Self {
-            _host: None,
+            host: None,
             session: RefCell::new(session),
             // A zero timeout makes a request against a silent peer time out
             // at once, so the test needs no wait (design D9).
             request_timeout: Duration::ZERO,
+        }
+    }
+
+    /// End a host that outlives the run (`add-gui-inline-video` design D2): the
+    /// window's core lives in the GUI process, so the run's end tells it to
+    /// quit, where a child needs nothing because its process dies with the
+    /// session (design D5). The call queues the command, so a host that has
+    /// already gone away is no failure of the run's.
+    pub(crate) fn end_host(&self) {
+        let outlives = self.host.as_ref().is_some_and(RunHost::outlives_the_run);
+        if !outlives {
+            return;
+        }
+        if let Err(error) = self.command_async("quit", &[]) {
+            tracing::debug!(
+                name: "player.run.host_quit_failed",
+                target: "player",
+                error = %error,
+                "the run could not tell its host to quit"
+            );
         }
     }
 
