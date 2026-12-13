@@ -30,6 +30,7 @@
 //!   and forwards the pointer with [`VideoRoute::pointer`].
 
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
@@ -40,9 +41,11 @@ use mbv_client_core::WindowVideoCoreRequest;
 use crate::window::input::f32_from_f64;
 
 use self::core::{Core, Report};
+use self::surface::{Facts, Step, VideoSurface};
 
 mod core;
 mod options;
+mod surface;
 // The offer's facts are read by the shell, which is outside this module.
 pub(crate) mod support;
 
@@ -107,6 +110,8 @@ struct RouteState {
     video: Option<(u32, u32)>,
     /// Whether a stage widget is mounted (design D8, D11).
     mounted: bool,
+    /// The window's video surface, while the window hosts one (design D9).
+    surface: Option<VideoSurface>,
 }
 
 /// One hosted run: the core and the worker's report channel.
@@ -205,6 +210,88 @@ impl VideoRoute {
     /// stage keeps the core playing and shows no picture.
     pub fn set_mounted(&self, mounted: bool) {
         self.state.borrow_mut().mounted = mounted;
+    }
+
+    /// Make the route's video surface on the window's own connection, mapped
+    /// below the window's surface (design D9). `display` and `window` are the
+    /// window's own `wl_display` and `wl_surface`, from its raw handles. A route
+    /// that already hosts a surface drops it first: a window has one surface at
+    /// a time.
+    pub fn attach_surface(
+        &self,
+        display: *mut c_void,
+        window: *mut c_void,
+    ) -> Result<(), RouteError> {
+        let surface = VideoSurface::create(display, window)?;
+        self.state.borrow_mut().surface = Some(surface);
+        Ok(())
+    }
+
+    /// The video surface's own `wl_surface` and the window's `wl_display` (design
+    /// D9): the raw pointers the render thread makes its `wl_egl_window` and EGL
+    /// display from (task 14.4). `None` while the window hosts no video surface.
+    #[must_use]
+    pub fn render_target(&self) -> Option<(*mut c_void, *mut c_void)> {
+        let state = self.state.borrow();
+        let surface = state.surface.as_ref()?;
+        Some((surface.surface_ptr(), surface.display_ptr()))
+    }
+
+    /// Take this redraw's step on the video surface (design D9, D11) over the
+    /// facts the window holds: whether a stage widget is mounted, whether the
+    /// panel is fully shown, the window surface the window holds now, and
+    /// whether the stage box changed size since the last redraw. `Step::Sync` is
+    /// the resize whose commit the caller waits for (task 14.4).
+    pub fn surface_step(
+        &self,
+        mounted: bool,
+        panel_shown: bool,
+        window: *mut c_void,
+        resized: bool,
+    ) -> Step {
+        let mut state = self.state.borrow_mut();
+        let Some(video) = state.surface.as_mut() else {
+            return Step::Nothing;
+        };
+        let facts = Facts {
+            mounted,
+            panel_shown,
+            placement: video.placement(window),
+            resized,
+        };
+        let decided = surface::step(facts);
+        match decided {
+            Step::Map | Step::Reparent => {
+                if let Err(error) = video.map(window) {
+                    tracing::debug!(
+                        target: "gui_video",
+                        error = %error,
+                        "the video surface did not map"
+                    );
+                }
+            }
+            Step::Unmap => video.unmap(),
+            Step::Sync => video.set_sync(true),
+            Step::Desync => video.set_sync(false),
+            Step::Nothing => {}
+        }
+        decided
+    }
+
+    /// Move the video surface's box in window-surface coordinates (design D9,
+    /// D11).
+    pub fn move_surface(&self, x: i32, y: i32) {
+        if let Some(video) = self.state.borrow_mut().surface.as_mut() {
+            video.set_position(x, y);
+        }
+    }
+
+    /// Size the video surface's viewport to the stage box, in surface
+    /// coordinates (design D9, D11).
+    pub fn size_surface(&self, width: i32, height: i32) {
+        if let Some(video) = self.state.borrow_mut().surface.as_mut() {
+            video.set_destination(width, height);
+        }
     }
 
     /// Forward one pointer command to the core (design D8, D11). A route with no
