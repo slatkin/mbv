@@ -39,15 +39,27 @@ other Client alive.
   `Shutdown`. The window keeps the render context only for the life of the
   core, and frees the render context before it destroys the core, as libmpv
   requires.
-- **The GUI prefers wgpu's GL backend, without demanding it.** The vendored
-  `wgpu_context` picks the GL adapter first when `WGPU_BACKEND` is unset, and
-  falls back to another backend when no GL adapter can present to the window
-  surface (NVIDIA's proprietary EGL on Wayland reports no natively renderable
-  window config, which wgpu-hal treats as unpresentable), never requesting a
-  CPU fallback adapter. The route is offered only when the active adapter's
-  backend is `wgpu::Backend::Gl`, so where GL cannot present the app runs on
-  e.g. Vulkan and the mpv window stays in use; a user override of
-  `WGPU_BACKEND` is honored exactly.
+- **mpv presents the video on a subsurface of the window's own surface.** The
+  route makes a `wl_surface` on the window's own Wayland connection and gives
+  it the `wl_subsurface` role on the window's surface, placed below it. The
+  window is transparent over the stage box, so the video shows through it, and
+  the stage overlay the window paints over the box shows over the video. The
+  window draws nothing for a video frame and never redraws because of one: the
+  video is real playback, paced by mpv as in its own window, not a projection
+  of it into the window's picture.
+- **The video's GL context is the render thread's own.** A thread of its own
+  per run holds the EGL display made from the window's `wl_display`, a GL
+  context that shares no GL state with the window's renderer, the
+  `wl_egl_window` on the video surface, and mpv's render context. Hardware
+  decode interoperates with that context with no copy, and every swap is at
+  interval 0, because a swap that waits for the compositor's frame callback
+  can block for good on a surface the compositor does not draw.
+- **The window keeps its own renderer and takes per-pixel alpha.** The
+  renderer keeps its stock backend, and the route asks no backend of it. The
+  window takes pre-multiplied alpha and sets no opaque region, and the route
+  is offered only where the compositor has `wl_subcompositor` and
+  `wp_viewporter` and the window surface takes pre-multiplied alpha; where a
+  fact fails, the video plays in mpv's own window.
 
 ## Considered options
 
@@ -55,10 +67,20 @@ other Client alive.
   (rejected).** It needs a second transport, its own position and end
   inference, and its own progress reports. The user chose a special route,
   not an output.
+- **mpv renders into a texture that the window's renderer samples
+  (rejected).** The first form of this decision. Every video frame was then a
+  repaint of the window — a projection of the playback into its picture, not
+  real playback — and the path needed GL state workarounds: one GL context
+  shared with wgpu, guarded against wgpu's own state, hardware frames copied
+  back, and a GL backend made presentable to carry the window at all.
+- **The video surface above the window (rejected).** The stage overlay the
+  window paints over the stage box would sit under the video, and the overlay
+  would have to move off the stage.
 - **GL rendered into a dmabuf imported into Vulkan (rejected).** It needs a
-  large amount of unsafe EGL and Vulkan interop code for the same result.
+  large amount of unsafe EGL and Vulkan interop code for the same result, and
+  it is still a projection into the window's picture.
 - **Software rendering with an upload per frame (rejected).** About 500 MB/s
-  of copies at 1080p60, and CPU scaling.
+  of copies at 1080p60, CPU scaling, and still a projection.
 
 ## Consequences
 
@@ -68,10 +90,12 @@ other Client alive.
 - A libmpv fault ends the window and the run ends as a stop. The Owner ends
   the run with the position kept, and the queue and the other Clients stay
   up. This is the accepted cost of hosting the core in the window process.
-- A user override of `WGPU_BACKEND` away from GL leaves the route with no
-  effect and the mpv window in use. The setting changes at run time; the
-  backend does not. Where GL cannot present at all, the renderer falls back
-  to another hardware backend on its own, so the window always starts.
+- A compositor without `wl_subcompositor` or `wp_viewporter`, or a window
+  surface without pre-multiplied alpha, leaves the setting with no effect:
+  the video plays in mpv's own window, as for a child.
+- A Pin or Unpin re-dock makes a new window surface. Only the subsurface is
+  made again on it: the video surface, the EGL objects, and the render
+  context stay, and the run does not end.
 - Related decisions: [ADR 0032](0032-mpv-runs-in-a-child-process.md) keeps
   the child process as the Owner's run host,
   [ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) keeps
@@ -79,43 +103,10 @@ other Client alive.
   [Invariant 22](../invariants/22-mpv-child-never-outlives-the-owner.md)
   keeps the one-run-per-core rule that the route's core follows too.
 
-## Amendment (GL presents only with the display handle)
+## Amendments
 
-The GL backend of the decision is not reachable on the pinned stack as
-published. `wgpu_context` 0.11.0 builds its wgpu `Instance` with
-`display: None`, and `wgpu-hal`'s GL/ES backend takes its EGL platform from
-that display handle alone. An instance built without one falls to the
-surfaceless platform, and a Wayland surface cannot be configured on it: the
-adapter request fails with `NotFound { incompatible_surface_backends: GL }`
-before a window shows. The stack, in other words, cannot present GL on Wayland
-without the window's display handle at instance creation.
-
-**The window builds the instance with its own display handle.** wgpu carries
-the hook in `InstanceDescriptor::display`, and the window's
-[ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) handle is a
-display handle source available before its surface is made. The two published
-crates between the window and wgpu do not pass it, so both are vendored at the
-versions the stack pins, swapped in by `[patch.crates-io]`: `wgpu_context`
-builds its instance lazily, on the first surface, with that surface's window
-display handle (and with none for offscreen work), one instance per context,
-and `anyrender_vello_gpu` reads the instance through the accessor that patch
-adds. The versions stay as pinned, so the swap is a drop-in and no `mbv-*`
-crate names either patch. Both patches belong upstream in the repository that
-publishes the two crates, and each vendored copy says so in its own header.
-
-**The decision stands, with a hardware fallback.** GL stays the window's
-preferred backend and the route is still offered only when the active adapter
-is on it, so a user override away from GL keeps the mpv window in use. Where
-no GL adapter can present to the window — some EGL drivers on Wayland report
-no natively renderable window config, which wgpu-hal reads as unpresentable —
-the vendored `wgpu_context` falls back to another backend, never a CPU
-fallback adapter, so the window starts on hardware everywhere. The vendored
-copies are build plumbing for that backend, not a second renderer.
-
-**wgpu-hal is vendored too.** Two gles-backend gaps block GL on NVIDIA's EGL
-specifically, and `vendor/wgpu-hal` 30.0.2 patches both: it accepts a
-`WINDOW_BIT` config as presentable on desktop Linux (NVIDIA's Wayland EGL
-reports no `NATIVE_RENDERABLE` configs yet renders to window surfaces fine —
-verified with a direct EGL probe), and it requests a 4.6 core context before
-3.3 (NVIDIA grants exactly the requested version, and 3.3 core lacks the
-compute shaders vello_gpu needs). Both patches belong upstream in gfx-rs/wgpu.
+- 2026-12-13: The route's first form had mpv render into a texture that the
+  window's renderer sampled, on a GL backend the window preferred and vendored
+  wgpu crates carried. The user rejected it — a repaint of the window per
+  frame, not real playback, and GL state workarounds — and the decision above
+  is the subsurface presentation in its place.
