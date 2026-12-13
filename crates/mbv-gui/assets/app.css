@@ -1453,6 +1453,12 @@ button[data-control] {
 	--bar-gap: 12px;
 	--bar-trail-gap: 6px;
 	--bar-fill: none;
+	/* The title group takes the line's leftover room (user request
+	   2026-12-13), so the filter field never sizes the line: the heading and
+	   the control group keep their own widths, and the group the field rides
+	   is as wide as what they leave, which is the width the field's slot
+	   measures to pick the field or its Search control. */
+	--bar-title-flex: 1 1 0;
 }
 
 /* The Library list's filter field, on the heading line (user request

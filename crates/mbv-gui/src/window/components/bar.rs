@@ -40,6 +40,7 @@ use dioxus_native::prelude::*;
 
 pub mod tabs;
 
+mod field;
 mod paint;
 mod popup;
 mod style;
@@ -47,9 +48,10 @@ mod style;
 #[cfg(test)]
 mod tests;
 
+pub use field::BarField;
 pub use paint::{
-    BarField, BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill,
-    BarText, BarTipped,
+    BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
+    BarTipped,
 };
 pub use popup::{BarMenu, BarMenuKind, BarSwitcher};
 pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
