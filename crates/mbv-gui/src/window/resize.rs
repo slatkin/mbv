@@ -23,8 +23,8 @@ use num_traits::ToPrimitive;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::{
-    LIBRARY_MINI_MAX_WIDTH_PX, QUEUE_PANEL_MAX_SHARE, QUEUE_PANEL_MAX_WIDTH_PX,
-    QUEUE_PANEL_WIDTH_PX, library_column_width, queue_column_width,
+    LIBRARY_MINI_MAX_WIDTH_PX, QUEUE_PANEL_MAX_SHARE, QUEUE_PANEL_MAX_WIDTH_FLOOR_PX,
+    QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX, library_column_width, queue_column_width,
 };
 use crate::window::input::f32_from_f64;
 
@@ -65,17 +65,18 @@ pub struct DraggedWidths {
 /// instance writes `mbv-config`'s `gui-panel-widths.toml`; a test records.
 pub type WidthsSaver = Arc<dyn Fn(&GuiPanelWidths) + Send + Sync>;
 
-/// A Queue column width held between the panel's canvas width and the lesser
-/// of 40% of the window's width and the width that leaves the Library column
-/// its Mini threshold (user request 2026-12-13): the Queue panel never narrows
-/// below its artboard and never grows past its share or enough to remove the
-/// Library column's two-panel states.
+/// A Queue column width held between the panel's canvas width and the bigger
+/// of 720 px and 40% of the window's width, and never past the width that
+/// leaves the Library column its Mini threshold (user request 2026-12-13): the
+/// Queue panel never narrows below its artboard and never grows past its share
+/// or enough to remove the Library column's two-panel states.
 #[must_use]
 pub fn clamp_queue_width(width: f32, container_width: f32) -> f32 {
     let container = container_width.round();
     let room = container - LIBRARY_MINI_MAX_WIDTH_PX;
     let share = (container * QUEUE_PANEL_MAX_SHARE).round();
-    let max = QUEUE_PANEL_WIDTH_PX.max(share.min(room));
+    let cap = QUEUE_PANEL_MAX_WIDTH_FLOOR_PX.max(share);
+    let max = QUEUE_PANEL_WIDTH_PX.max(cap.min(room));
     width.round().clamp(QUEUE_PANEL_WIDTH_PX, max)
 }
 

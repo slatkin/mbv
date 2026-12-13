@@ -296,11 +296,12 @@ fn the_rail_expand_control_paints_at_the_footer_control_location() {
 /// Contract (task 2.3, the spec's "A divider drag leaves the window"): the
 /// divider captures the pointer on its press, so a drag that leaves the window
 /// keeps reporting the sized column's width — the saved width is the callback's
-/// clamp — and the release outside ends the drag. The max is 40% of the
-/// window's width beside the Library column (user request 2026-12-13).
+/// clamp — and the release outside ends the drag. The max is the bigger of
+/// 720 px and 40% of the window's width beside the Library column, so the
+/// 1200 px fixture stops at 720 px (user request 2026-12-13).
 #[rstest::rstest]
 #[case::a_drag_left_narrows_the_queue_column_to_the_min(DividerSide::Left, 400.0)]
-#[case::a_drag_right_widens_the_queue_column_to_the_max(DividerSide::Right, 480.0)]
+#[case::a_drag_right_widens_the_queue_column_to_the_max(DividerSide::Right, 720.0)]
 fn a_divider_drag_leaves_the_window(#[case] side: DividerSide, #[case] expected: f32) {
     let mut fixture = built(side);
     let (x, y) = fixture.centre();
