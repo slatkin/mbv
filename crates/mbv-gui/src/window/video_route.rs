@@ -26,8 +26,9 @@
 //! - the request handler starts a run with [`VideoRoute::start`];
 //! - the video's display size reaches the stage's fact through
 //!   [`VideoRoute::poll`] and [`VideoRoute::aspect`];
-//! - the stage widget reports its mounted flag with [`VideoRoute::set_mounted`]
-//!   and forwards the pointer with [`VideoRoute::pointer`];
+//! - the stage widget reports its mounted flag with [`VideoRoute::set_mounted`],
+//!   reads whether the video shows with [`VideoRoute::video_shown`], and
+//!   forwards the pointer with [`VideoRoute::pointer`];
 //! - the redraw follows the stage box with [`VideoRoute::follow_stage`], which
 //!   drains the surface's events, maps it, moves it, sizes the video, and hides
 //!   it while no stage is mounted.
@@ -299,6 +300,21 @@ impl VideoRoute {
         self.state.borrow_mut().mounted = mounted;
     }
 
+    /// Whether the compositor shows the video in a window right now (design D9,
+    /// D11): the video surface's subsurface is mapped, so the picture is under
+    /// the stage box. The stage widget's paint reads this, so the box is the
+    /// hole the picture shows through only while it is true, and an opaque black
+    /// box otherwise — a redraw takes its step before the shell's paint, so the
+    /// paint reads the fact of the step that redraw took.
+    #[must_use]
+    pub(crate) fn video_shown(&self) -> bool {
+        self.state
+            .borrow()
+            .surface
+            .as_ref()
+            .is_some_and(VideoSurface::is_mapped)
+    }
+
     /// Make the route's video surface on the window's own connection (design
     /// D9), unmapped: `display` is the window's own `wl_display`, from its raw
     /// display handle, and the render thread makes its EGL window on the
@@ -404,6 +420,18 @@ impl VideoRoute {
         let change = self.record(stage);
         let resized = matches!(change, Change::Resize | Change::Both);
         let step = self.surface_step(mounted, panel_shown, window, resized);
+        // TEMP-DIAG: remove after the 2026-12-13 resize live test
+        if !matches!(step, Step::Nothing | Step::Desync) {
+            tracing::warn!(
+                target: "gui_video",
+                step = ?step,
+                mounted,
+                panel_shown,
+                change = ?change,
+                stage = ?stage,
+                "TEMP-DIAG stage step"
+            );
+        }
         if let Some(stage) = stage {
             let placed = step == Step::Map;
             if placed || matches!(change, Change::Move | Change::Both) {

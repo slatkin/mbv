@@ -363,14 +363,25 @@ device.
 `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs`
 holds `VideoWidget: blitz_dom::Widget`:
 
-- `paint` paints the box transparent: a layer with `Compose::DestOut` and an
-  opaque fill of the box, which keeps the destination times one minus the
-  fill's alpha, so only the box is cleared. (`Compose::Copy` with a
-  transparent fill replaces the destination wherever the layer reaches, and
-  vello_gpu's layer reaches past the box: it cleared what the window painted
-  before the stage; live test.) What
-  the window paints after it, the stage overlay, composes over the transparent
-  box and so over the video. It also marks the stage mounted.
+- `paint` paints the box for the frame it paints, and what it paints depends on
+  whether the route shows the video (`VideoRoute::video_shown`: the video
+  surface is mapped on the current window). While the video shows, the box is
+  transparent: a layer with `Compose::DestOut` and an opaque fill of the box
+  keeps the destination times one minus the fill's alpha, so only the box is
+  cleared. (`Compose::Copy` with a transparent fill replaces the destination
+  wherever the layer reaches, and vello_gpu's layer reaches past the box: it
+  cleared what the window painted before the stage; live test.) What the window
+  paints after it, the stage overlay, composes over the transparent box and so
+  over the video. While the video does not show, nothing is under the box, so
+  the paint fills it opaque black, with no layer and nothing taken out: a
+  cleared box there is a hole with the desktop behind it (live test 2026-12-13).
+  The surface is unmapped while the stage is not mounted and while the panel is
+  cropped, which is what pinwin does during a width tween. The paint also marks
+  the stage mounted.
+- The redraw's step runs before the shell's paint, so the box paints the fact of
+  the step that redraw took. Blitz runs `paint` on every widget of every redraw
+  (`blitz_paint::paint_scene` builds each widget's `Scene` for that paint and
+  keeps none), so a change of the fact needs no redraw request of its own.
 - The box takes its height from the video's aspect ratio through CSS
   (`aspect-ratio` on the `object`, from `VideoStage`, 16:9 before the first
   report). Blitz lays an `object` out as an ordinary block, never as a replaced

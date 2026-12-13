@@ -1421,16 +1421,25 @@ The stage widget (`src/window/components/queue_playback_panel/video_stage.rs`)
 is a `blitz_dom::Widget` on the media box's `object` element. `ArtStage` paints
 it in place of `ArtImage` while the route's core has video (`dwidth` > 0); the
 compact strip and the rail keep the still. Its `paint` paints no picture: the
-picture is the surface under the window, and the box is the hole it shows
-through. The paint clears the box — a layer composed with `Compose::DestOut`
-and an opaque fill of the box, which keeps the destination times one minus the
-fill's alpha, so only the box is cleared — and marks the stage mounted.
-(`Compose::Copy` would replace the destination wherever the layer reaches, and
-vello_gpu's layer reaches past the box: it cleared what the window painted
-before the stage; live test.) The box takes its height from the video's aspect
-ratio through CSS `aspect-ratio` (16:9 before the first report); Blitz lays an
-`object` out as an ordinary block, never as a replaced element, so it never
-asks a widget's `intrinsic_sizes`. The widget's `handle_event` forwards
+picture is the surface under the window. While the route shows the video — the
+surface's subsurface is mapped on the current window, read with
+`VideoRoute::video_shown` — the box is the hole the picture shows through: the
+paint clears it with a layer composed with `Compose::DestOut` and an opaque fill
+of the box, which keeps the destination times one minus the fill's alpha, so
+only the box is cleared. (`Compose::Copy` would replace the destination wherever
+the layer reaches, and vello_gpu's layer reaches past the box: it cleared what
+the window painted before the stage; live test.) While the route shows no video,
+nothing is under the box — the surface is unmapped while the stage is not
+mounted and while pinwin crops the panel — so the paint fills the box opaque
+black, with no layer and nothing taken out: a cleared box there shows the
+desktop behind the window (live test 2026-12-13). Blitz runs `paint` on every
+widget of every redraw (`blitz_paint::paint_scene` builds each widget's `Scene`
+for that paint and keeps none), and the geometry step runs before the shell's
+paint of the same redraw, so the box paints the fact of the step that redraw
+took, and the paint marks the stage mounted. The box takes its height from the
+video's aspect ratio through CSS `aspect-ratio` (16:9 before the first report);
+Blitz lays an `object` out as an ordinary block, never as a replaced element, so
+it never asks a widget's `intrinsic_sizes`. The widget's `handle_event` forwards
 pointer moves and left presses to the route worker in the video's pixel space,
 so mpv's own OSD hit tests line up, and the widget never asks for a redraw.
 This Blitz revision calls neither `Widget::connected` nor

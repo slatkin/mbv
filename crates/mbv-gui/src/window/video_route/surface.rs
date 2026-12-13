@@ -310,6 +310,13 @@ impl VideoSurface {
         self.flush();
     }
 
+    /// Whether the compositor shows the video surface in a window (design D9,
+    /// D11): the subsurface that maps it is still there, so the picture is under
+    /// the stage box.
+    pub(crate) fn is_mapped(&self) -> bool {
+        self.mapped.is_some()
+    }
+
     /// Where the subsurface sits against the window the redraw presents (design
     /// D9): whether the dock it was mapped on is this window's, which holds
     /// however the two windows' surface addresses fall.
