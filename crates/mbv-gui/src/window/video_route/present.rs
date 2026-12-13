@@ -15,6 +15,15 @@
 //! for a frame, draws it into framebuffer 0 at the buffer's size, swaps, and
 //! reports the swap.
 //!
+//! One act per batch. A drag sends the stage box's size on every window
+//! redraw, and mpv's render blocks up to the frame's target time, so a thread
+//! that drew each command in turn would take far fewer sizes per second than
+//! the drag sends: the queue would grow, the thread would draw stale sizes, and
+//! the frame at the drag's final size would arrive late (live test 2026-12-13,
+//! commit 1e183de70). So the thread blocks for one command, folds every command
+//! already waiting ([`settle`]), and acts once on the batch: the box it ends at,
+//! and one draw.
+//!
 //! Two sizes, one surface. A shown video draws at the stage box's physical
 //! pixels; a hidden one — no stage widget, so the subsurface is unmapped —
 //! draws two pixels. Every swap is at interval 0, and mpv paces the frames by
@@ -287,23 +296,68 @@ fn make_context<'a>(
 
 /// The thread's loop (design D9): a shown box, a hidden one, and mpv's wakes,
 /// until the run's end.
+///
+/// One blocking receive, then every command already waiting, folded by
+/// [`settle`] into one act (commit 1e183de70, live test 2026-12-13). A batch
+/// that changed the box resizes the `wl_egl_window` once and draws once at the
+/// size it ends at; a batch that only woke draws once; a batch that carries the
+/// run's `End` ends.
 fn serve(egl: &Egl, context: &RenderContext<'_>, input: &Receiver<Command>) {
     let mut current = HIDDEN;
-    for command in input {
-        match command {
-            Command::End => break,
-            Command::Wake => draw(egl, context, current, false),
-            Command::Hide => {
-                current = HIDDEN;
-                egl.resize(current);
-            }
-            Command::Show { buffer } => {
-                current = buffer;
-                egl.resize(current);
+    while let Ok(first) = input.recv() {
+        let batch = settle(first, input.try_iter());
+        if batch.end {
+            break;
+        }
+        if let Some(buffer) = batch.buffer {
+            current = buffer;
+            egl.resize(current);
+            if current != HIDDEN {
                 draw(egl, context, current, true);
             }
+        } else if batch.wake {
+            draw(egl, context, current, false);
         }
     }
+}
+
+/// What a batch of waiting commands settles to (design D11): the box the batch
+/// ends at, whether it wakes, and whether the run ends.
+struct Batch {
+    /// The box the batch settles at, when it changed one: the last `Show` or
+    /// `Hide` in it, so a later size replaces an earlier one.
+    buffer: Option<Extent>,
+    /// Whether the batch carries a wake: every `Wake` in it collapses to one.
+    wake: bool,
+    /// Whether the batch carries the run's `End`, which wins over everything.
+    end: bool,
+}
+
+/// Fold the batch that starts at `first` and goes on through `rest`, in the
+/// order the thread received them (commit 1e183de70, live test 2026-12-13).
+fn settle(first: Command, rest: impl Iterator<Item = Command>) -> Batch {
+    let mut batch = Batch {
+        buffer: None,
+        wake: false,
+        end: false,
+    };
+    for command in std::iter::once(first).chain(rest) {
+        match command {
+            // What the batch asked for before the end does not matter: the
+            // thread stops.
+            Command::End => {
+                return Batch {
+                    buffer: None,
+                    wake: false,
+                    end: true,
+                };
+            }
+            Command::Wake => batch.wake = true,
+            Command::Hide => batch.buffer = Some(HIDDEN),
+            Command::Show { buffer } => batch.buffer = Some(buffer),
+        }
+    }
+    batch
 }
 
 /// Set the swap interval to 0 (design D9). A refusal costs the pacing, not the
@@ -354,3 +408,6 @@ fn failed(started: &Sender<Started>, reason: String) {
     );
     let _ = started.send(Started::Failed(reason));
 }
+
+#[cfg(test)]
+mod tests;

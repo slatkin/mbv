@@ -395,7 +395,10 @@ nothing to do) and reads the stage box's rectangle
   next commit, so the destination reaches the compositor in the same frame as
   the box, and the buffer the surface holds then scales to it. The window waits
   for no frame. When a redraw finds the size unchanged, the subsurface goes back
-  to desync mode.
+  to desync mode. A drag sends one size per redraw. So the thread folds every
+  command already waiting in its queue into one act, and draws only the size
+  the batch ends at (commit 1e183de70, live test 2026-12-13). A draw per queued
+  size would draw stale sizes and delay the frame at the final one.
 
 `ArtStage` paints the widget in the media box in place of `ArtImage` while the
 route's core has video (`dwidth` > 0). The compact strip and the rail keep

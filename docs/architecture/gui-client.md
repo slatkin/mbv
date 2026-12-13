@@ -1391,12 +1391,14 @@ with the window's present in the same frame), and a box that changed size, or
 a fresh map, takes its size in two parts. The window sets the viewport's
 destination in logical pixels, commits the video surface, and the render
 thread takes the buffer in physical pixels, draws the frame it has at that
-size, and swaps. The route puts the subsurface in sync mode for the resize, so
-the compositor holds the video surface's commit until the window's next
-commit: the new destination reaches the compositor in the same frame as the
-box, and the buffer the surface holds then scales to it. The window waits for
-no frame. A redraw that finds the size unchanged returns the subsurface to
-desync mode.
+size, and swaps. A drag sends one size per redraw, so the thread folds every
+command already waiting into one act and draws only the size the batch ends at
+(commit 1e183de70, live test 2026-12-13). The route puts the subsurface in
+sync mode for the resize, so the compositor holds the video surface's commit
+until the window's next commit: the new destination reaches the compositor in
+the same frame as the box, and the buffer the surface holds then scales to it.
+The window waits for no frame. A redraw that finds the size unchanged returns
+the subsurface to desync mode.
 
 A Pin or Unpin re-dock makes a new window surface. The video surface, the EGL
 objects, and the render context stay; only the subsurface is made again on the
