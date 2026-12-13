@@ -5,7 +5,7 @@
 //! paints no picture: the picture is the route's own Wayland surface under the
 //! window (design D9), not a texture the window's renderer samples, so the box
 //! is the hole the picture shows through. Its paint clears the box — a layer
-//! composed with `Copy` over a fully transparent fill — so the window is
+//! composed with `DestOut` over an opaque fill of the box — so the window is
 //! transparent there and the stage overlay painted after it composes over the
 //! video. What the widget still does is mark the stage mounted, and forward the
 //! pointer to the route's worker so mpv's own OSD hit tests line up with the box.

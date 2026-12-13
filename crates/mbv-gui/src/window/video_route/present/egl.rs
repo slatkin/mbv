@@ -81,22 +81,35 @@ impl Egl {
             minor,
             "the video's EGL display is initialized"
         );
-        instance
-            .bind_api(egl::OPENGL_API)
-            .map_err(|error| RouteError::new(format!("EGL bound no OpenGL API: {error}")))?;
+        instance.bind_api(egl::OPENGL_API).map_err(|error| {
+            abandon(&instance, display, None);
+            RouteError::new(format!("EGL bound no OpenGL API: {error}"))
+        })?;
         let config = instance
             .choose_first_config(display, &CONFIG_ATTRIBUTES)
-            .map_err(|error| RouteError::new(format!("EGL offered no config: {error}")))?
-            .ok_or_else(|| RouteError::new("EGL offered no OpenGL window config"))?;
+            .map_err(|error| {
+                abandon(&instance, display, None);
+                RouteError::new(format!("EGL offered no config: {error}"))
+            })?
+            .ok_or_else(|| {
+                abandon(&instance, display, None);
+                RouteError::new("EGL offered no OpenGL window config")
+            })?;
         let context = instance
             .create_context(display, config, None, &[egl::NONE])
-            .map_err(|error| RouteError::new(format!("EGL made no GL context: {error}")))?;
+            .map_err(|error| {
+                abandon(&instance, display, None);
+                RouteError::new(format!("EGL made no GL context: {error}"))
+            })?;
         // SAFETY: the native window is the `wl_egl_window` just made on the
         // video surface, which outlives this EGL surface (this struct owns it).
         let surface = unsafe {
             instance.create_window_surface(display, config, window.ptr().cast_mut(), None)
         }
-        .map_err(|error| RouteError::new(format!("EGL made no window surface: {error}")))?;
+        .map_err(|error| {
+            abandon(&instance, display, Some(context));
+            RouteError::new(format!("EGL made no window surface: {error}"))
+        })?;
         Ok(Self {
             instance,
             display,
@@ -157,6 +170,18 @@ impl Drop for Egl {
         let _ = self.instance.destroy_context(self.display, self.context);
         let _ = self.instance.terminate(self.display);
     }
+}
+
+/// Release what a failed start left on the display (design D9): the GL context
+/// it made, and then the display's own initialization, so a machine that cannot
+/// present this run does not leak an init count into the next one. The display
+/// is the window's `wl_display`-wide one, whose init count is shared, so every
+/// `initialize` gets its `terminate` whether or not the thread goes on to draw.
+fn abandon(instance: &EglInstance, display: Display, context: Option<Context>) {
+    if let Some(context) = context {
+        let _ = instance.destroy_context(display, context);
+    }
+    let _ = instance.terminate(display);
 }
 
 /// The config a video frame is presented on (design D9): a window surface, a
