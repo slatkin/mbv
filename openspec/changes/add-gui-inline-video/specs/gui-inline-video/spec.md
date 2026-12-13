@@ -137,6 +137,22 @@ While a run on the route plays or pauses, the stage of the expanded Queue playba
 - **WHEN** the panel shows the compact strip or the collapsed rail
 - **THEN** it shows the still image and the sound continues
 
+### Requirement: The video is real playback, not a projection
+
+mpv SHALL present the video of a run on the route to the compositor on a surface of its own, paced by mpv to the display, as in mpv's own window. The window SHALL NOT draw a video frame into its own picture and SHALL NOT redraw because of a video frame. The video SHALL keep the place and the size of the stage box when the box moves or changes size.
+
+#### Scenario: A video plays in the stage
+
+- **GIVEN** a video run on the route and the stage shows it
+- **WHEN** the video plays and nothing else in the window changes
+- **THEN** the window does not redraw, and the video plays at its own frame rate
+
+#### Scenario: The stage changes size
+
+- **GIVEN** a video run on the route, paused or playing
+- **WHEN** the user resizes the panel and the stage box changes size
+- **THEN** the video fills the stage box at each size, and does not stay at the old place or size
+
 ### Requirement: The video plays on while the stage is not shown
 
 When the stage is not shown during a run on the route, the run SHALL continue with its sound. When the stage shows again, it SHALL show the video at the live position, with no restart and no seek.

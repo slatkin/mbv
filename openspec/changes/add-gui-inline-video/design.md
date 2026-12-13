@@ -21,29 +21,27 @@ design was written (2026-12-12):
   the two prompts (`mbv_intro.lua`, `mbv_visibility.lua`) together. The OSC
   reads `script-opts` with the prefix `osc`. The prompts are their own
   overlays and do not depend on the OSC being on.
-- **The GUI renderer picks no backend.** `anyrender_vello_gpu` 0.12.1 builds
-  `wgpu_context` 0.11.0, which calls `wgpu::Backends::from_env()`. With no
-  `WGPU_BACKEND`, the vendored `wgpu_context` (D10) picks the GL adapter first
-  and falls back to another backend when no GL adapter can present to the
-  window, so wgpu 30.0.2's Vulkan on Linux is the fallback there. The lock builds
-  wgpu 30.0.2 with its `gles` feature on. vello_gpu is the GL-class renderer
-  (it has no compute shaders and ships a WebGL backend).
+- **The GUI renderer picks its own backend.** `anyrender_vello_gpu` 0.12.1
+  builds `wgpu_context` 0.11.0, which calls `wgpu::Backends::from_env()`; with
+  no `WGPU_BACKEND`, wgpu 30.0.2 takes Vulkan on Linux. `RendererOptions` has
+  `alpha_mode`, and the renderer falls back to another alpha mode when the
+  surface does not support the one asked for.
 - **Blitz has a custom widget.** `blitz-dom` 0.3.0-beta.6 (feature
   `custom-widget`, on through `dioxus-native` 0.8.0-alpha.4) defines `Widget`:
-  `can_create_surfaces` gets a render context that downcasts to
-  `wgpu_context::DeviceHandle`, `paint` returns a `Scene` that can paint a
-  registered texture, `requires_redraw` asks for repaint, `handle_event` gets
-  pointer events, and `intrinsic_sizes` gives an aspect ratio. Dioxus attaches
-  a widget as `object { data: CustomWidgetAttr::new(widget) }`.
-  `VelloGpuWindowRenderer::try_register_custom_resource` takes a
-  `wgpu::Texture` or `wgpu::TextureView`.
-- **wgpu exposes the GL context.** wgpu 30.0.2 re-exports `wgpu::hal`.
-  `wgpu_hal::gles::Adapter::adapter_context()` gives the EGL
-  `AdapterContext`: `lock()` makes the context current and derefs to
-  `glow::Context` (glow 0.17.0), and `egl_instance()` gives
-  `get_proc_address`. `wgpu_hal::gles::Device::texture_from_raw` wraps a GL
-  texture name, and `wgpu::Device::create_texture_from_hal` turns it into a
-  `wgpu::Texture`.
+  `paint` returns a `Scene` for the box, and `handle_event` gets pointer
+  events. Dioxus attaches a widget as
+  `object { data: CustomWidgetAttr::new(widget) }`. `paint` gets the box's
+  size and scale, not its place; `BaseDocument::get_client_bounding_rect`
+  gives a node's rectangle after layout. vello_gpu 0.4.0 has every Porter-Duff
+  compose, `Compose::Copy` among them.
+- **A Wayland subsurface can hold the video.** `activate.rs` already builds a
+  `wayland-client` `Backend` over winit's `wl_display` and wraps the window's
+  `wl_surface`. The app opens every window through pinwin's proxy socket
+  (`WAYLAND_SOCKET`), so a pinned and an unpinned window share one connection.
+  pinwin forwards every bind it does not intercept, `wl_subcompositor`
+  among them, and makes desynchronized subsurfaces of the panel surface itself
+  (its focus ring). It slides the panel by cropping the panel surface with its
+  own `wp_viewport`.
 - **libmpv's render API is OpenGL, software, or D3D11** (mpv 0.42.0 headers).
   It needs the Wayland display (`MPV_RENDER_PARAM_WL_DISPLAY`) for hardware
   decode interop, and it has `MPV_RENDER_PARAM_SKIP_RENDERING` to advance a
@@ -80,6 +78,8 @@ design was written (2026-12-12):
 - Reuse the Owner's whole Playback run (commands, events, reports, resume,
   prompts) with no second run implementation.
 - Keep each frame on the GPU from decode to the composite.
+- Show real playback: mpv presents the video to the compositor, and the window
+  draws nothing for a video frame.
 - Keep the Owner process free of libmpv (ADR 0032 stands for the Owner).
 
 **Non-Goals:**
@@ -134,7 +134,8 @@ the render context before it destroys the core, as libmpv requires.
   into `mpv_set_option_string(name, value)` and each `--no-name` into
   `(name, "no")`. `--input-ipc-server` gives the socket path.
 - The window adds, after the Owner's options: `vo=libmpv`,
-  `script-opts-append=osc-visibility=never`, and `terminal=no`. After
+  `script-opts=osc-visibility=never` (libmpv refuses `script-opts-append` as
+  a core option), and `terminal=no`. After
   `mpv_initialize` it sets `vo=libmpv` again as a property, because a user
   `mpv.conf` in the config directory loads at init and can name another `vo`.
 - The window sends `ready` only after the render context exists, so the
@@ -225,123 +226,155 @@ term, not a Client name.
 ### D8. The window's route lives at the root scope
 
 `crates/mbv-gui/src/window/video_route.rs` (with children under
-`video_route/`) holds the `VideoRoute`. The root provides it as a context
-next to the other root contexts. The Pin/Unpin re-dock keeps the
+`video_route/`) holds the `VideoRoute`. `launch` provides it with
+`provide_root_context`, next to `VideoStage`. The window reads it from
+`ScopeId::ROOT` to start a run, and a value the `App` component provides is in
+`App`'s scope, out of that lookup's reach. The Pin/Unpin re-dock keeps the
 `VirtualDom` and so keeps the route. The route holds:
 
 - the current core (`libmpv2::Mpv`) and a route worker thread that runs the
   core's event loop (shutdown, `dwidth` and `dheight`) and sends pointer
   commands (`mouse`, `keydown MBTN_LEFT`, `keyup MBTN_LEFT`). Only this thread
   calls the normal libmpv API.
-- the render context, its GL framebuffer and texture, the `wgpu::Texture` that
-  wraps it, and the target size. Only the main thread touches these (D9).
-- the video aspect ratio, from `dwidth` and `dheight`.
-- whether a stage widget is mounted.
+- the video surface (D9): a `wl_surface` of its own, its `wl_subsurface` on
+  the window's surface, and its `wp_viewport`.
+- the render thread (D9), which holds the EGL context, the `wl_egl_window`, and
+  mpv's render context. Only this thread calls mpv's render API.
+- the stage geometry the window last read (D11): the box's rectangle in the
+  window, the scale, and whether a stage widget is mounted.
 
 The window tells the core it is available (`set_window_video_route_offer(true)`)
-once the renderer is active on the GL backend (D10), and `false` when the
-window closes.
+when it runs on Wayland and the compositor has `wl_subcompositor` and
+`wp_viewporter`, and the window surface takes per-pixel alpha (D10); `false`
+when the window closes. The renderer is still pending when the window is made,
+so the offer is made at the first redraw that finds the renderer active, once
+per launch.
 
-### D9. Frames render on the main thread, into a texture vello samples
+### D9. mpv presents the video on its own Wayland surface
 
-- libmpv's update callback sends a `VideoFrameEvent` embedder event through
-  the shell proxy. `proxy_wake_up` handles it on the main thread.
-- The handler locks the `AdapterContext` (the context is current), calls
-  `mpv_render_context_update`, and when a new frame is due calls
-  `mpv_render_context_render` into the route's framebuffer with
-  `BLOCK_FOR_TARGET_TIME = 0`, so the main thread never waits for a frame's
-  display time. It then binds framebuffer 0 again.
-- When a stage widget is mounted, it requests a redraw. When none is mounted,
-  it renders with `SKIP_RENDERING = 1`: mpv's video output keeps its pace and
-  the GPU does no work, so the audio and the position continue (the "plays on
-  without the stage" requirement).
-- The texture is sized to the stage's physical pixels (the widget's `paint`
-  gets the width, the height, and the scale). mpv scales with its own scalers,
-  and vello samples the texture 1:1. A size change re-creates the texture on
-  the next frame.
-- The render context is made with `MPV_RENDER_API_TYPE_OPENGL`, the EGL
-  `get_proc_address`, `FLIP_Y` set as the texture's orientation needs, and
-  `WL_DISPLAY` from the window's raw display handle
-  (`winit::raw_window_handle`), so VA-API hardware decode works.
+The video is real playback, not a copy into the window's picture. mpv renders
+each frame into a Wayland surface of its own, and the compositor puts that
+surface and the window together, as it does for mpv's own window. The window
+draws nothing for a video frame and never redraws because of one.
 
-### D10. The GUI renders on wgpu's GL backend
+*The surface.*
 
-The renderer prefers wgpu's GL backend, and never demands it. The vendored
-`wgpu_context` picks the adapter GL-first when neither `WGPU_BACKEND` nor
-`WGPU_ADAPTER_NAME` is set, and falls back to any other backend when no GL
-adapter can present to the window surface — on a display whose EGL driver
-reports no natively renderable window config (NVIDIA's proprietary EGL on
-Wayland is one), wgpu-hal marks the GL adapter unpresentable, and a GL-only
-request fails with `RequestAdapterError(NotFound {
-incompatible_surface_backends: GL })`, which panicked the process before the
-window showed. The fallback never sets `force_fallback_adapter`, so a CPU
-(software) adapter is never picked, and every candidate is filtered by surface
-compatibility. A user-set `WGPU_BACKEND` or `WGPU_ADAPTER_NAME` is honored
-exactly. The route is offered only when the active adapter's backend is
-`wgpu::Backend::Gl`, so on a machine where GL cannot present (the app then
-runs on e.g. Vulkan, still hardware) the mpv window stays in use instead of
-the stage.
+- The route makes a `wl_surface` on winit's own Wayland connection (a
+  `wayland-client` `Backend` over the window's `wl_display`, as `activate.rs`
+  does) and gives it the `wl_subsurface` role on the window's `wl_surface`.
+  The app opens every window through pinwin's proxy socket, so a pinned and an
+  unpinned window are on that one connection, and pinwin passes the
+  `wl_subcompositor` and `wp_viewporter` binds through.
+- The video surface goes below the window surface (`place_below`). The window
+  is transparent over the stage box (D10), so the video shows through it, and
+  the stage overlay that the window paints over the box (D12) shows over the
+  video.
+- The video surface has an empty input region, so the pointer stays the
+  window's. The stage widget forwards it to mpv as before (D11).
+- A `wp_viewport` on the video surface sets its size in surface coordinates to
+  the box's logical size. The buffer has the box's physical pixels.
 
-The pinned stack cannot do this on its own, so two of its crates ship vendored
-under `[patch.crates-io]`, at exactly the versions the stack pins:
+*The render thread.*
 
-- **The bug.** `wgpu_context` 0.11.0 builds its wgpu `Instance` with
-  `display: None`. `wgpu-hal`'s gles backend takes its EGL platform from that
-  display handle alone (`InstanceDescriptor::display`), so a GL instance built
-  without one falls to the surfaceless platform, and configuring a Wayland
-  surface on it fails: adapter selection reports
-  `RequestAdapterError(NotFound { incompatible_surface_backends: GL })` and the
-  process panics before the window shows.
-- **The hook.** wgpu 30 carries `InstanceDescriptor::display`, and
-  `anyrender`'s `WindowHandle` is `HasWindowHandle + HasDisplayHandle`, so the
-  display handle is available before `create_surface`.
-- **The patch.** `vendor/wgpu_context` builds the `Instance` lazily, on the
-  first `create_surface`, with that window's display handle, and with none when
-  an offscreen renderer reaches the instance first. It keeps one instance per
-  context and adds the `instance()` accessor. It also replaces the adapter pick
-  in `DeviceHandle::new_from_compatible_surface` with the GL-first,
-  hardware-only fallback described above. `vendor/anyrender_vello_gpu`
-  reads the instance through that accessor instead of the field the patch makes
-  private, and is otherwise unchanged. Both keep their published versions, so
-  the swap is a drop-in, and each crate carries a header naming the upstream
-  bug and the upstream fix. The patches belong upstream in
-  `dioxuslabs/anyrender`, which publishes both crates.
-- **The wgpu-hal bug.** Even with a presentable GL adapter, wgpu-hal's gles
-  backend fails on NVIDIA's EGL: it requests a desktop GL 3.3 core context and
-  NVIDIA grants exactly 3.3, which has no compute shaders (4.3+), so vello_gpu's
-  compute pipelines fail device creation (`Device(Lost)`); and on Wayland it
-  only treats configs with `NATIVE_RENDERABLE=TRUE` as presentable, which
-  NVIDIA never reports even though it renders to window surfaces fine (verified
-  with a direct EGL probe: window surface + `eglMakeCurrent` + `eglSwapBuffers`
-  all succeed).
-- **The wgpu-hal patch.** `vendor/wgpu-hal` keeps version 30.0.2 and makes two
-  changes in `src/gles/egl.rs`: accept the `WINDOW_BIT` "presentation" tier as
-  presentable on desktop Linux too, and request a 4.6 core context before 3.3
-  (falling back as before). The patch belongs upstream in `gfx-rs/wgpu`.
-  `vendor/` and the `[patch.crates-io]` lines go once published releases carry
-  the fixes.
+- A route thread of its own holds an EGL display made from the same
+  `wl_display` (`EGL_PLATFORM_WAYLAND_KHR`), its own GL context, and a
+  `wl_egl_window` on the video surface. It shares no GL context and no GL
+  state with the window's renderer.
+- mpv's render context is made on that thread with
+  `MPV_RENDER_API_TYPE_OPENGL`, EGL's `get_proc_address`, and `WL_DISPLAY`.
+  mpv's update callback only wakes the thread. The thread calls
+  `mpv_render_context_update`; for a new frame it renders into framebuffer 0
+  at the buffer size, calls `eglSwapBuffers`, and reports the swap.
+- The swap interval is 1 while the surface shows, so mpv paces the video to
+  the display through its own swaps, as in its own window. mpv's own timing
+  options keep their defaults (no `video-timing-offset`), because a wait now
+  stops only this thread.
+- Decode uses the run's normal hwdec policy. With a GL context of its own, mpv
+  imports hardware frames with no copy (CUDA-GL interop for `nvdec`, dmabuf
+  for VA-API), as in its own window.
+- The render context is freed on this thread before the core ends (D2). The
+  EGL surface, the `wl_egl_window`, and the video surface go after it.
 
-*Alternatives rejected:* GL into a dmabuf imported into Vulkan (a large amount
-of unsafe EGL and Vulkan interop code for the same result); software rendering
-with an upload per frame (about 500 MB/s of copies at 1080p60, and CPU
-scaling).
+*The stage is not shown.*
+
+- When no stage widget is mounted, the window removes the `wl_subsurface`
+  (the video surface is unmapped), and the render thread sets the swap interval
+  to 0 and the `wl_egl_window` to 2×2. An unmapped surface gets no frame
+  callbacks, and a swap at interval 1 would wait for one; at interval 0 the
+  thread keeps rendering, and mpv's video output keeps its pace with almost no
+  GPU work, so the sound and the position continue.
+- When a stage mounts again, the window makes a new `wl_subsurface` on its
+  current surface, and the thread goes back to the box size and interval 1.
+
+*Pin and Unpin.* The re-dock makes a new window surface on the same
+connection. The video surface, the EGL objects, and mpv's render context stay;
+only the `wl_subsurface` is made again on the new window surface. The run does
+not notice. pinwin slides the panel by cropping the panel surface with its own
+`wp_viewport`, and a crop does not cut a child surface, so the video surface is
+unmapped while the panel is not fully shown, and mapped again when it is.
+
+### D10. The window takes per-pixel alpha; the backend is the renderer's own
+
+The window's renderer keeps its stock backend choice (Vulkan on Linux). The
+route asks no backend of it, because mpv no longer draws into the window's
+device.
+
+- The renderer is made with `RendererOptions::alpha_mode` set to
+  pre-multiplied alpha. The rest of the window paints opaque, as now; only the
+  stage box is transparent (D11).
+- The route is offered only when the window surface's capabilities include
+  pre-multiplied alpha. Where they do not, the setting has no effect and the
+  video plays in mpv's own window.
+- The GL-first adapter pick, and the patches that made wgpu's GL backend work
+  on NVIDIA's EGL on Wayland, served only the texture path that this design
+  replaces. They go with it: the vendored `wgpu_context`,
+  `anyrender_vello_gpu`, and `wgpu-hal`, and their `[patch.crates-io]` lines.
+
+*Alternatives rejected:*
+
+- mpv renders into a texture that the window's renderer samples (the first
+  form of this design). The window redraws its whole picture for every video
+  frame, mpv shares one GL context with wgpu and has to be guarded from wgpu's
+  GL state, and hardware frames have to be copied back. The user rejects this:
+  the window must show real playback, not a projection of it.
+- The video surface above the window. The stage overlay would then be under
+  the video, and the overlay would have to move off the stage.
+- GL into a dmabuf imported into Vulkan, and software rendering with an upload
+  per frame: both are still projections into the window's picture.
 
 ### D11. The stage widget
 
 `crates/mbv-gui/src/window/components/queue_playback_panel/video_stage.rs`
 holds `VideoWidget: blitz_dom::Widget`:
 
-- `can_create_surfaces` gets the route's `wgpu::Texture` and registers its
-  view. `destroy_surfaces` drops the registration only; it never stops the
-  run.
-- `paint` reports the target size to the route and paints the registered
-  resource over the box.
-- `requires_redraw` is false. Redraws come from D9.
-- `intrinsic_sizes` returns the video's aspect ratio, so the stage takes its
-  height from the video as it does from artwork.
+- `paint` paints the box transparent: a layer with `Compose::Copy` that fills
+  the box with a transparent color (vello_gpu 0.4.0 has `Compose::Copy`). What
+  the window paints after it, the stage overlay, composes over the transparent
+  box and so over the video. It also marks the stage mounted.
+- The box takes its height from the video's aspect ratio through CSS
+  (`aspect-ratio` on the `object`, from `VideoStage`, 16:9 before the first
+  report). Blitz lays an `object` out as an ordinary block, never as a replaced
+  element, so it never asks a widget's `intrinsic_sizes`.
 - `handle_event` forwards pointer moves and left presses to the route worker,
-  in the texture's pixel space, so mpv's OSD hit tests line up.
-- `connected` and `disconnected` mark the route's mounted flag.
+  in the video buffer's pixel space, so mpv's OSD hit tests line up.
+- The widget's drop marks the stage unmounted.
+
+*The geometry follows the box in the same frame.* Before each redraw, the
+window resolves the layout (the shell's own resolve in the redraw then finds
+nothing to do) and reads the stage box's rectangle
+(`BaseDocument::get_client_bounding_rect` on the `object`'s node). Then:
+
+- A moved box moves the subsurface (`set_position`). The position is state of
+  the window surface, so it takes effect with the window's present in that same
+  redraw.
+- A resized box puts the subsurface in sync mode and asks the render thread
+  for the new size. The thread resizes the `wl_egl_window` and the viewport,
+  renders the current frame (also when paused), and commits. In sync mode the
+  compositor holds that commit until the window's next commit, so the window
+  waits for the thread's commit, for one bounded time, before it presents. The
+  box and the video then change in the same frame. Past that time the frame
+  presents, and the video takes its new size one frame later. When a redraw
+  finds the size unchanged, the subsurface goes back to desync mode.
 
 `ArtStage` paints the widget in the media box in place of `ArtImage` while the
 route's core has video (`dwidth` > 0). The compact strip and the rail keep
@@ -455,27 +488,23 @@ pinwin is not changed.
 
 | Crate | Version | Features | Where | Why this version |
 |---|---|---|---|---|
-| `libmpv2` | `=7.0.1` | default (`render`) | `mbv-gui` | Latest stable (crates.io, checked 2026-12-12). Its `RenderParam` has `WaylandDisplay`, `BlockForTargetTime`, and `SkipRendering`. It brings `libmpv2-sys` 4.0.1 and links the system libmpv (mpv 0.42.0 here). |
-| `wgpu` | `=30.0.2` | `gles` | `mbv-gui` | Not the latest (31.0.1): it must be the wgpu that `anyrender_vello_gpu` 0.12.1 and `wgpu_context` 0.11.0 build, so `DeviceHandle`'s types are this crate's types. |
-| `glow` | `=0.17.0` | default | `mbv-gui` | Not the latest (0.18.0): it must be the glow that `wgpu-hal` 30.0.2 derefs `AdapterContextLock` to. |
+| `libmpv2` | `=7.0.1` | default (`render`) | `mbv-gui` | Latest stable (crates.io, checked 2026-12-12). Its `RenderParam` has `WaylandDisplay`. It brings `libmpv2-sys` 4.0.1 and links the system libmpv (mpv 0.42.0 here). |
+| `khronos-egl` | `=6.0.0` | `dynamic` | `mbv-gui` | Latest stable (crates.io, checked 2026-12-13), the version the lock holds now. The render thread's EGL display, context, and window surface (D9). |
+| `wayland-egl` | `=0.32.11` | default | `mbv-gui` | Latest stable (crates.io, checked 2026-12-13); it builds on the `wayland-backend` 0.3 and `wayland-sys` 0.31 the lock holds. The `wl_egl_window` on the video surface (D9). |
 | `wayland-client` | `=0.31.15` | default | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `wayland-backend` 0.3.17 already has `client_system` on, which `from_foreign_display` needs. |
-| `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`. |
-| `wgpu_context` | `=0.11.0`, vendored | default | `vendor/wgpu_context`, swapped in by `[patch.crates-io]` | Exactly the version `anyrender_vello_gpu` 0.12.1 requires, kept so the patch is a drop-in (D10). Replaces the registry copy; no `mbv-*` crate names it. |
-| `anyrender_vello_gpu` | `=0.12.1`, vendored | default | `vendor/anyrender_vello_gpu`, swapped in by `[patch.crates-io]` | Exactly the version `dioxus-native` 0.8.0-alpha.4 requires, kept for the same reason. Its one change is the instance accessor (D10). |
-| `wgpu-hal` | `=30.0.2`, vendored | default | `vendor/wgpu-hal`, swapped in by `[patch.crates-io]` | Exactly the version `wgpu`/`wgpu-core` 30.0.2 require, kept so the patch is a drop-in (D10). Its two changes are the presentable `WINDOW_BIT` tier and the 4.6-first GL context request. Replaces the registry copy; no `mbv-*` crate names it. |
+| `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`; the stable set holds `wp_viewporter`. |
 
 No other dependency is added. `winit::raw_window_handle` gives the display
-handle. The pins move only with the Blitz stack (ADR 0039); the vendored
-crates move with it, and `vendor/` goes once published releases carry the
-patches.
+and the window surface. The direct `wgpu` and `glow` dependencies, and the
+vendored `wgpu_context`, `anyrender_vello_gpu`, and `wgpu-hal` with their
+`[patch.crates-io]` lines, go (D10).
 
 ### D15. Packaging and docs
 
 - The `mbv-gui` Debian `depends` adds `libmpv2`.
 - A new ADR (next number in `docs/adr/`) records that the GUI process may
   load libmpv to host a run on the route, and that the Owner process still
-  never does. ADR 0032 and ADR 0039 get an amendment line each (the route
-  exception, and the GL backend).
+  never does. ADR 0032 gets an amendment line for the route exception.
 - `CONTEXT.md` adds `### Window video route` under the playback terms, with
   *Avoid*: inline player, embedded output, GUI output, video output.
 - `docs/architecture/gui-client.md` gets a section for the route, the render
@@ -485,25 +514,28 @@ patches.
 
 ## Risks / Trade-offs
 
-- [vello_gpu on wgpu's GL backend draws something wrong that Vulkan drew
-  right] → The user checks the window with the change before merge. If GL
-  fails, `WGPU_BACKEND=vulkan` restores the old renderer, and the route then
-  stays off by D10.
-- [mpv's GL calls leave state that wgpu's GL backend does not expect] → The
-  render step binds framebuffer 0 after mpv renders, and wgpu-hal's GL backend
-  sets the state it needs per pass. The render step runs only between wgpu
-  submissions, on the same thread.
+- [The window surface gets no pre-multiplied alpha] → The renderer falls
+  back to another alpha mode with no error. The route reads the alpha mode the
+  surface was configured with, and offers itself only with pre-multiplied
+  alpha; otherwise the video plays in mpv's own window.
+- [The video and the box move a frame apart] → A move is window-surface
+  state and goes with the window's present. A resize uses sync mode and one
+  bounded wait (D11); past it the video takes its size one frame late, at its
+  place.
+- [pinwin's slide crops the panel but not the video] → The video surface is
+  unmapped while the panel is not fully shown (D9).
+- [An unmapped video surface stops mpv's swaps] → The swap interval is 0
+  while the stage is not shown (D9), so a swap never waits for a frame
+  callback.
 - [A libmpv fault ends the GUI window] → Accepted (the new ADR). The Owner
   ends the run as a stop with the position kept, and the queue and the other
   Clients stay up.
-- [A re-dock gives the window a new wgpu device] → The renderer reuses a
-  compatible device for the new surface (`find_compatible_device_handle`). If
-  the device differs, the route frees and re-creates the render context and
-  its texture on the next frame, and sets the `vid` property to its current
-  value so mpv starts its video output again. The run does not end.
-- [The main thread spends time on each video frame] → The render does not
-  block on the display time (D9), and with no stage mounted it skips the GPU
-  work.
+- [A re-dock gives the window a new surface] → Only the `wl_subsurface` is
+  made again; the video surface, the EGL objects, and the render context stay
+  (D9). The run does not end.
+- [mpv's render thread falls behind] → It is its own thread; the window's
+  main thread never waits for a frame, except for the one bounded wait of a
+  resize (D11).
 - [The user's `mpv.conf` sets options that conflict with the route] → D3
   sets `vo=libmpv` again after init. Other user options apply as they do to a
   child.
@@ -520,10 +552,8 @@ patches.
 
 - No data migration. A configuration with no `video_in_window` key reads as
   off, and nothing changes until the user turns it on.
-- The renderer runs on GL wherever GL can present to the window, and on
-  another hardware backend (Vulkan on Linux) where it cannot; a CPU adapter
-  is never requested. Rollback for the backend is `WGPU_BACKEND=vulkan` in
-  the environment. Rollback for the route is the setting.
+- The renderer keeps its stock backend. Rollback for the route is the
+  setting.
 - An older GUI does not advertise the capability, and an older Owner does not
   either. Each side sends nothing to a peer without it. An older Owner lets a
   second window attach, as before.

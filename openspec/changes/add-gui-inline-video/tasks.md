@@ -70,6 +70,24 @@ gates of the whole change.
 
 - [x] 12.1 Run `make format`, `make checks`, `make test`, `make format-check`, and `make docs-links` on the whole workspace and fix each failure. Verify: all pass and the local test run stays within the nextest `global-timeout`.
 
+## 13. Live-test fixes (PR 1134)
+
+- [x] 13.1 Make the route a root context in `launch`, and offer it at the first redraw that finds the renderer active (design D8).
+- [x] 13.2 Set `script-opts` in place of `script-opts-append` (design D3).
+- [x] 13.3 Give the video box its height through CSS `aspect-ratio`, and drop the widget's `intrinsic_sizes`, which Blitz never asks for an `object` (design D11).
+- [x] 13.4 Suspend the old view in the re-dock, so the stage widget registers again on the new window (the stage showed black after Pin or Unpin until a resize).
+
+## 14. Real playback on a subsurface (replaces the texture path of 8.2, 8.3, 9.1)
+
+- [ ] 14.1 Remove the texture path: `video_route/render.rs` and `render/shared_state.rs`, the `VideoFrameEvent` redraw, `renders_on_gl`, the window-host `hwdec=auto-copy` in `mbv-player` `configure_caches`, `video-timing-offset` in the window options, the direct `wgpu` and `glow` dependencies, and the vendored `wgpu_context`, `anyrender_vello_gpu`, and `wgpu-hal` with their `[patch.crates-io]` lines (design D10, D14). Verify: `make checks`, and the window starts on its stock backend.
+- [ ] 14.2 Make the renderer with pre-multiplied alpha (`RendererOptions::alpha_mode`), find how the window reads the alpha mode its surface was configured with, and offer the route only with pre-multiplied alpha, `wl_subcompositor`, and `wp_viewporter` (design D8, D10). Verify: `make checks PKG=mbv-gui`.
+- [ ] 14.3 Add the video surface in `video_route/surface.rs`: a `wl_surface` on winit's connection (the `activate.rs` pattern), its `wl_subsurface` below the window surface, an empty input region, a `wp_viewport`; map, unmap, move, sync and desync, and re-parent on a new window surface (design D9). Put the decisions (map or unmap, sync or desync, a new parent) in a pure function over the facts the window holds, and test its outcomes. Verify: `make test PKG=mbv-gui`.
+- [ ] 14.4 Add the render thread in `video_route/present.rs`: the EGL display from the `wl_display`, the GL context, the `wl_egl_window`, mpv's render context, the wake from mpv's update callback, render and swap at interval 1, interval 0 at 2×2 while unmapped, the resize request with its commit answer, and the free order of design D2 and D9. Add `khronos-egl` and `wayland-egl` (design D14). Verify: `make checks PKG=mbv-gui`.
+- [ ] 14.5 Change `VideoWidget` to paint the transparent box with `Compose::Copy`, and add the window's geometry step before each redraw: resolve the layout, read the stage box's rectangle, move the subsurface, and run a resize with sync mode and the bounded wait (design D11). Verify: `make checks PKG=mbv-gui`.
+- [ ] 14.6 Unmap the video while pinwin's slide shows the panel only in part, and re-parent it in the re-dock (design D9). Verify: `make checks PKG=mbv-gui`.
+- [ ] 14.7 Update `docs/architecture/gui-client.md` (the route section) and ADR 0050 (the decision and the rejected texture path), and remove the texture-path text this change added. Verify: `make docs-links`.
+- [ ] 14.8 Run `make format`, `make checks`, `make test`, `make format-check`, `make docs-links`, and `make check-code-file-lines`. The user then checks a video in the stage: playback, pause, resize, Pin and Unpin, the Library taking the narrow window, and the overlay on hover.
+
 ## Workflow follow-up
 
 - The user checks the GUI on the GL backend, a video on the route, and a
