@@ -146,7 +146,7 @@ fn expected_selection(kind: SwitchTargetKind) -> mbv_ctrl::OutputSelection {
 }
 
 /// The confirm modal the gate raised.
-fn pending_confirm_modal(app: &crate::app::App) -> &mbv_ui_model::confirm::ConfirmModal {
+pub(crate) fn pending_confirm_modal(app: &crate::app::App) -> &mbv_ui_model::confirm::ConfirmModal {
     match &app.pending_overlay {
         Some(mbv_ui_model::overlay::OverlayRequest::Confirm(modal)) => modal,
         other => panic!("the gate must raise the confirm modal, got {other:?}"),

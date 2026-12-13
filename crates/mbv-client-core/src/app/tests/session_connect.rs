@@ -174,6 +174,18 @@ fn session_output_owner_app(
     (app, cmd_rx)
 }
 
+/// Two Emby movie slots, the kind the Emby Session output loads.
+fn emby_slots(n: usize) -> Vec<mbv_queue::QueueItem> {
+    (0..n)
+        .map(|i| {
+            mbv_queue::QueueItem::Emby(Box::new(mbv_emby_model::test_support::make_item(
+                &format!("Item {i}"),
+                "Movie",
+            )))
+        })
+        .collect()
+}
+
 /// A direct-endpoint session row: another device's mbv Owner advertising its
 /// TCP endpoint.
 fn direct_endpoint_session(device_id: &str, device_name: &str) -> mbv_emby::SessionInfo {
@@ -219,12 +231,16 @@ fn activating_a_session_with_active_playback_raises_the_hand_off_fork() {
     );
 }
 
-/// The fork's Enter answer: the Session becomes the local Owner's playback
-/// output, and the Owner performs the hand-off — the only command is the
-/// output selection, with no `Stop` before it.
+/// The fork's Enter answer for an Emby slot: the Session becomes the local
+/// Owner's playback output, and the Owner performs the hand-off — the only
+/// command is the output selection, with no `Stop` before it. An Emby slot is
+/// the kind the Emby Session output loads, so the queue stays where it is
+/// (a non-Emby slot copies the queue to the Session's own Player owner
+/// instead — `output_handoff` owns that contract).
 #[test]
 fn the_fork_enter_answer_selects_the_session_as_the_owner_output() {
     let (mut app, cmd_rx) = session_output_owner_app(true);
+    app.seed_local_queue_items_with_active_for_test(emby_slots(2), 0, 0);
     app.panel_targets = vec![
         PanelTarget::Emby(Box::new(direct_endpoint_session(
             "device-1",

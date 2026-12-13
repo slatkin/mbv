@@ -128,6 +128,7 @@ impl App {
                 direction: crate::app::state::queue_transfer::QueueTransferDirection::HandOff,
                 target: mbv_ui_model::panel_targets::SessionTargetKey::Emby(name.to_string()),
                 start_slot: mbv_queue::QueueSlotId::from_raw(start_slot),
+                source_paused: false,
                 source_link: None,
             });
     }

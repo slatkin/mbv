@@ -72,9 +72,9 @@ impl App {
         self.suspended_local.is_some() || self.is_local_daemon()
     }
 
-    pub(super) fn begin_queue_take(&mut self, target: &SessionTargetKey) {
+    pub(super) fn begin_queue_take(&mut self, target: &SessionTargetKey) -> bool {
         let Some((sess, endpoint, peer_name)) = self.resolve_queue_transfer_target(target) else {
-            return;
+            return false;
         };
         // The target gate: the copy must reach a live local Owner link
         // (review P2, row 8.1). Behind an attachment whose home link died
@@ -84,7 +84,7 @@ impl App {
                 "Take failed: the local Owner connection was lost".to_string(),
                 ToastSeverity::Error,
             );
-            return;
+            return false;
         }
         // The capability gate (queue-handoff spec: "Take SHALL need that
         // capability only on the local Owner"): an owner without it
@@ -99,7 +99,7 @@ impl App {
                 format!("Take: {} does not support Take", mbv_emby::device_name()),
                 ToastSeverity::Warning,
             );
-            return;
+            return false;
         }
         let connected = self.queue_transfer_peer_link_is_current(&sess.id);
         let staged_link = if connected {
@@ -111,7 +111,7 @@ impl App {
                 &peer_name,
                 &sess.device_name,
             ) else {
-                return;
+                return false;
             };
             Some(link)
         };
@@ -120,7 +120,7 @@ impl App {
         if !self.queue_take_source_is_playing(staged_link.as_ref()) {
             Self::drop_staged_probe_link(staged_link);
             self.flash_nothing_plays_on_the_peer();
-            return;
+            return false;
         }
         let staged = StagedQueueTransfer {
             direction: QueueTransferDirection::Take,
@@ -140,9 +140,10 @@ impl App {
                 "Cancel",
                 ConfirmAction::ConfirmQueueTransfer(target.clone()),
             ));
-            return;
+            return true;
         }
         self.run_staged_queue_transfer();
+        true
     }
 
     /// Run the staged Take past its confirm gate (design D1 steps 2-3): the
@@ -242,6 +243,7 @@ impl App {
             direction: QueueTransferDirection::Take,
             target: target.clone(),
             start_slot,
+            source_paused: false,
             source_link,
         });
     }

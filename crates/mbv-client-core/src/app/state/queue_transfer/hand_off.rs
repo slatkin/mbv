@@ -14,15 +14,29 @@ use mbv_queue::QueueSlotId;
 use mbv_ui_model::confirm::{ConfirmAction, ConfirmModal};
 use mbv_ui_model::panel_targets::SessionTargetKey;
 
+/// The Hand off source's copy inputs (design D1 step 3): the local active
+/// slot, its queue index, the local playback position in seconds, and whether
+/// the slot is paused. A paused slot hands off too: the copy starts the peer
+/// and the settlement pauses it again.
+struct HandOffStart {
+    slot: QueueSlotId,
+    index: usize,
+    position_secs: f64,
+    paused: bool,
+}
+
 impl App {
     /// Hand off (design D1 left column): ask before replacing a populated
     /// peer queue, attach the peer when its link is not the current
     /// attachment, copy the local queue with its position, and arm the
     /// pending transfer. The tick-phase settlement then waits for the peer
     /// to observe the start slot before local playback stops.
-    pub(super) fn begin_queue_hand_off(&mut self, target: &SessionTargetKey) {
+    ///
+    /// Returns whether the transfer was staged or started: `false` means the
+    /// flow refused before anything was opened, staged, or sent.
+    pub(super) fn begin_queue_hand_off(&mut self, target: &SessionTargetKey) -> bool {
         let Some((sess, endpoint, name)) = self.resolve_queue_transfer_target(target) else {
-            return;
+            return false;
         };
         let connected = self.queue_transfer_peer_link_is_current(&sess.id);
         let staged_link = if connected {
@@ -34,7 +48,7 @@ impl App {
                 &name,
                 &sess.device_name,
             ) else {
-                return;
+                return false;
             };
             Some(link)
         };
@@ -66,17 +80,18 @@ impl App {
                 format!("Hand off: {name} does not support Hand off"),
                 ToastSeverity::Warning,
             );
-            return;
+            return false;
         }
-        // Hand off needs playback on the source (queue-handoff spec): a
-        // stale F3 row reports and sends nothing.
-        if !self.queue_hand_off_source_is_playing() {
+        // Hand off needs an active slot on the source (queue-handoff spec): a
+        // stale F3 row reports and sends nothing. A paused slot counts — the
+        // settlement restores the pause on the target.
+        if !self.queue_hand_off_source_has_active_slot() {
             Self::drop_staged_probe_link(staged_link);
             self.flash(
                 "Hand off: nothing is playing on the local Owner".to_string(),
                 ToastSeverity::Warning,
             );
-            return;
+            return false;
         }
         // Design D3 admission pre-check: an audio-only target cannot hold a
         // non-audio active item, so the copy is refused before it is sent.
@@ -86,7 +101,7 @@ impl App {
                 format!("Hand off: {name} cannot play the active item"),
                 ToastSeverity::Warning,
             );
-            return;
+            return false;
         }
         let staged = StagedQueueTransfer {
             direction: QueueTransferDirection::HandOff,
@@ -106,9 +121,10 @@ impl App {
                 "Cancel",
                 ConfirmAction::ConfirmQueueTransfer(target.clone()),
             ));
-            return;
+            return true;
         }
         self.run_staged_queue_transfer();
+        true
     }
 
     /// Run the staged Hand off past its confirm gate (design D1 steps 2-4):
@@ -169,8 +185,7 @@ impl App {
             );
             return;
         }
-        let Some((start_slot, start_idx, position_secs)) = self.queue_hand_off_source_start()
-        else {
+        let Some(start) = self.queue_hand_off_source_start() else {
             // A stale F3 row (design D2): the Client sends nothing, changes
             // nothing, and reports that nothing plays on the source.
             self.flash(
@@ -185,9 +200,10 @@ impl App {
             name: "queue_transfer.hand_off.sending",
             target: "queue_transfer",
             session = ?target,
-            start_slot = ?start_slot,
-            start_idx,
-            position_secs,
+            start_slot = ?start.slot,
+            start_idx = start.index,
+            position_secs = start.position_secs,
+            paused = start.paused,
             slots = slots.len(),
             "sending the handed-off queue copy to the peer"
         );
@@ -198,9 +214,9 @@ impl App {
             QueueTarget::current(QueueLink::Peer),
             mbv_remote_player::QueueOp::Replace {
                 items: slots,
-                start_idx: Some(start_idx),
+                start_idx: Some(start.index),
                 source,
-                start_position_secs: Some(position_secs),
+                start_position_secs: Some(start.position_secs),
                 credentials: Vec::new(),
             },
         );
@@ -220,32 +236,36 @@ impl App {
             Some(crate::app::state::queue_transfer::PendingQueueTransfer {
                 direction: QueueTransferDirection::HandOff,
                 target: target.clone(),
-                start_slot,
+                start_slot: start.slot,
+                source_paused: start.paused,
                 source_link: None,
             });
     }
 
     /// The Hand off source's copy inputs (design D1 step 3): the local
-    /// active slot, its queue index, and the local playback position in
-    /// seconds.
-    fn queue_hand_off_source_start(&self) -> Option<(QueueSlotId, usize, f64)> {
+    /// active slot, its queue index, the local playback position in seconds,
+    /// and the paused state a paused source leaves for the settlement to
+    /// restore on the target. `None` when the local Owner holds no active
+    /// slot.
+    fn queue_hand_off_source_start(&self) -> Option<HandOffStart> {
         let status = self.queue_hand_off_source_status()?;
-        if !status.active || status.paused {
+        if !status.active {
             return None;
         }
         let start_slot = self.local_view.active_slot_id()?;
         let start_idx = self.local_view.slot_index(start_slot)?;
-        Some((
-            start_slot,
-            start_idx,
-            mbv_emby_model::ticks_to_seconds(status.position_ticks),
-        ))
+        Some(HandOffStart {
+            slot: start_slot,
+            index: start_idx,
+            position_secs: mbv_emby_model::ticks_to_seconds(status.position_ticks),
+            paused: status.paused,
+        })
     }
 
-    /// Whether the Hand off source currently plays (design D6's source gate,
-    /// re-checked at the copy): the local Owner has a link and audible
-    /// playback of an active slot.
-    fn queue_hand_off_source_is_playing(&self) -> bool {
+    /// Whether the Hand off source holds an active slot (design D6's source
+    /// gate, re-checked at the copy): the local Owner has a link and an
+    /// active slot, paused or playing.
+    fn queue_hand_off_source_has_active_slot(&self) -> bool {
         self.queue_hand_off_source_start().is_some()
     }
 

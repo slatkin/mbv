@@ -601,16 +601,19 @@ impl App {
         self.activate_session_target_without_hand_off(sess);
     }
 
-    /// Whether activating `sess` would hand off an active slot: the local
-    /// Owner advertises `emby-session-output` (a selection it would reject
-    /// hands off nothing) and the shared continue-playback gate applies — a
-    /// slot is active on the local Owner's current output and the Session's
-    /// device is not that output (spec "Selecting an output hands off the
-    /// active slot"). A peer this Client controls (`mbvd` or another
-    /// machine's Owner) does not take part: the selection severs to the
+    /// Whether activating `sess` would hand off an active slot: a Session that
+    /// advertises a direct endpoint is another Player owner, so the hand-off
+    /// copies the queue to it and the local Owner's `emby-session-output`
+    /// capability does not decide; a Session without one is the local Owner's
+    /// Emby Session output, which that capability gates (a selection it would
+    /// reject hands off nothing). The shared continue-playback gate still
+    /// decides the rest — a slot is active on the local Owner's current output
+    /// and the Session's device is not that output (spec "Selecting an output
+    /// hands off the active slot"). A peer this Client controls (`mbvd` or
+    /// another machine's Owner) does not take part: the selection severs to the
     /// local Owner first.
     fn session_hand_off_applies(&self, sess: &mbv_emby::SessionInfo) -> bool {
-        self.local_owner_supports_emby_session_output()
+        (self.session_has_direct_endpoint(sess) || self.local_owner_supports_emby_session_output())
             && self.output_hand_off_applies(self.session_is_current_output(sess))
     }
 
@@ -666,6 +669,16 @@ impl App {
                     return;
                 };
                 let name = session_display_name(&sess);
+                // The Emby Session output loads Emby items only. Everything
+                // else the Services hold plays on the Session's own Player
+                // owner, which admits every kind it supports, so the queue
+                // moves to it instead. The transfer refuses before it stages
+                // anything when the peer or the source cannot take the copy,
+                // and the output selection below then runs unchanged.
+                if !self.local_owner_active_item_is_emby() && self.hand_off_queue_to_session(&sess)
+                {
+                    return;
+                }
                 tracing::info!(name: "sessions.output.handoff", target: "sessions", device = %name, device_id = %device_id, "handing the active slot off to the Session as the owner's playback output");
                 self.sever_connections_without_output_change();
                 self.request_sidebar_dismiss(mbv_ui_model::overlay::SidebarId::Sessions);

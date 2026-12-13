@@ -54,6 +54,10 @@ pub(in crate::app) struct PendingQueueTransfer {
     /// The F3 target the transfer was started for (stable identity, D6).
     pub target: SessionTargetKey,
     pub start_slot: QueueSlotId,
+    /// Whether the source slot was paused when the copy left: the copy always
+    /// starts the target playing, so the settlement pauses it again to keep
+    /// the state the user left.
+    pub source_paused: bool,
     /// The peer link opened to read an unconnected Take's source queue
     /// (design D1 unconnected Take). It never became `self.player`, so the
     /// settlement's source stop and its close go through it. `None` when the
@@ -119,11 +123,15 @@ impl App {
     /// is live. A newer F3 action replaces the pending value (design D2
     /// cancel): the older transfer is dropped without a report and the source
     /// keeps playing.
+    ///
+    /// Returns whether the transfer was staged or started: `false` means the
+    /// flow refused before anything was opened, staged, or sent, and the
+    /// caller keeps its own path.
     pub fn begin_queue_transfer(
         &mut self,
         direction: QueueTransferDirection,
         target: &SessionTargetKey,
-    ) {
+    ) -> bool {
         self.cancel_pending_queue_transfer();
         tracing::debug!(
             name: "queue_transfer.action_replaces_pending",
@@ -303,6 +311,7 @@ impl App {
             direction,
             target,
             start_slot,
+            source_paused,
             source_link,
         } = transfer;
         if self.transfer_target_link_lost(direction) {
@@ -311,7 +320,7 @@ impl App {
             self.fail_pending_queue_transfer(message);
             return true;
         }
-        self.settle_target_observation(direction, target, start_slot, source_link)
+        self.settle_target_observation(direction, target, start_slot, source_paused, source_link)
     }
 
     /// Whether the current peer attachment still holds the transfer's own
@@ -370,6 +379,7 @@ impl App {
         direction: QueueTransferDirection,
         target: SessionTargetKey,
         start_slot: QueueSlotId,
+        source_paused: bool,
         source_link: Option<StagedQueueTransferLink>,
     ) -> bool {
         let target_playing = self.transfer_target_playing(direction);
@@ -392,6 +402,9 @@ impl App {
                 },
                 "target reports the start slot playing"
             );
+            if source_paused {
+                self.pause_transfer_target(direction);
+            }
             self.stop_transfer_source(direction, &target, source_link.as_ref());
             self.run_queue_transfer_follow_up(direction, &target);
             Self::drop_staged_probe_link(source_link);
@@ -405,6 +418,7 @@ impl App {
                 direction,
                 target,
                 start_slot,
+                source_paused,
                 source_link,
             });
             return false;
@@ -420,6 +434,14 @@ impl App {
         let message = transfer_failure_message(direction, TransferFailure::StartSlotDropped);
         self.fail_pending_queue_transfer(message);
         true
+    }
+
+    /// Keep the handed-off slot paused when the source slot was paused: the
+    /// copy starts the target playing, so one correlated `SetPaused` intent on
+    /// the target's own link restores the state the user left.
+    fn pause_transfer_target(&mut self, direction: QueueTransferDirection) {
+        let (proxy, _rx) = self.queue_link(direction.target_link());
+        let _ = proxy.set_paused(true);
     }
 
     /// Send `Stop` to the transfer's source owner (design D2 success, step 6).
