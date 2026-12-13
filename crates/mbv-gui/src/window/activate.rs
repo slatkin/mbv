@@ -140,8 +140,11 @@ impl fmt::Display for ActivationError {
 impl std::error::Error for ActivationError {}
 
 /// The window's own `wl_display` and `wl_surface` (design D19), or
-/// [`ActivationError::NotWayland`] when it has neither.
-fn wayland_handles(window: &dyn Window) -> Result<(*mut c_void, *mut c_void), ActivationError> {
+/// [`ActivationError::NotWayland`] when it has neither. The video route makes
+/// its own surface from the same pair (design D9).
+pub(super) fn wayland_handles(
+    window: &dyn Window,
+) -> Result<(*mut c_void, *mut c_void), ActivationError> {
     let display = window
         .display_handle()
         .map_err(|_error| ActivationError::NotWayland)?

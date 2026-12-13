@@ -2,6 +2,7 @@
 //! run owns, and the worker thread that runs the core's event loop and sends
 //! its pointer commands.
 
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
@@ -19,8 +20,9 @@ const DHEIGHT: u64 = 2;
 /// The core of one hosted run (design D3, D8).
 pub(super) struct Core {
     /// The handle that owns the run's core (design D2). The worker's client
-    /// handle must not outlive it, so it goes last.
-    mpv: Option<Mpv>,
+    /// handle must not outlive it, so it goes last; the render thread shares it,
+    /// so the render context it makes cannot outlive it either (design D9).
+    mpv: Option<Arc<Mpv>>,
     /// The worker thread, while it runs.
     worker: Option<Worker>,
 }
@@ -55,7 +57,7 @@ impl Core {
     /// Make the run's core and start its worker thread (design D3, D8).
     pub(super) fn create(options: &[String]) -> Result<(Self, Receiver<Report>), RouteError> {
         let pairs = core_options(options)?;
-        let mpv = create_core(&pairs)?;
+        let mpv = Arc::new(create_core(&pairs)?);
         let (worker, reports) = spawn_worker(&mpv)?;
         Ok((
             Self {
@@ -64,6 +66,13 @@ impl Core {
             },
             reports,
         ))
+    }
+
+    /// The run's core, shared with the render thread (design D2, D9): the handle
+    /// that owns it stays here, and the thread's clone keeps it alive until the
+    /// render context that borrows it is freed.
+    pub(super) fn handle(&self) -> Option<Arc<Mpv>> {
+        self.mpv.as_ref().map(Arc::clone)
     }
 
     /// Send one pointer command to the worker (design D8).

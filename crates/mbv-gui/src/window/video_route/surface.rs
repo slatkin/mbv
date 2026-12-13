@@ -32,6 +32,7 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 use super::RouteError;
+use super::present::{Display, Target};
 use crate::window::activate::wayland_pointer;
 
 /// Where the video surface's subsurface sits against the window surface the
@@ -132,10 +133,12 @@ pub(crate) struct VideoSurface {
 }
 
 impl VideoSurface {
-    /// Make the video surface on the window's connection and map it below the
-    /// window's surface (design D9). `display` and `window` are the window's own
-    /// `wl_display` and `wl_surface`, from its raw handles.
-    pub(crate) fn create(display: *mut c_void, window: *mut c_void) -> Result<Self, RouteError> {
+    /// Make the video surface on the window's connection, unmapped (design D9).
+    /// `display` is the window's own `wl_display`, from its raw display handle.
+    /// The render thread makes its EGL window on the surface before anything is
+    /// shown (task 14.4), and the redraw's step maps the subsurface on the
+    /// window surface the window holds then (task 14.5).
+    pub(crate) fn create(display: *mut c_void) -> Result<Self, RouteError> {
         // SAFETY: `display` is the window's own `wl_display` from its live raw
         // display handle, so it outlives this surface; `from_foreign_display`
         // builds a backend on it that owns nothing, and winit keeps the
@@ -167,7 +170,7 @@ impl VideoSurface {
         let viewport = viewporter.get_viewport(&surface, &queue.handle(), ());
         let region = compositor.create_region(&queue.handle(), ());
         surface.set_input_region(Some(&region));
-        let mut video = Self {
+        let video = Self {
             display,
             conn,
             queue,
@@ -180,8 +183,17 @@ impl VideoSurface {
             position: (0, 0),
             synced: false,
         };
-        video.map(window)?;
         Ok(video)
+    }
+
+    /// The render thread's target (design D9): the surface's own id, the
+    /// viewport it is sized with, and the window's `wl_display` (task 14.4).
+    pub(crate) fn target(&self) -> Target {
+        Target {
+            display: Display::new(self.display),
+            surface: self.surface.id(),
+            viewport: self.viewport.clone(),
+        }
     }
 
     /// Show the video surface in the window (design D9): a new subsurface on
@@ -238,13 +250,6 @@ impl VideoSurface {
         self.flush();
     }
 
-    /// Size the video surface's viewport to the stage box, in surface
-    /// coordinates (design D9, D11): the buffer keeps the box's physical pixels.
-    pub(crate) fn set_destination(&mut self, width: i32, height: i32) {
-        self.viewport.set_destination(width, height);
-        self.flush();
-    }
-
     /// Where the subsurface sits against the window surface the window holds now
     /// (design D9).
     pub(crate) fn placement(&self, window: *mut c_void) -> Placement {
@@ -255,16 +260,18 @@ impl VideoSurface {
         }
     }
 
-    /// The video surface's own `wl_surface` (design D9), which the render
-    /// thread's `wl_egl_window` is made on (task 14.4).
-    pub(crate) fn surface_ptr(&self) -> *mut c_void {
-        self.surface.id().as_ptr().cast()
-    }
-
-    /// The window's `wl_display` (design D9), which the render thread's EGL
-    /// display and mpv's render context are made from (task 14.4).
-    pub(crate) fn display_ptr(&self) -> *mut c_void {
-        self.display
+    /// Dispatch the events the compositor sent this surface without waiting for
+    /// any (design D9). The queue is the main thread's — the render thread never
+    /// touches it — and its [`Queue`] answers every event with nothing, so this
+    /// is what keeps an unmapped surface's callbacks from piling up.
+    pub(crate) fn drain(&mut self) {
+        if let Err(error) = self.queue.dispatch_pending(&mut Queue) {
+            tracing::debug!(
+                target: "gui_video",
+                error = %error,
+                "the video surface's events were not dispatched"
+            );
+        }
     }
 
     /// Destroy the subsurface, which unmaps the video surface (design D9).

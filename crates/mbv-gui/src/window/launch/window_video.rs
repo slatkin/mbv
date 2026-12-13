@@ -3,7 +3,9 @@
 //! for them — the offer to the Owner, a run's start and stop.
 
 use super::*;
+use crate::window::activate;
 use crate::window::video_route::support;
+use dioxus_native::winit::window::Window;
 
 /// The embedder event the root's drain sends the shell when the Owner asks the
 /// window to host a video run's mpv core (`add-gui-inline-video` design D7). The
@@ -88,10 +90,13 @@ impl MbvApplication {
     ///
     /// The route sits in the root scope. A window that hosts no run answers
     /// `failed` with the reason, so the Owner fails the run instead of waiting
-    /// for a picture that never comes.
+    /// for a picture that never comes. A run's start is also where its video
+    /// surface and render thread are made (design D9, task 14.4): the surface
+    /// unmapped, because the redraw's step shows it, and the thread hidden,
+    /// because no stage shows a frame before its first redraw.
     pub(super) fn start_video_route(&mut self, request: &WindowVideoCoreRequest) {
-        let route = match self.route_parts() {
-            Ok(route) => route,
+        let (route, window) = match self.route_parts() {
+            Ok(parts) => parts,
             Err(missing) => {
                 tracing::warn!(
                     target: "gui_video",
@@ -105,6 +110,17 @@ impl MbvApplication {
                 return;
             }
         };
+        if let Err(reason) = attach_video_surface(&route, &*window) {
+            tracing::warn!(
+                target: "gui_video",
+                run = request.run,
+                reason,
+                "the window can present no video; the run fails"
+            );
+            self.reset_video_stage();
+            self.core.reply_window_video_core(request.run, Err(reason));
+            return;
+        }
         let core = self.core.clone();
         let reply = move |run: u64, result: Result<(), String>| {
             core.reply_window_video_core(run, result);
@@ -119,9 +135,9 @@ impl MbvApplication {
     }
 
     /// What a run needs from the current window: an offer that said the window
-    /// can host it, and the route in the root scope. `Err` names the first one
-    /// it lacks.
-    fn route_parts(&mut self) -> Result<VideoRoute, &'static str> {
+    /// can host it, the route in the root scope, and the winit window its video
+    /// surface is made on (design D8, D9). `Err` names the first one it lacks.
+    fn route_parts(&mut self) -> Result<(VideoRoute, Arc<dyn Window>), &'static str> {
         if self.video_route_offer != Some(true) {
             return Err("the window offered no video route");
         }
@@ -133,8 +149,13 @@ impl MbvApplication {
             .ok_or("current window is not open")?;
         view.downcast_doc_mut::<DioxusDocument>()
             .vdom
-            .in_scope(ScopeId::ROOT, try_consume_context::<VideoRoute>)
-            .ok_or("the root scope holds no VideoRoute")
+            .in_scope(ScopeId::ROOT, || {
+                Some((
+                    try_consume_context::<VideoRoute>()?,
+                    try_consume_context::<Arc<dyn Window>>()?,
+                ))
+            })
+            .ok_or("the root scope holds no VideoRoute or no window")
     }
 
     /// The stage's video fact goes back to the still (`add-gui-inline-video`
@@ -153,4 +174,15 @@ impl MbvApplication {
             stage.set(vdom, None);
         }
     }
+}
+
+/// Make the run's video surface, unmapped (design D9): the render thread makes
+/// its EGL window on it, and the redraw's step shows it once a stage is mounted
+/// (task 14.5). `Err` is the reason the Owner fails the run with.
+fn attach_video_surface(route: &VideoRoute, window: &dyn Window) -> Result<(), String> {
+    let (display, _) = activate::wayland_handles(window)
+        .map_err(|error| format!("the window presents no video surface: {error}"))?;
+    route
+        .attach_surface(display)
+        .map_err(|error| error.to_string())
 }

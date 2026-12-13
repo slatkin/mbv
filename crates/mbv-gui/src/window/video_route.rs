@@ -17,8 +17,9 @@
 //!
 //! The picture is not the window's to draw (design D9): mpv renders it into a
 //! Wayland surface of its own, below the window, and the compositor puts the two
-//! together. Tasks 14.3 to 14.5 add that surface and its render thread; until
-//! they exist the window offers no route
+//! together. The render thread that draws it is `present` (task 14.4); tasks
+//! 14.5 and 14.6 drive its surface from the window's redraw. Until the widget's
+//! paint, the geometry step, and the offer land, the window offers no route
 //! (`launch::MbvApplication::offer_video_route_when_ready`).
 //!
 //! What the window calls:
@@ -27,7 +28,10 @@
 //! - the video's display size reaches the stage's fact through
 //!   [`VideoRoute::poll`] and [`VideoRoute::aspect`];
 //! - the stage widget reports its mounted flag with [`VideoRoute::set_mounted`]
-//!   and forwards the pointer with [`VideoRoute::pointer`].
+//!   and forwards the pointer with [`VideoRoute::pointer`];
+//! - the redraw sizes and hides the video with [`VideoRoute::resize_video`] and
+//!   [`VideoRoute::hide_video`], and drains the surface's events with
+//!   [`VideoRoute::drain`].
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -41,13 +45,30 @@ use mbv_client_core::WindowVideoCoreRequest;
 use crate::window::input::f32_from_f64;
 
 use self::core::{Core, Report};
+use self::present::{Present, Target};
 use self::surface::{Facts, Step, VideoSurface};
 
 mod core;
 mod options;
+mod present;
 mod surface;
 // The offer's facts are read by the shell, which is outside this module.
 pub(crate) mod support;
+
+/// A size in pixels (design D9, D11): a stage box's physical buffer, or its
+/// logical size in surface coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    /// The width, in pixels.
+    pub width: i32,
+    /// The height, in pixels.
+    pub height: i32,
+}
+
+/// Why a run the window asked to host has no picture to draw on: a window that
+/// never made its video surface (design D9). The Owner shows it as the run's
+/// error.
+const NO_SURFACE_REASON: &str = "the window has no video surface to present on";
 
 /// One pointer command the stage widget forwards to the core (design D8, D11).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,24 +135,50 @@ struct RouteState {
     surface: Option<VideoSurface>,
 }
 
-/// One hosted run: the core and the worker's report channel.
+/// One hosted run: the render thread, the core, and the worker's report
+/// channel.
+///
+/// `present` is declared first so it drops first (design D2, D9): the render
+/// thread frees mpv's render context on that thread, with its GL context
+/// current, before the core it borrows ends.
 struct Run {
     /// The run the Owner named, so the reply names it back (design D3).
     id: u64,
+    /// The render thread, which draws the video and presents it (design D9).
+    present: Present,
+    /// The core, whose worker owns its event loop (design D8).
     core: Core,
+    /// What the worker reported.
     reports: Receiver<Report>,
 }
 
 impl Run {
-    /// Host `request`'s run (design D3): the core, whose worker owns the core's
-    /// event loop.
-    fn start(request: &WindowVideoCoreRequest) -> Result<Self, RouteError> {
+    /// Host `request`'s run (design D3): the core, the render thread on the
+    /// window's video surface, and the core's worker.
+    fn start(request: &WindowVideoCoreRequest, target: Option<Target>) -> Result<Self, RouteError> {
+        let target = target.ok_or_else(|| RouteError::new(NO_SURFACE_REASON))?;
         let (core, reports) = Core::create(&request.options)?;
+        let mpv = core
+            .handle()
+            .ok_or_else(|| RouteError::new("the core holds no handle to render with"))?;
+        let present = Present::start(mpv, target)?;
         Ok(Self {
             id: request.run,
+            present,
             core,
             reports,
         })
+    }
+
+    /// Ask the render thread for the stage box's size (design D9, D11), and take
+    /// the channel whose answer is that frame's commit.
+    fn resize(&self, buffer: Extent, logical: Extent) -> Receiver<()> {
+        self.present.show(buffer, logical)
+    }
+
+    /// Show no picture while the video keeps its pace (design D9).
+    fn hide(&self) {
+        self.present.hide();
     }
 
     /// Drain the worker's reports (design D8): the video's display size, and the
@@ -160,10 +207,19 @@ enum Drained {
 }
 
 impl RouteState {
-    /// End the run the route hosts, if any (design D2).
-    fn stop(&mut self) {
+    /// End the run the route hosts, if any (design D2): the render thread first,
+    /// then the core it drew with.
+    fn end_run(&mut self) {
         self.run = None;
         self.video = None;
+    }
+
+    /// End the run and let the video surface go (design D2, D9): the surface the
+    /// render thread's `wl_egl_window` sat on cannot outlive the thread, and the
+    /// route keeps no picture between runs.
+    fn stop(&mut self) {
+        self.end_run();
+        self.surface = None;
     }
 }
 
@@ -176,13 +232,17 @@ impl VideoRoute {
         }
     }
 
-    /// Host the run `request` names (design D3): the core, the options, then the
-    /// worker thread, and `reply` carries the outcome under the request's run
-    /// id. A route that already hosts a run ends it first — the Owner holds one
-    /// route, so it asks for one run at a time.
+    /// Host the run `request` names (design D3): the core, then the render
+    /// thread on the route's video surface, and `reply` carries the outcome
+    /// under the request's run id. The Owner holds one route, so it asks for one
+    /// run at a time: a run the route still hosts ends first.
     pub fn start(&self, request: &WindowVideoCoreRequest, reply: &dyn Fn(u64, Result<(), String>)) {
-        self.stop();
-        let outcome = match Run::start(request) {
+        let target = {
+            let mut state = self.state.borrow_mut();
+            state.end_run();
+            state.surface.as_ref().map(VideoSurface::target)
+        };
+        let outcome = match Run::start(request, target) {
             Ok(run) => {
                 self.state.borrow_mut().run = Some(run);
                 Ok(())
@@ -193,7 +253,7 @@ impl VideoRoute {
     }
 
     /// End the run the route hosts, if any (design D2): the core ends with its
-    /// run.
+    /// run, and the video goes back to the still.
     pub fn stop(&self) {
         self.state.borrow_mut().stop();
     }
@@ -212,29 +272,48 @@ impl VideoRoute {
         self.state.borrow_mut().mounted = mounted;
     }
 
-    /// Make the route's video surface on the window's own connection, mapped
-    /// below the window's surface (design D9). `display` and `window` are the
-    /// window's own `wl_display` and `wl_surface`, from its raw handles. A route
-    /// that already hosts a surface drops it first: a window has one surface at
-    /// a time.
-    pub fn attach_surface(
-        &self,
-        display: *mut c_void,
-        window: *mut c_void,
-    ) -> Result<(), RouteError> {
-        let surface = VideoSurface::create(display, window)?;
-        self.state.borrow_mut().surface = Some(surface);
+    /// Make the route's video surface on the window's own connection (design
+    /// D9), unmapped: `display` is the window's own `wl_display`, from its raw
+    /// display handle, and the render thread makes its EGL window on the
+    /// surface. The redraw's step maps it on the window surface the window holds
+    /// then, once a stage is mounted (task 14.5). A run that drew on an older
+    /// surface ends before the new one replaces it, and a route with a surface
+    /// already drops it: a window has one surface at a time.
+    pub fn attach_surface(&self, display: *mut c_void) -> Result<(), RouteError> {
+        let mut state = self.state.borrow_mut();
+        state.stop();
+        let surface = VideoSurface::create(display)?;
+        state.surface = Some(surface);
         Ok(())
     }
 
-    /// The video surface's own `wl_surface` and the window's `wl_display` (design
-    /// D9): the raw pointers the render thread makes its `wl_egl_window` and EGL
-    /// display from (task 14.4). `None` while the window hosts no video surface.
+    /// Ask the run's render thread for the stage box's size (design D9, D11):
+    /// `buffer` is the box's physical pixels and `logical` its size in surface
+    /// coordinates. The answer channel is answered once the frame at that size
+    /// is committed, which is the redraw's bounded wait. `None` while the route
+    /// hosts no run.
     #[must_use]
-    pub fn render_target(&self) -> Option<(*mut c_void, *mut c_void)> {
-        let state = self.state.borrow();
-        let surface = state.surface.as_ref()?;
-        Some((surface.surface_ptr(), surface.display_ptr()))
+    pub fn resize_video(&self, buffer: Extent, logical: Extent) -> Option<Receiver<()>> {
+        Some(self.state.borrow().run.as_ref()?.resize(buffer, logical))
+    }
+
+    /// Show no picture while the run keeps playing (design D9, D11): the stage
+    /// unmounted, so its subsurface is unmapped and a swap must not wait for a
+    /// frame callback. A route with no run does nothing.
+    pub fn hide_video(&self) {
+        if let Some(run) = self.state.borrow().run.as_ref() {
+            run.hide();
+        }
+    }
+
+    /// Dispatch the video surface's pending events without waiting for any
+    /// (design D9). The surface's queue is the main thread's, and a creation
+    /// step leaves it undispatched, so the redraw drains it each frame (task
+    /// 14.5) and no event piles up.
+    pub fn drain(&self) {
+        if let Some(video) = self.state.borrow_mut().surface.as_mut() {
+            video.drain();
+        }
     }
 
     /// Take this redraw's step on the video surface (design D9, D11) over the
@@ -286,14 +365,6 @@ impl VideoRoute {
         }
     }
 
-    /// Size the video surface's viewport to the stage box, in surface
-    /// coordinates (design D9, D11).
-    pub fn size_surface(&self, width: i32, height: i32) {
-        if let Some(video) = self.state.borrow_mut().surface.as_mut() {
-            video.set_destination(width, height);
-        }
-    }
-
     /// Forward one pointer command to the core (design D8, D11). A route with no
     /// run drops it.
     pub fn pointer(&self, pointer: Pointer) {
@@ -320,8 +391,10 @@ impl VideoRoute {
             }
             Drained::Video(video) => video,
             Drained::Ended => {
-                // The run is over: the route's video goes with it, so the stage
-                // returns to the still.
+                // The run is over: its render thread and its core end before the
+                // surface they drew on, and the route's video goes with them, so
+                // the stage returns to the still (design D2, D9).
+                drop(run);
                 state.stop();
                 return true;
             }
