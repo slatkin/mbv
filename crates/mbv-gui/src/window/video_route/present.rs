@@ -205,7 +205,7 @@ impl Present {
     }
 
     /// Show no picture while keeping mpv's pace (design D9): the buffer shrinks
-    /// and the swaps stop waiting for a frame callback.
+    /// to two pixels, and the thread keeps drawing on wakes.
     pub(super) fn hide(&self) {
         let _ = self.inputs.send(Command::Hide);
     }

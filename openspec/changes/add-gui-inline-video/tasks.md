@@ -86,7 +86,7 @@ gates of the whole change.
 - [x] 14.5 Change `VideoWidget` to paint the transparent box with `Compose::Copy`, and add the window's geometry step before each redraw: resolve the layout, read the stage box's rectangle, move the subsurface, and run a resize with sync mode and the bounded wait (design D11). Verify: `make checks PKG=mbv-gui`.
 - [x] 14.6 Unmap the video while pinwin's slide shows the panel only in part, and re-parent it in the re-dock (design D9). Verify: `make checks PKG=mbv-gui`.
 - [x] 14.7 Update `docs/architecture/gui-client.md` (the route section) and ADR 0050 (the decision and the rejected texture path), and remove the texture-path text this change added. Verify: `make docs-links`.
-- [ ] 14.8 Run `make format`, `make checks`, `make test`, `make format-check`, `make docs-links`, and `make check-code-file-lines`. The user then checks a video in the stage: playback, pause, resize, Pin and Unpin, the Library taking the narrow window, and the overlay on hover.
+- [x] 14.8 Run `make format`, `make checks`, `make test`, `make format-check`, `make docs-links`, and `make check-code-file-lines`. The user then checks a video in the stage: playback, pause, resize, Pin and Unpin, the Library taking the narrow window, and the overlay on hover.
 
 ## Workflow follow-up
 

@@ -121,8 +121,9 @@ impl Egl {
             .map_err(|error| RouteError::new(format!("the GL context is not current: {error}")))
     }
 
-    /// The swap interval the surface paces on (design D9): 1 while it shows, so
-    /// mpv's own swaps pace the video, and 0 while it is unmapped.
+    /// Set the swap interval the surface paces on (design D9). The render thread
+    /// sets 0 once, for its whole life, so no swap waits for a frame callback.
+    /// mpv paces the frames by their display time.
     pub(super) fn swap_interval(&self, interval: i32) -> Result<(), egl::Error> {
         self.instance.swap_interval(self.display, interval)
     }
