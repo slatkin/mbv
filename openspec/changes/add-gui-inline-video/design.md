@@ -544,7 +544,7 @@ read of D10.
 - [pinwin's slide crops the panel but not the video] → The video surface is
   unmapped while the panel is not fully shown (D9).
 - [An unmapped video surface stops mpv's swaps] → The swap interval is 0
-  while the stage is not shown (D9), so a swap never waits for a frame
+  for the thread's whole life (D9), so a swap never waits for a frame
   callback.
 - [A libmpv fault ends the GUI window] → Accepted (the new ADR). The Owner
   ends the run as a stop with the position kept, and the queue and the other
