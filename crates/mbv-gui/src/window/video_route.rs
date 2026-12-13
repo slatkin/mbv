@@ -43,6 +43,8 @@ use self::core::{Core, Report};
 
 mod core;
 mod options;
+// The offer's facts are read by the shell, which is outside this module.
+pub(crate) mod support;
 
 /// One pointer command the stage widget forwards to the core (design D8, D11).
 #[derive(Clone, Copy, Debug, PartialEq)]

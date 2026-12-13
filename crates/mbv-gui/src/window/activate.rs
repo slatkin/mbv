@@ -207,8 +207,9 @@ fn surface_proxy(
 /// The raw handle as the pointer type a libwayland call names (design D19).
 /// `raw-window-handle` hands out `c_void` pointers, and the display and proxy
 /// types `wayland-sys` names are not this crate's to spell: the call site is
-/// what infers the target.
-fn wayland_pointer<T>(handle: *mut c_void) -> *mut T {
+/// what infers the target. The video route's facts bind over the same display
+/// (`crate::window::video_route::support`), so this is shared with it.
+pub(super) fn wayland_pointer<T>(handle: *mut c_void) -> *mut T {
     handle.cast()
 }
 

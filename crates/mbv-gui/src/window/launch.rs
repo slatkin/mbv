@@ -48,7 +48,8 @@ use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
-    DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
+    CompositeAlphaMode, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer,
+    DocumentConfig, RendererOptions,
 };
 use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
@@ -652,7 +653,14 @@ pub fn launch(
     let doc_id = doc.id();
     let renderer = DioxusNativeWindowRenderer::with_options(RendererOptions {
         base_color: None,
-        alpha_mode: None,
+        // The video route's subsurface shows through this window
+        // (`add-gui-inline-video` design D8, D10), so the surface takes
+        // pre-multiplied alpha: `anyrender_vello_gpu` 0.12.1 `resume`
+        // (`src/wgpu/window_renderer.rs`) maps `Transparent` to wgpu's
+        // `PreMultiplied` off Apple. The window still paints opaque:
+        // `blitz_paint::paint_scene` fills the whole window with the canvas
+        // background color, and that color is opaque.
+        alpha_mode: Some(CompositeAlphaMode::Transparent),
         features: None,
         limits: None,
     });

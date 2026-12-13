@@ -3,6 +3,7 @@
 //! for them — the offer to the Owner, a run's start and stop.
 
 use super::*;
+use crate::window::video_route::support;
 
 /// The embedder event the root's drain sends the shell when the Owner asks the
 /// window to host a video run's mpv core (`add-gui-inline-video` design D7). The
@@ -18,14 +19,36 @@ pub struct StopVideoRouteEvent;
 
 impl MbvApplication {
     /// Offer the Owner the window's video route, once per launch (design D8,
-    /// D10). The window can show no video until mpv's own surface and render
-    /// thread exist (design D9, tasks 14.3 to 14.5), so the offer says no; the
-    /// subsurface path sets it.
+    /// D10). The facts the offer rests on are read here and logged with the
+    /// outcome, so a launch says why the route is on or off. The route shows no
+    /// video until mpv's own surface and render thread exist (design D9, tasks
+    /// 14.3 to 14.5), so the offer still says no.
     pub(super) fn offer_video_route_when_ready(&mut self) {
         if self.video_route_offer.is_some() {
             return;
         }
+        let Some(window) = self
+            .current_window
+            .and_then(|window_id| self.inner.windows.get(&window_id))
+            .map(|view| Arc::clone(&view.window))
+        else {
+            return;
+        };
+        // The renderer is made with `CompositeAlphaMode::Transparent`, which
+        // `anyrender_vello_gpu` 0.12.1 maps to wgpu's `PreMultiplied` off
+        // Apple. The mode the surface ended up with is not readable in this
+        // stack (task 14.2), so the window states the mode it asked for.
+        let facts = support::facts(&*window, true);
+        let offer = support::support(facts);
         self.video_route_offer = Some(false);
+        tracing::info!(
+            target: "gui_video",
+            globals = ?facts.globals,
+            pre_multiplied = facts.pre_multiplied,
+            offer = ?offer,
+            "the window's video route support"
+        );
+        // Task 14.5 offers `offer == support::Support::Offered` here.
         self.core.video_route_available(false);
     }
 
