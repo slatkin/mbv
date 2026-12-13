@@ -1352,11 +1352,11 @@ is paused — the same mechanism `data-auto-hide` uses, with the top layer
 included. The core's auto-hide choice is untouched.
 
 The route is offered only while the renderer is active on wgpu's GL backend.
-`main` sets `WGPU_BACKEND=gl` before any thread spawns, unless the user set it,
-and an override to Vulkan leaves the setting with no effect: the runs play on
-mpv's own window as before. The GL backend is chosen whether or not the setting
-is on, because the backend is picked once at start and the setting changes at
-run time.
+The vendored `wgpu_context` picks the GL adapter first when the user sets no
+`WGPU_BACKEND`, and falls back to another hardware backend where no GL adapter
+can present to the window (never a CPU adapter). An override to Vulkan
+leaves the setting with no effect: the runs play on mpv's own window as
+before.
 
 ## The Status bar in the footer line
 

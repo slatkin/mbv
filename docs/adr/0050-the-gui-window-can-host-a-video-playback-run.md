@@ -39,13 +39,15 @@ other Client alive.
   `Shutdown`. The window keeps the render context only for the life of the
   core, and frees the render context before it destroys the core, as libmpv
   requires.
-- **The GUI renders on wgpu's GL backend.** `main` sets `WGPU_BACKEND=gl`
-  as one of its first statements, before any thread spawns, unless the user
-  already set it. The route is offered only when the active adapter's backend
-  is `wgpu::Backend::Gl`, so a user override to Vulkan leaves the setting
-  with no effect and the mpv window in use. The GL backend is used whether or
-  not the setting is on, because the backend is chosen once at start and the
-  setting changes at run time.
+- **The GUI prefers wgpu's GL backend, without demanding it.** The vendored
+  `wgpu_context` picks the GL adapter first when `WGPU_BACKEND` is unset, and
+  falls back to another backend when no GL adapter can present to the window
+  surface (NVIDIA's proprietary EGL on Wayland reports no natively renderable
+  window config, which wgpu-hal treats as unpresentable), never requesting a
+  CPU fallback adapter. The route is offered only when the active adapter's
+  backend is `wgpu::Backend::Gl`, so where GL cannot present the app runs on
+  e.g. Vulkan and the mpv window stays in use; a user override of
+  `WGPU_BACKEND` is honored exactly.
 
 ## Considered options
 
@@ -68,7 +70,8 @@ other Client alive.
   up. This is the accepted cost of hosting the core in the window process.
 - A user override of `WGPU_BACKEND` away from GL leaves the route with no
   effect and the mpv window in use. The setting changes at run time; the
-  backend does not.
+  backend does not. Where GL cannot present at all, the renderer falls back
+  to another hardware backend on its own, so the window always starts.
 - Related decisions: [ADR 0032](0032-mpv-runs-in-a-child-process.md) keeps
   the child process as the Owner's run host,
   [ADR 0039](0039-gui-client-renders-with-dioxus-native-on-blitz.md) keeps
@@ -100,7 +103,19 @@ adds. The versions stay as pinned, so the swap is a drop-in and no `mbv-*`
 crate names either patch. Both patches belong upstream in the repository that
 publishes the two crates, and each vendored copy says so in its own header.
 
-**The decision stands.** GL stays the window's backend and the route is still
-offered only when the active adapter is on it, so a user override away from GL
-keeps the mpv window in use. The vendored copies are build plumbing for that
-backend, not a second renderer.
+**The decision stands, with a hardware fallback.** GL stays the window's
+preferred backend and the route is still offered only when the active adapter
+is on it, so a user override away from GL keeps the mpv window in use. Where
+no GL adapter can present to the window — some EGL drivers on Wayland report
+no natively renderable window config, which wgpu-hal reads as unpresentable —
+the vendored `wgpu_context` falls back to another backend, never a CPU
+fallback adapter, so the window starts on hardware everywhere. The vendored
+copies are build plumbing for that backend, not a second renderer.
+
+**wgpu-hal is vendored too.** Two gles-backend gaps block GL on NVIDIA's EGL
+specifically, and `vendor/wgpu-hal` 30.0.2 patches both: it accepts a
+`WINDOW_BIT` config as presentable on desktop Linux (NVIDIA's Wayland EGL
+reports no `NATIVE_RENDERABLE` configs yet renders to window surfaces fine —
+verified with a direct EGL probe), and it requests a 4.6 core context before
+3.3 (NVIDIA grants exactly the requested version, and 3.3 core lacks the
+compute shaders vello_gpu needs). Both patches belong upstream in gfx-rs/wgpu.

@@ -48,9 +48,10 @@ core changes.
 - 2026-11-29: The stack moved from `dioxus-native` 0.8.0-alpha.3 on Blitz
   0.3.0-beta.4 to `dioxus-native` 0.8.0-alpha.4 on Blitz 0.3.0-beta.6, and the
   `vello-hybrid` renderer is renamed `vello-gpu`. The decision stands.
-- 2026-12-12: The window pins wgpu's GL backend: `main` sets
-  `WGPU_BACKEND=gl` before any thread spawns, and the `vello-gpu` renderer
-  draws through wgpu on GL
+- 2026-12-12: The window prefers wgpu's GL backend: the vendored
+  `wgpu_context` picks the GL adapter first when `WGPU_BACKEND` is unset and
+  falls back to another hardware backend where GL cannot present to the
+  window, and the `vello-gpu` renderer draws through wgpu on GL
   ([ADR 0050](0050-the-gui-window-can-host-a-video-playback-run.md)).
 
 ## Context

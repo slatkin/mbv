@@ -137,7 +137,6 @@ fn main() {
         return;
     }
     reject_bitmap_emoji_font();
-    render_on_gl_backend();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
     // inherits it, and the first Owner Hello presents it.
@@ -338,19 +337,4 @@ fn reject_bitmap_emoji_font() {
     // environment is still single-threaded, and fontconfig reads the variable
     // lazily on its first use, which is necessarily later.
     unsafe { std::env::set_var("FONTCONFIG_FILE", &path) };
-}
-
-/// Point wgpu at its GL backend (`add-gui-inline-video` design D10): the inline
-/// video stage hands mpv's frames to the window as GL textures, so both must
-/// run on GL. Runs before any thread spawns, and a user-set `WGPU_BACKEND`
-/// wins over mbv's rule — a user on another backend keeps the separate mpv
-/// window in use instead of the stage.
-fn render_on_gl_backend() {
-    if std::env::var_os("WGPU_BACKEND").is_some() {
-        return;
-    }
-    // Safety: main's early statements — no thread has spawned, so the
-    // environment is still single-threaded, and wgpu reads the variable when it
-    // picks its backend, which is necessarily later.
-    unsafe { std::env::set_var("WGPU_BACKEND", "gl") };
 }

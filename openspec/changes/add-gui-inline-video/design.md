@@ -23,9 +23,11 @@ design was written (2026-12-12):
   overlays and do not depend on the OSC being on.
 - **The GUI renderer picks no backend.** `anyrender_vello_gpu` 0.12.1 builds
   `wgpu_context` 0.11.0, which calls `wgpu::Backends::from_env()`. With no
-  `WGPU_BACKEND`, wgpu 30.0.2 picks Vulkan on Linux. The lock builds wgpu
-  30.0.2 with its `gles` feature on. vello_gpu is the GL-class renderer (it has
-  no compute shaders and ships a WebGL backend).
+  `WGPU_BACKEND`, the vendored `wgpu_context` (D10) picks the GL adapter first
+  and falls back to another backend when no GL adapter can present to the
+  window, so wgpu 30.0.2's Vulkan on Linux is the fallback there. The lock builds
+  wgpu 30.0.2 with its `gles` feature on. vello_gpu is the GL-class renderer
+  (it has no compute shaders and ships a WebGL backend).
 - **Blitz has a custom widget.** `blitz-dom` 0.3.0-beta.6 (feature
   `custom-widget`, on through `dioxus-native` 0.8.0-alpha.4) defines `Widget`:
   `can_create_surfaces` gets a render context that downcasts to
@@ -260,13 +262,21 @@ window closes.
 
 ### D10. The GUI renders on wgpu's GL backend
 
-`main` sets `WGPU_BACKEND=gl` as one of its first statements, before any
-thread spawns, beside the existing `FONTCONFIG_FILE` set and with the same
-safety comment, unless the user already set `WGPU_BACKEND`. The route is
-offered only when the active adapter's backend is `wgpu::Backend::Gl`, so a
-user override to Vulkan leaves the setting with no effect and the mpv window in
-use. The GL backend is used whether or not the setting is on, because the
-backend is chosen once at start and the setting changes at run time.
+The renderer prefers wgpu's GL backend, and never demands it. The vendored
+`wgpu_context` picks the adapter GL-first when neither `WGPU_BACKEND` nor
+`WGPU_ADAPTER_NAME` is set, and falls back to any other backend when no GL
+adapter can present to the window surface — on a display whose EGL driver
+reports no natively renderable window config (NVIDIA's proprietary EGL on
+Wayland is one), wgpu-hal marks the GL adapter unpresentable, and a GL-only
+request fails with `RequestAdapterError(NotFound {
+incompatible_surface_backends: GL })`, which panicked the process before the
+window showed. The fallback never sets `force_fallback_adapter`, so a CPU
+(software) adapter is never picked, and every candidate is filtered by surface
+compatibility. A user-set `WGPU_BACKEND` or `WGPU_ADAPTER_NAME` is honored
+exactly. The route is offered only when the active adapter's backend is
+`wgpu::Backend::Gl`, so on a machine where GL cannot present (the app then
+runs on e.g. Vulkan, still hardware) the mpv window stays in use instead of
+the stage.
 
 The pinned stack cannot do this on its own, so two of its crates ship vendored
 under `[patch.crates-io]`, at exactly the versions the stack pins:
@@ -284,13 +294,28 @@ under `[patch.crates-io]`, at exactly the versions the stack pins:
 - **The patch.** `vendor/wgpu_context` builds the `Instance` lazily, on the
   first `create_surface`, with that window's display handle, and with none when
   an offscreen renderer reaches the instance first. It keeps one instance per
-  context and adds the `instance()` accessor. `vendor/anyrender_vello_gpu`
+  context and adds the `instance()` accessor. It also replaces the adapter pick
+  in `DeviceHandle::new_from_compatible_surface` with the GL-first,
+  hardware-only fallback described above. `vendor/anyrender_vello_gpu`
   reads the instance through that accessor instead of the field the patch makes
   private, and is otherwise unchanged. Both keep their published versions, so
   the swap is a drop-in, and each crate carries a header naming the upstream
   bug and the upstream fix. The patches belong upstream in
-  `dioxuslabs/anyrender`, which publishes both crates; `vendor/` and the two
-  `[patch.crates-io]` lines go once a published release carries them.
+  `dioxuslabs/anyrender`, which publishes both crates.
+- **The wgpu-hal bug.** Even with a presentable GL adapter, wgpu-hal's gles
+  backend fails on NVIDIA's EGL: it requests a desktop GL 3.3 core context and
+  NVIDIA grants exactly 3.3, which has no compute shaders (4.3+), so vello_gpu's
+  compute pipelines fail device creation (`Device(Lost)`); and on Wayland it
+  only treats configs with `NATIVE_RENDERABLE=TRUE` as presentable, which
+  NVIDIA never reports even though it renders to window surfaces fine (verified
+  with a direct EGL probe: window surface + `eglMakeCurrent` + `eglSwapBuffers`
+  all succeed).
+- **The wgpu-hal patch.** `vendor/wgpu-hal` keeps version 30.0.2 and makes two
+  changes in `src/gles/egl.rs`: accept the `WINDOW_BIT` "presentation" tier as
+  presentable on desktop Linux too, and request a 4.6 core context before 3.3
+  (falling back as before). The patch belongs upstream in `gfx-rs/wgpu`.
+  `vendor/` and the `[patch.crates-io]` lines go once published releases carry
+  the fixes.
 
 *Alternatives rejected:* GL into a dmabuf imported into Vulkan (a large amount
 of unsafe EGL and Vulkan interop code for the same result); software rendering
@@ -433,11 +458,12 @@ pinwin is not changed.
 | `wayland-protocols` | `=0.32.13` | `client`, `staging` | `mbv-gui` | Latest stable (checked 2026-12-12), the version winit locks. `staging` holds `xdg_activation_v1`. |
 | `wgpu_context` | `=0.11.0`, vendored | default | `vendor/wgpu_context`, swapped in by `[patch.crates-io]` | Exactly the version `anyrender_vello_gpu` 0.12.1 requires, kept so the patch is a drop-in (D10). Replaces the registry copy; no `mbv-*` crate names it. |
 | `anyrender_vello_gpu` | `=0.12.1`, vendored | default | `vendor/anyrender_vello_gpu`, swapped in by `[patch.crates-io]` | Exactly the version `dioxus-native` 0.8.0-alpha.4 requires, kept for the same reason. Its one change is the instance accessor (D10). |
+| `wgpu-hal` | `=30.0.2`, vendored | default | `vendor/wgpu-hal`, swapped in by `[patch.crates-io]` | Exactly the version `wgpu`/`wgpu-core` 30.0.2 require, kept so the patch is a drop-in (D10). Its two changes are the presentable `WINDOW_BIT` tier and the 4.6-first GL context request. Replaces the registry copy; no `mbv-*` crate names it. |
 
 No other dependency is added. `winit::raw_window_handle` gives the display
-handle. The pins move only with the Blitz stack (ADR 0039); the two vendored
-crates move with it, and `vendor/` goes once a published release carries the
-two patches.
+handle. The pins move only with the Blitz stack (ADR 0039); the vendored
+crates move with it, and `vendor/` goes once published releases carry the
+patches.
 
 ### D15. Packaging and docs
 
@@ -490,9 +516,10 @@ two patches.
 
 - No data migration. A configuration with no `video_in_window` key reads as
   off, and nothing changes until the user turns it on.
-- The GL backend applies to every GUI launch. Rollback for the backend is
-  `WGPU_BACKEND=vulkan` in the environment. Rollback for the route is the
-  setting.
+- The renderer runs on GL wherever GL can present to the window, and on
+  another hardware backend (Vulkan on Linux) where it cannot; a CPU adapter
+  is never requested. Rollback for the backend is `WGPU_BACKEND=vulkan` in
+  the environment. Rollback for the route is the setting.
 - An older GUI does not advertise the capability, and an older Owner does not
   either. Each side sends nothing to a peer without it. An older Owner lets a
   second window attach, as before.

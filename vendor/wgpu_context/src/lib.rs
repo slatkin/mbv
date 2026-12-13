@@ -13,7 +13,16 @@
 //! display handle only, so an instance without one falls to the surfaceless
 //! platform and cannot configure a Wayland surface: adapter selection then
 //! fails with `RequestAdapterError(NotFound { incompatible_surface_backends:
-//! GL })`. This patch belongs upstream in the `dioxuslabs/anyrender` repository
+//! GL })`.
+//!
+//! The same file carries a second mbv vendor patch: [`request_adapter`] tries
+//! the GL backend first and falls back to any other backend when no GL adapter
+//! can present to the surface, so a machine whose EGL driver cannot present GL
+//! natively (e.g. NVIDIA's proprietary driver on Wayland) still starts on a
+//! hardware adapter instead of panicking. It never requests a fallback (CPU)
+//! adapter.
+//!
+//! These patches belong upstream in the `dioxuslabs/anyrender` repository
 //! that publishes both this crate and `anyrender_vello_gpu`, whose sibling
 //! patch reads the instance through [`WGPUContext::instance`]; `vendor/` can go
 //! once a published release carries it.
@@ -79,9 +88,7 @@ impl DeviceHandle {
         extra_features: Option<Features>,
         override_limits: Option<Limits>,
     ) -> Result<Self, WgpuContextError> {
-        let adapter =
-            wgpu::util::initialize_adapter_from_env_or_default(&instance, compatible_surface)
-                .await?;
+        let adapter = request_adapter(&instance, compatible_surface).await?;
 
         // Determine features to request
         // The user may request additional features
@@ -133,6 +140,43 @@ impl DeviceHandle {
             self.clone(),
         )
     }
+}
+
+/// Picks the adapter for a device (mbv vendor patch). A `WGPU_BACKEND` or
+/// `WGPU_ADAPTER_NAME` setting is honored exactly, as upstream does.
+/// Otherwise GL is tried first — the inline video stage hands mpv's frames to
+/// the window as GL textures, so GL is the backend that hosts them — and any
+/// other backend is the fallback: on a display whose EGL driver reports no
+/// natively renderable window config (NVIDIA's proprietary EGL on Wayland is
+/// one), wgpu-hal marks the GL adapter unpresentable and a GL-only request
+/// fails with `RequestAdapterError(NotFound { incompatible_surface_backends:
+/// GL })`, which used to panic the process before the window showed. The
+/// fallback never sets `force_fallback_adapter`, so a CPU (software) adapter
+/// is never picked, and every candidate is filtered by the surface when one
+/// is given.
+async fn request_adapter(
+    instance: &Instance,
+    compatible_surface: Option<&Surface<'_>>,
+) -> Result<Adapter, WgpuContextError> {
+    if std::env::var_os("WGPU_BACKEND").is_some() || std::env::var_os("WGPU_ADAPTER_NAME").is_some()
+    {
+        return Ok(
+            wgpu::util::initialize_adapter_from_env_or_default(instance, compatible_surface)
+                .await?,
+        );
+    }
+    for backends in [wgpu::Backends::GL, wgpu::Backends::all()] {
+        let adapters = instance.enumerate_adapters(backends).await;
+        if let Some(adapter) = adapters.into_iter().find(|adapter| {
+            compatible_surface.map_or(true, |surface| adapter.is_surface_supported(surface))
+        }) {
+            let info = adapter.get_info();
+            log::info!("wgpu adapter picked: {} on {:?}", info.name, info.backend);
+            return Ok(adapter);
+        }
+    }
+    // No candidate worked: surface the standard error for the diagnosis.
+    Ok(wgpu::util::initialize_adapter_from_env_or_default(instance, compatible_surface).await?)
 }
 
 /// Simple render context that maintains wgpu state for rendering the pipeline.

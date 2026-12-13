@@ -38,7 +38,7 @@ gates of the whole change.
 ## 7. The GUI backend and dependencies
 
 - [x] 7.1 Add `libmpv2 = "=7.0.1"`, `wgpu = { version = "=30.0.2", features = ["gles"] }`, and `glow = "=0.17.0"` to `crates/mbv-gui/Cargo.toml` (design D14), and `libmpv2` to the Debian `depends` line. Verify: `make checks PKG=mbv-gui` and `Cargo.lock` holds one `wgpu` 30.0.2 and one `glow` 0.17.0 for the GUI.
-- [x] 7.2 Set `WGPU_BACKEND=gl` in `crates/mbv-gui/src/main.rs` before any thread spawns, unless it is already set, with a safety comment as for `FONTCONFIG_FILE` (design D10). Verify: `make checks PKG=mbv-gui`.
+- [x] 7.2 Make the vendored `wgpu_context` pick the adapter GL-first and fall back to another backend when no GL adapter can present to the surface, never requesting a CPU fallback adapter, and drop the `WGPU_BACKEND=gl` forcing from `crates/mbv-gui/src/main.rs`; vendor `wgpu-hal` 30.0.2 so gles treats a `WINDOW_BIT` config as presentable on Linux and requests a GL 4.6 context before 3.3, so GL actually works on NVIDIA EGL/Wayland (design D10). Verify: `make checks PKG=mbv-gui`, and `make dev-release` starts the window on the GL backend with no `WGPU_BACKEND` set.
 
 ## 8. The window's route
 
