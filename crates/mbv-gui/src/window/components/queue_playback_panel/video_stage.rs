@@ -95,9 +95,13 @@ impl Widget for VideoWidget {
     }
 
     /// The box's paint (design D11): the box clears itself rather than drawing.
-    /// A layer composed with `Copy` replaces what the window painted under the
-    /// box with a fully transparent fill, so the window's surface is transparent
-    /// there and the video below shows through; the stage's overlay layers, which
+    /// A layer composed with `DestOut` and an opaque fill of the box takes out
+    /// what the window painted under the box, so the window's surface is
+    /// transparent there and the video below shows through. `DestOut` keeps
+    /// the destination times one minus the source's alpha, so outside the fill
+    /// nothing changes; `Copy` would replace it with the layer's transparent
+    /// source wherever the layer reaches, and `vello_gpu`'s layer reaches past the
+    /// box, which cleared the window painted before the stage (live test); the stage's overlay layers, which
     /// the window paints after this one, compose over the video. A box that
     /// paints is a mounted stage, which is the fact the paint reports.
     fn paint(
@@ -114,7 +118,7 @@ impl Widget for VideoWidget {
         let mut scene = Scene::new();
         scene.push_layer(
             Fill::NonZero,
-            BlendMode::new(Mix::Normal, Compose::Copy),
+            BlendMode::new(Mix::Normal, Compose::DestOut),
             1.0,
             Affine::IDENTITY,
             &box_,
@@ -124,7 +128,7 @@ impl Widget for VideoWidget {
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            Color::TRANSPARENT,
+            Color::BLACK,
             None,
             &box_,
             AntiAliasing::Disabled,
