@@ -190,8 +190,8 @@ impl Drain {
             }
             // The Owner's request that this window host a video run's mpv core
             // (`add-gui-inline-video` design D7): the shell starts the route,
-            // because the window's device and display are its own and the
-            // route's core and render context are made on the main thread.
+            // because the route's core and its surface are the window's own and
+            // are made on the main thread.
             WindowEvent::WindowVideoCoreRequest(request) => {
                 self.proxy
                     .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));

@@ -244,29 +244,3 @@ blitz-dom = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bc
 blitz-traits = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
 blitz-shell = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
 blitz-paint = { git = "https://github.com/slatkin/blitz.git", rev = "20fc1bcad61bcef23f83220f231cf85f873a1581" }
-
-# Wayland GL presentation comes from the workspace's own copies of two crates:
-# wgpu_context 0.11.0 builds the wgpu Instance with `display: None`, wgpu-hal's
-# gles backend picks its EGL platform from that handle alone, and an instance
-# without one falls to the surfaceless platform and cannot configure a Wayland
-# surface, so adapter selection fails with `NotFound { incompatible_surface_backends: GL }`.
-# `vendor/wgpu_context` keeps version 0.11.0 and builds the instance lazily on
-# the first surface, with the window's display handle; `vendor/anyrender_vello_gpu`
-# keeps 0.12.1 and reads that instance through an accessor instead of a public
-# field. `vendor/wgpu_context` also picks the adapter GL-first and falls back to
-# another backend when no GL adapter can present to the surface, never
-# requesting a CPU fallback adapter, so the GUI starts on a hardware backend
-# everywhere instead of panicking (design D10).
-wgpu_context = { path = "vendor/wgpu_context" }
-anyrender_vello_gpu = { path = "vendor/anyrender_vello_gpu" }
-
-# wgpu-hal 30.0.2's gles backend only treats an EGL config with
-# NATIVE_RENDERABLE=TRUE as presentable on desktop Linux. NVIDIA's proprietary
-# EGL on Wayland exposes window configs only with NATIVE_RENDERABLE=FALSE yet
-# renders to window surfaces fine, so GL is marked unpresentable there and a
-# GL-only adapter request fails with `NotFound { incompatible_surface_backends:
-# GL }`. `vendor/wgpu-hal` keeps version 30.0.2 and accepts the WINDOW_BIT
-# "presentation" tier as presentable on Linux too (still preferring
-# NATIVE_RENDERABLE configs when they exist), so the GUI's GL-only adapter
-# request finds a presentable adapter on NVIDIA Wayland (design D10).
-wgpu-hal = { path = "vendor/wgpu-hal" }

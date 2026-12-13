@@ -1,6 +1,6 @@
 //! The route's core (`add-gui-inline-video` design D3, D8): the mpv handle the
-//! render context borrows, and the worker thread that runs the core's event
-//! loop and sends its pointer commands.
+//! run owns, and the worker thread that runs the core's event loop and sends
+//! its pointer commands.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
@@ -18,11 +18,9 @@ const DHEIGHT: u64 = 2;
 
 /// The core of one hosted run (design D3, D8).
 pub(super) struct Core {
-    /// The handle the render context borrows (design D9). Boxed, so its address
-    /// stays put while the context points at it — the route value itself moves
-    /// when it is set into the route's state — and dropped after the context is
-    /// freed (design D2).
-    mpv: Box<Mpv>,
+    /// The handle that owns the run's core (design D2). The worker's client
+    /// handle must not outlive it, so it goes last.
+    mpv: Option<Mpv>,
     /// The worker thread, while it runs.
     worker: Option<Worker>,
 }
@@ -61,16 +59,11 @@ impl Core {
         let (worker, reports) = spawn_worker(&mpv)?;
         Ok((
             Self {
-                mpv: Box::new(mpv),
+                mpv: Some(mpv),
                 worker: Some(worker),
             },
             reports,
         ))
-    }
-
-    /// The handle the render context borrows (design D9).
-    pub(super) fn mpv(&self) -> &Mpv {
-        &self.mpv
     }
 
     /// Send one pointer command to the worker (design D8).
@@ -82,11 +75,13 @@ impl Core {
 
     /// End the worker thread, then let the core handle go (design D2).
     fn end(&mut self) {
-        let Some(worker) = self.worker.take() else {
-            return;
-        };
-        let _ = worker.inputs.send(WorkerInput::End);
-        let _ = worker.handle.join();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.inputs.send(WorkerInput::End);
+            let _ = worker.handle.join();
+        }
+        // The owner handle goes last: the worker's client handle must not
+        // outlive it.
+        drop(self.mpv.take());
     }
 }
 
@@ -121,7 +116,7 @@ fn create_core(pairs: &[(String, String)]) -> Result<Mpv, RouteError> {
 
 /// Start the worker thread over a client handle of `mpv` (design D8): its own
 /// handle, so its event loop and the properties it observes are its own and the
-/// main thread keeps the handle the render context borrows.
+/// main thread keeps the handle that owns the core.
 fn spawn_worker(mpv: &Mpv) -> Result<(Worker, Receiver<Report>), RouteError> {
     let mut client = mpv
         .create_client(Some("mbv-window"))

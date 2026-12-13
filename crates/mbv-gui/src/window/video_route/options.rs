@@ -8,17 +8,10 @@ use super::RouteError;
 /// the core off a window of its own, the OSC never shows, and the terminal stays
 /// silent. `vo` is set again as a property after `mpv_initialize`, because a
 /// user `mpv.conf` loads at init and can name another `vo`.
-///
-/// `video-timing-offset=0` is the window's own addition: mpv would otherwise
-/// hold `mpv_render_context_render` until a frame's display time, and that call
-/// runs on the main thread. The design asks for
-/// `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0` there, a per-render parameter
-/// libmpv2 7.0.1 does not pass; mpv's documented equivalent is this option.
-const WINDOW_OPTIONS: [(&str, &str); 4] = [
+const WINDOW_OPTIONS: [(&str, &str); 3] = [
     ("vo", "libmpv"),
     ("script-opts", "osc-visibility=never"),
     ("terminal", "no"),
-    ("video-timing-offset", "0"),
 ];
 
 /// The core options for the run's `spawn_args` list (design D3).

@@ -2,8 +2,8 @@
 //! D11, D12): the stage paints the route's frame in place of the still while the
 //! window's video fact holds, and it rides the fact's own edge — a write of the
 //! root's signal — so a run that starts or ends swaps the stage with no
-//! unrelated re-render in between. The frames themselves are design D9's: no
-//! test starts an mpv core, opens a window, or reaches a GL context.
+//! unrelated re-render in between. The picture itself is design D9's: no test
+//! starts an mpv core or opens a window.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -82,7 +82,7 @@ fn panel_app(props: RootProps) -> Element {
     } = props;
     let sections = use_hook(Sections::new);
     // The window's video fact (design D11): the root's signal, provided through
-    // the store the frame event writes. A tree with no fact provides no store.
+    // the store the window writes. A tree with no fact provides no store.
     let stage = use_hook(|| props.has_fact.then(VideoStage::new));
     let aspect: Signal<Option<f32>> = use_signal(move || props.starts_with_video.then_some(ASPECT));
     let provided = stage.clone();
@@ -190,8 +190,8 @@ impl Fixture {
         fixture
     }
 
-    /// Write the video fact, as the frame event does when the route's worker
-    /// reports a display size or the run's end (design D11), and let the write's
+    /// Write the video fact, as the window does when the route's worker reports
+    /// a display size or the run's end (design D11), and let the write's
     /// re-render land.
     fn set_video(&mut self, aspect: Option<f32>) {
         let stage = self.stage.clone().expect("the fixture provides the fact");

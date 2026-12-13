@@ -33,8 +33,7 @@ use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
-use crate::window::video_route::{FrameWake, VideoRoute, VideoStage};
-use anyrender::RenderContext as _;
+use crate::window::video_route::{VideoRoute, VideoStage};
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -47,19 +46,17 @@ use dioxus_native::winit::application::ApplicationHandler;
 use dioxus_native::winit::dpi::LogicalSize;
 use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
-use dioxus_native::winit::raw_window_handle::{HasDisplayHandle as _, RawDisplayHandle};
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
-    DeviceHandle, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig,
-    RendererOptions,
+    DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
 };
 use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
-use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts, renders_on_gl};
+use renderer::{NO_VIDEO_ROUTE_REASON, provide_window_contexts};
 
 #[doc(inline)]
-pub use window_video::{StartVideoRoute, StopVideoRouteEvent, VideoFrameEvent};
+pub use window_video::{StartVideoRoute, StopVideoRouteEvent};
 
 mod attributes;
 mod document;
@@ -181,8 +178,8 @@ struct MbvApplication {
     first_frame_logged: bool,
     /// The offer this launch's window made the Owner: whether it can host the
     /// video route (`add-gui-inline-video` design D8, D10), or `None` before it
-    /// made one. The renderer's device exists only after its first frame, so
-    /// the offer waits for it.
+    /// made one. One offer per launch, made at the first frame the window
+    /// presents.
     video_route_offer: Option<bool>,
 }
 
@@ -300,10 +297,7 @@ impl MbvApplication {
         };
         // `View::suspend`, not only the renderer suspend `View::drop` does: it
         // also tells the document's custom widgets that their surfaces are
-        // gone. The video stage widget then drops the resource it registered
-        // with the old renderer state and registers its frame again on the new
-        // window; without it, the stage paints a stale resource, which is black
-        // until a resize makes a new frame texture (`add-gui-inline-video` D11).
+        // gone, so no widget's surface state outlives the window that made it.
         old.suspend();
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();
@@ -444,8 +438,8 @@ impl ApplicationHandler for MbvApplication {
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
             // The route's availability (design D8, D10) is offered later, by
-            // `offer_video_route_when_ready`: the renderer is still pending
-            // here and holds no device to name a backend.
+            // `offer_video_route_when_ready`: the first frame the window
+            // presents is where the offer is made, once.
             let doc = window.downcast_doc_mut::<DioxusDocument>();
 
             // `This crate:` the source provides the `dioxus_document::Document`
@@ -513,7 +507,7 @@ impl ApplicationHandler for MbvApplication {
         // compositor, so a launch that took seconds is now fully accounted for.
         if redraw && self.current_window == Some(window_id) {
             self.redock_guard.clear();
-            self.offer_video_route_when_ready(window_id);
+            self.offer_video_route_when_ready();
             if !self.first_frame_logged {
                 self.first_frame_logged = true;
                 startup_mark!("gui.startup.first_frame", "the first frame is presented");
@@ -556,8 +550,6 @@ impl ApplicationHandler for MbvApplication {
                         self.redock(event_loop, redock);
                     } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
                         self.handle_shell_command(event_loop, *command);
-                    } else if event.downcast_ref::<VideoFrameEvent>().is_some() {
-                        self.render_video_frame();
                     } else if let Some(start) = event.downcast_ref::<StartVideoRoute>() {
                         self.start_video_route(&start.0);
                     } else if event.downcast_ref::<StopVideoRouteEvent>().is_some() {
@@ -633,8 +625,8 @@ pub fn launch(
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
     // The stage's video fact (`add-gui-inline-video` design D11) is handed back
-    // the same way: the root provides its signal, and the frame event writes it
-    // when the route's worker reports a display size or the run's end.
+    // the same way: the root provides its signal, and the window writes it when
+    // the route's worker reports a display size or the run's end.
     let video_stage = VideoStage::new();
     vdom.provide_root_context(video_stage.clone());
     // The route is a root context too: the window reads it from the root scope

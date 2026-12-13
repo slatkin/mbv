@@ -197,6 +197,8 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_gpu"
 version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7023e8d45673c4cef4971b0d6b9c53aefb88015c878d723207215169404f51"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -3509,7 +3511,6 @@ dependencies = [
  "dioxus-native",
  "futures-channel",
  "futures-util",
- "glow",
  "image",
  "kurbo",
  "libmpv2",
@@ -3542,7 +3543,6 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "parley",
- "peniko",
  "pinwin",
  "rstest",
  "serde_json",
@@ -3552,7 +3552,6 @@ dependencies = [
  "usvg",
  "wayland-client",
  "wayland-protocols",
- "wgpu 30.0.2",
 ]
 
 [[package]]
@@ -7441,6 +7440,8 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a57452fe453658e141aafdb09de1028afa498805fab518238ddf372a518813ff"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -7545,12 +7546,12 @@ dependencies = [
 [[package]]
 name = "wgpu_context"
 version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "838a8b69a04e949176956b4afa8d13c28f0ce64ce184aa6aa6cd4950834617ea"
 dependencies = [
  "futures-intrusive",
- "log",
  "objc2-core-graphics",
  "objc2-quartz-core",
- "raw-window-handle",
  "wgpu 30.0.2",
 ]
 

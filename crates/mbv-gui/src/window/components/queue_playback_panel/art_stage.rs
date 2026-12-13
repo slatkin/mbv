@@ -229,14 +229,14 @@ pub fn ArtStage(props: ArtStageProps) -> Element {
     }
 }
 
-/// The media box's video frame (design D11): the route's frames as the stage's
+/// The media box's video frame (design D11): the route's video as the stage's
 /// widget, over the element the widget owns.
 ///
 /// This component is the widget's lifetime. A run that has video mounts it and
-/// the run that follows mounts a new one, so each mount registers the frame its
-/// route draws into and each unmount drops only that registration. The window's
-/// route comes from the root scope (design D8); a tree with no route paints the
-/// box the loading reference reserves, so the column's height never collapses.
+/// the run that follows mounts a new one, so each mount is a widget that reports
+/// its stage mounted and each unmount reports it gone. The window's route comes
+/// from the root scope (design D8); a tree with no route paints the box the
+/// loading reference reserves, so the column's height never collapses.
 #[component]
 fn VideoFrame() -> Element {
     let route = try_consume_context::<VideoRoute>();

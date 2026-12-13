@@ -33,7 +33,6 @@ fn the_window_options_follow_the_run_options() {
             ("vo".to_owned(), "libmpv".to_owned()),
             ("script-opts".to_owned(), "osc-visibility=never".to_owned()),
             ("terminal".to_owned(), "no".to_owned()),
-            ("video-timing-offset".to_owned(), "0".to_owned()),
         ]
     );
 }

@@ -131,28 +131,18 @@ pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.2", default-fe
 wayland-client = { version = "=0.31.15" }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # The inline video stage (`add-gui-inline-video` design D14): mpv's render API
-# in this process, painting into a `wgpu` texture the window's renderer draws.
-# Default features keep `render`, whose `RenderParam` carries the wayland
-# display and the block-for-target-time and skip-rendering flags. The pins are
-# not the latest on purpose and move only with the Blitz stack (ADR 0039):
-# `wgpu` must be the one `anyrender_vello_gpu` and `wgpu_context` build, so a
-# `DeviceHandle`'s types are this crate's types, and `glow` must be the one
-# `wgpu-hal` derefs `AdapterContextLock` to. `gles` builds the GL backend the
-# window renders on (design D10), which is the backend the stage shares its
-# texture through.
+# in this process, drawing the video on a surface of the window's own. Default
+# features keep `render`, whose `RenderParam` carries the wayland display. The
+# pin is not the latest on purpose and moves only with the Blitz stack
+# (ADR 0039).
 libmpv2 = { version = "=7.0.1" }
-wgpu = { version = "=30.0.2", features = ["gles"] }
-glow = { version = "=0.17.0" }
-# The renderer's own context (`add-gui-inline-video` design D9): the trait whose
-# `renderer_specific_context()` hands out the `DeviceHandle` the video route
-# makes its render context and frame texture on. The version `vello-gpu` builds
-# with, so the trait and the renderer are one copy.
+# The stage widget's paint (`add-gui-inline-video` design D11): the
+# `RenderContext` and the `Scene` its `paint` takes and returns. The version
+# `vello-gpu` builds with, so the trait and the renderer are one copy.
 anyrender = { version = "=0.15.1" }
-# The stage widget's drawing (`add-gui-inline-video` design D11): the paint's
-# brush, fill rule, and geometry, as `anyrender` names them. Both are the
-# versions the window stack already builds (`Cargo.lock`), so the widget's scene
-# and the renderer's painter are one set of types.
-peniko = { version = "=0.6.1" }
+# The scene's geometry (`add-gui-inline-video` design D11) and the paint tests'
+# paths, as the window stack already builds them (`Cargo.lock`), so the widget's
+# scene and the renderer's painter are one set of types.
 kurbo = { version = "=0.13.1" }
 
 [features]

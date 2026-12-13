@@ -244,16 +244,15 @@ pub fn App() -> Element {
     provide_context(drag_session.clone());
     drag::use_autoscroll(drag_session.clone());
     // The window's video route (`add-gui-inline-video` design D8): the
-    // root-scope value that hosts a video run's mpv core, its render context,
-    // and the frame texture the stage widget samples. The Pin or Unpin re-dock
-    // keeps the `VirtualDom`, so the route survives it and re-creates its
-    // render context on the new window's device (design D9). The window makes
-    // it as a root context (`launch.rs`), so its own root-scope lookup finds it.
+    // root-scope value that hosts a video run's mpv core. The Pin or Unpin
+    // re-dock keeps the `VirtualDom`, so the route survives it (design D9). The
+    // window makes it as a root context (`launch.rs`), so its own root-scope
+    // lookup finds it.
     // The stage's video fact (`add-gui-inline-video` design D11): the aspect
     // ratio the route's worker last reported, `None` while the run has no video
-    // and after it ends. The frame event writes it, and the stage subscribes to
-    // it here, so the swap between the still and the run's frame rides that
-    // write's own edge and never waits for an unrelated re-render.
+    // and after it ends. The window writes it, and the stage subscribes to it
+    // here, so the swap between the still and the run's video rides that write's
+    // own edge and never waits for an unrelated re-render.
     let video_stage = consume_context::<VideoStage>();
     let video_aspect: Signal<Option<f32>> = use_signal(|| None);
     use_hook(move || video_stage.provide(video_aspect));

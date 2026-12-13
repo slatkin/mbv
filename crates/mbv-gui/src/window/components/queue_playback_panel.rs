@@ -160,10 +160,10 @@ pub fn QueuePlaybackPanel() -> Element {
     // control.
     let paused = playhead.anchor.cloned().is_none_or(|anchor| anchor.paused);
     // Whether the window's video route has video (design D11): the stage paints
-    // the route's frame in place of the still while it does. The fact is the
-    // root's signal, which the frame event writes when the worker reports a
-    // display size or the run's end, so this read is what re-renders the stage at
-    // that edge. A tree without the fact paints the still.
+    // the route's video in place of the still while it does. The fact is the
+    // root's signal, which the window writes when the worker reports a display
+    // size or the run's end, so this read is what re-renders the stage at that
+    // edge. A tree without the fact paints the still.
     let video = try_consume_context::<VideoStage>().is_some_and(|stage| stage.get().is_some());
     let title = playback.now_playing_title.as_ref();
     let stage = stage_art(playback.artwork.as_ref());
