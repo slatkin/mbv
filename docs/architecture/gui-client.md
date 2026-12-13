@@ -1948,8 +1948,9 @@ reads the widths back; a corrupt value falls back to the defaults, and a `list`
 width an earlier window saved loads as no width, because it measured the other
 column. The Hero pane defaults to 260 px, and the list takes every pixel the
 pane leaves. The Queue column holds between its 400 px artboard and the lesser
-of its 800 px cap and the width that leaves the Library column its 480 px Mini
-threshold, and the Hero pane holds between 220 px and 368 px, never wider than
+of 40% of the window's width and the width that leaves the Library column its
+480 px Mini threshold (the pinned Queue view, with no Library column, keeps an
+800 px cap), and the Hero pane holds between 220 px and 368 px, never wider than
 the room the list keeps at its 320 px minimum, so a drag squeezes no pane
 away.
 `panelWidths` resolves the two painted widths and the Library column they
