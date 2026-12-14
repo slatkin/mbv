@@ -924,6 +924,19 @@ fn painted_style(doc: &DioxusDocument, selector: &str) -> String {
         .to_owned()
 }
 
+/// The `class` of the painted node `selector` names.
+fn painted_class(doc: &DioxusDocument, selector: &str) -> String {
+    let dom = doc.inner();
+    let node = dom
+        .query_selector(selector)
+        .expect("the selector is valid")
+        .expect("the row paints the node");
+    dom.get_node(node)
+        .and_then(|node| node.attr("class".into()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// The `style` of every box above the painted `selector`, nearest first: the
 /// strip is the box the row's button sits in, whatever the painter nests there.
 fn ancestor_styles(doc: &DioxusDocument, selector: &str) -> Vec<String> {
@@ -994,6 +1007,15 @@ fn a_branch_paints_its_well_line_with_no_chevron_rail_or_divider() {
         marked_values(&doc, "data-list-facts", "data-list-facts"),
         vec!["1998 · 12 episodes".to_owned()],
         "the branch painted no facts line"
+    );
+    assert!(
+        painted_class(&doc, "[data-list-facts]").contains("truncate"),
+        "the facts line does not cut with an ellipsis"
+    );
+    assert!(
+        painted_style(&doc, "[data-list-facts]")
+            .contains("flex-shrink: 1; min-width: 0; max-width: 50%;"),
+        "the facts line does not give way to the title"
     );
     let strip = ancestor_styles(&doc, "[data-list-row=\"branch\"]");
     assert!(

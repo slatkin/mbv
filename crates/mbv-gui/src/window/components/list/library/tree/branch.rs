@@ -62,6 +62,13 @@ const TITLE_FONT_PX: f32 = 13.0;
 /// 11 px, the size a root's meta reads at.
 const FACTS_FONT_PX: f32 = 11.0;
 
+/// The facts line's share of the row (design D2, D7): the shared trail class
+/// holds the line at its content width, and these properties let it give way
+/// instead — it shrinks and stops at half the row's line, so the title keeps the
+/// other half and a long facts line is cut with an ellipsis rather than painted
+/// past the well's edge.
+const FACTS_FLEX_CSS: &str = "flex-shrink: 1; min-width: 0; max-width: 50%;";
+
 /// The open branch title's weight (design D7): the brief's brighter, heavier
 /// open title. A closed branch keeps the rest weight.
 const OPEN_TITLE_WEIGHT: f32 = 500.0;
@@ -140,11 +147,12 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The facts (design D2, D7): the row's one facts line at the row's right
     // end, in the well's mono grey, and it steps aside for the row's hover
-    // control as every row's trailing text does.
+    // control as every row's trailing text does. The title keeps priority over
+    // it, so the line is cut with an ellipsis at the width it is given.
     let facts = facts_line(&row.cells, open);
     let facts_class = trail_class(paints_actions(&row.hover_actions));
     let facts_style = format!(
-        "font-size: {FACTS_FONT_PX}px; color: {};",
+        "font-size: {FACTS_FONT_PX}px; color: {}; {FACTS_FLEX_CSS}",
         ef_var(EfToken::Grey0)
     );
 
@@ -183,11 +191,17 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
                             attrs: vec![Attribute::new("data-list-title", "", None, false)],
                         }
                         if !facts.is_empty() {
-                            span {
+                            Truncate {
+                                text: facts.clone(),
                                 class: "{facts_class}",
-                                style: "{facts_style}",
-                                "data-list-facts": facts.clone(),
-                                "{facts}"
+                                css: "{facts_style}",
+                                style: TextStyle::mono(FACTS_FONT_PX, 400.0),
+                                attrs: vec![Attribute::new(
+                                    "data-list-facts",
+                                    facts.clone(),
+                                    None,
+                                    false,
+                                )],
                             }
                         }
                     }
