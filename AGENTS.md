@@ -77,6 +77,8 @@ change. The architecture docs that guide names hold the current behaviour.
 library and runs pinwin's proxy in its own process (ADR 0045). Fix pinwin bugs
 upstream, never here.
 
+`android/` is the Android TV spike: a Kotlin/Gradle project outside the Cargo workspace. Read [android/AGENTS.md](android/AGENTS.md) before touching it; a live run needs the user's approval, and its APK is never distributed (GPL-3.0-or-later AAR).
+
 ## Architecture Documentation
 
 | When working on...                                         | Read...                                                                                                                  |
