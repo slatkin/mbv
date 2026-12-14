@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import dev.jdtech.mpv.MPVLib
@@ -40,12 +42,19 @@ class MpvService : Service() {
     /** Whether the Activity is bound right now; the video probe reports it (design D6.1). */
     private var activityBound = false
 
+    /** Whether mpv holds a window right now; probe 3 reports it (design D6.3). */
+    private var surfaceAttached = false
+
+    /** Probe 3 waits its three seconds here, so the delay never blocks the caller. */
+    private val handler = Handler(Looper.getMainLooper())
+
     /**
      * The window arrived: hand mpv its surface, then let video pick a track (design D4).
      */
     fun attachSurface(surface: Surface) {
         mpv.attachSurface(surface)
         mpv.setPropertyString("vid", "auto")
+        surfaceAttached = true
     }
 
     /**
@@ -55,6 +64,7 @@ class MpvService : Service() {
     fun detachSurface() {
         mpv.detachSurface()
         mpv.setPropertyString("vid", "no")
+        surfaceAttached = false
     }
 
     override fun onCreate() {
@@ -73,6 +83,11 @@ class MpvService : Service() {
                 probeVideo()
                 probeIpc()
             }
+
+            ACTION_PROBE_PROGRESS -> probeProgress()
+        }
+        if (intent?.getBooleanExtra(EXTRA_BOOT, false) == true) {
+            logBootStart()
         }
         return START_STICKY
     }
@@ -149,6 +164,48 @@ class MpvService : Service() {
         }
     }
 
+    /**
+     * Probe 3 (design D6.3): reads `time-pos`, waits three seconds on the service [Handler],
+     * then reads it again. Runs with the window open and again after the user presses Home;
+     * audio that keeps advancing is the PASS.
+     */
+    private fun probeProgress() {
+        val before = try {
+            timePos()
+        } catch (e: Exception) {
+            SpikeLog.probe("bg-audio", false, "${e.javaClass.simpleName}: ${e.message}")
+            return
+        }
+        handler.postDelayed({ finishProgressProbe(before) }, PROGRESS_DELAY_MS)
+    }
+
+    private fun finishProgressProbe(before: Double) {
+        try {
+            val after = timePos()
+            val surface = if (surfaceAttached) "attached" else "detached"
+            SpikeLog.probe("bg-audio", after > before, "before=$before after=$after surface=$surface")
+        } catch (e: Exception) {
+            SpikeLog.probe("bg-audio", false, "before=$before ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** Current playback position in seconds, read fresh over the IPC socket. */
+    private fun timePos(): Double = IpcProbe(socketPath()).getProperty("time-pos").getDouble("data")
+
+    /**
+     * Probe 4 (design D6.4): the service reached `startForeground` from the boot path. It calls
+     * `startForeground` again here because [onCreate] does not run a second time when Android
+     * starts a service that is already alive.
+     */
+    private fun logBootStart() {
+        try {
+            startForegroundWithType()
+            SpikeLog.probe("boot", true, "startForeground returned")
+        } catch (e: Exception) {
+            SpikeLog.probe("boot", false, "service ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
     private fun socketPath(): String = File(filesDir, SOCKET_NAME).absolutePath
 
     private fun createMpv() {
@@ -174,12 +231,24 @@ class MpvService : Service() {
         /** D5 intent action: run probes 1 and 2 (design D6). */
         const val ACTION_PROBE_IPC = "io.github.slatkin.mbvspike.PROBE_IPC"
 
+        /** D5 intent action: run probe 3 (design D6.3). */
+        const val ACTION_PROBE_PROGRESS = "io.github.slatkin.mbvspike.PROBE_PROGRESS"
+
         const val EXTRA_URL = "url"
+
+        /** Probe 3's wait between its two `time-pos` reads (design D6.3). */
+        const val PROGRESS_DELAY_MS = 3_000L
 
         const val IPC_SUCCESS = "success"
         const val UNAVAILABLE = "unavailable"
     }
 }
+
+/**
+ * The extra [BootReceiver] puts on its service intent (design D6.4): the service logs the
+ * `boot` PASS only for the path the system started from `BOOT_COMPLETED`.
+ */
+internal const val EXTRA_BOOT = "boot"
 
 /**
  * The one place the spike's probe lines are formatted (design D6): tag `mbvspike` and
