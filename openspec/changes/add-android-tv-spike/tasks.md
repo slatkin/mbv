@@ -4,11 +4,11 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 ## 1. Gradle project
 
-- [ ] 1.1 Create `android/` with `settings.gradle.kts` (module `:app`, `google()` and
+- [x] 1.1 Create `android/` with `settings.gradle.kts` (module `:app`, `google()` and
   `mavenCentral()`), a root `build.gradle.kts`, and `gradle.properties`. Apply Android Gradle
   Plugin 9.5.3 (design D2). Verify: the three files exist and name no other plugin or
   repository.
-- [ ] 1.2 Add the Gradle wrapper: copy `gradlew` and
+- [x] 1.2 Add the Gradle wrapper: copy `gradlew` and
   `gradle/wrapper/gradle-wrapper.jar` from `~/Dev/cracklepop` (omit `gradlew.bat`; its
   CRLF line endings fail `make editorconfig`), and write
   `gradle/wrapper/gradle-wrapper.properties` with `distributionUrl` for Gradle 9.9.3.
