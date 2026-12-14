@@ -653,3 +653,15 @@ pub fn stub_app_with_running_emby_setup() -> App {
     core.publish_seeded_gui_state_for_test();
     core.into_app()
 }
+
+/// An Emby `date_added` that many seconds before now, as ISO 8601 text, so
+/// rolling-window tests assert the exact age relative to the current clock.
+#[cfg(test)]
+pub(crate) fn date_added_secs_ago(secs: u64) -> String {
+    let secs = mbv_ui_model::feed_age::current_time_secs().saturating_sub(secs);
+    let secs = i64::try_from(secs).expect("the clock reads after 1970");
+    time::OffsetDateTime::from_unix_timestamp(secs)
+        .expect("the clock reads in range")
+        .format(&time::format_description::well_known::Iso8601::DEFAULT)
+        .expect("the timestamp formats")
+}

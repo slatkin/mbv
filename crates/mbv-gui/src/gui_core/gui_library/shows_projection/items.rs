@@ -91,15 +91,28 @@ pub(crate) fn shows_favourite(
     super::super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
 }
 
-/// The Recent section's episodes, newest `date_added` first, de-duplicated by
-/// item id: every TV library's latest episodes, or only the checked members'
-/// for an aggregate destination (change `aggregate-libraries` design D4). The
-/// item id is the last tie-break.
+/// The rolling window the Shows Recent section keeps: five days back from now,
+/// so only episodes added in the last five days appear under Recent.
+const RECENT_LIST_WINDOW_SECS: u64 = 5 * 24 * 60 * 60;
+
+/// Whether an episode's `date_added` falls inside the rolling five-day window
+/// that backs the Shows Recent section. Episodes older than five days or
+/// lacking a parseable `date_added` are excluded.
+pub(in crate::gui_core::gui_library) fn is_recent_episode(item: &EmbyItem, now_secs: u64) -> bool {
+    mbv_ui_model::home_latest::emby_date_added_secs(item)
+        .is_some_and(|added| now_secs.saturating_sub(added) <= RECENT_LIST_WINDOW_SECS)
+}
+
+/// The Recent section's episodes from the last five days, newest `date_added`
+/// first, de-duplicated by item id: every TV library's latest episodes, or
+/// only the checked members' for an aggregate destination (change
+/// `aggregate-libraries` design D4). The item id is the last tie-break.
 pub(super) fn shows_recent_items<'a>(
     app: &App,
     gui: &'a GuiClientState,
     lib_idx: usize,
 ) -> Vec<&'a EmbyItem> {
+    let now_secs = mbv_ui_model::feed_age::current_time_secs();
     let shelves = super::super::shows_aggregate::shelf_library_ids(app, gui, lib_idx);
     let mut items: Vec<&EmbyItem> = gui
         .shows_new
@@ -108,6 +121,7 @@ pub(super) fn shows_recent_items<'a>(
             super::super::shows_aggregate::shelf_holds(shelves.as_deref(), library_id.as_str())
         })
         .flat_map(|(_, request)| request.items())
+        .filter(|item| is_recent_episode(item, now_secs))
         .collect();
     items.sort_by(|a, b| {
         GuiListSort::Newest

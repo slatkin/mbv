@@ -499,25 +499,31 @@ fn premiere(
     }
 }
 
-/// Contract: Recent holds every TV library's latest episodes, newest first and
-/// once each, and the picked episode gives the Hero.
+/// Contract: Recent holds every TV library's latest episodes from the last five
+/// days, newest first and once each, drops episodes older than five days, and
+/// gives the picked episode to the Hero.
 #[test]
 fn recent_merges_the_latest_episodes_and_gives_the_picked_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
+    let newest = crate::gui_core::test_support::date_added_secs_ago(3600);
+    let mid = crate::gui_core::test_support::date_added_secs_ago(2 * 86_400);
+    let oldest = crate::gui_core::test_support::date_added_secs_ago(4 * 86_400);
+    let expired = crate::gui_core::test_support::date_added_secs_ago(6 * 86_400);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.shows_new.insert(
             "lib-a".into(),
             GuiSectionRequest::Landed(vec![
-                new_episode("ep-old", "Old", "2026-11-01T00:00:00.0000000Z"),
-                new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z"),
+                new_episode("ep-old", "Old", &oldest),
+                new_episode("ep-new", "New", &newest),
+                new_episode("ep-expired", "Expired", &expired),
             ]),
         );
         gui.shows_new.insert(
             "lib-b".into(),
             GuiSectionRequest::Landed(vec![
-                new_episode("ep-mid", "Mid", "2026-11-05T00:00:00.0000000Z"),
-                new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z"),
+                new_episode("ep-mid", "Mid", &mid),
+                new_episode("ep-new", "New", &newest),
             ]),
         );
     });
@@ -584,12 +590,14 @@ fn recent_merges_the_latest_episodes_and_gives_the_picked_hero() {
 fn a_picked_recent_row_gives_the_hero_its_episode() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
+    let old = crate::gui_core::test_support::date_added_secs_ago(4 * 86_400);
+    let new = crate::gui_core::test_support::date_added_secs_ago(3600);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.shows_new.insert(
             "lib-tv".into(),
             GuiSectionRequest::Landed(vec![
-                new_episode("ep-old", "Old", "2026-11-01T00:00:00.0000000Z"),
-                new_episode("ep-new", "New", "2026-11-10T00:00:00.0000000Z"),
+                new_episode("ep-old", "Old", &old),
+                new_episode("ep-new", "New", &new),
             ]),
         );
     });

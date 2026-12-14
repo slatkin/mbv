@@ -43,16 +43,7 @@ fn new_episode(id: &str, name: &str, date_added: &str) -> EmbyItem {
     item
 }
 
-/// An Emby `date_added` that many seconds before now, as the payload's ISO 8601
-/// text, so the rolling three-day window reads the age the test names.
-fn date_added_secs_ago(secs: u64) -> String {
-    let secs = mbv_ui_model::feed_age::current_time_secs().saturating_sub(secs);
-    let secs = i64::try_from(secs).expect("the clock reads after 1970");
-    time::OffsetDateTime::from_unix_timestamp(secs)
-        .expect("the clock reads in range")
-        .format(&time::format_description::well_known::Iso8601::DEFAULT)
-        .expect("the timestamp formats")
-}
+use crate::gui_core::test_support::date_added_secs_ago;
 
 /// A browse level over `items`, as the series list's root level.
 fn level(items: Vec<EmbyItem>) -> BrowseLevel {
@@ -319,10 +310,10 @@ fn a_one_season_series_is_flattened_into_its_episodes(
     );
 }
 
-/// Contract: the Recent section row carries its episode count and, in the same
-/// trailing cell, how many of those episodes landed inside the rolling
-/// three-day window, so a collapsed Recent still says what is new. The old
-/// episode is outside the window and counts in the total alone.
+/// Contract: the Recent section shows only episodes added inside the rolling
+/// five-day window, and its section row carries that episode count plus how
+/// many landed inside the rolling three-day window. An episode older than five
+/// days is excluded from the section and its counts.
 #[test]
 fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
     let _guard = TestStateDirGuard::new();
@@ -332,7 +323,8 @@ fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
             "lib-tv".into(),
             GuiSectionRequest::Landed(vec![
                 new_episode("ep-new", "New", &date_added_secs_ago(3600)),
-                new_episode("ep-old", "Old", &date_added_secs_ago(5 * 86_400)),
+                new_episode("ep-old", "Old", &date_added_secs_ago(4 * 86_400)),
+                new_episode("ep-expired", "Expired", &date_added_secs_ago(6 * 86_400)),
             ]),
         );
     });
@@ -351,6 +343,17 @@ fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
             .as_ref()
             .map(|cell| cell.text.as_str()),
         Some("2 episodes · 1 new in 3 days")
+    );
+    let recent_rows: Vec<&str> = list
+        .rows
+        .iter()
+        .map(|row| row.key.as_str())
+        .filter(|key| key.starts_with("shows-recent:"))
+        .collect();
+    assert_eq!(
+        recent_rows,
+        ["shows-recent:ep-new", "shows-recent:ep-old"],
+        "episodes older than five days are omitted from Recent"
     );
 }
 

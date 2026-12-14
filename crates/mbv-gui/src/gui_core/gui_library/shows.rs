@@ -210,6 +210,7 @@ pub(in crate::gui_core::gui_library) fn shows_new_item_member(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<(usize, EmbyItem)> {
+    let now_secs = mbv_ui_model::feed_age::current_time_secs();
     let shelves = super::shows_aggregate::shelf_library_ids(app, gui, lib_idx);
     gui.shows_new
         .iter()
@@ -220,7 +221,10 @@ pub(in crate::gui_core::gui_library) fn shows_new_item_member(
             let item = request
                 .items()
                 .iter()
-                .find(|item| item.id == item_id)?
+                .find(|item| {
+                    item.id == item_id
+                        && super::shows_projection::items::is_recent_episode(item, now_secs)
+                })?
                 .clone();
             Some((library_index_of(app, library_id).unwrap_or(lib_idx), item))
         })

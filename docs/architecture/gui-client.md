@@ -1802,9 +1802,10 @@ its group with separate open state. The window reports the open section through
 `GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
 with it (defaulting to `Recent`, because category-band trees are true
 accordions where one category is always expanded), and saves it in the launch
-file. Recent's section row counts the section's episodes and the ones added
-inside the rolling three-day window that ends now (`RECENT_WINDOW_SECS`), so a
-collapsed Recent still says what is new. Upcoming rows take no select, play, or
+file. Recent holds only episodes added inside the rolling five-day window that
+ends now (`RECENT_LIST_WINDOW_SECS`), and its section row counts those episodes
+and the ones added inside the rolling three-day window (`RECENT_WINDOW_SECS`),
+so a collapsed Recent still says what is new. Upcoming rows take no select, play, or
 enqueue, so the Hero keeps its item.
 
 The Shows commands name a Shows library by its `libIdx` and its content by

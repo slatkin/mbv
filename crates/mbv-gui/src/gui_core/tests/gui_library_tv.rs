@@ -739,6 +739,7 @@ fn a_failed_recent_refetch_keeps_the_landed_rows() {
     let mut app = tv_app(&http);
     let mut episode = make_item("Episode one", "Episode");
     episode.id = "ep-old".into();
+    episode.date_added = crate::gui_core::test_support::date_added_secs_ago(3600);
     stub_gui_state(|gui| {
         gui.shows_new
             .insert(TV_ID.to_string(), GuiSectionRequest::Landed(vec![episode]));

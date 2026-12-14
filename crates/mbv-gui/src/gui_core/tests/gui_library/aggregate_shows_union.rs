@@ -214,22 +214,16 @@ fn premiere(series_id: &str, series_name: &str, date: &str) -> mbv_emby_model::U
 /// Seed each member's New shelf with one episode, dated so the union's order
 /// is the assertion.
 fn seed_member_new_shelves() {
+    let newer = crate::gui_core::test_support::date_added_secs_ago(86_400);
+    let older = crate::gui_core::test_support::date_added_secs_ago(3 * 86_400);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.shows_new.insert(
             "lib-tv-a".into(),
-            GuiSectionRequest::Landed(vec![new_episode(
-                "ep-a",
-                "Alpha",
-                "2026-11-10T00:00:00.0000000Z",
-            )]),
+            GuiSectionRequest::Landed(vec![new_episode("ep-a", "Alpha", &newer)]),
         );
         gui.shows_new.insert(
             "lib-tv-b".into(),
-            GuiSectionRequest::Landed(vec![new_episode(
-                "ep-b",
-                "Beta",
-                "2026-11-05T00:00:00.0000000Z",
-            )]),
+            GuiSectionRequest::Landed(vec![new_episode("ep-b", "Beta", &older)]),
         );
     });
 }
