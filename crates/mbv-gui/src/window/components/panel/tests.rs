@@ -220,12 +220,15 @@ impl Times for FrozenTimes {
 #[derive(Clone)]
 struct RailProps {
     handle: Rc<RefCell<Option<Sections>>>,
+    /// Whether the rail is the pinned window's, which paints the quick
+    /// toggles.
+    pinned: bool,
 }
 
 /// The root of the rail fixture: the collapsed rail over the contexts it
 /// consumes, with the cell the root hands its section store back through.
 fn rail_app(props: RailProps) -> Element {
-    let RailProps { handle } = props;
+    let RailProps { handle, pinned } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
@@ -242,19 +245,20 @@ fn rail_app(props: RailProps) -> Element {
     ));
     provide_context(use_hook(crate::window::clock::FiredTimers::new));
     rsx! {
-        CollapsedRail { art: None }
+        CollapsedRail { art: None, pinned }
     }
 }
 
 /// One mounted collapsed rail, with the store the test reads nothing from —
 /// the rail paints its own frame.
-fn built_rail() -> DioxusDocument {
+fn built_rail(pinned: bool) -> DioxusDocument {
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             rail_app,
             RailProps {
                 handle: Rc::clone(&handle),
+                pinned,
             },
         ),
         DocumentConfig {
@@ -273,7 +277,7 @@ fn built_rail() -> DioxusDocument {
 /// states.
 #[test]
 fn the_rail_expand_control_paints_at_the_footer_control_location() {
-    let doc = built_rail();
+    let doc = built_rail(false);
 
     assert_eq!(
         marked_values(&doc, "data-panel-expand-band", "style"),
@@ -291,6 +295,27 @@ fn the_rail_expand_control_paints_at_the_footer_control_location() {
         1,
         "the expand control did not paint in the band"
     );
+}
+
+/// Contract (user request 2026-12-14): a pinned window's rail is a quick
+/// toggle bar — the Mute, Snapcast, Unpin, and Close controls of the global
+/// header it hides, in one vertical row — and an unpinned rail paints none of
+/// them.
+#[rstest::rstest]
+#[case::pinned(true, &["Mute", "Connect to Snapserver", "Unpin", "Close"])]
+#[case::unpinned(false, &[])]
+fn a_pinned_rail_paints_the_quick_toggles(#[case] pinned: bool, #[case] expected: &[&str]) {
+    let doc = built_rail(pinned);
+    let dom = doc.inner();
+    let toggles = dom
+        .query_selector_all("[data-panel-quick-toggles] [data-control-kind='rail-toggle']")
+        .expect("the descendant selector parsed");
+    let labels: Vec<&str> = toggles
+        .iter()
+        .filter_map(|id| dom.get_node(*id)?.attr("aria-label".into()))
+        .collect();
+
+    assert_eq!(labels, expected);
 }
 
 /// Contract (task 2.3, the spec's "A divider drag leaves the window"): the

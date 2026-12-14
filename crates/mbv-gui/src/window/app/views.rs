@@ -164,11 +164,26 @@ impl SnapcastToggleFacts {
     }
 }
 
+/// The Snapcast toggle's facts from the frame the core sends (design D8 of
+/// `per-source-settings-pages`). The top bar's Connect-to-Snapserver control
+/// and the pinned rail's Snapcast quick toggle both read them, so the enabled
+/// and configured rules have one owner.
+#[must_use]
+pub(crate) fn snapcast_facts(sections: &Sections) -> SnapcastToggleFacts {
+    let snapcast = sections.snapcast.cloned();
+    SnapcastToggleFacts {
+        // A disabled Service's runtime state is `Disabled`, so the frame's own
+        // state is the enabled fact the toggle reads.
+        enabled: snapcast.state != ServiceState::Disabled,
+        configured: snapcast.host.is_some(),
+        play_here: snapcast.play_here,
+    }
+}
+
 /// Read the header's facts from the sections the frame carries.
 #[must_use]
 pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
     let section = sections.library.cloned();
-    let snapcast = sections.snapcast.cloned();
     HeaderFacts {
         tabs: section
             .as_ref()
@@ -176,12 +191,6 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
             .unwrap_or_default(),
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
-        snapcast: SnapcastToggleFacts {
-            // A disabled Service's runtime state is `Disabled`, so the frame's
-            // own state is the enabled fact the toggle reads.
-            enabled: snapcast.state != ServiceState::Disabled,
-            configured: snapcast.host.is_some(),
-            play_here: snapcast.play_here,
-        },
+        snapcast: snapcast_facts(sections),
     }
 }

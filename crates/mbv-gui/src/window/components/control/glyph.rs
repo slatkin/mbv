@@ -24,7 +24,7 @@ use crate::window::icons::{
     ChevronsRight, Clock, ClosedCaption, Eye, EyeOff, House, Keyboard, LayoutGrid, LayoutList,
     Library, List, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play, Plus,
     RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
-    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, X, Zap,
+    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, VolumeX, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
 
@@ -113,6 +113,8 @@ pub enum ControlGlyph {
     /// The Queue header's Speaker control (design D8 of
     /// `local-audio-output`).
     Speaker,
+    /// The pinned rail's Mute control: the muted speaker mark.
+    Mute,
     /// A playback target's brand mark.
     Brand(TargetBrand),
     /// One choice of a List layout switch (gui-library-first-layout design
@@ -140,6 +142,7 @@ impl ControlGlyph {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
             Self::Close => rsx! { X { size, stroke_width: stroke, class } },
+            Self::Mute => rsx! { VolumeX { size, stroke_width: stroke, class } },
             Self::Eye => rsx! { Eye { size, stroke_width: stroke, class } },
             Self::EyeOff => rsx! { EyeOff { size, stroke_width: stroke, class } },
             // A Play in this window is the filled triangle: its body takes the

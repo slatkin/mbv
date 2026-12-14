@@ -7,10 +7,10 @@
 //! The expand control sends the `collapse` target, so its press runs the same
 //! `z` toggle the expanded header's control runs — one core path for both
 //! directions, as the toggle's own rule ("pressing `z` again restores the
-//! previous state") requires. The rail paints nothing else: the queue and the
-//! footer belong to the expanded artboard, and the core keeps their state while
-//! the rail is up (the `gui-client` spec: the window holds no interaction
-//! state).
+//! previous state") requires. The rail paints nothing else of the artboard: the
+//! queue and the footer belong to the expanded artboard, and the core keeps
+//! their state while the rail is up (the `gui-client` spec: the window holds no
+//! interaction state).
 //!
 //! Each of the rail's three controls sends its own act (design D8, task 10.4):
 //! the control names the target it painted and the core runs the per-target
@@ -18,19 +18,30 @@
 //! either: a press on it acts on nothing (the visual slot's chrome menu is a
 //! surface the window does not present), so the rail reports nothing (task
 //! 10.5).
+//!
+//! A pinned window's rail carries one more thing (user request 2026-12-14): the
+//! window's global header hides at the rail width, so the rail turns into a
+//! quick toggle bar — a vertical row of the header's controls, centred in the
+//! rail's free space — and its Mute, Snapcast, Unpin, and Close presses work
+//! the way the header's controls and the Speaker dropdown's mute row do.
 
+use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 
 use super::style;
 
 use crate::art::GuiArtRef;
 use crate::bridge::frame::theme::GuiRole;
-use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget, SpeakerTargetId};
+use crate::gui_core::GuiSnapcastCommand;
+use crate::window::app::snapcast_facts;
 use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
+use crate::window::components::snapcast::CONNECT_TO_SNAPSERVER_LABEL;
+use crate::window::launch::{RedockEvent, ShellCommand};
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
@@ -56,6 +67,11 @@ pub(super) struct CollapsedRailProps {
     /// while the window has carried none.
     #[props(default)]
     pub art: Option<GuiArtRef>,
+    /// Whether the window is pinned (user request 2026-12-14): a pinned
+    /// window's rail also paints the quick toggles, because the global
+    /// header hides at the rail width.
+    #[props(default)]
+    pub pinned: bool,
 }
 
 /// The collapsed rail: the ring and transport centred, the remaining time
@@ -94,6 +110,37 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     } else {
         IconButtonTone::Focus
     };
+    // The quick toggles the pinned rail paints (user request 2026-12-14):
+    // the header is absent at the rail width, so the rail carries the
+    // header's trailing controls as one vertical row. The Snapcast control is
+    // the header's Connect-to-Snapserver toggle: its tone marks the toggle's
+    // state, and Snapcast without a saved setup leaves it disabled.
+    let snapcast = snapcast_facts(&sections);
+    let snapcast_tone = if snapcast.play_here {
+        IconButtonTone::Selected
+    } else {
+        IconButtonTone::Muted
+    };
+    // The shell the Pin and Close presses leave through (the header's own
+    // path): a press outside a window sends nothing.
+    let shell = use_hook(try_consume_context::<BlitzShellProxy>);
+    let snapcast_link = link.clone();
+    let snapcast_press = snapcast_link.filter(|_| snapcast.acts()).map(|link| {
+        let on = !snapcast.play_here;
+        Callback::new(move |()| {
+            link.snapcast(GuiSnapcastCommand::PlayHere { on });
+        })
+    });
+    let unpin_press = shell.clone().map(|shell| {
+        Callback::new(move |()| {
+            shell.send_event(BlitzShellEvent::embedder_event(RedockEvent::Unpin));
+        })
+    });
+    let close_press = shell.map(|shell| {
+        Callback::new(move |()| {
+            shell.send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
+        })
+    });
     let attrs = style::rail_attrs();
 
     rsx! {
@@ -167,7 +214,58 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     "-{remaining}"
                 }
             }
-            span { class: "flex-1" }
+            // The quick toggle bar (user request 2026-12-14): the four controls
+            // of the header a pinned window hides, in one vertical row centred
+            // in the rail's free space. Each press leaves by the path its
+            // header control takes, so no state of its own lives here.
+            if props.pinned {
+                div {
+                    class: "flex min-h-0 flex-1 flex-col items-center justify-center gap-2",
+                    "data-panel-quick-toggles": "",
+                    IconButton {
+                        glyph: ControlGlyph::Mute,
+                        label: "Mute".to_owned(),
+                        title: Some("Mute".to_owned()),
+                        look: IconButtonLook::RailToggle,
+                        tone: IconButtonTone::Muted,
+                        onpress: press_act(
+                            link.clone(),
+                            RegionTarget::Speaker(SpeakerTargetId::Mute),
+                        ),
+                        attrs: vec![Attribute::new("data-rail-mute", "", None, false)],
+                    }
+                    IconButton {
+                        glyph: ControlGlyph::Snapcast,
+                        label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
+                        title: Some(CONNECT_TO_SNAPSERVER_LABEL.to_owned()),
+                        look: IconButtonLook::RailToggle,
+                        tone: snapcast_tone,
+                        disabled: !snapcast.acts(),
+                        onpress: snapcast_press,
+                        attrs: vec![Attribute::new("data-rail-snapcast", "", None, false)],
+                    }
+                    IconButton {
+                        glyph: ControlGlyph::PinOff,
+                        label: "Unpin".to_owned(),
+                        title: Some("Unpin".to_owned()),
+                        look: IconButtonLook::RailToggle,
+                        tone: IconButtonTone::Muted,
+                        onpress: unpin_press,
+                        attrs: vec![Attribute::new("data-rail-unpin", "", None, false)],
+                    }
+                    IconButton {
+                        glyph: ControlGlyph::Close,
+                        label: "Close".to_owned(),
+                        title: Some("Close".to_owned()),
+                        look: IconButtonLook::RailToggle,
+                        tone: IconButtonTone::Muted,
+                        onpress: close_press,
+                        attrs: vec![Attribute::new("data-rail-close", "", None, false)],
+                    }
+                }
+            } else {
+                span { class: "flex-1" }
+            }
             // The expand control (user request 2026-12-08): the `z` toggle's
             // second direction, the same `collapse` target the footer band's
             // control reports. It paints at the exact location the expanded

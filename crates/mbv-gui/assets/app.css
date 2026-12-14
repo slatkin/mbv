@@ -618,6 +618,20 @@ button[data-control] {
 	--control-flex: 0 1 auto;
 }
 
+/* The pinned rail's quick toggles (user request 2026-12-14): the glyph alone in
+   a 28 px square, so the header's controls read as one set of marks in the
+   rail's vertical row. */
+[data-control="icon"][data-control-kind="rail-toggle"] {
+	--control-width: 28px;
+	--control-height: 28px;
+	--control-padding: 0;
+	--control-radius: 4px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-justify: center;
+	--control-flex: 0 1 auto;
+}
+
 /* A fold control's chevron: the glyph in a small square. */
 [data-control="icon"][data-control-kind="chevron"] {
 	--control-width: 24px;

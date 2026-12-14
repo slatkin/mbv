@@ -140,6 +140,7 @@ fn window_key_router(
 }
 
 pub use views::SnapcastToggleFacts;
+pub(crate) use views::snapcast_facts;
 
 /// The Queue column's class for its one root slot. Two columns pin its width;
 /// a queue-only panel fills the window. An unpinned queue-only panel never

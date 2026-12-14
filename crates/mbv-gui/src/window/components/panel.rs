@@ -98,10 +98,11 @@ pub fn Panel(props: PanelProps) -> Element {
     match layout {
         GuiPanelState::Rail => {
             // The collapsed rail (`z`): the ring, the transport, the
-            // remaining time, and the control that expands the panel again.
-            // The rail paints its own frame and state, so no column wraps it.
+            // remaining time, the control that expands the panel again, and
+            // (in a pinned window) the quick toggle bar. The rail paints its
+            // own frame and state, so no column wraps it.
             rsx! {
-                rail::CollapsedRail { art }
+                rail::CollapsedRail { art, pinned: props.pinned }
             }
         }
         GuiPanelState::CompactStrip => {

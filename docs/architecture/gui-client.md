@@ -850,7 +850,13 @@ give the freed width to, so the toggle stays in the core and paints nothing
 there. A pinned window's width is the rail's own. Beside the Library panel it wins over every size and paints
 the 72 px rail at the window's right edge: a progress ring around the
 artwork, play/pause, next, the
-remaining time, and a control that expands the panel again. A measured
+remaining time, and a control that expands the panel again. A pinned
+window's rail also paints the quick toggle bar (user request 2026-12-14): a
+vertical row of Mute, Connect-to-Snapserver, Unpin, and Close, centred in the
+rail's free space. Those are the global header's controls, which a pinned
+window hides at the rail width; the mute press is the Speaker dropdown's mute
+row, the Snapcast press is the header's Connect-to-Snapserver toggle, and the
+Unpin and Close presses are the header's own once the row is used. A measured
 height below 520 px paints the compact strip: the 96×54 still, the title,
 the parent line, play/pause, next, and a thin progress line. Its next-item
 line reads `GuiQueueSummary.nextTitle`, which the core resolves from the

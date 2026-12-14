@@ -3,7 +3,7 @@
 //! look is the list headers' 28 px bordered control; the field look is the
 //! small clear control a text field carries while it holds text; the player's
 //! looks are the transport row's 30 px squares, the play circle, the collapsed
-//! rail's two controls, and the fold controls' chevrons.
+//! rail's controls, and the fold controls' chevrons.
 //!
 //! The tone names the glyph's ink where the look takes it from the state rather
 //! than from itself: the transport's glyphs paint strong while their control
@@ -39,6 +39,8 @@ pub enum IconButtonLook {
     Rail,
     /// The collapsed rail's next control: the glyph alone, with no box.
     RailNext,
+    /// A pinned rail quick toggle: the glyph alone in a small square.
+    RailToggle,
     /// A fold control: the chevron in a small square.
     Chevron,
     /// The Queue footer's 28 px fold control.
@@ -66,6 +68,7 @@ impl IconButtonLook {
             Self::Play => "play",
             Self::Rail => "rail",
             Self::RailNext => "rail-next",
+            Self::RailToggle => "rail-toggle",
             Self::Chevron => "chevron",
             Self::Collapse => "collapse",
             Self::TopBar => "top-bar",
@@ -99,7 +102,7 @@ impl IconButtonLook {
                 size: 16,
                 stroke: 2.0,
             },
-            Self::RailNext | Self::TopBar | Self::TopBarTrail => GlyphPaint {
+            Self::RailNext | Self::RailToggle | Self::TopBar | Self::TopBarTrail => GlyphPaint {
                 size: 18,
                 stroke: 2.0,
             },
