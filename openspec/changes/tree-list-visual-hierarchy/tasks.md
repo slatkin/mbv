@@ -16,7 +16,7 @@ Each task has a **Look** line. It is not a gate. It records what the user checks
   - **Look:** Music: a single-album artist shows the album title under the name and `N tracks`, and opens straight to the tracks.
 - [x] 1.5 In `music/resolve.rs`, make `toggle` send `OpenAlbum` for an opened artist row whose collection lists exactly one album with no loaded tracklist. Make `open_rows_in_view` map such an open artist row to that album id. Add one test per mapping in the Music resolve tests. Verify with `make test PKG=mbv-gui`.
   - **Look:** Music: opening a single-album artist whose tracks never loaded shows them when they arrive, and Refresh reloads them.
-- [ ] 1.6 Update `openspec/changes/tree-list-visual-hierarchy/` only if the code shows a fact the design got wrong, and record that fact in design.md. Then commit group 1.
+- [x] 1.6 Update `openspec/changes/tree-list-visual-hierarchy/` only if the code shows a fact the design got wrong, and record that fact in design.md. Then commit group 1.
 
 ## 2. Heights and tokens (D2, D3)
 
@@ -52,9 +52,9 @@ Each task has a **Look** line. It is not a gate. It records what the user checks
 
 ## 5. Docs (D11)
 
-- [ ] 5.1 Update `CONTEXT.md`: widen *Leaf well (GUI)* to hold branch and leaf rows under an open top-level row. Replace the rail sentence in *Tree list* with the surface rule, and add the one-child rule. Update `crates/mbv-gui/AGENTS.md` and `docs/architecture/gui-client.md` wherever they describe the tree rail or the well's lines. Run `make docs-links`. Verify that it passes.
+- [x] 5.1 Update `CONTEXT.md`: widen *Leaf well (GUI)* to hold branch and leaf rows under an open top-level row. Replace the rail sentence in *Tree list* with the surface rule, and add the one-child rule. Update `crates/mbv-gui/AGENTS.md` and `docs/architecture/gui-client.md` wherever they describe the tree rail or the well's lines. Run `make docs-links`. Verify that it passes.
   - **Look:** none.
-- [ ] 5.2 Commit group 5.
+- [x] 5.2 Commit group 5.
 
 ## 6. Integration
 
