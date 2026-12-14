@@ -19,7 +19,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
-use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::host::RowHost;
 use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink, RowState};
@@ -350,7 +350,6 @@ fn band_root() -> Element {
                 open: Some(true),
                 ..RowState::default()
             },
-            subtree: SubtreeFacts::default(),
             height: TREE_BAND_ROW_HEIGHT,
             sender: sink.sender(),
         }
@@ -402,7 +401,7 @@ fn band_button_style(doc: &DioxusDocument) -> String {
 /// Contract (change `tree-list-visual-hierarchy` design D4, spec "The collection
 /// row SHALL paint as a raised band"): an open band paints the down chevron
 /// before its upper-cased label, its count directly after the label rather than
-/// at the row's right end, and no rail and no divider.
+/// at the row's right end, and no divider.
 #[test]
 fn an_open_band_paints_its_chevron_then_label_then_count() {
     let doc = band_document();
@@ -425,11 +424,6 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         marked_texts(&doc, "data-list-trailing"),
         vec!["12".to_owned()],
         "the band painted no count after its label"
-    );
-    assert_eq!(
-        marked_values(&doc, "data-tree-rail", "data-tree-rail"),
-        Vec::<String>::new(),
-        "the band painted a rail"
     );
     assert!(
         !band_button_style(&doc).contains("border-bottom"),

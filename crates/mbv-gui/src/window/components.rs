@@ -48,6 +48,5 @@ pub mod snapcast;
 pub mod speaker_control;
 pub mod toast_stack;
 pub mod track_chips;
-pub mod tree_rail;
 pub mod tree_row;
 pub mod typed_text;

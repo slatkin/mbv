@@ -24,7 +24,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
-use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::host::RowHost;
 use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink, RowState};
@@ -797,14 +797,12 @@ fn roots_root() -> Element {
             RowHost::<TreeExtra> {
                 row: root_row(WellInset::Banded, "show"),
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: TREE_ROOT_ROW_HEIGHT,
                 sender: sink.sender(),
             }
             RowHost::<TreeExtra> {
                 row: root_row(WellInset::Top, "playlist"),
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: TREE_ROOT_ROW_HEIGHT,
                 sender: sink.sender(),
             }
@@ -896,7 +894,6 @@ fn branch_root() -> Element {
                 open: Some(true),
                 ..RowState::default()
             },
-            subtree: SubtreeFacts::default(),
             height: TREE_BRANCH_ROW_HEIGHT,
             sender: sink.sender(),
         }
@@ -977,9 +974,9 @@ fn share_a_box(doc: &DioxusDocument, selector: &str, other: &str) -> bool {
 /// Contract (change `tree-list-visual-hierarchy` design D2, D7): a branch paints
 /// one line of the well — a strip at its root's inset, the well's segment inside
 /// it, and the 14 px swatch, the title, and the facts on that one line — with no
-/// state chevron, no rail, and no divider.
+/// state chevron and no divider.
 #[test]
-fn a_branch_paints_its_well_line_with_no_chevron_rail_or_divider() {
+fn a_branch_paints_its_well_line_with_no_chevron_or_divider() {
     let doc = branch_document();
     assert_eq!(
         marked_values(&doc, "data-tree-well", "data-tree-well"),
@@ -1030,10 +1027,6 @@ fn a_branch_paints_its_well_line_with_no_chevron_rail_or_divider() {
         "the branch painted a state chevron"
     );
     assert!(
-        attribute_values(&doc, "data-tree-rail").is_empty(),
-        "the branch painted a rail"
-    );
-    assert!(
         !painted_style(&doc, "[data-list-row=\"branch\"]").contains("border-bottom"),
         "the branch painted a divider"
     );
@@ -1067,14 +1060,12 @@ fn leaves_root() -> Element {
             RowHost::<TreeExtra> {
                 row: leaf_row(true, "Episode one"),
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: TREE_LEAF_ROW_HEIGHT,
                 sender: sink.sender(),
             }
             RowHost::<TreeExtra> {
                 row: leaf_row(false, "Item"),
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: TREE_LEAF_ROW_HEIGHT,
                 sender: sink.sender(),
             }

@@ -16,7 +16,7 @@
 //! height the window measured it at.
 //!
 //! Every row paints through the base's [`RowHost`], which owns the row's shape,
-//! its cells, its fills, its play mark, its rails, and its hover actions. A
+//! its cells, its fills, its play mark, and its hover actions. A
 //! row's `li` box, its height, and its pointer marker are the viewport's own, so
 //! the marker and the window always agree, and the host paints no second height.
 //!
@@ -36,7 +36,7 @@ use crate::bridge::frame::list::{GuiListId, GuiRowKey};
 use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::gesture::DragGesture;
-use crate::window::components::list::host::{RowHost, subtree_facts};
+use crate::window::components::list::host::RowHost;
 use crate::window::components::list::notice::{list_notice, loading_overlay};
 use crate::window::components::list::private::RowPainter;
 use crate::window::components::list::viewport::cached::ListRows;
@@ -233,7 +233,7 @@ where
                             "aria-hidden": "true",
                         }
                         for run in display_runs(painted) {
-                            {painted_row(wiring, &run, scrolled.start, &press, pressed, &marked)}
+                            {painted_row(wiring, &run, &press, pressed, &marked)}
                         }
                         li {
                             style: "height: {below}px;",
@@ -410,8 +410,6 @@ fn painted_window<Key, Extra>(
 /// D9): the row that opens it, and the tiles that paint inside that row's box —
 /// empty on every row that paints a display row of its own.
 struct DisplayRun<'a, Key, Extra> {
-    /// The run's first row's index in the painted rows.
-    offset: usize,
     /// The row that opens the display row, and carries its height.
     head: &'a ListRow<Key, Extra>,
     /// The Thumbnails tiles that paint beside the head inside its box.
@@ -430,7 +428,6 @@ fn display_runs<Key, Extra>(painted: &[ListRow<Key, Extra>]) -> Vec<DisplayRun<'
             .take_while(|row| row.tile.is_some_and(|tile| !tile.head))
             .count();
         runs.push(DisplayRun {
-            offset,
             head,
             tiles: &painted[offset + 1..offset + 1 + tiles],
         });
@@ -449,7 +446,6 @@ fn display_runs<Key, Extra>(painted: &[ListRow<Key, Extra>]) -> Vec<DisplayRun<'
 fn painted_row<S>(
     wiring: &ViewportWiring<'_, S>,
     run: &DisplayRun<'_, S::Key, S::Extra>,
-    window_start: usize,
     facts: &PressFacts,
     mut pressed: Signal<Option<S::Key>>,
     marked: &[GuiRowKey],
@@ -458,12 +454,10 @@ where
     S: ListSource,
     S::Extra: RowPainter,
 {
-    let index = window_start + run.offset;
     if run.head.tile.is_some() {
-        return painted_tiles(wiring, run, index, pressed, marked);
+        return painted_tiles(wiring, run, pressed, marked);
     }
     let row = run.head;
-    let rows = &wiring.cached.rows;
     let caps = wiring.source.caps();
     let heights = wiring.heights;
     let sink = wiring.source.sink();
@@ -479,7 +473,6 @@ where
             .source
             .pick()
             .is_some_and(|pick| sink.row_key(pick.clone()) == key);
-    let subtree = subtree_facts(rows, index, state.open);
     let height = heights.of(row);
     let mut row_attrs: Vec<Attribute> = if role_takes_press(row.role) {
         vec![Attribute::new(ROW_ATTRIBUTE, key.to_string(), None, false)]
@@ -508,7 +501,6 @@ where
             RowHost::<S::Extra> {
                 row: host_row,
                 state,
-                subtree,
                 height,
                 sender,
             }
@@ -528,7 +520,6 @@ where
 fn painted_tiles<S>(
     wiring: &ViewportWiring<'_, S>,
     run: &DisplayRun<'_, S::Key, S::Extra>,
-    index: usize,
     pressed: Signal<Option<S::Key>>,
     marked: &[GuiRowKey],
 ) -> Element
@@ -545,8 +536,8 @@ where
             key: "{id}",
             class: "flex items-start",
             style: "position: relative; height: {height}px;",
-            for (offset, (tile, tile_box)) in tiles_of(run).enumerate() {
-                {painted_tile(wiring, tile, tile_box, index + offset, pressed, marked)}
+            for (tile, tile_box) in tiles_of(run) {
+                {painted_tile(wiring, tile, tile_box, pressed, marked)}
             }
         }
     }
@@ -570,7 +561,6 @@ fn painted_tile<S>(
     wiring: &ViewportWiring<'_, S>,
     row: &ListRow<S::Key, S::Extra>,
     tile: TileBox,
-    index: usize,
     mut pressed: Signal<Option<S::Key>>,
     marked: &[GuiRowKey],
 ) -> Element
@@ -578,7 +568,6 @@ where
     S: ListSource,
     S::Extra: RowPainter,
 {
-    let rows = &wiring.cached.rows;
     let caps = wiring.source.caps();
     let sink = wiring.source.sink();
     let key = sink.row_key(row.key.clone());
@@ -587,7 +576,6 @@ where
         marked_state(wiring.source.row_state(row), marked.contains(&key)),
         caps,
     );
-    let subtree = subtree_facts(rows, index, state.open);
     let id = key.to_string();
     let pressed_key = row.key.clone();
     let sender = sink.sender();
@@ -605,7 +593,6 @@ where
             RowHost::<S::Extra> {
                 row: host_row,
                 state,
-                subtree,
                 height,
                 sender,
             }

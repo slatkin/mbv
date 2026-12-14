@@ -29,7 +29,7 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::GuiListIntent;
 use crate::gui_core::GuiListLayout;
-use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::host::RowHost;
 use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
 
@@ -234,7 +234,6 @@ fn large_rows() -> Element {
             RowHost::<()> {
                 row,
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: LARGE_HEIGHT,
                 sender: sender.clone(),
             }
@@ -350,7 +349,6 @@ fn section_document(actions: Vec<GuiRowActionId>) -> DioxusDocument {
                     RowHost::<()> {
                         row: ListRow::from_frame(section_row(actions), ()),
                         state: RowState::default(),
-                        subtree: SubtreeFacts::default(),
                         height: LARGE_HEIGHT,
                         sender: sink.sender(),
                     }
