@@ -36,11 +36,11 @@ Each task has a **Look** line. It is not a gate. It records what the user checks
   - **Look:** TV: RECENT / UPCOMING / FAVOURITES / # / A… are raised mono bands, with the chevron on the left and the count right after the label. The open one is green. Music: collection rows look the same. Letter headings inside a collection are unchanged.
 - [x] 3.3 Add `tree_row_thumb` (58 × 32) to `list/host/thumb.rs`, make `toggle_hover_end` in `list/host.rs` `pub(super)`, add `tree/root.rs` (D6), and route `GuiRowRole::Root` to it. Add one painted-structure test in `tree/tests.rs`: a banded root paints 30 px left padding, a depth-0 root 14 px, and neither paints a divider. Verify with `make test PKG=mbv-gui`.
   - **Look:** TV: shows sit indented under their band, with no line between them, the meta in grey at the right, and the selected show in `bg2`. Recent items keep their played or resume marks. Music: artists are indented the same way. Playlists screen: playlist rows have no lines.
-- [ ] 3.4 Rewrite `tree/branch.rs` (D7): the strip and well segment, the 14 px swatch, title and facts on one line, no state chevron, no rail, no tail divider. `SWATCH_PX` becomes 14 in `tree/geometry.rs`. Update the branch assertions in `tree/tests.rs`. Verify with `make test PKG=mbv-gui`.
+- [x] 3.4 Rewrite `tree/branch.rs` (D7): the strip and well segment, the 14 px swatch, title and facts on one line, no state chevron, no rail, no tail divider. `SWATCH_PX` becomes 14 in `tree/geometry.rs`. Update the branch assertions in `tree/tests.rs`. Verify with `make test PKG=mbv-gui`.
   - **Look:** TV: a multi-season show's seasons are 30 px rows in the dark well, with coloured swatches and `12 episodes` at the right. Music: a multi-album artist's albums are shown the same way.
-- [ ] 3.5 Rewrite `tree/leaf.rs` (D7): the strip and segment with no radius, shade, lip, or rule; a tree-local mono index; the 24 px indent when `under_branch`. Update the leaf and well assertions in `tree/tests.rs`. Add one test: a leaf under a branch is indented, and a leaf directly under a root is not. Verify with `make test PKG=mbv-gui`.
+- [x] 3.5 Rewrite `tree/leaf.rs` (D7): the strip and segment with no radius, shade, lip, or rule; a tree-local mono index; the 24 px indent when `under_branch`. Update the leaf and well assertions in `tree/tests.rs`. Add one test: a leaf under a branch is indented, and a leaf directly under a root is not. Verify with `make test PKG=mbv-gui`.
   - **Look:** TV: the episodes of a single-season show sit in the well with index and duration. The episodes of an open season are indented under the season title, in the same well. Music: tracks look the same. Playlists: items sit in the well.
-- [ ] 3.6 Commit group 3.
+- [x] 3.6 Commit group 3.
 
 ## 4. Removals (D8)
 
