@@ -30,8 +30,8 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowCellsFrame, GuiRowKey};
 use crate::window::components::list::host::{
-    cluster, face_class, leaf_title, paints_actions, row_fill, row_host_style, row_markers, title,
-    trail_class,
+    cluster, face_class, leaf_title, paints_actions, plain_trail, row_fill, row_host_style,
+    row_markers, title, trail_class, trail_tone,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
@@ -40,7 +40,6 @@ use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 use super::geometry::{SWATCH_PX, TREE_GAP_PX, TREE_INSET_PX, TREE_LEAF_ROW_HEIGHT};
-use super::root::trailing_meta;
 use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 
 /// The indent a leaf under a branch adds to its left padding, in logical pixels
@@ -122,10 +121,8 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The duration (design D2, D3, D7): the tree's mono grey at rest, and the
     // play state's own trail tone on a row that carries one.
-    let tone = row_play
-        .and_then(RowPlay::trail_tone)
-        .unwrap_or(ef_var(EfToken::Grey0));
-    let trail = trailing_meta(row, tone, text_class)
+    let tone = trail_tone(row_play);
+    let trail = plain_trail(row.cells.trailing.as_ref(), tone, text_class)
         .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
     let index = index_cell(&row.cells);

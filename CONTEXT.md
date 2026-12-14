@@ -738,7 +738,7 @@ The *List base* level for the *GUI Library panel*'s lists. It adds the row art s
 _Avoid_: library list component, destination list, browse list
 
 ### Flat list
-The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, and Search use it.
+The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, and Search use it. Its rows take the *Tree list*'s level-1 row style: the same inset, rest and selected fills, and trailing meta, and no row divider. Only its *List layout* sets a row's height, art box, description line, and *Fact column*s.
 _Avoid_: flat row list, single-level list, simple list
 
 ### Tree list

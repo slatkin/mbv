@@ -24,8 +24,10 @@ use crate::window::truncate::{TextStyle, Truncate, text_width};
 /// The subtitle's and the facts' font size, in CSS pixels.
 const SMALL_TEXT_PX: f32 = 12.0;
 
-/// The trailing text's font size, in CSS pixels.
-const TRAIL_FONT_PX: f32 = 12.0;
+/// The trailing text's font size, in CSS pixels (change
+/// `tree-list-visual-hierarchy` design D2): the tree's mono 11 px meta, which a
+/// flat row's trailing text, a tree root's meta, and a leaf's duration share.
+const TRAIL_FONT_PX: f32 = 11.0;
 
 /// The title's tone and weight: the play state's look on a row that carries
 /// one, the level's own tone and weight otherwise.

@@ -85,16 +85,14 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
 
-/// The Library list's own tokens (user request 2026-12-11): the list draws no
-/// rule over its first row, so the heading line with the filter and the rows
-/// meet without a line between them.
-pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0;";
-
-/// The tree list's own fill tokens (tree-list-visual-hierarchy design D3): a
-/// top-level row rests on the level-1 fill, a row inside a well rests on the
-/// well's darker fill, and every tree row selects on the same raised fill. The
-/// tree root sets them, so a level below it paints through `row_fill` alone.
-pub(super) const TREE_TOKENS: &str = "--list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
+/// The Library list's own tokens, which the flat list and the tree list both set
+/// at their root: the list draws no rule over its first row (user request
+/// 2026-12-11), so the heading line with the filter and the rows meet without a
+/// line between them; and its fills (tree-list-visual-hierarchy design D3; user
+/// request 2026-12-14): a top-level row rests on the level-1 fill, a row inside
+/// a well rests on the well's darker fill, and every Library row, flat or tree,
+/// selects on the same raised fill. A row paints through `row_fill` alone.
+pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
 
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's

@@ -24,24 +24,19 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::GuiRowKey;
+use crate::window::components::list::RowExtra;
 use crate::window::components::list::host::{
-    ROW_GAP_PX, cluster, face_class, flat_title_block, row_fill, row_host_style, row_markers,
-    title, toggle_hover_end, trail_class, tree_row_thumb,
+    ROW_GAP_PX, cluster, face_class, flat_title_block, plain_trail, row_fill, row_host_style,
+    row_markers, title, toggle_hover_end, trail_class, trail_tone, tree_row_thumb,
 };
 use crate::window::components::list::row::LevelRow;
-use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::{RowPlay, episode_progress};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
-use crate::window::theme::{EfToken, canvas_var, ef_var};
+use crate::window::theme::canvas_var;
 
 use super::geometry::TREE_INSET_PX;
 use super::{TreeExtra, indent_px};
-
-/// The trailing meta's font size, in CSS pixels (design D2, D3): the tree's
-/// mono 11 px, the size its well facts, index, and duration read at.
-const META_FONT_PX: f32 = 11.0;
 
 /// A tree root row: the thumb, the title block, the trailing meta, and the
 /// row's marks, in the hover host.
@@ -93,9 +88,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The trailing meta (design D2, D3, D6): the root's grey at rest, and the
     // play state's own trail tone on a row that carries one.
-    let tone = row_play
-        .and_then(RowPlay::trail_tone)
-        .unwrap_or(ef_var(EfToken::Grey0));
+    let tone = trail_tone(row_play);
     let covered = !row.hover_actions.actions.is_empty();
     let class = trail_class(covered);
     let text_class = if row_play.is_some() {
@@ -103,7 +96,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     } else {
         class
     };
-    let text = trailing_meta(row, tone, text_class);
+    let text = plain_trail(row.cells.trailing.as_ref(), tone, text_class);
     let mark = play.and_then(RowPlay::mark_of_row);
     let trail = cluster(row_play, mark, class, text);
 
@@ -140,30 +133,4 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
             {actions}
         }
     }
-}
-
-/// The row's trailing meta (design D2, D3): the neutral row's trailing text in
-/// the tree's mono 11 px at `tone`. `class` carries the hover swap, so the meta
-/// steps aside for the row's own controls as every other row's text does. A leaf
-/// paints its duration through it too, so a root's meta and a leaf's duration
-/// cannot land at two sizes.
-pub(super) fn trailing_meta(
-    row: &ListRow<GuiRowKey, TreeExtra>,
-    tone: &str,
-    class: &'static str,
-) -> Option<Element> {
-    let trailing = row
-        .cells
-        .trailing
-        .as_ref()
-        .filter(|trailing| !trailing.text.is_empty())?;
-    let text = &trailing.text;
-    Some(rsx! {
-        span {
-            class: "{class}",
-            style: "font-size: {META_FONT_PX}px; color: {tone};",
-            "data-list-trailing": "{text}",
-            "{text}"
-        }
-    })
 }

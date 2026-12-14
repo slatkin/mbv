@@ -4,6 +4,8 @@
 //! The level's heights and its painters both read these, so a leaf button and
 //! the row the viewport lays it in cannot disagree.
 
+use crate::window::components::list::host::ROW_PADDING_PX;
+
 /// A tree's top-level row height, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2): the row's 32 px thumbnail inside
 /// the padding either side of it.
@@ -30,8 +32,9 @@ pub(in crate::window::components::list) const TREE_SPACER_HEIGHT: f32 = 12.0;
 
 /// A tree row's own left inset, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D1, D2): the one inset a band's label, a
-/// depth-0 root, and the well under either of them start at.
-pub(in crate::window::components::list) const TREE_INSET_PX: f32 = 14.0;
+/// depth-0 root, and the well under either of them start at. It is the base's
+/// row padding, so a flat row and a tree row start on one line.
+pub(in crate::window::components::list) const TREE_INSET_PX: f32 = ROW_PADDING_PX;
 
 /// The left inset of a tree row under a band, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D1, D2): the band's own inset plus one

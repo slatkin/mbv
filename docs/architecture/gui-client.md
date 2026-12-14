@@ -2613,11 +2613,18 @@ reveal, and the reorder boxes with the paint.
 
 `flat()` paints the top-level row of every flat destination
 (`gui-delineated-rows` design D1, D2): Home, the Emby lists, Audiobooks,
-Podcasts, and Feeds, and a flat list's rows at depth 0. The row is 56 px high
-with square corners, an 8 px inline padding, a 12 px gap, and a 1 px
-`--canvas-border` divider under it; the viewport's shell
-(`list/viewport/shell.rs`) paints the matching rule over the list's first row
-where a level asks for one. A tree paints its own rows instead
+Podcasts, and Feeds, and a flat list's rows at depth 0. It paints the tree root
+row's style (user request 2026-12-14): square corners, a 14 px inline padding
+(`host.rs`'s `ROW_PADDING_PX`, which the tree's `TREE_INSET_PX` reads), a
+12 px gap, no divider, and the trailing text in the mono 11 px `--ef-grey0`
+meta that a tree root and a tree leaf paint too (`plain_trail`, `trail_tone`).
+The flat list and the tree set the one `LIST_TOKENS` at their root, so a row of
+either rests on `--ef-bg0` and a selected row fills with `--ef-bg2`. The row's
+List layout keeps what is its own: the 56 px Compact row or the 112 px Large
+row, the art box, the Large description line, the Fact columns, and the
+Thumbnails grid. The viewport's shell (`list/viewport/shell.rs`) paints a rule
+over the list's first row where a level asks for one; the Library list asks for
+none. A tree paints its own rows instead
 (`tree/band.rs`, `tree/root.rs`, `tree/branch.rs`, `tree/leaf.rs`), at its own
 heights: a 32 px band, a 44 px root, a 30 px branch and a 30 px leaf, plus the
 well's 4 px above its first row and 8 px below its last, and a 12 px spacer

@@ -22,7 +22,7 @@
 //! row's own horizontal padding (design D8). Every width below is logical
 //! pixels. The row spends, before its first column:
 //!
-//! - its horizontal padding, `2 × ROW_PADDING_PX` — 16 px;
+//! - its horizontal padding, `2 × ROW_PADDING_PX` — 28 px;
 //! - the art thumb, `thumb_width(layout)` — 72 px in the Compact layout and
 //!   96 px in the Large one;
 //! - the title's minimum, `TITLE_MINIMUM_PX` — 200 px;
@@ -32,8 +32,8 @@
 //!
 //! and then one `ROW_GAP_PX` gap and one column width per shown column. The
 //! Description column fits at its minimum, because it takes the width the
-//! other columns leave. So a Compact row spends 324 px before its first column
-//! (16 + 72 + 200 + 12 + 24) and a Large one 348 px (16 + 96 + 200 + 12 + 24).
+//! other columns leave. So a Compact row spends 336 px before its first column
+//! (28 + 72 + 200 + 12 + 24) and a Large one 360 px (28 + 96 + 200 + 12 + 24).
 //!
 //! The Large layout's thumb is media-shaped, 64 × 96 px for a video item and
 //! 96 × 96 px for an audio one, and the fit is one fit for the whole list: it

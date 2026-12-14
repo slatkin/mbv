@@ -9,8 +9,11 @@
 //! paints the shared flat body. The host owns the cell layout (the art
 //! thumb, the number, the title, the subtitle, the typed facts, and the
 //! trailing text), the play mark through [`RowPlay`], the selection, marked,
-//! active, and striped fills, the divider, the hover, and the acts. It owns no
-//! tree look: the tree level paints its rows through its own painter.
+//! active, and striped fills, the hover, and the acts. It owns no tree look:
+//! the tree level paints its rows through its own painter. A flat row takes the
+//! tree root row's style — its insets, no divider, and its trailing meta — so a
+//! Library row reads the same on every screen, and only the row's List layout
+//! sets its height, its art box, and its description line.
 //!
 //! A level's own cells paint through its [`RowExtra`], which the host composes
 //! inside the row.
@@ -64,7 +67,7 @@ use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 // The shared parts a level's own painter reads: the cell layouts.
 pub(super) use cells::{
@@ -72,8 +75,10 @@ pub(super) use cells::{
 };
 pub(super) use thumb::{media_of, thumb_width, tree_row_thumb};
 
-/// The row box's left and right padding, in logical pixels (design D3).
-pub(super) const ROW_PADDING_PX: f32 = 8.0;
+/// The row box's left and right padding, in logical pixels (design D3; change
+/// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's
+/// depth-0 root, and a band's label start at.
+pub(super) const ROW_PADDING_PX: f32 = 14.0;
 
 /// The divider width under a row, in logical pixels (design D3). The colour is
 /// the `--list-row-divider` token.
@@ -209,11 +214,11 @@ fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>) -> Element {
     }
 }
 
-/// A top-level or flat row (design D3, D8): the art thumb, the title over its
-/// subtitle and typed facts, the Fact columns the level's fit gave it, the
-/// trailing end with the play mark's one place, and the row divider. The tree's
-/// own rows paint through the tree level, so this body's divider is the flat
-/// list's alone.
+/// A flat row (design D3, D8): the art thumb, the title over its subtitle and
+/// typed facts, the Fact columns the level's fit gave it, and the trailing end
+/// with the play mark's one place. It paints the tree root row's style: no
+/// divider, the shared inset, and the tree's trailing meta, so a flat list and
+/// a tree list read as one surface (user request 2026-12-14).
 fn flat<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
@@ -223,7 +228,7 @@ fn flat<Extra: RowExtra>(
 ) -> Element {
     let fill = row_fill(state, false);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
     let row_class = face_class(row.expandable);
     let play = row.play.as_ref();
@@ -272,7 +277,7 @@ fn flat<Extra: RowExtra>(
         } else {
             class
         };
-        let text = plain_trail(row.cells.trailing.as_ref(), &tone, text_class);
+        let text = plain_trail(row.cells.trailing.as_ref(), tone, text_class);
         cluster(row_play, mark, class, text)
     };
     let thumb = thumb::row_thumb(
@@ -283,11 +288,8 @@ fn flat<Extra: RowExtra>(
     );
     let extra = row.extra.paint(&row.cells);
     let host_style = match toggle_hover_end(row) {
-        Some(end) => format!(
-            "{} --row-hover-end: {end}px;",
-            row_host_style(&fill, ROW_DIVIDER_PX)
-        ),
-        None => row_host_style(&fill, ROW_DIVIDER_PX),
+        Some(end) => format!("{} --row-hover-end: {end}px;", row_host_style(&fill, 0.0)),
+        None => row_host_style(&fill, 0.0),
     };
     let mut reveal = reveal;
     let press = handlers.press;
@@ -506,11 +508,12 @@ pub(super) fn row_fill(state: RowState, nested: bool) -> String {
     }
 }
 
-/// The trailing text's tone (design D3, D4): the play state's trail tone on a
-/// played row, the muted tone otherwise.
-pub(super) fn trail_tone(play: Option<RowPlay>) -> String {
+/// The trailing text's tone (design D3, D4; change `tree-list-visual-hierarchy`
+/// design D3): the play state's trail tone on a played row, and the tree's meta
+/// grey otherwise, so a flat row's meta and a tree row's read alike.
+pub(super) fn trail_tone(play: Option<RowPlay>) -> &'static str {
     play.and_then(RowPlay::trail_tone)
-        .map_or_else(|| canvas_var("muted"), str::to_owned)
+        .unwrap_or(ef_var(EfToken::Grey0))
 }
 
 /// The row's trailing end (design D3, D8): a row that carries a play state
