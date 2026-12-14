@@ -434,6 +434,12 @@ impl GuiClientState {
                     app, self, &item_id, favourite,
                 );
             }
+            // A played-state write landed: this state's own copies of the
+            // item take the new pair by id, so a row the mark just changed
+            // repaints without waiting for the destination's next refetch.
+            ClientLibraryEffect::PlayedChanged { item_id, played } => {
+                crate::gui_core::gui_library::apply_played_change(self, &item_id, played);
+            }
             // A landed target retires its terminal failure mark, so a later
             // cache miss can fetch it again.
             ClientLibraryEffect::FeedTargetLanded { lib_idx, selection } => {

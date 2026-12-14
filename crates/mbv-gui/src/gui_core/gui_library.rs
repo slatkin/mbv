@@ -37,6 +37,7 @@ pub(crate) mod marks;
 mod music;
 pub(super) mod neutral_common;
 mod pick;
+mod played;
 pub(crate) mod podcasts;
 mod podcasts_projection;
 mod projection;
@@ -118,6 +119,7 @@ pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
 pub use self::music::{GuiMusicArtistPagePick, MusicRowTarget};
+pub(crate) use self::played::apply_played_change;
 
 pub(crate) use self::pick::Pick;
 use self::podcasts::GuiPodcastsCollectionSite;

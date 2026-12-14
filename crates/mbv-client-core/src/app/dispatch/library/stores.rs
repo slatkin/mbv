@@ -57,4 +57,10 @@ pub enum ClientLibraryEffect {
     /// the item's library's favourites fetches that list again so a row the
     /// user unfavourited leaves it.
     FavouriteChanged { item_id: String, favourite: bool },
+    /// A played-state write landed (the shared `context_set_played` /
+    /// `toggle_watched_item` mark): the Client's own copies of the item take
+    /// `played` and drop the resume position, the pair the server now holds —
+    /// the server clears the resume position on either mark — so a row the
+    /// mark just changed repaints without a refetch.
+    PlayedChanged { item_id: String, played: bool },
 }

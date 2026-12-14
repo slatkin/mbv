@@ -1,10 +1,33 @@
 use super::{make_app_stub, make_item};
 use crate::app::ContextAction;
+use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::service_runtime::EmbyRuntime;
 use mbv_emby::EmbyClient;
 use mbv_net::mock_http::MockHttp;
 use std::sync::{Arc, Mutex};
+
+/// The recorded played effects of the mock stores a played-mark test passes:
+/// what the write landing raised, in raise order.
+#[derive(Default)]
+struct RecordedPlayedEffects(Vec<(String, bool)>);
+
+impl ClientLibraryStores for RecordedPlayedEffects {
+    fn wants_feed_target(
+        &self,
+        _app: &crate::app::App,
+        _lib_idx: usize,
+        _target: &crate::app::FeedHomeVideoSelection,
+    ) -> bool {
+        false
+    }
+
+    fn apply(&mut self, _app: &mut crate::app::App, effect: ClientLibraryEffect) {
+        if let ClientLibraryEffect::PlayedChanged { item_id, played } = effect {
+            self.0.push((item_id, played));
+        }
+    }
+}
 
 /// The mock-Emby app plus its owner command receiver: an answered local
 /// owner must hold the channel open, because the played-state propagation
@@ -65,6 +88,39 @@ fn context_played_mark_propagates_the_new_state_to_the_owner_queue() {
         }]),
         "the mark must reach the owner queue as one apply-progress update"
     );
+}
+
+/// An accepted Emby mark flips the App-held browse copy in place and raises
+/// [`ClientLibraryEffect::PlayedChanged`] through the Client's own stores
+/// (the favourites design D4 model), so a row the mark just changed repaints
+/// without waiting for the refetch the mark also starts. The server clears
+/// the resume position on either mark, so the held pair is `(played, 0)` —
+/// a row's derivation shows `Played`, never a stale `Active` resume state.
+#[test]
+fn context_played_mark_flips_the_held_copy_and_raises_the_store_effect() {
+    let http = MockHttp::new();
+    http.respond(200, "");
+    let (mut app, _cmd_rx) = app_with_mock_emby(&http);
+    crate::push_movies_library_for_test(&mut app);
+    app.libs[0].nav_stack[0].items[0].id = "movie".into();
+    app.libs[0].nav_stack[0].items[0].playback_position_ticks =
+        30 * mbv_emby_model::TICKS_PER_SECOND;
+    let mut stores = RecordedPlayedEffects::default();
+    app.tab = mbv_ui_model::tab_selection::TabSelection::Feeds;
+
+    app.execute_context_action_with_stores(
+        Some(ContextAction::MarkPlayed("movie".into())),
+        None,
+        Some(&mut stores),
+    );
+
+    let held = &app.libs[0].nav_stack[0].items[0];
+    assert!(held.played, "the held copy takes the mark");
+    assert_eq!(
+        held.playback_position_ticks, 0,
+        "the server cleared the resume position"
+    );
+    assert_eq!(stores.0, vec![("movie".to_string(), true)]);
 }
 
 #[test]

@@ -21,15 +21,19 @@ impl App {
         }]);
     }
 
+    /// The manual played-state mark one context-menu entry or selection
+    /// target raises. Returns whether the Service write landed, so a
+    /// selection loop knows which targets raise the store effect.
     pub(super) fn context_set_played(
         &mut self,
         item_id: &str,
         played: bool,
         lib_idx: Option<usize>,
-    ) {
+        stores: Option<&mut dyn ClientLibraryStores>,
+    ) -> bool {
         let Some(client) = self.emby_client() else {
             self.flash("Emby is unavailable".into(), ToastSeverity::Warning);
-            return;
+            return false;
         };
         let client = client.lock().unwrap();
         let result = if played {
@@ -41,6 +45,18 @@ impl App {
         match result {
             Ok(()) => {
                 self.propagate_emby_played_to_queue(item_id, played);
+                // The write landed: flip every held copy in place (the
+                // favourites design D4 model) and raise the Client's own
+                // stores through `stores`, so a row the mark just changed
+                // repaints without waiting for the refetch below.
+                self.flip_played_held_copies(item_id, played);
+                self.apply_library_effects(
+                    stores,
+                    &[ClientLibraryEffect::PlayedChanged {
+                        item_id: item_id.to_string(),
+                        played,
+                    }],
+                );
                 if let Some(lib_idx) = lib_idx
                     && played
                 {
@@ -62,11 +78,15 @@ impl App {
                 } else if let Some(lib_idx) = lib_idx {
                     self.refresh_lib(lib_idx);
                 }
+                true
             }
-            Err(e) => self.flash(
-                format!("Couldn't update play status: {e}"),
-                ToastSeverity::Error,
-            ),
+            Err(e) => {
+                self.flash(
+                    format!("Couldn't update play status: {e}"),
+                    ToastSeverity::Error,
+                );
+                false
+            }
         }
     }
 
@@ -108,6 +128,56 @@ impl App {
                 format!("Couldn't update favourite: {e}"),
                 ToastSeverity::Error,
             ),
+        }
+    }
+
+    /// Set `played` and clear the resume position on every App-held
+    /// `EmbyItem` with `item_id` (the favourites design D4 model): the TUI
+    /// browse levels, the Home Continue Watching content and the Home
+    /// Recently added store, the cached series details the Shows tree reads
+    /// (`series_detail_item`), and the album track cache. Queue items stay
+    /// untouched (design D2). The server clears the resume position on both
+    /// a played and an unplayed mark, so the pair is `(played, 0)` either
+    /// way — a row's derivation shows `Played`, never a stale `Active`
+    /// resume state.
+    fn flip_played_held_copies(&mut self, item_id: &str, played: bool) {
+        let flip = |item: &mut EmbyItem| {
+            if item.id == item_id {
+                item.played = played;
+                item.playback_position_ticks = 0;
+            }
+        };
+        for lib in &mut self.libs {
+            for level in &mut lib.nav_stack {
+                for item in &mut level.items {
+                    flip(item);
+                }
+            }
+        }
+        for item in &mut self.home_content.continue_items {
+            flip(item);
+        }
+        for items in self.home_recently_added.values_mut() {
+            for item in items {
+                if let mbv_queue::QueueItem::Emby(emby) = item {
+                    flip(emby);
+                }
+            }
+        }
+        for detail in self.series_detail_cache.values_mut() {
+            for item in &mut detail.seasons {
+                flip(item);
+            }
+            for episodes in detail.episodes.values_mut() {
+                for item in episodes {
+                    flip(item);
+                }
+            }
+        }
+        for tracks in self.album_tracks_cache.values_mut() {
+            for item in tracks {
+                flip(item);
+            }
         }
     }
 
@@ -294,6 +364,10 @@ impl App {
         match result {
             Ok(()) => {
                 self.propagate_emby_played_to_queue(&item.id, !item.played);
+                // The write landed: flip every held copy in place, so the
+                // row the toggle just changed repaints without waiting for
+                // the refetch below.
+                self.flip_played_held_copies(&item.id, !item.played);
                 if !item.played {
                     self.remove_watched_item_from_library(lib_idx, &item.id);
                 }

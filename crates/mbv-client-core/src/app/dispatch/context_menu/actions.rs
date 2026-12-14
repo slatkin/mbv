@@ -1,7 +1,7 @@
 pub(in crate::app) mod emby_writes;
 
 use crate::app::PlayOrigin;
-use crate::app::dispatch::library::stores::ClientLibraryStores;
+use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{
     App, ContextAction, PanelFocus, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep,
@@ -10,6 +10,27 @@ use mbv_emby_model::EmbyItem;
 use mbv_queue::QueueItem;
 use mbv_ui_model::context_menu::{AudiobookshelfMenuTarget, BulkRemoveTarget};
 use rand::seq::SliceRandom;
+
+/// The played-write effects of one selection mark: every id whose Service
+/// write landed raises one [`ClientLibraryEffect::PlayedChanged`] through
+/// `stores`. The write itself runs per id with no stores — a
+/// `Option<&mut dyn ...>` cannot serve a reborrow per loop iteration — so
+/// the Client's own copies take the flips in one pass after the loop.
+fn apply_played_changed_effects(
+    app: &mut App,
+    stores: Option<&mut dyn ClientLibraryStores>,
+    landed: Vec<String>,
+    played: bool,
+) {
+    if landed.is_empty() {
+        return;
+    }
+    let effects: Vec<ClientLibraryEffect> = landed
+        .into_iter()
+        .map(|item_id| ClientLibraryEffect::PlayedChanged { item_id, played })
+        .collect();
+    app.apply_library_effects(stores, &effects);
+}
 
 impl App {
     /// Relay an accepted manual played-state mark into the Player owner's
@@ -77,14 +98,14 @@ impl App {
         &mut self,
         action: Option<ContextAction>,
         cw_item: Option<EmbyItem>,
-        stores: Option<&mut dyn ClientLibraryStores>,
+        mut stores: Option<&mut dyn ClientLibraryStores>,
     ) {
         // The shell dismisses the mounted ContextMenu component; this only
         // dispatches the chosen action (task 5.3c).
         let lib_idx = self.context_menu_lib_idx();
         let action = self.execute_context_visual_action(action);
-        let action = self.execute_context_selection_action(action, lib_idx);
-        let action = self.execute_context_library_action(action, cw_item, lib_idx, stores);
+        let action = self.execute_context_selection_action(action, lib_idx, &mut stores);
+        let action = self.execute_context_library_action(action, cw_item, lib_idx, &mut stores);
         let action = self.execute_context_queue_and_feed_action(action);
         self.execute_context_navigation_action(action);
     }
@@ -118,6 +139,7 @@ impl App {
         &mut self,
         action: Option<ContextAction>,
         lib_idx: Option<usize>,
+        stores: &mut Option<&mut dyn ClientLibraryStores>,
     ) -> Option<ContextAction> {
         match action {
             Some(ContextAction::PlaySelection(items)) => {
@@ -188,15 +210,19 @@ impl App {
                 None
             }
             Some(ContextAction::MarkPlayedSelection(ids)) => {
-                for id in ids {
-                    self.context_set_played(&id, true, lib_idx);
-                }
+                let landed: Vec<String> = ids
+                    .into_iter()
+                    .filter(|id| self.context_set_played(id, true, lib_idx, None))
+                    .collect();
+                apply_played_changed_effects(self, stores.take(), landed, true);
                 None
             }
             Some(ContextAction::MarkUnplayedSelection(ids)) => {
-                for id in ids {
-                    self.context_set_played(&id, false, lib_idx);
-                }
+                let landed: Vec<String> = ids
+                    .into_iter()
+                    .filter(|id| self.context_set_played(id, false, lib_idx, None))
+                    .collect();
+                apply_played_changed_effects(self, stores.take(), landed, false);
                 None
             }
             // Home mixed-Service selection actions (spec `home-latest-sections`,
@@ -229,7 +255,7 @@ impl App {
         action: Option<ContextAction>,
         cw_item: Option<EmbyItem>,
         lib_idx: Option<usize>,
-        stores: Option<&mut dyn ClientLibraryStores>,
+        stores: &mut Option<&mut dyn ClientLibraryStores>,
     ) -> Option<ContextAction> {
         match action {
             Some(ContextAction::Play) => {
@@ -273,19 +299,19 @@ impl App {
                 None
             }
             Some(ContextAction::MarkPlayed(id)) => {
-                self.context_set_played(&id, true, lib_idx);
+                self.context_set_played(&id, true, lib_idx, stores.take());
                 None
             }
             Some(ContextAction::MarkUnplayed(id)) => {
-                self.context_set_played(&id, false, lib_idx);
+                self.context_set_played(&id, false, lib_idx, stores.take());
                 None
             }
             Some(ContextAction::Favourite(id)) => {
-                self.context_set_favourite(&id, true, stores);
+                self.context_set_favourite(&id, true, stores.take());
                 None
             }
             Some(ContextAction::Unfavourite(id)) => {
-                self.context_set_favourite(&id, false, stores);
+                self.context_set_favourite(&id, false, stores.take());
                 None
             }
             Some(ContextAction::RemoveFromContinueWatching) => {
