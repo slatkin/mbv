@@ -81,16 +81,16 @@ fn season_row_of(app: &mut App, season_id: &str) -> GuiListRowFrame {
 
 /// Contract (task 3.1, design D10): an album row subtitles its year and paints
 /// its facts — the track count and total time — only once its tracklist lands.
+/// The collection holds two albums, because a one-album artist is flattened into
+/// its album and paints no album row (design D9).
 #[test]
 fn an_album_row_subtitles_its_year_and_facts_wait_for_its_total() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_stored_groups(
-        vec![stored_album(
-            "alb-ill",
-            "Licensed to Ill",
-            "Beastie Boys",
-            1986,
-        )],
+        vec![
+            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
+            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 1989),
+        ],
         Vec::new(),
     );
     let before = album_row_of(&mut app, HIPHOP, "alb-ill");

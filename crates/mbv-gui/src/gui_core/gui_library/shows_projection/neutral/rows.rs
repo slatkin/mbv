@@ -71,6 +71,12 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
             .iter()
             .map(|row| item_row(favourite_row_id(&row.id), row, true)),
     );
+    // The gap between the Favourites section and the letters (design D10): it
+    // follows the section's rows and is pushed only when a letter section
+    // follows, so a library with no series paints no gap.
+    if !projection.series.is_empty() {
+        rows.push(spacer_row());
+    }
     for (letter, series) in by_letter(&projection.series) {
         rows.push(section_row(
             GuiShowsSection::Letter(letter),
@@ -121,6 +127,35 @@ fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) 
     }
 }
 
+/// The gap between the Favourites section and the first letter section (design
+/// D10): a `Spacer` row, which paints no cell, takes no press, and opens
+/// nothing.
+fn spacer_row() -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new("shows-spacer:letters".to_string()),
+        role: GuiRowRole::Spacer,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: String::new(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
 /// A section's child count as its trailing cell, or `None` while it holds no
 /// child.
 fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
@@ -147,9 +182,37 @@ fn recent_trailing(projection: &GuiShowsProjection) -> Option<GuiMetaSegmentFram
     })
 }
 
-/// One series with its seasons and their loaded episodes, under one section.
+/// One series with its seasons and their loaded episodes, under one section. A
+/// series whose landed detail holds exactly one season is flattened (design
+/// D9): its row stands for that season, and the season's episodes hang one
+/// depth under the series with no season row between them. A series whose
+/// detail has not landed, and a series with two seasons or more, keeps its
+/// season rows.
 fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &GuiShowsSeries) {
-    rows.push(series_row(branch, series));
+    if let [season] = series.seasons.as_slice() {
+        rows.push(series_row(
+            branch,
+            series,
+            flattened_trailing(series, season),
+            opens_to_episodes(season),
+        ));
+        rows.extend(
+            season
+                .episodes
+                .iter()
+                .flatten()
+                .map(|episode| tree_episode_row(branch, episode, 2)),
+        );
+        return;
+    }
+    rows.push(series_row(
+        branch,
+        series,
+        series
+            .season_count
+            .map(|count| child_count_segment(count, "season")),
+        series.expandable,
+    ));
     for season in &series.seasons {
         rows.push(season_row(branch, series, season));
         rows.extend(
@@ -157,15 +220,46 @@ fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &Gu
                 .episodes
                 .iter()
                 .flatten()
-                .map(|episode| tree_episode_row(branch, episode)),
+                .map(|episode| tree_episode_row(branch, episode, 3)),
         );
     }
 }
 
-/// One series row under a section: it opens to show its seasons, carries its
-/// art thumb, and paints its season count. A series is a collection,
-/// so its hover offers play, enqueue, and shuffle.
-fn series_row(branch: ShowsBranch, series: &GuiShowsSeries) -> GuiListRowFrame {
+/// A flattened series row's trailing cell (design D9): the one season's episode
+/// count when it is known, else that season's count.
+fn flattened_trailing(
+    series: &GuiShowsSeries,
+    season: &GuiShowsSeasonNode,
+) -> Option<GuiMetaSegmentFrame> {
+    season
+        .episode_count
+        .map(|count| child_count_segment(count, "episode"))
+        .or_else(|| {
+            series
+                .season_count
+                .map(|count| child_count_segment(count, "season"))
+        })
+}
+
+/// Whether a season opens to its episodes: a season whose episode load has not
+/// landed counts as expandable, so its open asks the core for them; a landed
+/// season with no episode paints no open control.
+fn opens_to_episodes(season: &GuiShowsSeasonNode) -> bool {
+    season
+        .episodes
+        .as_ref()
+        .is_none_or(|episodes| !episodes.is_empty())
+}
+
+/// One series row under a section: it opens to show its children, carries its
+/// art thumb, and paints the trailing cell it is given. A series is a
+/// collection, so its hover offers play, enqueue, and shuffle.
+fn series_row(
+    branch: ShowsBranch,
+    series: &GuiShowsSeries,
+    trailing: Option<GuiMetaSegmentFrame>,
+    expandable: bool,
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(series_row_id(branch, &series.id)),
         role: GuiRowRole::Root,
@@ -175,9 +269,7 @@ fn series_row(branch: ShowsBranch, series: &GuiShowsSeries) -> GuiListRowFrame {
             title: series.title.clone(),
             subtitle: None,
             facts: Vec::new(),
-            trailing: series
-                .season_count
-                .map(|count| child_count_segment(count, "season")),
+            trailing,
         },
         columns: Vec::new(),
         description: None,
@@ -188,14 +280,14 @@ fn series_row(branch: ShowsBranch, series: &GuiShowsSeries) -> GuiListRowFrame {
             &GuiRowArtFrame::from(&series.art),
             GuiRowMediaKindFrame::from(series.media),
         )),
-        expandable: series.expandable,
+        expandable,
         hover_actions: GuiRowActionsFrame {
             actions: vec![
                 GuiRowActionId::Play,
                 GuiRowActionId::Enqueue,
                 GuiRowActionId::Shuffle,
             ],
-            toggle: series.expandable,
+            toggle: expandable,
         },
     }
 }
@@ -210,10 +302,7 @@ fn season_row(
     series: &GuiShowsSeries,
     season: &GuiShowsSeasonNode,
 ) -> GuiListRowFrame {
-    let expandable = season
-        .episodes
-        .as_ref()
-        .is_none_or(|episodes| !episodes.is_empty());
+    let expandable = opens_to_episodes(season);
     GuiListRowFrame {
         key: GuiRowKey::new(season_row_id(branch, &series.id, &season.id)),
         role: GuiRowRole::Branch,
@@ -256,14 +345,20 @@ fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
         .collect()
 }
 
-/// One episode row of the tree: a leaf at depth three, with the number and the
-/// runtime in the number and trailing cells, and the carried played or resume
-/// state. The tree paints no playing mark, so its rows are never the playing row.
-fn tree_episode_row(branch: ShowsBranch, episode: &GuiShowsEpisodeRow) -> GuiListRowFrame {
+/// One episode row of the tree: a leaf under its season, or one depth under a
+/// flattened series that keeps no season row (design D9), with the number and
+/// the runtime in the number and trailing cells, and the carried played or
+/// resume state. The tree paints no playing mark, so its rows are never the
+/// playing row.
+fn tree_episode_row(
+    branch: ShowsBranch,
+    episode: &GuiShowsEpisodeRow,
+    depth: usize,
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
         role: GuiRowRole::Leaf,
-        depth: 3,
+        depth,
         cells: GuiRowCellsFrame {
             number: Some(episode.number.to_string()),
             title: episode.name.clone(),

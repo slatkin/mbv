@@ -159,7 +159,9 @@ const HIPHOP_PREFIX: &str = "collection:grp-hiphop/";
 /// Every tree row that stands for an item is keyed by that item's id inside its
 /// collection, never by its position: the seeded artists, albums, and tracks
 /// each appear once under their own encoding, in tree order, and the group's
-/// collection row heads them.
+/// collection row heads them. Beastie Boys holds one album, so its row is
+/// flattened into that album and the album paints no row of its own (design
+/// D9); De La Soul holds two and keeps its album rows.
 #[test]
 fn the_music_tree_keys_every_row_by_its_item() {
     let (_test, section) = music_frames_core(two_artists(), &[("alb-ill", &ILL_TRACKS)]);
@@ -178,7 +180,6 @@ fn the_music_tree_keys_every_row_by_its_item() {
         item_keys,
         [
             "artist:fallback:Beastie Boys",
-            "album:alb-ill",
             "track:trk-rhymin",
             "track:trk-slow",
             "artist:fallback:De La Soul",

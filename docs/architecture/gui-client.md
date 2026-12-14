@@ -2458,7 +2458,7 @@ one handling:
 | No `text-overflow: ellipsis` | boxes that need an ellipsis | `Truncate` (`src/window/truncate.rs`) measures the text and cuts it with `…` |
 | `:has()` is not a valid selector; one invalid selector drops its whole selector list | the shared hover rule in `assets/app.css` | Never use `:has()`. Mark the element (`data-hover-frame`) and select the marker. `a_filled_button_paints_the_hover_veil_under_the_pointer` guards the hover rule. |
 | An inset `box-shadow` with a spread past half the box paints nothing (the renderer takes `rect.abs()` of the inverted hole) | the hover veil | The veil is a one-colour `linear-gradient` in `background-image` with `!important`, not a `box-shadow`. |
-| An inset `box-shadow` averages the four corner radii, and a soft edge needs an alpha colour (blitz-paint 0.3.0-beta.4, `draw_inset_box_shadow`) | the leaf well of the GUI trees | The well's depth cues are solid 1 px edge lines on the well's top and bottom edges (design R1 of `gui-tree-row-roles`). |
+| An inset `box-shadow` averages the four corner radii, and a soft edge needs an alpha colour (blitz-paint 0.3.0-beta.4, `draw_inset_box_shadow`) | `1px` inset rings, and no longer the leaf well of the GUI trees | The well's depth is its solid `--ef-bg-dim` fill on the level's surface, with no shadow, no alpha, and no edge line (design D3, D7 of `tree-list-visual-hierarchy`). |
 | No container queries (`cq*` units) | the player stage's control-row scale | The window measures the stage and sets `--player-scale` (design D3 of `gui-art-player-overlay`). |
 | An animation repaints the whole window | `animate-spin`, `transition` classes | Accepted. They run only while shown. |
 | No `NetHandler` error callback | artwork misses | The net provider sends `ArtEvent::Failed` (`src/window/net.rs`) |
@@ -2581,46 +2581,67 @@ the pressed season's section once.
 ### The top-level Library row and its art
 
 `RowHost`
-(`crates/mbv-gui/src/window/components/list/host.rs`) is the one row painter of
-every list, and the three GUI trees — the Music artist→album→track tree, the
+(`crates/mbv-gui/src/window/components/list/host.rs`) is the one row host of
+every list: it paints the row's cell box, its markers, and its handlers, and a
+level's sealed `paint_row` hook takes a row's own look. The three GUI trees —
+the Music artist→album→track tree, the
 Shows section→series→season→episode tree, and the Playlists playlist→item tree —
 are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
-whose role is `Root`, `Branch`, or `Leaf`, beside the level's `Heading`,
-`Spacer`, and `Field` rows. The host paints the structural rows and the shared
-`flat()` body, and the level paints its own two roles through its sealed
-`paint_row` hook: `branch()` (`list/library/tree/branch.rs`) for a nested
-parent and `leaf()` (`list/library/tree/leaf.rs`) for a nested leaf, with
-`row_rails` (`list/host/rails.rs`) and the one `TreeRail` part
-(`crates/mbv-gui/src/window/components/tree_rail.rs`) for the rails. A
-destination supplies its hook prefix (`data-library-<attr>-*`), its text, its
-thumb, and its handlers, and never restates the look.
+whose role is `Collection`, `Root`, `Branch`, or `Leaf`, beside the level's
+`Heading`, `Spacer`, and `Field` rows. The host paints the structural rows, and
+the level paints its own four roles through that hook:
+`band()` (`list/library/tree/band.rs`) for a top-level row, `root()`
+(`tree/root.rs`) for a row one level under it, `branch()` (`tree/branch.rs`)
+for a row in the well that opens, and `leaf()` (`tree/leaf.rs`) for a row in the
+well that does not. A tree paints no rail and no row divider on any of its rows:
+the depth reads from the surface a row sits on and the indent it starts at. A
+destination supplies its hook prefix (`data-library-<attr>-*`), its text,
+its thumb, and its handlers, and never restates the look.
 
 The tree facts a painted row carries come from `painted()`
 (`crates/mbv-gui/src/window/components/list/library/tree/paint.rs`), which
 walks the frame under the open set, the filter, and the rename draft, and they
-ride in the row's `TreeExtra` as `TreeRowFacts`: a branch row carries its
-position among the painted branch rows under one root (`Branch { sibling }`),
-and a leaf row carries its place in the painted run of leaves (`Leaf { well }`,
-a `WellEdge` of `Only`, `First`, `Middle`, or `Last`). The viewport reads the
+ride in the row's `TreeExtra::Item`: a branch row carries its position among the
+painted branch rows under one root (`sibling`), every well row carries its place
+in the painted run of rows in one well (`well`, a `WellEdge` of `Only`, `First`,
+`Middle`, or `Last`), and a well row also carries the inset its root starts at
+and whether its nearest row above is a branch (`inset`, `under_branch`). A run
+ends at the next row that is not in the well, never at a depth change, so one
+well holds a season and the season's episodes. The viewport reads the
 row height through `RowHeights::of`, so the facts reach the scroll, the
 reveal, and the reorder boxes with the paint.
 
-`flat()` paints the top-level row of every destination (`gui-delineated-rows`
-design D1, D2): Home, the Emby lists, the Music collection rows, the Shows section,
-series, and Recent and Upcoming rows, Audiobooks, Podcasts, and Feeds, and a flat
-list's rows at depth 0. The row is 56 px high with square corners, an 8 px
-inline padding, a 12 px gap, and a 1 px `--canvas-border` divider under it;
-the viewport's shell (`list/viewport/shell.rs`) paints the matching rule over
-the list's first row, so the list frame has one top rule in every destination.
+`flat()` paints the top-level row of every flat destination
+(`gui-delineated-rows` design D1, D2): Home, the Emby lists, Audiobooks,
+Podcasts, and Feeds, and a flat list's rows at depth 0. It paints the tree root
+row's style (user request 2026-12-14): square corners, a 14 px inline padding
+(`host.rs`'s `ROW_PADDING_PX`, which the tree's `TREE_INSET_PX` reads), a
+12 px gap, no divider, and the trailing text in the mono 11 px `--ef-grey0`
+meta that a tree root and a tree leaf paint too (`plain_trail`, `trail_tone`).
+The flat list and the tree set the one `LIST_TOKENS` at their root, so a row of
+either rests on `--ef-bg0` and a selected row fills with `--ef-bg2`. The row's
+List layout keeps what is its own: the 56 px Compact row or the 112 px Large
+row, the art box, the Large description line, the Fact columns, and the
+Thumbnails grid. The viewport's shell (`list/viewport/shell.rs`) paints a rule
+over the list's first row where a level asks for one; the Library list asks for
+none. A tree paints its own rows instead
+(`tree/band.rs`, `tree/root.rs`, `tree/branch.rs`, `tree/leaf.rs`), at its own
+heights: a 32 px band, a 44 px root, a 30 px branch and a 30 px leaf, plus the
+well's 4 px above its first row and 8 px below its last, and a 12 px spacer
+between two groups of rows. A tree paints no divider under any of them.
 
-The thumb is a 72 × 40 box on `--canvas-well`: a landscape image cover-fills
-it, a square or portrait image shows whole at the box's height, centred, on no
-fill, with rounded corners, and a row with
-no image paints the media kind's `EighthNotes` or `MonitorPlay` icon on
-`--canvas-muted`. The row's resume percent paints in 3 px along the box's
+A flat row's thumb is the 72 × 40 box of the Compact layout, on
+`--canvas-well` (`host/thumb.rs`'s `row_thumb`), or the item's own shape in the
+Large layout: 64 × 96 for video and 96 × 96 for audio. A landscape image
+cover-fills the Compact box, a square or portrait image shows whole at the box's
+height, centred, on no fill, with rounded corners, and a Large box always
+cover-fills. A row with no image paints the media kind's `EighthNotes` or
+`MonitorPlay` icon on `--canvas-muted`. A tree root's thumb is the tree's own
+58 × 32 box (`tree_row_thumb`), which always cover-fills the image whatever
+shape it was fetched in. The row's resume percent paints in 3 px along the box's
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
-paints a progress run under itself. A top-level tree node — a Music collection row
-or a Shows series row — also names its open state (`gui-tree-double-click`
+paints a progress run under itself. A top-level tree node — a Music collection
+row or a Shows series row — also names its open state (`gui-tree-double-click`
 design D1 to D3). A press on a tree parent row picks it and opens or closes
 nothing; its double-click opens the row when it is closed and closes it when
 it is open, and plays nothing. A double-click on a leaf row still plays the
@@ -2630,24 +2651,23 @@ playlist take the same press, the same double-click, and the same
 `aria-expanded`, while a leaf row — a track, an episode, or a playlist item —
 takes none of them: a press on it picks it, and no open state belongs to it.
 
-The child rows of an open parent paint as one group, and the group is per-row
+The rows under one open top-level row paint as one well, and the well is per-row
 paint, because the viewport paints only the rows in view: each row paints its
-own segment, and the segments of adjacent rows meet. The open root carries
-the bright 3 px open rail at the list's left edge, and every row of its
-subtree — a branch row, a leaf row's outer strip, and a draft `Field` row
-under the parent — carries the muted 3 px group rail at the same edge,
-through the one `TreeRail` part with its `Open` and `Group` tones. The
-rail stays whole under any scroll because the segments meet. A branch row
-that is the group's last row paints the root's 1 px `--list-row-divider` in
-place of the divider the root gave up (the row's `SubtreeFacts`, derived from
-the rows' depths in `list/host/rails.rs`), so the group ends with the line the
-top-level rows keep. A leaf row that is the group's last row paints no such
-divider: the leaf well's own edge lines already close the group.
+own strip and its own segment, and the segments of adjacent rows meet. The strip
+is the level's own fill (`--ef-bg0`) around the well, and it holds the row's
+inset; the segment inside it is the well's fill (`--ef-bg-dim`). The well's
+first row keeps the strip's 4 px of `--ef-bg0` padding above it, and its last row
+keeps 4 px of well fill and then 4 px of `--ef-bg0` below it, so the well closes
+on its lower surface rather than on the row's own line. No rail, no divider, and
+no edge line paints on a tree row at any depth (`tree-list-visual-hierarchy`
+design D1, D3, D7).
 
-`branch()` paints the nested parent row — a Music album, a Shows season — as
-a 42 px row on the group fill: the flat colour
-[Branch swatch](../../CONTEXT.md#branch-swatch-gui), the title
-over one facts line, and the state mark at the trailing end. The colour comes
+`branch()` paints the nested parent row — a Music album, a Shows season — as one
+30 px line of the well: the flat colour
+[Branch swatch](../../CONTEXT.md#branch-swatch-gui), the title, and one facts
+line, in the well's fill. The open state reads from the title alone:
+`--canvas-heading` at weight 500 while the row is open and `--canvas-text` at
+400 while it is closed, and the row paints no state mark. The colour comes
 from the swatch module (`src/window/swatch.rs`) through `swatch_var`: the five
 tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the first
 five siblings, and the cycle restarts at swatch 2, so orange is never followed
@@ -2658,25 +2678,23 @@ so a scroll never changes a row's colour, and a filter never repaints a
 swatch. The facts line carries the row's secondary facts: a Music album
 its year, and an open album also its track count and total time once its
 tracklist has loaded; an open Shows season its episode count once its
-episodes have landed. The state mark is a `ChevronRight` when the row is
-closed and a `ChevronDown` when it is open, and a branch with
-`expandable: false` paints none.
+episodes have landed. It sits at the row's right end, it shrinks, and it takes
+at most half the row, so a long line is cut with an ellipsis and the title keeps
+the other half.
 
 `leaf()` paints the nested leaf row — a Music track, a Shows episode, a
-Playlists item — as one segment of the [Leaf well](../../CONTEXT.md#leaf-well-gui), the recessed block that
-holds the leaf rows of one open parent inside the parent's group. The well is
-per-row segments like the group: an outer strip in the group fill with the
-group rail, and the recessed well segment inside the strip, whose corners
-round on the run's first and last rows and whose depth cues are solid 1 px
-lines — a darker line on the well's top edge and the root divider's lighter
-line on its bottom edge, with a 1 px separator between two leaf rows and none
-above the first or below the last. A leaf row's height is the 28 px row plus
-4 px above a `First` or `Only` leaf and 6 px below a `Last` or `Only` leaf,
-read through `RowHeights::of`, so the gaps reach the scroll and the reveal.
+Playlists item — as one segment of the [Leaf well](../../CONTEXT.md#leaf-well-gui),
+the recessed block under an open top-level row. The well is per-row segments,
+as above: an outer strip in the level's fill, and the well's segment inside it
+with no radius, no shade, no lip, and no inner rule, so the well's fill and the
+row's inset are the whole depth cue. A leaf row's height is the 30 px row plus
+4 px above a `First` or `Only` row and 8 px below a `Last` or `Only` row,
+read through `RowHeights::of`, so the gaps reach the scroll and the reveal. A
+leaf whose parent is a branch starts its content 24 px in — the branch's swatch
+and the gap after it — so a branch and its leaves start their text on one line.
 The Playlists tree has no branch level, and the same `leaf()` paints its well
 directly under the open root. A parent row keeps no spacer where a child row
-stood, and the content of a branch row and of its leaves starts on the
-swatch's line, so a branch and its leaves start their text on one line.
+stood.
 
 Under the pointer, a Library row reveals the shared `RowHoverActions` part
 (`crates/mbv-gui/src/window/components/row_hover_actions.rs`,
@@ -2800,10 +2818,12 @@ jump, so a target lands below the band and never under it.
 
 The collection rows carry the `Collection` role at depth 0. The tree painter
 treats one as an item row for the filter and the open chain, resets the
-swatch, well, and sibling counts on it. A collection row has no painter of
-its own: it paints through the same flat row painter as a top-level `Root`
-row, with the same box, divider, title style, and open rail, and with no art.
-The artist roots inside an open collection keep their own join and tray. A `Collection` row drops a pending letter `Heading` before
+swatch, well, and sibling counts on it. A collection row paints through its own
+band painter (`list/library/tree/band.rs`), not the flat row painter: a 32 px
+row above a 2 px gap, with the open-state chevron, the label upper-cased in the
+mono face, and the row's own count directly after the label, and with no art.
+The band paints no rail and no divider. The artist roots inside an open
+collection indent under the band, one step in from the band's text. A `Collection` row drops a pending letter `Heading` before
 it paints, so the last letter of a closed collection never paints above the
 next collection row.
 

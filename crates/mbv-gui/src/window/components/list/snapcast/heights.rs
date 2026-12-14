@@ -26,6 +26,9 @@ const CARD_GAP: f32 = 14.0;
 pub(super) fn snapcast_heights() -> RowHeights {
     RowHeights {
         root: GROUP_ROW_HEIGHT,
+        // The screen paints no collection band; a band heads a group of
+        // top-level rows at the height the group's own rows paint.
+        collection: GROUP_ROW_HEIGHT,
         branch: GROUP_ROW_HEIGHT,
         leaf: CLIENT_ROW_HEIGHT,
         heading: HEADING_ROW_HEIGHT,

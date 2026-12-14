@@ -48,11 +48,12 @@ const LIST: &str = "bench-list";
 /// The Music tree's role heights, as `library_heights` states them for a tree
 /// with no rail.
 const HEIGHTS: RowHeights = RowHeights {
-    root: 56.0,
-    branch: 42.0,
-    leaf: 28.0,
+    root: 44.0,
+    collection: 32.0,
+    branch: 30.0,
+    leaf: 30.0,
     heading: 28.0,
-    spacer: 20.0,
+    spacer: 12.0,
     field: 46.0,
 };
 

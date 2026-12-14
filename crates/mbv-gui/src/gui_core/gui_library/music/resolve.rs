@@ -86,16 +86,22 @@ pub(in crate::gui_core::gui_library) fn resolve(
 
 /// The open parent rows the list paints in view (`gui-component-architecture`,
 /// the tree carrier): the open album rows' own ids, which the core keeps for
-/// the header's Refresh to reload the tracks of. An open artist row names
-/// nothing — a refresh reloads an artist's albums through the group refetch it
-/// already runs — and a track row, a heading, and a stale key name no album.
+/// the header's Refresh to reload the tracks of. An open one-album artist row
+/// names its album, because the tree flattens that artist into it and paints no
+/// album row (design D9). A multi-album artist row names nothing — a refresh
+/// reloads an artist's albums through the group refetch it already runs — and a
+/// track row, a heading, and a stale key name no album.
 fn open_rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let album_ids = keys
         .iter()
         .filter_map(|key| list_row(projection, key))
         .filter_map(|row| match row {
             MusicListRow::Album(album) => Some(album.album_id.clone()),
-            MusicListRow::Artist(_) | MusicListRow::Track { .. } => None,
+            MusicListRow::Artist(artist) => match artist.albums.as_slice() {
+                [album] => Some(album.album_id.clone()),
+                _ => None,
+            },
+            MusicListRow::Track { .. } => None,
         })
         .collect();
     GuiLibraryCommand::MusicOpenInView { album_ids }
@@ -245,16 +251,23 @@ fn play_music_row(
 
 /// The open control's press: opening an album whose tracklist the projection
 /// does not hold asks the core to load it. The window flips the open node
-/// itself, so closing a node, opening a loaded album, and opening an artist row
-/// send no command.
+/// itself, so closing a node, opening a loaded album, and opening a multi-album
+/// artist row send no command. A one-album artist's row stands for that album
+/// (design D9), so opening it loads the album's tracks the way the album row the
+/// tree no longer paints did.
 fn toggle(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
     open: bool,
 ) -> Option<GuiLibraryCommand> {
-    let MusicListRow::Album(album) = list_row(projection, key)? else {
-        return None;
+    let album = match list_row(projection, key)? {
+        MusicListRow::Album(album) => album,
+        MusicListRow::Artist(artist) => match artist.albums.as_slice() {
+            [album] => album,
+            _ => return None,
+        },
+        MusicListRow::Track { .. } => return None,
     };
     (open && album.tracks.is_none()).then(|| GuiLibraryCommand::OpenAlbum {
         dest,

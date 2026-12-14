@@ -1,8 +1,9 @@
 //! LIST BASE's cell layout (design D3): the row's primary and secondary labels,
-//! its typed facts, its number cell, and its trailing text. The row host paints
+//! its typed facts, and its trailing text. The row host paints
 //! one of the two shared layouts by role: the top-level layout (a title over its
-//! subtitle and facts) and the nested leaf layout (a number, a mono title, a
-//! runtime). The branch row's own cells live in [`super::branch`].
+//! subtitle and facts) and the nested leaf layout (a mono title and a runtime).
+//! The branch row's own cells live in [`super::branch`], and a tree leaf's index
+//! in its own painter.
 //!
 //! The type looks are the window's one tree-row look (`tree_row`): a top-level
 //! and parent title paint the sans face at [`TREE_ROW_FONT_PX`], a leaf title
@@ -23,11 +24,10 @@ use crate::window::truncate::{TextStyle, Truncate, text_width};
 /// The subtitle's and the facts' font size, in CSS pixels.
 const SMALL_TEXT_PX: f32 = 12.0;
 
-/// The number cell's and the trailing text's font size, in CSS pixels.
-const TRAIL_FONT_PX: f32 = 12.0;
-
-/// The number cell's width on a leaf row, in logical pixels.
-const NUMBER_CELL_PX: f32 = 18.0;
+/// The trailing text's font size, in CSS pixels (change
+/// `tree-list-visual-hierarchy` design D2): the tree's mono 11 px meta, which a
+/// flat row's trailing text, a tree root's meta, and a leaf's duration share.
+const TRAIL_FONT_PX: f32 = 11.0;
 
 /// The title's tone and weight: the play state's look on a row that carries
 /// one, the level's own tone and weight otherwise.
@@ -132,21 +132,6 @@ pub(in crate::window::components::list) fn leaf_title(
             }
         }
     }
-}
-
-/// A leaf row's number cell: the right-aligned ordinal before the title.
-pub(in crate::window::components::list) fn number_cell(
-    cells: &GuiRowCellsFrame,
-) -> Option<Element> {
-    let number = cells.number.as_ref().filter(|number| !number.is_empty())?;
-    Some(rsx! {
-        span {
-            class: "flex flex-none items-center justify-end font-mono tabular-nums",
-            style: "width: {NUMBER_CELL_PX}px; font-size: {TRAIL_FONT_PX}px; color: var(--canvas-ordinal);",
-            "data-list-number": "{number}",
-            "{number}"
-        }
-    })
 }
 
 /// The trailing text's class (design D3): the mono face, plus the trail marker

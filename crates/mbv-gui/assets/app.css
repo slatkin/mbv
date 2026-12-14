@@ -190,20 +190,12 @@
 	/* The Hero's part values (gui-hero-design-polish design D2): the inset
 	   frame's thin bezel around the Hero's art. */
 	--canvas-art-frame: #1c2226; /* the inset frame around the Hero's art */
-	/* An open parent's expanded area: the branch group's fill (gui-tree-row-roles
-	   design D6), 5/8 of the way from the panel to the root fill, the mockup's
-	   step, so the subtree reads as one block. */
-	--canvas-tree-subtree: #293136; /* the branch group's fill */
-	/* The tree rows' role tokens (gui-tree-row-roles design D6): the two rail
-	   tones, the branch's open fills, the leaf well's fills and edges, the
-	   branch facts tone, and the five branch swatch colours. Values follow the
-	   mockup's step ratios over the code's own fills; every value is opaque. */
-	--canvas-tree-rail: var(--canvas-accent); /* the open root's rail: the accent tone */
-	--canvas-tree-rail-muted: #627157; /* the group rail: 45% accent over the group fill */
-	--canvas-tree-well: var(--canvas-dim); /* the leaf well's fill: the dim tier */
-	--canvas-tree-well-rule: #24292c; /* the 1 px line between two leaf rows of one well */
-	--canvas-tree-well-shade: #15191b; /* the 1 px line on the well's top edge: the depth cue */
-	--canvas-tree-facts: var(--canvas-type-date); /* the branch row's facts line: the link hue */
+	/* The tree rows' swatch tokens (gui-tree-row-roles design D6): the five
+	   branch swatch colours, and the muted rail tone the Snapcast card's group
+	   head keeps. The tree's fills and text tones read the `--ef-*` palette
+	   below instead (tree-list-visual-hierarchy design D3); every value is
+	   opaque. */
+	--canvas-tree-rail-muted: #627157; /* the Snapcast group head's rail: 45% accent over the group fill */
 	--canvas-tree-swatch-1: #e67e80; /* the first branch swatch: red */
 	--canvas-tree-swatch-2: #7fbbb3; /* the second branch swatch: blue */
 	--canvas-tree-swatch-3: #dbbc7f; /* the third branch swatch: yellow */
@@ -236,11 +228,12 @@
 	--canvas-type-repeat-opacity: 0.65; /* a time or date repeated down a list */
 }
 
-/* The Queue column's Everforest Dark Hard tokens (gui-queue-panel-redesign
-   design D1): the values the redesign's canvas names, under the `--ef-`
-   prefix the canvas uses. The Queue column's components read these tokens;
-   the Library column is out of scope and keeps the `--canvas-*` set, whose
-   names describe the roles they held before this change. */
+/* The Everforest Dark Hard tokens (gui-queue-panel-redesign design D1): the
+   values the redesign's canvas names, under the `--ef-` prefix the canvas
+   uses. The Queue column's components and the Library column's tree lists
+   read these tokens (tree-list-visual-hierarchy design D3); the rest of the
+   Library column keeps the `--canvas-*` set, whose names describe the roles
+   they held before this change. */
 :root {
 	--ef-player: #15191b; /* the player backdrop */
 	--ef-bg-dim: var(--canvas-queue-column); /* the queue list, recessed */
@@ -279,7 +272,7 @@
 :root {
 	--list-frame-divider: 1px solid var(--canvas-border); /* the rule over the list's first row */
 	--list-row-fill: var(--canvas-library-column); /* the rest fill of a top-level row */
-	--list-row-fill-nested: var(--canvas-tree-subtree); /* the rest fill of a nested tree row */
+	--list-row-fill-nested: var(--ef-bg-dim); /* the rest fill of a nested tree row: the well's darker fill */
 	--list-row-fill-selected: var(--canvas-library-raise); /* the selection's fill: a selected Library row, a marked Queue row */
 	--list-row-fill-active: transparent; /* the row the playhead is on */
 	--list-row-fill-hover: transparent; /* the row under the pointer, under the shared veil */

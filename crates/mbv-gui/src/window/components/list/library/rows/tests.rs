@@ -29,7 +29,7 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::GuiListIntent;
 use crate::gui_core::GuiListLayout;
-use crate::window::components::list::host::{RowHost, SubtreeFacts};
+use crate::window::components::list::host::RowHost;
 use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
 
@@ -234,7 +234,6 @@ fn large_rows() -> Element {
             RowHost::<()> {
                 row,
                 state: RowState::default(),
-                subtree: SubtreeFacts::default(),
                 height: LARGE_HEIGHT,
                 sender: sender.clone(),
             }
@@ -350,7 +349,6 @@ fn section_document(actions: Vec<GuiRowActionId>) -> DioxusDocument {
                     RowHost::<()> {
                         row: ListRow::from_frame(section_row(actions), ()),
                         state: RowState::default(),
-                        subtree: SubtreeFacts::default(),
                         height: LARGE_HEIGHT,
                         sender: sink.sender(),
                     }
@@ -376,6 +374,30 @@ fn host_style(doc: &DioxusDocument) -> String {
         .and_then(|node| node.attr("style".into()))
         .unwrap_or_default()
         .to_owned()
+}
+
+/// Contract (user request 2026-12-14): a flat Library row takes the tree root
+/// row's style, so a row reads alike on every screen: no divider under it, the
+/// shared 14 px inset, and the tree's mono 11 px meta in its grey.
+#[test]
+fn a_flat_row_paints_the_tree_root_rows_style() {
+    let doc = section_document(Vec::new());
+
+    let host = host_style(&doc);
+    assert!(
+        host.contains("--row-divider: 0px;"),
+        "the flat row paints a divider: {host:?}"
+    );
+    let button = marked_values(&doc, "data-list-row", "style");
+    assert!(
+        button[0].contains("padding: 0 14px;") && !button[0].contains("border-bottom"),
+        "the flat row box is not the tree root's: {button:?}"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-list-trailing", "style"),
+        vec!["font-size: 11px; color: var(--ef-grey0);".to_owned()],
+        "the flat row's meta is not the tree's"
+    );
 }
 
 /// Contract (user bug report): a section row's count stays in view while the

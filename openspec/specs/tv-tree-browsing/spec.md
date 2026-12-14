@@ -12,6 +12,7 @@ TV show-browsing modes expose a nested show, season, and episode list while reta
 - [Workspace](../../../CONTEXT.md#workspace)
 - [canonical-media-lists](../canonical-media-lists/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
+- [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
 - [library-list-hero](../library-list-hero/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
@@ -20,7 +21,7 @@ TV show-browsing modes expose a nested show, season, and episode list while reta
 ## Requirements
 
 ### Requirement: Show-browsing modes expose the TV hierarchy
-When browsing shows in `All` or a letter-range mode, the TV library SHALL display shows as selectable expandable roots, their seasons as selectable expandable children, and episodes as selectable children of seasons. The existing show group headings and between-group spacers SHALL remain visible and non-selectable. Collapsed descendants SHALL not be reachable until expanded. Shows and seasons that can have children SHALL be expandable even when their children are not yet loaded: opening such a branch SHALL retain expansion while loading, and loaded children SHALL appear beneath it without replacing the selected target. A show's identity SHALL remain stable across refresh and geometry changes, and season and episode identities SHALL be scoped to their show and season where needed to distinguish occurrences.
+When browsing shows in `All` or a letter-range mode, the TV library SHALL display shows as selectable expandable roots, their seasons as selectable expandable children, and episodes as selectable children of seasons. In a GUI tree list, a show with exactly one season SHALL show its episodes directly under the show, with no season. The existing show group headings and between-group spacers SHALL remain visible and non-selectable. Collapsed descendants SHALL not be reachable until expanded. Shows and seasons that can have children SHALL be expandable even when their children are not yet loaded: opening such a branch SHALL retain expansion while loading, and loaded children SHALL appear beneath it without replacing the selected target. A show's identity SHALL remain stable across refresh and geometry changes, and season and episode identities SHALL be scoped to their show and season where needed to distinguish occurrences.
 
 #### Scenario: Expand a show and season
 - **WHEN** a user expands a show and then one of its seasons

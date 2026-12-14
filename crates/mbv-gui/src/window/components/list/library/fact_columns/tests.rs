@@ -4,9 +4,9 @@
 //! no test paints a column, opens a window, or waits.
 //!
 //! The widths below are design D8's, summed the way the fit sums them: the
-//! base a row spends before its first column (16 px padding, the layout's art
+//! base a row spends before its first column (28 px padding, the layout's art
 //! box, 200 px title minimum, 12 px mark place, and the 12 px gaps either side
-//! of the title — 324 px with the Compact layout's 72 px thumb and 348 px with
+//! of the title — 336 px with the Compact layout's 72 px thumb and 360 px with
 //! the Large layout's 96 px one), and then each column's own width plus the
 //! 12 px gap before it. The Large layout reserves its widest art box, the 96 px
 //! audio one, because one fit serves every row of the list (design D9).
@@ -20,11 +20,11 @@ use super::fit_fact_columns;
 
 /// The width a Compact row spends before its first Fact column, in logical
 /// pixels: the layout's 72 px art box.
-const BASE_ROW_PX: f32 = 16.0 + 72.0 + 200.0 + 12.0 + 2.0 * 12.0;
+const BASE_ROW_PX: f32 = 28.0 + 72.0 + 200.0 + 12.0 + 2.0 * 12.0;
 
 /// The width a Large row spends before its first Fact column, in logical
 /// pixels: the layout's widest art box, the 96 px audio one.
-const LARGE_BASE_ROW_PX: f32 = 16.0 + 96.0 + 200.0 + 12.0 + 2.0 * 12.0;
+const LARGE_BASE_ROW_PX: f32 = 28.0 + 96.0 + 200.0 + 12.0 + 2.0 * 12.0;
 
 /// The Year column's width and the gap before it.
 const YEAR_PX: f32 = 48.0 + 12.0;

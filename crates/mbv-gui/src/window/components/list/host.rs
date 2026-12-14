@@ -9,8 +9,11 @@
 //! paints the shared flat body. The host owns the cell layout (the art
 //! thumb, the number, the title, the subtitle, the typed facts, and the
 //! trailing text), the play mark through [`RowPlay`], the selection, marked,
-//! active, and striped fills, the divider, the hover, and the acts. It owns no
-//! tree look: the tree level paints its rows through its own painter.
+//! active, and striped fills, the hover, and the acts. It owns no tree look:
+//! the tree level paints its rows through its own painter. A flat row takes the
+//! tree root row's style — its insets, no divider, and its trailing meta — so a
+//! Library row reads the same on every screen, and only the row's List layout
+//! sets its height, its art box, and its description line.
 //!
 //! A level's own cells paint through its [`RowExtra`], which the host composes
 //! inside the row.
@@ -21,13 +24,11 @@
 //! Compact row paints the 72 × 40 box and no line. The host reads the fact; it
 //! never infers a layout from the row's shape.
 //!
-//! Every fact the host paints is data: the neutral row the core minted, the
-//! window's [`RowState`] (design D11), and the two subtree facts the shell
-//! derives from the rows — a row that closes an open subtree takes the divider
-//! its parent gave up, and an open parent that shows children starts its own
-//! rail. The host sends its acts through the level's [`RowSender`] as the
-//! neutral intents of design D7: a press, an activation, a toggle, a menu
-//! request, and a row action. No destination fact reaches it.
+//! Every fact the host paints is data: the neutral row the core minted and the
+//! window's [`RowState`] (design D11). The host sends its acts through the
+//! level's [`RowSender`] as the neutral intents of design D7: a press, an
+//! activation, a toggle, a menu request, and a row action. No destination fact
+//! reaches it.
 //!
 //! The host paints no height: the row's `li` owns it (the viewport's
 //! [`RowHeights`](super::viewport::RowHeights)), and the host fills it.
@@ -41,7 +42,6 @@
 
 mod cells;
 mod hover_actions;
-mod rails;
 mod thumb;
 mod tile;
 
@@ -67,31 +67,22 @@ use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 
-// The shared parts a level's own painter reads: the cell layouts, the rail
-// painter, and the subtree facts the shell derives.
+// The shared parts a level's own painter reads: the cell layouts.
 pub(super) use cells::{
-    flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class, trail_width,
+    flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
-pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
-pub(super) use thumb::{media_of, thumb_width};
+pub(super) use thumb::{media_of, thumb_width, tree_row_thumb};
 
-/// The row box's left and right padding, in logical pixels (design D3).
-pub(super) const ROW_PADDING_PX: f32 = 8.0;
+/// The row box's left and right padding, in logical pixels (design D3; change
+/// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's
+/// depth-0 root, and a band's label start at.
+pub(super) const ROW_PADDING_PX: f32 = 14.0;
 
 /// The divider width under a row, in logical pixels (design D3). The colour is
 /// the `--list-row-divider` token.
 pub(super) const ROW_DIVIDER_PX: f32 = 1.0;
-
-/// The 1 px divider under a group's last row, or nothing on any other row.
-pub(super) fn tail_border(subtree: SubtreeFacts) -> String {
-    if subtree.tail {
-        format!("border-bottom: {ROW_DIVIDER_PX}px solid var(--list-row-divider);")
-    } else {
-        String::new()
-    }
-}
 
 /// The gap between a top-level row's thumb and its text, in logical pixels.
 pub(super) const ROW_GAP_PX: f32 = 12.0;
@@ -102,11 +93,8 @@ pub(super) const ROW_GAP_PX: f32 = 12.0;
 /// row width a destination's columns fit into.
 pub(super) const TITLE_MINIMUM_PX: f32 = 200.0;
 
-/// The gap between a nested row's parts, in logical pixels.
-pub(super) const NESTED_GAP_PX: f32 = 8.0;
-
-/// One row's host: the row's neutral facts, the window's state, the two subtree
-/// facts, the row's height, and the level's sender.
+/// One row's host: the row's neutral facts, the window's state, the row's
+/// height, and the level's sender.
 ///
 /// The host is a component, so its cursor reveal is a hook of the row's own
 /// scope, never a hook of the shell's loop.
@@ -114,7 +102,6 @@ pub(super) const NESTED_GAP_PX: f32 = 8.0;
 pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
     row: ListRow<GuiRowKey, Extra>,
     state: RowState,
-    subtree: SubtreeFacts,
     height: f32,
     sender: RowSender,
 ) -> Element {
@@ -127,7 +114,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
         // closes its section, and sends no list act (change
         // `artist-page-album-sections` design D6).
         GuiRowRole::Heading if !row.expandable => heading(&row.cells.title),
-        GuiRowRole::Field => field(&row, subtree),
+        GuiRowRole::Field => field(&row),
         // Every other role is a row that takes a press: the level paints it
         // through its painter, and the shared flat body paints the row of a
         // level that names no painter (gui-tree-row-neutral-heights D3).
@@ -144,7 +131,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 &row.cells.title,
                 &sender,
             );
-            row_body(&row, state, subtree, height, reveal, &handlers, actions)
+            row_body(&row, state, height, reveal, &handlers, actions)
         }
     }
 }
@@ -158,7 +145,6 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
 pub(super) fn row_body<Extra: RowExtra + RowPainter>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
-    subtree: SubtreeFacts,
     height: f32,
     reveal: Signal<Option<Event<MountedData>>>,
     handlers: &RowHandlers,
@@ -170,7 +156,6 @@ pub(super) fn row_body<Extra: RowExtra + RowPainter>(
         height,
         handlers,
         actions: actions.clone(),
-        subtree,
         reveal,
     };
     match Extra::paint_row(&paint) {
@@ -180,7 +165,7 @@ pub(super) fn row_body<Extra: RowExtra + RowPainter>(
         // mark, so a level names no tile painter.
         None => match row.tile {
             Some(tile_box) => tile::tile(&paint, tile_box),
-            None => flat(row, state, subtree, reveal, handlers, actions),
+            None => flat(row, state, reveal, handlers, actions),
         },
     }
 }
@@ -215,11 +200,9 @@ pub(super) fn heading(text: &str) -> Element {
 }
 
 /// The draft field row: the box the level's FIELD BASE paints its input in. It
-/// paints no cell, no press, and no hover control (design D3); the rail under
-/// its parent crosses it while the parent shows children, and the level's own
-/// cells — the input itself — paint inside the box.
-fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>, subtree: SubtreeFacts) -> Element {
-    let rail = rails::row_rails(GuiRowRole::Field, row.depth, subtree.shows_children);
+/// paints no cell, no press, and no hover control (design D3), and the level's
+/// own cells — the input itself — paint inside the box.
+fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>) -> Element {
     let input = row.extra.paint(&row.cells);
     rsx! {
         div {
@@ -227,32 +210,25 @@ fn field<Extra: RowExtra>(row: &ListRow<GuiRowKey, Extra>, subtree: SubtreeFacts
             style: "height: 100%; padding: 4px {ROW_PADDING_PX}px;",
             "data-list-row": "field",
             {input}
-            {rail}
         }
     }
 }
 
-/// A top-level or flat row (design D3, D8): the art thumb, the title over its
-/// subtitle and typed facts, the Fact columns the level's fit gave it, the
-/// trailing end with the play mark's one place, and the row divider. A tree
-/// parent paints none of its divider while it shows children, and starts its
-/// open rail at the list's left edge instead.
+/// A flat row (design D3, D8): the art thumb, the title over its subtitle and
+/// typed facts, the Fact columns the level's fit gave it, and the trailing end
+/// with the play mark's one place. It paints the tree root row's style: no
+/// divider, the shared inset, and the tree's trailing meta, so a flat list and
+/// a tree list read as one surface (user request 2026-12-14).
 fn flat<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
-    subtree: SubtreeFacts,
     reveal: Signal<Option<Event<MountedData>>>,
     handlers: &RowHandlers,
     actions: Option<Element>,
 ) -> Element {
-    let divider = if subtree.shows_children {
-        0.0
-    } else {
-        ROW_DIVIDER_PX
-    };
     let fill = row_fill(state, false);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-bottom: {divider}px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
     let row_class = face_class(row.expandable);
     let play = row.play.as_ref();
@@ -301,7 +277,7 @@ fn flat<Extra: RowExtra>(
         } else {
             class
         };
-        let text = plain_trail(row.cells.trailing.as_ref(), &tone, text_class);
+        let text = plain_trail(row.cells.trailing.as_ref(), tone, text_class);
         cluster(row_play, mark, class, text)
     };
     let thumb = thumb::row_thumb(
@@ -310,14 +286,10 @@ fn flat<Extra: RowExtra>(
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
-    let rail = rails::row_rails(row.role, row.depth, subtree.shows_children);
     let extra = row.extra.paint(&row.cells);
     let host_style = match toggle_hover_end(row) {
-        Some(end) => format!(
-            "{} --row-hover-end: {end}px;",
-            row_host_style(&fill, divider)
-        ),
-        None => row_host_style(&fill, divider),
+        Some(end) => format!("{} --row-hover-end: {end}px;", row_host_style(&fill, 0.0)),
+        None => row_host_style(&fill, 0.0),
     };
     let mut reveal = reveal;
     let press = handlers.press;
@@ -348,7 +320,6 @@ fn flat<Extra: RowExtra>(
                     {trail}
                 }
                 {extra}
-                {rail}
             }
             {actions}
         }
@@ -502,8 +473,10 @@ pub(super) fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
 /// is its toggle: the row keeps its trailing text in view, so the control moves
 /// left of the text instead of covering it. The inset is the text's width plus
 /// its own trailing padding and the same gap again. `None` on every other row,
-/// whose controls cover the trailing end as the shared look has them do.
-fn toggle_hover_end<Extra>(row: &ListRow<GuiRowKey, Extra>) -> Option<f32> {
+/// whose controls cover the trailing end as the shared look has them do. A
+/// level's own painter reads it too: the tree's root row keeps the same rule
+/// (change `tree-list-visual-hierarchy` design D6).
+pub(super) fn toggle_hover_end<Extra>(row: &ListRow<GuiRowKey, Extra>) -> Option<f32> {
     if !row.hover_actions.actions.is_empty() || !row.hover_actions.toggle {
         return None;
     }
@@ -535,11 +508,12 @@ pub(super) fn row_fill(state: RowState, nested: bool) -> String {
     }
 }
 
-/// The trailing text's tone (design D3, D4): the play state's trail tone on a
-/// played row, the muted tone otherwise.
-pub(super) fn trail_tone(play: Option<RowPlay>) -> String {
+/// The trailing text's tone (design D3, D4; change `tree-list-visual-hierarchy`
+/// design D3): the play state's trail tone on a played row, and the tree's meta
+/// grey otherwise, so a flat row's meta and a tree row's read alike.
+pub(super) fn trail_tone(play: Option<RowPlay>) -> &'static str {
     play.and_then(RowPlay::trail_tone)
-        .map_or_else(|| canvas_var("muted"), str::to_owned)
+        .unwrap_or(ef_var(EfToken::Grey0))
 }
 
 /// The row's trailing end (design D3, D8): a row that carries a play state

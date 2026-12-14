@@ -16,9 +16,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
-use crate::window::components::list::host::{
-    RowHandlers, SubtreeFacts, heading, row_body, subtree_facts,
-};
+use crate::window::components::list::host::{RowHandlers, heading, row_body};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::{
     ListScroll, RowHeights, RowLayout, clamp_scroll_top_to, set_scroll_top, wheel_scroll_top,
@@ -271,7 +269,6 @@ pub(super) fn pinned_band(wiring: &BandWiring<'_>) -> Element {
                     carried: false,
                     drop_target: false,
                 },
-                subtree: subtree_facts(wiring.rows, index, open),
                 height,
                 top,
                 above,
@@ -310,8 +307,6 @@ pub(super) struct PinnedRowProps {
     pub row: ListRow<GuiRowKey, TreeExtra>,
     /// The window's facts about it.
     pub state: RowState,
-    /// What the rows' depths say about it.
-    pub subtree: SubtreeFacts,
     /// The height it paints at, in logical pixels.
     pub height: f32,
     /// Its top edge in the painted rows, in logical pixels.
@@ -343,7 +338,6 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
     let PinnedRowProps {
         row,
         state,
-        subtree,
         height,
         top,
         above,
@@ -378,7 +372,7 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
     let body = if body_row.role == GuiRowRole::Heading {
         heading(&title)
     } else {
-        row_body(&body_row, state, subtree, height, reveal, &handlers, None)
+        row_body(&body_row, state, height, reveal, &handlers, None)
     };
     rsx! {
         div {

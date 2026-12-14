@@ -57,6 +57,9 @@ pub(super) const WORKSPACE_HEADER_HEIGHT: f32 = 32.0;
 pub(super) fn workspace_heights(look: WorkspaceLook) -> RowHeights {
     RowHeights {
         root: WORKSPACE_ROW_HEIGHT,
+        // A Workspace body paints no collection band, so its band height
+        // follows its top-level row's.
+        collection: WORKSPACE_ROW_HEIGHT,
         branch: WORKSPACE_ROW_HEIGHT,
         leaf: match look {
             // A Music track list's rows are plain: the title line and the

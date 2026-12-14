@@ -61,12 +61,14 @@ use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::view::{LIST_TOKENS, SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
 
+mod band;
 mod branch;
 pub(super) mod geometry;
 mod leaf;
 mod motion;
 mod paint;
 mod pinned;
+mod root;
 mod rows;
 mod write;
 
@@ -86,19 +88,27 @@ mod tests;
 pub(super) enum TreeExtra {
     /// The row paints the shared cells alone.
     None,
-    /// A painted tree item's place (design D3, D4): the swatch position its
-    /// branch painter reads and the well edge its leaf painter reads. The
-    /// row's own role says which fact the row has.
+    /// A painted tree item's place (design D1, D3, D4, D5): the swatch position
+    /// its branch painter reads, the well edge its well painter reads, the
+    /// inset it sits at, and whether it indents under a branch. The row's own
+    /// role says which facts the row has.
     Item {
         /// The 0-based place of the row among the frame's `Branch` rows under
         /// its root — a branch row's fact, and `None` on every other row. The
         /// frame counts it before any filter, so a filter repaints no swatch
         /// and a scroll never changes one.
         sibling: Option<usize>,
-        /// The leaf's place in its painted run — a nested leaf's fact, and
-        /// `None` on every other row. It sets the well's gaps above and below
-        /// the row.
+        /// The row's place in its painted well run — a `Branch` row's fact and a
+        /// leaf's at depth 1 or more, and `None` on every other row. It sets the
+        /// well's gaps above and below the row.
         well: Option<WellEdge>,
+        /// The row's left inset (design D1): the root's own on a `Root`, and the
+        /// last painted root's on a well row, so the well starts where the
+        /// level-1 content starts.
+        inset: WellInset,
+        /// Whether the nearest painted row at `depth - 1` is a `Branch` — a
+        /// `Leaf`'s fact, and `false` on every other row.
+        under_branch: bool,
     },
     /// The row is the rename draft's: the input paints the draft's text, and
     /// its commit and cancel return to the view.
@@ -113,6 +123,81 @@ pub(super) enum TreeExtra {
         /// The draft's cancel: the view closes the draft and sends nothing.
         on_cancel: Callback<()>,
     },
+}
+
+/// The left inset a tree row paints at (design D1): a level-0 band's content and
+/// the rows under a band start one indent further in than a tree with no band,
+/// and a well starts where the content of its root does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum WellInset {
+    /// A level-0 root, and every row under one: the list's own inset.
+    #[default]
+    Top,
+    /// A root at depth 1 or more, and every row under one: its band's text
+    /// inset plus one indent.
+    Banded,
+}
+
+impl WellInset {
+    /// The inset of a root at `depth` (design D1): a root under a band indents
+    /// from it, and a top-level root has no band to indent from.
+    #[must_use]
+    pub(super) fn of(depth: usize) -> Self {
+        if depth >= 1 { Self::Banded } else { Self::Top }
+    }
+
+    /// The row's left padding, in logical pixels (design D1, D2): a root under
+    /// a band, and the well under it, start one indent in from the band's own
+    /// text inset.
+    #[must_use]
+    pub(super) fn indent_px(self) -> f32 {
+        match self {
+            Self::Top => geometry::TREE_INSET_PX,
+            Self::Banded => geometry::TREE_BANDED_INSET_PX,
+        }
+    }
+}
+
+/// The left inset a row paints at (design D1): the fact the walk recorded on it,
+/// and the tree's own inset on a row that carries none. A root and the well
+/// under it read the one fact, so they start on one line.
+fn indent_px(row: &ListRow<GuiRowKey, TreeExtra>) -> f32 {
+    match &row.extra {
+        TreeExtra::Item { inset, .. } => inset.indent_px(),
+        TreeExtra::None | TreeExtra::Rename { .. } => WellInset::default().indent_px(),
+    }
+}
+
+/// The mark a well row's segment carries in `data-tree-well` (design D8): the
+/// painted-structure hook every well painter puts on its segment, naming the
+/// row's place in its run.
+fn well_edge_mark(edge: WellEdge) -> &'static str {
+    match edge {
+        WellEdge::Only => "only",
+        WellEdge::First => "first",
+        WellEdge::Middle => "middle",
+        WellEdge::Last => "last",
+    }
+}
+
+/// The row's place in its painted well run (design D7, D8): the row's own edge
+/// fact, or `Only` on a row that carries none — a run of the row alone.
+fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
+    match &row.extra {
+        TreeExtra::Item {
+            well: Some(well), ..
+        } => *well,
+        TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
+    }
+}
+
+/// The well's padding under the row, in logical pixels (design D2, D7): the
+/// floor padding on the last row of a run, and nothing on the rows above it.
+fn well_floor_pad(edge: WellEdge) -> f32 {
+    match edge {
+        WellEdge::Only | WellEdge::Last => geometry::WELL_FLOOR_PAD_PX,
+        WellEdge::First | WellEdge::Middle => 0.0,
+    }
 }
 
 impl RowExtra for TreeExtra {
@@ -158,14 +243,11 @@ impl crate::window::components::list::private::Sealed for TreeExtra {}
 impl crate::window::components::list::private::RowPainter for TreeExtra {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
         match paint.row.role {
+            GuiRowRole::Collection => Some(band::band(paint)),
+            GuiRowRole::Root => Some(root::root(paint)),
             GuiRowRole::Branch => Some(branch::branch(paint)),
             GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
-            GuiRowRole::Root
-            | GuiRowRole::Collection
-            | GuiRowRole::Leaf
-            | GuiRowRole::Heading
-            | GuiRowRole::Spacer
-            | GuiRowRole::Field => None,
+            GuiRowRole::Leaf | GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => None,
         }
     }
 }
