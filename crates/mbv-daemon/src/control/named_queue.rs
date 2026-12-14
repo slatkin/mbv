@@ -7,7 +7,7 @@
 //! stay on the Owner core, so an edit that names it (or names no queue) takes
 //! the existing queue path (design D5).
 
-use super::queue_edit::{slot_run_order, start_slot_position};
+use super::queue_edit::{apply_updates, slot_run_order, start_slot_position};
 use super::queue_setup::{install_replaced_queue, start_replaced_queue};
 use super::{
     CtrlContext, DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner, PlaybackQueue, PlayerCommand,
@@ -259,6 +259,24 @@ pub(super) fn shuffle(ctx: &mut CtrlContext<'_>, index: usize) {
         let _ = resting.queue.reorder_slots(&order);
     }
     finish_edit(ctx, index);
+}
+
+/// Writes a progress update into every resting queue that holds the content. A
+/// resting queue has no run, so no slot is left out. The connections that show
+/// a changed queue get its snapshot.
+pub(super) fn apply_progress(ctx: &mut CtrlContext<'_>, updates: &[mbv_ctrl::ProgressUpdate]) {
+    let mut changed = Vec::new();
+    for (index, resting) in ctx.owner.named_queues.resting.iter_mut().enumerate() {
+        if apply_updates(&mut resting.queue, updates, None) {
+            changed.push(index);
+        }
+    }
+    for index in &changed {
+        publish_snapshot(ctx, *index, None);
+    }
+    if !changed.is_empty() {
+        persist(ctx);
+    }
 }
 
 /// Removes every slot of a resting queue (design D5). Its start slot goes with

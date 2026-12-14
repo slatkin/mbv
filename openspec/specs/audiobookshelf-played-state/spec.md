@@ -73,6 +73,14 @@ the local daemon's published state.
 - **WHEN** the server accepts Mark Played for an episode that is an inactive queue slot
 - **THEN** the queue shows that slot as finished through the local daemon's published state
 
+#### Scenario: Marked episode is the current queue row and nothing plays
+- **WHEN** the server accepts Mark Played for the episode in the current row of a stopped queue
+- **THEN** that row shows finished
+
+#### Scenario: Marked episode is in a resting queue
+- **WHEN** the server accepts Mark Played for an episode that a resting Named queue holds
+- **THEN** that queue's row shows finished
+
 ### Requirement: The actively owned session is not modified by a mark
 A mark SHALL NOT change the progress of the queue slot that is active in the
 Player owner's own Audiobookshelf playback session. Browse progress for that

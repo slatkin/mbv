@@ -33,6 +33,7 @@ fn unified_playback_queue_refresh_is_answered_at_once() {
 #[test]
 fn unified_playback_queue_apply_progress_skips_active_slot() {
     let player = cold_player();
+    player.status.lock().unwrap().active = true;
     let client = queue_op_client("test-token");
     let registry = Arc::new(Mutex::new(CtrlClients::default()));
     let (client_id, reply_tx, reply_rx) =

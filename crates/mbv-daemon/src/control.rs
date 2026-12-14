@@ -670,7 +670,7 @@ fn dispatch_unified_queue_command(
         CtrlCmd::UnifiedQueueClear => queue_edit::handle_queue_clear(ctx, None),
         CtrlCmd::UnifiedQueueClearOp { queue, .. } => queue_edit::handle_queue_clear(ctx, queue),
         CtrlCmd::UnifiedQueueApplyProgress { updates, .. } => {
-            queue_edit::handle_queue_apply_progress(ctx, updates);
+            queue_edit::handle_queue_apply_progress(ctx, &updates);
         }
         _ => {}
     }

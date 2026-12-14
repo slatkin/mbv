@@ -390,9 +390,11 @@ impl App {
         &self,
         content_id: &mbv_queue::QueueItemContentId,
     ) -> bool {
-        let active_index = self.player.status_snapshot().current_idx;
-        self.playback_queue()
-            .item_at(active_index)
-            .is_some_and(|item| item.content_id() == *content_id)
+        let status = self.player.status_snapshot();
+        status.active
+            && self
+                .playback_queue()
+                .item_at(status.current_idx)
+                .is_some_and(|item| item.content_id() == *content_id)
     }
 }

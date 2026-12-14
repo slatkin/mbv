@@ -24,6 +24,38 @@ fn resting_queue_with(
     (id, slot_ids)
 }
 
+/// Contract: a mark reaches every queued copy of the item. With nothing
+/// playing, that is the current queue's active row and each resting queue.
+#[test]
+fn a_mark_while_stopped_reaches_the_active_row_and_resting_queues() {
+    let fixture = swap_fixture();
+    let mut owner = owner_with(vec![emby_qi("a", "Video", "Movie")], 0);
+    let (_, resting_slots) = resting_queue_with(&mut owner, "Kids", &["a"]);
+
+    run_named_command(
+        CtrlCmd::UnifiedQueueApplyProgress {
+            op: mbv_ctrl::QueueOpId(78),
+            updates: vec![mbv_ctrl::ProgressUpdate {
+                content_id: mbv_queue::QueueItemContentId::Emby("a".to_string()),
+                position_ticks: 0,
+                finished: true,
+            }],
+        },
+        fixture.client_id,
+        &fixture.reply_tx,
+        &fixture.client,
+        &fixture.player,
+        &mut owner,
+        &fixture.shared_queue,
+        &fixture.registry,
+    );
+
+    let resting = &owner.named_queues.resting[0].queue;
+    let marked = |item: &QueueItem| item.as_emby().is_some_and(|emby| emby.played);
+    assert!(marked(&owner.core.queue.slots()[0].item));
+    assert!(marked(&resting.slot(resting_slots[0]).unwrap().item));
+}
+
 /// The item ids of every slot of the Owner's current queue.
 fn current_item_ids(owner: &DaemonPlayerOwner) -> Vec<String> {
     owner

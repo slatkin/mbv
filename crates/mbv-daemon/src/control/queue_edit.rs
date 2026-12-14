@@ -500,35 +500,19 @@ pub(super) fn handle_queue_play_slot(
     );
 }
 
-/// Applies provider-qualified progress to every matching inactive queue slot.
+/// Applies provider-qualified progress to every matching slot of the current
+/// queue and of each resting Named queue. Only the slot a playback run holds is
+/// left out: its progress belongs to that run. While nothing plays, the active
+/// slot is an ordinary row and takes the update.
 pub(super) fn handle_queue_apply_progress(
     ctx: &mut CtrlContext<'_>,
-    updates: Vec<mbv_ctrl::ProgressUpdate>,
+    updates: &[mbv_ctrl::ProgressUpdate],
 ) {
-    let active_slot = ctx.owner.core.queue.active_slot_id();
-    let mut applied = false;
-    for update in updates {
-        let matching_slots: Vec<_> = ctx
-            .owner
-            .core
-            .queue
-            .slots()
-            .iter()
-            .filter(|slot| {
-                Some(slot.slot_id) != active_slot && slot.item.content_id() == update.content_id
-            })
-            .map(|slot| slot.slot_id)
-            .collect();
-        for slot_id in matching_slots {
-            let _ = ctx.owner.core.queue.apply_progress(
-                slot_id,
-                update.position_ticks,
-                update.finished,
-            );
-            applied = true;
-        }
-    }
-    if applied {
+    let queue = &ctx.owner.core.queue;
+    let playing = ctx.player.status.lock().unwrap().active
+        && ctx.owner.output.presents_active_queue_slot(queue);
+    let session_slot = queue.active_slot_id().filter(|_| playing);
+    if apply_updates(&mut ctx.owner.core.queue, updates, session_slot) {
         broadcast_queue_state(
             ctx.ctrl_clients,
             ctx.player,
@@ -539,6 +523,32 @@ pub(super) fn handle_queue_apply_progress(
             Some(ctx.client_id),
         );
     }
+    named_queue::apply_progress(ctx, updates);
+}
+
+/// Writes `updates` into every slot of `queue` that holds the same content,
+/// `skip` excepted. Returns whether any slot matched.
+pub(super) fn apply_updates(
+    queue: &mut PlaybackQueue,
+    updates: &[mbv_ctrl::ProgressUpdate],
+    skip: Option<QueueSlotId>,
+) -> bool {
+    let mut applied = false;
+    for update in updates {
+        let matching_slots: Vec<_> = queue
+            .slots()
+            .iter()
+            .filter(|slot| {
+                Some(slot.slot_id) != skip && slot.item.content_id() == update.content_id
+            })
+            .map(|slot| slot.slot_id)
+            .collect();
+        for slot_id in matching_slots {
+            let _ = queue.apply_progress(slot_id, update.position_ticks, update.finished);
+            applied = true;
+        }
+    }
+    applied
 }
 
 /// `CtrlCmd::UnifiedQueueClear`: clear all slots and stop playback.
