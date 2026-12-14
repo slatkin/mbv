@@ -40,11 +40,6 @@ use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-/// The rolling window a Recent row counts as new inside: three days back from
-/// now, so an episode joins the count at its `date_added` and leaves it three
-/// days later.
-const RECENT_WINDOW_SECS: u64 = 3 * 24 * 60 * 60;
-
 /// One episode or premiere row directly under Recent, Upcoming, or Favourites.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsRow {
@@ -212,9 +207,6 @@ pub struct GuiShowsProjection {
     pub loading: bool,
     /// The Recent section's episodes, newest first.
     pub recent: Vec<GuiShowsRow>,
-    /// How many of the Recent rows were added inside the rolling three-day
-    /// window that ends now.
-    pub recent_new: usize,
     /// The Upcoming section's premieres, soonest first. Display-only.
     pub upcoming: Vec<GuiShowsRow>,
     /// The Favourites section's series, in title order.
@@ -278,11 +270,9 @@ impl GuiCore {
             None => (None, None, None),
         };
         let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
-        let (recent, recent_new) = self.gui_shows_recent(lib_idx);
         let projection = GuiShowsProjection {
             loading: shows_list_loading(&self.app, &self.gui, lib_idx),
-            recent,
-            recent_new,
+            recent: self.gui_shows_recent(lib_idx),
             upcoming: self.gui_shows_upcoming_rows(lib_idx),
             favourite_series,
             favourite_episodes,
@@ -317,23 +307,16 @@ impl GuiCore {
         })
     }
 
-    /// The Recent section's rows, and how many of them are new: the merged
-    /// latest episodes, and the ones added inside
-    /// [`RECENT_WINDOW_SECS`] of now.
-    fn gui_shows_recent(&self, lib_idx: usize) -> (Vec<GuiShowsRow>, usize) {
-        let now_secs = mbv_ui_model::feed_age::current_time_secs();
-        let mut new = 0;
-        let rows = shows_recent_items(&self.app, &self.gui, lib_idx)
+    /// The Recent section's rows: the merged latest episodes from the last five
+    /// days, newest first.
+    fn gui_shows_recent(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+        shows_recent_items(&self.app, &self.gui, lib_idx)
             .into_iter()
             .map(|episode| {
                 let secs = mbv_ui_model::home_latest::emby_date_added_secs(episode);
-                if secs.is_some_and(|added| now_secs.saturating_sub(added) <= RECENT_WINDOW_SECS) {
-                    new += 1;
-                }
                 self.shows_episode_item_row(episode, row_date(secs))
             })
-            .collect();
-        (rows, new)
+            .collect()
     }
 
     /// One episode directly under a section: the split show and episode title.

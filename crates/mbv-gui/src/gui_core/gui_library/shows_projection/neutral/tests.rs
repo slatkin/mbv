@@ -310,11 +310,10 @@ fn a_one_season_series_is_flattened_into_its_episodes(
 }
 
 /// Contract: the Recent section shows only episodes added inside the rolling
-/// five-day window, and its section row carries that episode count plus how
-/// many landed inside the rolling three-day window. An episode older than five
-/// days is excluded from the section and its counts.
+/// five-day window and carries its episode count alone in the trailing cell. An
+/// episode older than five days is excluded from the section and its count.
 #[test]
-fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
+fn the_recent_section_row_counts_episodes_from_the_last_five_days() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     stub_gui_state(|gui| {
@@ -341,7 +340,7 @@ fn the_recent_section_row_counts_the_episodes_new_in_the_last_three_days() {
             .trailing
             .as_ref()
             .map(|cell| cell.text.as_str()),
-        Some("2 episodes · 1 new in 3 days")
+        Some("2 episodes")
     );
     let recent_rows: Vec<&str> = list
         .rows

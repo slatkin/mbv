@@ -35,7 +35,7 @@ use super::super::keys::{
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = vec![section_row(
         GuiShowsSection::Recent,
-        recent_trailing(projection),
+        child_count(projection.recent.len(), "episode"),
     )];
     rows.extend(
         projection
@@ -163,26 +163,6 @@ fn spacer_row() -> GuiListRowFrame {
 /// child.
 fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
     (count > 0).then(|| child_count_segment(count, noun))
-}
-
-/// The Recent section's trailing cell: the episode count, then how many of
-/// those episodes landed inside the rolling three-day window, so a collapsed
-/// Recent still says what is new. A section with no new episode paints the
-/// count alone, and one with no episode paints nothing.
-fn recent_trailing(projection: &GuiShowsProjection) -> Option<GuiMetaSegmentFrame> {
-    let count = projection.recent.len();
-    if count == 0 {
-        return None;
-    }
-    let episodes = child_count_text(count, "episode");
-    let text = match projection.recent_new {
-        0 => episodes,
-        new => format!("{episodes} · {new} new in 3 days"),
-    };
-    Some(GuiMetaSegmentFrame {
-        text,
-        kind: GuiMetaKindFrame::Count,
-    })
 }
 
 /// One series with its seasons and their loaded episodes, under one section. A
