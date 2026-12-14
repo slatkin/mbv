@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mbv-android"
+
+include(":app")

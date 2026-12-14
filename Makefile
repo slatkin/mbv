@@ -4,7 +4,7 @@ BINARY     := mbv
 PREFIX     ?= /usr
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install uninstall clean clean-dev gui-css android-apk check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -184,6 +184,12 @@ gui-css:
 		echo 'and put it on PATH as tailwindcss (make TAILWINDCSS=/path names it instead).'; \
 		exit 1; }; \
 	$(TAILWINDCSS) -i crates/mbv-gui/assets/app.css -o crates/mbv-gui/assets/app.generated.css --minify
+
+# The Android spike's debug APK (add-android-tv-spike design D1). The Gradle
+# build lives in `android/`, outside the Cargo workspace; the Android SDK
+# comes from ANDROID_HOME. Not a gate: no test or release target depends on it.
+android-apk:
+	cd android && ./gradlew --console=plain :app:assembleDebug
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh
