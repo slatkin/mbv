@@ -584,39 +584,29 @@ impl ListStates {
     }
 
     /// Open the node the frame seeds, one time (change
-    /// `tree-accordion-library-roots` design D10), and enforce the true
-    /// accordion invariant for trees with collection rows: when `collections`
-    /// is non-empty, one present collection is always open.
-    ///
-    /// A seed that names a collection not yet in `collections` (for example, a
-    /// saved Shows letter group while series are still loading) stays unspent
-    /// until that row arrives, while the first present collection opens as a
-    /// temporary placeholder so one category is always expanded. Once the
-    /// seeded row arrives (or the user toggles any node), the seed is spent.
+    /// `tree-accordion-library-roots` design D10): the core's saved collection
+    /// opens in the list the first frame that carries it paints, and no frame
+    /// after that one does — an older frame, and a second destination visit,
+    /// cannot reopen a collection the user closed. A seed that names a
+    /// collection not yet in `collections` (for example, a saved Shows group
+    /// while series are still loading) stays unspent until that row lands or
+    /// the user toggles a node.
     pub fn apply_open_seed(
         &self,
         id: &GuiListId,
         collections: &[GuiRowKey],
         seed: Option<&GuiRowKey>,
     ) {
+        let Some(seed) = seed else {
+            return;
+        };
         self.write(id, |state| {
-            if let Some(seed) = seed
-                && !state.seed_spent
-                && (collections.is_empty() || collections.contains(seed))
-            {
-                state.seed_spent = true;
-                if !collections.is_empty() {
-                    state.open.retain(|held| !collections.contains(held));
-                }
-                if !state.open.contains(seed) {
-                    state.open.push(seed.clone());
-                }
+            if state.seed_spent || (!collections.is_empty() && !collections.contains(seed)) {
                 return;
             }
-            if let Some(first) = collections.first()
-                && !collections.iter().any(|key| state.open.contains(key))
-            {
-                state.open.push(first.clone());
+            state.seed_spent = true;
+            if !state.open.contains(seed) {
+                state.open.push(seed.clone());
             }
         });
     }

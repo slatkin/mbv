@@ -80,12 +80,6 @@ fn write_toggle(
 ) -> Option<GuiListAct> {
     let held = states.state(id);
     let filter_narrowing = narrowing(&held.filter);
-    // True accordion: outside a narrowing filter, a top-level category
-    // (`Collection` row) cannot be closed — another category must be opened
-    // instead so one category is always expanded.
-    if !filter_narrowing && !open && collections.contains(key) {
-        return None;
-    }
     let before = open_collection(collections, &held.open);
     let siblings = if open {
         siblings_of(parents, key)

@@ -371,10 +371,9 @@ fn music_collection_artists(
 
 /// The collection the core keeps open for `dest`, as the frame's open seed
 /// (change `tree-accordion-library-roots` design D9, D10): the kept key while
-/// the destination paints collection rows and still lists that collection, else
-/// the first collection in catalog order (true accordion: one collection is
-/// always expanded). The album-only shape paints no collection row, so it seeds
-/// nothing.
+/// the destination paints collection rows and still lists that collection. The
+/// album-only shape paints no collection row, and a key no source holds names no
+/// row, so neither seeds anything.
 fn open_collection(
     gui: &GuiClientState,
     dest: MusicDestination,
@@ -384,12 +383,11 @@ fn open_collection(
     if !named {
         return None;
     }
-    if let Some(kept) = gui.music_open_collections.get(&dest)
-        && sources.iter().any(|source| source.key == *kept)
-    {
-        return Some(kept.clone());
-    }
-    sources.first().map(|source| source.key.clone())
+    let kept = gui.music_open_collections.get(&dest)?;
+    sources
+        .iter()
+        .any(|source| source.key == *kept)
+        .then(|| kept.clone())
 }
 
 /// Whether the destination paints collection rows (design D5): an aggregate's

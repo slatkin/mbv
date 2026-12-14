@@ -376,9 +376,9 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
-    // The frame's open seed (change `tree-accordion-library-roots` design D10)
-    // and true accordion invariant: the core's saved collection opens one time
-    // once present, and a tree with collection rows always keeps one expanded.
+    // The frame's open seed (change `tree-accordion-library-roots` design D10):
+    // the core's saved collection opens one time once its row is present, and
+    // no frame after that can reopen a collection the user closed.
     let collection_rows = rows::collections(frame);
     states.apply_open_seed(&id, &collection_rows, frame.open_seed.as_ref());
     let state = states.state(&id);

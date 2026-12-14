@@ -223,8 +223,9 @@ pub struct GuiShowsProjection {
     pub favourite_episodes: Vec<GuiShowsRow>,
     /// The series the letter sections hold.
     pub series: Vec<GuiShowsSeries>,
-    /// The section the list opens one time: the one the user left open, or
-    /// `Recent` by default because one section is always expanded.
+    /// The section the list opens one time: the one the user left open.
+    /// `None` while no section shows open, which the tree does by default and
+    /// which the user leaves by closing every section.
     pub open_section: Option<GuiShowsSection>,
     /// The row the list fills: the subject's own row, and no row while the
     /// destination holds no subject — the stored pick is what fills it, so a
@@ -278,18 +279,22 @@ impl GuiCore {
         };
         let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
         let (recent, recent_new) = self.gui_shows_recent(lib_idx);
-        let loading = shows_list_loading(&self.app, &self.gui, lib_idx);
-        let series = self.gui_shows_series_tree(lib_idx);
-        let open_section = Some(shows_open_section(&self.gui, lib_idx, loading, &series));
         let projection = GuiShowsProjection {
-            loading,
+            loading: shows_list_loading(&self.app, &self.gui, lib_idx),
             recent,
             recent_new,
             upcoming: self.gui_shows_upcoming_rows(lib_idx),
             favourite_series,
             favourite_episodes,
-            series,
-            open_section,
+            series: self.gui_shows_series_tree(lib_idx),
+            // The tree opens no section of its own, so a destination the user
+            // never opened a section on shows every one closed.
+            open_section: self
+                .gui
+                .shows_open_sections
+                .get(&lib_idx)
+                .copied()
+                .flatten(),
             picked_row,
             selected,
             hero,
@@ -490,34 +495,6 @@ impl GuiCore {
             // The tree offers no List layout, so its rows stay Compact.
             art: row_art(&self.app, None, emby_row_source(item).as_ref()),
             media: GuiRowMediaKind::Video,
-        }
-    }
-}
-
-/// The Shows section the tree opens: the stored section while it is present
-/// (or while the series list is still loading so a saved group can arrive),
-/// else `Recent`, the tree's first section.
-fn shows_open_section(
-    gui: &crate::gui_core::gui_client_state::GuiClientState,
-    lib_idx: usize,
-    loading: bool,
-    series: &[GuiShowsSeries],
-) -> GuiShowsSection {
-    let Some(stored) = gui.shows_open_sections.get(&lib_idx).copied() else {
-        return GuiShowsSection::Recent;
-    };
-    match stored {
-        GuiShowsSection::Recent | GuiShowsSection::Upcoming | GuiShowsSection::Favourites => stored,
-        GuiShowsSection::Group(group) => {
-            if loading
-                || series
-                    .iter()
-                    .any(|node| GuiShowsLetterGroup::of(node.sort_letter) == group)
-            {
-                stored
-            } else {
-                GuiShowsSection::Recent
-            }
         }
     }
 }

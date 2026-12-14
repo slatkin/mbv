@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiListFrame, GuiRowRole};
 use crate::gui_core::gui_library::GuiSectionRequest;
 use crate::gui_core::test_support::{gui_tv_select_series, stub_gui_state, with_stub_gui};
 use mbv_client_core::App;
@@ -168,10 +168,10 @@ fn painted_rows(list: &GuiListFrame) -> Vec<(&str, usize)> {
 }
 
 /// Contract: the tree lists Recent, Upcoming, and Favourites, then one row for
-/// each non-empty three-letter group (`A-C` through `Y-Z`) with `#` last, carries
-/// no letter rail, and seeds Recent open by default.
+/// each non-empty three-letter group (`A-C` through `Y-Z`) with `#` last,
+/// carries no letter rail, and opens no section by default.
 #[test]
-fn the_tree_lists_the_sections_and_three_letter_groups_with_recent_open_and_no_rail() {
+fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_no_rail() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
     app.edit_library_for_test(0, |library| {
@@ -218,9 +218,8 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_recent_open_and_no_r
     );
     assert_eq!(list.letters, None, "the Shows tree paints no letter rail");
     assert_eq!(
-        list.open_seed.as_ref().map(GuiRowKey::as_str),
-        Some("shows-section:recent"),
-        "the Shows tree seeds Recent open by default"
+        list.open_seed, None,
+        "the Shows tree opens no section by default"
     );
 }
 

@@ -348,15 +348,10 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         reveal,
     } = props;
     let pressed = row.key.clone();
-    let is_collection = row.role == GuiRowRole::Collection;
     let press = Callback::new(move |_event: MouseEvent| {
-        // In a true accordion a collection row stays open: pressing its pinned
-        // header scrolls back to the top of the collection without closing it.
-        // Non-collection pinned rows (artists, series, seasons) still close
-        // before settling under their ancestors.
-        if !is_collection {
-            sender.send(GuiListAct::Toggle(pressed.clone(), false));
-        }
+        // The act first, so the rows the close drops are already gone when the
+        // list settles the row under its ancestors.
+        sender.send(GuiListAct::Toggle(pressed.clone(), false));
         set_scroll_top(
             store,
             clamp_scroll_top_to(total, top - above, view.viewport_height),

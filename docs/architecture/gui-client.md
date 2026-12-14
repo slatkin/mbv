@@ -1800,9 +1800,8 @@ then one section for each non-empty three-letter series group (`A-C` through
 (`shows_projection/keys.rs`), so one series can sit under Favourites and under
 its group with separate open state. The window reports the open section through
 `GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
-with it (defaulting to `Recent`, because category-band trees are true
-accordions where one category is always expanded), and saves it in the launch
-file. Recent holds only episodes added inside the rolling five-day window that
+with it (defaulting to every section closed when none is saved), and saves it in
+the launch file. Recent holds only episodes added inside the rolling five-day window that
 ends now (`RECENT_LIST_WINDOW_SECS`), and its section row counts those episodes
 and the ones added inside the rolling three-day window (`RECENT_WINDOW_SECS`),
 so a collapsed Recent still says what is new. Upcoming rows take no select, play, or
@@ -2837,16 +2836,13 @@ it paints, so the last letter of a closed collection never paints above the
 next collection row.
 
 The Music and Shows projections report the open category to the core through the
-`GuiListAct::OpenCollection` act, which the tree sends when a write switches
-which `Collection` row is open. Category-band trees are true accordions: outside
-a filter, attempting to close the open `Collection` row does nothing, an open
-band shows no collapse hover control, and pressing a pinned band scrolls back to
-its row without closing it. A toggle under the filter changes no open state, so
-it reports nothing. The list frame carries the open category back as its
-`open_seed` (defaulting to the first category when none is saved or the saved
-one is gone), and `apply_open_seed` opens the seeded row once it arrives without
-overriding a user switch, keeping the first present category expanded while a
-saved group is still loading.
+`GuiListAct::OpenCollection` act, which the tree sends when a write changes
+which `Collection` row is open (including `None` when the open category is
+collapsed by double-click, the hover control, Left, or pressing its pinned
+header). A toggle under the filter changes no open state, so it reports nothing.
+The list frame carries the saved open category back as its `open_seed`, and
+`apply_open_seed` opens the seeded row once it arrives without forcing another
+category open or overriding a user toggle.
 
 ### The artist page's album sections
 

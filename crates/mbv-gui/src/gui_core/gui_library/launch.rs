@@ -308,17 +308,14 @@ impl GuiCore {
         super::store::restore_music_picks(&mut self.gui, dest, &entry.picks);
     }
 
-    /// Apply one saved Shows entry: its one key is the section to open. A
-    /// section the session already holds wins; an empty or unrecognized entry
-    /// installs nothing so the tree opens on its default first section.
+    /// Apply one saved Shows entry: its one key is the section to open, and no
+    /// key means the user closed every section. A section the session already
+    /// holds wins.
     fn restore_shows_entry(&mut self, lib_idx: usize, entry: &GuiDestinationCollections) {
-        let Some(section) = entry
+        let section = entry
             .group_ids
             .first()
-            .and_then(|key| GuiShowsSection::from_key(key))
-        else {
-            return;
-        };
+            .and_then(|key| GuiShowsSection::from_key(key));
         self.gui
             .shows_open_sections
             .entry(lib_idx)
@@ -334,7 +331,7 @@ impl GuiCore {
                 let GuiDestinationKind::Shows { lib_idx } = kind else {
                     return None;
                 };
-                let section = self.gui.shows_open_sections.get(&lib_idx)?;
+                let section = (*self.gui.shows_open_sections.get(&lib_idx)?)?;
                 Some(GuiDestinationCollections {
                     destination: destination_identity(&self.app, kind)?,
                     target: GuiLaunchCollectionTarget::Shows,

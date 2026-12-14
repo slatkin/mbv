@@ -1331,7 +1331,7 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row (`gui-tree-navigation`) SHALL persist through the same file; a Shows or grouped Music tree always has one category expanded, defaulting to its first category when none is saved or the saved one is gone. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row (`gui-tree-navigation`) SHALL persist through the same file; a Shows destination with no saved open section SHALL start with every section closed. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
 
 #### Scenario: The user changes destination and returns
 
@@ -1379,13 +1379,13 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 - **GIVEN** the GUI Client quit with the `D-F` section open in a Shows destination
 - **WHEN** the GUI Client starts again and the user opens that destination
-- **THEN** the `D-F` row shows open and Recent shows closed
+- **THEN** the `D-F` row shows open and every other section row shows closed
 
-#### Scenario: A Shows destination with no saved section opens on Recent
+#### Scenario: A Shows destination with no saved section starts closed
 
 - **GIVEN** no saved open section for a Shows destination
 - **WHEN** the GUI Client starts and the user opens that destination
-- **THEN** Recent shows open and every other section row shows closed
+- **THEN** every section row shows closed
 
 ### Requirement: Every list persists its selected item
 
@@ -1416,7 +1416,7 @@ A GUI Shows destination SHALL paint one tree list with no view dropdown and no l
 #### Scenario: Shows opens for the first time
 
 - **WHEN** the user opens a Shows destination with no saved open section
-- **THEN** Recent shows open and every other section row shows closed
+- **THEN** Recent, Upcoming, Favourites, and each non-empty three-letter group row show closed
 
 #### Scenario: Two TV libraries have new episodes
 

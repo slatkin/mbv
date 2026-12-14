@@ -462,8 +462,8 @@ fn shows_launch_app() -> App {
 }
 
 /// Contract: the section the Shows tree left open survives a restart (including
-/// migrating an older single-letter key to its three-letter group), and a
-/// close-to-none report cannot collapse the tree's default first section.
+/// migrating an older single-letter key to its three-letter group), and closing
+/// every section restores none.
 #[rstest]
 #[case::a_group(
     Some("shows-section:group-d-f"),
@@ -473,7 +473,7 @@ fn shows_launch_app() -> App {
     Some("shows-section:letter-D"),
     Some(crate::gui_core::GuiShowsSection::Group(crate::gui_core::GuiShowsLetterGroup::Df))
 )]
-#[case::close_ignored_falls_back_to_recent(None, Some(crate::gui_core::GuiShowsSection::Recent))]
+#[case::every_section_closed(None, None)]
 fn the_open_shows_section_survives_a_restart(
     #[case] report: Option<&str>,
     #[case] expected: Option<crate::gui_core::GuiShowsSection>,
