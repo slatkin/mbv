@@ -63,6 +63,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Tree list](../../../CONTEXT.md#tree-list)
 - [Hero meta line](../../../CONTEXT.md#hero-meta-line)
 - [Branch swatch (GUI)](../../../CONTEXT.md#branch-swatch-gui)
+- [Leaf well (GUI)](../../../CONTEXT.md#leaf-well-gui)
 - [Artist page](../../../CONTEXT.md#artist-page)
 - [Album header](../../../CONTEXT.md#album-header)
 - [Hero pane](../../../CONTEXT.md#hero-pane)
@@ -1410,7 +1411,7 @@ Each Music destination SHALL keep the album its Hero last showed, across a resta
 
 ### Requirement: Shows is one tree of section rows
 
-A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count and, in the same trailing cell, how many of those episodes were added in the last three days, counting back from now. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
+A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it; a series with exactly one season SHALL show its episodes with no season row. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count and, in the same trailing cell, how many of those episodes were added in the last three days, counting back from now. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
 
 #### Scenario: Shows opens for the first time
 
@@ -1534,7 +1535,7 @@ At orderly exit the GUI Client SHALL save its launch location: the open collecti
 
 ### Requirement: The Music list is the canvas tree
 
-The Music list SHALL show the artists of each open collection as a tree of artist rows, album rows, and track rows, with a letter heading above the first artist of each letter, under that collection's row (`gui-tree-navigation`). A press on an artist row SHALL pick the artist and the Hero SHALL show its artist page, as the requirement "A picked Music artist shows an artist page" states. A press on an album row SHALL pick the album. Neither press SHALL open or close its row. A double-click on an artist or album row SHALL open or close it, as every GUI tree parent row does. A press on a track row SHALL pick its album. A double-click on a track row SHALL play that track as the Enter play does.
+The Music list SHALL show the artists of each open collection as a tree of artist rows, album rows, and track rows (an artist with exactly one album SHALL show its track rows with no album row), with a letter heading above the first artist of each letter, under that collection's row (`gui-tree-navigation`). A press on an artist row SHALL pick the artist and the Hero SHALL show its artist page, as the requirement "A picked Music artist shows an artist page" states. A press on an album row SHALL pick the album. Neither press SHALL open or close its row. A double-click on an artist or album row SHALL open or close it, as every GUI tree parent row does. A press on a track row SHALL pick its album. A double-click on a track row SHALL play that track as the Enter play does.
 
 #### Scenario: A track is double-clicked
 
@@ -1922,7 +1923,7 @@ The window SHALL paint artwork (the Library art, the queue card art, and the tri
 
 The Library's pills, the Hero's meta line, letter headings, scrollers, Workspace tables, and Hero action buttons SHALL each have one painter that every destination in scope uses. Every list of data in the GUI (each Library list, the Playlists tree, the Queue, and each Hero Workspace table, the Music artist page included) SHALL paint through the one list component, and no list SHALL paint a row of its own. A Library list row and a Playlists row SHALL have one of three levels, and every row of one level SHALL look the same in every list that paints the same List layout, with the look of that level in the Music list:
 
-- A top-level row (the Music artist row's look) is every row of a flat list and the top-level row of every tree list (a Music artist, a Shows series, a Playlists playlist). It SHALL paint through the flat row, with its art thumb (`library-row-artwork`) when the item has art.
+- A flat row is every row of a flat list. A tree root row is a tree list's item row above its child rows (a Music artist, a Shows series, a Playlists playlist, and each item directly under a Shows section). Each SHALL paint with its art thumb (`library-row-artwork`) when the item has art. All flat rows SHALL share one look, and all tree root rows SHALL share one look.
 - A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
 - A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
@@ -1930,8 +1931,9 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 
 #### Scenario: A list row looks the same in every destination
 
-- **WHEN** a Home, Emby, Music artist, Shows series, Shows New, Shows Upcoming, Audiobooks, Podcasts, Feeds, or Playlists playlist row paints in the Compact list layout or in a tree list
-- **THEN** it paints through the flat row with the same height, title, subtitle, trailing text, and selection fill as a Music artist row
+- **WHEN** a Home, Emby, Audiobooks, Podcasts, or Feeds row paints in the Compact list layout
+- **THEN** it paints with the same height, title, subtitle, trailing text, and selection fill as every other flat row
+- **AND** a Music artist, Shows series, or Playlists playlist row paints with the same height, title, subtitle, trailing text, and selection fill as every other tree root row
 
 #### Scenario: Continue watching shows the time left
 
@@ -2374,20 +2376,20 @@ A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists
 
 ### Requirement: The leaf rows of one parent sit in one well
 
-The leaf rows that one open parent shows SHALL sit together in one recessed well inside the parent's group, apart from the branch rows around it, with a separator between two leaf rows and none above the first or below the last. In a tree with no branch level (the Playlists screen), the well SHALL sit directly under the open root. The well and its rows SHALL follow the list column's width, and a leaf row's text SHALL stay on one line.
+The child rows that an open tree root row shows, branch rows and leaf rows, SHALL sit together in one recessed well under the root row, indented to it, with no separator between two rows. The leaf rows of an open branch row SHALL stay in the same well, indented past their branch row. A leaf row directly under a root row SHALL take no such indent. The well and its rows SHALL follow the list column's width, and a leaf row's text SHALL stay on one line.
 
 #### Scenario: An open album's tracks sit in one well
 
-- **GIVEN** an open album shows twelve track rows
+- **GIVEN** an artist with two albums is open, and one album is open with twelve track rows
 - **WHEN** the list paints
-- **THEN** the twelve track rows show inside one well under the album row
-- **AND** a separator shows between each two track rows
+- **THEN** the two album rows and the twelve track rows show inside one well under the artist row
+- **AND** the track rows are indented past their album row
 
 #### Scenario: An open playlist's items sit in a well under the playlist
 
 - **GIVEN** the Playlists screen shows an open playlist with items
 - **WHEN** the screen paints
-- **THEN** the item rows show inside one well directly under the playlist row, in the playlist's group
+- **THEN** the item rows show inside one well directly under the playlist row
 
 #### Scenario: The list column is narrowed
 
@@ -2424,7 +2426,7 @@ Each branch row SHALL show a Branch swatch. The swatch's colour SHALL follow the
 
 ### Requirement: An open branch row shows that it is open
 
-An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts under its title, open or closed: a Music album its year and track count, and a Shows season its episode count. An open Music album SHALL also show its total time once its tracklist has loaded. The branch row the Hero shows SHALL stay marked while it is open.
+An open branch row SHALL look different from a closed branch row. A branch row SHALL show its secondary facts, open or closed: a Music album its year and track count, and a Shows season its episode count. An open Music album SHALL also show its total time once its tracklist has loaded. The branch row the Hero shows SHALL stay marked while it is open.
 
 #### Scenario: An album is opened
 
