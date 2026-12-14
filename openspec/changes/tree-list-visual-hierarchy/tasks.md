@@ -44,11 +44,11 @@ Each task has a **Look** line. It is not a gate. It records what the user checks
 
 ## 4. Removals (D8)
 
-- [ ] 4.1 Delete `crates/mbv-gui/src/window/components/tree_rail.rs` and its `pub mod tree_rail;` line in `window/components.rs`. Delete `row_rails` and `rail_tone` and their tests in `list/host/tests.rs`. Remove the `{rail}` part from `host.rs::flat` and `host.rs::field`. Remove `--canvas-tree-rail` from `app.css`. Verify with `make checks PKG=mbv-gui`.
+- [x] 4.1 Delete `crates/mbv-gui/src/window/components/tree_rail.rs` and its `pub mod tree_rail;` line in `window/components.rs`. Delete `row_rails` and `rail_tone` and their tests in `list/host/tests.rs`. Remove the `{rail}` part from `host.rs::flat` and `host.rs::field`. Remove `--canvas-tree-rail` from `app.css`. Verify with `make checks PKG=mbv-gui`.
   - **Look:** TV and Music: no vertical bar shows on an open band, an open show or artist, or a season, album, or episode row, also in the pinned band.
-- [ ] 4.2 Delete `SubtreeFacts`, `subtree_facts`, `tail_border`, and `list/host/rails.rs`. Remove the `subtree` prop or field from `RowHost`, `row_body`, `LevelRow`, `list/viewport/shell.rs` (both call sites), and `list/library/tree/pinned.rs`. `flat()` always paints its divider. Remove orphaned imports and tests. Verify with `make checks PKG=mbv-gui` and `make test PKG=mbv-gui`.
+- [x] 4.2 Delete `SubtreeFacts`, `subtree_facts`, `tail_border`, and `list/host/rails.rs`. Remove the `subtree` prop or field from `RowHost`, `row_body`, `LevelRow`, `list/viewport/shell.rs` (both call sites), and `list/library/tree/pinned.rs`. `flat()` always paints its divider. Remove orphaned imports and tests. Verify with `make checks PKG=mbv-gui` and `make test PKG=mbv-gui`.
   - **Look:** flat Library lists (for example Movies) still have their row dividers. The trees have none.
-- [ ] 4.3 Commit group 4.
+- [x] 4.3 Commit group 4.
 
 ## 5. Docs (D11)
 
