@@ -56,6 +56,45 @@ fn a_mark_while_stopped_reaches_the_active_row_and_resting_queues() {
     assert!(marked(&resting.slot(resting_slots[0]).unwrap().item));
 }
 
+/// Contract: a mark on a series or a season reaches its queued episodes.
+#[rstest::rstest]
+#[case::series("show")]
+#[case::season("season")]
+fn a_mark_on_a_folder_reaches_its_queued_episode(#[case] folder: &str) {
+    let fixture = swap_fixture();
+    let mut episode = emby_qi("ep", "Video", "Episode");
+    if let QueueItem::Emby(emby) = &mut episode {
+        emby.series_id = "show".to_string();
+        emby.parent_id = "season".to_string();
+    }
+    let mut owner = owner_with(vec![episode], 0);
+
+    run_named_command(
+        CtrlCmd::UnifiedQueueApplyProgress {
+            op: mbv_ctrl::QueueOpId(79),
+            updates: vec![mbv_ctrl::ProgressUpdate {
+                content_id: mbv_queue::QueueItemContentId::Emby(folder.to_string()),
+                position_ticks: 0,
+                finished: true,
+            }],
+        },
+        fixture.client_id,
+        &fixture.reply_tx,
+        &fixture.client,
+        &fixture.player,
+        &mut owner,
+        &fixture.shared_queue,
+        &fixture.registry,
+    );
+
+    assert!(
+        owner.core.queue.slots()[0]
+            .item
+            .as_emby()
+            .is_some_and(|emby| emby.played)
+    );
+}
+
 /// The item ids of every slot of the Owner's current queue.
 fn current_item_ids(owner: &DaemonPlayerOwner) -> Vec<String> {
     owner

@@ -526,8 +526,9 @@ pub(super) fn handle_queue_apply_progress(
     named_queue::apply_progress(ctx, updates);
 }
 
-/// Writes `updates` into every slot of `queue` that holds the same content,
-/// `skip` excepted. Returns whether any slot matched.
+/// Writes `updates` into every slot of `queue` that holds the same content, or
+/// an Emby child of the marked folder, `skip` excepted. Returns whether any
+/// slot matched.
 pub(super) fn apply_updates(
     queue: &mut PlaybackQueue,
     updates: &[mbv_ctrl::ProgressUpdate],
@@ -539,7 +540,9 @@ pub(super) fn apply_updates(
             .slots()
             .iter()
             .filter(|slot| {
-                Some(slot.slot_id) != skip && slot.item.content_id() == update.content_id
+                Some(slot.slot_id) != skip
+                    && (slot.item.content_id() == update.content_id
+                        || is_emby_child(&slot.item, &update.content_id))
             })
             .map(|slot| slot.slot_id)
             .collect();
@@ -549,6 +552,19 @@ pub(super) fn apply_updates(
         }
     }
     applied
+}
+
+/// Whether `item` is an Emby item under the folder `folder` names: a mark on a
+/// series or a season is one update with the folder's id, and the server marks
+/// every episode under it.
+fn is_emby_child(item: &mbv_queue::QueueItem, folder: &mbv_queue::QueueItemContentId) -> bool {
+    let mbv_queue::QueueItemContentId::Emby(folder) = folder else {
+        return false;
+    };
+    !folder.is_empty()
+        && item
+            .as_emby()
+            .is_some_and(|emby| emby.series_id == *folder || emby.parent_id == *folder)
 }
 
 /// `CtrlCmd::UnifiedQueueClear`: clear all slots and stop playback.
