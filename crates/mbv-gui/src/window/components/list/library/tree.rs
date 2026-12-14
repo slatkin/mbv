@@ -63,6 +63,7 @@ use super::view::{
     LIST_TOKENS, SECTION_HEADING_TOKENS, TREE_TOKENS, scroller_inset_px, scroller_padding,
 };
 
+mod band;
 mod branch;
 pub(super) mod geometry;
 mod leaf;
@@ -190,10 +191,10 @@ impl crate::window::components::list::private::Sealed for TreeExtra {}
 impl crate::window::components::list::private::RowPainter for TreeExtra {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
         match paint.row.role {
+            GuiRowRole::Collection => Some(band::band(paint)),
             GuiRowRole::Branch => Some(branch::branch(paint)),
             GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
             GuiRowRole::Root
-            | GuiRowRole::Collection
             | GuiRowRole::Leaf
             | GuiRowRole::Heading
             | GuiRowRole::Spacer

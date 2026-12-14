@@ -9,22 +9,30 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowKey, GuiRowRole,
+};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::host::{RowHost, SubtreeFacts};
 use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
+use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::list_states::{ListState, ListStates, PaintedLayout};
+use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
 
 use super::super::super::heights::library_heights;
+use super::super::geometry::TREE_BAND_ROW_HEIGHT;
 use super::super::paint::{TreePaint, painted};
 use super::super::rows::collections;
 use super::super::rows::parent_index;
 use super::super::{TreeExtra, intent_sink, key_activate};
-use super::{key, painted_siblings, painted_wells, role_row, tree_frame};
+use super::{key, list_id, painted_siblings, painted_wells, role_row, tree_frame};
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
 /// collections, each over one letter heading, one artist root, that artist's
@@ -309,5 +317,122 @@ fn a_collection_the_user_closed_stays_closed() {
         sent_acts(&rx),
         vec![GuiListAct::OpenCollection(None)],
         "the close reported no open collection"
+    );
+}
+
+/// The band's row: an open Shows section carrying its count, as the projection
+/// mints one.
+fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
+    let mut frame = role_row("Recent", GuiRowRole::Collection, 0, true);
+    frame.cells.trailing = Some(GuiMetaSegmentFrame {
+        text: "12".to_owned(),
+        kind: GuiMetaKindFrame::Count,
+    });
+    frame.hover_actions = GuiRowActionsFrame {
+        actions: Vec::new(),
+        toggle: true,
+    };
+    ListRow::from_frame(frame, TreeExtra::None)
+}
+
+/// The band's row through the shared row host, with the band painter painting
+/// it: the tree's level, one row.
+fn band_root() -> Element {
+    let sink = ListSink::new(
+        list_id(),
+        Callback::new(|_: GuiListIntent| {}),
+        Callback::new(|key: GuiRowKey| key),
+    );
+    rsx! {
+        RowHost::<TreeExtra> {
+            row: band_row(),
+            state: RowState {
+                open: Some(true),
+                ..RowState::default()
+            },
+            subtree: SubtreeFacts::default(),
+            height: TREE_BAND_ROW_HEIGHT,
+            sender: sink.sender(),
+        }
+    }
+}
+
+/// The painted band, after its first build settled.
+fn band_document() -> DioxusDocument {
+    let mut doc = DioxusDocument::new(VirtualDom::new(band_root), DocumentConfig::default());
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The band's parts in document order, named by the paint hook each carries.
+fn band_order(doc: &DioxusDocument) -> Vec<&'static str> {
+    let dom = doc.inner();
+    let nodes = dom
+        .query_selector_all("[data-band-chevron], [data-list-title], [data-list-trailing]")
+        .expect("the selector is valid");
+    nodes
+        .into_iter()
+        .map(|id| {
+            let node = dom.get_node(id).expect("the band paints its parts");
+            if node.attr("data-band-chevron".into()).is_some() {
+                "chevron"
+            } else if node.attr("data-list-title".into()).is_some() {
+                "label"
+            } else {
+                "count"
+            }
+        })
+        .collect()
+}
+
+/// The `style` of the band's row button.
+fn band_button_style(doc: &DioxusDocument) -> String {
+    let dom = doc.inner();
+    let button = dom
+        .query_selector("[data-list-row=\"collection\"]")
+        .expect("the selector is valid")
+        .expect("the band paints its row button");
+    dom.get_node(button)
+        .and_then(|node| node.attr("style".into()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Contract (change `tree-list-visual-hierarchy` design D4, spec "The collection
+/// row SHALL paint as a raised band"): an open band paints the down chevron
+/// before its upper-cased label, its count directly after the label rather than
+/// at the row's right end, and no rail and no divider.
+#[test]
+fn an_open_band_paints_its_chevron_then_label_then_count() {
+    let doc = band_document();
+    assert_eq!(
+        band_order(&doc),
+        vec!["chevron", "label", "count"],
+        "the band painted its parts out of order"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-band-chevron", "data-band-chevron"),
+        vec!["chevron-down".to_owned()],
+        "the open band painted no down chevron"
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-list-title"),
+        vec!["RECENT".to_owned()],
+        "the band's label is not its upper-cased title"
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-list-trailing"),
+        vec!["12".to_owned()],
+        "the band painted no count after its label"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-tree-rail", "data-tree-rail"),
+        Vec::<String>::new(),
+        "the band painted a rail"
+    );
+    assert!(
+        !band_button_style(&doc).contains("border-bottom"),
+        "the band painted a divider"
     );
 }
