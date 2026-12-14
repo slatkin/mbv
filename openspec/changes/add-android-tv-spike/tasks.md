@@ -66,13 +66,13 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 ## 4. Run notes
 
-- [ ] 4.1 Write `android/AGENTS.md` with the commands of design D7: `make android-apk`,
+- [x] 4.1 Write `android/AGENTS.md` with the commands of design D7: `make android-apk`,
   `adb connect 192.168.0.106:5555`, `adb install -r`, the three intent commands of design D5,
   `adb logcat -s mbvspike`, and the `adb reboot` boot-probe procedure (after launching
   `ProbeActivity` at least once). State that a live run needs the user's approval and that
   the APK is never distributed (GPL-3.0-or-later AAR). List the probe names `video`, `ipc`,
   `bg-audio`, and `boot` with their `SPIKE` line formats. Verify: every command in design
   D5, D6, and D7 appears in the file, and the four probe names are listed.
-- [ ] 4.2 Add one line to the workspace structure in the root `AGENTS.md` naming `android/` as the
+- [x] 4.2 Add one line to the workspace structure in the root `AGENTS.md` naming `android/` as the
   Android spike, outside the Cargo workspace, with a pointer to `android/AGENTS.md`.
   Verify: `make docs-links` passes.
