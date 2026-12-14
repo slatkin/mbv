@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::list::{GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::gui_library::GuiSectionRequest;
 use crate::gui_core::test_support::{gui_tv_select_series, stub_gui_state, with_stub_gui};
 use mbv_client_core::App;
@@ -19,6 +19,7 @@ use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, SeriesDetail, ServerRows};
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
+use rstest::rstest;
 
 /// The Shows section frame over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
@@ -128,6 +129,53 @@ fn series_tree_app() -> App {
     app
 }
 
+/// One episode of a cached detail, named by the number it holds in the detail.
+fn episode_item(number: usize) -> EmbyItem {
+    let mut episode = make_item("Episode", "Episode");
+    episode.id = format!("ep-{number}");
+    episode
+}
+
+/// A stub `App` whose only series is "Alfred", with a cached detail of the
+/// seasons a case names: each is its name, the child count its listing gives,
+/// and how many of its episodes have landed.
+fn one_series_app(seasons: &[(&str, Option<u32>, usize)]) -> App {
+    let mut app = shows_app(vec![series_item("series-a", "Alfred", "Alfred")]);
+    let mut items = Vec::new();
+    let mut landed: Vec<(String, Vec<EmbyItem>)> = Vec::new();
+    let mut number = 0;
+    for (name, child_count, episodes) in seasons {
+        let mut season = make_item(name, "Season");
+        season.id = format!("season-{}", items.len() + 1);
+        season.child_count = *child_count;
+        let mut loaded = Vec::new();
+        for _ in 0..*episodes {
+            number += 1;
+            loaded.push(episode_item(number));
+        }
+        if !loaded.is_empty() {
+            landed.push((season.id.clone(), loaded));
+        }
+        items.push(season);
+    }
+    let detail = SeriesDetail {
+        seasons: items,
+        episodes: landed.into_iter().collect(),
+    };
+    app.seed_series_detail_for_test("series-a", detail);
+    app
+}
+
+/// The rows a section frame holds under its own top rows, as each row's key and
+/// depth in paint order.
+fn painted_rows(list: &GuiListFrame) -> Vec<(&str, usize)> {
+    list.rows
+        .iter()
+        .filter(|row| !matches!(row.role, GuiRowRole::Collection | GuiRowRole::Spacer))
+        .map(|row| (row.key.as_str(), row.depth))
+        .collect()
+}
+
 /// Contract: the tree lists Recent, Upcoming, and Favourites and then one row
 /// for each series letter, and it seeds no section open. It addresses every row
 /// by the id it stands for, never by its position.
@@ -145,6 +193,7 @@ fn the_tree_lists_the_sections_before_the_letters_with_no_section_open() {
             "shows-section:recent",
             "shows-section:upcoming",
             "shows-section:favourites",
+            "shows-spacer:letters",
             "shows-section:letter-A",
             "shows-series:series-a",
             "shows-season:series-a:season-1",
@@ -159,6 +208,92 @@ fn the_tree_lists_the_sections_before_the_letters_with_no_section_open() {
         list.open_seed.as_ref().map(GuiRowKey::as_str),
         None,
         "the tree opens no section of its own"
+    );
+}
+
+/// Contract (design D10): the tree holds one gap after the Favourites section
+/// and before the letters, and only when a letter section follows it.
+#[rstest]
+#[case::a_letter_section_follows(
+    vec![series_item("series-a", "Alfred", "Alfred")],
+    Some(("shows-spacer:letters", 0))
+)]
+#[case::no_letter_section_follows(Vec::new(), None)]
+fn the_gap_after_the_favourites_section_follows_the_letters(
+    #[case] items: Vec<EmbyItem>,
+    #[case] gap: Option<(&str, usize)>,
+) {
+    let _guard = TestStateDirGuard::new();
+    let mut app = shows_app(items);
+
+    let list = section_of(&mut app).list;
+
+    let painted = list
+        .rows
+        .iter()
+        .find(|row| row.role == GuiRowRole::Spacer)
+        .map(|row| (row.key.as_str(), row.depth));
+    assert_eq!(painted, gap);
+}
+
+/// Contract (design D9): a series whose landed detail holds exactly one season
+/// is flattened in the projection. The series row carries that season's episode
+/// count, or the season count while no count is known, and its episodes hang
+/// one depth under the series with no season row between them. A series with
+/// two seasons keeps its season rows.
+#[rstest]
+#[case::one_season_with_a_known_count(
+    &[("Season 1", Some(8), 8)],
+    "8 episodes",
+    &[
+        ("shows-series:series-a", 1),
+        ("shows-episode:ep-1", 2),
+        ("shows-episode:ep-2", 2),
+        ("shows-episode:ep-3", 2),
+        ("shows-episode:ep-4", 2),
+        ("shows-episode:ep-5", 2),
+        ("shows-episode:ep-6", 2),
+        ("shows-episode:ep-7", 2),
+        ("shows-episode:ep-8", 2),
+    ]
+)]
+#[case::one_season_with_an_unknown_count(
+    &[("Season 1", None, 0)],
+    "1 season",
+    &[("shows-series:series-a", 1)]
+)]
+#[case::two_seasons(
+    &[("Season 1", Some(8), 0), ("Season 2", None, 0)],
+    "2 seasons",
+    &[
+        ("shows-series:series-a", 1),
+        ("shows-season:series-a:season-1", 2),
+        ("shows-season:series-a:season-2", 2),
+    ]
+)]
+fn a_one_season_series_is_flattened_into_its_episodes(
+    #[case] seasons: &[(&str, Option<u32>, usize)],
+    #[case] trailing: &str,
+    #[case] rows: &[(&str, usize)],
+) {
+    let _guard = TestStateDirGuard::new();
+    let mut app = one_series_app(seasons);
+
+    let list = section_of(&mut app).list;
+
+    assert_eq!(painted_rows(&list), rows);
+    let series = list
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == "shows-series:series-a")
+        .expect("the tree paints the series row");
+    assert_eq!(
+        series
+            .cells
+            .trailing
+            .as_ref()
+            .map(|cell| cell.text.as_str()),
+        Some(trailing)
     );
 }
 
