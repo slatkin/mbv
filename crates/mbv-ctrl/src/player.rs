@@ -426,6 +426,33 @@ pub enum PlayerEvent {
     SetPinnedWindow {
         pinned: bool,
     },
+    /// The Owner asks this Client's window to host the mpv core of `run`,
+    /// forwarded from `CtrlEvent::WindowVideoCoreRequest`
+    /// (`window-video-route` capability; add-gui-inline-video D6, D7). The
+    /// wire tag stays the Rust variant name like its siblings; `socket_path`
+    /// is the core's IPC socket and `options` the run's mpv options. Sent only
+    /// to the Client whose route offer the Owner holds.
+    WindowVideoCoreRequest {
+        run: u64,
+        socket_path: String,
+        options: Vec<String>,
+    },
+    /// The Owner asks this Client's window to come forward, forwarded from
+    /// `CtrlEvent::FocusWindow` (`single-gui-window` capability;
+    /// add-gui-inline-video D18, D19). `activation_token` is the token the
+    /// second launch read from `XDG_ACTIVATION_TOKEN`, when it had one: the
+    /// window activates itself with it, and with none it only asks for
+    /// attention. Sent only to the attached GUI window.
+    FocusWindow {
+        activation_token: Option<String>,
+    },
+    /// Emitted by `RemotePlayer` when the Owner refuses this Client as a second
+    /// GUI window over an already-attached one, forwarded from
+    /// `DisconnectReason::GuiWindowAlreadyOpen` (add-gui-inline-video D16).
+    /// The Owner closes the connection with the refusal, and the Client quits
+    /// with no toast and no notification: the refusal is the window's whole
+    /// answer.
+    GuiWindowAlreadyOpen,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

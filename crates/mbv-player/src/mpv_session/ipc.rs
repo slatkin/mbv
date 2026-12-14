@@ -48,10 +48,34 @@ impl Liveness {
     }
 }
 
-/// The IPC socket of one `mpv` child process.
+/// What serves the socket: the run host decides what an unrequested close
+/// means (design D4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HostKind {
+    /// An `mpv` child this run started. The run owns the process, so a close
+    /// with no requested quit is that process exiting.
+    Child,
+    /// The window host that serves the socket and outlives the run. It owns no
+    /// process, so a close with no requested quit is a normal stop.
+    Window,
+}
+
+impl HostKind {
+    /// The end event that a peer close with no requested quit yields (design
+    /// D4).
+    fn peer_close(self) -> MpvEvent {
+        match self {
+            Self::Child => MpvEvent::Failed(MpvFailure::ProcessExited),
+            Self::Window => MpvEvent::Shutdown,
+        }
+    }
+}
+
+/// The IPC socket of one `mpv` host.
 #[derive(Debug)]
 pub(crate) struct IpcSession {
     stream: UnixStream,
+    host: HostKind,
     /// Bytes read from the socket that do not yet end in a newline.
     received: Vec<u8>,
     events: VecDeque<MpvEvent>,
@@ -60,12 +84,22 @@ pub(crate) struct IpcSession {
 }
 
 impl IpcSession {
-    /// Wraps a connected socket and sets it non-blocking, so no read holds the
-    /// playback thread.
+    /// Wraps a connected socket to a child, for tests that build the session
+    /// over a socket pair instead of starting mpv (design D9). Production
+    /// passes the started host's kind through `Mpv::from_host`.
+    #[cfg(test)]
     pub(crate) fn from_stream(stream: UnixStream) -> Result<Self, MpvError> {
+        Self::with_host(stream, HostKind::Child)
+    }
+
+    /// Wraps a connected socket to a host of `host` kind, and sets the socket
+    /// non-blocking so no read holds the playback thread. The host kind decides
+    /// what a peer close means (design D4).
+    pub(crate) fn with_host(stream: UnixStream, host: HostKind) -> Result<Self, MpvError> {
         stream.set_nonblocking(true).map_err(MpvError::Io)?;
         Ok(Self {
             stream,
+            host,
             received: Vec::new(),
             events: VecDeque::new(),
             liveness: Liveness::Open,
@@ -175,8 +209,7 @@ impl IpcSession {
         }
         match self.liveness {
             Liveness::PeerClosed => {
-                self.events
-                    .push_back(MpvEvent::Failed(MpvFailure::ProcessExited));
+                self.events.push_back(self.host.peer_close());
                 self.liveness = Liveness::Ended;
             }
             Liveness::PeerClosedAfterQuit => {

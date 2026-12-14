@@ -15,7 +15,8 @@ use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
 use mbv_client_core::{
-    App, load_config, stub_app_with_local_daemon_events, stub_app_with_pending_settings_save,
+    App, WindowFocusRequest, WindowVideoCoreRequest, load_config,
+    stub_app_with_local_daemon_events, stub_app_with_pending_settings_save,
     stub_app_with_playing_queue, stub_app_with_queue, stub_app_with_queue_and_cmd_rx,
 };
 use mbv_config::{TestStateDirGuard, gui_launch_state_path, load_gui_launch_state};
@@ -31,7 +32,8 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{
-    CoreInput, CoreThread, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+    CoreInput, CoreThread, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink,
+    SectionSink, StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::gui_core::{GuiCore, GuiPinCommand};
 use mbv_net::mock_http::MockHttp;
@@ -40,6 +42,7 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 mod core_thread {
     mod art;
+    mod focus_window;
     mod home;
     mod keys;
     mod launch;
@@ -51,6 +54,7 @@ mod core_thread {
     mod queue;
     mod sections;
     mod settings;
+    mod video;
 }
 
 /// A URL that never leaves the process: the mock transport ignores it, but it
@@ -240,6 +244,11 @@ pub(crate) struct TestCore {
     quits: mpsc::Receiver<()>,
     /// The pinned-window toggles the core forwarded to the window.
     pub(crate) pin_toggles: mpsc::Receiver<PinnedWindowRequest>,
+    /// The Owner's video route requests the core forwarded to the window.
+    pub(crate) window_video: mpsc::Receiver<WindowVideoCoreRequest>,
+    /// The Owner's requests that the window come forward, as the core
+    /// forwarded them (design D19 of `add-gui-inline-video`).
+    pub(crate) focus_window: mpsc::Receiver<WindowFocusRequest>,
 }
 
 impl TestCore {
@@ -315,10 +324,28 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
     let pin_toggle: PinnedWindowSink = Box::new(move |request| {
         let _ = toggle_tx.send(request);
     });
+    let (video_tx, video_rx) = mpsc::channel();
+    let window_video: WindowVideoSink = Box::new(move |request| {
+        let _ = video_tx.send(request);
+    });
+    let (focus_tx, focus_rx) = mpsc::channel();
+    let focus_window: FocusWindowSink = Box::new(move |request| {
+        let _ = focus_tx.send(request);
+    });
     // A test that pins its own guard keeps it: the guard installs only when
     // this thread has none, so an explicitly seeded launch state stands.
     let state_dir_ownership = TestStateDirGuard::new_if_unset();
-    let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle);
+    let stop_video_route: StopVideoRouteSink = Box::new(|| {});
+    let mut core = CoreThread::new(
+        GuiCore::new(app),
+        rx,
+        sink,
+        quit,
+        pin_toggle,
+        window_video,
+        focus_window,
+        stop_video_route,
+    );
     core.set_idle_cadence_for_test(Duration::ZERO);
     // Every core-thread test audits its section marks (design D3): a clean
     // gated section must match its fresh build, so a missed mark fails here.
@@ -333,6 +360,8 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
         held: Held::default(),
         quits: quit_rx,
         pin_toggles: toggle_rx,
+        window_video: video_rx,
+        focus_window: focus_rx,
     }
 }
 

@@ -7,6 +7,7 @@ mod pipe;
 mod proxy;
 mod queue_move;
 mod resume_refresh;
+mod route;
 mod session;
 mod session_feed;
 mod session_report;

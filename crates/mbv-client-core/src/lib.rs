@@ -27,7 +27,7 @@ pub use self::app::{
     RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
     SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
     StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
-    WorkspaceRelayout,
+    WindowFocusRequest, WindowVideoCoreRequest, WorkspaceRelayout,
 };
 
 /// The rest of the core's own names a Client uses: the events both Clients
@@ -40,8 +40,8 @@ pub use self::app::{
 
 pub use self::app::config::{Config, load_config};
 pub use self::app::owner_link::{
-    OwnerStartOptions, OwnerState, attach_owner, exclusive_owner_refusal_text, find_owner,
-    owner_program, refusal_text, start_owner,
+    ACTIVATION_TOKEN_ENV, OwnerStartOptions, OwnerState, attach_owner,
+    exclusive_owner_refusal_text, find_owner, owner_program, refusal_text, start_owner,
 };
 
 /// The capabilities a Client builds at attach time and `attach_owner` takes

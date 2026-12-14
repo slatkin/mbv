@@ -33,6 +33,7 @@ use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
+use crate::window::video_route::{Dock, VideoRoute, VideoStage};
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -47,12 +48,24 @@ use dioxus_native::winit::event::{StartCause, WindowEvent as WinitWindowEvent};
 use dioxus_native::winit::event_loop::ActiveEventLoop;
 use dioxus_native::winit::window::WindowId;
 use dioxus_native::{
-    DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer, DocumentConfig, RendererOptions,
+    CompositeAlphaMode, DioxusDocument, DioxusNativeEvent, DioxusNativeWindowRenderer,
+    DocumentConfig, RendererOptions,
 };
+use document::{placeholder_document, restore_root_focus};
+use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
+use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts};
+
+#[doc(inline)]
+pub use window_video::{StartVideoRoute, StopVideoRouteEvent};
 
 mod attributes;
+mod document;
 mod redock_guard;
+mod renderer;
+mod shell_events;
+mod video_geometry;
+mod window_video;
 
 /// The first window before its attributes are decided (`gui-pin-window` design
 /// D10): the document and renderer, and the startup pin context the attributes
@@ -143,6 +156,12 @@ struct MbvApplication {
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
     /// `ShellCommand::CloseCurrent` closes it.
     current_window: Option<WindowId>,
+    /// `This crate:` the identity of the window `current_window` names
+    /// (`add-gui-inline-video` design D9), which every accepted re-dock replaces
+    /// with the next one. The video route marks its subsurface with it, because
+    /// the new window's `wl_surface` can be given the address the old one had
+    /// (recycled-address risk, 2026-12-13).
+    dock: Dock,
     /// The re-dock guard (`gui-pin-window` design D5): armed by a re-dock, cleared
     /// by the new window's first presented frame.
     redock_guard: RedockGuard,
@@ -165,6 +184,11 @@ struct MbvApplication {
     /// `gui.startup.first_frame` mark per launch, so a re-dock and every later
     /// frame log nothing (`crate::startup`).
     first_frame_logged: bool,
+    /// The offer this launch's window made the Owner: whether it can host the
+    /// video route (`add-gui-inline-video` design D8, D10), or `None` before it
+    /// made one. One offer per launch, made at the first frame the window
+    /// presents.
+    video_route_offer: Option<bool>,
 }
 
 impl MbvApplication {
@@ -192,6 +216,7 @@ impl MbvApplication {
             load_framed: false,
             pointer_target,
             current_window: None,
+            dock: Dock::default(),
             redock_guard: RedockGuard::default(),
             pin,
             core,
@@ -199,6 +224,7 @@ impl MbvApplication {
             window_pinned: false,
             panel_visibility: PanelVisibility::default(),
             first_frame_logged: false,
+            video_route_offer: None,
         }
     }
 
@@ -278,6 +304,10 @@ impl MbvApplication {
         } else {
             self.restore_size.take()
         };
+        // `View::suspend`, not only the renderer suspend `View::drop` does: it
+        // also tells the document's custom widgets that their surfaces are
+        // gone, so no widget's surface state outlives the window that made it.
+        old.suspend();
         let doc = std::mem::replace(&mut old.doc, Box::new(placeholder_document()) as _);
         let renderer = old.renderer.clone();
         // Dropping the old view suspends the renderer (blitz-shell `View::drop`),
@@ -298,6 +328,10 @@ impl MbvApplication {
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
+        // The window that replaced the old one (`add-gui-inline-video` design
+        // D9): the video surface sees a new dock, not the address the old window
+        // had and this one may have been given again.
+        self.dock = self.dock.next();
         self.window_pinned = pinned;
         apply_frame_gate(
             self.panel_visibility,
@@ -316,6 +350,7 @@ impl MbvApplication {
         match command {
             ShellCommand::CloseCurrent => {
                 if let Some(window_id) = self.current_window {
+                    self.withdraw_video_route();
                     self.inner.handle_blitz_shell_event(
                         event_loop,
                         BlitzShellEvent::CloseWindow { window_id },
@@ -415,6 +450,9 @@ impl ApplicationHandler for MbvApplication {
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
+            // The route's availability (design D8, D10) is offered later, by
+            // `offer_video_route_when_ready`: the first frame the window
+            // presents is where the offer is made, once.
             let doc = window.downcast_doc_mut::<DioxusDocument>();
 
             // `This crate:` the source provides the `dioxus_document::Document`
@@ -468,6 +506,19 @@ impl ApplicationHandler for MbvApplication {
         if redraw {
             let _ = self.loads.take();
         }
+        // The user closes the window: the route is withdrawn before the shell
+        // drops the window and the loop ends (`add-gui-inline-video` design D8).
+        if matches!(event, WinitWindowEvent::CloseRequested) {
+            self.withdraw_video_route();
+        }
+        // `This crate:` the video stage's geometry step runs before the shell's
+        // own redraw of the current window (`add-gui-inline-video` design D11):
+        // it resolves the layout the redraw paints, reads the stage box, and
+        // moves, sizes, or hides the video surface, so the box and the video
+        // change in the frame the redraw presents.
+        if redraw && self.current_window == Some(window_id) {
+            self.follow_video_stage(window_id);
+        }
         // The source's `event_handlers.apply_event` would run here; this copy
         // holds no handlers (see the struct's note).
         self.inner.window_event(event_loop, window_id, event);
@@ -477,6 +528,7 @@ impl ApplicationHandler for MbvApplication {
         // compositor, so a launch that took seconds is now fully accounted for.
         if redraw && self.current_window == Some(window_id) {
             self.redock_guard.clear();
+            self.offer_video_route_when_ready();
             if !self.first_frame_logged {
                 self.first_frame_logged = true;
                 startup_mark!("gui.startup.first_frame", "the first frame is presented");
@@ -519,119 +571,16 @@ impl ApplicationHandler for MbvApplication {
                         self.redock(event_loop, redock);
                     } else if let Some(command) = event.downcast_ref::<ShellCommand>() {
                         self.handle_shell_command(event_loop, *command);
+                    } else if let Some(start) = event.downcast_ref::<StartVideoRoute>() {
+                        self.start_video_route(&start.0);
+                    } else if event.downcast_ref::<StopVideoRouteEvent>().is_some() {
+                        self.stop_video_route_on_daemon_lost();
                     }
                 }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
             }
         }
     }
-}
-
-/// Provides the window-bound root contexts: the shell provider, the renderer
-/// and the winit window.
-fn provide_window_contexts(
-    doc: &mut DioxusDocument,
-    renderer: DioxusNativeWindowRenderer,
-    winit_window: Arc<dyn dioxus_native::winit::window::Window>,
-) {
-    let shell_provider =
-        Arc::<dyn blitz_traits::shell::ShellProvider>::clone(&doc.inner.borrow().shell_provider);
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(shell_provider));
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(renderer));
-    doc.vdom
-        .in_scope(ScopeId::ROOT, move || provide_context(winit_window));
-}
-
-/// Give the root element the DOM focus back when it sits outside the window's
-/// tree ([`ROOT_ELEMENT_ID`], D8).
-///
-/// The shell delivers a keydown to the document's focused node, and the
-/// window's one `keydown` handler lives on the root. Blitz clears the focus
-/// after a click that matches no text input, checkbox, radio, summary, label
-/// or link (blitz-dom's `handle_click`'s `if !matched { clear_focus() }`) —
-/// a press on a queue row is such a click — and the focus then lands on the
-/// document's `<html>` element, which carries no Dioxus id: the keydown
-/// reaches no handler and every key in the window is dead from the first row
-/// click on (live run of `replace-tauri-with-blitz`). A focused node the
-/// click removed (a closed search field) leaves the focus the same way. A
-/// node inside the root — a text input a click landed on, a field a shortcut
-/// armed — keeps the focus, so only the outside ones are answered here.
-fn restore_root_focus(document: &mut BaseDocument) {
-    let Some(root) = document.get_element_by_id(ROOT_ELEMENT_ID) else {
-        return;
-    };
-    if focus_within(document, root) {
-        return;
-    }
-    document.set_focus_to(root);
-}
-
-/// Whether the document's focus sits inside `root`, the window's own tree: the
-/// focused node or one of its ancestors is `root`. Focus on the document's
-/// `<html>` (`NodeId` 2 in a document built by `blitz-dom`) is not inside it,
-/// and neither is no focus at all.
-fn focus_within(document: &BaseDocument, root: blitz_dom::NodeId) -> bool {
-    let mut candidate = document.get_focussed_node_id();
-    while let Some(node) = candidate {
-        if node == root {
-            return true;
-        }
-        candidate = document.get_node(node).and_then(|node| node.parent);
-    }
-    false
-}
-
-impl MbvApplication {
-    /// `This crate:` the pointer target (`gui-pointer-target-interaction` D1).
-    ///
-    /// The node under the pointer is Blitz's own: `BaseDocument::resolve`
-    /// refreshes the hovered node from the last pointer position, so the walk
-    /// below reads the row that shows the `:hover` look even after a scroll
-    /// under a still pointer. The chain is read from the window's document, and
-    /// the value is written from the vdom's runtime only when it changed, as a
-    /// resize writes the viewport size (D9).
-    fn apply_pointer_target(&mut self, window_id: WindowId) {
-        let Some(view) = self.inner.windows.get_mut(&window_id) else {
-            return;
-        };
-        let target = pointer_target(&hover_chain(&view.doc.inner()));
-        let doc = view.downcast_doc_mut::<DioxusDocument>();
-        self.pointer_target.set(&doc.vdom, target);
-    }
-
-    /// `This crate:` apply a resize to the window's tree (D9).
-    ///
-    /// The shell has already put the new size on the document's viewport
-    /// (`blitz_shell::View::handle_winit_event`), without touching the tree, so
-    /// the size has to reach the tree here: the size signal is written from the
-    /// vdom's runtime and the tree is rendered, all before the redraw the
-    /// resize asked for resolves. That frame then lays out the arrangement,
-    /// panel state, and column widths the new size picks, and a continuous drag
-    /// presents every frame instead of holding them for a channel hop that lands
-    /// a turn late.
-    fn apply_viewport(&mut self, window_id: WindowId) {
-        if let Some(view) = self.inner.windows.get_mut(&window_id) {
-            let size = viewport_layout_size(view.doc.inner().viewport());
-            let doc = view.downcast_doc_mut::<DioxusDocument>();
-            apply_viewport_size(doc, self.viewport_size.clone(), size);
-        }
-        // The art caps divide by the scale factor (D7), which the drain writes
-        // from the window on this event. The layout size does not travel here;
-        // it reached the tree above.
-        let _ = self.events.unbounded_send(WindowEvent::Viewport);
-    }
-}
-
-/// The document a moved-out view keeps in its place until it drops (design D5,
-/// step 2): an empty tree that nothing rebuilds.
-fn placeholder_document() -> DioxusDocument {
-    DioxusDocument::new(VirtualDom::new(placeholder_app), DocumentConfig::default())
-}
-
-fn placeholder_app() -> Element {
-    rsx! {}
 }
 
 /// Create the window's event loop (D4 step 6). The window creates it before the
@@ -696,6 +645,14 @@ pub fn launch(
     // (`gui-pointer-target-interaction` D1).
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
+    // The stage's video fact (`add-gui-inline-video` design D11) is handed back
+    // the same way: the root provides its signal, and the window writes it when
+    // the route's worker reports a display size or the run's end.
+    let video_stage = VideoStage::default();
+    vdom.provide_root_context(video_stage.clone());
+    // The route is a root context too: the window reads it from the root scope
+    // to host a run, and a component scope is out of that lookup's reach.
+    vdom.provide_root_context(VideoRoute::new());
     vdom.provide_root_context(proxy.clone());
     // The host is shared the same way: the root's size effect and Pin control
     // read it, and the shell's redock drives it.
@@ -714,9 +671,35 @@ pub fn launch(
         },
     );
     let doc_id = doc.id();
+    // pinwin's crop (`add-gui-inline-video` design D9): a width tween crops the
+    // panel surface, and a crop does not cut the video's subsurface. Nothing
+    // else redraws this window while the crop runs, so the listener asks for
+    // the redraw whose geometry step unmaps the video, and for the one whose
+    // step maps it again at the crop's end. It registers here, where the
+    // window's proxy exists to be the wake, and it runs on pinwin's panel
+    // thread: it sends that one event and reads nothing of the host, which the
+    // step reads itself.
+    if let PinAvailability::Available(host) = &*pin {
+        let proxy = proxy.clone();
+        host.on_crop_change(Box::new(move |cropped| {
+            tracing::debug!(
+                target: "gui_video",
+                cropped,
+                "pinwin's crop changed; the window redraws"
+            );
+            proxy.send_event(BlitzShellEvent::RequestRedraw { doc_id });
+        }));
+    }
     let renderer = DioxusNativeWindowRenderer::with_options(RendererOptions {
         base_color: None,
-        alpha_mode: None,
+        // The video route's subsurface shows through this window
+        // (`add-gui-inline-video` design D8, D10), so the surface takes
+        // pre-multiplied alpha: `anyrender_vello_gpu` 0.12.1 `resume`
+        // (`src/wgpu/window_renderer.rs`) maps `Transparent` to wgpu's
+        // `PreMultiplied` off Apple. The window still paints opaque:
+        // `blitz_paint::paint_scene` fills the whole window with the canvas
+        // background color, and that color is opaque.
+        alpha_mode: Some(CompositeAlphaMode::Transparent),
         features: None,
         limits: None,
     });

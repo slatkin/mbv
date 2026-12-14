@@ -4,8 +4,9 @@ use super::{
     CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE,
     CTRL_CAP_PINNED_WINDOW, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
     CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,
-    CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_PROTOCOL_VERSION,
+    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
+    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_WINDOW_VIDEO_ROUTE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +57,13 @@ pub struct CtrlHello {
     /// Open-launched Client. `None` for every Client the user started.
     #[serde(default)]
     pub swap_token: Option<String>,
+    /// The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window
+    /// this Client greets with forward as the launch asked (design D19). Only
+    /// a GUI Client sends it, and `None` is any launch with no token.
+    /// `#[serde(default)]` keeps the field additive: a peer that predates it
+    /// decodes `None`, which no handshake refuses.
+    #[serde(default)]
+    pub activation_token: Option<String>,
 }
 
 impl CtrlHello {
@@ -88,6 +96,7 @@ impl CtrlHello {
             ],
             control_token: None,
             swap_token: None,
+            activation_token: None,
         }
     }
 
@@ -132,6 +141,24 @@ impl CtrlHello {
     #[must_use]
     pub fn with_pinned_window(mut self) -> Self {
         self.capabilities.push(CTRL_CAP_PINNED_WINDOW.to_string());
+        self
+    }
+
+    /// Add the `window-video-route` capability to the Hello of a Client whose
+    /// window can host the mpv core of a video run.
+    #[must_use]
+    pub fn with_window_video_route(mut self) -> Self {
+        self.capabilities
+            .push(CTRL_CAP_WINDOW_VIDEO_ROUTE.to_string());
+        self
+    }
+
+    /// Add the `single-gui-window` capability to the Hello of the one GUI window
+    /// the Owner keeps.
+    #[must_use]
+    pub fn with_single_gui_window(mut self) -> Self {
+        self.capabilities
+            .push(CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
         self
     }
 

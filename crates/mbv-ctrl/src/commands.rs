@@ -245,6 +245,49 @@ pub enum CtrlCmd {
         hidden: bool,
     },
 
+    // ── Window video route commands (require `window-video-route`) ───────
+    /// Offer this Client's window as the host of the mpv core for a video
+    /// playback run. Requires the `window-video-route` capability; additive —
+    /// no protocol-version bump. The latest offer replaces the holder, and only
+    /// one GUI window can attach. A fact report only: the Owner records it and
+    /// changes no queue state.
+    #[serde(rename = "window_video_route_offer")]
+    WindowVideoRouteOffer,
+    /// Withdraw the window video route offer: the window can no longer host a
+    /// run, so the Owner spawns its own mpv child again. The Owner also drops
+    /// the offer when the holding Client's connection closes.
+    #[serde(rename = "window_video_route_withdraw")]
+    WindowVideoRouteWithdraw,
+    /// The route Client hosts the mpv core for `run` and has its IPC socket
+    /// listening, so the Owner's run start connects to it.
+    #[serde(rename = "window_video_core_ready")]
+    WindowVideoCoreReady {
+        run: u64,
+    },
+    /// The route Client could not host the core for `run`; `reason` is a
+    /// human-readable, Client-computed text and the run fails with it.
+    #[serde(rename = "window_video_core_failed")]
+    WindowVideoCoreFailed {
+        run: u64,
+        reason: String,
+    },
+
+    // ── Single GUI window commands (require `single-gui-window`) ─────────
+    /// A launch asks the Owner to bring the attached GUI window forward
+    /// instead of opening a second one (design D17). Admitted on an
+    /// `owner-action` connection, like `RunOwnerAction`: the launch is not a
+    /// Client. `activation_token` is the launch's `XDG_ACTIVATION_TOKEN`, and
+    /// `pin` is true for `mbv --pin`, so the Owner pins an unpinned window
+    /// before it brings it forward. The Owner answers `GuiWindowFocused`, or
+    /// `NoGuiWindow` when no GUI window is attached. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "focus_gui_window")]
+    FocusGuiWindow {
+        #[serde(default)]
+        activation_token: Option<String>,
+        pin: bool,
+    },
+
     // ── Named queue commands (require `named-queues`) ───────────────────
     /// Create one Named queue, resting and empty. The Owner broadcasts
     /// `CtrlEvent::NamedQueueList` and answers `op` with the new queue's own
@@ -304,6 +347,13 @@ pub enum OwnerGateRejection {
     /// The Snapclient host is a local-Owner feature, so a packaged daemon
     /// refuses `ApplySnapclientSetup`.
     SnapclientSetup,
+    /// The window video route is a local-Owner feature: a packaged `mbvd` has
+    /// no desktop window to host the mpv core, so it refuses the four route
+    /// commands.
+    WindowVideoRoute,
+    /// One GUI window is a local-Owner rule: a packaged `mbvd` has no desktop
+    /// window to bring forward, so it refuses `FocusGuiWindow`.
+    SingleGuiWindow,
 }
 
 /// Owner-role gate for a ctrl command: whether acceptance depends on the
@@ -340,6 +390,15 @@ impl CtrlCmd {
             }
             CtrlCmd::ApplySnapclientSetup { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::SnapclientSetup)
+            }
+            CtrlCmd::WindowVideoRouteOffer
+            | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoCoreReady { .. }
+            | CtrlCmd::WindowVideoCoreFailed { .. } => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)
+            }
+            CtrlCmd::FocusGuiWindow { .. } => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::SingleGuiWindow)
             }
             CtrlCmd::Hello(_)
             | CtrlCmd::PlayerCmd(_)
@@ -406,7 +465,14 @@ impl CtrlCmd {
             | CtrlCmd::SelectPlaybackOutput(_)
             | CtrlCmd::SwitchPlaybackOutput(_)
             // A pin report is a client fact, not queue state (design D12).
-            | CtrlCmd::ReportPinnedWindow { .. } => false,
+            | CtrlCmd::ReportPinnedWindow { .. }
+            // The window video route is not part of the persisted queue.
+            | CtrlCmd::WindowVideoRouteOffer
+            | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoCoreReady { .. }
+            | CtrlCmd::WindowVideoCoreFailed { .. }
+            // Bringing a window forward edits no queue state.
+            | CtrlCmd::FocusGuiWindow { .. } => false,
         }
     }
 

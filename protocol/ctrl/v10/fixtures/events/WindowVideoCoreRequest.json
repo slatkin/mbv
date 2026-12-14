@@ -1,0 +1,10 @@
+{
+  "window_video_core_request": {
+    "options": [
+      "--no-config",
+      "--vo=gpu"
+    ],
+    "run": 6,
+    "socket_path": "/run/user/1000/mbv/window-video-6.sock"
+  }
+}

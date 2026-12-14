@@ -189,6 +189,16 @@ pub fn recv_event(rx: &mpsc::Receiver<CtrlOutbound>) -> CtrlEvent {
     }
 }
 
+/// Whether the Owner's connection to one client is still open. A run start that
+/// holds the window video route holds that connection's sender too, so a closed
+/// channel is how a test sees that the Player let the route go. Drains the events
+/// the Owner already queued, so the answer reads the channel's state, not the
+/// backlog.
+pub fn holder_connected(rx: &mpsc::Receiver<CtrlOutbound>) -> bool {
+    while rx.try_recv().is_ok() {}
+    !matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected))
+}
+
 /// Helper: builds a `PlaybackQueue` from a list of `EmbyItem`s with an active index.
 pub fn queue_from_items(items: &[EmbyItem], active: usize) -> PlaybackQueue {
     let qi: Vec<QueueItem> = items

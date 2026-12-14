@@ -3,6 +3,7 @@
 //! port lands them. One Rust module per the former client component or TypeScript
 //! module of the former `ui/src` tree (D15).
 
+pub mod activate;
 pub mod app;
 pub mod arrangement;
 pub mod brand_icons;
@@ -35,3 +36,5 @@ pub(crate) mod test_fixture;
 pub mod theme;
 pub mod time;
 pub mod truncate;
+pub mod video_route;
+mod wayland;

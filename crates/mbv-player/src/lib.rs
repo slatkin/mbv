@@ -285,6 +285,11 @@ mod submit;
 pub(crate) use controller::make_wakeup_pipe;
 #[doc(inline)]
 pub use controller::{Player, QuitHandle};
+mod window_route;
+#[doc(inline)]
+pub use window_route::{
+    WindowRoute, WindowVideoCoreOutcome, WindowVideoCoreReply, WindowVideoCoreWait,
+};
 mod proxy;
 #[doc(inline)]
 pub use proxy::PlayerProxy;

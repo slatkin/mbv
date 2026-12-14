@@ -118,6 +118,10 @@ impl PlaybackRun {
                 libc::close(wakeup_read_fd);
             }
         }
+        // Design D2: a host that outlives the run ends with it, so the window's
+        // core is told to quit before the socket goes. A child host needs
+        // nothing here: dropping the session kills and reaps it (design D5).
+        mpv.end_host();
         // The session owns the child process, so dropping it here tears the
         // child down at the end of the run, before the panic teardown below
         // (design D5).

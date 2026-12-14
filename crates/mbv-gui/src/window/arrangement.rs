@@ -12,10 +12,22 @@ use crate::bridge::layout::LayoutSize;
 /// The Queue panel's expanded width: the canvas's expanded artboard.
 pub const QUEUE_PANEL_WIDTH_PX: f32 = 400.0;
 
-/// The Queue panel's widest dragged width: the 800 px cap a drag stops at.
-/// A window too narrow for it keeps the room it leaves the Library column,
-/// so the cap never removes the Library column's two-panel states.
+/// The pinned Queue view's widest dragged width: the 800 px cap its edge
+/// handle stops at. Only the Queue panel shows there.
 pub const QUEUE_PANEL_MAX_WIDTH_PX: f32 = 800.0;
+
+/// The Queue column's widest dragged width beside the Library column, as a
+/// share of the window's width (user request 2026-12-13). The share only
+/// applies above the 720 px floor, and a window too narrow keeps the room it
+/// leaves the Library column, so the share never removes the Library column's
+/// two-panel states.
+pub const QUEUE_PANEL_MAX_SHARE: f32 = 0.4;
+
+/// The Queue column's widest dragged width beside the Library column, below
+/// which the 40% share wins nothing: a window narrower than 1800 px keeps
+/// this floor, so the column widens to 720 px on every window up to that
+/// width (user request 2026-12-13).
+pub const QUEUE_PANEL_MAX_WIDTH_FLOOR_PX: f32 = 720.0;
 
 /// The Queue panel's collapsed width: the `z` toggle's 72 px rail.
 pub const QUEUE_RAIL_WIDTH_PX: f32 = 72.0;

@@ -42,6 +42,10 @@ pub struct Config {
     pub api_key: String,
     pub hidden_libraries: Vec<String>,
     pub show_audio_window: bool,
+    /// Play video in the GUI window through the window video route (change
+    /// `add-gui-inline-video`, design D13). The Owner never reads it: the
+    /// Client offers a route only while this is on.
+    pub video_in_window: bool,
     pub use_mpv_config: bool,
     pub video_cache_forward_mb: u32,
     pub video_cache_back_mb: u32,
@@ -159,6 +163,7 @@ impl Default for Config {
             api_key: String::new(),
             hidden_libraries: vec!["live tv".into()],
             show_audio_window: false,
+            video_in_window: false,
             use_mpv_config: false,
             video_cache_forward_mb: DEFAULT_VIDEO_CACHE_FORWARD_MB,
             video_cache_back_mb: DEFAULT_VIDEO_CACHE_BACK_MB,

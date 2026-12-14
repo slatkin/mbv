@@ -139,6 +139,14 @@
     },
     "CtrlHello": {
       "properties": {
+        "activation_token": {
+          "default": null,
+          "description": "The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window\nthis Client greets with forward as the launch asked (design D19). Only\na GUI Client sends it, and `None` is any launch with no token.\n`#[serde(default)]` keeps the field additive: a peer that predates it\ndecodes `None`, which no handshake refuses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "app_version": {
           "type": "string"
         },
@@ -2263,6 +2271,94 @@
       },
       "required": [
         "ReportPinnedWindow"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "window_video_route_offer",
+      "description": "Offer this Client's window as the host of the mpv core for a video\nplayback run. Requires the `window-video-route` capability; additive —\nno protocol-version bump. The latest offer replaces the holder, and only\none GUI window can attach. A fact report only: the Owner records it and\nchanges no queue state.",
+      "type": "string"
+    },
+    {
+      "const": "window_video_route_withdraw",
+      "description": "Withdraw the window video route offer: the window can no longer host a\nrun, so the Owner spawns its own mpv child again. The Owner also drops\nthe offer when the holding Client's connection closes.",
+      "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The route Client hosts the mpv core for `run` and has its IPC socket\nlistening, so the Owner's run start connects to it.",
+      "properties": {
+        "window_video_core_ready": {
+          "properties": {
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_ready"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The route Client could not host the core for `run`; `reason` is a\nhuman-readable, Client-computed text and the run fails with it.",
+      "properties": {
+        "window_video_core_failed": {
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "run",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_failed"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A launch asks the Owner to bring the attached GUI window forward\ninstead of opening a second one (design D17). Admitted on an\n`owner-action` connection, like `RunOwnerAction`: the launch is not a\nClient. `activation_token` is the launch's `XDG_ACTIVATION_TOKEN`, and\n`pin` is true for `mbv --pin`, so the Owner pins an unpinned window\nbefore it brings it forward. The Owner answers `GuiWindowFocused`, or\n`NoGuiWindow` when no GUI window is attached. Additive — no\nprotocol-version bump.",
+      "properties": {
+        "focus_gui_window": {
+          "properties": {
+            "activation_token": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pin": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pin"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "focus_gui_window"
       ],
       "type": "object"
     },

@@ -61,3 +61,31 @@ No known violation. Known limits:
   lost ([invariant 24](24-run-ends-when-nothing-can-play.md) names that
   residual window). It never leaves a second child: the next submission
   reads `run_exited` set, cold-starts, and joins the exited run first.
+
+## The window video route
+
+A run on the window video route has no mpv child of the Owner. The GUI
+process makes one mpv core per run in the window, and that core ends with
+its run ([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)).
+The Owner keeps no handle to it, and the child-process rules above do not
+apply to it.
+
+The mechanism differs from a child's, so the property needs its own statement.
+A child dies from `Child::drop` whatever ended the run. A window's core owns no
+process on this side, so it exits only when something tells it to:
+`PlaybackRun::run` calls `Mpv::end_host` before `drop(mpv)`, and that sends
+`quit` when the host outlives the run (`RunHost::outlives_the_run`). Every end
+path passes that one line, a panic included, because it sits after the loop's
+`catch_unwind`; the window's own close ends the core as well. What does **not**
+end it is the socket closing: the core runs with `--input-ipc-server` and
+`--idle=yes`, so a session that closed without a `quit` left the core, its GL
+context and its render thread alive with the run's last frame still in the
+stage.
+
+Known limits:
+
+- A start whose socket connect fails after the window answered `ready` leaves a
+  core the Owner can no longer address: the protocol has no release event. The
+  window ends it at its next run start, or on close.
+- The window's `quit` is queued and not acknowledged. A wedged core swallows
+  it, and the window's main thread waits on that core's worker without a bound.

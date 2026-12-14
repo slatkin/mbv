@@ -122,7 +122,48 @@ time = { workspace = true, features = ["local-offset"] }
 # links pinwin's `embed` library and runs its proxy in-process. The `embed`
 # feature builds no tray, daemon socket, or TOML/JSON code, and the GUI never
 # runs the pinwin executable.
-pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.2", default-features = false, features = ["embed"] }
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.3", default-features = false, features = ["embed"] }
+# The focus request's activation (`add-gui-inline-video` design D14, D19): a
+# launch's token reaches this window's own `wl_surface` through
+# `xdg_activation_v1`, bound for that one call over the `wl_display` winit
+# already holds. Both are the versions winit locks, so Cargo unifies one
+# `wayland-backend`; `staging` is where the activation protocol lives.
+wayland-client = { version = "=0.31.15" }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+# The inline video stage (`add-gui-inline-video` design D14): mpv's render API
+# in this process, drawing the video on a surface of the window's own. Default
+# features keep `render`, whose `RenderParam` carries the wayland display. The
+# pin is not the latest on purpose and moves only with the Blitz stack
+# (ADR 0039).
+libmpv2 = { version = "=7.0.1" }
+# The stage widget's paint (`add-gui-inline-video` design D11): the
+# `RenderContext` and the `Scene` its `paint` takes and returns. The version
+# `vello-gpu` builds with, so the trait and the renderer are one copy.
+anyrender = { version = "=0.15.1" }
+# The stage box's transparent layer (`add-gui-inline-video` design D11): the
+# `BlendMode` and `Compose::Copy` that clear the box, the `Color` it fills with,
+# and the `Fill` rule. The version `anyrender` builds with, so the widget's
+# scene and the renderer read one set of paint types.
+peniko = { version = "=0.6.1" }
+# The scene's geometry (`add-gui-inline-video` design D11) and the paint tests'
+# paths, as the window stack already builds them (`Cargo.lock`), so the widget's
+# scene and the renderer's painter are one set of types.
+kurbo = { version = "=0.13.1" }
+# The window surface's alpha capability (`add-gui-inline-video` design D10,
+# D14): the route reads the modes a surface on this window offers the
+# renderer's own adapter, so the fact it reads is the one the renderer decides
+# on. The version `wgpu_context` 0.11.0 builds with, so the `Surface`, the
+# `Adapter` and the mode types are one copy.
+wgpu = { version = "=30.0.2" }
+# The render thread's EGL display, GL context and window surface
+# (`add-gui-inline-video` design D9, D14): `dynamic` loads `libEGL.so.1` at
+# runtime, so the window links no EGL and a machine without it fails one route
+# instead of the window.
+khronos-egl = { version = "=6.0.0", features = ["dynamic"] }
+# The `wl_egl_window` on the video surface (design D9, D14): the same
+# `wayland-backend` 0.3 and `wayland-sys` 0.31 the window stack already builds,
+# so Cargo unifies one copy of each.
+wayland-egl = { version = "=0.32.11" }
 
 [features]
 # The Client's test sidecar (row 8.1 of `decouple-client-core`): a test build
@@ -161,10 +202,9 @@ mbv-subsonic = { path = "../mbv-subsonic" }
 # by pushing `anyrender` drawing commands out of `blitz_paint::paint_scene`,
 # so a test records one frame as those commands and reads its geometry. The
 # versions are the window stack's own (`Cargo.lock`), and `blitz-paint`'s
-# `svg` feature is the one the window builds with.
+# `svg` feature is the one the window builds with. `kurbo` is the window's own
+# dependency too (the stage widget's geometry, design D11).
 blitz-paint = { version = "=0.3.0-beta.6" }
-anyrender = { version = "=0.15.1" }
-kurbo = { version = "=0.13.1" }
 rstest.workspace = true
 # The `sections` bench times one core step per fixture (design D12 of
 # `gui-change-driven-sections`); the `list_window` bench times the GUI list
@@ -189,7 +229,7 @@ maintainer = "slatkin <slatkin@gmail.com>"
 copyright = "2024, slatkin"
 license-file = ["../../LICENSE", "0"]
 extended-description = "mpv/Emby and Audiobookshelf front-end. Runs mpv in a child process for playback, syncs position with Emby, and supports full remote control via Emby's websocket API."
-depends = "mpv, libc6, pipewire, libpipewire-0.3-0, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libfontconfig1, libvulkan1"
+depends = "mpv, libmpv2, libc6, pipewire, libpipewire-0.3-0, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libfontconfig1, libvulkan1"
 section = "video"
 priority = "optional"
 assets = [

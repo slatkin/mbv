@@ -55,6 +55,7 @@ fn setting_boolean_label(key: SettingKey) -> &'static str {
             (SettingKey::UseMpvConfig, "Use mpv config"),
             (SettingKey::NoScripts, "No scripts"),
             (SettingKey::Autoload, "autoload"),
+            (SettingKey::VideoInWindow, "Video in window"),
             (SettingKey::ShowSysTrayIcon, "Show systray icon"),
             (SettingKey::SystemNotifications, "System notifications"),
             (SettingKey::MouseSupport, "Mouse support"),
@@ -158,6 +159,7 @@ pub fn setting_kind(key: SettingKey) -> SettingValueKind {
         | K::UseMpvConfig
         | K::NoScripts
         | K::Autoload
+        | K::VideoInWindow
         | K::ShowSysTrayIcon
         | K::SystemNotifications
         | K::MouseSupport
@@ -247,6 +249,7 @@ pub fn setting_flag(key: SettingKey, cfg: &Config) -> Option<bool> {
         SettingKey::UseMpvConfig => cfg.use_mpv_config,
         SettingKey::NoScripts => cfg.no_scripts,
         SettingKey::Autoload => cfg.autoload,
+        SettingKey::VideoInWindow => cfg.video_in_window,
         // The Tray is enabled while stay-alive is on, whatever the stored
         // preference.
         SettingKey::ShowSysTrayIcon => cfg.tray_enabled(),

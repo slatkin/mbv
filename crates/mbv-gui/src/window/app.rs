@@ -51,6 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
+use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use render::{
@@ -242,6 +243,19 @@ pub fn App() -> Element {
     let drag_session = use_hook(|| ListDragSession::new(Some(drag_gesture), Arc::clone(&clock)));
     provide_context(drag_session.clone());
     drag::use_autoscroll(drag_session.clone());
+    // The window's video route (`add-gui-inline-video` design D8): the
+    // root-scope value that hosts a video run's mpv core. The Pin or Unpin
+    // re-dock keeps the `VirtualDom`, so the route survives it (design D9). The
+    // window makes it as a root context (`launch.rs`), so its own root-scope
+    // lookup finds it.
+    // The stage's video fact (`add-gui-inline-video` design D11): the aspect
+    // ratio the route's worker last reported, `None` while the run has no video
+    // and after it ends. The window writes it, and the stage subscribes to it
+    // here, so the swap between the still and the run's video rides that write's
+    // own edge and never waits for an unrelated re-render.
+    let video_stage = consume_context::<VideoStage>();
+    let video_aspect: Signal<Option<f32>> = use_signal(|| None);
+    use_hook(move || video_stage.provide(video_aspect));
     let link = consume_context::<CoreLink>();
     // The Library panel's interaction store (D15): the port of `state.ts`'s
     // and `scroll.ts`'s module stores as one context value, over the sections

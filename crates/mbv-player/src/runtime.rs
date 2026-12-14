@@ -1,10 +1,12 @@
 use super::{
     Format, IntroState, Mpv, OsStr, Path, PathBuf, PlayerError, PlayerEvent, PlayerStatus,
-    SessionReporter, fs,
+    SessionReporter, WindowRoute, fs,
 };
+use crate::mpv_error::MpvError;
 use crate::mpv_session::spawn::{
-    CONNECT_ATTEMPTS, CONNECT_INTERVAL, SpawnPaths, Spawner, StartRequest, spawn_args,
+    CONNECT_ATTEMPTS, CONNECT_INTERVAL, SpawnPaths, Spawner, StartRequest, Started, spawn_args,
 };
+use crate::window_route;
 use mbv_core::applog as app_logging;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -262,8 +264,8 @@ fn resolve_overlay_fonts() -> PathBuf {
     fonts
 }
 
-/// Post-init demuxer cache budgets (and, when mbv owns the mpv config, the
-/// hwdec policy). Set after init so a user's mpv.conf cannot override them.
+/// Post-init demuxer cache budgets and the hwdec policy. Set after init so a
+/// user's mpv.conf cannot override them.
 fn configure_caches(mpv: &Mpv, config: &MpvRunConfig) {
     if config.headless {
         configure_headless_caches(mpv);
@@ -425,10 +427,11 @@ fn log_overlay_script_policy(no_scripts: bool, use_mpv_config: bool) {
 
 pub(super) fn init_mpv(
     spawner: &Spawner,
+    route: Option<&WindowRoute>,
     config: &MpvRunConfig,
 ) -> Result<(Mpv, bool), PlayerError> {
     let resolved = resolve_spawn(config)?;
-    start_session(spawner, config, &resolved)
+    start_session(spawner, route, config, &resolved)
 }
 
 /// The filesystem inputs one start needs. `init_mpv` resolves them and
@@ -464,13 +467,36 @@ fn overlay_paths(config: &MpvRunConfig) -> Option<(PathBuf, PathBuf)> {
     Some((script, resolve_overlay_fonts()))
 }
 
-/// Builds the child command line, starts the child through `spawner`,
-/// connects to its socket, and applies the post-init properties (row 4.2 of
-/// `mpv-child-process`). `init_mpv` resolves the paths and calls this; tests
-/// call it directly with a stub spawner, because a real start would rewrite
-/// the live runtime config directory.
+/// The one budget a route run start spends (design D3): the reply wait and the
+/// socket connect after it share it, so a start never blocks for twice its
+/// length, and it is the same total as a child start's socket retry.
+fn route_reply_budget() -> Duration {
+    CONNECT_INTERVAL * CONNECT_ATTEMPTS
+}
+
+/// Picks the host of one run start (design D5): the window video route the run
+/// plays on, else the `mpv` child spawner. A start the route fails is the run's
+/// failure — there is no child fallback, so no mpv window opens by surprise
+/// (design D3).
+pub(super) fn start_host(
+    spawner: &Spawner,
+    route: Option<&WindowRoute>,
+    request: StartRequest,
+) -> Result<Started, MpvError> {
+    match route {
+        Some(route) => window_route::start_window(route, &request, route_reply_budget()),
+        None => spawner.start(request),
+    }
+}
+
+/// Builds the child command line, starts the run's host through `spawner` or
+/// `route`, connects to its socket, and applies the post-init properties (row
+/// 4.2 of `mpv-child-process`). `init_mpv` resolves the paths and calls this;
+/// tests call it directly with a stub spawner, because a real start would
+/// rewrite the live runtime config directory.
 pub(super) fn start_session(
     spawner: &Spawner,
+    route: Option<&WindowRoute>,
     config: &MpvRunConfig,
     resolved: &ResolvedSpawn,
 ) -> Result<(Mpv, bool), PlayerError> {
@@ -489,10 +515,10 @@ pub(super) fn start_session(
         attempts: CONNECT_ATTEMPTS,
         interval: CONNECT_INTERVAL,
     };
-    let child = spawner.start(request).map_err(|error| {
+    let started = start_host(spawner, route, request).map_err(|error| {
         PlayerError::mpv_init(format!("[player] mpv start failed: {error}"), error)
     })?;
-    let mpv = Mpv::from_child(child).map_err(|error| {
+    let mpv = Mpv::from_host(started).map_err(|error| {
         PlayerError::mpv_init(format!("[player] mpv connect failed: {error}"), error)
     })?;
 

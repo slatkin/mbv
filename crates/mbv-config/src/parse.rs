@@ -98,6 +98,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         api_key: String::new(),
         hidden_libraries: library.hidden_libraries,
         show_audio_window: mpv.show_audio_window,
+        video_in_window: mpv.video_in_window,
         use_mpv_config: mpv.use_mpv_config,
         video_cache_forward_mb: mpv.video_cache_forward_mb,
         video_cache_back_mb: mpv.video_cache_back_mb,
@@ -148,6 +149,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
 )]
 struct MpvSettings {
     show_audio_window: bool,
+    video_in_window: bool,
     use_mpv_config: bool,
     video_cache_forward_mb: u32,
     video_cache_back_mb: u32,

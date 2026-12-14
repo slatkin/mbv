@@ -7,8 +7,8 @@ use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CtrlCmd,
-    CtrlEvent, CtrlHello,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -85,6 +85,10 @@ struct HelloClassification {
     capabilities: crate::ctrl::PeerHelloCapabilities,
     role: CtrlConnectionRole,
     swap_token: Option<String>,
+    /// The launch's `XDG_ACTIVATION_TOKEN` (add-gui-inline-video design D19).
+    /// A refused second GUI window hands it to the attached one, so the
+    /// launch's compositor activation lands on the window that comes forward.
+    activation_token: Option<String>,
 }
 
 /// Capabilities this runtime's daemon Hello advertises. Decided once at
@@ -122,11 +126,17 @@ fn ctrl_client_capabilities(
                     owner_queue_source_update: info.supports(CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE),
                     playback_output: info.supports(CTRL_CAP_PLAYBACK_OUTPUT),
                     emby_session_output: info.supports(CTRL_CAP_EMBY_SESSION_OUTPUT),
+                    window_video_route: crate::ctrl::Capability::of(
+                        info.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE),
+                    ),
                     named_queues: crate::ctrl::NamedQueues::of(
                         info.supports(CTRL_CAP_NAMED_QUEUES),
                     ),
                     pinned_window: crate::ctrl::PinnedWindow::of(
                         info.supports(CTRL_CAP_PINNED_WINDOW),
+                    ),
+                    single_gui_window: crate::ctrl::Capability::of(
+                        info.supports(CTRL_CAP_SINGLE_GUI_WINDOW),
                     ),
                     queue_transport: crate::ctrl::QueueTransport {
                         abs_episode: info.supports(CTRL_CAP_ABS_QUEUE),
@@ -139,6 +149,7 @@ fn ctrl_client_capabilities(
                 },
                 role,
                 swap_token: info.swap_token,
+                activation_token: info.activation_token,
             })
         }
         Ok(_) => {
@@ -212,16 +223,33 @@ fn send_admission_refusal(
     role: DaemonRole,
     transport: CtrlTransport,
     stay_alive: bool,
-    connection_role: CtrlConnectionRole,
-    hello_swap_token: Option<&str>,
+    hello: &HelloClassification,
     ev_tx: &crate::ctrl::CtrlSender,
 ) -> AdmissionOutcome {
-    let admin_connection = connection_role != CtrlConnectionRole::Client;
+    let admin_connection = hello.role != CtrlConnectionRole::Client;
     if role == DaemonRole::Local && clients.shutting_down {
         crate::send_to(
             ev_tx,
             &CtrlEvent::Disconnected {
                 reason: mbv_ctrl::DisconnectReason::OwnerShuttingDown,
+            },
+        );
+        return AdmissionOutcome::Refused;
+    }
+    // One GUI window per Owner (design D16): a second GUI Client's Hello is
+    // refused, and the attached window comes forward with the token this
+    // launch carried. This covers two launches that raced past the launch
+    // check (design D17), so it comes before the exclusive-owner rule that
+    // would otherwise refuse the second window with no focus request.
+    if transport == CtrlTransport::Local
+        && hello.role == CtrlConnectionRole::Client
+        && hello.capabilities.single_gui_window.is_supported()
+        && clients.focus_gui_window(hello.activation_token.clone(), false)
+    {
+        crate::send_to(
+            ev_tx,
+            &CtrlEvent::Disconnected {
+                reason: mbv_ctrl::DisconnectReason::GuiWindowAlreadyOpen,
             },
         );
         return AdmissionOutcome::Refused;
@@ -235,9 +263,11 @@ fn send_admission_refusal(
     // attaches. The token travels only through the child's environment and
     // the local Unix socket.
     if transport == CtrlTransport::Local
-        && connection_role == CtrlConnectionRole::Client
-        && clients.pending_open().take_matching(hello_swap_token)
-        && let Some(token) = hello_swap_token
+        && hello.role == CtrlConnectionRole::Client
+        && clients
+            .pending_open()
+            .take_matching(hello.swap_token.as_deref())
+        && let Some(token) = hello.swap_token.as_deref()
     {
         return AdmissionOutcome::AdmittedOpen(token.to_string());
     }
@@ -287,7 +317,16 @@ fn restricted_command_rejection(role: CtrlConnectionRole, cmd: &CtrlCmd) -> Opti
         CtrlConnectionRole::ServiceSetupAdmin => {
             Some("service-setup admin connections cannot send other commands".to_string())
         }
-        CtrlConnectionRole::OwnerAction if matches!(cmd, CtrlCmd::RunOwnerAction(_)) => None,
+        // A launch's window requests ride the owner-action connection
+        // (add-gui-inline-video design D17): the launch is not a Client.
+        CtrlConnectionRole::OwnerAction
+            if matches!(
+                cmd,
+                CtrlCmd::RunOwnerAction(_) | CtrlCmd::FocusGuiWindow { .. }
+            ) =>
+        {
+            None
+        }
         CtrlConnectionRole::OwnerAction => {
             Some("owner action connections cannot send other commands".to_string())
         }
@@ -516,15 +555,7 @@ impl CtrlClientSession {
         let initial_state = initial_queue_state_json(&player_status, &shared_queue, &hello);
 
         let mut clients = ctrl_clients.lock().unwrap();
-        match send_admission_refusal(
-            &clients,
-            role,
-            transport,
-            stay_alive,
-            hello.role,
-            hello.swap_token.as_deref(),
-            &ev_tx,
-        ) {
+        match send_admission_refusal(&clients, role, transport, stay_alive, &hello, &ev_tx) {
             AdmissionOutcome::Refused => return,
             AdmissionOutcome::AdmittedOpen(token) => {
                 let _ = merged_tx.send(DaemonEvent::OpenAdmitted { token });
@@ -654,12 +685,18 @@ fn daemon_hello(
     }
     // Only the Local Owner holds Named queues, and only it hosts a
     // Snapclient output (add-snapcast-service design D12): the packaged
-    // `mbvd` role advertises neither.
+    // `mbvd` role advertises neither. Only the Local Owner has a desktop
+    // window to host the mpv core of a video run, so only it advertises the
+    // window video route (add-gui-inline-video design D6), and only it keeps
+    // one GUI window, so only it advertises `single-gui-window` (design D16).
     if role == DaemonRole::Local {
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
-        daemon_hello = daemon_hello.with_snapclient_host();
+        daemon_hello = daemon_hello
+            .with_snapclient_host()
+            .with_window_video_route()
+            .with_single_gui_window();
     }
     daemon_hello
 }

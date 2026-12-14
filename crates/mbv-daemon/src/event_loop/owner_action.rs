@@ -18,7 +18,7 @@ pub(super) fn run(daemon: &mut DaemonLoop, action: OwnerAction) -> Result<(), St
         }
         OwnerAction::Open => {
             let now = Instant::now();
-            daemon.open_launch.open(now)
+            daemon.open_launch.open(now, &daemon.ctrl_clients)
         }
         // The shared pinned-surface resolver (add-gui-pin-window D12): a CLI
         // `--toggle` with no pinned mbv window is refused, not reported as done.

@@ -17,7 +17,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::gui_core::{GuiCore, GuiPinCommand};
-use mbv_client_core::{CLIENT_IDLE_CADENCE, ClientCore, load_config};
+use mbv_client_core::{
+    CLIENT_IDLE_CADENCE, ClientCore, WindowFocusRequest, WindowVideoCoreRequest, load_config,
+};
 use mbv_config::ensure_runtime_dir;
 use mbv_surfaces::FocusStack;
 use mbv_surfaces::queue::QueueSurface;
@@ -38,6 +40,7 @@ use crate::sections::{SectionLedger, SectionSources, SentRevisions};
 
 mod intents;
 mod launch_restore;
+mod observations;
 mod overlays;
 mod pointer;
 mod settings;
@@ -114,6 +117,20 @@ pub enum CoreInput {
     /// The wake value the installed `ClientWaker` sends (design D3), so
     /// Owner events and timers wake the core as they wake the TUI.
     Wake,
+    /// Whether the window can host a video run's mpv core
+    /// (`add-gui-inline-video` design D7, D8): `true` once its renderer runs
+    /// on the GL backend, `false` when the window closes. The App keeps the
+    /// fact; the `video_in_window` setting and the Owner's advertised
+    /// capability gate the offer it sends (design D7).
+    WindowVideoRoute { available: bool },
+    /// The window's answer to the Owner's request that it host `run`'s mpv
+    /// core (`add-gui-inline-video` design D7): `Ok(())` when the core lives
+    /// and its IPC socket listens, `Err(reason)` with the text the Owner fails
+    /// the run with.
+    WindowVideoCoreReply {
+        run: u64,
+        result: Result<(), String>,
+    },
     /// The window closed (design D9). The `main` window's `Destroyed` event
     /// delivers it (design D9's close delivery): the App's waker keeps the
     /// channel connected for the core thread's whole life, so a sender drop
@@ -150,6 +167,23 @@ pub enum PinnedWindowRequest {
 /// The tests capture it with a channel.
 pub type PinnedWindowSink = Box<dyn Fn(PinnedWindowRequest) + Send + 'static>;
 
+/// The edge that pushes the Owner's request that this window host a video run's
+/// mpv core (`add-gui-inline-video` design D7): `main` wires it to the window
+/// channel, and the window's route answers through `CoreLink`. The tests
+/// capture it with a channel.
+pub type WindowVideoSink = Box<dyn Fn(WindowVideoCoreRequest) + Send + 'static>;
+
+/// The edge that pushes the Owner's request that this window come forward
+/// (`add-gui-inline-video` design D16, D19): `main` wires it to the window
+/// channel, and the window brings itself forward. The tests capture it with a
+/// channel.
+pub type FocusWindowSink = Box<dyn Fn(WindowFocusRequest) + Send + 'static>;
+
+/// The edge that tells the window to stop its video route when the Owner link
+/// is lost (`add-gui-inline-video` design D7): `main` wires it to the window
+/// channel, and the window stops the route and clears the stage fact.
+pub type StopVideoRouteSink = Box<dyn Fn() + Send + 'static>;
+
 /// Start the core thread (design D3): it loads the configuration, attaches
 /// to the Owner, and runs the tick loop for the life of the window. The
 /// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
@@ -167,6 +201,9 @@ pub fn spawn(
     sink: SectionSink,
     quit: QuitSink,
     pin_toggle: PinnedWindowSink,
+    window_video: WindowVideoSink,
+    focus_window: FocusWindowSink,
+    stop_video_route: StopVideoRouteSink,
 ) -> (Sender<CoreInput>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
@@ -198,30 +235,75 @@ pub fn spawn(
         // `named-queues` (gui-named-queues design D7) before its first Owner
         // connection, and its attach claims no Pin-swap participation.
         let steps = LibraryOwnerSteps::new(&config);
-        let outcome = {
-            let mut campaign = AttachCampaign::new(&rx, &sink, &steps);
-            let outcome = campaign.run();
-            (outcome, campaign.sent_revisions(), campaign.pinned_fact())
-        };
-        match outcome {
-            (Ok(app), sent, pinned) => {
-                let mut core = CoreThread::new(GuiCore::new(app), rx, sink, quit, pin_toggle);
-                core.resume_after_attach(sent);
-                if let Some(pinned) = pinned {
-                    core.apply_pre_attach_pin(pinned);
-                }
-                core.install_waker(waker_tx);
-                core.run();
-            }
-            (Err(end), _, _) => tracing::info!(
-                name: "gui_core.attach_ended",
-                target: "gui_core",
-                end = ?end,
-                "the attach ended without an App"
-            ),
-        }
+        attach_and_run(
+            rx,
+            sink,
+            quit,
+            pin_toggle,
+            window_video,
+            focus_window,
+            stop_video_route,
+            &steps,
+            waker_tx,
+        );
     });
     (tx, handle)
+}
+
+/// Attach to the Owner and run the core's loop (`add-gui-inline-video` put the
+/// attached core's held facts on one path): the campaign's pre-attach states
+/// first, then the [`CoreThread`] over the `App` it attached, the facts the
+/// window reported before the attach, the waker, and the loop.
+fn attach_and_run(
+    rx: Receiver<CoreInput>,
+    sink: SectionSink,
+    quit: QuitSink,
+    pin_toggle: PinnedWindowSink,
+    window_video: WindowVideoSink,
+    focus_window: FocusWindowSink,
+    stop_video_route: StopVideoRouteSink,
+    steps: &LibraryOwnerSteps,
+    waker: Sender<CoreInput>,
+) {
+    let outcome = {
+        let mut campaign = AttachCampaign::new(&rx, &sink, steps);
+        let outcome = campaign.run();
+        (
+            outcome,
+            campaign.sent_revisions(),
+            campaign.pinned_fact(),
+            campaign.video_route_fact(),
+        )
+    };
+    match outcome {
+        (Ok(app), sent, pinned, video_route) => {
+            let mut core = CoreThread::new(
+                GuiCore::new(app),
+                rx,
+                sink,
+                quit,
+                pin_toggle,
+                window_video,
+                focus_window,
+                stop_video_route,
+            );
+            core.resume_after_attach(sent);
+            if let Some(pinned) = pinned {
+                core.apply_pre_attach_pin(pinned);
+            }
+            if let Some(available) = video_route {
+                core.apply_pre_attach_video_route(available);
+            }
+            core.install_waker(waker);
+            core.run();
+        }
+        (Err(end), ..) => tracing::info!(
+            name: "gui_core.attach_ended",
+            target: "gui_core",
+            end = ?end,
+            "the attach ended without an App"
+        ),
+    }
 }
 
 /// The core thread's state (design D3): the [`GuiCore`] wrapping the attached
@@ -250,6 +332,14 @@ pub struct CoreThread {
     quit: QuitSink,
     /// The edge that forwards the Owner's pinned-window toggle (design D12).
     pin_toggle: PinnedWindowSink,
+    /// The edge that pushes the Owner's request that this window host a video
+    /// run's mpv core (`add-gui-inline-video` design D7).
+    window_video: WindowVideoSink,
+    /// The edge that pushes the Owner's request that this window come forward
+    /// (`add-gui-inline-video` design D16, D19).
+    focus_window: FocusWindowSink,
+    /// The edge that stops the video route on a lost Owner link.
+    stop_video_route: StopVideoRouteSink,
     /// The inputs one step's wait collected, for the tick's input phase.
     pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
@@ -277,6 +367,9 @@ impl CoreThread {
         sink: SectionSink,
         quit: QuitSink,
         pin_toggle: PinnedWindowSink,
+        window_video: WindowVideoSink,
+        focus_window: FocusWindowSink,
+        stop_video_route: StopVideoRouteSink,
     ) -> Self {
         // The GUI Client's App rules come first (add-gui-library-panel design
         // D4, D9): the GUI arranges its own panels from its measured size and
@@ -335,6 +428,9 @@ impl CoreThread {
             sink,
             quit,
             pin_toggle,
+            window_video,
+            focus_window,
+            stop_video_route,
             pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),
@@ -397,110 +493,11 @@ impl CoreThread {
             .apply_gui_pin_command(GuiPinCommand::Pinned(pinned));
     }
 
-    /// Adopt the wait cadence a test pins; production keeps
-    /// `CLIENT_IDLE_CADENCE`. A zeroed cadence makes a step's wait
-    /// non-blocking.
-    pub fn set_idle_cadence_for_test(&mut self, cadence: Duration) {
-        self.idle_cadence = cadence;
-    }
-
-    /// Turn the section audit on or off (design D3): with it on, every tick
-    /// builds each clean gated section and panics when the build differs from
-    /// the last built value, which names a missed mark. The core-thread tests
-    /// run with it on; production never turns it on.
-    pub fn set_section_audit_for_test(&mut self, on: bool) {
-        self.ledger.set_audit_for_test(on);
-    }
-
-    /// Move the playhead anchor's send instant back by `by` (design D5's
-    /// drift rule), so a core-thread test's next collect predicts from an
-    /// older anchor with no real wait. Production never calls it.
-    pub fn backdate_playhead_anchor_for_test(&mut self, by: Duration) {
-        self.ledger.backdate_playhead_anchor_for_test(by);
-    }
-
-    /// Mark the sections a catalog landing marks (design D3 rule 2), for a test
-    /// whose seed lands the catalog between ticks. The startup drain marks every
-    /// gated section when it lands a catalog (`DrainHook::DrainStartupWorkers`), and
-    /// this call marks the same rows. Production never calls it.
-    pub fn mark_startup_landing_for_test(&mut self) {
-        self.mark_hook(crate::sections::DrainHook::DrainStartupWorkers);
-    }
-
-    /// Mark the sections a library completion marks (design D3 rule 2), for a
-    /// test whose seed stands in for completions the library drain applies. The
-    /// drain marks these rows when it reports a completion
-    /// (`DrainHook::DrainLibEvents`), and this call marks the same rows. Production
-    /// never calls it.
-    pub fn mark_library_landing_for_test(&mut self) {
-        self.mark_hook(crate::sections::DrainHook::DrainLibEvents);
-    }
-
-    /// The Settings screen's open section, for a Client's test that asserts a
-    /// key opened, closed, or switched it (`add-gui-settings-screen` rows
-    /// 3.2, 3.3). The settings section carries it to the window; this is the
-    /// read a Client's test has.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_panel_toggles_for_test(&self) -> crate::gui_core::PanelTogglesProjection {
-        self.core.panel_toggles_projection()
-    }
-
-    pub fn gui_settings_section_for_test(&self) -> Option<crate::gui_core::GuiSettingsSection> {
-        self.core.gui_settings().map(|state| state.section)
-    }
-
-    /// One Library flat list's active sort, for a Client's test that asserts
-    /// the sort a command or a launch restore left the destination in.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_list_sort_for_test(
-        &self,
-        target: crate::gui_core::GuiSortTarget,
-    ) -> crate::gui_core::GuiListSort {
-        self.core.gui_list_sort(target)
-    }
-
-    /// The Library panel's destination tabs, for a Client's test that asserts
-    /// which destinations a launch or a catalog change presented and which
-    /// one is current.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_library_tabs_for_test(&self) -> crate::gui_core::GuiLibraryTabs {
-        self.core.gui_library_tabs()
-    }
-
-    /// The active destination's kind, for a Client's test that asserts the
-    /// destination a command or a drain opened.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_active_destination_for_test(&self) -> Option<crate::gui_core::GuiDestinationKind> {
-        self.core.gui_active_destination()
-    }
-
-    /// Whether the Playlists screen is open, for a Client's test that asserts
-    /// a key or a drained request opened or closed it.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_playlists_open_for_test(&self) -> bool {
-        self.core.gui_playlists_open_for_test()
-    }
-
-    /// The Feeds section's content the GUI's core projects: the secrets-free
-    /// subscription list and the add's progress, for a test that asserts what
-    /// a command or a drained result left behind.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn gui_settings_feeds_for_test(&self) -> crate::gui_core::GuiSettingsFeedsProjection {
-        self.core.gui_settings_feeds()
-    }
-
-    /// Whether a playback-target refresh is waiting for a tick that has an
-    /// Emby client, for a test whose stub holds none.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn playback_target_refresh_requested_for_test(&self) -> bool {
-        self.core.app().playback_target_refresh_pending()
+    /// Apply the route availability the window reported before the attach
+    /// (`add-gui-inline-video` design D7, D8). It applies directly, so the offer
+    /// goes out on the connection the attach made, before the first tick.
+    pub fn apply_pre_attach_video_route(&mut self, available: bool) {
+        self.core.app_mut().set_window_video_route_offer(available);
     }
 
     /// Apply one `LayoutReport` to the Surface state's capacity (design D4,
@@ -621,6 +618,17 @@ impl CoreThread {
             }
         }
         let outcome = ClientCore::tick(self, Instant::now());
+        // The Owner's request that this window host a video run's mpv core
+        // reaches the window after the tick that stored it
+        // (`add-gui-inline-video` design D7): the App hands it out once, and
+        // the window's answer crosses back on `CoreLink`.
+        self.push_window_video_request();
+        self.push_stop_video_route();
+        // The Owner's request that this window come forward reaches the window
+        // after the tick that stored it (`add-gui-inline-video` design D19): the
+        // App hands it out once, so two requests ahead of one drain are one
+        // window that comes forward once.
+        self.push_focus_window_request();
         // A tick that re-attached the local Owner re-reports the held pinned fact
         // on the new connection (`gui-pin-window` D12).
         self.core.resync_pinned_report();
@@ -676,6 +684,35 @@ impl CoreThread {
         }
         self.queue.set_cursor(&update.cursor);
         self.queue.set_link(update.link);
+    }
+
+    /// Push the Owner's request that this window host a video run's mpv core to
+    /// the window (`add-gui-inline-video` design D7): the App hands the request
+    /// out once, so a tick that stored none pushes nothing, and the window's
+    /// reply names the run it answers.
+    fn push_window_video_request(&mut self) {
+        let Some(request) = self.core.app_mut().take_window_video_core_request() else {
+            return;
+        };
+        (self.window_video)(request);
+    }
+
+    /// Push the daemon-lost stop to the window when the flag is set: the
+    /// window stops the video route and clears the stage's video fact.
+    fn push_stop_video_route(&mut self) {
+        if self.core.app_mut().take_stop_video_route() {
+            (self.stop_video_route)();
+        }
+    }
+
+    /// Push the Owner's request that this window come forward to the window
+    /// (`add-gui-inline-video` design D19): the App hands the request out once,
+    /// so a tick that stored none pushes nothing.
+    fn push_focus_window_request(&mut self) {
+        let Some(request) = self.core.app_mut().take_focus_window_request() else {
+            return;
+        };
+        (self.focus_window)(request);
     }
 
     /// Run the per-tick prologue and send the batch of the sections this tick

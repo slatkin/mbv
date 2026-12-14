@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child as ProcessChild, ChildStderr, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::mpv_error::MpvError;
+use crate::mpv_session::ipc::HostKind;
 use crate::runtime::MpvRunConfig;
 
 /// How many connect attempts one start makes before it fails, and how long it
@@ -191,6 +192,37 @@ fn connect_with_retry(
     attempts: u32,
     interval: Duration,
 ) -> Result<UnixStream, MpvError> {
+    connect_retrying(socket_path, attempts, interval, None, || {
+        check_child_alive(process, stderr, program)
+    })
+}
+
+/// Connects to a socket that appears some time after its owner starts, with the
+/// same retry as a child start and no child to check: the window route's core
+/// creates its socket after it is ready, so the first tries can find no path
+/// yet (design D3). `deadline` is the one budget the route start spends, and the
+/// reply wait before it spends part of it, so the two steps never add up to
+/// twice the budget.
+pub(crate) fn connect_socket(
+    socket_path: &Path,
+    attempts: u32,
+    interval: Duration,
+    deadline: Instant,
+) -> Result<UnixStream, MpvError> {
+    connect_retrying(socket_path, attempts, interval, Some(deadline), || Ok(()))
+}
+
+/// One retry loop: an attempt that fails runs `on_failed`, which can fail the
+/// start itself, before the next try. A `deadline` ends the loop as `attempts`
+/// does, and it bounds the wait between tries too, so the loop never runs past
+/// it.
+fn connect_retrying(
+    socket_path: &Path,
+    attempts: u32,
+    interval: Duration,
+    deadline: Option<Instant>,
+    mut on_failed: impl FnMut() -> Result<(), MpvError>,
+) -> Result<UnixStream, MpvError> {
     let attempts = attempts.max(1);
     let mut attempt = 0;
     loop {
@@ -198,14 +230,22 @@ fn connect_with_retry(
         match connect_once(socket_path) {
             Ok(stream) => return Ok(stream),
             Err(error) => {
-                check_child_alive(process, stderr, program)?;
-                if attempt >= attempts {
+                on_failed()?;
+                if attempt >= attempts || deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(error);
                 }
             }
         }
-        thread::sleep(interval);
+        thread::sleep(remaining_wait(interval, deadline));
     }
+}
+
+/// How long the retry loop waits before its next try (design D3): `interval`,
+/// or less when the start's deadline comes first.
+fn remaining_wait(interval: Duration, deadline: Option<Instant>) -> Duration {
+    deadline.map_or(interval, |end| {
+        interval.min(end.saturating_duration_since(Instant::now()))
+    })
 }
 
 /// Returns `ChildExited` when the child is already gone, so a failed connect
@@ -254,8 +294,37 @@ pub(crate) struct Child {
     process: ProcessChild,
 }
 
-/// A started child and the connected IPC socket it serves.
-pub(crate) type Started = (Child, UnixStream);
+/// What serves one run's IPC socket (design D4). The run owns a child host's
+/// process and owns no process for a window host, so the host decides what a
+/// peer close means.
+pub(crate) enum RunHost {
+    /// The `mpv` child this run started. The field is never read: it exists so
+    /// the child lives exactly as long as the run and its `Drop` kills and
+    /// reaps the process (design D5).
+    Child { _child: Child },
+    /// The window host that owns the video surface and outlives the run.
+    Window,
+}
+
+impl RunHost {
+    /// What an unrequested socket close means for this host (design D4).
+    pub(crate) fn kind(&self) -> HostKind {
+        match self {
+            Self::Child { .. } => HostKind::Child,
+            Self::Window => HostKind::Window,
+        }
+    }
+
+    /// Whether this host outlives the run it serves (design D2, D4): a child
+    /// dies with the session, and the window's core lives in the GUI process
+    /// until it is told to quit.
+    pub(crate) fn outlives_the_run(&self) -> bool {
+        matches!(self, Self::Window)
+    }
+}
+
+/// A started run host and the connected IPC socket it serves.
+pub(crate) type Started = (RunHost, UnixStream);
 
 impl Child {
     /// Starts `program` with `args` and connects to the IPC socket it serves.
@@ -278,7 +347,12 @@ impl Child {
             attempts,
             interval,
         ) {
-            Ok(stream) => Ok((Self { process }, stream)),
+            Ok(stream) => Ok((
+                RunHost::Child {
+                    _child: Self { process },
+                },
+                stream,
+            )),
             // `std::process::Child` has no `Drop`, so a failed connect must
             // reap the process itself. Otherwise mpv stays alive (it runs with
             // `--idle=yes`) or becomes a zombie (design D5). A child that

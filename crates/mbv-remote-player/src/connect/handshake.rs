@@ -201,6 +201,21 @@ where
         if claims.pinned_window {
             client_hello = client_hello.with_pinned_window();
         }
+        // `window-video-route` (add-gui-inline-video D6, D7): only a Client
+        // whose window can host the mpv core of a video run advertises it, so
+        // the Owner offers that window the route and keeps spawning its own
+        // mpv child everywhere else.
+        if claims.window_video_route {
+            client_hello = client_hello.with_window_video_route();
+        }
+        // `single-gui-window` (add-gui-inline-video D16): only the Client that
+        // is the one GUI window claims it, so the Owner refuses a second one
+        // over it. Its hello also carries the launch's activation token, so
+        // the Owner can bring the attached window forward instead.
+        if let crate::GuiWindowClaim::Single(activation_token) = &claims.gui_window {
+            client_hello = client_hello.with_single_gui_window();
+            client_hello.activation_token.clone_from(activation_token);
+        }
     }
     client_hello.protocol_version = compatibility.client_protocol_version;
     let client_hello = serde_json::to_string(&CtrlCmd::Hello(client_hello))

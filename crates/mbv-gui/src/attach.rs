@@ -111,6 +111,10 @@ pub struct AttachCampaign<'a> {
     /// The window's startup pinned fact, when it arrived before the attach
     /// (row 12.5 of `add-gui-pin-window`). The attached core applies it.
     pinned_fact: Option<bool>,
+    /// The route availability the window reported before the attach
+    /// (`add-gui-inline-video` design D7, D8). The attached core applies it, so
+    /// a window that opened while the campaign ran still offers the route.
+    video_route_fact: Option<bool>,
 }
 
 impl<'a> AttachCampaign<'a> {
@@ -130,6 +134,7 @@ impl<'a> AttachCampaign<'a> {
             sent: SentRevisions::default(),
             theme_value: None,
             pinned_fact: None,
+            video_route_fact: None,
         }
     }
 
@@ -161,6 +166,14 @@ impl<'a> AttachCampaign<'a> {
         if let GuiPinCommand::Pinned(pinned) = command {
             self.pinned_fact = Some(*pinned);
         }
+    }
+
+    /// The route availability the window reported before the attach, if any
+    /// (`add-gui-inline-video` design D7, D8). The attached core applies it, so
+    /// the window offers the route on the connection the campaign made.
+    #[must_use]
+    pub fn video_route_fact(&self) -> Option<bool> {
+        self.video_route_fact
     }
 
     /// Runs the campaign to an attached `App` (design D9). The loop is
@@ -252,6 +265,12 @@ impl<'a> AttachCampaign<'a> {
             // open before the attach.
             Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
             Ok(CoreInput::Pin(command)) => self.note_pin(&command),
+            // The window's route availability is held for the attached core
+            // (`add-gui-inline-video` design D7); its answer to a run needs an
+            // `App` to send on, so it resolves to nothing here.
+            Ok(CoreInput::WindowVideoRoute { available }) => {
+                self.video_route_fact = Some(available);
+            }
             Ok(
                 CoreInput::Layout(_)
                 | CoreInput::Key { .. }
@@ -264,7 +283,8 @@ impl<'a> AttachCampaign<'a> {
                 | CoreInput::Snapcast(_)
                 | CoreInput::List(_)
                 | CoreInput::Hero(_)
-                | CoreInput::PointerAct(_),
+                | CoreInput::PointerAct(_)
+                | CoreInput::WindowVideoCoreReply { .. },
             )
             | Err(RecvTimeoutError::Timeout) => {}
         }
@@ -304,6 +324,9 @@ impl<'a> AttachCampaign<'a> {
                 // answers `Missing` (design D7), so no responder is left open.
                 Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
                 Ok(CoreInput::Pin(command)) => self.note_pin(&command),
+                Ok(CoreInput::WindowVideoRoute { available }) => {
+                    self.video_route_fact = Some(available);
+                }
                 Ok(
                     CoreInput::Layout(_)
                     | CoreInput::Key { .. }
@@ -316,7 +339,8 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Snapcast(_)
                     | CoreInput::List(_)
                     | CoreInput::Hero(_)
-                    | CoreInput::PointerAct(_),
+                    | CoreInput::PointerAct(_)
+                    | CoreInput::WindowVideoCoreReply { .. },
                 ) => {}
                 Ok(CoreInput::Close) | Err(RecvError) => {
                     return Err(CampaignEnd::Closed);
@@ -417,7 +441,13 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
                 .with(ClientCapability::TransportChipKeys)
                 // The pin window reports its pinned state and takes the toggle
                 // (`add-gui-pin-window` design D12).
-                .with(ClientCapability::PinnedWindow),
+                .with(ClientCapability::PinnedWindow)
+                // The window can host a video run's mpv core
+                // (`add-gui-inline-video` design D7).
+                .with(ClientCapability::WindowVideoRoute)
+                // This Client is the one GUI window: the Owner refuses a
+                // second one over it (`add-gui-inline-video` design D16).
+                .with(ClientCapability::SingleGuiWindow),
         )
     }
 

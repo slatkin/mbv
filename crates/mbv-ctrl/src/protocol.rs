@@ -167,6 +167,21 @@ pub const CTRL_CAP_SNAPCLIENT_HOST: &str = "snapclient-host";
 /// packaged `mbvd` advertises it. The Client attaches credentials only to a
 /// peer that advertised it (design D1 of `mbvd-queue-credentials`).
 pub const CTRL_CAP_QUEUE_CREDENTIALS: &str = "queue-credentials";
+/// Peer hosts the window video route: a Client offers its GUI window to hold
+/// the mpv core of a video playback run (`CtrlCmd::WindowVideoRouteOffer` and
+/// `WindowVideoRouteWithdraw`, `CtrlEvent::WindowVideoCoreRequest`, and the
+/// `WindowVideoCoreReady` / `WindowVideoCoreFailed` replies). Only the local
+/// Owner and the GUI Client advertise it: packaged `mbvd` and the TUI never
+/// do, so the Owner keeps spawning its own mpv child there. Additive — no
+/// protocol-version bump.
+pub const CTRL_CAP_WINDOW_VIDEO_ROUTE: &str = "window-video-route";
+/// Peer keeps at most one GUI window: a GUI Client advertises it in its hello,
+/// and so does the local Owner, while packaged `mbvd` never does. A hello
+/// carrying it asks to bring the attached window forward instead of opening a
+/// second one (`CtrlCmd::FocusGuiWindow`, `CtrlEvent::GuiWindowFocused` /
+/// `NoGuiWindow` / `FocusWindow`, and `DisconnectReason::GuiWindowAlreadyOpen`).
+/// Additive — no protocol-version bump.
+pub const CTRL_CAP_SINGLE_GUI_WINDOW: &str = "single-gui-window";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

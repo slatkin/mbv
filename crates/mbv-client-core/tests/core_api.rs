@@ -15,10 +15,12 @@ mod core_api {
     mod client_capabilities;
     mod feeds_manage;
     mod forms;
+    mod gui_window;
     mod library_route;
     mod music_fetch;
     mod owner_restart;
     mod player_volume;
     mod queue_view;
     mod user_play_epoch;
+    mod window_video_route;
 }

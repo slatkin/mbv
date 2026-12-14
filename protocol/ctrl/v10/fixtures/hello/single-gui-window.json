@@ -1,0 +1,16 @@
+{
+  "activation_token": "conformance-activation-token",
+  "app_version": "1.2.3",
+  "build_id": "4f2a1c9",
+  "capabilities": [
+    "queue-state",
+    "play-items-start-idx",
+    "status-only",
+    "control-auth",
+    "single-gui-window"
+  ],
+  "control_token": "conformance-control-token",
+  "protocol_version": 10,
+  "swap_token": null,
+  "wire_id": "5a3c9e1f0b7d2468"
+}

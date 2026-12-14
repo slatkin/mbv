@@ -8,6 +8,7 @@ use crate::{
 pub(super) fn parse_mpv_section(misc: Option<&toml::Value>) -> Result<MpvSettings, ConfigError> {
     Ok(MpvSettings {
         show_audio_window: mpv_bool(misc, "show_audio_window"),
+        video_in_window: mpv_bool(misc, "video_in_window"),
         use_mpv_config: mpv_bool(misc, "use_mpv_config"),
         video_cache_forward_mb: mpv_cache_size(
             misc,

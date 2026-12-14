@@ -283,6 +283,49 @@ while a pinned surface is attached
 `PinwinHost` implementation over pinwin's embed host is the change's last
 wiring step, and a toggle through the real host may refuse until it lands.
 
+## One GUI window
+
+One `mbv` window attaches at a time (`add-gui-inline-video` design D16 to
+D19). The GUI Client advertises the `single-gui-window` capability in its
+hello, and the Owner — the one process every launch reaches — holds the rule.
+
+Before the window opens, `main` runs the launch check, right after the
+Owner-action flag branch: it takes `XDG_ACTIVATION_TOKEN` out of the
+environment (so no child inherits it) and connects as an `OwnerAction`-role
+request that sends `CtrlCmd::FocusGuiWindow` (`focus_local_gui_window` in
+`crates/mbv-remote-player`, with a 1 s read timeout so a hung Owner holds no
+launch). `CtrlEvent::GuiWindowFocused` ends the launch with exit 0;
+`CtrlEvent::NoGuiWindow`, a failed connect, an Owner without the capability,
+and a timeout put the token back and continue the normal startup, so winit
+applies it to the new window.
+
+Two launches that race past the check meet the Owner's rule instead: a second
+GUI hello while one is attached is refused with
+`DisconnectReason::GuiWindowAlreadyOpen`, the refused window quits with no
+toast and no notification (it shows nothing), and the attached one receives
+`CtrlEvent::FocusWindow` with the refused hello's activation token. The Tray's
+Open action runs the same rule: with a GUI Client attached it sends
+`FocusWindow` and starts no program; with none attached it starts `mbv` as
+before.
+
+The window comes forward in place (`src/window/activate.rs`). The core thread
+forwards the request as `WindowEvent::FocusWindow`, and the choice is the pure
+`activate::step` over the three facts the window holds — pinned, panel hidden,
+token. Whether the compositor has `xdg_activation_v1` is not one of them: only
+the bind answers that, and its failure takes the attention request.
+
+- **Pinned:** a hidden panel shows through the existing toggle path, and a
+  shown panel does nothing. A layer-shell surface takes no activation.
+- **Unpinned with a token:** the window binds `xdg_activation_v1` over the
+  `wl_display` winit holds (`Backend::from_foreign_display` on the raw display
+  handle), activates its own `wl_surface` with the token on a binding that
+  lives only for that call, and roundtrips. pinwin's proxy forwards the bind
+  and the `activate` request unchanged, so the window is never re-created and
+  the video route and every window fact continue.
+- **Unpinned with no token:** the window asks the compositor for attention. A
+  failed bind — no `xdg_activation_v1` global, or a refused request — logs one
+  warning and takes the same request.
+
 ## The bridge contract
 
 The core sends the window its updates on the window channel as `WindowEvent`
@@ -1256,6 +1299,159 @@ the `z` chord.
 No surface paints the now-playing status word (D5): the footer carries no
 status fact, and the `playback` section no longer carries one.
 
+## The window's video route
+
+With the "Video in window" setting on (`video_in_window` in the `[mpv]`
+section), a video run of the local playback hosts its mpv core in the GUI
+process instead of an Owner child, and the stage shows the run's video
+([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)). The
+route is a run host, not a `PlaybackOutput` variant: `PlaybackOutput::Local`
+stays the active output, and everything after the IPC connect is the existing
+run. The Owner holds the route only while the GUI Client advertises the
+`window-video-route` capability and the setting is on; the offer and its
+withdrawal ride the ctrl connection (`App::set_window_video_route_offer`), and
+a disconnect clears it.
+
+The window offers the route once per launch, at the first redraw that finds
+the renderer's device (`offer_video_route_when_ready` in
+`src/window/launch/window_video.rs`), because the alpha fact needs that
+device. The support check (`video_route/support.rs`) reads the facts: the
+window is on Wayland, the compositor binds `wl_subcompositor` and
+`wp_viewporter` (both probed with bindings on winit's own connection, dropped
+when the probe returns), and a surface on the window offers the renderer's own
+adapter pre-multiplied alpha (asked of a temporary surface the check never
+configures, so the window's surface is not configured twice). Where a fact
+fails, the setting has no effect and every video plays in mpv's own window.
+
+The route (`src/window/video_route.rs`) is a root-scope context (`VideoRoute`)
+beside the other root contexts, so a Pin or Unpin re-dock keeps it with the
+`VirtualDom`. It holds the run it hosts (the core and its render thread), the
+video's display size, the stage's mounted flag, the video surface, and the
+stage box the last redraw read. A route worker thread runs the core's event
+loop — the shutdown watch, `dwidth` and `dheight`, and the pointer commands
+the stage forwards (`mouse`, `keydown MBTN_LEFT`, `keyup MBTN_LEFT`) — and it
+is the only thread that calls the core's normal API. The stage's video fact
+(the aspect ratio, `None` after the run ends) reaches the window's signal
+through `VideoRoute::poll` and `VideoStage::set`: a changed fact is one signal
+write, and nothing else re-renders the window for the video.
+
+mpv presents the video on a Wayland surface of its own, and the compositor
+puts that surface and the window together, as it does for mpv's own window.
+The window draws nothing for a video frame and never redraws because of one.
+
+The video surface (`video_route/surface.rs`) is a `wl_surface` on winit's own
+connection (`Backend::from_foreign_display` over the window's `wl_display`,
+the `activate.rs` pattern), with the `wl_subsurface` role on the window's
+surface, placed below it, in desync mode. The window is transparent over the
+stage box — the launch makes it with pre-multiplied alpha and
+`with_transparent`, so winit sets no opaque region — so the video shows
+through it, and the stage overlay the window paints over the box shows over
+the video. A `wp_viewport` sizes the surface to the stage box's logical size,
+and an empty input region keeps the pointer the window's. The surface is made
+at the run's start, unmapped; the redraw's step maps it once a stage widget is
+mounted. Every step the redraw takes — map, re-parent, unmap, sync, desync —
+is the pure `surface::step` over the facts the window holds.
+
+The render thread (`video_route/present.rs`, named `mbv-video-present`) is one
+per run. It holds the EGL display made from the window's own `wl_display`
+(`EGL_PLATFORM_WAYLAND_KHR`, loaded from `libEGL.so.1` at run time, so a
+machine without EGL fails one run instead of the window), a desktop GL context
+of its own, the `wl_egl_window` on the video surface, and mpv's render
+context, made there with the OpenGL API, EGL's `get_proc_address`, and the
+`WL_DISPLAY`. It shares no GL context and no GL state with the window's
+renderer. Hardware decode interoperates with that context with no copy
+(CUDA-GL interop for `nvdec`, dmabuf for VA-API), under the run's normal hwdec
+policy. mpv's update callback only wakes the thread; a wake renders into
+framebuffer 0 at the buffer size, swaps, and reports the swap. Every swap is
+at interval 0 and mpv paces the frames by their display time itself: a swap at
+interval 1 waits for the compositor's frame callback, and a compositor calls
+back no surface it does not draw — an unmapped one, one under an opaque
+region, one on a hidden workspace — so such a swap can block for good and stop
+mpv's video output (live test). The render context is freed on this thread,
+with its GL context current, before the core ends; the EGL objects go after
+it.
+
+A stage that unmounts hides the video once: the window destroys the
+`wl_subsurface`, which unmaps the video surface, and the render thread sets
+the `wl_egl_window` to 2×2 (two pixels so a 4:2:0 chroma plane is still a
+whole pixel). The thread keeps rendering on its wakes, so mpv's video output
+keeps its pace and the sound and the position continue. A stage that mounts
+again maps a new subsurface, and the video shows at the live position.
+
+The geometry step (`src/window/launch/video_geometry.rs`) runs before each
+redraw of the current window. It polls the worker's reports and writes the
+stage's aspect fact on a change, resolves the layout — the same
+`resolve_and_settle` the shell's own redraw makes, so that resolve finds
+nothing to do — and reads the stage box's rectangle
+(`BaseDocument::get_client_bounding_rect` on the `object` node id
+`mbv-video-box`). The route's `follow_stage` then drains the video surface's
+events and takes the surface's step over the facts the window holds: a moved
+box moves the subsurface (`set_position` — window-surface state, which lands
+with the window's present in the same frame), and a box that changed size, or
+a fresh map, takes its size in two parts. The window sets the viewport's
+destination in logical pixels, commits the video surface, and the render
+thread takes the buffer in physical pixels, draws the frame it has at that
+size, and swaps. A drag sends one size per redraw, so the thread folds every
+command already waiting into one act and draws only the size the batch ends at
+(commit 1e183de70, live test 2026-12-13). The route puts the subsurface in
+sync mode for the resize, so the compositor holds the video surface's commit
+until the window's next commit: the new destination reaches the compositor in
+the same frame as the box, and the buffer the surface holds then scales to it.
+The window waits for no frame. A redraw that finds the size unchanged returns
+the subsurface to desync mode.
+
+A Pin or Unpin re-dock makes a new window surface. The video surface, the EGL
+objects, and the render context stay; only the subsurface is made again on the
+new window surface, and the run does not notice. The window the subsurface was
+mapped on is named by the `Dock` counter — the count of accepted re-docks this
+launch has made — never by the surface address, because a re-dock drops the
+old window before it makes the new one, and the new `wl_surface` can be given
+the address the old one had.
+
+pinwin slides the panel by cropping the panel surface with its own
+`wp_viewport`, and a crop does not cut a child surface, so the video surface
+is unmapped while the panel is not fully shown and mapped again when it is.
+`pinwin::embed::Host::cropped` is the source of that fact: it reads an atomic
+the panel thread publishes, so it sends nothing and waits for nothing. The
+window reads it in the geometry step of each redraw, and
+`Host::on_crop_change` wakes the event loop at each change, because the window
+does not redraw while pinwin crops the panel.
+
+The stage widget (`src/window/components/queue_playback_panel/video_stage.rs`)
+is a `blitz_dom::Widget` on the media box's `object` element. `ArtStage` paints
+it in place of `ArtImage` while the route's core has video (`dwidth` > 0); the
+compact strip and the rail keep the still. Its `paint` paints no picture: the
+picture is the surface under the window. While the route shows the video — the
+surface's subsurface is mapped on the current window, read with
+`VideoRoute::video_shown` — the box is the hole the picture shows through: the
+paint clears it with a layer composed with `Compose::DestOut` and an opaque fill
+of the box, which keeps the destination times one minus the fill's alpha, so
+only the box is cleared. (`Compose::Copy` would replace the destination wherever
+the layer reaches, and vello_gpu's layer reaches past the box: it cleared what
+the window painted before the stage; live test.) While the route shows no video,
+nothing is under the box — the surface is unmapped while the stage is not
+mounted and while pinwin crops the panel — so the paint fills the box opaque
+black, with no layer and nothing taken out: a cleared box there shows the
+desktop behind the window (live test 2026-12-13). Blitz runs `paint` on every
+widget of every redraw (`blitz_paint::paint_scene` builds each widget's `Scene`
+for that paint and keeps none), and the geometry step runs before the shell's
+paint of the same redraw, so the box paints the fact of the step that redraw
+took, and the paint marks the stage mounted. The box takes its height from the
+video's aspect ratio through CSS `aspect-ratio` (16:9 before the first report);
+Blitz lays an `object` out as an ordinary block, never as a replaced element, so
+it never asks a widget's `intrinsic_sizes`. The widget's `handle_event` forwards
+pointer moves and left presses to the route worker in the video's pixel space,
+so mpv's own OSD hit tests line up, and the widget never asks for a redraw.
+This Blitz revision calls neither `Widget::connected` nor
+`Widget::disconnected` (`blitz-dom` 0.3.0-beta.6 has no caller), so the
+mounted flag is the widget's paint and its drop.
+
+While the stage paints video, `ArtStage` sets `data-video` on the stage, and
+`assets/app.css` hides the top layer (the chips and the badge) and the bottom
+layer (the scrim and the controls) unless the stage is hovered or the playback
+is paused — the same mechanism `data-auto-hide` uses, with the top layer
+included. The core's auto-hide choice is untouched.
+
 ## The Status bar in the footer line
 
 `GuiStatusBar` carries the prefix-armed state from the shared
@@ -1845,11 +2041,12 @@ saved to `gui-panel-widths.toml` in the state directory, so the next launch
 reads the widths back; a corrupt value falls back to the defaults, and a `list`
 width an earlier window saved loads as no width, because it measured the other
 column. The Hero pane defaults to 260 px, and the list takes every pixel the
-pane leaves. The Queue column holds between its 400 px artboard and the lesser
-of its 800 px cap and the width that leaves the Library column its 480 px Mini
-threshold, and the Hero pane holds between 220 px and 368 px, never wider than
-the room the list keeps at its 320 px minimum, so a drag squeezes no pane
-away.
+pane leaves. The Queue column holds between its 400 px artboard and the bigger
+of 720 px and 40% of the window's width, and never past the width that leaves
+the Library column its 480 px Mini threshold (the pinned Queue view, with no
+Library column, keeps an 800 px cap), and the Hero pane holds between 220 px and
+368 px, never wider than the room the list keeps at its 320 px minimum, so a
+drag squeezes no pane away.
 `panelWidths` resolves the two painted widths and the Library column they
 leave, and the arrangement classifies that same value, so a drag paints the
 geometry the thresholds measure and the two never disagree. A divider takes

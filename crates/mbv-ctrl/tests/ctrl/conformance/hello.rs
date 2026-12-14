@@ -5,6 +5,8 @@
 
 use strum::IntoEnumIterator;
 
+use super::builders::ACTIVATION_TOKEN;
+
 use super::*;
 
 /// Fixed identity literals for every fixture (design note N2): the corpus
@@ -34,6 +36,9 @@ enum HelloShape {
     OwnerAction,
     /// A daemon reply hello for an Owner configured audio-only.
     AudioOnlyDaemon,
+    /// A GUI Client hello: the single-window claim and the launch's
+    /// activation token (design D16, D17).
+    SingleGuiWindow,
 }
 
 impl HelloShape {
@@ -47,6 +52,7 @@ impl HelloShape {
             HelloShape::ServiceSetupAdmin => "service-setup-admin",
             HelloShape::OwnerAction => "owner-action",
             HelloShape::AudioOnlyDaemon => "audio-only-daemon",
+            HelloShape::SingleGuiWindow => "single-gui-window",
         }
     }
 }
@@ -60,6 +66,7 @@ fn hello(capabilities: Vec<String>) -> CtrlHello {
         capabilities,
         control_token: None,
         swap_token: None,
+        activation_token: None,
     }
 }
 
@@ -124,6 +131,16 @@ fn build(shape: HelloShape) -> CtrlHello {
         HelloShape::AudioOnlyDaemon => {
             let mut value = hello(daemon_capabilities(false));
             value.capabilities.push(CTRL_CAP_AUDIO_ONLY.to_owned());
+            value
+        }
+        HelloShape::SingleGuiWindow => {
+            let mut value = hello(required_capabilities());
+            value.capabilities.push(CTRL_CAP_CONTROL_AUTH.to_owned());
+            value
+                .capabilities
+                .push(CTRL_CAP_SINGLE_GUI_WINDOW.to_owned());
+            value.control_token = Some(CONTROL_TOKEN.to_owned());
+            value.activation_token = Some(ACTIVATION_TOKEN.to_owned());
             value
         }
     }

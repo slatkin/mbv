@@ -71,6 +71,7 @@ pub(crate) mod connect;
 mod error;
 mod named_queue;
 mod queue_op;
+mod window_video;
 #[doc(inline)]
 pub use error::RemotePlayerError;
 
@@ -93,6 +94,8 @@ pub use connect::signal_local_daemon_service_setup;
 pub use connect::signal_local_snapclient_setup;
 #[doc(inline)]
 pub use connect::{DaemonEndpoint, resolve_library_route};
+#[doc(inline)]
+pub use connect::{FocusGuiWindowOutcome, focus_local_gui_window};
 pub(crate) use mbv_net::stream::SocketStream;
 
 /// What one Client connection claims in its Hello beyond the standard Client
@@ -113,6 +116,31 @@ pub struct ClientHelloClaims {
     /// can show or hide (add-gui-pin-window D12). Only the Client role's Hello
     /// carries it; restricted-role hellos stay plain.
     pub pinned_window: bool,
+    /// Advertise `window-video-route`: this Client's window can host the mpv
+    /// core of a video playback run (add-gui-inline-video D6, D7). Only the GUI
+    /// Client's link to the local Owner claims it; the TUI never does, so the
+    /// Owner keeps spawning its own mpv child there.
+    pub window_video_route: bool,
+    /// The GUI window this Client claims: the TUI Client claims none, and only
+    /// the GUI Client's link to the local Owner claims `single-gui-window`
+    /// (add-gui-inline-video D16).
+    pub gui_window: GuiWindowClaim,
+}
+
+/// The window a Client's hello claims (`add-gui-inline-video` D16, D17).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum GuiWindowClaim {
+    /// The Client has no GUI window to claim: the TUI Client, a link to a peer
+    /// that is not this machine's Owner, and every restricted role.
+    #[default]
+    None,
+    /// The Client *is* the one GUI window: its hello advertises
+    /// `single-gui-window`, so the Owner refuses a second one over it and
+    /// forwards a launch's focus request here. The token is the launch's
+    /// `XDG_ACTIVATION_TOKEN`, presented so the Owner hands it to the window it
+    /// brings forward — this one, or the attached one a refused second hello
+    /// aimed at (`None` for a launch with no token).
+    Single(Option<String>),
 }
 
 impl RemotePlayer {

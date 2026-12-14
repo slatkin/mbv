@@ -30,8 +30,14 @@ const MIN_SURFACE_HEIGHT: f64 = 200.0;
 /// The attributes every window the launch copy opens carries: the title and
 /// the Wayland app id.
 fn base_attributes() -> WindowAttributes {
+    // Transparent, so winit sets no opaque region on the surface (winit-wayland
+    // `WindowState`): the compositor then blends the stage box the window
+    // leaves transparent, and draws the video surface under it and sends it
+    // frame callbacks instead of treating it as covered (add-gui-inline-video
+    // design D10; live test). The rest of the window paints opaque.
     WindowAttributes::default()
         .with_title("mbv")
+        .with_transparent(true)
         .with_platform_attributes(Box::new(
             WindowAttributesWayland::default().with_name(APP_ID, "mbv"),
         ))

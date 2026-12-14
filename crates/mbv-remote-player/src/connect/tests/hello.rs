@@ -1,45 +1,76 @@
-//! The Client Hello's claims: the window launch token, `named-queues`, and
-//! `pinned-window`.
+//! The Client Hello's claims: the window launch token, `named-queues`,
+//! `pinned-window`, and `window-video-route`.
 
 use super::*;
 
 /// A swap token no other Hello field can contain.
 const OPEN_LAUNCH_TOKEN: &str = "open-launch-token-7f3a";
 
+/// An activation token no other Hello field can contain (`add-gui-inline-video`
+/// design D17 to D19).
+const ACTIVATION_TOKEN: &str = "activation-token-4c81";
+
 /// The Hello advertisement follows the connect's claims
 /// (`extract-client-core` EDGE-1 fix; gui-named-queues design D7): the GUI
 /// Client's local link advertises `named-queues`. The swap token goes out so
 /// the GUI Client the Owner starts for Open completes that launch. A Client
-/// with a pinned window advertises `pinned-window` (add-gui-pin-window D12).
-/// The `named-queues` gate is the daemon's `broadcast_named_queue_event`.
+/// with a pinned window advertises `pinned-window` (add-gui-pin-window D12),
+/// and one whose window can host a video run's mpv core advertises
+/// `window-video-route` (add-gui-inline-video D6, D7). The one GUI window
+/// advertises `single-gui-window` and presents the launch's activation token
+/// (design D16, D17). The `named-queues` gate is the daemon's
+/// `broadcast_named_queue_event`.
 #[rstest]
 #[case::gui_local_link(
     crate::ClientHelloClaims {
         named_queues: true,
         swap_token: None,
         pinned_window: false,
+        window_video_route: false,
+        ..crate::ClientHelloClaims::default()
     },
-    (true, false, false)
+    (true, false, false, false, false)
 )]
 #[case::gui_open_launch(
     crate::ClientHelloClaims {
         named_queues: true,
         swap_token: Some(OPEN_LAUNCH_TOKEN.to_string()),
         pinned_window: false,
+        window_video_route: false,
+        ..crate::ClientHelloClaims::default()
     },
-    (true, true, false)
+    (true, true, false, false, false)
 )]
 #[case::gui_pinned_window(
     crate::ClientHelloClaims {
         named_queues: false,
         swap_token: None,
         pinned_window: true,
+        window_video_route: false,
+        ..crate::ClientHelloClaims::default()
     },
-    (false, false, true)
+    (false, false, true, false, false)
+)]
+#[case::gui_window_video_route(
+    crate::ClientHelloClaims {
+        named_queues: false,
+        swap_token: None,
+        pinned_window: false,
+        window_video_route: true,
+        ..crate::ClientHelloClaims::default()
+    },
+    (false, false, false, true, false)
+)]
+#[case::gui_single_window(
+    crate::ClientHelloClaims {
+        gui_window: crate::GuiWindowClaim::Single(Some(ACTIVATION_TOKEN.to_string())),
+        ..crate::ClientHelloClaims::default()
+    },
+    (false, false, false, false, true)
 )]
 fn the_client_hello_advertisement_follows_the_connect_claims(
     #[case] claims: crate::ClientHelloClaims,
-    #[case] advertised: (bool, bool, bool),
+    #[case] advertised: (bool, bool, bool, bool, bool),
 ) {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixStream;
@@ -88,7 +119,8 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
     peer.join().unwrap();
 
     let client_hello = hello_rx.recv().unwrap();
-    let (named_queues, swap_token, pinned_window) = advertised;
+    let (named_queues, swap_token, pinned_window, window_video_route, single_gui_window) =
+        advertised;
     assert_eq!(
         client_hello.contains(mbv_ctrl::CTRL_CAP_NAMED_QUEUES),
         named_queues,
@@ -103,6 +135,21 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         client_hello.contains(mbv_ctrl::CTRL_CAP_PINNED_WINDOW),
         pinned_window,
         "the Hello's pinned-window capability must follow the connect's pinned-window claim"
+    );
+    assert_eq!(
+        client_hello.contains(mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE),
+        window_video_route,
+        "the Hello's window-video-route capability must follow the connect's window-video-route claim"
+    );
+    assert_eq!(
+        client_hello.contains(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW),
+        single_gui_window,
+        "the Hello's single-gui-window capability must follow the connect's single-gui-window claim"
+    );
+    assert_eq!(
+        client_hello.contains(ACTIVATION_TOKEN),
+        single_gui_window,
+        "the Hello's activation token goes out with the single-gui-window claim"
     );
 }
 
@@ -150,11 +197,7 @@ fn local_handshake_accepts_an_owner_with_a_different_build_id() {
 
     let (remote, _events) = connect_stream(
         SocketStream::Unix(client),
-        &crate::ClientHelloClaims {
-            named_queues: false,
-            pinned_window: false,
-            swap_token: None,
-        },
+        &crate::ClientHelloClaims::default(),
     )
     .unwrap();
     peer.join().unwrap();
@@ -199,11 +242,7 @@ fn a_daemon_on_another_protocol_version_is_refused_before_the_client_sends_anyth
         SocketStream::Unix(client),
         || Ok("unused".to_string()),
         HandshakeRole::Client,
-        &crate::ClientHelloClaims {
-            named_queues: false,
-            swap_token: None,
-            pinned_window: false,
-        },
+        &crate::ClientHelloClaims::default(),
     )
     .unwrap_err();
     peer.join().unwrap();

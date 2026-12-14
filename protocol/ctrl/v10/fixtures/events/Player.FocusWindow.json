@@ -1,0 +1,7 @@
+{
+  "Player": {
+    "FocusWindow": {
+      "activation_token": "conformance-activation-token"
+    }
+  }
+}

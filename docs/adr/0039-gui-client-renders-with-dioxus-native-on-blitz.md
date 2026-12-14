@@ -48,6 +48,10 @@ core changes.
 - 2026-11-29: The stack moved from `dioxus-native` 0.8.0-alpha.3 on Blitz
   0.3.0-beta.4 to `dioxus-native` 0.8.0-alpha.4 on Blitz 0.3.0-beta.6, and the
   `vello-hybrid` renderer is renamed `vello-gpu`. The decision stands.
+- 2026-12-13: The GL-first adapter pick, added for the window video route's
+  first form (mpv rendered into a texture the window sampled), went with that
+  form: the renderer keeps its stock backend
+  ([ADR 0050](0050-the-gui-window-can-host-a-video-playback-run.md)).
 
 ## Context
 

@@ -237,6 +237,80 @@ fn a_shutting_down_daemon_admits_no_client() {
     ));
 }
 
+/// A local GUI window's Hello: the window's own `single-gui-window`
+/// capability and the token its launch carried.
+fn gui_window_hello(activation_token: Option<&str>) -> CtrlHello {
+    let mut hello = CtrlHello::current();
+    hello
+        .capabilities
+        .push(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW.to_string());
+    hello.activation_token = activation_token.map(str::to_owned);
+    hello
+}
+
+/// Contract: spec gui-single-window "Two launches race" and design D16, D19 —
+/// over the ctrl socket a second GUI window's Hello is refused as an
+/// already-open GUI window, and the attached window receives the focus request
+/// with the refused launch's token, so the second window closes with no error
+/// while the first comes forward.
+#[test]
+fn a_second_gui_window_hello_is_refused_and_the_attached_window_takes_its_token() {
+    let (client, peer) = UnixStream::pair().unwrap();
+    client
+        .set_read_timeout(Some(std::time::Duration::from_secs(1)))
+        .unwrap();
+    let (merged_tx, _merged_rx) = std::sync::mpsc::channel();
+    let clients = std::sync::Arc::new(std::sync::Mutex::new(test_clients(merged_tx.clone())));
+    let (window_tx, window_rx) = std::sync::mpsc::channel::<CtrlOutbound>();
+    clients.lock().unwrap().connect_with_role(
+        window_tx,
+        CtrlTransport::Local,
+        false,
+        false,
+        crate::ctrl::PeerHelloCapabilities {
+            single_gui_window: crate::ctrl::Capability::Supported,
+            ..crate::ctrl::PeerHelloCapabilities::default()
+        },
+        crate::ctrl::CtrlConnectionRole::Client,
+    );
+    spawn_ctrl_client(
+        crate::AcceptedCtrl {
+            stream: SocketStream::Unix(peer),
+            transport: CtrlTransport::Local,
+            slot: None,
+        },
+        merged_tx,
+        std::sync::Arc::clone(&clients),
+        None,
+        cold_player().status,
+        shared_queue_state(),
+        crate::core_ctrl_spawn::DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        crate::owner_settings::fixed_reader(true),
+    );
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    assert!(matches!(read_ctrl_event(&mut reader), CtrlEvent::Hello(_)));
+    let mut writer = reader.get_ref().try_clone().unwrap();
+    writeln!(
+        writer,
+        "{}",
+        serde_json::to_string(&CtrlCmd::Hello(gui_window_hello(Some("token-second")))).unwrap()
+    )
+    .unwrap();
+
+    assert!(matches!(
+        read_ctrl_event(&mut reader),
+        CtrlEvent::Disconnected {
+            reason: DisconnectReason::GuiWindowAlreadyOpen
+        }
+    ));
+    let focus = recv_event(&window_rx);
+    let CtrlEvent::FocusWindow { activation_token } = focus else {
+        panic!("expected the attached window to be asked forward, got {focus:?}");
+    };
+    assert_eq!(activation_token.as_deref(), Some("token-second"));
+}
+
 #[test]
 fn local_ctrl_socket_accepts_valid_control_credential_without_emby() {
     let (client, _events) =

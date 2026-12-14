@@ -22,6 +22,15 @@ pub enum ClientCapability {
     /// and receives the pinned-window toggle fact (`TogglePinnedWindow`) from the
     /// local Owner. Its Hello claims `pinned-window` on the local Owner link only.
     PinnedWindow,
+    /// The Client's window can host the mpv core of a video playback run, so it
+    /// offers the route and answers the Owner's core request. Its Hello claims
+    /// `window-video-route` on the local Owner link only, so the Owner keeps
+    /// spawning its own mpv child for every other Client.
+    WindowVideoRoute,
+    /// The Client *is* the one GUI window: its Hello claims `single-gui-window`
+    /// on the local Owner link, so the Owner refuses a second one over it and
+    /// forwards a launch's focus request to it (add-gui-inline-video D16).
+    SingleGuiWindow,
 }
 
 impl ClientCapability {
@@ -33,6 +42,8 @@ impl ClientCapability {
             Self::ShownQueueEntries => 1 << 2,
             Self::TransportChipKeys => 1 << 3,
             Self::PinnedWindow => 1 << 4,
+            Self::WindowVideoRoute => 1 << 5,
+            Self::SingleGuiWindow => 1 << 6,
         }
     }
 }

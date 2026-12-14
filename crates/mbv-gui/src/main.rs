@@ -10,12 +10,14 @@ use std::os::fd::IntoRawFd;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use futures_channel::mpsc::unbounded;
+use futures_channel::mpsc::{UnboundedSender, unbounded};
+use mbv_client_core::ACTIVATION_TOKEN_ENV;
 use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
 use mbv_gui::core_thread::{
-    CoreInput, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+    CoreInput, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
+    StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -25,10 +27,86 @@ use mbv_gui::window::pin::host::PinAvailability;
 use mbv_gui::window::pin::pinwin_host::PinwinHost;
 use mbv_gui::window::pin::start::PinStart;
 use mbv_gui::{startup_mark, startup_marks};
+use mbv_remote_player::{FocusGuiWindowOutcome, focus_local_gui_window};
 use mimalloc::MiMalloc;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
+
+/// The core thread's edges into this window (D4): every one of them is a
+/// `WindowEvent` on the one channel the root's drain task reads. Once the
+/// window has closed, an event has no reader, so a failed send is expected.
+struct CoreSinks {
+    /// The batch a tick changed state in.
+    batches: SectionSink,
+    /// The quit edge: the root answers with the shell's close, which ends the
+    /// event loop and lets `main`'s join run (D4).
+    quit: QuitSink,
+    /// The Owner's pinned-window toggle (`gui-pin-window` design D12): the
+    /// window calls the host while pinned.
+    pin_toggle: PinnedWindowSink,
+    /// The video route (`add-gui-inline-video` design D7): the Owner's request
+    /// that this window host a run's mpv core, which the root starts and
+    /// answers through the link.
+    window_video: WindowVideoSink,
+    /// The Owner's request that this window come forward
+    /// (`add-gui-inline-video` design D19): the window brings itself forward
+    /// with the launch's activation token.
+    focus_window: FocusWindowSink,
+    /// The lost Owner link (`add-gui-inline-video` design D7): the route stops
+    /// and the stage returns to the still.
+    stop_video_route: StopVideoRouteSink,
+}
+
+impl CoreSinks {
+    /// The sinks over `events`, the window channel's sender.
+    fn new(events: &UnboundedSender<WindowEvent>) -> Self {
+        Self {
+            batches: Box::new({
+                let events = events.clone();
+                move |batch| {
+                    let _ = events.unbounded_send(WindowEvent::Batch(Box::new(batch)));
+                }
+            }),
+            quit: Box::new({
+                let events = events.clone();
+                move || {
+                    let _ = events.unbounded_send(WindowEvent::Quit);
+                }
+            }),
+            pin_toggle: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let event = match request {
+                        PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
+                        PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
+                    };
+                    let _ = events.unbounded_send(event);
+                }
+            }),
+            window_video: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let _ = events.unbounded_send(WindowEvent::WindowVideoCoreRequest(request));
+                }
+            }),
+            focus_window: Box::new({
+                let events = events.clone();
+                move |request| {
+                    let _ = events.unbounded_send(WindowEvent::FocusWindow {
+                        activation_token: request.activation_token,
+                    });
+                }
+            }),
+            stop_video_route: Box::new({
+                let events = events.clone();
+                move || {
+                    let _ = events.unbounded_send(WindowEvent::StopVideoRoute);
+                }
+            }),
+        }
+    }
+}
 
 fn main() {
     // The launch's start instant, before anything else runs: every startup mark
@@ -50,6 +128,14 @@ fn main() {
         }
         return;
     }
+    // One GUI window (`add-gui-inline-video` design D16, D17): a launch asks
+    // the running Owner to bring the attached window forward before anything
+    // else exists, and returns 0 — the launch's whole work — when it did. An
+    // Owner that cannot answer puts the launch's activation token back for
+    // winit, and this launch opens a window as before.
+    if focus_attached_gui_window() {
+        return;
+    }
     reject_bitmap_emoji_font();
     // Claim the one-shot swap token an Owner Open launch sets, before any
     // thread or child process spawns: the token is read once and no child
@@ -69,32 +155,7 @@ fn main() {
     // root's drain task reads it. Once the window has closed, an event has no
     // reader, so a failed send is expected.
     let (events, event_receiver) = unbounded::<WindowEvent>();
-    let sink: SectionSink = Box::new({
-        let events = events.clone();
-        move |batch| {
-            let _ = events.unbounded_send(WindowEvent::Batch(Box::new(batch)));
-        }
-    });
-    // The quit edge sends `Quit`; the root answers with the shell's close,
-    // which ends the event loop (D4) and lets the join below run.
-    let quit: QuitSink = Box::new({
-        let events = events.clone();
-        move || {
-            let _ = events.unbounded_send(WindowEvent::Quit);
-        }
-    });
-    // The Owner's pinned-window toggle (`gui-pin-window` design D12): the core
-    // thread forwards it, and the window calls the host while pinned.
-    let pin_toggle: PinnedWindowSink = Box::new({
-        let events = events.clone();
-        move |request| {
-            let event = match request {
-                PinnedWindowRequest::Toggle => WindowEvent::TogglePinnedWindow,
-                PinnedWindowRequest::Set(pinned) => WindowEvent::SetPinnedWindow { pinned },
-            };
-            let _ = events.unbounded_send(event);
-        }
-    });
+    let sinks = CoreSinks::new(&events);
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
     // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
     // settings a pinned window docks with. The core thread reads the same launch
@@ -128,7 +189,14 @@ fn main() {
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle) = mbv_gui::core_thread::spawn(sink, quit, pin_toggle);
+    let (core, core_handle) = mbv_gui::core_thread::spawn(
+        sinks.batches,
+        sinks.quit,
+        sinks.pin_toggle,
+        sinks.window_video,
+        sinks.focus_window,
+        sinks.stop_video_route,
+    );
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
@@ -150,6 +218,38 @@ fn main() {
     // failed send is expected.
     let _ = core.send(CoreInput::Close);
     join_core(core_handle);
+}
+
+/// The launch check before the window (`add-gui-inline-video` design D17): ask
+/// this machine's running Owner to bring its attached GUI window forward and
+/// report whether it did, so a second launch opens no second window. The
+/// launch's `XDG_ACTIVATION_TOKEN` leaves the environment first, so no child
+/// inherits it; an Owner that brings no window forward — none attached, no
+/// reachable Owner, an Owner without `single-gui-window`, or a silent one —
+/// gets it back for winit, which applies it to the window this launch opens.
+fn focus_attached_gui_window() -> bool {
+    let token = std::env::var(ACTIVATION_TOKEN_ENV)
+        .ok()
+        .filter(|token| !token.is_empty());
+    if token.is_some() {
+        // Safety: main runs this before any thread spawns (the pinwin proxy
+        // thread starts later), so no thread can read or write the environment
+        // concurrently, and the token leaves the environment before the Owner
+        // connection or any child process can see it.
+        unsafe { std::env::remove_var(ACTIVATION_TOKEN_ENV) };
+    }
+    // The flag alone decides the pin a launch asks for: the saved pinned bit
+    // belongs to the window this launch may open (`gui-pin-window` design D13).
+    let pin = std::env::args().skip(1).any(|arg| arg == "--pin");
+    if focus_local_gui_window(token.clone(), pin) == FocusGuiWindowOutcome::Focused {
+        return true;
+    }
+    if let Some(token) = token {
+        // Safety: as above — no thread has spawned yet, and the token this
+        // launch was started with is what winit reads for the window it opens.
+        unsafe { std::env::set_var(ACTIVATION_TOKEN_ENV, token) };
+    }
+    false
 }
 
 /// Report a failed Owner action and exit 1: stderr when stdin is a terminal,

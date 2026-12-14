@@ -3040,6 +3040,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "libmpv2"
+version = "7.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e0af058d13863e58383df4a2b4f5242815afada24506cba24ea049683b9c80"
+dependencies = [
+ "libmpv2-sys",
+]
+
+[[package]]
+name = "libmpv2-sys"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edb32cabe7176b7d270b0dca6ff418b75187ae8d3854423e3d06fbff376841e4"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3508,7 +3523,9 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "image",
+ "khronos-egl",
  "kurbo",
+ "libmpv2",
  "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
@@ -3538,6 +3555,7 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "parley",
+ "peniko",
  "pinwin",
  "rstest",
  "serde_json",
@@ -3545,6 +3563,10 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "usvg",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
+ "wgpu 30.0.2",
 ]
 
 [[package]]
@@ -4640,8 +4662,8 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "pinwin"
-version = "0.5.2"
-source = "git+https://github.com/slatkin/pinwin?tag=v0.5.2#0259b9501bff4224335d653d9ef164690b39f3f0"
+version = "0.5.3"
+source = "git+https://github.com/slatkin/pinwin?tag=v0.5.3#90251279b96fb0062ce4090a164caa34ad4bb4d1"
 dependencies = [
  "libc",
  "wl-proxy",
@@ -6998,6 +7020,16 @@ dependencies = [
  "rustix 1.1.4",
  "wayland-client",
  "xcursor",
+]
+
+[[package]]
+name = "wayland-egl"
+version = "0.32.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b97bdb7c49e5bd9b7562f38ff84f0dad47079fdc9e926f691a787f6dbc05451"
+dependencies = [
+ "wayland-backend",
+ "wayland-sys",
 ]
 
 [[package]]

@@ -29,9 +29,13 @@ setting keeps the mpv window as the default.
 - The GUI process loads libmpv. Each run on the route gets a new mpv core in the
   GUI process, made with the options that the Owner would give a child. The
   Owner process still never loads libmpv.
-- The GUI draws through wgpu's OpenGL backend instead of Vulkan. libmpv renders
-  each video frame into an OpenGL texture. vello paints that texture with no
-  copy, through a Blitz custom widget in the stage.
+- The video is real playback, not a projection into the window's picture.
+  mpv presents each frame on a Wayland surface of its own, a subsurface of the
+  window placed under the stage, and the compositor puts the two together, as
+  it does for mpv's own window. The window draws nothing for a video frame and
+  never redraws because of one. The window is transparent over the stage, so
+  the stage overlay shows over the video. The GUI keeps its own renderer
+  backend.
 - The video shows in the stage only. The collapsed rail and the compact strip
   keep their still image. When the stage is not shown (the Library takes the
   narrow window, the panel is collapsed, the window is short, or the Settings

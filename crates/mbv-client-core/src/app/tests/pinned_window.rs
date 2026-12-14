@@ -26,6 +26,32 @@ fn the_pinned_window_claim_is_made_on_the_local_endpoint_only(
     );
 }
 
+/// The one GUI window's claim is endpoint-scoped too
+/// (`add-gui-inline-video` design D16): only the local Owner link advertises
+/// `single-gui-window`, because only that Owner can refuse a second window over
+/// this one. A Client that claims no GUI window never advertises it.
+#[rstest]
+#[case::local_endpoint(DaemonEndpoint::Local, true, true)]
+#[case::peer_endpoint(DaemonEndpoint::Tcp("127.0.0.1:9".parse().unwrap()), true, false)]
+#[case::no_gui_window_claim(DaemonEndpoint::Local, false, false)]
+fn the_single_gui_window_claim_is_made_on_the_local_endpoint_only(
+    #[case] endpoint: DaemonEndpoint,
+    #[case] claims_a_window: bool,
+    #[case] expected: bool,
+) {
+    let capabilities = ClientCapabilities::empty().with(ClientCapability::SingleGuiWindow);
+    let capabilities = if claims_a_window {
+        capabilities
+    } else {
+        ClientCapabilities::empty()
+    };
+
+    assert_eq!(
+        hello_claims(capabilities, &endpoint).gui_window != mbv_remote_player::GuiWindowClaim::None,
+        expected
+    );
+}
+
 #[test]
 fn the_report_is_sent_on_the_suspended_home_link_not_the_active_peer() {
     let mut app = make_app_stub();

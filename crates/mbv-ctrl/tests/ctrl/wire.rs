@@ -136,6 +136,23 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
     },
     false
 )]
+#[case::window_video_route_offer(CtrlCmd::WindowVideoRouteOffer, false)]
+#[case::window_video_route_withdraw(CtrlCmd::WindowVideoRouteWithdraw, false)]
+#[case::window_video_core_ready(CtrlCmd::WindowVideoCoreReady { run: 6 }, false)]
+#[case::window_video_core_failed(
+    CtrlCmd::WindowVideoCoreFailed {
+        run: 6,
+        reason: "the window renderer is not active".to_owned(),
+    },
+    false
+)]
+#[case::focus_gui_window(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: Some("activation-token".to_owned()),
+        pin: true,
+    },
+    false
+)]
 fn owner_persists_only_after_queue_edits(#[case] cmd: CtrlCmd, #[case] persists: bool) {
     assert_eq!(cmd.mutates_owner_queue(), persists);
 }
@@ -249,4 +266,121 @@ fn subsonic_queue_capability_wire_string_is_pinned() {
     );
     let decoded: CtrlHello = serde_json::from_str(&wire).unwrap();
     assert!(decoded.supports(CTRL_CAP_SUBSONIC_QUEUE));
+}
+
+// add-gui-inline-video task 3.2: the window video route vocabulary is additive
+// within protocol version 10, so every tag is pinned by an explicit
+// `serde(rename)` and every payload round-trips.
+#[rstest::rstest]
+#[case::offer(CtrlCmd::WindowVideoRouteOffer, r#""window_video_route_offer""#)]
+#[case::withdraw(CtrlCmd::WindowVideoRouteWithdraw, r#""window_video_route_withdraw""#)]
+#[case::core_ready(
+    CtrlCmd::WindowVideoCoreReady { run: 6 },
+    r#"{"window_video_core_ready":{"run":6}}"#
+)]
+#[case::core_failed(
+    CtrlCmd::WindowVideoCoreFailed {
+        run: 6,
+        reason: "renderer inactive".to_owned(),
+    },
+    r#"{"window_video_core_failed":{"run":6,"reason":"renderer inactive"}}"#
+)]
+fn window_video_route_commands_keep_their_pinned_tags(#[case] cmd: CtrlCmd, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&cmd).expect("the command encodes"),
+        wire
+    );
+    let decoded: CtrlCmd = serde_json::from_str(wire).expect("the command decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded command encodes"),
+        wire
+    );
+}
+
+// add-gui-inline-video task 3.2: the Owner's core request keeps its pinned tag
+// and round-trips; the run counter, the IPC socket path, and the mpv options
+// are its whole payload.
+#[test]
+fn window_video_core_request_keeps_its_pinned_tag_and_round_trips() {
+    let request = CtrlEvent::WindowVideoCoreRequest {
+        run: 6,
+        socket_path: "/tmp/mbv-window-video.sock".to_owned(),
+        options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
+    };
+    assert_eq!(
+        serde_json::to_value(&request).expect("the event encodes"),
+        serde_json::json!({
+            "window_video_core_request": {
+                "run": 6,
+                "socket_path": "/tmp/mbv-window-video.sock",
+                "options": ["--no-config", "--vo=gpu"],
+            }
+        })
+    );
+    let wire = serde_json::to_string(&request).expect("the event encodes");
+    let decoded: CtrlEvent = serde_json::from_str(&wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
+}
+
+// add-gui-inline-video task 10.1: the launch's focus request keeps its pinned
+// tag and round-trips, with and without an activation token and with either
+// pin flag (design D17).
+#[rstest::rstest]
+#[case(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: Some("activation-token".to_owned()),
+        pin: true,
+    },
+    r#"{"focus_gui_window":{"activation_token":"activation-token","pin":true}}"#
+)]
+#[case(
+    CtrlCmd::FocusGuiWindow {
+        activation_token: None,
+        pin: false,
+    },
+    r#"{"focus_gui_window":{"activation_token":null,"pin":false}}"#
+)]
+fn focus_gui_window_keeps_its_pinned_tag(#[case] cmd: CtrlCmd, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&cmd).expect("the command encodes"),
+        wire
+    );
+    let decoded: CtrlCmd = serde_json::from_str(wire).expect("the command decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded command encodes"),
+        wire
+    );
+}
+
+// add-gui-inline-video task 10.1: the Owner's answers to a launch and its
+// focus request to the attached window keep their pinned tags and round-trip
+// (design D16, D18).
+#[rstest::rstest]
+#[case(CtrlEvent::GuiWindowFocused, r#""gui_window_focused""#)]
+#[case(CtrlEvent::NoGuiWindow, r#""no_gui_window""#)]
+#[case(
+    CtrlEvent::FocusWindow {
+        activation_token: Some("activation-token".to_owned()),
+    },
+    r#"{"focus_window":{"activation_token":"activation-token"}}"#
+)]
+#[case(
+    CtrlEvent::FocusWindow {
+        activation_token: None,
+    },
+    r#"{"focus_window":{"activation_token":null}}"#
+)]
+fn single_gui_window_events_keep_their_pinned_tags(#[case] event: CtrlEvent, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&event).expect("the event encodes"),
+        wire
+    );
+    let decoded: CtrlEvent = serde_json::from_str(wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
 }

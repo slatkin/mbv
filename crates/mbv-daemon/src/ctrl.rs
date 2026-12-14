@@ -10,6 +10,10 @@ use mbv_ctrl::{
 };
 use mbv_queue::NamedQueueId;
 
+mod pinned_window;
+
+pub(crate) use pinned_window::{PinnedWindow, ReportedPinnedWindow};
+
 pub(crate) type CtrlClientId = u64;
 pub(crate) type CtrlSender = mpsc::Sender<CtrlOutbound>;
 
@@ -46,6 +50,15 @@ pub(crate) struct CtrlClients {
     /// [`OpenLaunchState`](crate::event_loop::OpenLaunchState) machine, which
     /// publishes and clears it; the admission path consumes it.
     pending_open: Arc<crate::PendingOpenToken>,
+    /// The window video route the Owner holds (add-gui-inline-video design D5,
+    /// D6): the Client whose window hosts the mpv core of a video run. It sits
+    /// beside the connection it belongs to, so it ends with that connection.
+    pub(crate) window_video_route: Option<crate::window_video::WindowVideoRoute>,
+    /// The run counter of the window video route (add-gui-inline-video design
+    /// D3): one per Owner, not one per route value, so the number a run start
+    /// asks for is never handed out twice, and a reply for a run of a replaced
+    /// route cannot answer the new route's request.
+    next_window_video_run: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// Which role a ctrl connection plays, classified from its Hello
@@ -86,47 +99,19 @@ pub(crate) struct QueueTransport {
     pub(crate) subsonic: SubsonicQueueTransport,
 }
 
-/// Whether one Hello advertised `subsonic-queue`, the additive transport of
-/// `QueueItem::Subsonic`.
+/// Whether one Hello advertised an optional capability. A state rather than a
+/// bool keeps [`PeerHelloCapabilities`] and `DaemonHelloCaps` under the
+/// excessive-bools lint.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
-pub(crate) enum SubsonicQueueTransport {
-    /// The peer did not advertise `subsonic-queue`.
+pub(crate) enum Capability {
+    /// The peer did not advertise the capability.
     #[default]
     Unsupported,
-    /// The peer advertised `subsonic-queue`.
+    /// The peer advertised the capability.
     Supported,
 }
 
-impl SubsonicQueueTransport {
-    /// The transport a Hello advertised.
-    pub(crate) fn of(advertised: bool) -> Self {
-        if advertised {
-            Self::Supported
-        } else {
-            Self::Unsupported
-        }
-    }
-
-    /// Whether this peer transports `QueueItem::Subsonic`.
-    pub(crate) fn is_supported(self) -> bool {
-        self == Self::Supported
-    }
-}
-
-/// Whether one Hello advertised `named-queues` (gui-named-queues design D3).
-/// The capability is a state, not a trailing flag: a peer either holds several
-/// Named queues and reads the `NamedQueue*` events, or it holds one queue and
-/// receives no Named-queue event at all.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum NamedQueues {
-    /// The peer did not advertise `named-queues`.
-    #[default]
-    Unsupported,
-    /// The peer advertised `named-queues`.
-    Supported,
-}
-
-impl NamedQueues {
+impl Capability {
     /// The capability a Hello advertised.
     pub(crate) fn of(advertised: bool) -> Self {
         if advertised {
@@ -136,22 +121,34 @@ impl NamedQueues {
         }
     }
 
-    /// Whether this peer reads the Named-queue events.
+    /// Whether the peer advertised the capability.
     pub(crate) fn is_supported(self) -> bool {
         self == Self::Supported
     }
 }
 
+/// The `subsonic-queue` transport of `QueueItem::Subsonic`.
+pub(crate) type SubsonicQueueTransport = Capability;
+
+/// `named-queues` (gui-named-queues design D3): a peer either holds several
+/// Named queues and reads the `NamedQueue*` events, or it holds one queue and
+/// receives no Named-queue event at all.
+pub(crate) type NamedQueues = Capability;
+
 /// The optional per-peer capabilities negotiated at Hello beyond the
 /// Audiobookshelf progress pair, each independently advertised (see the
 /// `CTRL_CAP_*` docs): owner-queue source updates, the playback-output
-/// surfaces, Named queues, and the per-item-kind queue transports
-/// ([`QueueTransport`]).
+/// surfaces, Named queues, the window video route, and the per-item-kind queue
+/// transports ([`QueueTransport`]).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct PeerHelloCapabilities {
     pub(crate) owner_queue_source_update: bool,
     pub(crate) playback_output: bool,
     pub(crate) emby_session_output: bool,
+    /// The `window-video-route` capability the peer advertised
+    /// (add-gui-inline-video design D6). Only such a peer may offer its window
+    /// as the host of a run's mpv core.
+    pub(crate) window_video_route: Capability,
     /// The Named-queue capability the peer advertised (design D3). A peer
     /// without it never receives one of those events.
     pub(crate) named_queues: NamedQueues,
@@ -159,34 +156,10 @@ pub(crate) struct PeerHelloCapabilities {
     /// The `pinned-window` capability the peer advertised (add-gui-pin-window
     /// D12). Only such a peer may report its window pinned.
     pub(crate) pinned_window: PinnedWindow,
-}
-
-/// Whether one Hello advertised `pinned-window` (add-gui-pin-window D12). A
-/// state rather than a bool, like [`NamedQueues`], keeps
-/// [`PeerHelloCapabilities`] under the excessive-bools lint.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum PinnedWindow {
-    /// The peer did not advertise `pinned-window`.
-    #[default]
-    Unsupported,
-    /// The peer advertised `pinned-window`.
-    Supported,
-}
-
-impl PinnedWindow {
-    /// The capability a Hello advertised.
-    pub(crate) fn of(advertised: bool) -> Self {
-        if advertised {
-            Self::Supported
-        } else {
-            Self::Unsupported
-        }
-    }
-
-    /// Whether this peer may report its window pinned.
-    pub(crate) fn is_supported(self) -> bool {
-        self == Self::Supported
-    }
+    /// The `single-gui-window` capability the peer advertised
+    /// (add-gui-inline-video design D16). A GUI Client marks its window with
+    /// it, so the Owner keeps at most one attached and brings it forward.
+    pub(crate) single_gui_window: Capability,
 }
 
 struct CtrlClient {
@@ -209,43 +182,16 @@ struct CtrlClient {
     pinned_window: ReportedPinnedWindow,
 }
 
-/// The pinned and hidden state a connection last reported (add-gui-pin-window
-/// D12, local-daemon-tray Show/Hide). A state rather than two bools, so a hidden
-/// fact never exists without a pinned one. It ends with the connection, so a new
-/// pinned surface always starts shown.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum ReportedPinnedWindow {
-    /// The window did not report pinned, or reported unpinned.
-    #[default]
-    Unpinned,
-    /// The window reported pinned and its panel shown.
-    Shown,
-    /// The window reported pinned and its panel hidden.
-    Hidden,
-}
-
-impl ReportedPinnedWindow {
-    fn from_report(pinned: bool, hidden: bool) -> Self {
-        match (pinned, hidden) {
-            (false, _) => Self::Unpinned,
-            (true, false) => Self::Shown,
-            (true, true) => Self::Hidden,
-        }
-    }
-
-    fn is_pinned(self) -> bool {
-        self != Self::Unpinned
-    }
-}
-
 pub(crate) type ClientRegistry = Arc<Mutex<CtrlClients>>;
 
 /// Send an event to a single ctrl-socket client, rather than every connected
 /// TUI. Used for per-request responses like a command rejection (#90).
-pub(crate) fn send_to(client: &CtrlSender, event: &CtrlEvent) {
-    if let Some(json) = serialize_ctrl_event(event) {
-        let _ = client.send(CtrlOutbound::Event(json));
-    }
+///
+/// `false` when the event could not be queued: either it does not serialize or
+/// the client's writer thread is gone. A caller that has to answer for delivery
+/// reads it; the rest ignore it.
+pub(crate) fn send_to(client: &CtrlSender, event: &CtrlEvent) -> bool {
+    serialize_ctrl_event(event).is_some_and(|json| client.send(CtrlOutbound::Event(json)).is_ok())
 }
 
 /// Shared by `broadcast` and `send_to` so both go through one serialization
@@ -306,7 +252,21 @@ impl CtrlClients {
         self.connection.retain(keep);
         self.notify_last_client_gone(before > 0);
         if self.connection.len() != before {
+            self.drop_route_of_a_closed_holder();
             self.refresh_attached_clients();
+        }
+    }
+
+    /// Ends the window video route when its holder's connection closed
+    /// (add-gui-inline-video design D6): a run start waiting on the route sees
+    /// the drop as a withdrawal.
+    fn drop_route_of_a_closed_holder(&mut self) {
+        let connection = &self.connection;
+        let closed = self
+            .window_video_route
+            .take_if(|route| !connection.iter().any(|client| route.holds(client.id)));
+        if let Some(route) = closed {
+            route.withdraw();
         }
     }
 
@@ -392,6 +352,66 @@ impl CtrlClients {
         }
     }
 
+    /// Records `id` as the window video route holder (add-gui-inline-video
+    /// design D5, D6): a different window's offer replaces the holder and fails
+    /// the previous route's waiting start as a withdrawal, while the holder's own
+    /// re-offer (the Client re-evaluates its offer on a setting toggle or a
+    /// reconnect) changes nothing. Only a local `Client` holds a route: a peer
+    /// that did not advertise `window-video-route`, an admin role, and a TCP
+    /// connection all host no run's core, so their offer changes nothing. Task
+    /// 4.3 of the change hands the recorded route to the Player's route setter.
+    pub(crate) fn set_window_video_route(&mut self, id: CtrlClientId) {
+        if self
+            .window_video_route
+            .as_ref()
+            .is_some_and(|route| route.holds(id))
+        {
+            return;
+        }
+        let holder = self
+            .connection
+            .iter()
+            .find(|client| {
+                client.id == id
+                    && client.role == CtrlConnectionRole::Client
+                    && client.transport == CtrlTransport::Local
+                    && client.capabilities.window_video_route.is_supported()
+            })
+            .map(|client| client.tx.clone());
+        let Some(tx) = holder else { return };
+        if let Some(previous) = &self.window_video_route {
+            previous.withdraw();
+        }
+        self.window_video_route = Some(crate::window_video::WindowVideoRoute::new(
+            id,
+            tx,
+            Arc::clone(&self.next_window_video_run),
+        ));
+    }
+
+    /// Clears the window video route when `id` holds it (design D6): a
+    /// withdrawal from any other connection changes nothing, and a run start
+    /// waiting on the route fails as a withdrawal.
+    pub(crate) fn clear_window_video_route(&mut self, id: CtrlClientId) {
+        if let Some(route) = self.window_video_route.take_if(|route| route.holds(id)) {
+            route.withdraw();
+        }
+    }
+
+    /// Routes the route holder's reply to the run start waiting for it (design
+    /// D3, D6). A reply from any other connection, or for another run, changes
+    /// nothing.
+    pub(crate) fn complete_window_video_core(
+        &self,
+        id: CtrlClientId,
+        run: u64,
+        outcome: crate::window_video::WindowVideoCoreOutcome,
+    ) {
+        if let Some(route) = &self.window_video_route {
+            route.complete(id, run, outcome);
+        }
+    }
+
     /// Records the pinned and hidden state connection `id` reports. Only a peer
     /// that advertised `pinned-window` at Hello may report it; a report from any
     /// other peer is ignored and the stored fact stays as it was. An unpinned
@@ -414,6 +434,35 @@ impl CtrlClients {
         self.refresh_attached_clients();
     }
 
+    /// The attached GUI window (add-gui-inline-video design D16): the newest
+    /// local `Client` whose Hello advertised `single-gui-window`. The Owner
+    /// keeps at most one, and it is the only peer that receives `FocusWindow`.
+    pub(crate) fn gui_window(&self) -> Option<CtrlClientId> {
+        self.newest_local_client_where(|client| {
+            client.capabilities.single_gui_window.is_supported()
+        })
+    }
+
+    /// Asks the attached GUI window to come forward (add-gui-inline-video
+    /// design D18): with `pin` and a window that does not report pinned, the
+    /// existing pin path asks it to pin first, and only a window that advertised
+    /// `pinned-window` is asked. `false` means no GUI window is attached, or its
+    /// writer is gone, so nothing was sent and a launch opens its own window.
+    pub(crate) fn focus_gui_window(&self, activation_token: Option<String>, pin: bool) -> bool {
+        let Some(window) = self.gui_window() else {
+            return false;
+        };
+        let pinned = self.connection.iter().any(|client| {
+            client.id == window
+                && client.capabilities.pinned_window.is_supported()
+                && client.pinned_window.is_pinned()
+        });
+        if pin && !pinned {
+            self.send_to_client(window, &CtrlEvent::SetPinnedWindow { pinned: true });
+        }
+        self.send_to_client(window, &CtrlEvent::FocusWindow { activation_token })
+    }
+
     /// The newest local Client whose window reported pinned (add-gui-pin-window
     /// D13). The Tray's Unpin asks this window to unpin.
     pub(crate) fn newest_pinned_window(&self) -> Option<CtrlClientId> {
@@ -429,14 +478,24 @@ impl CtrlClients {
     /// The newest local `Client` with the `pinned-window` capability whose
     /// reported state is `pinned`.
     fn newest_pinned_window_where(&self, pinned: bool) -> Option<CtrlClientId> {
+        self.newest_local_client_where(|client| {
+            client.capabilities.pinned_window.is_supported()
+                && client.pinned_window.is_pinned() == pinned
+        })
+    }
+
+    /// The newest local `Client` connection that `keep` accepts.
+    fn newest_local_client_where(
+        &self,
+        keep: impl Fn(&CtrlClient) -> bool,
+    ) -> Option<CtrlClientId> {
         self.connection
             .iter()
             .rev()
             .find(|client| {
                 client.role == CtrlConnectionRole::Client
                     && client.transport == CtrlTransport::Local
-                    && client.capabilities.pinned_window.is_supported()
-                    && client.pinned_window.is_pinned() == pinned
+                    && keep(client)
             })
             .map(|client| client.id)
     }
@@ -552,10 +611,14 @@ impl CtrlClients {
             .is_some_and(|c| c.capabilities.owner_queue_source_update)
     }
 
-    pub(crate) fn send_to_client(&self, id: CtrlClientId, event: &CtrlEvent) {
-        if let Some(client) = self.connection.iter().find(|client| client.id == id) {
-            send_to(&client.tx, event);
-        }
+    /// Sends `event` to connection `id`. `false` when no such connection is
+    /// attached or its writer thread is gone, so a caller that must answer for
+    /// delivery can tell a queued request from a lost one.
+    pub(crate) fn send_to_client(&self, id: CtrlClientId, event: &CtrlEvent) -> bool {
+        let Some(client) = self.connection.iter().find(|client| client.id == id) else {
+            return false;
+        };
+        send_to(&client.tx, event)
     }
 
     pub(crate) fn has_driver(&self) -> bool {

@@ -1,8 +1,8 @@
 //! One-shot restricted-role requests to this machine's running Local Owner:
-//! the service-setup signal and the owner action. Each call opens its own
-//! connection, handshakes with its restricted role, sends one command, and
-//! awaits one reply. Split out of `connect.rs` so each file stays under the
-//! size bar.
+//! the service-setup signal, the owner action, and a launch's request to bring
+//! the attached GUI window forward. Each call opens its own connection,
+//! handshakes with its restricted role, sends one command, and awaits one
+//! reply. Split out of `connect.rs` so each file stays under the size bar.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -300,5 +300,126 @@ fn await_owner_action_reply(
     }
     Err(crate::RemotePlayerError::connection(
         "owner-action reply unavailable",
+    ))
+}
+
+/// The bound on the launch's focus request reply (design D17 of
+/// `add-gui-inline-video`): a hung Owner must never hold the launch, so a
+/// silent Owner opens the window as before.
+const FOCUS_GUI_WINDOW_READ_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// What a launch learned from the Owner's focus answer (design D17 of
+/// `add-gui-inline-video`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusGuiWindowOutcome {
+    /// The Owner brought the attached GUI window forward, so the launch exits
+    /// 0 and opens no window.
+    Focused,
+    /// The Owner has no GUI window attached, so the launch opens its own.
+    NoWindow,
+    /// The Owner cannot answer it: no Owner runs, its Hello lacks
+    /// `single-gui-window`, the handshake fails, or the answer misses
+    /// [`FOCUS_GUI_WINDOW_READ_TIMEOUT`]. The launch opens its own window as
+    /// before.
+    Continue,
+}
+
+/// Asks this machine's running Local Owner to bring its attached GUI window
+/// forward, so a second launch opens no second window (design D16, D17 of
+/// `add-gui-inline-video`). Connects to `control_socket_path()`, handshakes
+/// with the [`HandshakeRole::OwnerAction`] role — the launch is not a Client —
+/// sends `CtrlCmd::FocusGuiWindow` with the launch's `token` and `pin`, and
+/// reads the one answer under a 1 s read timeout. A launch that meets no
+/// reachable, capable, answering Owner gets
+/// [`FocusGuiWindowOutcome::Continue`]; every failure is a reported warning,
+/// never an error for the caller to handle, because a launch always has the
+/// option of opening its own window.
+#[must_use]
+pub fn focus_local_gui_window(token: Option<String>, pin: bool) -> FocusGuiWindowOutcome {
+    let path = PathBuf::from(mbv_config::control_socket_path());
+    let Ok(stream) = UnixStream::connect(&path) else {
+        return FocusGuiWindowOutcome::Continue;
+    };
+    let answer = stream
+        .set_read_timeout(Some(FOCUS_GUI_WINDOW_READ_TIMEOUT))
+        .map_err(|error| {
+            crate::RemotePlayerError::connection(format!(
+                "cannot bound the window focus reply: {error}"
+            ))
+        })
+        .and_then(|()| {
+            let mut reader = BufReader::new(SocketStream::Unix(stream));
+            request_gui_window_focus(&mut reader, token, pin, || {
+                Ok(mbv_config::load_or_create_control_credential()?)
+            })
+        });
+    answer.unwrap_or_else(|error| {
+        tracing::warn!(name: "remote.gui_window_focus.failed", target: "remote", error = %error, "no window focus answer; opening a window");
+        FocusGuiWindowOutcome::Continue
+    })
+}
+
+/// The focus request over an already-connected Owner-action connection: the
+/// server Hello, the Client Hello the [`HandshakeRole::OwnerAction`] role
+/// sends, the initial state, one `CtrlCmd::FocusGuiWindow`, and its one
+/// answer. An Owner whose Hello lacks `single-gui-window` answers nothing, so
+/// it yields [`FocusGuiWindowOutcome::Continue`] before the launch's token is
+/// sent anywhere.
+pub(super) fn request_gui_window_focus<F>(
+    reader: &mut BufReader<SocketStream>,
+    token: Option<String>,
+    pin: bool,
+    load_control_token: F,
+) -> Result<FocusGuiWindowOutcome, crate::RemotePlayerError>
+where
+    F: FnOnce() -> Result<String, crate::RemotePlayerError>,
+{
+    let compatibility = read_server_hello(reader)?.compatibility;
+    if !compatibility.supports(mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW) {
+        return Ok(FocusGuiWindowOutcome::Continue);
+    }
+    send_client_hello(
+        reader,
+        &compatibility,
+        load_control_token,
+        HandshakeRole::OwnerAction,
+        &crate::ClientHelloClaims::default(),
+    )?;
+    read_initial_state(reader)?;
+    let request = serde_json::to_string(&CtrlCmd::FocusGuiWindow {
+        activation_token: token,
+        pin,
+    })?;
+    writeln!(reader.get_mut(), "{request}")
+        .and_then(|()| reader.get_mut().flush())
+        .map_err(|error| {
+            crate::RemotePlayerError::connection(format!(
+                "cannot send the window focus request: {error}"
+            ))
+        })?;
+    await_focus_answer(reader)
+}
+
+/// Awaits `GuiWindowFocused` / `NoGuiWindow` on the request's reply path,
+/// skipping any other event the way [`await_owner_action_reply`] does. A read
+/// timeout, an EOF, or a reply that never arrives reports an unavailable
+/// answer, which the caller reads as "open the window".
+fn await_focus_answer(
+    reader: &mut BufReader<SocketStream>,
+) -> Result<FocusGuiWindowOutcome, crate::RemotePlayerError> {
+    for next in reader.lines() {
+        let line = next.map_err(|_error| {
+            crate::RemotePlayerError::connection("window focus reply unavailable")
+        })?;
+        let event = serde_json::from_str::<CtrlEvent>(&line)
+            .map_err(|_error| crate::RemotePlayerError::connection("invalid window focus reply"))?;
+        match event {
+            CtrlEvent::GuiWindowFocused => return Ok(FocusGuiWindowOutcome::Focused),
+            CtrlEvent::NoGuiWindow => return Ok(FocusGuiWindowOutcome::NoWindow),
+            _ => {}
+        }
+    }
+    Err(crate::RemotePlayerError::connection(
+        "window focus reply unavailable",
     ))
 }

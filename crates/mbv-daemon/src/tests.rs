@@ -39,15 +39,16 @@ use crate::{
 mod basic;
 // Re-export helper functions from basic so all test modules can use them
 pub(super) use basic::{
-    abs_credential, cold_player, connect_client, emby_qi, empty_queue, item, recv_event,
-    revision_mint, shared_queue_state, subsonic_credential, subsonic_qi, test_clients, twitch_qi,
-    video_feed_qi,
+    abs_credential, cold_player, connect_client, emby_qi, empty_queue, holder_connected, item,
+    recv_event, revision_mint, shared_queue_state, subsonic_credential, subsonic_qi, test_clients,
+    twitch_qi, video_feed_qi,
 };
 
 mod abs_queue;
 mod audio_only;
 mod ctrl_auth;
 mod feed;
+mod gui_window;
 mod playback_intent;
 mod service_independent;
 mod subsonic_queue;
@@ -80,3 +81,4 @@ mod named_queues;
 mod queue_credentials;
 mod snapclient_setup;
 mod stop_release;
+mod window_video_route;

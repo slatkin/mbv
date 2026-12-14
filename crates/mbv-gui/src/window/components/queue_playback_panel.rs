@@ -53,9 +53,13 @@ use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::video_route::VideoStage;
 
 mod art_stage;
 mod scrubber;
+#[cfg(test)]
+mod tests;
+mod video_stage;
 
 use art_stage::{ArtStage, ChipsAndBadge, ControlRow, ControlRowHandles, player_scale};
 
@@ -155,6 +159,12 @@ pub fn QueuePlaybackPanel() -> Element {
     // D5). `true` while no anchor holds — the idle transport paints a play
     // control.
     let paused = playhead.anchor.cloned().is_none_or(|anchor| anchor.paused);
+    // Whether the window's video route has video (design D11): the stage paints
+    // the route's video in place of the still while it does. The fact is the
+    // root's signal, which the window writes when the worker reports a display
+    // size or the run's end, so this read is what re-renders the stage at that
+    // edge. A tree without the fact paints the still.
+    let video = try_consume_context::<VideoStage>().is_some_and(|stage| stage.get().is_some());
     let title = playback.now_playing_title.as_ref();
     let stage = stage_art(playback.artwork.as_ref());
     // The block paints no control row when neither a title block nor a
@@ -207,6 +217,9 @@ pub fn QueuePlaybackPanel() -> Element {
                 paused,
                 availability: playback.availability,
                 auto_hide: playback.controls.auto_hide,
+                // The route's own fact (design D11): while its core has video,
+                // the stage paints the frame instead of the still.
+                video,
                 scale: stage_scale(),
                 stage_resize,
                 rows,

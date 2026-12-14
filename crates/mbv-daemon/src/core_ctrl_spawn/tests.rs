@@ -70,6 +70,28 @@ fn classified_hello(named_queues: bool) -> HelloClassification {
         },
         role: CtrlConnectionRole::Client,
         swap_token: None,
+        activation_token: None,
+    }
+}
+
+/// A classified local Client Hello: a plain Client, carrying `swap_token` and
+/// `activation_token`, and marking its window with `single-gui-window` when
+/// `gui_window` asks.
+fn client_hello(
+    swap_token: Option<&str>,
+    activation_token: Option<&str>,
+    gui_window: bool,
+) -> HelloClassification {
+    HelloClassification {
+        abs_progress: false,
+        abs_book_progress: false,
+        capabilities: crate::ctrl::PeerHelloCapabilities {
+            single_gui_window: crate::ctrl::Capability::of(gui_window),
+            ..Default::default()
+        },
+        role: CtrlConnectionRole::Client,
+        swap_token: swap_token.map(str::to_string),
+        activation_token: activation_token.map(str::to_string),
     }
 }
 
@@ -157,6 +179,46 @@ fn only_the_local_owner_advertises_snapclient_host() {
 
     assert!(!packaged.supports(CTRL_CAP_SNAPCLIENT_HOST));
     assert!(local.supports(CTRL_CAP_SNAPCLIENT_HOST));
+}
+
+/// Contract: add-gui-inline-video design D6 — only the local Owner advertises
+/// `window-video-route`. A Client that connects to a packaged `mbvd` never
+/// offers its window as the host of a run's mpv core.
+#[test]
+fn only_the_local_owner_advertises_the_window_video_route() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+    assert!(local.supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+}
+
+/// Contract: add-gui-inline-video design D16 — only the local Owner advertises
+/// `single-gui-window`. A Client that connects to a packaged `mbvd` never asks
+/// it for a GUI window and knows its launch check must open its own.
+#[test]
+fn only_the_local_owner_advertises_single_gui_window() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports(CTRL_CAP_SINGLE_GUI_WINDOW));
+    assert!(local.supports(CTRL_CAP_SINGLE_GUI_WINDOW));
 }
 
 /// Contract: spec `ctrl-protocol` *Queue credential transport is additively
@@ -280,8 +342,7 @@ fn matching_swap_token_is_admitted_despite_exclusive_owner() {
         DaemonRole::Local,
         CtrlTransport::Local,
         false,
-        CtrlConnectionRole::Client,
-        Some("token-1"),
+        &client_hello(Some("token-1"), None, false),
         &ev_tx,
     );
 
@@ -303,8 +364,7 @@ fn a_swap_token_is_spent_on_first_use() {
         DaemonRole::Local,
         CtrlTransport::Local,
         false,
-        CtrlConnectionRole::Client,
-        Some("token-1"),
+        &client_hello(Some("token-1"), None, false),
         &ev_tx,
     );
     let second = send_admission_refusal(
@@ -312,8 +372,7 @@ fn a_swap_token_is_spent_on_first_use() {
         DaemonRole::Local,
         CtrlTransport::Local,
         false,
-        CtrlConnectionRole::Client,
-        Some("token-1"),
+        &client_hello(Some("token-1"), None, false),
         &ev_tx,
     );
 
@@ -338,8 +397,7 @@ fn the_swap_token_is_consumed_when_stay_alive_admits_normally() {
         DaemonRole::Local,
         CtrlTransport::Local,
         true,
-        CtrlConnectionRole::Client,
-        Some("token-1"),
+        &client_hello(Some("token-1"), None, false),
         &ev_tx,
     );
 
@@ -364,8 +422,7 @@ fn shutting_down_refusal_wins_over_the_swap_token() {
         DaemonRole::Local,
         CtrlTransport::Local,
         false,
-        CtrlConnectionRole::Client,
-        Some("token-1"),
+        &client_hello(Some("token-1"), None, false),
         &ev_tx,
     );
 
@@ -374,6 +431,89 @@ fn shutting_down_refusal_wins_over_the_swap_token() {
     ev_rx.try_recv().unwrap();
     // The token stays pending: a refused Hello does not spend it.
     assert!(clients.pending_open().take_matching(Some("token-1")));
+}
+
+/// A registry with one local GUI window attached, so a second GUI window is
+/// the one thing the admission refuses. Returns the registry and the receiver
+/// of the events the Owner sends the attached window.
+fn registry_with_gui_window() -> (CtrlClients, mpsc::Receiver<CtrlOutbound>) {
+    let (merged_tx, _merged_rx) = mpsc::channel::<DaemonEvent>();
+    let mut clients = CtrlClients::new(
+        merged_tx,
+        Arc::new(mbv_ctrl::AttachedClientsCell::default()),
+        Arc::new(crate::PendingOpenToken::default()),
+    );
+    let (gui_tx, gui_rx) = mpsc::channel::<CtrlOutbound>();
+    clients.connect_with_role(
+        gui_tx,
+        CtrlTransport::Local,
+        false,
+        false,
+        crate::ctrl::PeerHelloCapabilities {
+            single_gui_window: crate::ctrl::Capability::Supported,
+            ..crate::ctrl::PeerHelloCapabilities::default()
+        },
+        CtrlConnectionRole::Client,
+    );
+    (clients, gui_rx)
+}
+
+/// Contract: spec gui-single-window "Two launches race" and design D16 — a
+/// second GUI window's Hello is refused as an already-open window, even under
+/// Stay-alive off where a second Client meets `ExclusiveOwner`, and the
+/// attached window comes forward with the refused launch's token.
+#[test]
+fn a_second_gui_window_is_refused_and_the_attached_one_comes_forward() {
+    let (clients, gui_rx) = registry_with_gui_window();
+    let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
+
+    let outcome = send_admission_refusal(
+        &clients,
+        DaemonRole::Local,
+        CtrlTransport::Local,
+        false,
+        &client_hello(None, Some("token-second"), true),
+        &ev_tx,
+    );
+
+    assert!(matches!(outcome, AdmissionOutcome::Refused));
+    assert!(matches!(
+        recv_seed(&ev_rx),
+        CtrlEvent::Disconnected {
+            reason: mbv_ctrl::DisconnectReason::GuiWindowAlreadyOpen
+        }
+    ));
+    let focus = recv_seed(&gui_rx);
+    let CtrlEvent::FocusWindow { activation_token } = focus else {
+        panic!("expected a focus request, got {focus:?}");
+    };
+    assert_eq!(activation_token.as_deref(), Some("token-second"));
+}
+
+/// Contract: design D16 — the local Owner keeps one GUI window. A second GUI
+/// window under Stay-alive on meets the same refusal, so a launch never opens
+/// a second window.
+#[test]
+fn a_second_gui_window_is_refused_under_stay_alive_too() {
+    let (clients, _gui_rx) = registry_with_gui_window();
+    let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
+
+    let outcome = send_admission_refusal(
+        &clients,
+        DaemonRole::Local,
+        CtrlTransport::Local,
+        true,
+        &client_hello(None, None, true),
+        &ev_tx,
+    );
+
+    assert!(matches!(outcome, AdmissionOutcome::Refused));
+    assert!(matches!(
+        recv_seed(&ev_rx),
+        CtrlEvent::Disconnected {
+            reason: mbv_ctrl::DisconnectReason::GuiWindowAlreadyOpen
+        }
+    ));
 }
 
 /// The secret value that the malformed payload below carries.

@@ -107,6 +107,44 @@ pub enum CtrlEvent {
         pinned: bool,
     },
 
+    // ── Window video route events (require `window-video-route`) ────────
+    /// The Owner asks the Client whose route offer it holds to host a new mpv
+    /// core for `run`: `socket_path` is the IPC socket the core listens on and
+    /// `options` the mpv options for the run. Sent only to that Client, and
+    /// only when it advertised `window-video-route`. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "window_video_core_request")]
+    WindowVideoCoreRequest {
+        run: u64,
+        socket_path: String,
+        options: Vec<String>,
+    },
+
+    // ── Single GUI window events (require `single-gui-window`) ──────────
+    /// The Owner brought a GUI window forward for a launch's
+    /// `CtrlCmd::FocusGuiWindow`, so the launch exits 0 and opens no window.
+    /// Sent to the launch's `owner-action` connection. Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "gui_window_focused")]
+    GuiWindowFocused,
+    /// No GUI window is attached to the Owner, so a launch's
+    /// `CtrlCmd::FocusGuiWindow` has nothing to bring forward and the launch
+    /// opens its own window. Sent to the launch's `owner-action` connection.
+    /// Additive — no protocol-version bump.
+    #[serde(rename = "no_gui_window")]
+    NoGuiWindow,
+    /// The Owner asks the attached GUI window to come forward: the window a
+    /// second GUI window's hello asked to bring forward, or the one an
+    /// `OwnerAction::Open` aims at. `activation_token` is the launch's
+    /// XDG activation token, and `None` asks the compositor for attention
+    /// instead. Sent only to a peer that advertised `single-gui-window`.
+    /// Additive — no protocol-version bump.
+    #[serde(rename = "focus_window")]
+    FocusWindow {
+        #[serde(default)]
+        activation_token: Option<String>,
+    },
+
     // ── Named queue events (require `named-queues`) ─────────────────────
     /// The local Owner's Named queues in queue order and the current queue.
     /// Sent when a Client attaches and after every create, rename, close,
@@ -284,4 +322,9 @@ pub enum DisconnectReason {
     ExclusiveOwner { pid: u32 },
     #[serde(rename = "OwnerShuttingDown")]
     OwnerShuttingDown,
+    /// A GUI window is already attached to the Owner, so it refuses this
+    /// second GUI window (design D16). The Owner brings the attached window
+    /// forward, and this window closes with no error and no notification.
+    #[serde(rename = "GuiWindowAlreadyOpen")]
+    GuiWindowAlreadyOpen,
 }

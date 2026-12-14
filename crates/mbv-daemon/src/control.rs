@@ -22,6 +22,7 @@ use super::control_queue::{
     project_queue_state, subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
     unified_queue_state_for_peer,
 };
+use crate::window_video::WindowVideoCoreOutcome;
 
 mod named_queue;
 mod playback;
@@ -240,6 +241,14 @@ fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &Reje
         mbv_ctrl::OwnerGateRejection::SnapclientSetup => reject_command(
             ctx,
             "the Snapclient host is supported only by the Stay-alive owner",
+        ),
+        mbv_ctrl::OwnerGateRejection::WindowVideoRoute => reject_command(
+            ctx,
+            "the window video route is supported only by the Stay-alive owner",
+        ),
+        mbv_ctrl::OwnerGateRejection::SingleGuiWindow => reject_command(
+            ctx,
+            "a single GUI window is supported only by the Stay-alive owner",
         ),
     }
 }
@@ -513,6 +522,45 @@ fn dispatch_ctrl_command(
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
         }
+        // The window video route (add-gui-inline-video design D5, D6): the
+        // latest offer holds the route, a withdrawal clears it, the Player's
+        // next video run starts on whatever the registry holds, and the holder's
+        // reply reaches the run start waiting for it.
+        CtrlCmd::WindowVideoRouteOffer => {
+            let mut clients = ctx.ctrl_clients.lock().unwrap();
+            clients.set_window_video_route(ctx.client_id);
+            crate::window_video::sync_player_route(&clients, ctx.player);
+        }
+        CtrlCmd::WindowVideoRouteWithdraw => {
+            let mut clients = ctx.ctrl_clients.lock().unwrap();
+            clients.clear_window_video_route(ctx.client_id);
+            crate::window_video::sync_player_route(&clients, ctx.player);
+        }
+        CtrlCmd::WindowVideoCoreReady { run } => {
+            complete_window_video_core(ctx, run, WindowVideoCoreOutcome::Ready);
+        }
+        CtrlCmd::WindowVideoCoreFailed { run, reason } => {
+            complete_window_video_core(ctx, run, WindowVideoCoreOutcome::Failed { reason });
+        }
+        // A launch asks the Owner to bring the attached GUI window forward
+        // instead of opening a second one (add-gui-inline-video design D18).
+        // With none attached the launch opens its own window.
+        CtrlCmd::FocusGuiWindow {
+            activation_token,
+            pin,
+        } => {
+            let focused = ctx
+                .ctrl_clients
+                .lock()
+                .unwrap()
+                .focus_gui_window(activation_token, pin);
+            let reply = if focused {
+                CtrlEvent::GuiWindowFocused
+            } else {
+                CtrlEvent::NoGuiWindow
+            };
+            send_to(ctx.reply_tx, &reply);
+        }
         cmd @ (CtrlCmd::NamedQueueCreate { .. }
         | CtrlCmd::NamedQueueRename { .. }
         | CtrlCmd::NamedQueueClose { .. }
@@ -645,6 +693,16 @@ fn dispatch_named_queue_command(cmd: CtrlCmd, ctx: &mut CtrlContext<'_>) {
         CtrlCmd::NamedQueueShow { queue } => named_queue::handle_show(ctx, queue),
         _ => {}
     }
+}
+
+/// Routes the window video route holder's reply to the run start waiting for
+/// it (add-gui-inline-video design D3, D6). A reply from any other connection,
+/// or for another run, changes nothing.
+fn complete_window_video_core(ctx: &CtrlContext<'_>, run: u64, outcome: WindowVideoCoreOutcome) {
+    ctx.ctrl_clients
+        .lock()
+        .unwrap()
+        .complete_window_video_core(ctx.client_id, run, outcome);
 }
 
 /// Routes one player command from a peer to the active output. An

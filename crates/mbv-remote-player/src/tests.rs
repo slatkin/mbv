@@ -116,7 +116,9 @@ fn a_stop_intent_is_delivered_before_the_connection_closes() {
         &super::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
+            ..super::ClientHelloClaims::default()
         },
     )
     .unwrap();

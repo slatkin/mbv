@@ -653,3 +653,30 @@ fn a_queue_desync_resubmits_the_canonical_queue_to_the_player() {
         )));
     assert_eq!(fixture.event_loop.last_queue_resync, after_first);
 }
+
+/// Contract: add-gui-inline-video design D6 — the route ends with its holder's
+/// connection: an offer reaches the Player, and the holder's disconnect clears
+/// that route again, so the next video run spawns its own child instead of asking
+/// a window that is gone. The Player's copy of the route holds the holder's
+/// sender, so the channel closing is the observable.
+#[test]
+fn a_holder_disconnect_clears_the_player_route() {
+    let mut fixture = test_loop_with_role(crate::DaemonRole::Local);
+    let (holder, holder_rx) = {
+        let mut clients = fixture.event_loop.ctrl_clients.lock().unwrap();
+        super::window_video_route::connect_route_host(&mut clients)
+    };
+    let (reply_tx, _reply_rx) = mpsc::channel();
+    fixture.event_loop.handle_event(DaemonEvent::Ctrl(
+        CtrlCmd::WindowVideoRouteOffer,
+        holder,
+        reply_tx,
+    ));
+    assert!(holder_connected(&holder_rx));
+
+    fixture
+        .event_loop
+        .handle_event(DaemonEvent::CtrlDisconnected(holder));
+
+    assert!(!holder_connected(&holder_rx));
+}

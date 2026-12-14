@@ -8,6 +8,7 @@ pub(in crate::app) mod client_reads;
 pub(in crate::app) mod client_writes;
 pub(crate) mod construct;
 pub mod context_menu_capabilities;
+pub(in crate::app) mod focus_window;
 pub mod library_fetch_events;
 pub(in crate::app) mod library_position;
 pub(in crate::app) mod library_route;
@@ -30,6 +31,7 @@ pub(in crate::app) mod service_setup;
 pub mod shell_reads;
 pub(in crate::app) mod shell_writes;
 pub(in crate::app) mod toasts;
+pub(in crate::app) mod window_video;
 
 pub mod events;
 pub mod home_latest;

@@ -109,7 +109,9 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .unwrap();
@@ -348,162 +350,6 @@ fn connect_endpoint_maps_owner_admission_refusals() {
     assert_eq!(shutting_down.to_string(), "the owner is shutting down");
 }
 
-/// Run a handshake against a fake Owner whose Hello `mutate` shapes on top of
-/// [`CtrlHello::current`], and return the compatibility this Client
-/// negotiated from it.
-fn negotiated_compatibility(
-    mutate: impl FnOnce(&mut CtrlHello) + Send + 'static,
-) -> CtrlCompatibility {
-    let (client, daemon) = UnixStream::pair().unwrap();
-    let peer = std::thread::spawn(move || {
-        let mut writer = daemon.try_clone().unwrap();
-        let mut reader = BufReader::new(daemon);
-        let mut hello = CtrlHello::current();
-        mutate(&mut hello);
-        writeln!(
-            writer,
-            "{}",
-            serde_json::to_string(&CtrlEvent::Hello(hello)).unwrap()
-        )
-        .unwrap();
-        let mut client_hello = String::new();
-        reader.read_line(&mut client_hello).unwrap();
-        let state = CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
-            queue: None,
-            start_slot: None,
-            status: PlayerStatus::default(),
-            slots: Vec::new(),
-            active_slot: None,
-            revision: 0,
-            source: QueueSource::Unknown,
-            lineage: mbv_queue::QueueLineage::default(),
-            in_flight_transition: None,
-            queued_latest_transition: None,
-        });
-        writeln!(writer, "{}", serde_json::to_string(&state).unwrap()).unwrap();
-    });
-
-    let (_reader, _state, compatibility, _) =
-        perform_handshake(SocketStream::Unix(client), || Ok("unused".to_string())).unwrap();
-    peer.join().unwrap();
-    compatibility
-}
-
-#[test]
-fn handshake_records_audio_only_capability_and_ignores_unknown_capability() {
-    let compatibility = negotiated_compatibility(|hello| {
-        hello
-            .capabilities
-            .push(mbv_ctrl::CTRL_CAP_AUDIO_ONLY.to_string());
-        hello.capabilities.push("future-capability".to_string());
-    });
-
-    assert!(compatibility.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
-    assert!(compatibility.supports(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS));
-}
-
-#[test]
-fn handshake_without_audio_only_capability_defaults_to_video_capable() {
-    let compatibility = negotiated_compatibility(|hello| {
-        hello
-            .capabilities
-            .retain(|cap| cap != mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS);
-    });
-
-    assert!(!compatibility.supports(mbv_ctrl::CTRL_CAP_AUDIO_ONLY));
-    assert!(!compatibility.supports(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS));
-}
-
-/// switch-output-without-hand-off design D6: the Client's compatibility
-/// records the Owner's `output-switch` capability, which is the gate the
-/// continue-playback prompt reads. An Owner that predates the capability
-/// leaves the flag clear, so the Client keeps today's prompt.
-#[rstest]
-#[case::advertised(true)]
-#[case::absent(false)]
-fn handshake_records_output_switch_capability(#[case] advertised: bool) {
-    let compatibility = negotiated_compatibility(move |hello| {
-        hello
-            .capabilities
-            .extend(advertised.then(|| mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH.to_string()));
-    });
-
-    assert_eq!(
-        compatibility.supports(mbv_ctrl::CTRL_CAP_OUTPUT_SWITCH),
-        advertised
-    );
-}
-
-/// add-subsonic-service task 8.2 (design D10): the Client's compatibility
-/// records the Owner's `subsonic-queue` capability, which the Subsonic setup
-/// signal gates on. An Owner that does not advertise it leaves the flag clear.
-#[rstest]
-#[case::advertised(true)]
-#[case::absent(false)]
-fn handshake_records_subsonic_queue_capability(#[case] advertised: bool) {
-    let compatibility = negotiated_compatibility(move |hello| {
-        hello
-            .capabilities
-            .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE);
-    });
-
-    assert_eq!(
-        compatibility.supports(mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE),
-        advertised
-    );
-}
-
-/// gui-native-drag-and-drop design D15: the Client's compatibility records
-/// the Owner's `queue-move-slots` capability, which decides whether a group
-/// move crosses as one `UnifiedQueueMoveSlots` or falls back to one
-/// `MoveSlot` per single-slot move. An Owner that predates the capability
-/// leaves the flag clear.
-#[rstest]
-#[case::advertised(true)]
-#[case::absent(false)]
-fn handshake_records_queue_move_slots_capability(#[case] advertised: bool) {
-    let compatibility = negotiated_compatibility(move |hello| {
-        hello
-            .capabilities
-            .retain(|cap| advertised || cap != mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS);
-    });
-
-    assert_eq!(
-        compatibility.supports(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS),
-        advertised
-    );
-}
-
-/// add-subsonic-service task 8.2 (spec `ctrl-protocol` *Subsonic owner-service
-/// reconciliation is capability-gated*, design D10): the Subsonic setup signal
-/// reaches only an Owner that advertised `subsonic-queue`. An Owner without it
-/// never decodes the command, so the signal reports a restart requirement
-/// instead of sending it. Emby names no capability, and Audiobookshelf's two
-/// are ones every current peer advertises.
-#[test]
-fn the_subsonic_setup_signal_requires_the_subsonic_queue_capability() {
-    let without = CtrlCompatibility::current();
-    assert_eq!(
-        missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &without),
-        Some("the running mbv cannot hold Subsonic items; restart it".to_owned())
-    );
-
-    let mut with = without.clone();
-    with.set(mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE, true);
-    assert_eq!(
-        missing_setup_capability(mbv_queue::ServiceKind::Subsonic, &with),
-        None
-    );
-    assert_eq!(
-        missing_setup_capability(mbv_queue::ServiceKind::Emby, &without),
-        None
-    );
-    assert_eq!(
-        missing_setup_capability(mbv_queue::ServiceKind::Audiobookshelf, &without),
-        None
-    );
-}
-
 /// A fake daemon whose Hello advertises `playback-output`, whose Client
 /// hello is captured for assertion, and which — after the initial state —
 /// optionally cold-seeds a Cast output, then holds the socket open.
@@ -567,7 +413,9 @@ fn connect_with_advertised_hello(
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
     )
     .unwrap();
@@ -728,7 +576,9 @@ fn a_late_partial_seed_line_is_never_consumed() {
         &crate::ClientHelloClaims {
             named_queues: false,
             pinned_window: false,
+            window_video_route: false,
             swap_token: None,
+            ..crate::ClientHelloClaims::default()
         },
         Duration::from_millis(200),
     )
@@ -759,6 +609,77 @@ fn a_late_partial_seed_line_is_never_consumed() {
     peer.join().unwrap();
 }
 
+/// add-gui-inline-video task 6.1 (design D6, D7): the Owner's core request is
+/// the Client's cue to host the run's mpv core, so the read loop must forward
+/// it as the `PlayerEvent` the Client core drains, payload intact. The loop
+/// keeps no route state of its own.
+#[test]
+fn the_window_video_core_request_decodes_to_the_player_event() {
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
+        )
+        .unwrap();
+        let mut client_hello = String::new();
+        reader.read_line(&mut client_hello).unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::StatusOnly(PlayerStatus::default())).unwrap()
+        )
+        .unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::WindowVideoCoreRequest {
+                run: 6,
+                socket_path: "/run/user/1000/mbv/window-video-6.sock".to_string(),
+                options: vec!["--no-config".to_string(), "--vo=gpu".to_string()],
+            })
+            .unwrap()
+        )
+        .unwrap();
+        for held in reader.lines() {
+            let _ = held;
+        }
+    });
+    let (player, event_rx) = connect_stream(
+        SocketStream::Unix(client),
+        &crate::ClientHelloClaims {
+            named_queues: false,
+            pinned_window: false,
+            window_video_route: true,
+            swap_token: None,
+            ..crate::ClientHelloClaims::default()
+        },
+    )
+    .unwrap();
+
+    match event_rx.recv().unwrap() {
+        PlayerEvent::WindowVideoCoreRequest {
+            run,
+            socket_path,
+            options,
+        } => {
+            assert_eq!(run, 6);
+            assert_eq!(socket_path, "/run/user/1000/mbv/window-video-6.sock");
+            assert_eq!(options, ["--no-config", "--vo=gpu"]);
+        }
+        other => panic!("expected WindowVideoCoreRequest, got {other:?}"),
+    }
+    // No Drop impl: disconnect() is what shuts the client end down, so the
+    // fake daemon's read loop observes EOF and the join completes.
+    player.disconnect();
+    peer.join().unwrap();
+}
+
+mod capabilities;
 mod daemon_endpoint;
+mod gui_window;
 mod hello;
 mod queue;

@@ -2768,6 +2768,26 @@ button:disabled {
 	opacity: 1;
 }
 
+/* The player stage's video (add-gui-inline-video design D12): while the stage
+   paints the route's frame, both layers stay out of the frame's way unless the
+   pointer is over the stage or the playback is paused — the same mechanism the
+   auto-hide rules above use, with the top layer's chips and badge included. The
+   stage carries `data-video` only while it paints video, so these selectors test
+   presence, never a value, and the top layer's `top` hook is the stylesheet's as
+   the bottom layer's `bottom` is. The layers stay laid out while they are
+   transparent, so their regions still report, and a press reaches a hidden
+   control only with the pointer over the stage — when the layers show. Paused is
+   not playing, so the layers show; the auto-hide choice in the core is not read
+   here, and the window holds no hover state of its own. */
+.stage[data-video][data-playing] > .top,
+.stage[data-video][data-playing] > .bottom {
+	opacity: 0;
+}
+.stage[data-video][data-playing]:hover > .top,
+.stage[data-video][data-playing]:hover > .bottom {
+	opacity: 1;
+}
+
 /* The bottom layer's glyphs take the control rows' measured scale (design
    D3): the icons carry `width` and `height` presentation attributes, which
    these rules override. The play control's 22 px glyph and the transport

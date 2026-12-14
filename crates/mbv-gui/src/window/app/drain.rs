@@ -4,18 +4,21 @@
 //! event from outside the tree dispatches here.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
+use dioxus_native::winit::window::Window;
 use futures_channel::mpsc::TryRecvError;
 use futures_util::StreamExt;
 
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
+use crate::window::activate;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
-use crate::window::launch::ShellCommand;
+use crate::window::launch::{ShellCommand, StartVideoRoute, StopVideoRouteEvent};
 use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::{redock_event, set_pin_changes};
@@ -23,6 +26,7 @@ use crate::window::pin::state::{
     PinState, PinnedView, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view,
     toggle_pinned_window,
 };
+use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
@@ -108,8 +112,27 @@ impl Drain {
         }
     }
 
-    /// Dispatch one drained event (D4).
-    fn dispatch(&mut self, event: WindowEvent) {
+    /// Bring the window forward in place (`add-gui-inline-video` design D19).
+    /// The window is never re-created, so the video route, the document, and
+    /// every window fact continue.
+    fn come_forward(&mut self, token: Option<&str>, window: &dyn Window, hidden: bool) {
+        let pinned = matches!(*self.pin_state.peek(), PinState::Pinned { .. });
+        tracing::info!(
+            target: "gui_window",
+            pinned,
+            hidden,
+            activation = token.is_some(),
+            "the Owner asked this window to come forward"
+        );
+        // A pinned window shows its panel through the one toggle path, so the
+        // shell flips the frame gate with it.
+        activate::come_forward(window, pinned, hidden, token, || self.toggle_panel());
+    }
+
+    /// Dispatch one drained event (D4). `visibility` is the panel's hidden fact
+    /// as the accepted toggles left it, which a focus request reads (design
+    /// D19).
+    fn dispatch(&mut self, event: WindowEvent, visibility: &mut PanelVisibility) {
         match event {
             // The quit names no window: the shell closes the window the
             // application holds current (`gui-pin-window` design D5).
@@ -145,8 +168,13 @@ impl Drain {
                 self.link.pin(GuiPinCommand::Pinned(pinned));
             }
             // The panel's hidden state after the window's show or hide: the core holds
-            // it and reports it to the Owner with the pinned fact.
+            // it and reports it to the Owner with the pinned fact. The drain keeps its
+            // own copy for the focus request (`add-gui-inline-video` design D19), and
+            // this write is its only source, so it matches the shell's frame gate.
             WindowEvent::PanelVisibility { hidden } => {
+                if visibility.hidden() != hidden {
+                    visibility.toggle();
+                }
                 self.link.pin(GuiPinCommand::PanelHidden(hidden));
             }
             // The Owner's toggle, forwarded by the core (`gui-pin-window` design D12).
@@ -159,6 +187,32 @@ impl Drain {
                 if set_pin_changes(state, pinned) {
                     self.request_pin(pinned);
                 }
+            }
+            // The Owner's request that this window host a video run's mpv core
+            // (`add-gui-inline-video` design D7): the shell starts the route,
+            // because the route's core and its surface are the window's own and
+            // are made on the main thread.
+            WindowEvent::WindowVideoCoreRequest(request) => {
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(StartVideoRoute(request)));
+            }
+            // The daemon-lost edge (`add-gui-inline-video` design D7): the
+            // Owner link is gone, so the route stops and the stage returns
+            // to the still. The shell handles it on the main thread.
+            WindowEvent::StopVideoRoute => {
+                self.proxy
+                    .send_event(BlitzShellEvent::embedder_event(StopVideoRouteEvent));
+            }
+            // The Owner's request that this window come forward
+            // (`add-gui-inline-video` design D19): a pinned window shows its
+            // hidden panel through the toggle path, an unpinned one activates
+            // its own surface with the launch's token, and without a token it
+            // asks for attention. The window is read here, at the request: a
+            // re-dock replaces the context, and a copy the drain held would
+            // keep the old toplevel and its surface alive.
+            WindowEvent::FocusWindow { activation_token } => {
+                let window = consume_context::<Arc<dyn Window>>();
+                self.come_forward(activation_token.as_deref(), &*window, visibility.hidden());
             }
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
@@ -216,12 +270,17 @@ pub(super) fn use_window_drain(drain: Drain, slot: EventSlot) {
             let Some(mut events) = slot.take() else {
                 return;
             };
+            // The panel's hidden fact as the accepted toggles left it, the one
+            // a pinned focus request reads (`add-gui-inline-video` design D19).
+            let mut visibility = PanelVisibility::default();
             loop {
                 let Some(event) = events.next().await else {
                     return;
                 };
-                drain.dispatch(event);
-                if drain_queued(&mut events, &mut |event| drain.dispatch(event)) {
+                drain.dispatch(event, &mut visibility);
+                if drain_queued(&mut events, &mut |event| {
+                    drain.dispatch(event, &mut visibility);
+                }) {
                     return;
                 }
             }

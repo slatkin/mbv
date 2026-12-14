@@ -82,6 +82,8 @@ mod subsonic_go_to_library;
 mod subsonic_setup;
 #[cfg(test)]
 mod subsonic_startup;
+#[cfg(test)]
+mod window_link;
 pub use mbv_emby::test_support::make_session;
 // `TestBackend`, `Terminal`, and `confirm_replace_queue` moved to the TUI
 // shell's `test_support` (task 4.6c): they name the toolkit.

@@ -138,6 +138,10 @@ _Avoid_: ALSA mode, direct audio, hardware output
 The one place where a Player owner plays its active slot. It is local playback, one Cast receiver, or one Emby Session. It differs from *Clocked audio output*. *Clocked audio output* is the audio device of a Playback run. *Playback output* is where the active slot plays. When the output is a Cast receiver, *Cast attachment* names the relation of the Owner to that receiver. When the output is an Emby Session, *Session output* names the relation of the Owner to that Session.
 _Avoid_: output target, active player, sink, enqueue, cast queue, load (bare)
 
+### Window video route
+The GUI window's hosting of a local Playback run. The Owner starts one mpv core per run in the GUI process, and the core ends with its run. It is a run host, never a *Playback output*: the output of the run stays local playback, a Cast receiver, or an Emby Session, and the Owner keeps the queue, the active slot, and the run lifecycle ([ADR 0050](docs/adr/0050-the-gui-window-can-host-a-video-playback-run.md)).
+_Avoid_: inline player, embedded output, GUI output, video output
+
 ### Session output
 The relation of a Player owner to the Emby Session that is its *Playback output*. The Owner keys it by the Emby device identity and never by the Session identity. It observes the Session by polling the Emby Sessions and infers its end from the Session. A user selection makes the Session the output. A selection while local playback or a Cast receiver is the output is a hand-off of the active slot. It differs from Direct remote control and from a *Session* used as a remote-control target. Those are Client relations to another device. The Session output is an Owner output relation.
 _Avoid_: session watch, attach (bare), session attach, monitor, remote session (bare), tracked session, tracking, Queue handoff
@@ -204,7 +208,7 @@ The desktop status icon shown by a Local process. It gives playback controls and
 _Avoid_: systray, status icon, indicator, mbvd tray
 
 ### Owner action
-A user action the Owner process runs on request. The request comes from the Tray or from a CLI flag of a Local program, for example `mbv --toggle`. The request is not a Client. It attaches to no queue and holds no playback. Pin or Unpin is the first Owner action (code `OwnerAction::SwapPanel`, wire name `swap-panel`). Open is the second (code `OwnerAction::Open`): it starts a GUI Client window. Show or hide the newest pinned surface is the third (code `OwnerAction::TogglePanel`, CLI flag `mbv --toggle`).
+A user action the Owner process runs on request. The request comes from the Tray or from a CLI flag of a Local program, for example `mbv --toggle`. The request is not a Client. It attaches to no queue and holds no playback. Pin or Unpin is the first Owner action (code `OwnerAction::SwapPanel`, wire name `swap-panel`). Open is the second (code `OwnerAction::Open`): with no GUI Client attached it starts a GUI Client window; with one attached it brings the attached window forward instead — it sends the window's ctrl link a focus request and starts no program. Show or hide the newest pinned surface is the third (code `OwnerAction::TogglePanel`, CLI flag `mbv --toggle`).
 _Avoid_: owner command, daemon action, admin action
 
 ### Player endpoint

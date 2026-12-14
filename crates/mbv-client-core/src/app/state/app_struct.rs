@@ -3,6 +3,7 @@ use crate::app::QueueDeferrals;
 use crate::app::infra::audio_output::{AudioOutputHandle, AudioOutputStartFn};
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
+use crate::app::state::focus_window::WindowFocusRequest;
 use crate::app::state::playback::{
     DestinationLatestSource, HomeContent, PlaylistMutationState, SuspendedLocalSession, UndoEntry,
 };
@@ -11,6 +12,7 @@ use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
 };
+use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
@@ -459,8 +461,16 @@ pub struct App {
     /// How many Owner connections this Client has opened to its local Owner
     /// (`DaemonEndpoint::Local`). A pinned-window fact lives with one connection
     /// on the Owner, so a Client that re-attaches re-reports it (`gui-pin-window`
-    /// D12); the count moves at every such connect.
+    /// D12); the count moves at every such connect. A window video route offer
+    /// lives with one connection too, so it moves with the same count
+    /// (`add-gui-inline-video` D7).
     pub(in crate::app) local_owner_connections: u64,
+    /// The window video route's Client-side state (`add-gui-inline-video` design
+    /// D7): the reported availability, and the Owner's host request until taken.
+    pub(in crate::app) window_video: WindowVideoState,
+    /// The Owner's request that this Client's window come forward, until a
+    /// Client takes it (`add-gui-inline-video` design D18, D19).
+    pub(in crate::app) focus_window_request: Option<WindowFocusRequest>,
     /// The library route currently driving playback, if any (#223):
     /// `Some(name)` holds the lowercased library name whose configured
     /// daemon is the active player target. `None` means local playback,

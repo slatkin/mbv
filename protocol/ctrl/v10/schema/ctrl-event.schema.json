@@ -203,6 +203,14 @@
     },
     "CtrlHello": {
       "properties": {
+        "activation_token": {
+          "default": null,
+          "description": "The launch's `XDG_ACTIVATION_TOKEN`, so the Owner can bring the window\nthis Client greets with forward as the launch asked (design D19). Only\na GUI Client sends it, and `None` is any launch with no token.\n`#[serde(default)]` keeps the field additive: a peer that predates it\ndecodes `None`, which no handshake refuses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "app_version": {
           "type": "string"
         },
@@ -286,6 +294,11 @@
             "ExclusiveOwner"
           ],
           "type": "object"
+        },
+        {
+          "const": "GuiWindowAlreadyOpen",
+          "description": "A GUI window is already attached to the Owner, so it refuses this\nsecond GUI window (design D16). The Owner brings the attached window\nforward, and this window closes with no error and no notification.",
+          "type": "string"
         }
       ]
     },
@@ -1491,6 +1504,66 @@
             "SetPinnedWindow"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client's window to host the mpv core of `run`,\nforwarded from `CtrlEvent::WindowVideoCoreRequest`\n(`window-video-route` capability; add-gui-inline-video D6, D7). The\nwire tag stays the Rust variant name like its siblings; `socket_path`\nis the core's IPC socket and `options` the run's mpv options. Sent only\nto the Client whose route offer the Owner holds.",
+          "properties": {
+            "WindowVideoCoreRequest": {
+              "properties": {
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "run": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "socket_path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "run",
+                "socket_path",
+                "options"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "WindowVideoCoreRequest"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner asks this Client's window to come forward, forwarded from\n`CtrlEvent::FocusWindow` (`single-gui-window` capability;\nadd-gui-inline-video D18, D19). `activation_token` is the token the\nsecond launch read from `XDG_ACTIVATION_TOKEN`, when it had one: the\nwindow activates itself with it, and with none it only asks for\nattention. Sent only to the attached GUI window.",
+          "properties": {
+            "FocusWindow": {
+              "properties": {
+                "activation_token": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "FocusWindow"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "GuiWindowAlreadyOpen",
+          "description": "Emitted by `RemotePlayer` when the Owner refuses this Client as a second\nGUI window over an already-attached one, forwarded from\n`DisconnectReason::GuiWindowAlreadyOpen` (add-gui-inline-video D16).\nThe Owner closes the connection with the refusal, and the Client quits\nwith no toast and no notification: the refusal is the window's whole\nanswer.",
+          "type": "string"
         }
       ]
     },
@@ -2562,6 +2635,72 @@
       },
       "required": [
         "SetPinnedWindow"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner asks the Client whose route offer it holds to host a new mpv\ncore for `run`: `socket_path` is the IPC socket the core listens on and\n`options` the mpv options for the run. Sent only to that Client, and\nonly when it advertised `window-video-route`. Additive — no\nprotocol-version bump.",
+      "properties": {
+        "window_video_core_request": {
+          "properties": {
+            "options": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "socket_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "socket_path",
+            "options"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_request"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "gui_window_focused",
+      "description": "The Owner brought a GUI window forward for a launch's\n`CtrlCmd::FocusGuiWindow`, so the launch exits 0 and opens no window.\nSent to the launch's `owner-action` connection. Additive — no\nprotocol-version bump.",
+      "type": "string"
+    },
+    {
+      "const": "no_gui_window",
+      "description": "No GUI window is attached to the Owner, so a launch's\n`CtrlCmd::FocusGuiWindow` has nothing to bring forward and the launch\nopens its own window. Sent to the launch's `owner-action` connection.\nAdditive — no protocol-version bump.",
+      "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner asks the attached GUI window to come forward: the window a\nsecond GUI window's hello asked to bring forward, or the one an\n`OwnerAction::Open` aims at. `activation_token` is the launch's\nXDG activation token, and `None` asks the compositor for attention\ninstead. Sent only to a peer that advertised `single-gui-window`.\nAdditive — no protocol-version bump.",
+      "properties": {
+        "focus_window": {
+          "properties": {
+            "activation_token": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "focus_window"
       ],
       "type": "object"
     },

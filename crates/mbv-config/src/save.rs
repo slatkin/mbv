@@ -447,6 +447,10 @@ fn write_mpv_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Conf
         toml::Value::Boolean(cfg.show_audio_window),
     );
     mpv.insert(
+        "video_in_window".to_string(),
+        toml::Value::Boolean(cfg.video_in_window),
+    );
+    mpv.insert(
         "use_mpv_config".to_string(),
         toml::Value::Boolean(cfg.use_mpv_config),
     );

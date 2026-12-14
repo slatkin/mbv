@@ -67,6 +67,14 @@ impl PanelHost for PinwinHost {
     fn output_size(&self) -> Option<(u32, u32)> {
         self.host.output_size()
     }
+
+    fn cropped(&self) -> bool {
+        self.host.cropped()
+    }
+
+    fn on_crop_change(&self, listener: Box<dyn Fn(bool) + Send + 'static>) {
+        self.host.on_crop_change(listener);
+    }
 }
 
 /// The pinwin options for a GUI-side `PanelOptions`. The tween is always set,
