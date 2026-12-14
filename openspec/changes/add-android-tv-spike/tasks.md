@@ -45,20 +45,20 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 ## 3. Probes
 
-- [ ] 3.1 Write `IpcProbe.kt` as in design D6.2: `LocalSocket` to the `input-ipc-server`
+- [x] 3.1 Write `IpcProbe.kt` as in design D6.2: `LocalSocket` to the `input-ipc-server`
   path, 3-second read timeout, one JSON command per call, skip event lines, return the
   reply with `error`. Verify: the class has no dependency beyond the platform and exposes
   one `getProperty(name)` call.
-- [ ] 3.2 In `MpvService`, handle intent actions `PLAY` (extra `url`, runs `loadfile`)
+- [x] 3.2 In `MpvService`, handle intent actions `PLAY` (extra `url`, runs `loadfile`)
   and `PROBE_IPC` (design D5). `PROBE_IPC` logs the `ipc` line (`mpv-version`) and the
   `video` line (`vo-configured`, `hwdec-current`) in the format of design D6. Verify:
   `make android-apk` builds, and the format string
   `SPIKE <probe>: <PASS|FAIL> <detail>` with tag `mbvspike` appears in one logging helper
   only.
-- [ ] 3.3 In `MpvService`, handle intent action `PROBE_PROGRESS` as in design D6.3: read
+- [x] 3.3 In `MpvService`, handle intent action `PROBE_PROGRESS` as in design D6.3: read
   `time-pos`, wait 3 seconds on the service `Handler`, read it again, log the `bg-audio`
   line with both values and `surface=attached|detached`. Verify: `make android-apk` builds.
-- [ ] 3.4 Write `BootReceiver.kt` and the boot path in `MpvService` as in design D6.4:
+- [x] 3.4 Write `BootReceiver.kt` and the boot path in `MpvService` as in design D6.4:
   the receiver calls `startForegroundService` with the boot extra, and the receiver and the
   service each catch every `Exception` and log a `boot` FAIL with the class name. The
   service logs the `boot` PASS after `startForeground` returns. Verify: `make android-apk`
