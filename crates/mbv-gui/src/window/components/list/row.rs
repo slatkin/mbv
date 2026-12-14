@@ -103,8 +103,10 @@ impl WellEdge {
 pub const WELL_GAP_TOP_PX: f32 = 4.0;
 
 /// The gap a leaf's well adds below its row, as part of the row's height
-/// (design D3): a `Last` or `Only` leaf carries it.
-pub const WELL_GAP_BOTTOM_PX: f32 = 6.0;
+/// (design D3): a `Last` or `Only` leaf carries it. The change
+/// `tree-list-visual-hierarchy` design D2 makes it 8: the well's own 4 px
+/// padding under the last row, then 4 px of the surface the well sits on.
+pub const WELL_GAP_BOTTOM_PX: f32 = 8.0;
 
 /// The motion one row paints on this render (change
 /// `tree-accordion-animated-toggles`): a tree row that a node the user just

@@ -32,6 +32,7 @@ const LEAF_HEIGHT: f32 = 28.0;
 /// The fixture's row heights: a root and its leaves.
 const HEIGHTS: RowHeights = RowHeights {
     root: ROOT_HEIGHT,
+    collection: ROOT_HEIGHT,
     branch: LEAF_HEIGHT,
     leaf: LEAF_HEIGHT,
     heading: LEAF_HEIGHT,

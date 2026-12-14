@@ -4,10 +4,12 @@
 //! A lettered list's letter heading is a 24 px band and a section list's heading
 //! is a 28 px one, so the heading height follows the frame's rail: a list whose
 //! frame carries letters paints letter headings, and a list whose frame carries
-//! none paints section headings (design D6). A flat list's rows are 56 px; a tree
-//! list's nested parents and leaves keep the tree's heights from
-//! [`geometry`](super::tree::geometry), and its top-level rows stay 56 px. The
-//! spacer between two sections and a draft field row carry their own heights.
+//! none paints section headings (design D6). A flat list's rows are 56 px. A
+//! tree list states the tree's own heights (change
+//! `tree-list-visual-hierarchy` design D2): a 44 px top-level row, a 32 px
+//! collection band, and the branch, leaf, and spacer heights from
+//! [`geometry`](super::tree::geometry). The spacer between two sections and a
+//! draft field row carry their own heights.
 //!
 //! The Large List layout paints taller item rows (gui-library-first-layout
 //! design D9): a flat list in it takes 112 px for its top-level and leaf rows,
@@ -21,7 +23,10 @@ use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::viewport::RowHeights;
 
-use super::tree::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT};
+use super::tree::geometry::{
+    TREE_BAND_ROW_HEIGHT, TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT,
+    TREE_SPACER_HEIGHT,
+};
 
 /// A top-level row's height, in logical pixels.
 const LIBRARY_ROW_HEIGHT: f32 = 56.0;
@@ -67,7 +72,14 @@ pub(super) fn library_heights(frame: &GuiListFrame) -> RowHeights {
         _ => LIBRARY_ROW_HEIGHT,
     };
     RowHeights {
-        root: item,
+        root: match frame.shape {
+            GuiListShape::Flat => item,
+            GuiListShape::Tree => TREE_ROOT_ROW_HEIGHT,
+        },
+        collection: match frame.shape {
+            GuiListShape::Flat => item,
+            GuiListShape::Tree => TREE_BAND_ROW_HEIGHT,
+        },
         branch: TREE_BRANCH_ROW_HEIGHT,
         leaf: match frame.shape {
             GuiListShape::Flat => item,
@@ -78,7 +90,10 @@ pub(super) fn library_heights(frame: &GuiListFrame) -> RowHeights {
         } else {
             SECTION_HEADING_HEIGHT
         },
-        spacer: SECTION_SPACER_HEIGHT,
+        spacer: match frame.shape {
+            GuiListShape::Flat => SECTION_SPACER_HEIGHT,
+            GuiListShape::Tree => TREE_SPACER_HEIGHT,
+        },
         field: FIELD_ROW_HEIGHT,
     }
 }

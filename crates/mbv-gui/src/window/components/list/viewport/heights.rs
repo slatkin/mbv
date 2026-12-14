@@ -14,6 +14,8 @@ use crate::window::components::list::ListRow;
 pub struct RowHeights {
     /// A tree list's top-level row, or a flat list's ordinary row.
     pub root: f32,
+    /// A tree list's collection band, which heads a group of top-level rows.
+    pub collection: f32,
     /// A tree row that opens to show children.
     pub branch: f32,
     /// A row with no children.
@@ -34,6 +36,7 @@ impl RowHeights {
     pub const fn uniform(row: f32) -> Self {
         Self {
             root: row,
+            collection: row,
             branch: row,
             leaf: row,
             heading: row,
@@ -54,10 +57,11 @@ impl RowHeights {
     #[must_use]
     pub fn height(self, role: GuiRowRole) -> f32 {
         match role {
-            // A collection row is a tree list's top-level row
-            // (`tree-accordion-library-roots` design D5), so it paints the
-            // height the level gives its top-level rows.
-            GuiRowRole::Root | GuiRowRole::Collection => self.root,
+            GuiRowRole::Root => self.root,
+            // A collection row heads its top-level rows instead of standing
+            // among them, so a level states its band's height on its own
+            // (change `tree-list-visual-hierarchy` design D2).
+            GuiRowRole::Collection => self.collection,
             GuiRowRole::Branch => self.branch,
             GuiRowRole::Leaf => self.leaf,
             GuiRowRole::Heading => self.heading,
