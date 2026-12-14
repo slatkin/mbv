@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.view.Surface
 import dev.jdtech.mpv.MPVLib
 import java.io.File
 
@@ -24,12 +25,33 @@ class MpvService : Service() {
     inner class LocalBinder : Binder() {
         val mpv: MPVLib
             get() = this@MpvService.mpv
+
+        fun attachSurface(surface: Surface) = this@MpvService.attachSurface(surface)
+
+        fun detachSurface() = this@MpvService.detachSurface()
     }
 
     lateinit var mpv: MPVLib
         private set
 
     private val binder = LocalBinder()
+
+    /**
+     * The window arrived: hand mpv its surface, then let video pick a track (design D4).
+     */
+    fun attachSurface(surface: Surface) {
+        mpv.attachSurface(surface)
+        mpv.setPropertyString("vid", "auto")
+    }
+
+    /**
+     * The window is gone: drop the surface first, then disable video so audio keeps
+     * playing with no window (design D4).
+     */
+    fun detachSurface() {
+        mpv.detachSurface()
+        mpv.setPropertyString("vid", "no")
+    }
 
     override fun onCreate() {
         super.onCreate()
