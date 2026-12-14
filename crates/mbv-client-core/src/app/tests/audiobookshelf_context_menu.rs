@@ -37,24 +37,24 @@ fn menu_labels(app: &mut App, targets: &[AudiobookshelfMenuTarget]) -> Vec<&'sta
 #[case::one_episode(
     vec![episode_target("episode-a")],
     false,
-    &["Play", "Enqueue", "Mark Played"],
+    &["Play", "Enqueue", "Mark played"],
 )]
 #[case::one_finished_episode(
     vec![episode_target("episode-a")],
     true,
-    &["Play", "Enqueue", "Mark Unplayed"],
+    &["Play", "Enqueue", "Mark unplayed"],
 )]
 #[case::one_book(
     vec![AudiobookshelfMenuTarget::Book {
         library_item_id: "book-a".into(),
     }],
     false,
-    &["Play", "Enqueue", "Mark Played"],
+    &["Play", "Enqueue", "Mark played"],
 )]
 #[case::two_episodes(
     vec![episode_target("episode-a"), episode_target("episode-b")],
     false,
-    &["Play", "Shuffle", "Enqueue", "Mark Played", "Mark Unplayed"],
+    &["Play", "Shuffle", "Enqueue", "Mark played", "Mark unplayed"],
 )]
 fn audiobookshelf_menu_follows_the_standard_action_set_for(
     #[case] targets: Vec<AudiobookshelfMenuTarget>,

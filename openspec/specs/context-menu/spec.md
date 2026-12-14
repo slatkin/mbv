@@ -175,28 +175,28 @@ offers Play All, Shuffle, Enqueue, then one played-state entry. An Emby
 row whose item supports favourites (capability `emby-favourites`) adds one
 favourites entry after the played-state entry, or after Enqueue when the
 row has no played-state entry. A multi-selection offers Play, Shuffle, Add to
-Queue, Mark Played, then Mark Unplayed, and no favourites entry. Entries a
+Queue, Mark played, then Mark unplayed, and no favourites entry. Entries a
 documented exception removes SHALL be left out without reordering the rest.
 
 #### Scenario: Movie leaf
 - **WHEN** the user opens the context menu on an unplayed movie that is not a favourite
-- **THEN** the menu offers Play, Enqueue, Mark Played, Add to Favourites, in that order
+- **THEN** the menu offers Play, Enqueue, Mark played, Add to Favourites, in that order
 
 #### Scenario: TV season collection
 - **WHEN** the user opens the context menu on a TV season with unplayed episodes
-- **THEN** the menu offers Play All, Shuffle, Enqueue, Mark Played, in that order
+- **THEN** the menu offers Play All, Shuffle, Enqueue, Mark played, in that order
 
 #### Scenario: TV series collection
 - **WHEN** the user opens the context menu on a TV series that is not a favourite and has unplayed episodes
-- **THEN** the menu offers Play All, Shuffle, Enqueue, Mark Played, Add to Favourites, in that order
+- **THEN** the menu offers Play All, Shuffle, Enqueue, Mark played, Add to Favourites, in that order
 
 #### Scenario: Audiobookshelf podcast episode leaf
 - **WHEN** the user opens the context menu on an unfinished Audiobookshelf podcast episode
-- **THEN** the menu offers Play, Enqueue, Mark Played, in that order
+- **THEN** the menu offers Play, Enqueue, Mark played, in that order
 
 #### Scenario: Feeds multi-selection
 - **WHEN** three Feeds entries are selected and the user opens the context menu
-- **THEN** the menu offers Play, Shuffle, Enqueue, Mark Played, Mark Unplayed, in that order
+- **THEN** the menu offers Play, Shuffle, Enqueue, Mark played, Mark unplayed, in that order
 
 ### Requirement: Every painted library row resolves its own menu
 A library row's menu SHALL target the item that row paints, whatever source
@@ -212,23 +212,23 @@ rows shown in a destination's Latest mode.
 - **THEN** the standard menu opens for the item that row shows
 
 ### Requirement: The played-state entry is labelled Played and follows state
-Every played-state entry SHALL read "Mark Played" or "Mark Unplayed". No menu
+Every played-state entry SHALL read "Mark played" or "Mark unplayed". No menu
 SHALL say "Watched". A single-row menu SHALL offer only the entry that changes
-the current state: Mark Unplayed for a played or finished item, or a
-collection with no unplayed children, and Mark Played otherwise, including
+the current state: Mark unplayed for a played or finished item, or a
+collection with no unplayed children, and Mark played otherwise, including
 in-progress items.
 
 #### Scenario: Played movie
 - **WHEN** the user opens the context menu on a played movie
-- **THEN** the menu offers Mark Unplayed and does not offer Mark Played or any "Watched" entry
+- **THEN** the menu offers Mark unplayed and does not offer Mark played or any "Watched" entry
 
 #### Scenario: Played feed entry
 - **WHEN** the user opens the context menu on a played Feeds entry
-- **THEN** the menu offers Mark Unplayed and does not offer Mark Played
+- **THEN** the menu offers Mark unplayed and does not offer Mark played
 
 #### Scenario: In-progress book
 - **WHEN** the user opens the context menu on an Audiobookshelf book with a saved position that is not finished
-- **THEN** the menu offers Mark Played and does not offer Mark Unplayed
+- **THEN** the menu offers Mark played and does not offer Mark unplayed
 
 ### Requirement: Shuffle is offered only for collections and multi-selections
 Shuffle SHALL appear only on a collection row, meaning a row with playable
@@ -254,7 +254,7 @@ Queue row.
 - **AND** the menu does not offer the Shuffle entry that replaces the queue
 
 ### Requirement: Music rows offer no played-state entry
-Music tracks, albums, and artists SHALL NOT offer Mark Played or Mark
+Music tracks, albums, and artists SHALL NOT offer Mark played or Mark
 Unplayed, either on a single row or in a multi-selection. mbv never resumes
 music and ignores music played state everywhere, so the entry would have no
 visible effect. This rule does not remove the favourites entry
@@ -271,7 +271,7 @@ library offer.
 
 #### Scenario: Mixed multi-selection with a track
 - **WHEN** a multi-selection holds a movie and a music track
-- **THEN** the menu offers neither Mark Played nor Mark Unplayed
+- **THEN** the menu offers neither Mark played nor Mark unplayed
 
 ### Requirement: List-specific removals follow the standard entries
 An entry that removes an item from the list it is shown in SHALL appear after
@@ -280,11 +280,11 @@ Watching, and a removable multi-selection SHALL add Remove.
 
 #### Scenario: Continue Watching row
 - **WHEN** the user opens the context menu on an unplayed Continue Watching row
-- **THEN** the menu offers Play, Enqueue, Mark Played, Add to Favourites, then Remove from Continue Watching
+- **THEN** the menu offers Play, Enqueue, Mark played, Add to Favourites, then Remove from Continue Watching
 
 #### Scenario: Continue Watching multi-selection
 - **WHEN** two Continue Watching rows are selected and the user opens the context menu
-- **THEN** Remove is the last entry, after Mark Unplayed
+- **THEN** Remove is the last entry, after Mark unplayed
 
 ### Requirement: Selector pills open no context menu
 Pills in a selector row SHALL NOT open a context menu. Examples are podcast

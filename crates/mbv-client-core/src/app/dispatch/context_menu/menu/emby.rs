@@ -290,13 +290,13 @@ impl App {
         if App::context_menu_play_state(item) {
             Self::push_context_action(
                 entries,
-                "Mark Unplayed",
+                "Mark unplayed",
                 ContextAction::MarkUnplayed(item.id.clone()),
             );
         } else {
             Self::push_context_action(
                 entries,
-                "Mark Played",
+                "Mark played",
                 ContextAction::MarkPlayed(item.id.clone()),
             );
         }

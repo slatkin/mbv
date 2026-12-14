@@ -124,7 +124,7 @@ the selected count and a clickable control that clears the multi-selection.
 ### Requirement: Context menu acts on the whole multi-selection
 Opening the context menu on a selected row SHALL offer only actions valid for
 every selected item, drawn from: Play, Shuffle, Enqueue, Remove, Mark
-Played, Mark Unplayed. An action whose Service provides no backend for it
+Played, Mark unplayed. An action whose Service provides no backend for it
 SHALL NOT be offered. Opening it on a row outside the multi-selection SHALL clear
 the multi-selection and show that row's single-item menu. Running any multi-selection
 action SHALL clear the multi-selection.
@@ -161,21 +161,21 @@ all selected items. Library lists SHALL NOT offer Remove.
 - **THEN** the menu does not offer Remove
 
 ### Requirement: Played state is set in bulk
-Mark Played SHALL set every selected item to played and Mark Unplayed SHALL
+Mark played SHALL set every selected item to played and Mark unplayed SHALL
 set every selected item to unplayed, regardless of each item's prior state.
 There SHALL be no per-item toggle action for a multi-selection.
 
 #### Scenario: Mixed multi-selection marked played
-- **WHEN** a multi-selection contains two played and three unplayed items and the user chooses Mark Played
+- **WHEN** a multi-selection contains two played and three unplayed items and the user chooses Mark played
 - **THEN** all five items are played
 
 #### Scenario: Queue omits self-referential actions
 - **WHEN** rows containing only Emby-backed items in the Queue are selected
-- **THEN** the menu offers Remove, Mark Played and Mark Unplayed but not Play, Shuffle or Enqueue
+- **THEN** the menu offers Remove, Mark played and Mark unplayed but not Play, Shuffle or Enqueue
 
 #### Scenario: Mixed-kind Queue selection drops unsupported actions
 - **WHEN** a Queue selection contains at least one non-Emby item (a Feed or Audiobookshelf queue entry)
-- **THEN** Mark Played and Mark Unplayed are not offered, consistent with every other list's per-item capability intersection
+- **THEN** Mark played and Mark unplayed are not offered, consistent with every other list's per-item capability intersection
 - **AND** Remove remains offered
 
 ### Requirement: Grouped Music tree selection materializes album leaves

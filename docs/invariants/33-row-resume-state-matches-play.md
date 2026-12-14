@@ -61,7 +61,7 @@ said "played" for items Play would resume.
   gate to the position and duration the opened session returns. Emby audio
   always starts from the beginning, matching `from_emby`'s `Ordinary` rule.
 - The feed store is the one writer of feed row state. Playback completion
-  and a Mark Played write position zero with the played flag, so a played
+  and a Mark played write position zero with the played flag, so a played
   feed entry cannot carry a resumable position that would fight the body;
   `load` applies the same rule to rows it reads from disk.
 

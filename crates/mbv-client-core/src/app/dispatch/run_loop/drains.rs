@@ -5,8 +5,8 @@ use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use std::sync::mpsc::TryRecvError;
 
 /// Resolve one target's local apply against the cached progress (design D6).
-/// Mark Played applies every target at its cached position (0 when there is
-/// no entry); Mark Unplayed resets only targets cached as finished, to 0 —
+/// Mark played applies every target at its cached position (0 when there is
+/// no entry); Mark unplayed resets only targets cached as finished, to 0 —
 /// an unfinished or unknown target is the server's no-op and changes nothing
 /// locally either. Returns the target's queue content identity and the
 /// seconds to reconcile with.
@@ -38,7 +38,7 @@ fn audiobookshelf_mark_apply_target(
     let seconds = if finished {
         cached.map_or(0.0, |(seconds, _)| seconds)
     } else {
-        // Mark Unplayed resets only targets cached as finished; an unfinished
+        // Mark unplayed resets only targets cached as finished; an unfinished
         // or unknown target is the server's no-op.
         let (_, cached_finished) = cached?;
         if !cached_finished {
@@ -158,8 +158,8 @@ impl App {
         }
     }
 
-    /// Apply an accepted mark locally (design D6). Mark Played applies every
-    /// target at its cached position (0 when there is no entry); Mark Unplayed
+    /// Apply an accepted mark locally (design D6). Mark played applies every
+    /// target at its cached position (0 when there is no entry); Mark unplayed
     /// resets only targets cached as finished, to 0. Browse progress goes
     /// through the shared reconcile path for every applied target, including
     /// the actively owned session's item; queue slots get one
@@ -174,7 +174,7 @@ impl App {
         // Resolve every target against the cached progress first: the browse
         // reconcile below mutates the same maps this read walks. Each resolved
         // apply keeps its own target, so a target dropped by the resolve (an
-        // unfinished Mark Unplayed no-op) cannot shift the pairing between the
+        // unfinished Mark unplayed no-op) cannot shift the pairing between the
         // remaining targets and their applies (unit 7 review: zip misalignment).
         let mut applies = Vec::with_capacity(targets.len());
         for target in targets {

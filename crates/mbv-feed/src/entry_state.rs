@@ -144,8 +144,8 @@ impl FeedEntryStore {
         }
     }
 
-    /// Force the played flag for one entry. Mark Played stores position zero,
-    /// as playback completion does; Mark Unplayed keeps the stored position
+    /// Force the played flag for one entry. Mark played stores position zero,
+    /// as playback completion does; Mark unplayed keeps the stored position
     /// (spec `feed-queue-item`, #1005). A missing row is created with a zero
     /// resume position.
     pub fn set_played(&mut self, user_id: &str, feed_id: &str, entry_guid: &str, played: bool) {
@@ -258,7 +258,7 @@ mod tests {
         );
     }
 
-    /// Mark Played stores position zero; Mark Unplayed keeps the position
+    /// Mark played stores position zero; Mark unplayed keeps the position
     /// (spec `feed-queue-item`, #1005).
     #[test]
     fn set_played_stores_zero_when_played_and_keeps_the_position_when_unplayed() {

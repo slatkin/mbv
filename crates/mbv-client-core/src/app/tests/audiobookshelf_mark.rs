@@ -137,7 +137,7 @@ fn mark_unplayed_completion_resets_a_finished_episode_to_unplayed_at_zero() {
     );
 }
 
-/// A bulk Mark Unplayed resets only the targets cached as finished; an
+/// A bulk Mark unplayed resets only the targets cached as finished; an
 /// in-progress episode keeps its saved position and reaches no queue update.
 #[test]
 fn bulk_mark_unplayed_leaves_an_in_progress_episode_position_alone() {
@@ -172,7 +172,7 @@ fn bulk_mark_unplayed_leaves_an_in_progress_episode_position_alone() {
     );
 }
 
-/// Unit 7 review: zip misalignment. A bulk Mark Unplayed whose first target
+/// Unit 7 review: zip misalignment. A bulk Mark unplayed whose first target
 /// is the unfinished one must reconcile each remaining target with its own
 /// apply: the finished episode resets to 0/unplayed in browse, the in-progress
 /// episode keeps its position, and the single queue update names only the
@@ -229,7 +229,7 @@ fn bulk_mark_unplayed_with_a_leading_in_progress_target_reconciles_each_target_w
     assert!(cmd_rx.try_recv().is_err(), "only one update batch is sent");
 }
 
-/// Mark Played on the actively owned session's episode updates browse progress
+/// Mark played on the actively owned session's episode updates browse progress
 /// but leaves that slot out of the `ApplyProgress` updates.
 #[test]
 fn mark_played_on_the_active_slot_updates_browse_and_leaves_that_slot_out() {

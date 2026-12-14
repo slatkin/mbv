@@ -214,25 +214,25 @@ API and SHALL NOT create an Emby Session.
 - **THEN** it SHALL use only the feed-entry state path and SHALL NOT report that
   progress to Emby
 
-### Requirement: Mark Played starts a feed entry over
+### Requirement: Mark played starts a feed entry over
 
-Mark Played on a feed entry SHALL store played as true and position as zero, as playback completion does. This SHALL apply to a single row, a multi-selection, and the played toggle on a Home `Recently added` row. Mark Unplayed SHALL store played as false and SHALL keep the entry's position. The loaded Feeds list SHALL show the stored state at once, without a refetch.
+Mark played on a feed entry SHALL store played as true and position as zero, as playback completion does. This SHALL apply to a single row, a multi-selection, and the played toggle on a Home `Recently added` row. Mark unplayed SHALL store played as false and SHALL keep the entry's position. The loaded Feeds list SHALL show the stored state at once, without a refetch.
 
-#### Scenario: Mark Played on a half-played entry
+#### Scenario: Mark played on a half-played entry
 
-- **WHEN** the user chooses Mark Played on a feed entry stored at 40% of its runtime
+- **WHEN** the user chooses Mark played on a feed entry stored at 40% of its runtime
 - **THEN** mbv SHALL store played as true and position as zero
 - **AND** the entry's Feeds row SHALL show played state without a refetch
 - **AND** playing the entry SHALL start from the beginning
 
-#### Scenario: Mark Played on a multi-selection
+#### Scenario: Mark played on a multi-selection
 
-- **WHEN** three feed entries with saved positions are selected and the user chooses Mark Played
+- **WHEN** three feed entries with saved positions are selected and the user chooses Mark played
 - **THEN** mbv SHALL store played as true and position as zero for each of them
 
-#### Scenario: Mark Unplayed keeps the position
+#### Scenario: Mark unplayed keeps the position
 
-- **WHEN** the user chooses Mark Unplayed on a played feed entry
+- **WHEN** the user chooses Mark unplayed on a played feed entry
 - **THEN** mbv SHALL store played as false and SHALL keep the stored position
 - **AND** the entry's Feeds row SHALL show unplayed state without a refetch
 

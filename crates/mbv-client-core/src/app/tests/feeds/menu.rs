@@ -37,15 +37,15 @@ fn feeds_menu_labels(app: &mut App, entries: &[mbv_queue::FeedEntry]) -> Vec<&'s
 #[rstest]
 #[case::unplayed_single_entry(
     vec![feed_entry("a", false)],
-    &["Play", "Enqueue", "Mark Played"],
+    &["Play", "Enqueue", "Mark played"],
 )]
 #[case::played_single_entry(
     vec![feed_entry("a", true)],
-    &["Play", "Enqueue", "Mark Unplayed"],
+    &["Play", "Enqueue", "Mark unplayed"],
 )]
 #[case::two_entries(
     vec![feed_entry("a", false), feed_entry("b", true)],
-    &["Play", "Shuffle", "Enqueue", "Mark Played", "Mark Unplayed"],
+    &["Play", "Shuffle", "Enqueue", "Mark played", "Mark unplayed"],
 )]
 fn feeds_menu_follows_the_standard_action_set_for(
     #[case] entries: Vec<mbv_queue::FeedEntry>,

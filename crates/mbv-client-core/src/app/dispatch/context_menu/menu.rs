@@ -106,25 +106,25 @@ impl App {
             if entry.played {
                 Self::push_context_action(
                     &mut menu_entries,
-                    "Mark Unplayed",
+                    "Mark unplayed",
                     ContextAction::FeedsMarkUnplayed(entries),
                 );
             } else {
                 Self::push_context_action(
                     &mut menu_entries,
-                    "Mark Played",
+                    "Mark played",
                     ContextAction::FeedsMarkPlayed(entries),
                 );
             }
         } else {
             Self::push_context_action(
                 &mut menu_entries,
-                "Mark Played",
+                "Mark played",
                 ContextAction::FeedsMarkPlayed(entries.clone()),
             );
             Self::push_context_action(
                 &mut menu_entries,
-                "Mark Unplayed",
+                "Mark unplayed",
                 ContextAction::FeedsMarkUnplayed(entries),
             );
         }
@@ -183,25 +183,25 @@ impl App {
             if self.audiobookshelf_target_finished(target) {
                 Self::push_context_action(
                     &mut menu_entries,
-                    "Mark Unplayed",
+                    "Mark unplayed",
                     ContextAction::AudiobookshelfMarkUnplayed(targets),
                 );
             } else {
                 Self::push_context_action(
                     &mut menu_entries,
-                    "Mark Played",
+                    "Mark played",
                     ContextAction::AudiobookshelfMarkPlayed(targets),
                 );
             }
         } else {
             Self::push_context_action(
                 &mut menu_entries,
-                "Mark Played",
+                "Mark played",
                 ContextAction::AudiobookshelfMarkPlayed(targets.clone()),
             );
             Self::push_context_action(
                 &mut menu_entries,
-                "Mark Unplayed",
+                "Mark unplayed",
                 ContextAction::AudiobookshelfMarkUnplayed(targets),
             );
         }
@@ -354,12 +354,12 @@ impl App {
         if !ids.is_empty() && capabilities.played_state_capable {
             Self::push_context_action(
                 &mut entries,
-                "Mark Played",
+                "Mark played",
                 ContextAction::MarkPlayedSelection(ids.clone()),
             );
             Self::push_context_action(
                 &mut entries,
-                "Mark Unplayed",
+                "Mark unplayed",
                 ContextAction::MarkUnplayedSelection(ids),
             );
         }
