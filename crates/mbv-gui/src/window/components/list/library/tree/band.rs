@@ -14,8 +14,11 @@
 //! Expand/collapse toggle.
 //!
 //! Every fact the row paints is data: the neutral row the core minted and the
-//! window's row state. The band paints no rail, no swatch, and no divider; the
-//! row's fill lives on the hover host as `--row-fill`, as every row's does.
+//! window's row state. The band paints no rail, no swatch, and no divider. The
+//! fill names the host's `--row-fill`, as every row's does, and the row button
+//! carries it too: the button is the box the shared hover veil is painted on,
+//! so the fill sits there, under the box rather than over it, and a hovered
+//! band shows the veil across its whole box.
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the
 //! shared row host carries no tree look.
@@ -81,19 +84,23 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let fill = ef_var(EfToken::Bg1).to_owned();
     let host_style = row_host_style(&fill, 0.0);
 
-    // The button box (design D4): the 2 px gap above the band box, filled with
-    // the level's tone, so the band's own colour starts one gap down and ends
-    // at the row's bottom edge. No divider, no rail.
+    // The button box (design D4): the band's own fill, carried by the button
+    // itself rather than by the box under it, so the shared hover veil keeps
+    // showing over the whole band (the stylesheet paints it on the row button)
+    // while the band still paints raised. The 2 px gap above the band is the
+    // button's top border in the level's tone, so the band's own colour starts
+    // one gap down and ends at the row's bottom edge. No divider, no rail.
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: {BAND_GAP_TOP_PX}px 0 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: {};",
-        ef_var(EfToken::Bg0)
+        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-top: {BAND_GAP_TOP_PX}px solid {}; border-radius: 0; text-align: left; cursor: pointer; background: {};",
+        ef_var(EfToken::Bg0),
+        ef_var(EfToken::Bg1)
     );
 
-    // The band box (design D4): the raised tone, the chevron, the label, and
-    // the count.
+    // The band box (design D4): the chevron, the label, and the count, on the
+    // button's fill. It paints no fill of its own, so the button's fill and the
+    // veil over it show through the whole band.
     let box_style = format!(
-        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {BAND_GAP_PX}px; padding: 0 {BAND_PADDING_PX}px; background: {};",
-        ef_var(EfToken::Bg1)
+        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {BAND_GAP_PX}px; padding: 0 {BAND_PADDING_PX}px;"
     );
 
     // The label and the chevron (design D3, D4): an open band paints the green
