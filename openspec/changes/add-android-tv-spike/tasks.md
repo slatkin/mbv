@@ -8,10 +8,12 @@ The live run on the device is acceptance testing. It is not a task here (design 
   `mavenCentral()`), a root `build.gradle.kts`, and `gradle.properties`. Apply Android Gradle
   Plugin 9.5.3 (design D2). Verify: the three files exist and name no other plugin or
   repository.
-- [ ] 1.2 Add the Gradle wrapper: copy `gradlew`, `gradlew.bat`, and
-  `gradle/wrapper/gradle-wrapper.jar` from `~/Dev/cracklepop`, and write
+- [ ] 1.2 Add the Gradle wrapper: copy `gradlew` and
+  `gradle/wrapper/gradle-wrapper.jar` from `~/Dev/cracklepop` (omit `gradlew.bat`; its
+  CRLF line endings fail `make editorconfig`), and write
   `gradle/wrapper/gradle-wrapper.properties` with `distributionUrl` for Gradle 9.9.3.
-  Verify: `./gradlew --version` in `android/` prints Gradle 9.9.3.
+  Verify: `./gradlew --version` in `android/` prints Gradle 9.9.3 and `make editorconfig`
+  passes.
 - [ ] 1.3 Write `android/app/build.gradle.kts`: namespace and application id
   `io.github.slatkin.mbvspike`, `compileSdk` 35, `targetSdk` 35, `minSdk` 26, build-tools
   `35.0.0`, Java 17, and the one dependency `dev.jdtech.mpv:libmpv:1.1.0`. Verify:
@@ -26,9 +28,10 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 - [ ] 2.1 Write `AndroidManifest.xml` as in design D3: leanback feature required,
   touchscreen not required, the five permissions, `ProbeActivity` with the
-  `LEANBACK_LAUNCHER` category, `MpvService` with `foregroundServiceType="mediaPlayback"`,
-  and `BootReceiver` for `BOOT_COMPLETED`. Verify: `make android-apk` merges the manifest
-  without an error (the build may still fail on missing classes until group 3).
+  `LEANBACK_LAUNCHER` category, `MpvService` with `foregroundServiceType="mediaPlayback"`
+  and `android:exported="true"`, and `BootReceiver` for `BOOT_COMPLETED`. Verify:
+  `make android-apk` merges the manifest without an error (the build may still fail on
+  missing classes until group 3).
 - [ ] 2.2 Write `MpvService.kt`: a bound and started service with a local `Binder`, one
   notification channel, and a minimal ongoing notification. It calls `startForeground` with
   type `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`. It creates `MPVLib`, sets the options of
@@ -65,11 +68,11 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 - [ ] 4.1 Write `android/AGENTS.md` with the commands of design D7: `make android-apk`,
   `adb connect 192.168.0.106:5555`, `adb install -r`, the three intent commands of design D5,
-  `adb logcat -s mbvspike`, and the reboot and broadcast commands for the boot probe. State
-  that a live run needs the user's approval and that the APK is never distributed
-  (GPL-3.0-or-later AAR). List the probe names `video`, `ipc`, `bg-audio`, and `boot` with
-  their `SPIKE` line formats. Verify: every command in design D5, D6, and D7 appears in the
-  file, and the four probe names are listed.
+  `adb logcat -s mbvspike`, and the `adb reboot` boot-probe procedure (after launching
+  `ProbeActivity` at least once). State that a live run needs the user's approval and that
+  the APK is never distributed (GPL-3.0-or-later AAR). List the probe names `video`, `ipc`,
+  `bg-audio`, and `boot` with their `SPIKE` line formats. Verify: every command in design
+  D5, D6, and D7 appears in the file, and the four probe names are listed.
 - [ ] 4.2 Add one line to the workspace structure in the root `AGENTS.md` naming `android/` as the
   Android spike, outside the Cargo workspace, with a pointer to `android/AGENTS.md`.
   Verify: `make docs-links` passes.
