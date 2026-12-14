@@ -26,18 +26,18 @@ The live run on the device is acceptance testing. It is not a task here (design 
 
 ## 2. Manifest and service shell
 
-- [ ] 2.1 Write `AndroidManifest.xml` as in design D3: leanback feature required,
+- [x] 2.1 Write `AndroidManifest.xml` as in design D3: leanback feature required,
   touchscreen not required, the five permissions, `ProbeActivity` with the
   `LEANBACK_LAUNCHER` category, `MpvService` with `foregroundServiceType="mediaPlayback"`
   and `android:exported="true"`, and `BootReceiver` for `BOOT_COMPLETED`. Verify:
   `make android-apk` merges the manifest without an error (the build may still fail on
   missing classes until group 3).
-- [ ] 2.2 Write `MpvService.kt`: a bound and started service with a local `Binder`, one
+- [x] 2.2 Write `MpvService.kt`: a bound and started service with a local `Binder`, one
   notification channel, and a minimal ongoing notification. It calls `startForeground` with
   type `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`. It creates `MPVLib`, sets the options of
   design D4, and calls `init()`. Verify: the file holds no other option and no
   `setOptionString` call after `init()`.
-- [ ] 2.3 Write `ProbeActivity.kt`: one `SurfaceView`, bind to `MpvService`, and pass
+- [x] 2.3 Write `ProbeActivity.kt`: one `SurfaceView`, bind to `MpvService`, and pass
   `surfaceCreated` and `surfaceDestroyed` to it. In the service, on surface create call
   `attachSurface` then set `vid=auto`. On surface gone call `detachSurface` then set
   `vid=no` (design D4). Verify: `make android-apk` builds an APK at
