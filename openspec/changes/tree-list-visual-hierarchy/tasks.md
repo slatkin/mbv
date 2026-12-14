@@ -58,7 +58,7 @@ Each task has a **Look** line. It is not a gate. It records what the user checks
 
 ## 6. Integration
 
-- [ ] 6.1 Run `make format-check`, `make checks`, and `make test`. Each passes, and the `make test` run stays inside the nextest `global-timeout`.
+- [x] 6.1 Run `make format-check`, `make checks`, and `make test`. Each passes, and the `make test` run stays inside the nextest `global-timeout`.
   - **Look:** TV end to end: open A, open a single-season show (episodes directly), open a two-season show (the first closes, the seasons show in the well), open a season (episodes indented in the same well), scroll so the band and show pin, press a rail letter. Music end to end: open a collection, a single-album artist, then a multi-album artist and one album. Playlists: open a playlist and rename it (the draft row still shows).
 
 ## Workflow follow-up
