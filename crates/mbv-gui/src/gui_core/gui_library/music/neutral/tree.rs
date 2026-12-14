@@ -43,9 +43,11 @@ pub(super) fn list_rows(collections: &[GuiMusicCollection]) -> Vec<GuiListRowFra
 /// One collection row (design D5): the list's `Collection` row, which opens its
 /// own artist tree. It titles the collection, carries no art, offers no control
 /// but its toggle, and shows the albums it holds in the row's trailing cell,
-/// which the painter right-aligns. A collection still loading, or one that
-/// failed, paints no count: it carries no artist either, so the cell is what
-/// tells it from a loaded collection that holds no album.
+/// which the painter paints directly after the title rather than at the row's
+/// right end (change `tree-list-visual-hierarchy` design D4). A collection
+/// still loading, or one that failed, paints no count: it carries no artist
+/// either, so the cell is what tells it from a loaded collection that holds no
+/// album.
 fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(collection_row_id(&collection.key)),

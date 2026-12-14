@@ -38,6 +38,7 @@ pub(in crate::window::components::list) const TREE_INSET_PX: f32 = 14.0;
 /// indent, so a root and the well under it start one step in from the band.
 pub(in crate::window::components::list) const TREE_BANDED_INSET_PX: f32 = 30.0;
 
-/// The Branch swatch's side, in logical pixels (design D4): the brief's 28 px
-/// square, centred in the row.
-pub(in crate::window::components::list) const SWATCH_PX: f32 = 28.0;
+/// The Branch swatch's side, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D2, D7): the mockup's 14 px square, which
+/// fits inside the row's 30 px line.
+pub(in crate::window::components::list) const SWATCH_PX: f32 = 14.0;

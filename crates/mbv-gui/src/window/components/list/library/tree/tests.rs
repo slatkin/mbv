@@ -18,7 +18,8 @@ use rstest::rstest;
 
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -28,10 +29,10 @@ use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
 
 use super::super::heights::library_heights;
-use super::geometry::TREE_ROOT_ROW_HEIGHT;
+use super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::{Collections, collections, parent_index};
 use super::{TreeExtra, WellInset, intent_sink, rename_cells, settle_anchor};
@@ -856,5 +857,161 @@ fn a_root_indents_by_its_inset_and_paints_no_divider() {
     assert!(
         styles.iter().all(|style| !style.contains("border-bottom")),
         "a root painted a divider: {styles:?}"
+    );
+}
+
+/// A branch's row: an open season carrying its year and its episode count, as
+/// the projection mints one, under a band.
+fn branch_row() -> ListRow<GuiRowKey, TreeExtra> {
+    let mut frame = role_row("Season one", GuiRowRole::Branch, 1, true);
+    frame.cells.subtitle = Some("1998".to_owned());
+    frame.cells.facts = vec![GuiMetaSegmentFrame {
+        text: "12 episodes".to_owned(),
+        kind: GuiMetaKindFrame::Count,
+    }];
+    ListRow::from_frame(
+        frame,
+        TreeExtra::Item {
+            sibling: Some(0),
+            well: Some(WellEdge::Only),
+            inset: WellInset::Banded,
+            under_branch: false,
+        },
+    )
+}
+
+/// The branch through the shared row host, with the branch painter painting it:
+/// the tree's level, one row.
+fn branch_root() -> Element {
+    let sink = ListSink::new(
+        list_id(),
+        Callback::new(|_: GuiListIntent| {}),
+        Callback::new(|key: GuiRowKey| key),
+    );
+    rsx! {
+        RowHost::<TreeExtra> {
+            row: branch_row(),
+            state: RowState {
+                open: Some(true),
+                ..RowState::default()
+            },
+            subtree: SubtreeFacts::default(),
+            height: TREE_BRANCH_ROW_HEIGHT,
+            sender: sink.sender(),
+        }
+    }
+}
+
+/// The painted branch, after its first build settled.
+fn branch_document() -> DioxusDocument {
+    let mut doc = DioxusDocument::new(VirtualDom::new(branch_root), DocumentConfig::default());
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The `style` of the painted node `selector` names.
+fn painted_style(doc: &DioxusDocument, selector: &str) -> String {
+    let dom = doc.inner();
+    let node = dom
+        .query_selector(selector)
+        .expect("the selector is valid")
+        .expect("the row paints the node");
+    dom.get_node(node)
+        .and_then(|node| node.attr("style".into()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The `style` of every box above the painted `selector`, nearest first: the
+/// strip is the box the row's button sits in, whatever the painter nests there.
+fn ancestor_styles(doc: &DioxusDocument, selector: &str) -> Vec<String> {
+    let dom = doc.inner();
+    let Ok(Some(start)) = dom.query_selector(selector) else {
+        return Vec::new();
+    };
+    let mut styles = Vec::new();
+    let mut above = dom.get_node(start).and_then(|node| node.parent);
+    while let Some(id) = above {
+        let Some(node) = dom.get_node(id) else {
+            break;
+        };
+        if let Some(style) = node.attr("style".into()) {
+            styles.push(style.to_owned());
+        }
+        above = node.parent;
+    }
+    styles
+}
+
+/// Whether the painted nodes `selector` and `other` are children of one box.
+fn share_a_box(doc: &DioxusDocument, selector: &str, other: &str) -> bool {
+    let dom = doc.inner();
+    let parent_of = |selector: &str| -> Option<blitz_dom::NodeId> {
+        dom.query_selector(selector)
+            .ok()
+            .flatten()
+            .and_then(|id| dom.get_node(id))
+            .and_then(|node| node.parent)
+    };
+    match (parent_of(selector), parent_of(other)) {
+        (Some(box_id), Some(other_box)) => box_id == other_box,
+        _ => false,
+    }
+}
+
+/// Contract (change `tree-list-visual-hierarchy` design D2, D7): a branch paints
+/// one line of the well — a strip at its root's inset, the well's segment inside
+/// it, and the 14 px swatch, the title, and the facts on that one line — with no
+/// state chevron, no rail, and no divider.
+#[test]
+fn a_branch_paints_its_well_line_with_no_chevron_rail_or_divider() {
+    let doc = branch_document();
+    assert_eq!(
+        marked_values(&doc, "data-tree-well", "data-tree-well"),
+        vec!["only".to_owned()],
+        "the branch painted no well segment of its own"
+    );
+    assert!(
+        painted_style(&doc, "[data-tree-well]").contains("height: 34px;"),
+        "the well's segment did not hold the row and the well's floor padding"
+    );
+    assert_eq!(
+        attribute_values(&doc, "data-tree-swatch"),
+        vec!["1".to_owned()],
+        "the branch painted no swatch"
+    );
+    assert!(
+        painted_style(&doc, "[data-tree-swatch]").contains("width: 14px; height: 14px;"),
+        "the swatch is not the well's 14 px square"
+    );
+    assert!(
+        share_a_box(&doc, "[data-list-title]", "[data-list-facts]"),
+        "the title and the facts did not paint on one line"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-list-facts", "data-list-facts"),
+        vec!["1998 · 12 episodes".to_owned()],
+        "the branch painted no facts line"
+    );
+    let strip = ancestor_styles(&doc, "[data-list-row=\"branch\"]");
+    assert!(
+        strip
+            .iter()
+            .any(|style| style.contains("padding: 4px 0 4px 30px")
+                && style.contains("background: var(--ef-bg0)")),
+        "the strip did not start at its root's inset: {strip:?}"
+    );
+    assert!(
+        matches!(doc.inner().query_selector("svg"), Ok(None)),
+        "the branch painted a state chevron"
+    );
+    assert!(
+        attribute_values(&doc, "data-tree-rail").is_empty(),
+        "the branch painted a rail"
+    );
+    assert!(
+        !painted_style(&doc, "[data-list-row=\"branch\"]").contains("border-bottom"),
+        "the branch painted a divider"
     );
 }

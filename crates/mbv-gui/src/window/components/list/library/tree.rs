@@ -160,6 +160,28 @@ impl WellInset {
     }
 }
 
+/// The left inset a row paints at (design D1): the fact the walk recorded on it,
+/// and the tree's own inset on a row that carries none. A root and the well
+/// under it read the one fact, so they start on one line.
+fn indent_px(row: &ListRow<GuiRowKey, TreeExtra>) -> f32 {
+    match &row.extra {
+        TreeExtra::Item { inset, .. } => inset.indent_px(),
+        TreeExtra::None | TreeExtra::Rename { .. } => WellInset::default().indent_px(),
+    }
+}
+
+/// The mark a well row's segment carries in `data-tree-well` (design D8): the
+/// painted-structure hook every well painter puts on its segment, naming the
+/// row's place in its run.
+fn well_edge_mark(edge: WellEdge) -> &'static str {
+    match edge {
+        WellEdge::Only => "only",
+        WellEdge::First => "first",
+        WellEdge::Middle => "middle",
+        WellEdge::Last => "last",
+    }
+}
+
 impl RowExtra for TreeExtra {
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element> {
         let TreeExtra::Rename {

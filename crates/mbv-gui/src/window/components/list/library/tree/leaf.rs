@@ -36,13 +36,12 @@ use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 use super::TreeExtra;
-use super::branch::SWATCH_X;
 use super::geometry::TREE_LEAF_ROW_HEIGHT;
+use super::well_edge_mark;
 
 /// The leaf well segment's left edge in the strip, in logical pixels (design
-/// D3): it aligns with the Branch swatch's left edge, so a branch and its
-/// leaves start their content on one line.
-const WELL_X: f32 = SWATCH_X;
+/// D3): the well starts one step in from the strip's own left edge.
+const WELL_X: f32 = 20.0;
 
 /// The gap the strip keeps between the well segment and its right edge, in
 /// logical pixels (design D3): the well stops short of the list's right edge.
@@ -172,16 +171,6 @@ fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
             well: Some(well), ..
         } => *well,
         TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
-    }
-}
-
-/// The mark a well segment carries in `data-tree-well` (design D9).
-fn well_edge_mark(edge: WellEdge) -> &'static str {
-    match edge {
-        WellEdge::Only => "only",
-        WellEdge::First => "first",
-        WellEdge::Middle => "middle",
-        WellEdge::Last => "last",
     }
 }
 

@@ -37,7 +37,7 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 use super::geometry::TREE_INSET_PX;
-use super::{TreeExtra, WellInset};
+use super::{TreeExtra, indent_px};
 
 /// The row's right padding, in logical pixels (design D2, D6): the list's own
 /// right inset, the same 14 px the tree starts at.
@@ -143,15 +143,6 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
             }
             {actions}
         }
-    }
-}
-
-/// The row's left inset (design D1): the fact the walk recorded on it, and the
-/// tree's own inset on a row that carries none.
-fn indent_px(row: &ListRow<GuiRowKey, TreeExtra>) -> f32 {
-    match &row.extra {
-        TreeExtra::Item { inset, .. } => inset.indent_px(),
-        TreeExtra::None | TreeExtra::Rename { .. } => WellInset::default().indent_px(),
     }
 }
 
