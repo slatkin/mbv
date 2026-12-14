@@ -90,6 +90,12 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 /// meet without a line between them.
 pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0;";
 
+/// The tree list's own fill tokens (tree-list-visual-hierarchy design D3): a
+/// top-level row rests on the level-1 fill, a row inside a well rests on the
+/// well's darker fill, and every tree row selects on the same raised fill. The
+/// tree root sets them, so a level below it paints through `row_fill` alone.
+pub(super) const TREE_TOKENS: &str = "--list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
+
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's
 /// padding. A consumer that shows a list in a card sizes the card to this

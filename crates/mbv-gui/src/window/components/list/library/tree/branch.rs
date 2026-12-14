@@ -34,7 +34,7 @@ use crate::window::components::tree_rail::{RailTone, TreeRail};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::swatch::{swatch_index, swatch_var};
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::TreeExtra;
@@ -113,7 +113,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let facts = facts_line(&row.cells, open);
     let facts_style = format!(
         "font-size: {FACTS_FONT_PX}px; color: {};",
-        canvas_var("tree-facts")
+        ef_var(EfToken::Grey0)
     );
     let mark = row
         .expandable

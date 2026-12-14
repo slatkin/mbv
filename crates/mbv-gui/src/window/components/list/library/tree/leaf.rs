@@ -33,7 +33,7 @@ use crate::window::components::list::row::{LevelRow, WellEdge};
 use crate::window::components::list::{ListRow, RowExtra, RowFill};
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 use super::TreeExtra;
 use super::branch::SWATCH_X;
@@ -83,9 +83,8 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let radii = well_radii(well);
     let clips = well != WellEdge::Middle;
     let segment_style = format!(
-        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; border-radius: {radii}; background: {}; {}{}",
-        canvas_var("tree-well"),
-        well_shade(well),
+        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; border-radius: {radii}; background: {}; {}",
+        ef_var(EfToken::BgDim),
         well_lip(well)
     );
 
@@ -94,7 +93,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // button and the hover controls that cover its trailing end paint the same
     // fill, and the segment's clip rounds both.
     let fill = if state.fill == RowFill::Rest {
-        canvas_var("tree-well")
+        ef_var(EfToken::BgDim).to_owned()
     } else {
         row_fill(state, true)
     };
@@ -116,17 +115,10 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let trail = plain_trail(row.cells.trailing.as_ref(), &tone, text_class)
         .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
-    // The row button (design D3): the 28 px face, with the 1 px separator
-    // inside its height on the well's inner rows, so the line never blanks a
-    // rounded corner.
-    let separator = match well {
-        WellEdge::Middle | WellEdge::Last => {
-            format!("{WELL_RULE_PX}px solid {}", canvas_var("tree-well-rule"))
-        }
-        WellEdge::Only | WellEdge::First => "0".to_owned(),
-    };
+    // The row button (design D3): the 28 px face, with no line under it, so
+    // the well's rows read as one block.
     let button_style = format!(
-        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; border-top: {separator}; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: {TREE_LEAF_ROW_HEIGHT}px; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {NESTED_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     let number = number_cell(&row.cells);
@@ -202,19 +194,6 @@ fn well_radii(edge: WellEdge) -> String {
         WellEdge::First => format!("{r}px {r}px 0px 0px"),
         WellEdge::Middle => "0px".to_owned(),
         WellEdge::Last => format!("0px 0px {r}px {r}px"),
-    }
-}
-
-/// The well's top-edge line (design D3, D6): the 1 px darker shade on the
-/// well's first row, inside the segment's height so the row's height holds it.
-fn well_shade(edge: WellEdge) -> String {
-    if matches!(edge, WellEdge::Only | WellEdge::First) {
-        format!(
-            "border-top: {WELL_RULE_PX}px solid {};",
-            canvas_var("tree-well-shade")
-        )
-    } else {
-        String::new()
     }
 }
 
