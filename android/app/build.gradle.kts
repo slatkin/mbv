@@ -4,8 +4,8 @@ plugins {
 
 android {
     namespace = "io.github.slatkin.mbvspike"
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    compileSdk = 37
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "io.github.slatkin.mbvspike"
