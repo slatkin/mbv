@@ -43,6 +43,8 @@ class ProbeActivity : Activity(), ServiceConnection {
     }
 
     override fun onDestroy() {
+        surfaceView.holder.removeCallback(surfaceCallback)
+        binder = null
         unbindService(this)
         super.onDestroy()
     }
