@@ -76,15 +76,21 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let fill = ef_var(EfToken::Bg1);
     let host_style = row_host_style(fill, 0.0);
 
+    // The strip (design D4): the 2 px gap above the band in the level's own
+    // tone, outside the hover host so the hover host and its hover controls
+    // span only the 30 px raised band rather than jutting into the gap above
+    // it.
+    let strip_style = format!(
+        "height: 100%; box-sizing: border-box; padding-top: {BAND_GAP_TOP_PX}px; background: {};",
+        ef_var(EfToken::Bg0),
+    );
+
     // The button box (design D4): the band's own fill, carried by the button
     // itself rather than by the box under it, so the shared hover veil keeps
     // showing over the whole band (the stylesheet paints it on the row button)
-    // while the band still paints raised. The 2 px gap above the band is the
-    // button's top border in the level's tone, so the band's own colour starts
-    // one gap down and ends at the row's bottom edge. No divider, no rail.
+    // while the band still paints raised. No divider, no rail.
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-top: {BAND_GAP_TOP_PX}px solid {}; border-radius: 0; text-align: left; cursor: pointer; background: {fill};",
-        ef_var(EfToken::Bg0),
+        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: {fill};"
     );
 
     // The band box (design D4): the chevron, the label, and the count, on the
@@ -137,43 +143,46 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let row_class = face_class(row.expandable);
     rsx! {
         div {
-            class: "row-hover-host row-hover-row",
-            style: "{host_style}",
-            button {
-                "type": "button",
-                class: "{row_class}",
-                style: "{button_style}",
-                onclick: move |event: MouseEvent| press.call(event),
-                ondoubleclick: move |_| double.call(()),
-                oncontextmenu: move |event: MouseEvent| context.call(event),
-                onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
-                ..row_markers(row, state),
-                div {
-                    style: "{box_style}",
-                    span {
-                        class: "flex-none",
-                        style: "display: flex; align-items: center;",
-                        "data-band-chevron": "{mark}",
-                        {glyph}
-                    }
-                    Truncate {
-                        text: label.clone(),
-                        class: "min-w-0",
-                        css: label_css,
-                        style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
-                        attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
-                    }
-                    if let Some(count) = count {
+            style: "{strip_style}",
+            div {
+                class: "row-hover-host row-hover-row",
+                style: "{host_style}",
+                button {
+                    "type": "button",
+                    class: "{row_class}",
+                    style: "{button_style}",
+                    onclick: move |event: MouseEvent| press.call(event),
+                    ondoubleclick: move |_| double.call(()),
+                    oncontextmenu: move |event: MouseEvent| context.call(event),
+                    onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
+                    ..row_markers(row, state),
+                    div {
+                        style: "{box_style}",
                         span {
                             class: "flex-none",
-                            style: "{count_css}",
-                            "data-list-trailing": "{count}",
-                            "{count}"
+                            style: "display: flex; align-items: center;",
+                            "data-band-chevron": "{mark}",
+                            {glyph}
+                        }
+                        Truncate {
+                            text: label.clone(),
+                            class: "min-w-0",
+                            css: label_css,
+                            style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
+                            attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
+                        }
+                        if let Some(count) = count {
+                            span {
+                                class: "flex-none",
+                                style: "{count_css}",
+                                "data-list-trailing": "{count}",
+                                "{count}"
+                            }
                         }
                     }
                 }
+                {actions}
             }
-            {actions}
         }
     }
 }

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 use blitz_dom::Document as _;
+use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
@@ -24,7 +25,7 @@ use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
 use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::list_states::{ListState, ListStates, PaintedLayout};
-use crate::window::test_fixture::{marked_texts, marked_values, poll_until_idle};
+use crate::window::test_fixture::{MountedBoxes, marked_texts, marked_values};
 
 use super::super::super::heights::library_heights;
 use super::super::geometry::TREE_BAND_ROW_HEIGHT;
@@ -336,7 +337,8 @@ fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
 }
 
 /// The band's row through the shared row host, with the band painter painting
-/// it: the tree's level, one row.
+/// it: the tree's level, one row inside a box of the band's layout height and
+/// the stylesheet's hover-host positioning rules.
 fn band_root() -> Element {
     let sink = ListSink::new(
         list_id(),
@@ -344,23 +346,35 @@ fn band_root() -> Element {
         Callback::new(|key: GuiRowKey| key),
     );
     rsx! {
-        RowHost::<TreeExtra> {
-            row: band_row(),
-            state: RowState {
-                open: Some(true),
-                ..RowState::default()
-            },
-            height: TREE_BAND_ROW_HEIGHT,
-            sender: sink.sender(),
+        style {
+            "html, body {{ margin: 0; padding: 0; }} \
+             .row-hover-host {{ position: relative; }} \
+             .row-hover-actions {{ display: flex; position: absolute; top: 0; right: 0; bottom: var(--row-divider, 0px); z-index: 1; align-items: center; }}"
+        }
+        div {
+            style: "height: {TREE_BAND_ROW_HEIGHT}px;",
+            RowHost::<TreeExtra> {
+                row: band_row(),
+                state: RowState {
+                    open: Some(true),
+                    ..RowState::default()
+                },
+                height: TREE_BAND_ROW_HEIGHT,
+                sender: sink.sender(),
+            }
         }
     }
 }
 
-/// The painted band, after its first build settled.
+/// The painted band, after its first build settled and laid out.
 fn band_document() -> DioxusDocument {
-    let mut doc = DioxusDocument::new(VirtualDom::new(band_root), DocumentConfig::default());
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = DioxusDocument::new(VirtualDom::new(band_root), config);
     doc.initial_build();
-    poll_until_idle(&mut doc);
+    doc.lay_out();
     doc
 }
 
@@ -428,5 +442,20 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
     assert!(
         !band_button_style(&doc).contains("border-bottom"),
         "the band painted a divider"
+    );
+    // Regression (band hover chevron jutted 2 px above the raised band into the
+    // top gap while aligning at the bottom): the hover actions box must span
+    // the 30 px raised band, never the 2 px gap above it.
+    let (_, button_y, _, button_h) = doc.box_rect("data-list-row=\"collection\"");
+    let (_, actions_y, _, actions_h) = doc.box_rect("data-row-hover-actions");
+    assert_eq!(
+        (actions_y, actions_h),
+        (button_y, button_h),
+        "the band's hover actions box did not match the raised band's vertical bounds"
+    );
+    assert_eq!(
+        (button_y, button_h),
+        (2.0, TREE_BAND_ROW_HEIGHT - 2.0),
+        "the raised band did not sit below its 2 px top gap"
     );
 }
