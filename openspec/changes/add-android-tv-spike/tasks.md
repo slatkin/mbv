@@ -14,12 +14,12 @@ The live run on the device is acceptance testing. It is not a task here (design 
   `gradle/wrapper/gradle-wrapper.properties` with `distributionUrl` for Gradle 9.9.3.
   Verify: `./gradlew --version` in `android/` prints Gradle 9.9.3 and `make editorconfig`
   passes.
-- [ ] 1.3 Write `android/app/build.gradle.kts`: namespace and application id
+- [x] 1.3 Write `android/app/build.gradle.kts`: namespace and application id
   `io.github.slatkin.mbvspike`, `compileSdk` 35, `targetSdk` 35, `minSdk` 26, build-tools
   `35.0.0`, Java 17, and the one dependency `dev.jdtech.mpv:libmpv:1.1.0`. Verify:
   `./gradlew :app:dependencies` resolves libmpv 1.1.0 from Maven Central. If it asks for a
   newer platform or build-tools, install them with `sdkmanager` (design Risks).
-- [ ] 1.4 Add `.gitignore` for `android/` (`build/`, `.gradle/`, `local.properties`) and
+- [x] 1.4 Add `.gitignore` for `android/` (`build/`, `.gradle/`, `local.properties`) and
   the `make android-apk` target in `Makefile`, running
   `./gradlew --console=plain :app:assembleDebug` in `android/`. Add it to `.PHONY`, not to
   `checks`, `test`, or `release`. Verify: `make -n android-apk` prints that command.
