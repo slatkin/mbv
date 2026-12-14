@@ -8,7 +8,10 @@
 //! the open album ids from the last in-view report the tree painted
 //! (`gui-component-architecture`), and Shows takes the open series and seasons
 //! from the same kind of report, which the tree keeps current on each scroll.
-//! No refresh starts a load for an open row out of view.
+//! No refresh starts a load for an open row out of view. A series the tree
+//! flattens into its one empty season paints no open control and so no report
+//! names it, so a Shows refresh reloads that series' detail and that season
+//! itself, or a second season or a new episode never appears.
 //!
 //! The reused paths keep their own failure reporting: a failed refresh keeps
 //! the content the destination paints, and each path keeps its published
@@ -233,8 +236,8 @@ fn refresh_music(
 }
 
 /// Refresh the Shows destination (design D7): the series roots' in-place
-/// refresh and the open rows' stale marks, and the Recent, Upcoming, and
-/// Favourites lists.
+/// refresh and the open rows' stale marks, the flattened one-season rows'
+/// own reload, and the Recent, Upcoming, and Favourites lists.
 fn refresh_shows(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     for member in emby_aggregate::scope_members(app, gui, lib_idx) {
         app.refresh_lib(member);
@@ -245,7 +248,52 @@ fn refresh_shows(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     }
     favourites::refetch_favourites(app, gui, lib_idx);
     mark_open_shows_rows_stale(app, gui, lib_idx);
+    refetch_flattened_empty_seasons(app, gui, lib_idx);
     shows_open_loads::pump_shows_open_loads(app, gui);
+}
+
+/// Reload the series the tree flattens and no in-view report can name (design
+/// D9): a series whose cached detail holds exactly one season, with that
+/// season's episode list landed empty, paints no open control (spec "A series
+/// whose one season is known to hold no episode SHALL show no open control"),
+/// so its row is never open and never reported. Nothing else would reload it,
+/// and a second season or a new episode would never appear, so the refresh
+/// reloads the detail and that season itself.
+fn refetch_flattened_empty_seasons(app: &mut App, gui: &GuiClientState, lib_idx: usize) {
+    for (series_id, season_id) in flattened_empty_seasons(app, gui, lib_idx) {
+        app.mark_series_detail_stale(&series_id);
+        app.mark_series_season_stale(&series_id, &season_id);
+        app.refetch_series_detail(&series_id);
+        app.refetch_series_season_episodes(series_id, season_id);
+    }
+}
+
+/// The `(series_id, season_id)` pairs a Shows refresh reloads with no report:
+/// each series of `lib_idx` whose cached detail holds exactly one season whose
+/// episode list landed empty. A season whose list has not landed, and a series
+/// whose detail holds another season, names nothing, because neither is the
+/// flattened row the refresh cannot reach.
+fn flattened_empty_seasons(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> Vec<(String, String)> {
+    emby_aggregate::scope_members(app, gui, lib_idx)
+        .into_iter()
+        .filter_map(|member| app.emby_library_level(member))
+        .flat_map(|level| level.items.iter())
+        .filter(|item| item.item_type == "Series")
+        .filter_map(|item| {
+            let detail = app.series_detail(&item.id)?;
+            let [season] = detail.seasons.as_slice() else {
+                return None;
+            };
+            let episodes = detail.episodes.get(&season.id)?;
+            episodes
+                .is_empty()
+                .then(|| (item.id.clone(), season.id.clone()))
+        })
+        .collect()
 }
 
 /// Mark the open Shows rows the last in-view report names stale (design D7,

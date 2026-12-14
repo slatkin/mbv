@@ -371,6 +371,66 @@ fn a_shows_refresh_marks_the_reported_series_stale_and_no_other() {
     );
 }
 
+/// A Shows refresh reloads the detail and the one season of a series whose
+/// season landed with no episode (design D9, spec "A series whose one season is
+/// known to hold no episode SHALL show no open control"): the tree flattens
+/// that series into its season and paints no open control, so the row is never
+/// open and no in-view report names it, and the refresh is the only path that
+/// can reveal a second season or a new episode. A one-season series whose list
+/// has not landed keeps its open control, so the report path reloads it and the
+/// refresh leaves it alone.
+#[test]
+fn a_shows_refresh_reloads_a_flattened_series_whose_one_season_landed_empty() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = shows_app(&http);
+    app.edit_library_level_for_test(0, 0, |level| {
+        level.items = vec![
+            item("series-empty", "Empty Season", "Series"),
+            item("series-unlanded", "Unlanded Season", "Series"),
+        ];
+    });
+    app.seed_series_detail_for_test(
+        "series-empty",
+        SeriesDetail {
+            seasons: vec![item("season-empty", "Season 1", "Season")],
+            episodes: std::collections::HashMap::from([("season-empty".to_string(), Vec::new())]),
+        },
+    );
+    app.seed_series_detail_for_test(
+        "series-unlanded",
+        SeriesDetail {
+            seasons: vec![item("season-unlanded", "Season 1", "Season")],
+            episodes: std::collections::HashMap::new(),
+        },
+    );
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        },
+    );
+
+    assert!(
+        app.series_detail_stale("series-empty"),
+        "the flattened series reloads its detail, so a second season can appear"
+    );
+    assert!(
+        app.series_season_stale("series-empty", "season-empty"),
+        "the flattened series reloads its only season, so a new episode can appear"
+    );
+    assert!(
+        app.series_detail_loading("series-empty")
+            && app.series_season_loading("series-empty", "season-empty"),
+        "the flattened series' reload starts on the refresh"
+    );
+    assert!(
+        !app.series_detail_stale("series-unlanded"),
+        "a one-season series whose list has not landed keeps its open control and starts no load here"
+    );
+}
+
 /// An aggregate plain Library refresh refetches each checked member's root
 /// store and leaves an unchecked member alone (change `aggregate-libraries`
 /// design D4): the visible union is kept current for every member it paints.
