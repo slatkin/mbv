@@ -22,7 +22,6 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiPinCommand;
-use crate::startup_mark;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
 use crate::window::clock::Clock;
@@ -34,6 +33,7 @@ use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
 use crate::window::video_route::{Dock, VideoRoute, VideoStage};
+use crate::{startup_mark, startup_marks};
 use attributes::{redock_attributes, startup_attributes};
 use blitz_dom::{BaseDocument, Document as _, StyleThreading};
 use blitz_shell::{
@@ -343,6 +343,39 @@ impl MbvApplication {
             .unbounded_send(WindowEvent::PinCommitted { pinned });
     }
 
+    /// The shell resumes the window here, and the call blocks: the surface, the
+    /// GPU adapter and device, and the renderer's pipelines.
+    fn resume_shell_windows(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.inner.can_create_surfaces(event_loop);
+        if !self.first_frame_logged {
+            startup_mark!("gui.startup.renderer", "the GPU renderer is started");
+        }
+    }
+
+    fn mark_first_redraw(&self) {
+        if !self.first_frame_logged {
+            startup_mark!("gui.startup.redraw", "the first redraw request arrived");
+        }
+    }
+
+    fn mark_first_frame(&mut self) {
+        if !self.first_frame_logged {
+            self.first_frame_logged = true;
+            startup_mark!("gui.startup.first_frame", "the first frame is presented");
+            startup_marks::presented();
+        }
+    }
+
+    /// The shell's own events. It paints the window once when the renderer is
+    /// ready, before any redraw request, so that paint has its own mark.
+    fn handle_shell_event(&mut self, event_loop: &dyn ActiveEventLoop, event: BlitzShellEvent) {
+        let resumed = matches!(event, BlitzShellEvent::ResumeReady { .. });
+        self.inner.handle_blitz_shell_event(event_loop, event);
+        if resumed && !self.first_frame_logged {
+            startup_mark!("gui.startup.first_paint", "the first paint is submitted");
+        }
+    }
+
     /// Answer a `ShellCommand` (design D5): `CloseCurrent` closes the current
     /// window through the shell's own `CloseWindow`, which exits the loop when
     /// no window remains.
@@ -441,12 +474,7 @@ impl ApplicationHandler for MbvApplication {
             let config = WindowConfig::with_attributes(pending.doc, pending.renderer, attributes);
             startup_mark!("gui.startup.window", "the first window opens");
             let mut window = View::init(config, event_loop, &self.inner.proxy);
-            // The surface, the GPU device, and the renderer's pipelines are up:
-            // this mark is what a cold driver cache stretches.
-            startup_mark!(
-                "gui.startup.renderer",
-                "the window surface and renderer are ready"
-            );
+            startup_mark!("gui.startup.window_created", "the window is created");
             let winit_window = Arc::clone(&window.window);
             let renderer = window.renderer.clone();
             let window_id = window.window_id();
@@ -483,7 +511,7 @@ impl ApplicationHandler for MbvApplication {
             self.inner.windows.insert(window_id, window);
         }
 
-        self.inner.can_create_surfaces(event_loop);
+        self.resume_shell_windows(event_loop);
     }
 
     fn window_event(
@@ -517,6 +545,7 @@ impl ApplicationHandler for MbvApplication {
         // moves, sizes, or hides the video surface, so the box and the video
         // change in the frame the redraw presents.
         if redraw && self.current_window == Some(window_id) {
+            self.mark_first_redraw();
             self.follow_video_stage(window_id);
         }
         // The source's `event_handlers.apply_event` would run here; this copy
@@ -529,10 +558,7 @@ impl ApplicationHandler for MbvApplication {
         if redraw && self.current_window == Some(window_id) {
             self.redock_guard.clear();
             self.offer_video_route_when_ready();
-            if !self.first_frame_logged {
-                self.first_frame_logged = true;
-                startup_mark!("gui.startup.first_frame", "the first frame is presented");
-            }
+            self.mark_first_frame();
         }
         if focused_out {
             let _ = self.events.unbounded_send(focus_lost(self.redock_guard));
@@ -577,7 +603,7 @@ impl ApplicationHandler for MbvApplication {
                         self.stop_video_route_on_daemon_lost();
                     }
                 }
-                event => self.inner.handle_blitz_shell_event(event_loop, event),
+                event => self.handle_shell_event(event_loop, event),
             }
         }
     }

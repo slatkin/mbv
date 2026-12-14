@@ -151,6 +151,7 @@ fn main() {
         &mbv_core::applog::LogSpec::default(),
     );
     startup_mark!("gui.startup.begin", "the app log is installed");
+    startup_marks::watch_for_stall();
     // The window channel (D4): the core thread's sinks push into it, and the
     // root's drain task reads it. Once the window has closed, an event has no
     // reader, so a failed send is expected.

@@ -100,13 +100,16 @@ handshake refuses an Owner with a different build id.
   before the core thread spawns, so the Owner never sees it (its spawn strips
   it too, `owner_link/start.rs`). Set `WAYLAND_SOCKET` only here, and never
   after the event loop exists.
-- A launch logs seven `gui.startup.*` marks through `src/startup_marks.rs`, one
-  per phase (`begin`, `event_loop`, `run_app`, `window`, `renderer`,
-  `initial_build`, `first_frame`), each with `elapsed_ms` since `main`'s first
+- A launch logs ten `gui.startup.*` marks through `src/startup_marks.rs`, one
+  per phase (`begin`, `event_loop`, `run_app`, `window`, `window_created`,
+  `initial_build`, `renderer`, `first_paint`, `redraw`, `first_frame`), each with `elapsed_ms` since `main`'s first
   statement. They
   are the only measurement of the window half's launch: everything between
   `begin` and `first_frame` is otherwise silent. Keep them one-shot, and add a
-  mark rather than a timer when the launch needs another phase.
+  mark rather than a timer when the launch needs another phase. The same module
+  logs the program file's age and, while a launch over 1 s has no frame, a
+  `no frame yet` sample of the main thread (`state`, `wchan`, `cpu_ms`,
+  `major_faults`) each 500 ms.
 - A saved pinned launch opens the Pinned window pinned: `open_startup_pin`
   (`src/window/pin/start.rs`) arms the host in `can_create_surfaces`, before
   `View::init`, and the root's first build reads the accepted flag. A refusal
