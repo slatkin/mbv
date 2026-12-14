@@ -671,6 +671,27 @@ fn an_open_season_of_a_cached_series_starts_its_episode_fetch() {
     );
 }
 
+/// A report naming only a one-season series starts that season's episode load
+/// once the detail lands (change `tree-list-visual-hierarchy` design D9): the
+/// tree flattens such a series into the season's episodes, so no season row is
+/// painted to report, and the landing's own pump starts the season.
+#[test]
+fn a_report_naming_a_one_season_series_starts_its_season_after_the_detail_lands() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    respond_with_series_seasons(&http, &["season-1"]);
+    respond_with_season_episodes(&http, &["season-1"]);
+    let mut app = tv_app(&http);
+
+    report_open_series(&mut app, &["series-a"]);
+    land_through_gui(&mut app);
+
+    assert!(
+        app.series_season_loading("series-a", "season-1"),
+        "the flattened series' one season loads when its detail lands"
+    );
+}
+
 /// A failed in-view detail load caches nothing and starts no retry until the
 /// next report (PR 1065 review, finding 1): the failure raises no
 /// `SeriesContentChanged` effect, so a sustained outage retries no open row

@@ -103,6 +103,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
 /// The open parent rows the list paints in view (`gui-component-architecture`,
 /// the tree carrier): the open series rows' and open season rows' Service ids,
 /// which the core's bounded in-view loader loads and a refresh reloads.
+///
+/// An open series that paints with exactly one season reports that season too
+/// (design D9): the tree flattens it, so the series row stands for the season
+/// and no season row is painted to name it, and a refresh must still reload the
+/// episodes under it.
 fn open_rows_in_view(
     lib_idx: usize,
     list: &GuiShowsProjection,
@@ -119,6 +124,9 @@ fn open_rows_in_view(
         for node in nodes {
             if painted(series_row_id(branch, &node.id)) {
                 series.push(node.id.clone());
+                if let [season] = node.seasons.as_slice() {
+                    seasons.push((node.id.clone(), season.id.clone()));
+                }
             }
             for season in &node.seasons {
                 if painted(season_row_id(branch, &node.id, &season.id)) {

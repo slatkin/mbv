@@ -101,6 +101,12 @@ impl GuiCore {
 /// The seasons the Hero shows start last, from the cached detail alone: they
 /// need no report, so every season of a shown series loads in any Shows view,
 /// and the seasons of the open tree rows and of the Hero share one budget.
+///
+/// An open series whose cached detail holds exactly one season reports no
+/// season row, because the projection flattens it into that season's episodes
+/// (design D9). It loads that season's episodes as if the `(series_id,
+/// season_id)` pair were reported, after its detail lands: the detail's landing
+/// runs this pump again, so no window report is needed.
 pub(crate) fn pump_shows_open_loads(app: &mut App, gui: &mut GuiClientState) {
     let Some(lib_idx) = active_shows_library(app) else {
         return;
@@ -135,13 +141,32 @@ pub(crate) fn pump_shows_open_loads(app: &mut App, gui: &mut GuiClientState) {
             gui.shows_open_series_loads.insert(series_id.clone());
         }
     }
-    for (series_id, season_id) in &report.seasons {
+    let flattened = flattened_seasons(app, &report.series);
+    for (series_id, season_id) in report.seasons.iter().chain(&flattened) {
         if in_flight_loads(gui) >= SHOWS_OPEN_LOAD_LIMIT {
             return;
         }
         start_season_load(app, gui, series_id, season_id);
     }
     start_hero_season_loads(app, gui, lib_idx);
+}
+
+/// The seasons a flattened one-season series stands for (design D9): each open
+/// series whose cached detail holds exactly one season loads that season's
+/// episodes, as if its own `(series_id, season_id)` pair were reported. A
+/// series whose detail has not landed names no season here; the landing runs
+/// the pump again, so the season starts on that pass.
+fn flattened_seasons(app: &App, series: &[String]) -> Vec<(String, String)> {
+    series
+        .iter()
+        .filter_map(|series_id| {
+            let detail = app.series_detail(series_id)?;
+            let [season] = detail.seasons.as_slice() else {
+                return None;
+            };
+            Some((series_id.clone(), season.id.clone()))
+        })
+        .collect()
 }
 
 /// Start the seasons the Hero's shown series misses (change
