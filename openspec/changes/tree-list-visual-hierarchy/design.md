@@ -145,7 +145,7 @@ It copies the parts of `host.rs::flat` a tree root uses: `row_thumb`, `flat_titl
 
 **`tree/branch.rs`.** It is one 30 px line inside the well. The strip is `height: 100%; box-sizing: border-box; padding: {top}px 0 {bottom}px {inset}px; background: var(--ef-bg0)` (inset = 30 or 14). Inside it, a `--ef-bg-dim` segment holds the button. The segment has padding 0 14, gap 10, the 14 px swatch with radius 3, the `Truncate` title at 13 px (open: `--canvas-heading` at weight 500, closed: `--canvas-text` at 400), and `facts_line(cells, open)` at the right end in mono 11 px `--ef-grey0`. The facts line still comes from `facts_line`, so `1998 · 12 tracks` and `12 episodes` read as before, on one line. The state chevron (`state_mark`) and `TreeRail` are removed. The mockup's chip rows show no chevron, and the open state shows through the title tone and weight, as today. The hover Expand/collapse control stays. `SWATCH_X`, `SWATCH_TEXT_GAP_PX`, and `FACTS_FONT_PX`'s facts-under-title layout are removed, and `SWATCH_PX` becomes 14.
 
-The bottom 4 px of the last well row is `--ef-bg0`. The strip paints that part by giving the segment a height of `30 + 4 (+4 on First/Only)` and leaving the strip's last 4 px as `--ef-bg0`. The same rule applies to the leaf.
+The bottom 4 px of the last well row is `--ef-bg0`. The strip paints that part by giving the segment a height of `30 + 4 (+4 on Last/Only)` and leaving the strip's last 4 px as `--ef-bg0`. The same rule applies to the leaf.
 
 **`tree/leaf.rs`.** The same strip and segment. The segment has no radius, no shade, no lip, and no inner rule. Inside the button: padding-left `14 + (under_branch ? 24 : 0)`, padding-right 14, gap 10, the index (`cells.number`) in mono 11 px `--ef-grey0`, 18 px wide, left-aligned, a tree-local copy rather than the shared `number_cell` (which the Workspace also uses). Then the title at 13 px (`leaf_title`, unchanged play look), then the trail with the duration in mono 11 px, `--ef-grey0` at rest and `trail_tone` with a play state. A playlist item carries no number and no trailing text, so it paints the title alone. The clip (`overflow-hidden`) is no longer needed and is removed.
 
@@ -213,6 +213,20 @@ The bottom 4 px of the last well row is `--ef-bg0`. The strip paints that part b
 - *Leaf well (GUI)*: widen it to "the recessed block under an open top-level row that holds its branch rows and its leaf rows". Keep `_Avoid_: tray`.
 - *Tree list*: replace "the group carries a rail at its left edge" with the surface rule (raised band, flat row, *Leaf well*), and add the one-child rule.
 - *Branch swatch (GUI)*: unchanged text (it already avoids "chip").
+
+## Facts the code corrected
+
+Recorded after implementation (task 1.6). Each item is what the code does, where it differs from the decisions above.
+
+**D9, Shows.** The flattened series row takes its open control from its one season: `shows_projection/neutral/rows.rs::push_series` passes `opens_to_episodes(season)` as the row's `expandable`. A series whose one season landed with no episode therefore paints no open control. It is never open, so no in-view report names it, and no load path runs for it again. Shows Refresh therefore reloads that series' detail and that season itself, in `gui_library/refresh.rs::refetch_flattened_empty_seasons`, beside the report the other open rows still use.
+
+**D9, Music.** The flattened artist row is expandable in every state: `music/neutral/tree.rs::artist_row` sets `expandable: true` for the one-album case as well. An open one-album artist row is therefore always reportable, and Refresh reloads its album through the in-view report alone (`music/resolve.rs::open_rows_in_view`). Music needs no direct reload path, unlike Shows.
+
+**D2, D7 geometry.** The well segment is `TREE_BRANCH_ROW_HEIGHT` or `TREE_LEAF_ROW_HEIGHT` (30) plus 4 px on a run's last row only (`WellEdge::Last` and `Only`), which is the well fill under the row's line. The strip's bottom padding is `WELL_GAP_BOTTOM_PX - 4`. The gap above a run's first row is the strip's own `--ef-bg0` top padding. `tree/branch.rs` and `tree/leaf.rs` both do this.
+
+**D7, branch facts line.** The facts line cuts with an ellipsis and takes at most 50% of the row: it is a `Truncate` with `flex-shrink: 1; min-width: 0; max-width: 50%` (`tree/branch.rs::FACTS_FLEX_CSS`). The title keeps the other half.
+
+**D4, band fill.** The band's fill sits on the row button, not on the box under it. The 2 px gap above the band is the button's `border-top` in `--ef-bg0`, so the shared hover veil shows over the whole band (`tree/band.rs`).
 
 ## Risks / Trade-offs
 
