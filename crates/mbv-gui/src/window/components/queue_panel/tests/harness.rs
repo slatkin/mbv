@@ -184,7 +184,7 @@ pub(super) fn row_menu() -> GuiOverlayFrame {
         cursor: 1,
         entries: vec![
             entry("Play now", Some("Enter"), false),
-            entry("Mark watched", Some("w"), false),
+            entry("Mark played", Some("w"), false),
             entry("Go to episode", Some("g"), false),
             entry("Remove from queue", Some("dd"), true),
         ],

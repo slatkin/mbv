@@ -709,7 +709,7 @@ The queue header SHALL hold only what the requirement "The queue header holds th
 #### Scenario: The row menu opens
 
 - **WHEN** the user right-clicks the row or its hover Play control
-- **THEN** the menu opens with Play now (`⏎`), Mark watched (`w`), Go to episode (`g`), Shuffle, Remove from queue (`dd`), and Clear queue (`c`)
+- **THEN** the menu opens with Play now (`⏎`), Mark played (`w`), Go to episode (`g`), Shuffle, Remove from queue (`dd`), and Clear queue (`c`)
 - **AND** the menu shows no Play next entry
 
 #### Scenario: The destructive entry is distinct

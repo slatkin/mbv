@@ -51,11 +51,11 @@ impl GuiCore {
         {
             let (label, action) = if App::context_menu_play_state(item) {
                 (
-                    "Mark unwatched",
+                    "Mark unplayed",
                     ContextAction::MarkUnplayed(item.id.clone()),
                 )
             } else {
-                ("Mark watched", ContextAction::MarkPlayed(item.id.clone()))
+                ("Mark played", ContextAction::MarkPlayed(item.id.clone()))
             };
             entries.push(ContextMenuEntry {
                 label,

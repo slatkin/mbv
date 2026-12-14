@@ -254,7 +254,7 @@ fn row_context_menu_request_opens_the_row_menu_with_hints() {
         labels,
         vec![
             "Play now",
-            "Mark watched",
+            "Mark played",
             "Go to episode",
             "Remove from queue",
             "Clear queue"
