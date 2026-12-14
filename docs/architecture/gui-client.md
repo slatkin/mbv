@@ -2581,13 +2581,15 @@ the pressed season's section once.
 ### The top-level Library row and its art
 
 `RowHost`
-(`crates/mbv-gui/src/window/components/list/host.rs`) is the one row painter of
-every list, and the three GUI trees — the Music artist→album→track tree, the
+(`crates/mbv-gui/src/window/components/list/host.rs`) is the one row host of
+every list: it paints the row's cell box, its markers, and its handlers, and a
+level's sealed `paint_row` hook takes a row's own look. The three GUI trees —
+the Music artist→album→track tree, the
 Shows section→series→season→episode tree, and the Playlists playlist→item tree —
 are one TREE level over LIST BASE. Their rows are neutral `GuiListRowFrame`s
 whose role is `Collection`, `Root`, `Branch`, or `Leaf`, beside the level's
 `Heading`, `Spacer`, and `Field` rows. The host paints the structural rows, and
-the level paints its own four roles through its sealed `paint_row` hook:
+the level paints its own four roles through that hook:
 `band()` (`list/library/tree/band.rs`) for a top-level row, `root()`
 (`tree/root.rs`) for a row one level under it, `branch()` (`tree/branch.rs`)
 for a row in the well that opens, and `leaf()` (`tree/leaf.rs`) for a row in the
@@ -2615,18 +2617,24 @@ Podcasts, and Feeds, and a flat list's rows at depth 0. The row is 56 px high
 with square corners, an 8 px inline padding, a 12 px gap, and a 1 px
 `--canvas-border` divider under it; the viewport's shell
 (`list/viewport/shell.rs`) paints the matching rule over the list's first row
-where a level asks for one. A tree paints its own rows instead (`tree/band.rs`,
-`tree/root.rs`), at its own heights — a 32 px band, a 44 px root — and it paints
-no divider under any of them.
+where a level asks for one. A tree paints its own rows instead
+(`tree/band.rs`, `tree/root.rs`, `tree/branch.rs`, `tree/leaf.rs`), at its own
+heights: a 32 px band, a 44 px root, a 30 px branch and a 30 px leaf, plus the
+well's 4 px above its first row and 8 px below its last, and a 12 px spacer
+between two groups of rows. A tree paints no divider under any of them.
 
-The thumb is a 72 × 40 box on `--canvas-well`: a landscape image cover-fills
-it, a square or portrait image shows whole at the box's height, centred, on no
-fill, with rounded corners, and a row with
-no image paints the media kind's `EighthNotes` or `MonitorPlay` icon on
-`--canvas-muted`. The row's resume percent paints in 3 px along the box's
+A flat row's thumb is the 72 × 40 box of the Compact layout, on
+`--canvas-well` (`host/thumb.rs`'s `row_thumb`), or the item's own shape in the
+Large layout: 64 × 96 for video and 96 × 96 for audio. A landscape image
+cover-fills the Compact box, a square or portrait image shows whole at the box's
+height, centred, on no fill, with rounded corners, and a Large box always
+cover-fills. A row with no image paints the media kind's `EighthNotes` or
+`MonitorPlay` icon on `--canvas-muted`. A tree root's thumb is the tree's own
+58 × 32 box (`tree_row_thumb`), which always cover-fills the image whatever
+shape it was fetched in. The row's resume percent paints in 3 px along the box's
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
-paints a progress run under itself. A top-level tree node — a Music collection row
-or a Shows series row — also names its open state (`gui-tree-double-click`
+paints a progress run under itself. A top-level tree node — a Music collection
+row or a Shows series row — also names its open state (`gui-tree-double-click`
 design D1 to D3). A press on a tree parent row picks it and opens or closes
 nothing; its double-click opens the row when it is closed and closes it when
 it is open, and plays nothing. A double-click on a leaf row still plays the
