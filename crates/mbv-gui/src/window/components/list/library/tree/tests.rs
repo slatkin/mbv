@@ -11,7 +11,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
+use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
@@ -21,15 +23,18 @@ use crate::bridge::frame::list::{
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::host::{RowHost, SubtreeFacts};
 use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
-use crate::window::components::list::{ListRow, ListSink};
+use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDraft};
+use crate::window::test_fixture::poll_until_idle;
 
 use super::super::heights::library_heights;
+use super::geometry::TREE_ROOT_ROW_HEIGHT;
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::{Collections, collections, parent_index};
-use super::{TreeExtra, intent_sink, rename_cells, settle_anchor};
+use super::{TreeExtra, WellInset, intent_sink, rename_cells, settle_anchor};
 use crate::window::components::list::RowMotion;
 
 mod collection;
@@ -760,5 +765,96 @@ fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
     assert!(
         leaving > 0.0 && (shift - leaving).abs() < 0.01,
         "the rows closing above would move the opened row: {shift} for {leaving}"
+    );
+}
+
+/// A tree root's row: the row the tree's level 1 paints, with the inset fact
+/// the walk records on it.
+fn root_row(inset: WellInset, name: &str) -> ListRow<GuiRowKey, TreeExtra> {
+    let frame = role_row(name, GuiRowRole::Root, 1, true);
+    ListRow::from_frame(
+        frame,
+        TreeExtra::Item {
+            sibling: None,
+            well: None,
+            inset,
+            under_branch: false,
+        },
+    )
+}
+
+/// The tree's two kinds of root in one host: the row under a band, and the row
+/// of a tree that has no band.
+fn roots_root() -> Element {
+    let sink = ListSink::new(
+        list_id(),
+        Callback::new(|_: GuiListIntent| {}),
+        Callback::new(|key: GuiRowKey| key),
+    );
+    rsx! {
+        div {
+            RowHost::<TreeExtra> {
+                row: root_row(WellInset::Banded, "show"),
+                state: RowState::default(),
+                subtree: SubtreeFacts::default(),
+                height: TREE_ROOT_ROW_HEIGHT,
+                sender: sink.sender(),
+            }
+            RowHost::<TreeExtra> {
+                row: root_row(WellInset::Top, "playlist"),
+                state: RowState::default(),
+                subtree: SubtreeFacts::default(),
+                height: TREE_ROOT_ROW_HEIGHT,
+                sender: sink.sender(),
+            }
+        }
+    }
+}
+
+/// The painted roots, after their first build settled.
+fn roots_document() -> DioxusDocument {
+    let mut doc = DioxusDocument::new(VirtualDom::new(roots_root), DocumentConfig::default());
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The `style` of every root row's button, in document order.
+fn root_button_styles(doc: &DioxusDocument) -> Vec<String> {
+    let dom = doc.inner();
+    let buttons = dom
+        .query_selector_all("[data-list-row=\"root\"]")
+        .expect("the selector is valid");
+    buttons
+        .into_iter()
+        .map(|id| {
+            dom.get_node(id)
+                .and_then(|node| node.attr("style".into()))
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// Contract (change `tree-list-visual-hierarchy` design D1, D2, D6): a root
+/// indents by its own inset — 30 px under a band, 14 px at depth 0 — and no root
+/// paints a divider.
+#[test]
+fn a_root_indents_by_its_inset_and_paints_no_divider() {
+    let styles = root_button_styles(&roots_document());
+    assert_eq!(styles.len(), 2, "the tree painted no pair of root rows");
+    assert!(
+        styles[0].contains("padding: 0 14px 0 30px;"),
+        "the root under a band painted no level-1 indent: {}",
+        styles[0]
+    );
+    assert!(
+        styles[1].contains("padding: 0 14px 0 14px;"),
+        "the depth-0 root painted no tree inset: {}",
+        styles[1]
+    );
+    assert!(
+        styles.iter().all(|style| !style.contains("border-bottom")),
+        "a root painted a divider: {styles:?}"
     );
 }

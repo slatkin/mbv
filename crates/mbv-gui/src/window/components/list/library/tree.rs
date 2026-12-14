@@ -70,6 +70,7 @@ mod leaf;
 mod motion;
 mod paint;
 mod pinned;
+mod root;
 mod rows;
 mod write;
 
@@ -146,6 +147,17 @@ impl WellInset {
     pub(super) fn of(depth: usize) -> Self {
         if depth >= 1 { Self::Banded } else { Self::Top }
     }
+
+    /// The row's left padding, in logical pixels (design D1, D2): a root under
+    /// a band, and the well under it, start one indent in from the band's own
+    /// text inset.
+    #[must_use]
+    pub(super) fn indent_px(self) -> f32 {
+        match self {
+            Self::Top => geometry::TREE_INSET_PX,
+            Self::Banded => geometry::TREE_BANDED_INSET_PX,
+        }
+    }
 }
 
 impl RowExtra for TreeExtra {
@@ -192,13 +204,10 @@ impl crate::window::components::list::private::RowPainter for TreeExtra {
     fn paint_row(paint: &LevelRow<'_, Self>) -> Option<Element> {
         match paint.row.role {
             GuiRowRole::Collection => Some(band::band(paint)),
+            GuiRowRole::Root => Some(root::root(paint)),
             GuiRowRole::Branch => Some(branch::branch(paint)),
             GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
-            GuiRowRole::Root
-            | GuiRowRole::Leaf
-            | GuiRowRole::Heading
-            | GuiRowRole::Spacer
-            | GuiRowRole::Field => None,
+            GuiRowRole::Leaf | GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => None,
         }
     }
 }

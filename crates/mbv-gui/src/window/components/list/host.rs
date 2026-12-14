@@ -75,7 +75,7 @@ pub(super) use cells::{
     flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class, trail_width,
 };
 pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
-pub(super) use thumb::{media_of, thumb_width};
+pub(super) use thumb::{media_of, thumb_width, tree_row_thumb};
 
 /// The row box's left and right padding, in logical pixels (design D3).
 pub(super) const ROW_PADDING_PX: f32 = 8.0;
@@ -502,8 +502,10 @@ pub(super) fn paints_actions(actions: &GuiRowActionsFrame) -> bool {
 /// is its toggle: the row keeps its trailing text in view, so the control moves
 /// left of the text instead of covering it. The inset is the text's width plus
 /// its own trailing padding and the same gap again. `None` on every other row,
-/// whose controls cover the trailing end as the shared look has them do.
-fn toggle_hover_end<Extra>(row: &ListRow<GuiRowKey, Extra>) -> Option<f32> {
+/// whose controls cover the trailing end as the shared look has them do. A
+/// level's own painter reads it too: the tree's root row keeps the same rule
+/// (change `tree-list-visual-hierarchy` design D6).
+pub(super) fn toggle_hover_end<Extra>(row: &ListRow<GuiRowKey, Extra>) -> Option<f32> {
     if !row.hover_actions.actions.is_empty() || !row.hover_actions.toggle {
         return None;
     }

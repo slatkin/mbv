@@ -47,6 +47,12 @@ const LARGE_VIDEO_HEIGHT_PX: f32 = 96.0;
 const LARGE_AUDIO_WIDTH_PX: f32 = 96.0;
 const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
 
+/// A tree root row's art box, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D2, D6): the tree's own landscape box,
+/// shorter than the Compact one so the root row's 44 px height holds it.
+const TREE_THUMB_WIDTH_PX: f32 = 58.0;
+const TREE_THUMB_HEIGHT_PX: f32 = 32.0;
+
 /// The thumb box's corner radius (design D3).
 const THUMB_RADIUS_PX: f32 = 3.0;
 
@@ -106,6 +112,27 @@ pub(super) fn row_thumb(
     let whole = layout != GuiListLayout::Large
         && matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
     Some(paint_thumb(thumb, width, height, whole, progress, opacity))
+}
+
+/// A tree root row's art thumb (change `tree-list-visual-hierarchy` design D2,
+/// D6): the tree's own 58 × 32 box, painted by the same internals as
+/// [`row_thumb`] — the image, the media kind's icon, and the resume run. The
+/// box is the item's landscape shape, so an image cover-fills it whatever shape
+/// it was fetched in, as a Large row's box does.
+pub(in crate::window::components::list) fn tree_row_thumb(
+    thumb: Option<&GuiRowThumbFrame>,
+    progress: Option<f32>,
+    opacity: Option<f32>,
+) -> Option<Element> {
+    let thumb = thumb?;
+    Some(paint_thumb(
+        thumb,
+        TREE_THUMB_WIDTH_PX,
+        TREE_THUMB_HEIGHT_PX,
+        false,
+        progress,
+        opacity,
+    ))
 }
 
 /// A Thumbnails tile's art box at the pixels the level's grid gave it

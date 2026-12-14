@@ -28,6 +28,16 @@ pub(in crate::window::components::list) const TREE_LEAF_ROW_HEIGHT: f32 = 30.0;
 /// `tree-list-visual-hierarchy` design D2).
 pub(in crate::window::components::list) const TREE_SPACER_HEIGHT: f32 = 12.0;
 
+/// A tree row's own left inset, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D1, D2): the one inset a band's label, a
+/// depth-0 root, and the well under either of them start at.
+pub(in crate::window::components::list) const TREE_INSET_PX: f32 = 14.0;
+
+/// The left inset of a tree row under a band, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D1, D2): the band's own inset plus one
+/// indent, so a root and the well under it start one step in from the band.
+pub(in crate::window::components::list) const TREE_BANDED_INSET_PX: f32 = 30.0;
+
 /// The Branch swatch's side, in logical pixels (design D4): the brief's 28 px
 /// square, centred in the row.
 pub(in crate::window::components::list) const SWATCH_PX: f32 = 28.0;
