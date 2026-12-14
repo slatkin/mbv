@@ -22,9 +22,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::list::host::{
-    ROW_PADDING_PX, face_class, row_host_style, row_markers,
-};
+use crate::window::components::list::host::{face_class, row_host_style, row_markers};
 use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::theme::{EfToken, ef_var};
@@ -42,9 +40,13 @@ const BAND_GAP_TOP_PX: f32 = 2.0;
 /// height less the gap above it.
 const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 
-/// The gap between the band's parts, in logical pixels (design D4): the
+/// The gap between the band's parts, in logical pixels (design D2, D4): the
 /// chevron's side of the label, and the label's side of the count.
-const BAND_GAP_PX: f32 = 6.0;
+const BAND_GAP_PX: f32 = 10.0;
+
+/// The band box's side padding, in logical pixels (design D2, D4): the band's
+/// own inset, which its well rows take as their left padding.
+const BAND_PADDING_PX: f32 = 14.0;
 
 /// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
 const CHEVRON_PX: u16 = 12;
@@ -90,7 +92,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The band box (design D4): the raised tone, the chevron, the label, and
     // the count.
     let box_style = format!(
-        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {BAND_GAP_PX}px; padding: 0 {ROW_PADDING_PX}px; background: {};",
+        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {BAND_GAP_PX}px; padding: 0 {BAND_PADDING_PX}px; background: {};",
         ef_var(EfToken::Bg1)
     );
 
