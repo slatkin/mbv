@@ -183,7 +183,7 @@ fn painted_siblings(paint: &TreePaint) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// The painted leaf rows' well edges, in paint order.
+/// The painted well rows' well edges, in paint order.
 fn painted_wells(paint: &TreePaint) -> Vec<WellEdge> {
     paint
         .rows
@@ -197,7 +197,7 @@ fn painted_wells(paint: &TreePaint) -> Vec<WellEdge> {
         .collect()
 }
 
-/// The painted leaf rows' well edge and extra height, in paint order.
+/// The painted well rows' well edge and extra height, in paint order.
 fn painted_gaps(paint: &TreePaint) -> Vec<(WellEdge, f32)> {
     paint
         .rows
@@ -231,8 +231,9 @@ fn sibling_frame() -> GuiListFrame {
     ])
 }
 
-/// A tree of two roots whose first root holds a leaf run, a branch with its own
-/// leaf run, and the second root a leaf run: each run is `len` leaves long.
+/// A tree of two roots whose first root holds `len` leaves and a branch with
+/// `len` leaves of its own — one well run, because the branch joins it — and the
+/// second root a run of `len` leaves.
 fn wells_frame(len: usize) -> GuiListFrame {
     let mut rows = vec![role_row("Show", GuiRowRole::Root, 0, true)];
     rows.extend(
@@ -247,6 +248,17 @@ fn wells_frame(len: usize) -> GuiListFrame {
         (0..len).map(|index| role_row(&format!("other-leaf-{index}"), GuiRowRole::Leaf, 1, false)),
     );
     tree_frame(rows)
+}
+
+/// A one-season show: one root, one branch under it, and that branch's two
+/// episodes.
+fn season_frame() -> GuiListFrame {
+    tree_frame(vec![
+        role_row("Show", GuiRowRole::Root, 0, true),
+        role_row("Season", GuiRowRole::Branch, 1, true),
+        role_row("Episode one", GuiRowRole::Leaf, 2, false),
+        role_row("Episode two", GuiRowRole::Leaf, 2, false),
+    ])
 }
 
 /// The commit the row's rename input carries.
@@ -423,16 +435,17 @@ fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_f
     );
 }
 
-/// Contract (design D3): a leaf's well edge follows its place in its painted
-/// run, and a branch or root row ends the run.
+/// Contract (design D3, D5): a well row's edge follows its place in its painted
+/// run, and a root or collection row ends the run — a branch row joins it.
 #[rstest]
-#[case(1, vec![WellEdge::Only, WellEdge::Only, WellEdge::Only])]
+#[case(1, vec![WellEdge::First, WellEdge::Middle, WellEdge::Last, WellEdge::Only])]
 #[case(
     2,
     vec![
         WellEdge::First,
-        WellEdge::Last,
-        WellEdge::First,
+        WellEdge::Middle,
+        WellEdge::Middle,
+        WellEdge::Middle,
         WellEdge::Last,
         WellEdge::First,
         WellEdge::Last,
@@ -443,8 +456,9 @@ fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_f
     vec![
         WellEdge::First,
         WellEdge::Middle,
-        WellEdge::Last,
-        WellEdge::First,
+        WellEdge::Middle,
+        WellEdge::Middle,
+        WellEdge::Middle,
         WellEdge::Middle,
         WellEdge::Last,
         WellEdge::First,
@@ -452,7 +466,7 @@ fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_f
         WellEdge::Last,
     ]
 )]
-fn a_leaf_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected: Vec<WellEdge>) {
+fn a_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected: Vec<WellEdge>) {
     let state = ListState {
         open: vec![key("Show"), key("Season"), key("Other")],
         ..ListState::default()
@@ -461,12 +475,29 @@ fn a_leaf_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected
     assert_eq!(
         painted_wells(&paint),
         expected,
-        "a leaf's well edge did not follow its painted run"
+        "a well row's well edge did not follow its painted run"
     );
     assert_eq!(
         painted_gaps(&paint),
         gaps(&expected),
-        "a leaf's extra height did not hold its well's gaps"
+        "a well row's extra height did not hold its well's gaps"
+    );
+}
+
+/// Contract (design D1, D5): one well holds the seasons and the episodes of an
+/// open season, so an episode does not start a run of its own — the run's
+/// `First` … `Last` spans the season and its episodes.
+#[test]
+fn an_open_seasons_episodes_share_the_seasons_well_run() {
+    let state = ListState {
+        open: vec![key("Show"), key("Season")],
+        ..ListState::default()
+    };
+    let paint = painted(&season_frame(), &state);
+    assert_eq!(
+        painted_wells(&paint),
+        vec![WellEdge::First, WellEdge::Middle, WellEdge::Last],
+        "the season's episodes did not share the season's well run"
     );
 }
 

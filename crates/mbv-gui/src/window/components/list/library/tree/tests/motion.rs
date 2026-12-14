@@ -184,7 +184,7 @@ fn motion_after(
     TreeMotion {
         grow: vec![key("Season two")],
         shrink: vec![key("Season")],
-        anchor: Some(104.0),
+        anchor: Some(108.0),
         ..TreeMotion::default()
     },
 )]
@@ -235,7 +235,7 @@ fn a_second_toggle_replaces_the_record() {
         Some(TreeMotion {
             grow: vec![key("Other")],
             shrink: vec![key("Show")],
-            anchor: Some(104.0),
+            anchor: Some(116.0),
             alternate: true,
             ..TreeMotion::default()
         }),

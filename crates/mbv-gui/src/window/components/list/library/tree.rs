@@ -88,19 +88,27 @@ mod tests;
 pub(super) enum TreeExtra {
     /// The row paints the shared cells alone.
     None,
-    /// A painted tree item's place (design D3, D4): the swatch position its
-    /// branch painter reads and the well edge its leaf painter reads. The
-    /// row's own role says which fact the row has.
+    /// A painted tree item's place (design D1, D3, D4, D5): the swatch position
+    /// its branch painter reads, the well edge its well painter reads, the
+    /// inset it sits at, and whether it indents under a branch. The row's own
+    /// role says which facts the row has.
     Item {
         /// The 0-based place of the row among the frame's `Branch` rows under
         /// its root — a branch row's fact, and `None` on every other row. The
         /// frame counts it before any filter, so a filter repaints no swatch
         /// and a scroll never changes one.
         sibling: Option<usize>,
-        /// The leaf's place in its painted run — a nested leaf's fact, and
-        /// `None` on every other row. It sets the well's gaps above and below
-        /// the row.
+        /// The row's place in its painted well run — a `Branch` row's fact and a
+        /// leaf's at depth 1 or more, and `None` on every other row. It sets the
+        /// well's gaps above and below the row.
         well: Option<WellEdge>,
+        /// The row's left inset (design D1): the root's own on a `Root`, and the
+        /// last painted root's on a well row, so the well starts where the
+        /// level-1 content starts.
+        inset: WellInset,
+        /// Whether the nearest painted row at `depth - 1` is a `Branch` — a
+        /// `Leaf`'s fact, and `false` on every other row.
+        under_branch: bool,
     },
     /// The row is the rename draft's: the input paints the draft's text, and
     /// its commit and cancel return to the view.
@@ -115,6 +123,28 @@ pub(super) enum TreeExtra {
         /// The draft's cancel: the view closes the draft and sends nothing.
         on_cancel: Callback<()>,
     },
+}
+
+/// The left inset a tree row paints at (design D1): a level-0 band's content and
+/// the rows under a band start one indent further in than a tree with no band,
+/// and a well starts where the content of its root does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum WellInset {
+    /// A level-0 root, and every row under one: the list's own inset.
+    #[default]
+    Top,
+    /// A root at depth 1 or more, and every row under one: its band's text
+    /// inset plus one indent.
+    Banded,
+}
+
+impl WellInset {
+    /// The inset of a root at `depth` (design D1): a root under a band indents
+    /// from it, and a top-level root has no band to indent from.
+    #[must_use]
+    pub(super) fn of(depth: usize) -> Self {
+        if depth >= 1 { Self::Banded } else { Self::Top }
+    }
 }
 
 impl RowExtra for TreeExtra {

@@ -1,10 +1,11 @@
 //! TREE's painted rows (design D3, D4, D6, D11): the frame's rows under the
 //! open nodes, the filter, and the rename draft, and the tree facts the walk
 //! assigns — each branch's swatch position, counted from the frame, and each
-//! leaf's place in its painted run.
+//! well row's place in its painted run, the inset it sits at, and whether it
+//! indents under a branch (change `tree-list-visual-hierarchy` design D5).
 //!
 //! The walk is one pass: it keeps the pending heading and spacer, the chain of
-//! painted open facts, and the leaf run in progress, so no pass re-reads the
+//! painted open facts, and the well run in progress, so no pass re-reads the
 //! frame. A branch row's swatch position is no paint fact at all: the frame's
 //! own branch rows under its root count it (change
 //! `artist-page-album-sections`), so a filter narrows which branches paint
@@ -25,7 +26,7 @@ use crate::window::list_states::ListState;
 
 use super::super::rows::filter_match;
 use super::rows::sibling_positions;
-use super::{TreeExtra, narrowing};
+use super::{TreeExtra, WellInset, narrowing};
 
 /// What one painted row hands the rows below it (change
 /// `tree-accordion-animated-toggles`): the chain the walk keeps holds one of
@@ -87,67 +88,91 @@ fn row_open(state: &ListState, narrowing: bool, kept: bool, key: &GuiRowKey) -> 
     }
 }
 
-/// The well edges of one painted leaf run (design D3): the run's leaves take
+/// The well edges of one painted well run (design D3, D5): the run's rows take
 /// [`WellEdge::of`] at their place, so a run of one is `Only`, its ends carry
-/// the well's gaps, and a middle leaf carries none. The slots are the run's
-/// painted row positions.
+/// the well's gaps, and a middle row carries none. The slots are the run's
+/// painted row positions; the rest of each row's facts stay the walk's.
 fn close_run(rows: &mut [ListRow<GuiRowKey, TreeExtra>], run: &mut Vec<usize>) {
     let len = run.len();
     for (index, &slot) in run.iter().enumerate() {
         let well = WellEdge::of(index, len);
         let row = &mut rows[slot];
         // The well's gaps are part of the row's painted height (design D1,
-        // D3): the viewport reads the fact, and the leaf's strip keeps the
+        // D3): the viewport reads the fact, and the row's strip keeps the
         // gaps inside the row it paints.
         row.extra_height = well.top_gap() + well.bottom_gap();
-        row.extra = TreeExtra::Item {
-            sibling: None,
-            well: Some(well),
-        };
+        if let TreeExtra::Item { well: held, .. } = &mut row.extra {
+            *held = Some(well);
+        }
     }
     run.clear();
 }
 
-/// The tree facts of one painted item row (design D3, D4): a `Root` and a
-/// `Collection` end the leaf run, so the artist roots an open collection holds
-/// stay the roots of their own group (`tree-accordion-library-roots` design D5);
-/// a `Branch` takes the swatch position `position` names and ends the run, and a
-/// `Leaf` at depth 1 or more joins the run — a leaf at another depth starts a
-/// new one. A flat list's leaf at depth 0 carries no facts.
+/// Whether a painted row joins a well run (design D1, D5): every `Branch` row
+/// and every `Leaf` at depth 1 or more. A `Root`, a `Collection`, a `Heading`, a
+/// `Spacer`, a `Field`, and a flat list's `Leaf` at depth 0 end the run, so one
+/// well holds the seasons and the episodes of an open season.
+fn well_row(row: &GuiListRowFrame) -> bool {
+    match row.role {
+        GuiRowRole::Branch => true,
+        GuiRowRole::Leaf => row.depth >= 1,
+        GuiRowRole::Root
+        | GuiRowRole::Collection
+        | GuiRowRole::Heading
+        | GuiRowRole::Spacer
+        | GuiRowRole::Field => false,
+    }
+}
+
+/// Whether the nearest painted row above a leaf at `depth` is a `Branch` (design
+/// D5): a leaf under a branch indents once more, and a leaf directly under a
+/// root does not. The walk keeps one painted role per depth, written by the item
+/// rows; a resource row's parent is always a `Root` or a `Branch`, never a
+/// heading, a spacer, or a field row.
+fn under_branch(roles: &[Option<GuiRowRole>], depth: usize) -> bool {
+    depth
+        .checked_sub(1)
+        .and_then(|above| roles.get(above))
+        .is_some_and(|above| *above == Some(GuiRowRole::Branch))
+}
+
+/// The tree facts of one painted item row (design D1, D3, D4, D5): a `Root`
+/// carries its own inset, a `Branch` takes the swatch position `position` names
+/// and joins the well run, a `Leaf` at depth 1 or more joins it too and takes its
+/// `under_branch` fact, and a `Collection` or a flat list's `Leaf` at depth 0
+/// carries no fact. The walk closes the run on every row this gives no well
+/// (`well_row`), so the artist roots an open collection holds stay the roots of
+/// their own group (`tree-accordion-library-roots` design D5).
 fn item_extra(
     row: &GuiListRowFrame,
     position: Option<usize>,
-    rows: &mut [ListRow<GuiRowKey, TreeExtra>],
-    run: &mut Vec<usize>,
-    run_depth: &mut usize,
+    inset: WellInset,
+    under_branch: bool,
 ) -> TreeExtra {
     match row.role {
-        GuiRowRole::Root | GuiRowRole::Collection => {
-            close_run(rows, run);
-            TreeExtra::None
-        }
-        GuiRowRole::Branch => {
-            close_run(rows, run);
-            TreeExtra::Item {
-                sibling: position,
-                well: None,
-            }
-        }
-        GuiRowRole::Leaf if row.depth == 0 => {
-            close_run(rows, run);
-            TreeExtra::None
-        }
-        GuiRowRole::Leaf => {
-            if !run.is_empty() && *run_depth != row.depth {
-                close_run(rows, run);
-            }
-            *run_depth = row.depth;
-            TreeExtra::Item {
-                sibling: None,
-                well: Some(WellEdge::Only),
-            }
-        }
-        GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => TreeExtra::None,
+        GuiRowRole::Root => TreeExtra::Item {
+            sibling: position,
+            well: None,
+            inset,
+            under_branch: false,
+        },
+        GuiRowRole::Branch => TreeExtra::Item {
+            sibling: position,
+            well: Some(WellEdge::Only),
+            inset,
+            under_branch: false,
+        },
+        GuiRowRole::Leaf if row.depth >= 1 => TreeExtra::Item {
+            sibling: position,
+            well: Some(WellEdge::Only),
+            inset,
+            under_branch,
+        },
+        GuiRowRole::Collection
+        | GuiRowRole::Leaf
+        | GuiRowRole::Heading
+        | GuiRowRole::Spacer
+        | GuiRowRole::Field => TreeExtra::None,
     }
 }
 
@@ -179,14 +204,18 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
     let mut open_facts: HashMap<GuiRowKey, bool> = HashMap::new();
     let mut chain: Vec<Handed> = Vec::new();
+    // The role of the last painted item row at each depth (design D5), next to
+    // the chain: a leaf reads its parent's role from it.
+    let mut roles: Vec<Option<GuiRowRole>> = Vec::new();
+    // The inset of the last painted root (design D1): every well row under it
+    // paints from it, so the well starts where the level-1 content starts.
+    let mut inset = WellInset::default();
     let mut pending_heading: Option<GuiListRowFrame> = None;
     let mut pending_spacer: Option<GuiListRowFrame> = None;
     let mut emitted = false;
-    // The painted row positions of the leaf run in progress, and the depth the
-    // run's leaves sit at: a row that is not a leaf, or a leaf at another
-    // depth, ends the run (design D3).
+    // The painted row positions of the well run in progress: a row that is not a
+    // well row ends the run, and a depth change does not (design D5).
     let mut run: Vec<usize> = Vec::new();
-    let mut run_depth = 0usize;
     for (index, row) in frame.rows.iter().enumerate() {
         match row.role {
             GuiRowRole::Heading => pending_heading = Some(row.clone()),
@@ -195,25 +224,7 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                     pending_spacer = Some(row.clone());
                 }
             }
-            // The draft's row paints under its parent while the draft names
-            // it, open parent or not — the rename of a closed playlist paints
-            // the same way (design D6). Its open fact is the parent's, so its
-            // guide follows the parent's.
-            GuiRowRole::Field => {
-                let named = state
-                    .rename
-                    .as_ref()
-                    .is_some_and(|draft| draft.key == row.key);
-                let parent_open = rows
-                    .last()
-                    .filter(|last| last.depth + 1 == row.depth)
-                    .and_then(|last| open_facts.get(&last.key).copied());
-                if named && let Some(parent_open) = parent_open {
-                    open_facts.insert(row.key.clone(), parent_open);
-                    close_run(&mut rows, &mut run);
-                    rows.push(ListRow::from_frame(row.clone(), TreeExtra::None));
-                }
-            }
+            GuiRowRole::Field => paint_field_row(row, state, &mut rows, &mut open_facts, &mut run),
             GuiRowRole::Root | GuiRowRole::Branch | GuiRowRole::Leaf | GuiRowRole::Collection => {
                 let inherited = inherited_motion(&chain, row.depth);
                 if (!matches[index] && !subtree_kept[index]) || !descends(&chain, row.depth) {
@@ -239,7 +250,17 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                     above.motion = inherited;
                     rows.push(above);
                 }
-                let extra = item_extra(row, siblings[index], &mut rows, &mut run, &mut run_depth);
+                // A root sets the inset its well rows paint from (design D1),
+                // and takes it on its own row: a depth-0 root keeps the list's
+                // inset, and a root under a band indents from the band's text.
+                if row.role == GuiRowRole::Root {
+                    inset = WellInset::of(row.depth);
+                }
+                if !well_row(row) {
+                    close_run(&mut rows, &mut run);
+                }
+                let extra =
+                    item_extra(row, siblings[index], inset, under_branch(&roles, row.depth));
                 // A row that is shrinking out is no fact of the list's: the
                 // window's keys, the accordion, the rail, the drag, and the
                 // pinned band name the rows the animation ends with.
@@ -250,24 +271,10 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 let mut painted = ListRow::from_frame(row.clone(), extra);
                 painted.motion = inherited;
                 rows.push(painted);
-                if row.role == GuiRowRole::Leaf && row.depth >= 1 {
+                if well_row(row) {
                     run.push(slot);
                 }
-                chain.truncate(row.depth + 1);
-                if chain.len() == row.depth {
-                    chain.push(Handed::default());
-                }
-                chain[row.depth] = Handed {
-                    open,
-                    shrinking: shrink.contains(&row.key),
-                    hands: if grow.contains(&row.key) {
-                        RowMotion::Enter
-                    } else if shrink.contains(&row.key) {
-                        RowMotion::Leave
-                    } else {
-                        inherited
-                    },
-                };
+                hand_down(&mut chain, &mut roles, row, open, inherited, grow, shrink);
                 emitted = true;
             }
         }
@@ -277,6 +284,65 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
         rows,
         open: open_facts,
     }
+}
+
+/// Paint the rename draft's `Field` row (design D6): it paints under its parent
+/// while the draft names it, open parent or not — the rename of a closed
+/// playlist paints the same way — and its open fact is the parent's, so its
+/// guide follows the parent's.
+fn paint_field_row(
+    row: &GuiListRowFrame,
+    state: &ListState,
+    rows: &mut Vec<ListRow<GuiRowKey, TreeExtra>>,
+    open_facts: &mut HashMap<GuiRowKey, bool>,
+    run: &mut Vec<usize>,
+) {
+    let named = state
+        .rename
+        .as_ref()
+        .is_some_and(|draft| draft.key == row.key);
+    let parent_open = rows
+        .last()
+        .filter(|last| last.depth + 1 == row.depth)
+        .and_then(|last| open_facts.get(&last.key).copied());
+    if named && let Some(parent_open) = parent_open {
+        open_facts.insert(row.key.clone(), parent_open);
+        close_run(rows, run);
+        rows.push(ListRow::from_frame(row.clone(), TreeExtra::None));
+    }
+}
+
+/// Record the painted row the walk hands down (design D5): its open fact, the
+/// motion it gives its children, and its role, which a leaf below it reads for
+/// its `under_branch` fact. The chain holds one entry per painted depth, so a
+/// shallower row drops what sat below it.
+fn hand_down(
+    chain: &mut Vec<Handed>,
+    roles: &mut Vec<Option<GuiRowRole>>,
+    row: &GuiListRowFrame,
+    open: bool,
+    inherited: RowMotion,
+    grow: &[GuiRowKey],
+    shrink: &[GuiRowKey],
+) {
+    chain.truncate(row.depth + 1);
+    roles.truncate(row.depth + 1);
+    if chain.len() == row.depth {
+        chain.push(Handed::default());
+        roles.push(None);
+    }
+    roles[row.depth] = Some(row.role);
+    chain[row.depth] = Handed {
+        open,
+        shrinking: shrink.contains(&row.key),
+        hands: if grow.contains(&row.key) {
+            RowMotion::Enter
+        } else if shrink.contains(&row.key) {
+            RowMotion::Leave
+        } else {
+            inherited
+        },
+    };
 }
 
 /// The motion the row at `depth` inherits: the mark the painted row above it

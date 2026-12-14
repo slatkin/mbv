@@ -88,8 +88,8 @@ fn a_collections_artist_roots_get_the_root_group_and_tray() {
     );
     assert_eq!(
         painted_wells(&paint),
-        vec![WellEdge::First, WellEdge::Last],
-        "the artist's tracks painted no well of their own"
+        vec![WellEdge::First, WellEdge::Middle, WellEdge::Last],
+        "the artist's album and tracks painted no well of their own"
     );
 }
 
