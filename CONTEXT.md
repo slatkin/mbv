@@ -638,7 +638,7 @@ The flat colour square on a branch row of a *GUI Library panel* tree that tells 
 _Avoid_: chip, colour chip, tag
 
 ### Leaf well (GUI)
-The recessed block that holds the leaf rows of one open parent in a *GUI Library panel* tree.
+The recessed block under an open top-level row of a *GUI Library panel* tree. It holds that row's branch rows and its leaf rows, so a season and the season's episodes sit in one block. It starts at the left edge the open row's own content starts at, and it ends under the block's last row.
 _Avoid_: tray (the *Tray* is the desktop status icon), card
 
 ### Hero header
@@ -742,7 +742,7 @@ The *Library list* level that paints top-level rows only. Home, Emby (Favourites
 _Avoid_: flat row list, single-level list, simple list
 
 ### Tree list
-The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, Shows, and Playlists use it. An open write closes the row's open siblings, so one open path runs per tree level. It paints the child rows of an open parent as one group: the group carries a rail at its left edge, the group's branch rows carry the *Branch swatch*, and the group's leaf rows sit in the *Leaf well*.
+The *Library list* level that adds expand and collapse, the `Field` row for a rename draft, and child loads on open. Music, Shows, and Playlists use it. An open write closes the row's open siblings, so one open path runs per tree level. Depth reads from surface and indent alone: a top-level row paints as a raised band, a row one level under it as a flat row, and the rows under an open top-level row sit in the *Leaf well*, where the well's branch rows carry the *Branch swatch*. It paints no rail and no row divider. A parent with one child paints as that child's own row, with that child's count, and opens straight to the child's rows.
 _Avoid_: nested list, hierarchy list, tree widget
 
 ### Queue list
