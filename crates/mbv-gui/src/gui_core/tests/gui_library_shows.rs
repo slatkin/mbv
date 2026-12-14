@@ -499,17 +499,17 @@ fn premiere(
     }
 }
 
-/// Contract: Recent holds every TV library's latest episodes from the last five
-/// days, newest first and once each, drops episodes older than five days, and
-/// gives the picked episode to the Hero.
+/// Contract: Recent holds every TV library's latest episodes from the last
+/// seven days, newest first and once each, drops episodes older than seven
+/// days, and gives the picked episode to the Hero.
 #[test]
 fn recent_merges_the_latest_episodes_and_gives_the_picked_hero() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     let newest = crate::gui_core::test_support::date_added_secs_ago(3600);
-    let mid = crate::gui_core::test_support::date_added_secs_ago(2 * 86_400);
-    let oldest = crate::gui_core::test_support::date_added_secs_ago(4 * 86_400);
-    let expired = crate::gui_core::test_support::date_added_secs_ago(6 * 86_400);
+    let mid = crate::gui_core::test_support::date_added_secs_ago(3 * 86_400);
+    let oldest = crate::gui_core::test_support::date_added_secs_ago(6 * 86_400);
+    let expired = crate::gui_core::test_support::date_added_secs_ago(8 * 86_400);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.shows_new.insert(
             "lib-a".into(),

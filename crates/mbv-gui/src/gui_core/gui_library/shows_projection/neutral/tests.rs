@@ -310,10 +310,10 @@ fn a_one_season_series_is_flattened_into_its_episodes(
 }
 
 /// Contract: the Recent section shows only episodes added inside the rolling
-/// five-day window and carries its episode count alone in the trailing cell. An
-/// episode older than five days is excluded from the section and its count.
+/// seven-day window and carries its episode count alone in the trailing cell.
+/// An episode older than seven days is excluded from the section and its count.
 #[test]
-fn the_recent_section_row_counts_episodes_from_the_last_five_days() {
+fn the_recent_section_row_counts_episodes_from_the_last_seven_days() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     stub_gui_state(|gui| {
@@ -321,8 +321,8 @@ fn the_recent_section_row_counts_episodes_from_the_last_five_days() {
             "lib-tv".into(),
             GuiSectionRequest::Landed(vec![
                 new_episode("ep-new", "New", &date_added_secs_ago(3600)),
-                new_episode("ep-old", "Old", &date_added_secs_ago(4 * 86_400)),
-                new_episode("ep-expired", "Expired", &date_added_secs_ago(6 * 86_400)),
+                new_episode("ep-old", "Old", &date_added_secs_ago(6 * 86_400)),
+                new_episode("ep-expired", "Expired", &date_added_secs_ago(8 * 86_400)),
             ]),
         );
     });
@@ -351,7 +351,7 @@ fn the_recent_section_row_counts_episodes_from_the_last_five_days() {
     assert_eq!(
         recent_rows,
         ["shows-recent:ep-new", "shows-recent:ep-old"],
-        "episodes older than five days are omitted from Recent"
+        "episodes older than seven days are omitted from Recent"
     );
 }
 

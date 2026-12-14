@@ -91,19 +91,19 @@ pub(crate) fn shows_favourite(
     super::super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
 }
 
-/// The rolling window the Shows Recent section keeps: five days back from now,
-/// so only episodes added in the last five days appear under Recent.
-const RECENT_LIST_WINDOW_SECS: u64 = 5 * 24 * 60 * 60;
+/// The rolling window the Shows Recent section keeps: seven days back from now,
+/// so only episodes added in the last seven days appear under Recent.
+const RECENT_LIST_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 
-/// Whether an episode's `date_added` falls inside the rolling five-day window
-/// that backs the Shows Recent section. Episodes older than five days or
+/// Whether an episode's `date_added` falls inside the rolling seven-day window
+/// that backs the Shows Recent section. Episodes older than seven days or
 /// lacking a parseable `date_added` are excluded.
 pub(in crate::gui_core::gui_library) fn is_recent_episode(item: &EmbyItem, now_secs: u64) -> bool {
     mbv_ui_model::home_latest::emby_date_added_secs(item)
         .is_some_and(|added| now_secs.saturating_sub(added) <= RECENT_LIST_WINDOW_SECS)
 }
 
-/// The Recent section's episodes from the last five days, newest `date_added`
+/// The Recent section's episodes from the last seven days, newest `date_added`
 /// first, de-duplicated by item id: every TV library's latest episodes, or
 /// only the checked members' for an aggregate destination (change
 /// `aggregate-libraries` design D4). The item id is the last tie-break.

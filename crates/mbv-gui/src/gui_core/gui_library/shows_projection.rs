@@ -307,8 +307,8 @@ impl GuiCore {
         })
     }
 
-    /// The Recent section's rows: the merged latest episodes from the last five
-    /// days, newest first.
+    /// The Recent section's rows: the merged latest episodes from the last
+    /// seven days, newest first.
     fn gui_shows_recent(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
         shows_recent_items(&self.app, &self.gui, lib_idx)
             .into_iter()

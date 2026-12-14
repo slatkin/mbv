@@ -1801,7 +1801,7 @@ then one section for each non-empty three-letter series group (`A-C` through
 its group with separate open state. The window reports the open section through
 `GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
 with it (defaulting to every section closed when none is saved), and saves it in
-the launch file. Recent holds only episodes added inside the rolling five-day
+the launch file. Recent holds only episodes added inside the rolling seven-day
 window that ends now (`RECENT_LIST_WINDOW_SECS`), and its section row carries
 its episode count. Upcoming rows take no select, play, or
 enqueue, so the Hero keeps its item.
