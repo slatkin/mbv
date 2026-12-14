@@ -15,6 +15,7 @@ use crate::gui_core::{
 use mbv_music_model::MusicAlbum;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
+use rstest::rstest;
 
 /// One collection of the fixture: its key and display name over one artist's
 /// one album with one track.
@@ -28,37 +29,76 @@ fn collection(
     GuiMusicCollection {
         key: key.to_owned(),
         name: name.to_owned(),
-        artists: vec![GuiMusicArtist {
-            artist_key: ArtistKey::Fallback(artist.to_owned()),
-            name: artist.to_owned(),
-            sort_letter: artist.chars().next().unwrap_or('#'),
-            albums: vec![GuiMusicAlbum {
-                album: MusicAlbum {
-                    id: album_id.to_owned(),
-                    name: album_id.to_owned(),
-                    artist: artist.to_owned(),
-                    artist_refs: Vec::new(),
-                    year: 0,
-                    child_count: None,
-                    cover_id: None,
-                },
-                album_id: album_id.to_owned(),
-                name: album_id.to_owned(),
-                year: String::new(),
-                tracks: Some(vec![GuiMusicTrack {
-                    track_id: track_id.to_owned(),
-                    name: track_id.to_owned(),
-                    number: 1,
-                    duration: String::new(),
-                }]),
-                tracks_landed: true,
-                total: None,
-                track_count: Some(1),
-            }],
-            art: GuiRowArt::NoSource,
-            media: GuiRowMediaKind::Audio,
-        }],
+        artists: vec![artist_of(
+            artist,
+            vec![album_of(
+                album_id,
+                album_id,
+                Some(vec![track_of(track_id)]),
+                Some(1),
+            )],
+        )],
         loaded: true,
+    }
+}
+
+/// One artist of the fixture: `name` over `albums`.
+fn artist_of(name: &str, albums: Vec<GuiMusicAlbum>) -> GuiMusicArtist {
+    GuiMusicArtist {
+        artist_key: ArtistKey::Fallback(name.to_owned()),
+        name: name.to_owned(),
+        sort_letter: name.chars().next().unwrap_or('#'),
+        albums,
+        art: GuiRowArt::NoSource,
+        media: GuiRowMediaKind::Audio,
+    }
+}
+
+/// A destination with no collection rows (the album-only shape) over `artists`.
+fn album_only(artists: Vec<GuiMusicArtist>) -> GuiMusicCollection {
+    GuiMusicCollection {
+        key: String::new(),
+        name: String::new(),
+        artists,
+        loaded: true,
+    }
+}
+
+/// One album of the fixture: `album_id` titled `name`, with `tracks` as its
+/// cached tracklist and `track_count` as the count it paints.
+fn album_of(
+    album_id: &str,
+    name: &str,
+    tracks: Option<Vec<GuiMusicTrack>>,
+    track_count: Option<usize>,
+) -> GuiMusicAlbum {
+    GuiMusicAlbum {
+        album: MusicAlbum {
+            id: album_id.to_owned(),
+            name: name.to_owned(),
+            artist: "Beastie Boys".to_owned(),
+            artist_refs: Vec::new(),
+            year: 0,
+            child_count: None,
+            cover_id: None,
+        },
+        album_id: album_id.to_owned(),
+        name: name.to_owned(),
+        year: String::new(),
+        tracks,
+        tracks_landed: true,
+        total: None,
+        track_count,
+    }
+}
+
+/// One track of the fixture: its stable id, which its name repeats.
+fn track_of(track_id: &str) -> GuiMusicTrack {
+    GuiMusicTrack {
+        track_id: track_id.to_owned(),
+        name: track_id.to_owned(),
+        number: 1,
+        duration: String::new(),
     }
 }
 
@@ -75,6 +115,110 @@ fn collection_keys(rows: &[GuiListRowFrame]) -> Vec<String> {
         .filter(|row| row.role == GuiRowRole::Collection)
         .map(|row| row.key.to_string())
         .collect()
+}
+
+/// Contract (design D9): an artist whose collection lists exactly one album is
+/// flattened into that album — its row carries the album's name as its subtitle
+/// and the album's track count as its trailing cell, and the album's tracks hang
+/// one depth under the artist with no album row between them. A count the album
+/// has not given yet reads `1 album`, and an artist with two albums keeps its
+/// album rows. The flattened row keeps its open control, so the in-view report
+/// still names the album a refresh reloads (`music/resolve.rs`).
+#[rstest]
+#[case::one_album_landed(
+    vec![album_of(
+        "alb-ill",
+        "Licensed to Ill",
+        Some(vec![track_of("trk-1")]),
+        Some(1),
+    )],
+    Some("Licensed to Ill"),
+    "1 track",
+    vec![
+        (
+            GuiRowRole::Heading,
+            "letter:B".to_owned(),
+            0
+        ),
+        (
+            GuiRowRole::Root,
+            "artist:fallback:Beastie Boys".to_owned(),
+            0
+        ),
+        (GuiRowRole::Leaf, "track:trk-1".to_owned(), 1),
+    ]
+)]
+#[case::one_album_count_known(
+    vec![album_of("alb-ill", "Licensed to Ill", None, Some(8))],
+    Some("Licensed to Ill"),
+    "8 tracks",
+    vec![
+        (
+            GuiRowRole::Heading,
+            "letter:B".to_owned(),
+            0
+        ),
+        (
+            GuiRowRole::Root,
+            "artist:fallback:Beastie Boys".to_owned(),
+            0
+        ),
+    ]
+)]
+#[case::two_albums(
+    vec![
+        album_of("alb-ill", "Licensed to Ill", None, None),
+        album_of("alb-paul", "Paul's Boutique", None, Some(5)),
+    ],
+    None,
+    "2 albums",
+    vec![
+        (
+            GuiRowRole::Heading,
+            "letter:B".to_owned(),
+            0
+        ),
+        (
+            GuiRowRole::Root,
+            "artist:fallback:Beastie Boys".to_owned(),
+            0
+        ),
+        (GuiRowRole::Branch, "album:alb-ill".to_owned(), 1),
+        (GuiRowRole::Branch, "album:alb-paul".to_owned(), 1),
+    ]
+)]
+fn a_one_album_artist_is_flattened_into_that_album(
+    #[case] albums: Vec<GuiMusicAlbum>,
+    #[case] subtitle: Option<&str>,
+    #[case] trailing: &str,
+    #[case] shapes: Vec<(GuiRowRole, String, usize)>,
+) {
+    let rows = list_rows(&[album_only(vec![artist_of("Beastie Boys", albums)])]);
+
+    assert_eq!(
+        row_shapes(&rows),
+        shapes,
+        "the artist tree painted other rows"
+    );
+    let artist_row = &rows[1];
+    assert_eq!(
+        artist_row.cells.subtitle.as_deref(),
+        subtitle,
+        "the artist row named the wrong album under its name"
+    );
+    assert_eq!(
+        artist_row
+            .cells
+            .trailing
+            .as_ref()
+            .map(|cell| cell.text.as_str()),
+        Some(trailing),
+        "the artist row painted the wrong count"
+    );
+    assert!(
+        artist_row.expandable,
+        "a flattened artist row keeps its open control, so the row stays reportable"
+    );
 }
 
 /// Contract (design D5, D6): an aggregate destination's collections are its
@@ -104,14 +248,9 @@ fn an_aggregate_paints_one_collection_row_per_member_library() {
                 1
             ),
             (
-                GuiRowRole::Branch,
-                "collection:lib-a/album:alb-1".to_owned(),
-                2
-            ),
-            (
                 GuiRowRole::Leaf,
                 "collection:lib-a/track:trk-1".to_owned(),
-                3
+                2
             ),
             (GuiRowRole::Collection, "collection:lib-b".to_owned(), 0),
             (
@@ -125,17 +264,12 @@ fn an_aggregate_paints_one_collection_row_per_member_library() {
                 1
             ),
             (
-                GuiRowRole::Branch,
-                "collection:lib-b/album:alb-2".to_owned(),
-                2
-            ),
-            (
                 GuiRowRole::Leaf,
                 "collection:lib-b/track:trk-2".to_owned(),
-                3
+                2
             ),
         ],
-        "the shared artist paints one row per member, each with its own album"
+        "the shared artist paints one row per member, each over its own album's track"
     );
     let first = &rows[0];
     assert_eq!(first.cells.title, "Music A", "the row titles its library");
@@ -220,8 +354,7 @@ fn an_album_only_library_paints_no_collection_row() {
                 "artist:fallback:Beastie Boys".to_owned(),
                 0
             ),
-            (GuiRowRole::Branch, "album:alb-1".to_owned(), 1),
-            (GuiRowRole::Leaf, "track:trk-1".to_owned(), 2),
+            (GuiRowRole::Leaf, "track:trk-1".to_owned(), 1),
         ],
         "the artist tree paints at the top level, with no collection row"
     );

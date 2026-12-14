@@ -134,11 +134,59 @@ fn resolved_across_collections(act: &GuiListAct) -> Option<GuiLibraryCommand> {
         album_ids: vec!["alb-paul".to_string()],
     }),
 )]
+#[case::toggle_multi_album_artist(
+    GuiListAct::Toggle(
+        GuiRowKey::new("collection:grp-hiphop/artist:fallback:Beastie Boys"),
+        true,
+    ),
+    None
+)]
+#[case::open_rows_in_view_multi_album_artist(
+    GuiListAct::OpenRowsInView(vec![GuiRowKey::new(
+        "collection:grp-hiphop/artist:fallback:Beastie Boys",
+    )]),
+    Some(GuiLibraryCommand::MusicOpenInView {
+        album_ids: Vec::new(),
+    }),
+)]
 fn music_list_acts_resolve_to_the_commands_their_rows_run(
     #[case] act: GuiListAct,
     #[case] expected: Option<GuiLibraryCommand>,
 ) {
     assert_eq!(resolved(&act), expected);
+}
+
+/// Contract (design D9): a one-album artist is flattened into that album, so the
+/// open control on its row loads the album's tracks — the album row that used to
+/// carry that open is no longer painted. The row's two collections name their
+/// own album.
+#[test]
+fn opening_a_one_album_artist_row_loads_that_albums_tracks() {
+    assert_eq!(
+        resolved_across_collections(&GuiListAct::Toggle(
+            GuiRowKey::new("collection:grp-soul/artist:fallback:Beastie Boys"),
+            true,
+        )),
+        Some(GuiLibraryCommand::OpenAlbum {
+            dest: MusicDestination::emby(0),
+            album_id: "alb-soul".to_string(),
+        })
+    );
+}
+
+/// Contract (design D9): the open report names the album a flattened artist row
+/// stands for, so a Music refresh reloads its tracks. The row is the only one
+/// that can report it: the album row the tree no longer paints named it before.
+#[test]
+fn a_one_album_artist_row_reports_its_album_as_open() {
+    assert_eq!(
+        resolved_across_collections(&GuiListAct::OpenRowsInView(vec![GuiRowKey::new(
+            "collection:grp-soul/artist:fallback:Beastie Boys",
+        )])),
+        Some(GuiLibraryCommand::MusicOpenInView {
+            album_ids: vec!["alb-soul".to_string()],
+        })
+    );
 }
 
 /// Contract (change `tree-accordion-library-roots` design D5): one artist shows

@@ -86,8 +86,11 @@ fn album_count(collection: &GuiMusicCollection) -> usize {
 
 /// One collection's artist tree at `depth` (design D5, D6): the letter heading
 /// above the first artist of each letter, then the artist, then its albums, then
-/// each open album's tracks. Every key carries the collection's prefix, so an
-/// artist that shows under two collections paints two distinct rows.
+/// each open album's tracks. An artist whose collection lists exactly one album
+/// is flattened (design D9): its row stands for that album, and the album's
+/// tracks hang one depth under the artist with no album row between them. Every
+/// key carries the collection's prefix, so an artist that shows under two
+/// collections paints two distinct rows.
 fn artist_tree_rows(
     rows: &mut Vec<GuiListRowFrame>,
     collection_key: &str,
@@ -100,7 +103,30 @@ fn artist_tree_rows(
             heading = Some(artist.sort_letter);
             rows.push(heading_row(collection_key, depth, artist.sort_letter));
         }
-        rows.push(artist_row(collection_key, depth, artist));
+        if let [album] = artist.albums.as_slice() {
+            rows.push(artist_row(
+                collection_key,
+                depth,
+                artist,
+                Some(album.name.clone()),
+                flattened_trailing(album),
+            ));
+            rows.extend(
+                album
+                    .tracks
+                    .iter()
+                    .flatten()
+                    .map(|track| tree_track_row(collection_key, depth + 1, track)),
+            );
+            continue;
+        }
+        rows.push(artist_row(
+            collection_key,
+            depth,
+            artist,
+            None,
+            child_count_segment(artist.albums.len(), "album"),
+        ));
         for album in &artist.albums {
             rows.push(album_row(collection_key, depth, album));
             rows.extend(
@@ -108,10 +134,19 @@ fn artist_tree_rows(
                     .tracks
                     .iter()
                     .flatten()
-                    .map(|track| tree_track_row(collection_key, depth, track)),
+                    .map(|track| tree_track_row(collection_key, depth + 2, track)),
             );
         }
     }
+}
+
+/// A flattened artist row's trailing cell (design D9): the one album's track
+/// count when it is known, else that album's count.
+fn flattened_trailing(album: &GuiMusicAlbum) -> GuiMetaSegmentFrame {
+    album.track_count.map_or_else(
+        || child_count_segment(1, "album"),
+        |count| child_count_segment(count, "track"),
+    )
 }
 
 /// One letter heading of the tree: a `Heading` row that paints no press.
@@ -125,8 +160,16 @@ fn heading_row(collection_key: &str, depth: usize, letter: char) -> GuiListRowFr
 }
 
 /// One artist row: the tree's artist row of `depth`, which opens to show its
-/// albums, carries its art thumb, and paints its album count.
-fn artist_row(collection_key: &str, depth: usize, artist: &GuiMusicArtist) -> GuiListRowFrame {
+/// albums, carries its art thumb, and paints its album count. A one-album
+/// artist's row stands for that album (design D9): `subtitle` names the album,
+/// and `trailing` counts its tracks.
+fn artist_row(
+    collection_key: &str,
+    depth: usize,
+    artist: &GuiMusicArtist,
+    subtitle: Option<String>,
+    trailing: GuiMetaSegmentFrame,
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(in_collection(
             collection_key,
@@ -137,9 +180,9 @@ fn artist_row(collection_key: &str, depth: usize, artist: &GuiMusicArtist) -> Gu
         cells: GuiRowCellsFrame {
             number: None,
             title: artist.name.clone(),
-            subtitle: None,
+            subtitle,
             facts: Vec::new(),
-            trailing: Some(child_count_segment(artist.albums.len(), "album")),
+            trailing: Some(trailing),
         },
         columns: Vec::new(),
         description: None,
@@ -219,16 +262,22 @@ fn album_facts(album: &GuiMusicAlbum) -> Vec<GuiMetaSegmentFrame> {
     facts
 }
 
-/// One track row of the tree: a leaf two depths under its artist, whose key is
-/// the track row's own `track:{track_id}` encoding inside its collection. The
-/// tree paints no playing mark, so its rows are never the playing row.
-fn tree_track_row(collection_key: &str, depth: usize, track: &GuiMusicTrack) -> GuiListRowFrame {
+/// One track row of the tree: a leaf one depth under the row that stands for
+/// its album — the album row, or the artist row a one-album artist is flattened
+/// into (design D9) — whose key is the track row's own `track:{track_id}`
+/// encoding inside its collection. The tree paints no playing mark, so its rows
+/// are never the playing row.
+fn tree_track_row(
+    collection_key: &str,
+    leaf_depth: usize,
+    track: &GuiMusicTrack,
+) -> GuiListRowFrame {
     track_row(
         GuiRowKey::new(in_collection(
             collection_key,
             &track_row_id(&track.track_id),
         )),
-        depth + 2,
+        leaf_depth,
         track,
         false,
     )
