@@ -45,6 +45,7 @@ impl CoreThread {
         // with the App's steps; the saved launch location goes, then the
         // counter rises.
         self.core.clear_gui_launch_state();
+        self.last_saved_launch_state = self.core.gui_launch_state();
         self.core.bump_gui_ui_reset_epoch();
     }
     /// Present the overlays the core handed off for this tick (design D8 of

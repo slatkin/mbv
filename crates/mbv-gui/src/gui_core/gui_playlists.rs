@@ -56,6 +56,7 @@ pub enum GuiPlaylistsCommand {
 pub struct GuiPlaylistsProjection {
     pub playlists: Vec<GuiPlaylistRowProjection>,
     pub open: Option<GuiOpenPlaylistProjection>,
+    pub selected: Option<String>,
     pub loading: bool,
     pub open_loading: bool,
 }
@@ -139,36 +140,56 @@ impl GuiCore {
     }
 
     /// The command one Playlists tree act runs: the screen's own command set,
-    /// resolved from the neutral act.
+    /// resolved from the neutral act. A `Press` on a present row also stores
+    /// the Playlists screen's persisted pick.
     pub(crate) fn resolve_playlists_list(
-        &self,
+        &mut self,
         act: &crate::bridge::intent::GuiListAct,
     ) -> Option<GuiPlaylistsCommand> {
         let projection = self.gui_playlists()?;
+        if let crate::bridge::intent::GuiListAct::Press(key) = act
+            && playlists_holds_row(&projection, key.as_str())
+        {
+            self.gui.playlists_pick.set(key.as_str().to_owned());
+        }
         resolve::resolve(&projection, act)
     }
 
     pub fn gui_playlists(&self) -> Option<GuiPlaylistsProjection> {
-        self.gui
-            .playlists_screen_open
-            .then(|| GuiPlaylistsProjection {
-                playlists: self.app.playlists().iter().map(playlist_row).collect(),
-                open: self
-                    .app
-                    .playlists_open()
-                    .map(|playlist| GuiOpenPlaylistProjection {
-                        id: playlist.id.clone(),
-                        name: playlist.name.clone(),
-                        items: self
-                            .app
-                            .playlists_open_items()
-                            .iter()
-                            .map(playlist_item)
-                            .collect(),
-                    }),
+        self.gui.playlists_screen_open.then(|| {
+            let playlists: Vec<GuiPlaylistRowProjection> =
+                self.app.playlists().iter().map(playlist_row).collect();
+            let open = self
+                .app
+                .playlists_open()
+                .map(|playlist| GuiOpenPlaylistProjection {
+                    id: playlist.id.clone(),
+                    name: playlist.name.clone(),
+                    items: self
+                        .app
+                        .playlists_open_items()
+                        .iter()
+                        .map(playlist_item)
+                        .collect(),
+                });
+            let selected = self
+                .gui
+                .playlists_pick
+                .resolve(|key| {
+                    playlists.iter().any(|row| row.id == *key)
+                        || open
+                            .as_ref()
+                            .is_some_and(|open| open.items.iter().any(|item| item.id == *key))
+                })
+                .cloned();
+            GuiPlaylistsProjection {
+                playlists,
+                open,
+                selected,
                 loading: self.app.playlists_loading(),
                 open_loading: self.app.playlists_open_loading(),
-            })
+            }
+        })
     }
 
     /// Log the Playlists request whose frame is stale: it changes nothing.
@@ -181,6 +202,14 @@ impl GuiCore {
             "the Playlists command changed nothing"
         );
     }
+}
+
+fn playlists_holds_row(projection: &GuiPlaylistsProjection, key: &str) -> bool {
+    projection.playlists.iter().any(|row| row.id == key)
+        || projection
+            .open
+            .as_ref()
+            .is_some_and(|open| open.items.iter().any(|item| item.id == key))
 }
 
 fn playlist_row(item: &EmbyItem) -> GuiPlaylistRowProjection {

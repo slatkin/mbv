@@ -40,6 +40,7 @@ fn frame_of(
                 })
                 .collect(),
         }),
+        selected: None,
         loading,
         open_loading: false,
     };

@@ -146,15 +146,15 @@ The headers of a tree list are its letter headings and the rows of its open node
 - **WHEN** the user scrolls so the playlist row is above the view
 - **THEN** the playlist row shows pinned at the top of the list
 
-### Requirement: A press on a pinned row closes its node
+### Requirement: A press on a pinned row closes non-category nodes and reveals pinned categories
 
-A press on a pinned row SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag.
+A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection or Shows section) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag.
 
 #### Scenario: A pinned collection is pressed
 
 - **GIVEN** the Jazz row shows pinned with the Coltrane row under it
 - **WHEN** the user presses the pinned Jazz row
-- **THEN** Jazz closes, the Jazz row is the first row in view, and no row shows pinned
+- **THEN** Jazz stays open, the Jazz row is the first row in view, and no row shows pinned
 - **AND** the Hero does not change
 
 #### Scenario: A pinned artist is pressed
@@ -218,9 +218,9 @@ An artist with albums in two collections SHALL show one artist row under each of
 - **WHEN** the user presses the row's hover Play control
 - **THEN** the queue is replaced with the tracks of Coltrane's Jazz albums only
 
-### Requirement: A collection row opens and closes and does nothing else
+### Requirement: A collection row is a true accordion category
 
-A press on a collection row SHALL pick nothing and SHALL NOT change the Hero. A double-click on a collection row, its hover Expand/collapse control, and the keys that open and close a node SHALL open and close it. A collection row SHALL show no hover control other than Expand/collapse, SHALL open no right-click menu, and SHALL start no drag. Opening or closing a collection SHALL NOT change the Hero.
+A press on a collection row SHALL pick nothing and SHALL NOT change the Hero. Opening a closed collection row (by double-click, its hover Expand control, or node open keys) SHALL open it and close the previously open collection row. Attempting to close the currently open collection row outside a filter SHALL leave it open so one category is always expanded, and an open collection row SHALL show no collapse hover control. A collection row SHALL show no hover control other than Expand while closed, SHALL open no right-click menu, and SHALL start no drag. Opening a collection SHALL NOT change the Hero.
 
 #### Scenario: A collection row is pressed
 
@@ -268,27 +268,27 @@ In a Music tree with collection rows, the letter rail SHALL show while a collect
 - **WHEN** the list is scrolled to its top so the first row in view is the Jazz row
 - **THEN** the letter rail shows the letters of Soul
 
-### Requirement: Music opens with no collection open and restores the last open one
+### Requirement: Category-band trees always keep one category expanded and restore the last open one
 
-A Music destination with no saved open collection SHALL open with every collection row closed. The GUI Client SHALL save the open collection of each Music destination at orderly exit and restore it at start. A saved collection that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection as open, and none when it held All or several.
+A Music destination with collection rows, and every Shows destination, SHALL always have one top-level category expanded (true accordion). When no open category is saved, or the saved category is no longer present, the tree SHALL expand its first category (the first Music collection in catalog order, or `Recent` for Shows). The GUI Client SHALL persist the open category whenever it changes and at orderly exit, and restore it at start. An older launch location with one checked Music collection SHALL restore that collection as open, and one with All or several SHALL open the first collection.
 
 #### Scenario: The first start
 
 - **GIVEN** no saved launch location
-- **WHEN** the user opens Music
-- **THEN** every collection row shows closed
+- **WHEN** the user opens Music with collections Jazz and Soul
+- **THEN** Jazz shows open and Soul shows closed
 
 #### Scenario: The open collection survives a restart
 
-- **GIVEN** the GUI Client quit with Jazz open in Music
+- **GIVEN** the GUI Client quit with Soul open in Music
 - **WHEN** the GUI Client starts again and the user opens Music
-- **THEN** Jazz shows open and every other collection shows closed
+- **THEN** Soul shows open and every other collection shows closed
 
 #### Scenario: An older launch location with two checked groups
 
 - **GIVEN** a launch location saved before this change with Hip-Hop and Soul checked in Music
 - **WHEN** the GUI Client starts and the user opens Music
-- **THEN** every collection row shows closed
+- **THEN** Hip-Hop (the first collection) shows open
 
 #### Scenario: An older launch location with one checked group
 
@@ -365,15 +365,15 @@ A pinned row SHALL have the same left edge and width as its row in the list.
 - **WHEN** a tree row shows pinned
 - **THEN** it does not move or change size horizontally
 
-### Requirement: A Shows section row opens and closes and does nothing else
+### Requirement: A Shows section row is a true accordion category
 
-Recent, Upcoming, Favourites, and each letter row of a Shows tree SHALL be top-level rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one SHALL show open without a filter. No section row SHALL show open when no open row is saved.
+Recent, Upcoming, Favourites, and each three-letter group row (`A-C` through `Y-Z`, and `#` last) of a Shows tree SHALL be top-level category rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, opening a closed row opens it and closes the open section, attempting to close the open section outside a filter leaves it open, and it shows no right-click menu and no drag. Exactly one section row SHALL show open without a filter, defaulting to Recent when no saved section exists or the saved group is absent. The Shows tree SHALL paint no letter rail.
 
 #### Scenario: A second section opens
 
 - **GIVEN** Recent shows open
-- **WHEN** the user double-clicks the letter row B
-- **THEN** B opens and Recent closes
+- **WHEN** the user double-clicks the `A-C` row
+- **THEN** `A-C` opens and Recent closes
 
 #### Scenario: A section row is pressed
 
@@ -381,21 +381,11 @@ Recent, Upcoming, Favourites, and each letter row of a Shows tree SHALL be top-l
 - **WHEN** the user presses the Upcoming row once
 - **THEN** Upcoming stays as it was and the Hero still shows that series
 
-### Requirement: A letter on the Shows rail opens its row
+#### Scenario: Closing the open section keeps it open
 
-A Shows tree that holds a series SHALL show the letter rail with each letter that has a letter row, whichever row is open and wherever the list is scrolled. A press on a letter SHALL open that letter's row, close the open section, and scroll the row to the top of the list's view. It SHALL pick nothing.
-
-#### Scenario: A letter is pressed while Recent is open
-
-- **GIVEN** Recent shows open and every letter row shows closed
-- **WHEN** the user presses D on the rail
-- **THEN** the D row opens, Recent closes, and the D row is the first row in view
-
-#### Scenario: The open letter is pressed again
-
-- **GIVEN** D shows open and the list is scrolled down inside it
-- **WHEN** the user presses D on the rail
-- **THEN** D stays open and the D row is the first row in view
+- **GIVEN** Recent shows open
+- **WHEN** the user double-clicks Recent or presses Left on Recent
+- **THEN** Recent stays open
 
 ### Requirement: A parent with one child opens to its grandchildren
 

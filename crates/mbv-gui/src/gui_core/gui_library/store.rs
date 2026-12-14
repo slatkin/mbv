@@ -164,13 +164,14 @@ pub(crate) fn open_music_collection(
     dest: MusicDestination,
     collection: Option<&str>,
 ) {
-    let previous = match collection {
-        Some(key) => gui.music_open_collections.insert(dest, key.to_owned()),
-        None => gui.music_open_collections.remove(&dest),
-    };
     let Some(collection) = collection else {
+        // True accordion: a Music tree with collections always keeps one open,
+        // so a close-to-none report is ignored.
         return;
     };
+    let previous = gui
+        .music_open_collections
+        .insert(dest, collection.to_owned());
     if previous.as_deref() == Some(collection) {
         return;
     }

@@ -69,14 +69,33 @@ impl CoreThread {
         {
             self.launch_restore = GuiLaunchRestore::Done;
         }
+        self.last_saved_launch_state = self.core.gui_launch_state();
     }
 
-    /// Save the GUI's launch location (design D9): the destination and the
-    /// selected collections of each destination, written at orderly exit and
-    /// never while the window is open. A failed write is logged and never
-    /// blocks the exit.
+    /// Save the GUI's launch location whenever a user input changed a persisted
+    /// field (selected item, open accordion category, sort, layout, collection,
+    /// or pin state). A failed write is logged and never blocks the loop.
+    pub(crate) fn save_launch_location_if_changed(&mut self) {
+        let state = self.core.gui_launch_state();
+        if state == self.last_saved_launch_state {
+            return;
+        }
+        self.last_saved_launch_state = state.clone();
+        if let Err(error) = mbv_config::save_gui_launch_state(&state) {
+            tracing::warn!(
+                name: "launch_state.save.failed",
+                target: "launch_state",
+                error = %error,
+                "GUI launch state save failed"
+            );
+        }
+    }
+
+    /// Save the GUI's launch location at orderly exit. A failed write is logged
+    /// and never blocks the exit.
     pub(crate) fn save_launch_location(&mut self) {
         let state = self.core.gui_launch_state();
+        self.last_saved_launch_state = state.clone();
         if let Err(error) = mbv_config::save_gui_launch_state(&state) {
             tracing::warn!(
                 name: "launch_state.save.failed",

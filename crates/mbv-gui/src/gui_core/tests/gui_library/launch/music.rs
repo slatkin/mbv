@@ -56,6 +56,8 @@ fn music_location(keys: &[&str], picks: &[(&str, &str)]) -> mbv_config::GuiLaunc
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     }
 }
 
@@ -176,10 +178,9 @@ fn an_old_two_key_entry_opens_no_collection() {
     );
 }
 
-/// Contract (change `tree-accordion-library-roots` design D9, spec "A saved
-/// collection that the destination no longer holds SHALL restore none"): a key
-/// no collection of the destination names opens nothing, so no album holds the
-/// Hero and none paints.
+/// Contract (true accordion): a key no collection of the destination names
+/// stores no saved collection, shows no Hero album, and lets the projection
+/// fall back to the first collection in catalog order.
 #[test]
 fn a_saved_collection_the_destination_dropped_opens_nothing() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -196,7 +197,12 @@ fn a_saved_collection_the_destination_dropped_opens_nothing() {
     assert_eq!(
         open_collection(),
         None,
-        "a dropped collection opens nothing"
+        "a dropped collection stores no saved collection"
+    );
+    assert_eq!(
+        gui_music_projection(&mut app, 0).open_collection,
+        Some(HIPHOP.to_string()),
+        "the true accordion falls back to the first collection in catalog order"
     );
     assert_eq!(
         hero_album(&mut app),

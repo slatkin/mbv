@@ -355,6 +355,9 @@ pub struct CoreThread {
     idle_cadence: Duration,
     /// The saved GUI launch location and its restore phase (design D9).
     launch_restore: GuiLaunchRestore,
+    /// Snapshot of the last launch location written (or restored), so user
+    /// inputs persist changes immediately without writing on idle ticks.
+    last_saved_launch_state: mbv_config::GuiLaunchState,
 }
 
 impl CoreThread {
@@ -436,12 +439,14 @@ impl CoreThread {
             painted: PaintedChoices::default(),
             idle_cadence: CLIENT_IDLE_CADENCE,
             launch_restore,
+            last_saved_launch_state: mbv_config::first_launch(),
         };
         // The saved location applies over the core's startup state (design
         // D9): a launch the attach brought a catalog for restores here, and a
         // launch whose catalog lands through the startup worker restores on
         // that drain.
         thread.restore_launch_location();
+        thread.last_saved_launch_state = thread.core.gui_launch_state();
         // A Client's test seeds and reads the state beside the `App` (row 8.1
         // of `decouple-client-core`), and the restore above wrote this core's
         // own, so the state it left goes back out at construction: the test
@@ -618,6 +623,12 @@ impl CoreThread {
             }
         }
         let outcome = ClientCore::tick(self, Instant::now());
+        // Persist any change a user input made to the launch location (selected
+        // items, open accordion categories, sorts, layouts, collections, pin)
+        // right away so it survives crashes and restarts, not just clean exit.
+        if outcome.input_received {
+            self.save_launch_location_if_changed();
+        }
         // The Owner's request that this window host a video run's mpv core
         // reaches the window after the tick that stored it
         // (`add-gui-inline-video` design D7): the App hands it out once, and

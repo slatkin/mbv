@@ -1331,7 +1331,7 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row (`gui-tree-navigation`) SHALL persist through the same file, with every section row closed as a state of its own.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows, Feeds subscriptions, or Emby feed-group folders. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row (`gui-tree-navigation`) SHALL persist through the same file; a Shows or grouped Music tree always has one category expanded, defaulting to its first category when none is saved or the saved one is gone. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
 
 #### Scenario: The user changes destination and returns
 
@@ -1377,19 +1377,19 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 #### Scenario: The open Shows section survives a restart
 
-- **GIVEN** the GUI Client quit with the letter D open in a Shows destination
+- **GIVEN** the GUI Client quit with the `D-F` section open in a Shows destination
 - **WHEN** the GUI Client starts again and the user opens that destination
-- **THEN** the D row shows open and Recent shows closed
+- **THEN** the `D-F` row shows open and Recent shows closed
 
-#### Scenario: Every Shows section was closed
+#### Scenario: A Shows destination with no saved section opens on Recent
 
-- **GIVEN** the GUI Client quit with every section row closed in a Shows destination
-- **WHEN** the GUI Client starts again and the user opens that destination
-- **THEN** every section row shows closed
+- **GIVEN** no saved open section for a Shows destination
+- **WHEN** the GUI Client starts and the user opens that destination
+- **THEN** Recent shows open and every other section row shows closed
 
-### Requirement: Music keeps its last picked album
+### Requirement: Every list persists its selected item
 
-Each Music destination SHALL keep the album its Hero last showed, across a restart too. An artist page SHALL NOT replace the kept album. Opening or closing a collection SHALL NOT change the Hero. When the Hero's album is no longer in the destination, or when no album was ever picked, the Music destination SHALL show no Hero.
+Each GUI list — Home, Feeds, Music (album or artist page), Shows, plain and feed-view Emby libraries (All and Favourites), Audiobooks, Podcasts, and Playlists — SHALL persist its selected item across restarts by stable identity and write the launch-location file whenever a persisted selection or open category changes. Opening or switching an accordion category SHALL NOT change the Hero. When the saved item is no longer in the list, or when no item was ever picked, the destination SHALL show no Hero.
 
 #### Scenario: Another collection opens
 
@@ -1397,26 +1397,26 @@ Each Music destination SHALL keep the album its Hero last showed, across a resta
 - **WHEN** the user opens Soul and Hip-Hop closes
 - **THEN** the Hero still shows Paul's Boutique
 
-#### Scenario: The kept album survives a restart
+#### Scenario: The kept pick survives a restart
 
-- **GIVEN** the GUI Client quit while the Music Hero showed Paul's Boutique
-- **WHEN** the GUI Client starts again and the user opens Music
-- **THEN** the Hero shows Paul's Boutique
+- **GIVEN** the user selected an item in Home, Shows, Movies, Music, Audiobooks, Podcasts, Feeds, or Playlists
+- **WHEN** the GUI Client restarts
+- **THEN** each list restores its selected item and shows its Hero once its catalog lands
 
-#### Scenario: The kept album is gone
+#### Scenario: The kept item is gone
 
-- **GIVEN** the Hero kept an album that the library no longer holds
-- **WHEN** the user opens Music
-- **THEN** the Music destination shows no Hero
+- **GIVEN** a list kept an item that the library no longer holds
+- **WHEN** the user opens that destination
+- **THEN** the destination shows no Hero
 
 ### Requirement: Shows is one tree of section rows
 
-A GUI Shows destination SHALL paint one tree list and no view dropdown. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each letter that holds a series, `#` first. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. A letter row SHALL show the library's series of that letter, each with its seasons and episodes under it; a series with exactly one season SHALL show its episodes with no season row. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count and, in the same trailing cell, how many of those episodes were added in the last three days, counting back from now. Recent, Upcoming, and Favourites SHALL show also when they hold no row. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
+A GUI Shows destination SHALL paint one tree list with no view dropdown and no letter rail. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites, then one row for each non-empty three-letter group (`A-C`, `D-F`, `G-I`, `J-L`, `M-O`, `P-R`, `S-U`, `V-X`, `Y-Z`) with `#` by itself last. Recent SHALL show the latest episodes of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. Each group row SHALL show the library's series of that group, each with its seasons and episodes under it; a series with exactly one season SHALL show its episodes with no season row. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count and, in the same trailing cell, how many of those episodes were added in the last three days, counting back from now. Recent, Upcoming, and Favourites SHALL show also when they hold no row; empty letter groups SHALL be omitted. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
 
 #### Scenario: Shows opens for the first time
 
 - **WHEN** the user opens a Shows destination with no saved open section
-- **THEN** every section row shows closed
+- **THEN** Recent shows open and every other section row shows closed
 
 #### Scenario: Two TV libraries have new episodes
 

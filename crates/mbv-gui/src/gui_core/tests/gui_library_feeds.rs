@@ -220,6 +220,8 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =

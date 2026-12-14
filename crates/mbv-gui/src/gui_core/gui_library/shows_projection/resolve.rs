@@ -63,12 +63,15 @@ pub(in crate::gui_core::gui_library) fn resolve(
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
     // The open-section report needs no projection: the core keeps the section
-    // the tree left open, and nothing the list shows changes with it.
+    // the tree left open, and nothing the list shows changes with it. In a true
+    // accordion a section never collapses to none, so an absent key is ignored.
     if let GuiListAct::OpenCollection(key) = act {
-        let section = key
+        if let Some(section) = key
             .as_ref()
-            .and_then(|key| GuiShowsSection::from_row_id(key.as_str()));
-        core.gui.shows_open_sections.insert(lib_idx, section);
+            .and_then(|key| GuiShowsSection::from_row_id(key.as_str()))
+        {
+            core.gui.shows_open_sections.insert(lib_idx, section);
+        }
         return None;
     }
     let projection = core.gui_shows_projection(lib_idx);

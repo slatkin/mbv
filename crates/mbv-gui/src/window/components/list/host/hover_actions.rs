@@ -35,7 +35,8 @@ pub(super) fn hover_actions(
         offers(GuiRowActionId::Enqueue).then(|| action(sender, key, GuiRowActionId::Enqueue));
     let on_shuffle =
         offers(GuiRowActionId::Shuffle).then(|| action(sender, key, GuiRowActionId::Shuffle));
-    let on_toggle = actions.toggle.then(|| toggle(sender, key, open));
+    let on_toggle = (actions.toggle && !(role == GuiRowRole::Collection && open))
+        .then(|| toggle(sender, key, open));
     if on_play.is_none() && on_queue.is_none() && on_shuffle.is_none() && on_toggle.is_none() {
         return None;
     }

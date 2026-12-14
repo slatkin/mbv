@@ -1,6 +1,6 @@
 //! The Shows list (designs D6 and D5 of `gui-component-architecture`): the one
-//! section tree as a [`GuiListFrame`], with the list's header facts, its letter
-//! rail, and the one notice it paints.
+//! section tree as a [`GuiListFrame`], with the list's header facts and the one
+//! notice it paints. The Shows tree carries no letter rail.
 
 use std::sync::Arc;
 
@@ -13,11 +13,11 @@ use crate::gui_core::GuiShowsProjection;
 use crate::gui_core::gui_library::list_notice::list_notice as notice;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 
-use super::rows::{section_letters, tree_rows};
+use super::rows::tree_rows;
 use super::{COLLECTIONS_CHOICE_ID, TEXTS};
 
 /// The Shows list's neutral frame (design D6): the section tree, with its
-/// header facts, its letter rail, and its one notice.
+/// header facts and its one notice.
 pub(super) fn list_frame(
     lib_idx: usize,
     projection: &GuiShowsProjection,
@@ -29,10 +29,10 @@ pub(super) fn list_frame(
         selected: projection.picked_row.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(projection, label)),
         rows: Arc::from(tree_rows(projection)),
-        letters: section_letters(&projection.series),
+        letters: None,
         notice: list_notice(projection),
         // The section the window opens one time: the one the user left open,
-        // and none while the tree opens on its own.
+        // or the tree's default first section.
         open_seed: projection
             .open_section
             .map(|section| GuiRowKey::new(section.row_id())),

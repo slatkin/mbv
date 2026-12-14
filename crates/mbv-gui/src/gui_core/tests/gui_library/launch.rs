@@ -217,6 +217,8 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -264,6 +266,8 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     assert!(
@@ -385,6 +389,8 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     assert_eq!(
@@ -426,6 +432,8 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -453,14 +461,19 @@ fn shows_launch_app() -> App {
     app
 }
 
-/// Contract: the section the Shows tree left open survives a restart, and so
-/// does a tree with every section closed.
+/// Contract: the section the Shows tree left open survives a restart (including
+/// migrating an older single-letter key to its three-letter group), and a
+/// close-to-none report cannot collapse the tree's default first section.
 #[rstest]
-#[case::a_letter(
-    Some("shows-section:letter-D"),
-    Some(crate::gui_core::GuiShowsSection::Letter('D'))
+#[case::a_group(
+    Some("shows-section:group-d-f"),
+    Some(crate::gui_core::GuiShowsSection::Group(crate::gui_core::GuiShowsLetterGroup::Df))
 )]
-#[case::all_closed(None, None)]
+#[case::legacy_letter(
+    Some("shows-section:letter-D"),
+    Some(crate::gui_core::GuiShowsSection::Group(crate::gui_core::GuiShowsLetterGroup::Df))
+)]
+#[case::close_ignored_falls_back_to_recent(None, Some(crate::gui_core::GuiShowsSection::Recent))]
 fn the_open_shows_section_survives_a_restart(
     #[case] report: Option<&str>,
     #[case] expected: Option<crate::gui_core::GuiShowsSection>,
@@ -548,4 +561,172 @@ fn a_saved_list_layout_survives_a_restart_keyed_by_identity() {
         Some(GuiListLayout::Compact),
         "a destination with no saved layout opens as Compact"
     );
+}
+
+/// Build a stub `App` hosting Music, Shows, Movies, Audiobooks, Podcasts, and
+/// Feeds destinations for the cross-list pick round-trip test.
+fn all_lists_launch_app(http: &MockHttp) -> App {
+    let mut app = app_with_music_groups(http);
+    app.disconnect_emby_client_for_test();
+    for (id, name, kind) in [
+        ("lib-tv", "Shows", "tvshows"),
+        ("lib-movies", "Movies", "movies"),
+    ] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = kind.into();
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_feeds_for_test(&[("Feed A", FEED_A)]);
+    app
+}
+
+struct AllListsPicks {
+    home_row: crate::gui_core::GuiHomeRowId,
+    podcast_target: mbv_ui_msg::PodcastEpisodeTarget,
+    artist_pick: crate::gui_core::gui_library::GuiMusicArtistPagePick,
+}
+
+impl AllListsPicks {
+    fn sample() -> Self {
+        Self {
+            home_row: crate::gui_core::GuiHomeRowId::Recent(
+                mbv_queue::QueueItemContentId::Subsonic {
+                    library_id: "sub:1".to_owned(),
+                    track_id: "trk:9".to_owned(),
+                },
+            ),
+            podcast_target: mbv_ui_msg::PodcastEpisodeTarget::new(
+                "show-1".to_owned(),
+                "ep-42".to_owned(),
+            ),
+            artist_pick: crate::gui_core::gui_library::GuiMusicArtistPagePick {
+                collection: "grp-hiphop".to_owned(),
+                artist_key: mbv_ui_model::music_grouping::ArtistKey::Service("art-1".to_owned()),
+            },
+        }
+    }
+}
+
+fn seed_all_list_picks(picks: &AllListsPicks) {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.home_selection.set(picks.home_row.clone());
+        gui.feeds_selection
+            .picked_entry
+            .set("https://example.test/a::guid-1".to_owned());
+        gui.music_artist_pages
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(picks.artist_pick.clone());
+        let shows = gui.tv_shows.entry(1).or_default();
+        shows.series_id.set("ser-9".to_owned());
+        shows.row.set("shows-season:ser-9:sea-2".to_owned());
+        gui.emby_libs
+            .entry(2)
+            .or_default()
+            .picked_row
+            .set("mov-7".to_owned());
+        gui.favourites_picks
+            .entry("lib-movies".to_owned())
+            .or_default()
+            .set("mov-fav".to_owned());
+        gui.abs_libs
+            .entry(0)
+            .or_default()
+            .picked_book
+            .set("book-3".to_owned());
+        gui.podcast_libs
+            .entry(1)
+            .or_default()
+            .picked_episode
+            .set(picks.podcast_target.clone());
+        gui.playlists_pick.set("pl-roadtrip".to_owned());
+    });
+}
+
+fn assert_all_list_picks_restored(picks: &AllListsPicks) {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        assert_eq!(gui.home_selection.saved(), Some(&picks.home_row));
+        assert_eq!(
+            gui.feeds_selection.picked_entry.saved().map(String::as_str),
+            Some("https://example.test/a::guid-1")
+        );
+        assert_eq!(
+            gui.music_artist_pages
+                .get(&MusicDestination::emby(0))
+                .and_then(|pick| pick.saved()),
+            Some(&picks.artist_pick)
+        );
+        let shows = gui.tv_shows.get(&1).expect("Shows pick restored");
+        assert_eq!(shows.series_id.saved().map(String::as_str), Some("ser-9"));
+        assert_eq!(
+            shows.row.saved().map(String::as_str),
+            Some("shows-season:ser-9:sea-2")
+        );
+        assert_eq!(
+            gui.emby_libs
+                .get(&2)
+                .and_then(|sel| sel.picked_row.saved())
+                .map(String::as_str),
+            Some("mov-7")
+        );
+        assert_eq!(
+            gui.favourites_picks
+                .get("lib-movies")
+                .and_then(|pick| pick.saved())
+                .map(String::as_str),
+            Some("mov-fav")
+        );
+        assert_eq!(
+            gui.abs_libs
+                .get(&0)
+                .and_then(|sel| sel.picked_book.saved())
+                .map(String::as_str),
+            Some("book-3")
+        );
+        assert_eq!(
+            gui.podcast_libs
+                .get(&1)
+                .and_then(|sel| sel.picked_episode.saved()),
+            Some(&picks.podcast_target)
+        );
+        assert_eq!(
+            gui.playlists_pick.saved().map(String::as_str),
+            Some("pl-roadtrip")
+        );
+    });
+}
+
+/// Contract: selected items across every list (Home, Feeds, Shows, plain Emby
+/// and its Favourites view, Audiobooks, Podcasts, Music artist page, and
+/// Playlists) survive a save, reload, and restore cycle.
+#[test]
+fn selected_items_across_all_lists_survive_a_restart() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut source = all_lists_launch_app(&http);
+    let picks = AllListsPicks::sample();
+    seed_all_list_picks(&picks);
+
+    let saved =
+        crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
+    mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
+    let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
+
+    crate::gui_core::test_support::stub_gui_state(|state| {
+        *state = crate::gui_core::GuiClientState::new(false);
+    });
+    let mut restored = all_lists_launch_app(&http);
+    let GuiLaunchOpen::Opened(opened) =
+        crate::gui_core::test_support::open_launch_destination(&mut restored, &loaded)
+    else {
+        panic!("the catalog is present, so phase 1 opens");
+    };
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut restored,
+        &loaded,
+        &opened
+    ));
+    assert_all_list_picks_restored(&picks);
 }

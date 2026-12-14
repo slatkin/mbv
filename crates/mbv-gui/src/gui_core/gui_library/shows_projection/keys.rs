@@ -3,8 +3,100 @@
 //! and under its letter at the same time, so each place has its own key
 //! prefix.
 
+/// One three-letter range (or `#`) of the Shows tree's series sections, in
+/// display order: `A-C` through `Y-Z`, with `#` by itself at the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GuiShowsLetterGroup {
+    Ac,
+    Df,
+    Gi,
+    Jl,
+    Mo,
+    Pr,
+    Su,
+    Vx,
+    Yz,
+    Other,
+}
+
+impl GuiShowsLetterGroup {
+    /// The group a sort letter (`A`..=`Z`, or `#` / non-ASCII) belongs to.
+    #[must_use]
+    pub const fn of(letter: char) -> Self {
+        match letter.to_ascii_uppercase() {
+            'A'..='C' => Self::Ac,
+            'D'..='F' => Self::Df,
+            'G'..='I' => Self::Gi,
+            'J'..='L' => Self::Jl,
+            'M'..='O' => Self::Mo,
+            'P'..='R' => Self::Pr,
+            'S'..='U' => Self::Su,
+            'V'..='X' => Self::Vx,
+            'Y'..='Z' => Self::Yz,
+            _ => Self::Other,
+        }
+    }
+
+    /// The stable key fragment saved in the launch file and row id.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Ac => "group-a-c",
+            Self::Df => "group-d-f",
+            Self::Gi => "group-g-i",
+            Self::Jl => "group-j-l",
+            Self::Mo => "group-m-o",
+            Self::Pr => "group-p-r",
+            Self::Su => "group-s-u",
+            Self::Vx => "group-v-x",
+            Self::Yz => "group-y-z",
+            Self::Other => "group-other",
+        }
+    }
+
+    /// Parse a saved group key fragment, or an older single-letter key
+    /// (`letter-A`..`letter-Z`, `letter-#`).
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "group-a-c" => Some(Self::Ac),
+            "group-d-f" => Some(Self::Df),
+            "group-g-i" => Some(Self::Gi),
+            "group-j-l" => Some(Self::Jl),
+            "group-m-o" => Some(Self::Mo),
+            "group-p-r" => Some(Self::Pr),
+            "group-s-u" => Some(Self::Su),
+            "group-v-x" => Some(Self::Vx),
+            "group-y-z" => Some(Self::Yz),
+            "group-other" => Some(Self::Other),
+            _ => {
+                let mut letters = key.strip_prefix(LETTER_PREFIX)?.chars();
+                let letter = letters.next()?;
+                letters.next().is_none().then(|| Self::of(letter))
+            }
+        }
+    }
+
+    /// The display title painted on the section band.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Ac => "A-C",
+            Self::Df => "D-F",
+            Self::Gi => "G-I",
+            Self::Jl => "J-L",
+            Self::Mo => "M-O",
+            Self::Pr => "P-R",
+            Self::Su => "S-U",
+            Self::Vx => "V-X",
+            Self::Yz => "Y-Z",
+            Self::Other => "#",
+        }
+    }
+}
+
 /// A top-level row of the Shows tree: Recent, Upcoming, Favourites, then one
-/// row for each letter that holds a series.
+/// row for each three-letter group (and `#`) that holds a series.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiShowsSection {
     /// The latest episodes. The one section a destination opens by default.
@@ -13,8 +105,8 @@ pub enum GuiShowsSection {
     Upcoming,
     /// The favourite series and episodes.
     Favourites,
-    /// The series of one sort letter: `#`, or `A` to `Z`.
-    Letter(char),
+    /// The series of one three-letter group (`A-C`..`Y-Z`) or `#`.
+    Group(GuiShowsLetterGroup),
 }
 
 const SECTION_PREFIX: &str = "shows-section:";
@@ -36,22 +128,20 @@ impl GuiShowsSection {
             Self::Recent => "recent".to_owned(),
             Self::Upcoming => "upcoming".to_owned(),
             Self::Favourites => "favourites".to_owned(),
-            Self::Letter(letter) => format!("{LETTER_PREFIX}{letter}"),
+            Self::Group(group) => group.key().to_owned(),
         }
     }
 
-    /// The section a saved name names, `None` for any other text.
+    /// The section a saved name names, `None` for any other text. Older
+    /// single-letter keys (`letter-A`..`letter-Z`, `letter-#`) migrate to their
+    /// containing three-letter group.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
         match key {
             "recent" => Some(Self::Recent),
             "upcoming" => Some(Self::Upcoming),
             "favourites" => Some(Self::Favourites),
-            _ => {
-                let mut letters = key.strip_prefix(LETTER_PREFIX)?.chars();
-                let letter = letters.next()?;
-                letters.next().is_none().then_some(Self::Letter(letter))
-            }
+            _ => GuiShowsLetterGroup::from_key(key).map(Self::Group),
         }
     }
 
@@ -74,7 +164,7 @@ impl GuiShowsSection {
             Self::Recent => "Recent".to_owned(),
             Self::Upcoming => "Upcoming".to_owned(),
             Self::Favourites => "Favourites".to_owned(),
-            Self::Letter(letter) => letter.to_string(),
+            Self::Group(group) => group.title().to_owned(),
         }
     }
 }

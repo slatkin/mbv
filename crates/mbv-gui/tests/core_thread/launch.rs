@@ -194,6 +194,8 @@ fn music_location(keys: &[&str], picks: &[GuiGroupPick]) -> GuiLaunchState {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     }
 }
 
@@ -210,10 +212,33 @@ fn every_start_opens_on_home_whatever_destination_was_saved() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     })
     .unwrap();
 
     let mut test = core_with_seeded_catalog(seed_music_and_shows);
 
     assert_eq!(test.core.app_mut().tab_for_test(), TabSelection::Home);
+}
+
+/// Contract: a user selection or accordion change persists to the GUI launch
+/// state file immediately on change (not waiting for an orderly exit), so
+/// selections survive crashes and forced restarts.
+#[test]
+fn a_user_change_persists_launch_state_immediately_without_waiting_for_exit() {
+    let _guard = TestStateDirGuard::new();
+    let mut test = core_with_seeded_catalog(seed_music);
+    assert!(
+        load_gui_launch_state().is_none(),
+        "construction alone writes no launch file"
+    );
+    test.tx
+        .send(mbv_gui::core_thread::CoreInput::Pin(
+            mbv_gui::gui_core::GuiPinCommand::Pinned(true),
+        ))
+        .unwrap();
+    assert!(test.core.step(), "the core thread processed the input");
+    let saved = load_gui_launch_state().expect("the launch state was written on change");
+    assert!(saved.pinned, "the change reached disk immediately");
 }

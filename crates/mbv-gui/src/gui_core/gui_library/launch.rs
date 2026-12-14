@@ -13,6 +13,7 @@
 //! targets share.
 
 pub(super) mod destinations;
+mod picks;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
@@ -44,17 +45,37 @@ impl GuiCore {
     /// orderly exit only; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
+        let mut collections = self.gui_launch_collections();
+        collections.extend(self.gui_launch_shows_entries());
+        self.append_retained_launch_collections(&mut collections);
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
             destination: self.gui_launch_destination(),
-            collections: {
-                let mut collections = self.gui_launch_collections();
-                collections.extend(self.gui_launch_shows_entries());
-                collections
-            },
+            collections,
             sorts: self.gui_launch_sorts(),
             layouts: self.gui_launch_layouts(),
             pinned: self.gui.pin.pinned,
+            picks: self.gui_launch_picks(),
+            playlists_pick: self.gui.playlists_pick.saved().cloned(),
+        }
+    }
+
+    /// Carry forward saved collection/section entries for destinations not
+    /// currently presented so an early save before a Service connects never
+    /// drops another Service's saved state.
+    fn append_retained_launch_collections(&self, collections: &mut Vec<GuiDestinationCollections>) {
+        let presented_ids: Vec<TabIdentity> = presented_destinations(&self.app)
+            .into_iter()
+            .filter_map(|kind| destination_identity(&self.app, kind))
+            .collect();
+        for retained in &self.gui.retained_launch_collections {
+            if !presented_ids.contains(&retained.destination)
+                && !collections.iter().any(|entry| {
+                    entry.destination == retained.destination && entry.target == retained.target
+                })
+            {
+                collections.push(retained.clone());
+            }
         }
     }
 
@@ -68,11 +89,12 @@ impl GuiCore {
     /// means no catalog has landed, so the caller retries on the drain that
     /// delivers one.
     pub fn open_gui_launch_destination(&mut self, state: &GuiLaunchState) -> GuiLaunchOpen {
-        // The saved sorts and List layouts key by destination identity, so they
-        // install before any catalog lands, and a retry cannot clobber them
-        // either.
+        // The saved sorts, List layouts, and catalog-independent picks key by
+        // destination identity, so they install before any catalog lands, and
+        // a retry cannot clobber them either.
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
+        self.restore_immediate_launch_picks(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
         }
@@ -191,6 +213,9 @@ impl GuiCore {
         for entry in &state.collections {
             pending |= !self.restore_gui_launch_entry(entry);
         }
+        for pick in &state.picks {
+            pending |= !self.restore_gui_launch_pick(pick);
+        }
         !pending
     }
 
@@ -283,14 +308,17 @@ impl GuiCore {
         super::store::restore_music_picks(&mut self.gui, dest, &entry.picks);
     }
 
-    /// Apply one saved Shows entry: its one key is the section to open, and no
-    /// key means the user closed every section. A section the session already
-    /// holds wins.
+    /// Apply one saved Shows entry: its one key is the section to open. A
+    /// section the session already holds wins; an empty or unrecognized entry
+    /// installs nothing so the tree opens on its default first section.
     fn restore_shows_entry(&mut self, lib_idx: usize, entry: &GuiDestinationCollections) {
-        let section = entry
+        let Some(section) = entry
             .group_ids
             .first()
-            .and_then(|key| GuiShowsSection::from_key(key));
+            .and_then(|key| GuiShowsSection::from_key(key))
+        else {
+            return;
+        };
         self.gui
             .shows_open_sections
             .entry(lib_idx)
@@ -298,8 +326,7 @@ impl GuiCore {
     }
 
     /// The open section of each Shows destination the session holds one for,
-    /// beside the dropdown entries. A destination with none shows every
-    /// section closed.
+    /// beside the dropdown entries.
     fn gui_launch_shows_entries(&self) -> Vec<GuiDestinationCollections> {
         presented_destinations(&self.app)
             .into_iter()
@@ -311,7 +338,7 @@ impl GuiCore {
                 Some(GuiDestinationCollections {
                     destination: destination_identity(&self.app, kind)?,
                     target: GuiLaunchCollectionTarget::Shows,
-                    group_ids: section.iter().map(|section| section.key()).collect(),
+                    group_ids: vec![section.key()],
                     order: None,
                     picks: Vec::new(),
                 })
@@ -600,14 +627,10 @@ impl GuiCore {
                 });
             return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
         }
-        let matched = saved.and_then(|(saved_kind, library_id)| {
-            presented.iter().copied().find(|kind| {
-                kind.library_index().is_some_and(|lib_idx| {
-                    self.gui_destination_library_id(saved_kind, lib_idx)
-                        .is_some_and(|id| id == library_id)
-                })
-            })
-        });
+        let matched = presented
+            .iter()
+            .copied()
+            .find(|kind| destination_identity(&self.app, *kind).as_ref() == Some(destination));
         matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open)
     }
 
@@ -627,27 +650,6 @@ impl GuiCore {
                 self.app.subsonic_service_state()
                     == mbv_core::service_runtime::ServiceState::Connecting
             }
-        }
-    }
-
-    /// The stable Service library id the presented destination `kind` names
-    /// at `lib_idx` (design D9): the identity the launch file saves and the
-    /// restore resolves against. An Emby kind's index names `App::libs`; the
-    /// Audiobooks and Podcasts kinds' index names the Audiobookshelf
-    /// libraries.
-    fn gui_destination_library_id(&self, kind: ServiceKind, lib_idx: usize) -> Option<String> {
-        match kind {
-            ServiceKind::Audiobookshelf => {
-                Some(self.app.audiobookshelf_library(lib_idx)?.id.clone())
-            }
-            ServiceKind::Emby => Some(self.app.emby_library_id(lib_idx)?.to_string()),
-            // A Subsonic destination is named by its folder id, the library
-            // id its listings and its queue items carry (change
-            // `add-subsonic-service`, design D13).
-            ServiceKind::Subsonic => self
-                .app
-                .subsonic_music_folder_id(lib_idx)
-                .map(str::to_string),
         }
     }
 

@@ -65,6 +65,19 @@ pub(crate) fn artist_row_id(artist_key: &ArtistKey) -> String {
     format!("artist:{kind}:{id}")
 }
 
+/// Parse an artist row id produced by [`artist_row_id`] back into its
+/// [`ArtistKey`].
+#[must_use]
+pub(crate) fn parse_artist_row_id(row_id: &str) -> Option<ArtistKey> {
+    let rest = row_id.strip_prefix("artist:")?;
+    if let Some(id) = rest.strip_prefix("service:") {
+        Some(ArtistKey::Service(id.to_owned()))
+    } else {
+        rest.strip_prefix("fallback:")
+            .map(|id| ArtistKey::Fallback(id.to_owned()))
+    }
+}
+
 /// An album row's id in the list's encoding.
 #[must_use]
 pub(crate) fn album_row_id(album_id: &str) -> String {

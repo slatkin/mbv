@@ -1795,17 +1795,17 @@ its top and keeps the Hero's pick and the filter text (design D7).
 
 The Shows destination is one tree (`GuiShowsProjection`,
 `gui_library/shows_projection`): the Recent, Upcoming, and Favourites sections,
-then one section for each series letter. Every row key carries its section
+then one section for each non-empty three-letter series group (`A-C` through
+`Y-Z`) with `#` last, and no letter rail. Every row key carries its section
 (`shows_projection/keys.rs`), so one series can sit under Favourites and under
-its letter with separate open state. The window reports the open section through
+its group with separate open state. The window reports the open section through
 `GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
-with it, and saves it in the launch file. A library the session holds no section
-for seeds none, so the tree opens with every section closed. Recent's section
-row counts the section's episodes and the ones added inside the rolling
-three-day window that ends now (`RECENT_WINDOW_SECS`), so a closed tree still
-says what is new. The letter frame's `opens` flag makes a
-rail press open the letter's row in place of a scroll. Upcoming rows take no
-select, play, or enqueue, so the Hero keeps its item.
+with it (defaulting to `Recent`, because category-band trees are true
+accordions where one category is always expanded), and saves it in the launch
+file. Recent's section row counts the section's episodes and the ones added
+inside the rolling three-day window that ends now (`RECENT_WINDOW_SECS`), so a
+collapsed Recent still says what is new. Upcoming rows take no select, play, or
+enqueue, so the Hero keeps its item.
 
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
@@ -2091,14 +2091,16 @@ location: the core carries no launch restoration of its own. The GUI file
 destination, one entry per collection destination whose selection the
 session changed: the checked Music groups, Podcast shows, Feeds subscriptions,
 or Emby feed-group folders, and the album each Music group last showed; one
-`shows` entry per Shows destination whose open section the session changed (no
-key means every section closed); and
-one entry per flat list whose sort the session changed, keyed by destination
-identity (gui-flat-list-sort design D10). Each entry names its collection
-`target`, so saved ids restore only to their own dropdown; an entry written before the
-target field loads as Music. The core reads it once before the first step,
-saves it at orderly exit before `client_exit_teardown`, and never while the
-window is open.
+`shows` entry per Shows destination whose open section the session changed;
+one entry per flat list whose sort or layout the session changed, keyed by
+destination identity (gui-flat-list-sort design D10); one `picks` entry per
+destination and view (`Primary` / `Favourites`) holding the selected item's
+stable key; and `playlists_pick` for the Playlists screen. Each collection entry
+names its `target`, so saved ids restore only to their own dropdown; an entry
+written before the target field loads as Music. The core reads the file once
+before the first step, saves it whenever a user input changes a persisted field
+(retaining entries for destinations whose Service catalog is not yet presented),
+and also flushes it at orderly exit before `client_exit_teardown`.
 
 The restore runs in two phases (`GuiLaunchRestore`,
 `CoreThread::restore_launch_location`). Every start opens on Home: the first
@@ -2833,13 +2835,17 @@ collection indent under the band, one step in from the band's text. A `Collectio
 it paints, so the last letter of a closed collection never paints above the
 next collection row.
 
-The Music projection reports the open collection to the core through the
-`GuiListAct::OpenCollection` act, which the tree sends when a write changes
-which collection is open. A toggle under the filter changes no open state, so
-it reports nothing. The Music list frame carries the open collection back as
-its `open_seed`, and the window adds the seed to the list's open set only
-while the user has made no open or close in that list, so an older frame
-never reopens a collection the user closed.
+The Music and Shows projections report the open category to the core through the
+`GuiListAct::OpenCollection` act, which the tree sends when a write switches
+which `Collection` row is open. Category-band trees are true accordions: outside
+a filter, attempting to close the open `Collection` row does nothing, an open
+band shows no collapse hover control, and pressing a pinned band scrolls back to
+its row without closing it. A toggle under the filter changes no open state, so
+it reports nothing. The list frame carries the open category back as its
+`open_seed` (defaulting to the first category when none is saved or the saved
+one is gone), and `apply_open_seed` opens the seeded row once it arrives without
+overriding a user switch, keeping the first present category expanded while a
+saved group is still loading.
 
 ### The artist page's album sections
 

@@ -176,13 +176,21 @@ fn painted_rows(list: &GuiListFrame) -> Vec<(&str, usize)> {
         .collect()
 }
 
-/// Contract: the tree lists Recent, Upcoming, and Favourites and then one row
-/// for each series letter, and it seeds no section open. It addresses every row
-/// by the id it stands for, never by its position.
+/// Contract: the tree lists Recent, Upcoming, and Favourites, then one row for
+/// each non-empty three-letter group (`A-C` through `Y-Z`) with `#` last, carries
+/// no letter rail, and seeds Recent open by default.
 #[test]
-fn the_tree_lists_the_sections_before_the_letters_with_no_section_open() {
+fn the_tree_lists_the_sections_and_three_letter_groups_with_recent_open_and_no_rail() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
+    app.edit_library_for_test(0, |library| {
+        library.nav_stack[0]
+            .items
+            .push(series_item("series-z", "Zorro", "Zorro"));
+        library.nav_stack[0]
+            .items
+            .push(series_item("series-num", "1899", "1899"));
+    });
 
     let list = section_of(&mut app).list;
 
@@ -194,20 +202,34 @@ fn the_tree_lists_the_sections_before_the_letters_with_no_section_open() {
             "shows-section:upcoming",
             "shows-section:favourites",
             "shows-spacer:letters",
-            "shows-section:letter-A",
+            "shows-section:group-a-c",
             "shows-series:series-a",
             "shows-season:series-a:season-1",
             "shows-episode:ep-1",
             "shows-episode:ep-2",
             "shows-season:series-a:season-2",
-            "shows-section:letter-B",
             "shows-series:series-b",
+            "shows-section:group-y-z",
+            "shows-series:series-z",
+            "shows-section:group-other",
+            "shows-series:series-num",
         ]
     );
+    let group_titles: Vec<&str> = list
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Collection)
+        .map(|row| row.cells.title.as_str())
+        .collect();
+    assert_eq!(
+        group_titles,
+        ["Recent", "Upcoming", "Favourites", "A-C", "Y-Z", "#"]
+    );
+    assert_eq!(list.letters, None, "the Shows tree paints no letter rail");
     assert_eq!(
         list.open_seed.as_ref().map(GuiRowKey::as_str),
-        None,
-        "the tree opens no section of its own"
+        Some("shows-section:recent"),
+        "the Shows tree seeds Recent open by default"
     );
 }
 

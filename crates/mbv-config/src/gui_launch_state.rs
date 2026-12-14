@@ -70,6 +70,37 @@ pub struct GuiLaunchState {
     /// field loads as unpinned.
     #[serde(default)]
     pub pinned: bool,
+    /// One entry per destination and view whose row pick was selected. An older
+    /// file without the field loads as no saved picks, and Music entries still
+    /// fall back to `collections[].picks`.
+    #[serde(default)]
+    pub picks: Vec<GuiLaunchListPick>,
+    /// The Playlists screen's selected row key, when one was picked. An older
+    /// file without the field loads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlists_pick: Option<String>,
+}
+
+/// Which view of a destination a saved row pick belongs to: the destination's
+/// primary list, or an Emby library's Favourites view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuiLaunchPickScope {
+    /// The destination's main list.
+    #[default]
+    Primary,
+    /// An Emby library's Favourites view.
+    Favourites,
+}
+
+/// The saved selected item of one destination list: its stable destination
+/// identity, which view scope it belongs to, and the row's stable key.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuiLaunchListPick {
+    pub destination: TabIdentity,
+    #[serde(default)]
+    pub scope: GuiLaunchPickScope,
+    pub item_key: String,
 }
 
 /// The one sort a flat GUI Library list held at exit
@@ -163,8 +194,7 @@ pub enum GuiLaunchCollectionTarget {
     /// A non-Music aggregate destination's member libraries, keyed by the lead
     /// member's library id (change `aggregate-libraries` design D5).
     Libraries,
-    /// A Shows tree's open top-level row: one key, or none after the user
-    /// closed every row.
+    /// A Shows tree's open top-level row: one section key.
     Shows,
 }
 
@@ -213,6 +243,8 @@ pub fn first_launch() -> GuiLaunchState {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     }
 }
 

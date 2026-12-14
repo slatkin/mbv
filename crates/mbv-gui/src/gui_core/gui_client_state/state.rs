@@ -157,10 +157,10 @@ pub struct GuiClientState {
     /// The Home surface's selected row: the stored pick while the list it
     /// paints still carries the row ([`Pick::resolve`]).
     pub(crate) home_selection: Pick<GuiHomeRowId>,
-    /// The top-level row each Shows tree has open, by library index: `None`
-    /// after the user closed every one. A library with no entry shows every
-    /// section closed, which is how the tree opens.
-    pub(crate) shows_open_sections: std::collections::HashMap<usize, Option<GuiShowsSection>>,
+    /// The top-level row each Shows tree has open, by library index. A library
+    /// with no entry opens on the first section (`Recent`), because the Shows
+    /// tree is a true accordion where one section is always expanded.
+    pub(crate) shows_open_sections: std::collections::HashMap<usize, GuiShowsSection>,
     /// An Emby library's view, by library index.
     pub(crate) library_views: std::collections::HashMap<usize, GuiLibraryView>,
     /// The open Shows rows the list last reported in view (gui-list-header-
@@ -257,6 +257,16 @@ pub struct GuiClientState {
     pub(crate) overlay: Option<GuiOverlay>,
     /// The GUI Settings screen's open state: `None` while closed.
     pub(crate) settings_screen: Option<GuiSettingsState>,
+    /// The Playlists screen's selected row key (a playlist id or an open
+    /// playlist item's id), persisted in the launch location.
+    pub(crate) playlists_pick: Pick<String>,
+    /// Launch-location collection entries carried forward from startup so an
+    /// early save before a Service's catalog lands never drops another
+    /// Service's saved selection or open category.
+    pub(crate) retained_launch_collections: Vec<mbv_config::GuiDestinationCollections>,
+    /// Launch-location list picks carried forward from startup for the same
+    /// reason.
+    pub(crate) retained_launch_picks: Vec<mbv_config::GuiLaunchListPick>,
     /// Whether the GUI's Playlists screen is open.
     pub(crate) playlists_screen_open: bool,
     /// Whether the GUI's Snapcast screen is open.
@@ -374,6 +384,9 @@ impl GuiClientState {
             overlay: None,
             settings_screen: None,
             list_marks: ListMarks::new(),
+            playlists_pick: Pick::default(),
+            retained_launch_collections: Vec::new(),
+            retained_launch_picks: Vec::new(),
             playlists_screen_open: false,
             snapcast_screen_open: false,
             pin: HeldPin::default(),

@@ -263,10 +263,12 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
     let list_id = frame.id.clone();
     let wide = props.arrangement == GuiArrangement::Wide;
     let state = states.state(&list_id);
-    // The first playlist is picked until the user picks a row.
-    let picked = state
+    // The core's persisted pick wins when present, then the window's own pick,
+    // falling back to the first playlist until the user picks a row.
+    let picked = frame
         .selected
         .as_ref()
+        .or(state.selected.as_ref())
         .and_then(|key| pick_for_key(&frame, key))
         .or_else(|| {
             frame
@@ -281,6 +283,7 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
     let menu_pick = state
         .selected
         .as_ref()
+        .or(frame.selected.as_ref())
         .and_then(|key| pick_for_key(&frame, key));
 
     let tree = tree_pane(&frame, wide, props.list_width);
@@ -375,12 +378,21 @@ fn screen_hooks(
         };
         let id = frame.id.clone();
         let picked = sync_states.peek_state(&id);
-        let held = picked
+        let held = frame
             .selected
             .as_ref()
+            .or(picked.selected.as_ref())
             .and_then(|key| pick_for_key(&frame, key))
             .is_some();
-        if !held && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root) {
+        if let Some(core_pick) = frame.selected.as_ref()
+            && picked.selected.as_ref() != Some(core_pick)
+            && pick_for_key(&frame, core_pick).is_some()
+        {
+            let key = core_pick.clone();
+            sync_states.mirror(&id, move |state| state.selected = Some(key));
+        } else if !held
+            && let Some(first) = frame.rows.iter().find(|row| row.role == GuiRowRole::Root)
+        {
             let key = first.key.clone();
             sync_states.mirror(&id, move |state| state.selected = Some(key));
         }

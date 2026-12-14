@@ -264,7 +264,7 @@ fn a_frames_open_seed_opens_the_saved_collection() {
             let states = use_hook(ListStates::new);
             let _link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
-            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            states.apply_open_seed(&id, &collections(&frame), frame.open_seed.as_ref());
             *captured.borrow_mut() = states.state(&id).open;
             rsx! {}
         },
@@ -278,17 +278,60 @@ fn a_frames_open_seed_opens_the_saved_collection() {
     );
 }
 
-/// Contract (change `tree-accordion-library-roots` design D10, spec "A
-/// collection the user closed SHALL stay closed"): the seed applies one time,
-/// so the frame that still carries it cannot reopen the collection the user
-/// closed — the close is the destination's, and it outlives the stale frame.
+type PendingSeedSnapshots = Rc<RefCell<(Vec<GuiRowKey>, Vec<GuiRowKey>)>>;
+
+/// Contract (true accordion): a saved seed whose collection has not landed yet
+/// opens the first present collection temporarily without spending the seed, so
+/// when the seeded collection arrives on a later frame it opens in its place.
 #[test]
-fn a_collection_the_user_closed_stays_closed() {
+fn a_pending_seed_opens_when_its_collection_arrives() {
+    let loading_frame = tree_frame(vec![role_row("Jazz", GuiRowRole::Collection, 0, true)]);
+    let loaded_frame = collection_frame();
+    let seed = key("Soul");
+    let snapshots: PendingSeedSnapshots = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let captured = Rc::clone(&snapshots);
+    let mut vdom = VirtualDom::new_with_props(
+        |(loading_frame, loaded_frame, seed, captured): (
+            GuiListFrame,
+            GuiListFrame,
+            GuiRowKey,
+            PendingSeedSnapshots,
+        )| {
+            let states = use_hook(ListStates::new);
+            let id = loading_frame.id.clone();
+            states.apply_open_seed(&id, &collections(&loading_frame), Some(&seed));
+            let during_load = states.state(&id).open;
+            states.apply_open_seed(&id, &collections(&loaded_frame), Some(&seed));
+            let after_load = states.state(&id).open;
+            *captured.borrow_mut() = (during_load, after_load);
+            rsx! {}
+        },
+        (loading_frame, loaded_frame, seed, captured),
+    );
+    vdom.rebuild_in_place();
+    let (during_load, after_load) = snapshots.borrow().clone();
+    assert_eq!(
+        during_load,
+        vec![key("Jazz")],
+        "the first present collection opens while the seeded one is loading"
+    );
+    assert_eq!(
+        after_load,
+        vec![key("Soul")],
+        "the seeded collection replaces the placeholder once it arrives"
+    );
+}
+
+/// Contract (true accordion): attempting to close the currently open
+/// collection leaves it open, and once the user switches to another collection
+/// an older frame carrying the original seed cannot switch it back.
+#[test]
+fn a_true_accordion_keeps_one_collection_open_and_spends_its_seed() {
     let mut frame = collection_frame();
     frame.open_seed = Some(key("Jazz"));
     let (tx, rx) = mpsc::channel::<CoreInput>();
-    let closed = Rc::new(RefCell::new(Vec::new()));
-    let captured = Rc::clone(&closed);
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let captured = Rc::clone(&opened);
     let mut vdom = VirtualDom::new_with_props(
         |(tx, frame, captured): (
             mpsc::Sender<CoreInput>,
@@ -298,11 +341,21 @@ fn a_collection_the_user_closed_stays_closed() {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
-            states.apply_open_seed(&id, frame.open_seed.as_ref());
-            let opened = states.state(&id);
-            publish_key_facts(&states, &frame, &opened);
+            let cols = collections(&frame);
+            states.apply_open_seed(&id, &cols, frame.open_seed.as_ref());
+            let seeded = states.state(&id);
+            publish_key_facts(&states, &frame, &seeded);
+            // Attempting to close the open collection leaves it open.
             key_activate(&states, &id, &key("Jazz"), &frame, &link);
-            states.apply_open_seed(&id, frame.open_seed.as_ref());
+            assert_eq!(
+                states.state(&id).open,
+                vec![key("Jazz")],
+                "closing the open collection collapsed the true accordion"
+            );
+            // Opening a sibling switches to it and spends the seed so a stale
+            // frame carrying the old seed cannot switch back.
+            key_activate(&states, &id, &key("Soul"), &frame, &link);
+            states.apply_open_seed(&id, &cols, frame.open_seed.as_ref());
             *captured.borrow_mut() = states.state(&id).open;
             rsx! {}
         },
@@ -310,14 +363,14 @@ fn a_collection_the_user_closed_stays_closed() {
     );
     vdom.rebuild_in_place();
     assert_eq!(
-        *closed.borrow(),
-        Vec::new(),
-        "an older frame reopened the collection the user closed"
+        *opened.borrow(),
+        vec![key("Soul")],
+        "an older frame overrode the user's chosen collection"
     );
     assert_eq!(
         sent_acts(&rx),
-        vec![GuiListAct::OpenCollection(None)],
-        "the close reported no open collection"
+        vec![GuiListAct::OpenCollection(Some(key("Soul")))],
+        "switching collections reported only the newly opened collection"
     );
 }
 
@@ -339,7 +392,7 @@ fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
 /// The band's row through the shared row host, with the band painter painting
 /// it: the tree's level, one row inside a box of the band's layout height and
 /// the stylesheet's hover-host positioning rules.
-fn band_root() -> Element {
+fn band_root(open: bool) -> Element {
     let sink = ListSink::new(
         list_id(),
         Callback::new(|_: GuiListIntent| {}),
@@ -356,7 +409,7 @@ fn band_root() -> Element {
             RowHost::<TreeExtra> {
                 row: band_row(),
                 state: RowState {
-                    open: Some(true),
+                    open: Some(open),
                     ..RowState::default()
                 },
                 height: TREE_BAND_ROW_HEIGHT,
@@ -367,12 +420,12 @@ fn band_root() -> Element {
 }
 
 /// The painted band, after its first build settled and laid out.
-fn band_document() -> DioxusDocument {
+fn band_document(open: bool) -> DioxusDocument {
     let config = DocumentConfig {
         viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
         ..DocumentConfig::default()
     };
-    let mut doc = DioxusDocument::new(VirtualDom::new(band_root), config);
+    let mut doc = DioxusDocument::new(VirtualDom::new_with_props(band_root, open), config);
     doc.initial_build();
     doc.lay_out();
     doc
@@ -418,7 +471,7 @@ fn band_button_style(doc: &DioxusDocument) -> String {
 /// at the row's right end, and no divider.
 #[test]
 fn an_open_band_paints_its_chevron_then_label_then_count() {
-    let doc = band_document();
+    let doc = band_document(true);
     assert_eq!(
         band_order(&doc),
         vec!["chevron", "label", "count"],
@@ -444,10 +497,11 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         "the band painted a divider"
     );
     // Regression (band hover chevron jutted 2 px above the raised band into the
-    // top gap while aligning at the bottom): the hover actions box must span
-    // the 30 px raised band, never the 2 px gap above it.
-    let (_, button_y, _, button_h) = doc.box_rect("data-list-row=\"collection\"");
-    let (_, actions_y, _, actions_h) = doc.box_rect("data-row-hover-actions");
+    // top gap while aligning at the bottom): a closed band's hover actions box
+    // must span the 30 px raised band, never the 2 px gap above it.
+    let closed_doc = band_document(false);
+    let (_, button_y, _, button_h) = closed_doc.box_rect("data-list-row=\"collection\"");
+    let (_, actions_y, _, actions_h) = closed_doc.box_rect("data-row-hover-actions");
     assert_eq!(
         (actions_y, actions_h),
         (button_y, button_h),

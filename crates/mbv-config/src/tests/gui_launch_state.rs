@@ -1,7 +1,8 @@
 use crate::gui_launch_state::{load_gui_launch_state_at, save_gui_launch_state_at};
 use crate::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchState, TabIdentity, TestTempDir,
+    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchPickScope, GuiLaunchState,
+    TabIdentity, TestTempDir,
 };
 use mbv_queue::ServiceKind;
 
@@ -37,6 +38,12 @@ fn two_group_location() -> GuiLaunchState {
             layout: GuiLaunchLayout::Large,
         }],
         pinned: false,
+        picks: vec![GuiLaunchListPick {
+            destination: TabIdentity::Home,
+            scope: GuiLaunchPickScope::Primary,
+            item_key: "home-continue:item-1".to_string(),
+        }],
+        playlists_pick: Some("pl-1".to_string()),
     }
 }
 
@@ -63,11 +70,15 @@ fn gui_launch_state_without_layouts_loads_as_no_saved_layout() {
     let path = scratch.join("gui_launch_state.json");
     let mut value = serde_json::to_value(two_group_location()).unwrap();
     value.as_object_mut().unwrap().remove("layouts");
+    value.as_object_mut().unwrap().remove("picks");
+    value.as_object_mut().unwrap().remove("playlists_pick");
     std::fs::write(&path, value.to_string()).unwrap();
 
     let loaded = load_gui_launch_state_at(&path).expect("the older file loads");
 
     assert_eq!(loaded.layouts, Vec::new());
+    assert_eq!(loaded.picks, Vec::new());
+    assert_eq!(loaded.playlists_pick, None);
     assert_eq!(loaded.destination, music_destination());
     assert_eq!(loaded.collections, two_group_location().collections);
 }
@@ -96,6 +107,8 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
 
     save_gui_launch_state_at(&path, &state).unwrap();

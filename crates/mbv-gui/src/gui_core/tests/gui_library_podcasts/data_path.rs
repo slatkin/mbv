@@ -434,6 +434,8 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         sorts: Vec::new(),
         layouts: Vec::new(),
         pinned: false,
+        picks: Vec::new(),
+        playlists_pick: None,
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =
         crate::gui_core::test_support::open_launch_destination(&mut app, &saved)

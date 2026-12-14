@@ -97,7 +97,6 @@ fn frame() -> GuiListFrame {
             row("b-1", "Blindsight", GuiRowRole::Leaf),
         ]),
         letters: Some(GuiLettersFrame {
-            opens: false,
             letters: vec![
                 GuiLetterFrame {
                     letter: 'A',

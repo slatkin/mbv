@@ -599,9 +599,6 @@ pub const GUI_RAIL_LETTERS: [char; 26] = [
 /// paints it disabled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiLettersFrame {
-    /// Whether each letter's `first` is a top-level row the press opens and
-    /// scrolls to. Otherwise a press scrolls to the letter's heading.
-    pub opens: bool,
     /// The rail's letters, in order.
     pub letters: Vec<GuiLetterFrame>,
 }

@@ -30,10 +30,16 @@ impl GuiCore {
         // TUI's reset keeps its fetched content too.
         self.gui.clear_all_destination_selections();
         self.gui.home_selection.clear();
+        self.gui.shows_open_sections.clear();
+        self.gui.favourites_picks.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();
         self.gui.abs_libs.clear();
         self.gui.podcast_libs.clear();
+        self.gui.feeds_selection.picked_entry.clear();
+        self.gui.playlists_pick.clear();
+        self.gui.retained_launch_collections.clear();
+        self.gui.retained_launch_picks.clear();
         // Step 3's App half: the canvas panel's two toggles. The Queue
         // Surface state's cursor, marks, and viewport belong to the core.
         self.gui.panel_toggles.collapsed = false;

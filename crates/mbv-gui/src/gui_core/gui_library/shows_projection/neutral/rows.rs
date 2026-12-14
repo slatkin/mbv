@@ -1,8 +1,8 @@
-//! The Shows tree's rows and its letter rail (design D6): the Recent, Upcoming,
-//! and Favourites sections, then one section for each series letter. The Hero's
-//! seasons body keeps its own rows (change `shows-hero-season-sections` design
-//! D3), because its headings and detailed episode rows paint facts no tree row
-//! carries.
+//! The Shows tree's rows (design D6): the Recent, Upcoming, and Favourites
+//! sections, then one section for each three-letter series group (`A-C`..`Y-Z`)
+//! and `#` at the end. The Hero's seasons body keeps its own rows (change
+//! `shows-hero-season-sections` design D3), because its headings and detailed
+//! episode rows paint facts no tree row carries.
 //!
 //! The tree holds every row the projection carries. The window's open nodes and
 //! its filter text pick the rows it paints, so the rows here carry no open state
@@ -13,16 +13,15 @@ use std::collections::BTreeMap;
 
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame, GuiListRowFrame,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole,
+    GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::neutral_common::{
     child_count_segment, child_count_text, duration_segment,
 };
 use crate::gui_core::{
-    GuiShowsEpisodeRow, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSection,
-    GuiShowsSeries,
+    GuiShowsEpisodeRow, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
+    GuiShowsSection, GuiShowsSeries,
 };
 
 use super::super::keys::{
@@ -31,8 +30,8 @@ use super::super::keys::{
 };
 
 /// The tree's rows in paint order: Recent, Upcoming, and Favourites, each
-/// always present, then one section for each letter that holds a series, `#`
-/// first.
+/// always present, then one section for each three-letter group that holds a
+/// series (`A-C`..`Y-Z`), with `#` last.
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = vec![section_row(
         GuiShowsSection::Recent,
@@ -77,9 +76,9 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     if !projection.series.is_empty() {
         rows.push(spacer_row());
     }
-    for (letter, series) in by_letter(&projection.series) {
+    for (group, series) in by_group(&projection.series) {
         rows.push(section_row(
-            GuiShowsSection::Letter(letter),
+            GuiShowsSection::Group(group),
             child_count(series.len(), "show"),
         ));
         for node in series {
@@ -89,14 +88,18 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     rows
 }
 
-/// The series of each sort letter, each letter's series in the list's order.
-/// `#` sorts before `A`.
-fn by_letter(series: &[GuiShowsSeries]) -> BTreeMap<char, Vec<&GuiShowsSeries>> {
-    let mut letters: BTreeMap<char, Vec<&GuiShowsSeries>> = BTreeMap::new();
+/// The series of each three-letter group (and `#`), each group's series in the
+/// list's order. Groups run `A-C` through `Y-Z`, with `#` last; empty groups
+/// are omitted.
+fn by_group(series: &[GuiShowsSeries]) -> BTreeMap<GuiShowsLetterGroup, Vec<&GuiShowsSeries>> {
+    let mut groups: BTreeMap<GuiShowsLetterGroup, Vec<&GuiShowsSeries>> = BTreeMap::new();
     for node in series {
-        letters.entry(node.sort_letter).or_default().push(node);
+        groups
+            .entry(GuiShowsLetterGroup::of(node.sort_letter))
+            .or_default()
+            .push(node);
     }
-    letters
+    groups
 }
 
 /// One top-level section row: it opens and closes and does nothing else. It
@@ -416,23 +419,4 @@ fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
             toggle: false,
         },
     }
-}
-
-/// The rail over the tree (design D6): A to Z, each letter on its section row,
-/// which a press opens. `None` while the tree holds no series, so an empty list
-/// paints no rail.
-pub(super) fn section_letters(series: &[GuiShowsSeries]) -> Option<GuiLettersFrame> {
-    (!series.is_empty()).then(|| GuiLettersFrame {
-        opens: true,
-        letters: GUI_RAIL_LETTERS
-            .iter()
-            .map(|letter| GuiLetterFrame {
-                letter: *letter,
-                first: series
-                    .iter()
-                    .any(|node| node.sort_letter == *letter)
-                    .then(|| GuiRowKey::new(GuiShowsSection::Letter(*letter).row_id())),
-            })
-            .collect(),
-    })
 }
