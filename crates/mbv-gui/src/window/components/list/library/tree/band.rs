@@ -32,7 +32,7 @@ use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::TreeExtra;
-use super::geometry::TREE_BAND_ROW_HEIGHT;
+use super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX, TREE_INSET_PX};
 
 /// The gap the band keeps above its box, in logical pixels (design D4): the
 /// group gap, filled with the level's own `--ef-bg0`, which separates the band
@@ -42,14 +42,6 @@ const BAND_GAP_TOP_PX: f32 = 2.0;
 /// The band box's height, in logical pixels (design D2, D4): the band row's
 /// height less the gap above it.
 const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
-
-/// The gap between the band's parts, in logical pixels (design D2, D4): the
-/// chevron's side of the label, and the label's side of the count.
-const BAND_GAP_PX: f32 = 10.0;
-
-/// The band box's side padding, in logical pixels (design D2, D4): the band's
-/// own inset, which its well rows take as their left padding.
-const BAND_PADDING_PX: f32 = 14.0;
 
 /// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
 const CHEVRON_PX: u16 = 12;
@@ -81,8 +73,8 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // row under it is cut into. A press picks nothing on a band, so no other
     // fill applies. It lives on the host as `--row-fill`, so the row button and
     // the hover controls paint the same fill.
-    let fill = ef_var(EfToken::Bg1).to_owned();
-    let host_style = row_host_style(&fill, 0.0);
+    let fill = ef_var(EfToken::Bg1);
+    let host_style = row_host_style(fill, 0.0);
 
     // The button box (design D4): the band's own fill, carried by the button
     // itself rather than by the box under it, so the shared hover veil keeps
@@ -91,16 +83,15 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // button's top border in the level's tone, so the band's own colour starts
     // one gap down and ends at the row's bottom edge. No divider, no rail.
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-top: {BAND_GAP_TOP_PX}px solid {}; border-radius: 0; text-align: left; cursor: pointer; background: {};",
+        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-top: {BAND_GAP_TOP_PX}px solid {}; border-radius: 0; text-align: left; cursor: pointer; background: {fill};",
         ef_var(EfToken::Bg0),
-        ef_var(EfToken::Bg1)
     );
 
     // The band box (design D4): the chevron, the label, and the count, on the
     // button's fill. It paints no fill of its own, so the button's fill and the
     // veil over it show through the whole band.
     let box_style = format!(
-        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {BAND_GAP_PX}px; padding: 0 {BAND_PADDING_PX}px;"
+        "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {TREE_GAP_PX}px; padding: 0 {TREE_INSET_PX}px;"
     );
 
     // The label and the chevron (design D3, D4): an open band paints the green

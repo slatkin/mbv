@@ -33,28 +33,20 @@ use crate::window::components::list::host::{
     cluster, face_class, leaf_title, paints_actions, row_fill, row_host_style, row_markers, title,
     trail_class,
 };
-use crate::window::components::list::row::{LevelRow, WellEdge};
+use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
-use super::geometry::TREE_LEAF_ROW_HEIGHT;
+use super::geometry::{SWATCH_PX, TREE_GAP_PX, TREE_INSET_PX, TREE_LEAF_ROW_HEIGHT};
 use super::root::trailing_meta;
-use super::{TreeExtra, indent_px, well_edge_mark};
-
-/// The row's side padding, in logical pixels (design D2, D7): the well's own
-/// 14 px inset, the edge a band's label and a branch's swatch start at.
-const SEGMENT_PADDING_PX: f32 = 14.0;
-
-/// The gap between the row's parts, in logical pixels (design D2, D7): the
-/// index's side of the title, and the title's side of the duration.
-const SEGMENT_GAP_PX: f32 = 10.0;
+use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 
 /// The indent a leaf under a branch adds to its left padding, in logical pixels
-/// (design D2, D7): the branch's 14 px swatch and the 10 px gap after it, so the
-/// leaf's title starts where its parent's title does.
-const UNDER_BRANCH_INDENT_PX: f32 = 24.0;
+/// (design D2, D7): the branch's swatch and the gap after it, so the leaf's title
+/// starts where its parent's title does.
+const UNDER_BRANCH_INDENT_PX: f32 = SWATCH_PX + TREE_GAP_PX;
 
 /// The index cell's width, in logical pixels (design D2, D7): the well's own
 /// place for the row's number, wide enough for three digits.
@@ -63,12 +55,6 @@ const INDEX_CELL_PX: f32 = 18.0;
 /// The index cell's font size, in CSS pixels (design D2, D3, D7): the tree's
 /// mono 11 px, the size the well's facts and a root's meta read at.
 const INDEX_FONT_PX: f32 = 11.0;
-
-/// The well's own padding under its last row, in logical pixels (design D2, D7):
-/// the 4 px of well fill under the row's line. The strip keeps the next 4 px of
-/// its own fill, so the well closes on its lower surface rather than on its last
-/// row.
-const WELL_FLOOR_PAD_PX: f32 = 4.0;
 
 /// A leaf row: the strip, the well's segment, and the row's index, title, and
 /// duration on one line, in the hover host.
@@ -113,12 +99,12 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // itself, so the fill and the veil over it span the whole segment. A leaf
     // under a branch indents one swatch step further in, on the left side alone.
     let left_pad = if under_branch(row) {
-        SEGMENT_PADDING_PX + UNDER_BRANCH_INDENT_PX
+        TREE_INSET_PX + UNDER_BRANCH_INDENT_PX
     } else {
-        SEGMENT_PADDING_PX
+        TREE_INSET_PX
     };
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {SEGMENT_PADDING_PX}px 0 {left_pad}px; gap: {SEGMENT_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {left_pad}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     // The row's play look (design D7): one derivation decides the title's tone
@@ -138,8 +124,8 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // play state's own trail tone on a row that carries one.
     let tone = row_play
         .and_then(RowPlay::trail_tone)
-        .map_or_else(|| ef_var(EfToken::Grey0).to_owned(), str::to_owned);
-    let trail = trailing_meta(row, &tone, text_class)
+        .unwrap_or(ef_var(EfToken::Grey0));
+    let trail = trailing_meta(row, tone, text_class)
         .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
     let index = index_cell(&row.cells);
@@ -207,25 +193,5 @@ fn under_branch(row: &ListRow<GuiRowKey, TreeExtra>) -> bool {
     match &row.extra {
         TreeExtra::Item { under_branch, .. } => *under_branch,
         TreeExtra::None | TreeExtra::Rename { .. } => false,
-    }
-}
-
-/// The leaf's place in its painted run (design D7, D8): the row's own position
-/// fact, or `Only` on a leaf that carries none — a run of the row alone.
-fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
-    match &row.extra {
-        TreeExtra::Item {
-            well: Some(well), ..
-        } => *well,
-        TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
-    }
-}
-
-/// The well's padding under the row, in logical pixels (design D2, D7): the
-/// floor padding on the last row of a run, and nothing on the rows above it.
-fn well_floor_pad(edge: WellEdge) -> f32 {
-    match edge {
-        WellEdge::Only | WellEdge::Last => WELL_FLOOR_PAD_PX,
-        WellEdge::First | WellEdge::Middle => 0.0,
     }
 }

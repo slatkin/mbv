@@ -182,6 +182,26 @@ fn well_edge_mark(edge: WellEdge) -> &'static str {
     }
 }
 
+/// The row's place in its painted well run (design D7, D8): the row's own edge
+/// fact, or `Only` on a row that carries none — a run of the row alone.
+fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
+    match &row.extra {
+        TreeExtra::Item {
+            well: Some(well), ..
+        } => *well,
+        TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
+    }
+}
+
+/// The well's padding under the row, in logical pixels (design D2, D7): the
+/// floor padding on the last row of a run, and nothing on the rows above it.
+fn well_floor_pad(edge: WellEdge) -> f32 {
+    match edge {
+        WellEdge::Only | WellEdge::Last => geometry::WELL_FLOOR_PAD_PX,
+        WellEdge::First | WellEdge::Middle => 0.0,
+    }
+}
+
 impl RowExtra for TreeExtra {
     fn paint(&self, cells: &GuiRowCellsFrame) -> Option<Element> {
         let TreeExtra::Rename {

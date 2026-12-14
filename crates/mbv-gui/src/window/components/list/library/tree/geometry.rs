@@ -38,6 +38,16 @@ pub(in crate::window::components::list) const TREE_INSET_PX: f32 = 14.0;
 /// indent, so a root and the well under it start one step in from the band.
 pub(in crate::window::components::list) const TREE_BANDED_INSET_PX: f32 = 30.0;
 
+/// The gap between a tree row's parts, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D2, D4, D7): the swatch's or index's side
+/// of the title, and the title's side of the facts, the duration, or the count.
+pub(in crate::window::components::list) const TREE_GAP_PX: f32 = 10.0;
+
+/// The well's own padding under its last row, in logical pixels (change
+/// `tree-list-visual-hierarchy` design D2, D7): the 4 px of well fill under the
+/// row's line, which the strip keeps the next 4 px of.
+pub(in crate::window::components::list) const WELL_FLOOR_PAD_PX: f32 = 4.0;
+
 /// The Branch swatch's side, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D7): the mockup's 14 px square, which
 /// fits inside the row's 30 px line.

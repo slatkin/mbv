@@ -34,21 +34,13 @@ use crate::window::components::list::ListRow;
 use crate::window::components::list::host::{
     face_class, paints_actions, row_fill, row_host_style, row_markers, trail_class,
 };
-use crate::window::components::list::row::{LevelRow, WellEdge};
+use crate::window::components::list::row::LevelRow;
 use crate::window::swatch::{swatch_index, swatch_var};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
-use super::geometry::{SWATCH_PX, TREE_BRANCH_ROW_HEIGHT, TREE_INSET_PX};
-use super::{TreeExtra, indent_px, well_edge_mark};
-
-/// The row's side padding, in logical pixels (design D2, D7): the well's own
-/// 14 px inset, the edge a band's label and a root's content start at.
-const SEGMENT_PADDING_PX: f32 = TREE_INSET_PX;
-
-/// The gap between the row's parts, in logical pixels (design D2, D7): the
-/// swatch's side of the title, and the title's side of the facts.
-const SEGMENT_GAP_PX: f32 = 10.0;
+use super::geometry::{SWATCH_PX, TREE_BRANCH_ROW_HEIGHT, TREE_GAP_PX, TREE_INSET_PX};
+use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 
 /// The Branch swatch's corner radius, in logical pixels (design D2, D7): the
 /// mockup's 3 px rounded square.
@@ -75,12 +67,6 @@ const OPEN_TITLE_WEIGHT: f32 = 500.0;
 
 /// A closed branch title's weight (design D7).
 const REST_TITLE_WEIGHT: f32 = 400.0;
-
-/// The well's own padding under its last row, in logical pixels (design D2, D7):
-/// the 4 px of well fill under the row's line. The strip keeps the next 4 px of
-/// its own fill, so the well closes on its lower surface rather than on its
-/// last row.
-const WELL_FLOOR_PAD_PX: f32 = 4.0;
 
 /// The branch row: the strip, the well's segment, and the row's swatch, title,
 /// and facts on one line, in the hover host.
@@ -125,7 +111,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // itself, so the fill and the veil over it span the whole segment. One line:
     // the swatch, the title, then the facts.
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {SEGMENT_PADDING_PX}px; gap: {SEGMENT_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     // The Branch swatch (design D2, D7): the solid colour square that tells the
@@ -221,26 +207,6 @@ fn sibling(row: &ListRow<GuiRowKey, TreeExtra>) -> usize {
             ..
         } => *sibling,
         TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => 0,
-    }
-}
-
-/// The row's place in its painted well run (design D7, D8): the row's own edge
-/// fact, or `Only` on a row that carries none — a run of the row alone.
-fn well_edge(row: &ListRow<GuiRowKey, TreeExtra>) -> WellEdge {
-    match &row.extra {
-        TreeExtra::Item {
-            well: Some(well), ..
-        } => *well,
-        TreeExtra::None | TreeExtra::Item { .. } | TreeExtra::Rename { .. } => WellEdge::Only,
-    }
-}
-
-/// The well's padding under the row, in logical pixels (design D2, D7): the
-/// floor padding on the last row of a run, and nothing on the rows above it.
-fn well_floor_pad(edge: WellEdge) -> f32 {
-    match edge {
-        WellEdge::Only | WellEdge::Last => WELL_FLOOR_PAD_PX,
-        WellEdge::First | WellEdge::Middle => 0.0,
     }
 }
 

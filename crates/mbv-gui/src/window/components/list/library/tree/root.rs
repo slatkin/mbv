@@ -39,10 +39,6 @@ use crate::window::theme::{EfToken, canvas_var, ef_var};
 use super::geometry::TREE_INSET_PX;
 use super::{TreeExtra, indent_px};
 
-/// The row's right padding, in logical pixels (design D2, D6): the list's own
-/// right inset, the same 14 px the tree starts at.
-const ROOT_PADDING_PX: f32 = TREE_INSET_PX;
-
 /// The trailing meta's font size, in CSS pixels (design D2, D3): the tree's
 /// mono 11 px, the size its well facts, index, and duration read at.
 const META_FONT_PX: f32 = 11.0;
@@ -71,7 +67,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // right padding, and the tree's one gap between the thumb and the text.
     let indent = indent_px(row);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROOT_PADDING_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     // The row's play look (design D6): the title's tone and weight and the
@@ -99,7 +95,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // play state's own trail tone on a row that carries one.
     let tone = row_play
         .and_then(RowPlay::trail_tone)
-        .map_or_else(|| ef_var(EfToken::Grey0).to_owned(), str::to_owned);
+        .unwrap_or(ef_var(EfToken::Grey0));
     let covered = !row.hover_actions.actions.is_empty();
     let class = trail_class(covered);
     let text_class = if row_play.is_some() {
@@ -107,7 +103,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     } else {
         class
     };
-    let text = trailing_meta(row, &tone, text_class);
+    let text = trailing_meta(row, tone, text_class);
     let mark = play.and_then(RowPlay::mark_of_row);
     let trail = cluster(row_play, mark, class, text);
 
@@ -161,7 +157,7 @@ pub(super) fn trailing_meta(
         .trailing
         .as_ref()
         .filter(|trailing| !trailing.text.is_empty())?;
-    let text = trailing.text.clone();
+    let text = &trailing.text;
     Some(rsx! {
         span {
             class: "{class}",

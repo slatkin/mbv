@@ -37,6 +37,8 @@ use super::{TreeExtra, WellInset, narrowing};
 struct Handed {
     /// The row painted open.
     open: bool,
+    /// The role the row painted as: a leaf below it reads whether it is a branch.
+    role: Option<GuiRowRole>,
     /// The row is a key the write closed: the rows under it paint while they
     /// shrink, so a node the accordion closed still animates out.
     shrinking: bool,
@@ -126,14 +128,14 @@ fn well_row(row: &GuiListRowFrame) -> bool {
 
 /// Whether the nearest painted row above a leaf at `depth` is a `Branch` (design
 /// D5): a leaf under a branch indents once more, and a leaf directly under a
-/// root does not. The walk keeps one painted role per depth, written by the item
-/// rows; a resource row's parent is always a `Root` or a `Branch`, never a
-/// heading, a spacer, or a field row.
-fn under_branch(roles: &[Option<GuiRowRole>], depth: usize) -> bool {
+/// root does not. The chain holds each painted item row's role at its depth; a
+/// resource row's parent is always a `Root` or a `Branch`, never a heading, a
+/// spacer, or a field row.
+fn under_branch(chain: &[Handed], depth: usize) -> bool {
     depth
         .checked_sub(1)
-        .and_then(|above| roles.get(above))
-        .is_some_and(|above| *above == Some(GuiRowRole::Branch))
+        .and_then(|above| chain.get(above))
+        .is_some_and(|above| above.role == Some(GuiRowRole::Branch))
 }
 
 /// The tree facts of one painted item row (design D1, D3, D4, D5): a `Root`
@@ -204,9 +206,6 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
     let mut rows: Vec<ListRow<GuiRowKey, TreeExtra>> = Vec::new();
     let mut open_facts: HashMap<GuiRowKey, bool> = HashMap::new();
     let mut chain: Vec<Handed> = Vec::new();
-    // The role of the last painted item row at each depth (design D5), next to
-    // the chain: a leaf reads its parent's role from it.
-    let mut roles: Vec<Option<GuiRowRole>> = Vec::new();
     // The inset of the last painted root (design D1): every well row under it
     // paints from it, so the well starts where the level-1 content starts.
     let mut inset = WellInset::default();
@@ -256,11 +255,13 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 if row.role == GuiRowRole::Root {
                     inset = WellInset::of(row.depth);
                 }
-                if !well_row(row) {
+                let joins_well = well_row(row);
+                if !joins_well {
                     close_run(&mut rows, &mut run);
                 }
-                let extra =
-                    item_extra(row, siblings[index], inset, under_branch(&roles, row.depth));
+                let leaf_under_branch =
+                    row.role == GuiRowRole::Leaf && under_branch(&chain, row.depth);
+                let extra = item_extra(row, siblings[index], inset, leaf_under_branch);
                 // A row that is shrinking out is no fact of the list's: the
                 // window's keys, the accordion, the rail, the drag, and the
                 // pinned band name the rows the animation ends with.
@@ -271,10 +272,10 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 let mut painted = ListRow::from_frame(row.clone(), extra);
                 painted.motion = inherited;
                 rows.push(painted);
-                if well_row(row) {
+                if joins_well {
                     run.push(slot);
                 }
-                hand_down(&mut chain, &mut roles, row, open, inherited, grow, shrink);
+                hand_down(&mut chain, row, open, inherited, grow, shrink);
                 emitted = true;
             }
         }
@@ -318,7 +319,6 @@ fn paint_field_row(
 /// shallower row drops what sat below it.
 fn hand_down(
     chain: &mut Vec<Handed>,
-    roles: &mut Vec<Option<GuiRowRole>>,
     row: &GuiListRowFrame,
     open: bool,
     inherited: RowMotion,
@@ -326,14 +326,12 @@ fn hand_down(
     shrink: &[GuiRowKey],
 ) {
     chain.truncate(row.depth + 1);
-    roles.truncate(row.depth + 1);
     if chain.len() == row.depth {
         chain.push(Handed::default());
-        roles.push(None);
     }
-    roles[row.depth] = Some(row.role);
     chain[row.depth] = Handed {
         open,
+        role: Some(row.role),
         shrinking: shrink.contains(&row.key),
         hands: if grow.contains(&row.key) {
             RowMotion::Enter
