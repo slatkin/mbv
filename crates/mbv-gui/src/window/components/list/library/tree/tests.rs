@@ -32,7 +32,7 @@ use crate::window::list_states::{ListState, ListStates, PaintedLayout, RenameDra
 use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
 
 use super::super::heights::library_heights;
-use super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
+use super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
 use super::paint::{TreePaint, painted, subtree_kept};
 use super::rows::{Collections, collections, parent_index};
 use super::{TreeExtra, WellInset, intent_sink, rename_cells, settle_anchor};
@@ -820,11 +820,12 @@ fn roots_document() -> DioxusDocument {
     doc
 }
 
-/// The `style` of every root row's button, in document order.
-fn root_button_styles(doc: &DioxusDocument) -> Vec<String> {
+/// The `style` of every painted row button of `role`, in document order.
+fn row_button_styles(doc: &DioxusDocument, role: &str) -> Vec<String> {
     let dom = doc.inner();
+    let selector = format!("[data-list-row=\"{role}\"]");
     let buttons = dom
-        .query_selector_all("[data-list-row=\"root\"]")
+        .query_selector_all(&selector)
         .expect("the selector is valid");
     buttons
         .into_iter()
@@ -842,7 +843,7 @@ fn root_button_styles(doc: &DioxusDocument) -> Vec<String> {
 /// paints a divider.
 #[test]
 fn a_root_indents_by_its_inset_and_paints_no_divider() {
-    let styles = root_button_styles(&roots_document());
+    let styles = row_button_styles(&roots_document(), "root");
     assert_eq!(styles.len(), 2, "the tree painted no pair of root rows");
     assert!(
         styles[0].contains("padding: 0 14px 0 30px;"),
@@ -1013,5 +1014,75 @@ fn a_branch_paints_its_well_line_with_no_chevron_rail_or_divider() {
     assert!(
         !painted_style(&doc, "[data-list-row=\"branch\"]").contains("border-bottom"),
         "the branch painted a divider"
+    );
+}
+
+/// A leaf's row: an episode under a branch when `under_branch`, and the item
+/// directly under a root otherwise, both in a well run of their own.
+fn leaf_row(under_branch: bool, name: &str) -> ListRow<GuiRowKey, TreeExtra> {
+    let depth = if under_branch { 2 } else { 1 };
+    ListRow::from_frame(
+        role_row(name, GuiRowRole::Leaf, depth, false),
+        TreeExtra::Item {
+            sibling: None,
+            well: Some(WellEdge::Only),
+            inset: WellInset::Banded,
+            under_branch,
+        },
+    )
+}
+
+/// The tree's two kinds of leaf in one host: the episode under a branch, and the
+/// item directly under a root.
+fn leaves_root() -> Element {
+    let sink = ListSink::new(
+        list_id(),
+        Callback::new(|_: GuiListIntent| {}),
+        Callback::new(|key: GuiRowKey| key),
+    );
+    rsx! {
+        div {
+            RowHost::<TreeExtra> {
+                row: leaf_row(true, "Episode one"),
+                state: RowState::default(),
+                subtree: SubtreeFacts::default(),
+                height: TREE_LEAF_ROW_HEIGHT,
+                sender: sink.sender(),
+            }
+            RowHost::<TreeExtra> {
+                row: leaf_row(false, "Item"),
+                state: RowState::default(),
+                subtree: SubtreeFacts::default(),
+                height: TREE_LEAF_ROW_HEIGHT,
+                sender: sink.sender(),
+            }
+        }
+    }
+}
+
+/// The painted leaves, after their first build settled.
+fn leaves_document() -> DioxusDocument {
+    let mut doc = DioxusDocument::new(VirtualDom::new(leaves_root), DocumentConfig::default());
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// Contract (change `tree-list-visual-hierarchy` design D2, D7): a leaf under a
+/// branch indents one swatch step (24 px) past the well's own 14 px inset, and a
+/// leaf directly under a root keeps the well's inset.
+#[test]
+fn a_leaf_indents_under_a_branch_and_not_under_a_root() {
+    let styles = row_button_styles(&leaves_document(), "leaf");
+    assert_eq!(styles.len(), 2, "the tree painted no pair of leaf rows");
+    assert!(
+        styles[0].contains("padding: 0 14px 0 38px;"),
+        "the leaf under a branch painted no swatch indent: {}",
+        styles[0]
+    );
+    assert!(
+        styles[1].contains("padding: 0 14px 0 14px;"),
+        "the leaf under a root painted no well inset: {}",
+        styles[1]
     );
 }

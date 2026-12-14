@@ -18,14 +18,14 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiListLayout;
 
-use super::host::{RowHandlers, SubtreeFacts};
+use super::host::RowHandlers;
 use super::private;
 use super::{ListCap, ListCaps};
 
 /// The facts one level row's own paint reads (design D2, D3): the neutral row,
-/// the window's state, the subtree facts, the row's height, the sender, the
-/// row's three acts, and the hover controls. A level whose rows keep their own
-/// look paints from it; the base's shared painter reads the same facts.
+/// the window's state, the row's height, the sender, the row's three acts, and
+/// the hover controls. A level whose rows keep their own look paints from it; the
+/// base's shared painter reads the same facts.
 #[derive(Clone, Debug)]
 pub struct LevelRow<'a, Extra: RowExtra> {
     /// The row's neutral facts and the level's own cells.
@@ -40,9 +40,6 @@ pub struct LevelRow<'a, Extra: RowExtra> {
     /// none. The level places them; the base's shared painter puts them beside
     /// the row button.
     pub actions: Option<Element>,
-    /// What the rows' depths say about the row (design D3): whether it closes
-    /// an open subtree and whether it is an open parent that shows children.
-    pub(super) subtree: SubtreeFacts,
     /// The list's one cursor reveal: a row that is the list's cursor mounts
     /// itself into it.
     pub(super) reveal: Signal<Option<Event<MountedData>>>,

@@ -148,8 +148,10 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
 /// The row's trailing meta (design D2, D3): the neutral row's trailing text in
 /// the tree's mono 11 px at `tone`. `class` carries the hover swap, so the meta
-/// steps aside for the row's own controls as every other row's text does.
-fn trailing_meta(
+/// steps aside for the row's own controls as every other row's text does. A leaf
+/// paints its duration through it too, so a root's meta and a leaf's duration
+/// cannot land at two sizes.
+pub(super) fn trailing_meta(
     row: &ListRow<GuiRowKey, TreeExtra>,
     tone: &str,
     class: &'static str,

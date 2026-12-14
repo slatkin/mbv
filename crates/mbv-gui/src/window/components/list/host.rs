@@ -69,12 +69,12 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::canvas_var;
 
-// The shared parts a level's own painter reads: the cell layouts, the rail
-// painter, and the subtree facts the shell derives.
+// The shared parts a level's own painter reads: the cell layouts and the subtree
+// facts the shell derives.
 pub(super) use cells::{
-    flat_title_block, leaf_title, number_cell, plain_trail, title, trail_class, trail_width,
+    flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
-pub(super) use rails::{SubtreeFacts, row_rails, subtree_facts};
+pub(super) use rails::{SubtreeFacts, subtree_facts};
 pub(super) use thumb::{media_of, thumb_width, tree_row_thumb};
 
 /// The row box's left and right padding, in logical pixels (design D3).
@@ -92,9 +92,6 @@ pub(super) const ROW_GAP_PX: f32 = 12.0;
 /// while a Description column takes the rest, and the title's minimum in the
 /// row width a destination's columns fit into.
 pub(super) const TITLE_MINIMUM_PX: f32 = 200.0;
-
-/// The gap between a nested row's parts, in logical pixels.
-pub(super) const NESTED_GAP_PX: f32 = 8.0;
 
 /// One row's host: the row's neutral facts, the window's state, the two subtree
 /// facts, the row's height, and the level's sender.
@@ -161,7 +158,6 @@ pub(super) fn row_body<Extra: RowExtra + RowPainter>(
         height,
         handlers,
         actions: actions.clone(),
-        subtree,
         reveal,
     };
     match Extra::paint_row(&paint) {
