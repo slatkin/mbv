@@ -5,7 +5,7 @@ Live runs on the Shield TV (`192.168.0.106`) are post-implementation acceptance 
 ## 1. In-process `libmpv` host in `mbv-player` and `mbv-daemon`
 
 - [x] 1.1 Add `RunHost::InProcess` and `HostKind::InProcess` in `crates/mbv-player/src/mpv_session/` (design D3): connecting to an existing Unix IPC socket via `Spawner::with_start` returns `RunHost::InProcess`; `end_host()` sends `stop` (not `quit`) and closes the stream without terminating the host. Add a unit test in `crates/mbv-player` owning the contract that `RunHost::InProcess` sends `stop` instead of `quit` on run end and leaves the peer socket server alive. Verify: `make test PKG=mbv-player` and `make checks PKG=mbv-player` pass.
-- [ ] 1.2 Thread an optional `external_mpv_ipc: Option<PathBuf>` and an in-process shutdown trigger through `mbv-daemon`'s startup options (`crates/mbv-daemon/src/run.rs`, design D3 & D5) so an embedded caller can start `mbvd` against an external IPC socket and stop it cleanly without `SIGTERM`. Verify: `make test PKG=mbv-daemon` and `make checks PKG=mbv-daemon` pass.
+- [x] 1.2 Thread an optional `external_mpv_ipc: Option<PathBuf>` and an in-process shutdown trigger through `mbv-daemon`'s startup options (`crates/mbv-daemon/src/run.rs`, design D3 & D5) so an embedded caller can start `mbvd` against an external IPC socket and stop it cleanly without `SIGTERM`. Verify: `make test PKG=mbv-daemon` and `make checks PKG=mbv-daemon` pass.
 
 ## 2. `crates/mbv-android` Rust `cdylib` and JNI bridge
 
