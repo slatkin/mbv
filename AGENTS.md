@@ -33,6 +33,7 @@ crates/
 │                        #   terminal or GUI toolkit in its dependency graph
 ├── mbv-gui/             # GUI Client, binary `mbv`: Dioxus Native over Blitz (ADR 0039);
 │                        #   outside default-members
+├── mbv-android/         # Android TV Client cdylib + JNI bridge; outside default-members
 ├── mbv-surfaces/        # Surface state (cursor, selection, marks, viewport), FocusStack, HitMap,
 │                        #   per-list capacity. No GUI toolkit
 ├── mbv-ui-model/        # Plain presentation models shared by UI crates
@@ -71,6 +72,11 @@ and changes `App` only through `pub` methods, and the core names no Client
 
 Each Client has its own guide. Read `crates/mbv-gui/AGENTS.md` before a GUI
 change. The architecture docs that guide names hold the current behaviour.
+
+The Android TV Client is built separately from the host workspace: its Rust
+side is `crates/mbv-android/` (cdylib + JNI bridge, outside `default-members`)
+and its Kotlin/Compose app is `android/`, a Gradle project outside the Cargo
+workspace. Read `android/AGENTS.md` before an Android change.
 
 `pinwin` is an external Rust program (Wayland layer-shell panel, separate repo
 `slatkin/pinwin`, minimum version 0.5.1). The GUI links pinwin's `embed`

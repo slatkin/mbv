@@ -1,0 +1,59 @@
+# Android TV app
+
+The Android TV Client is `crates/mbv-android/` (Rust `cdylib` + JNI bridge) with
+its Kotlin/Compose app in `android/` (application id
+`io.github.slatkin.mbv`). The Gradle project sits outside the Cargo workspace;
+the cdylib is cross-compiled from it. Build with `make android-apk` from the
+repository root, never with `cargo` or `./gradlew` alone — the Makefile target
+owns the NDK toolchain environment and the `.so` staging step.
+
+The NDK lives at `/opt/android-sdk/ndk/27.0.12077973`. `mbv-android` is outside
+`workspace.default-members`, so host builds never need the Android toolchain.
+
+## Build
+
+```
+make android-apk
+```
+
+Cross-compiles `libmbv_android.so` for `aarch64-linux-android` (`--release`),
+copies it into `android/app/src/main/jniLibs/arm64-v8a/` (gitignored), and runs
+`./gradlew --console=plain :app:assembleDebug`. The APK lands at
+`android/app/build/outputs/apk/debug/app-debug.apk`.
+
+The target is not part of `make checks`, `make test`, or `make release`: it
+needs the `/opt/android-sdk` tree, which CI does not have.
+
+Host-side Rust checks for the crate stay in the normal gates:
+`make checks PKG=mbv-android` and `make test PKG=mbv-android`.
+
+## Sideload install
+
+The debug APK is sideloaded over ADB over the network. Live runs on the Shield
+TV need the user's approval first (`AGENTS.md`, Tests 5).
+
+```
+adb connect 192.168.0.106:5555
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Live test
+
+Against the Shield TV (`192.168.0.106`, Android 11 / API 30), after the user
+has approved the live run:
+
+```
+adb shell am start -n io.github.slatkin.mbv/.MainActivity
+adb logcat -s mbv
+adb shell am force-stop io.github.slatkin.mbv
+```
+
+`adb logcat -s mbv` shows the Rust side only: the `tracing_subscriber` layer in
+`crates/mbv-android` writes every event under the `mbv` tag. Kotlin-side
+troubleshooting drops the filter (`adb logcat`) or filters on the Android tag.
+
+## License
+
+The APK is never distributed: it bundles the GPL-3.0-or-later `libmpv` AAR
+(`dev.jdtech.mpv:libmpv`), so this stays a locally sideloaded debug build until
+licensing is settled (#1106).
