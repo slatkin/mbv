@@ -72,16 +72,19 @@ Repositories: `google()` and `mavenCentral()` only. No other dependency. Not use
 NDK, CMake, `androidx`, Leanback, and `kotlinx.coroutines`. The spike has no native code
 of its own.
 
-The Gradle wrapper files (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`)
-come from `~/Dev/cracklepop`. `gradle-wrapper.properties` is written new with
-`distributionUrl` for Gradle 9.9.3.
+The Gradle wrapper files (`gradlew` and `gradle/wrapper/gradle-wrapper.jar`) come from
+`~/Dev/cracklepop`. `gradlew.bat` is omitted: this is a Linux-only local spike and its
+CRLF line endings would fail `make editorconfig`. `gradle-wrapper.properties` is written
+new with `distributionUrl` for Gradle 9.9.3.
 
 ### D3. One process, one service, one Activity
 
 - Application id and namespace: `io.github.slatkin.mbvspike`.
 - `MpvService` is a bound and started foreground service with
-  `foregroundServiceType="mediaPlayback"`. It owns the only `MPVLib` instance. It
-  creates it with `MPVLib.create(applicationContext)`, sets options, then calls `init()`.
+  `foregroundServiceType="mediaPlayback"` and `android:exported="true"` (required so
+  non-root `adb shell am start-foreground-service` can drive it in D5; acceptable because
+  the spike APK is never distributed). It owns the only `MPVLib` instance. It creates it
+  with `MPVLib.create(applicationContext)`, sets options, then calls `init()`.
 - `ProbeActivity` is the `LEANBACK_LAUNCHER` Activity. It holds one `SurfaceView` and
   nothing else. It binds to `MpvService` through a local `Binder`. On
   `surfaceCreated` it calls the service with the `Surface`. On `surfaceDestroyed` it
@@ -145,15 +148,18 @@ All four write `Log.i("mbvspike", "SPIKE <probe>: <PASS|FAIL> <detail>")`.
    after its own `startForeground` call returns. Both the receiver and the service
    catch every `Exception` and log FAIL with its class name (for example
    `ForegroundServiceStartNotAllowedException`). The user tests it with a real reboot
-   and, on a faster path, with
-   `adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -p io.github.slatkin.mbvspike`.
+   (`adb reboot`) after launching `ProbeActivity` at least once (so the app is out of
+   Android's post-install stopped state). Do not simulate it with `am broadcast`:
+   `BOOT_COMPLETED` is a protected broadcast rejected from non-root `adb shell`, and a
+   shell broadcast does not attach the system `REASON_BOOT_COMPLETED` allowlist that
+   Android 15 checks.
 
 ### D7. Run notes
 
 `android/AGENTS.md` holds the build and live-test commands: `make android-apk`,
 `adb connect 192.168.0.106:5555`, `adb install -r`, the intent commands of D5,
-`adb logcat -s mbvspike`, and the reboot and broadcast commands of D6. The live run is
-done by the user, or by an agent only after the user approves it.
+`adb logcat -s mbvspike`, and the `adb reboot` procedure of D6.4. The live run is done
+by the user, or by an agent only after the user approves it.
 
 ## Risks / Trade-offs
 
