@@ -85,20 +85,20 @@ install-mbvd:
 		contrib/mbvd.sysusers \
 		dist/mbvd.toml \
 		"$(MBVD_HOST):$$stage/"; \
-	ssh -t -S "$$ctl" $(MBVD_HOST) "\
-		set -e; \
+	ssh -t -S "$$ctl" $(MBVD_HOST) "sh -eu -c ' \
+		stage=\$$1; \
 		sudo systemctl stop mbvd 2>/dev/null || true; \
-		sudo install -Dm755 '$$stage/mbvd' $(PREFIX)/bin/mbvd; \
-		sudo install -Dm644 '$$stage/mbvd.service' $(PREFIX)/lib/systemd/system/mbvd.service; \
-		sudo install -Dm644 '$$stage/mbvd.sysusers' $(PREFIX)/lib/sysusers.d/mbvd.conf; \
+		sudo install -Dm755 \"\$$stage/mbvd\" $(PREFIX)/bin/mbvd; \
+		sudo install -Dm644 \"\$$stage/mbvd.service\" $(PREFIX)/lib/systemd/system/mbvd.service; \
+		sudo install -Dm644 \"\$$stage/mbvd.sysusers\" $(PREFIX)/lib/sysusers.d/mbvd.conf; \
 		if sudo test -f /etc/mbv/config.toml; then \
-			echo 'Kept existing /etc/mbv/config.toml'; \
+			echo Kept existing /etc/mbv/config.toml; \
 		else \
-			sudo install -Dm640 '$$stage/mbvd.toml' /etc/mbv/config.toml; \
+			sudo install -Dm640 \"\$$stage/mbvd.toml\" /etc/mbv/config.toml; \
 		fi; \
 		sudo systemctl daemon-reload; \
 		sudo systemctl restart mbvd; \
-		rm -rf '$$stage'"
+		rm -rf \"\$$stage\"' _ '$$stage'"
 
 uninstall:
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/bin/$(BINARY) $(DESTDIR)$(PREFIX)/bin/mbvd $(DESTDIR)$(PREFIX)/bin/mbv-gui $(DESTDIR)$(PREFIX)/bin/mbv-owner
