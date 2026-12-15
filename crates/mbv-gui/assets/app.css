@@ -411,7 +411,6 @@ li[data-row-motion="leave"] {
 [data-workspace-seasons] {
 	--list-row-fill: transparent;
 	--list-row-fill-active: transparent;
-	--list-row-fill-striped: transparent;
 	--workspace-card-radius: 0;
 	--workspace-card-gap: 0px;
 	/* A hovered row paints no veil either, over the row or under its controls.
