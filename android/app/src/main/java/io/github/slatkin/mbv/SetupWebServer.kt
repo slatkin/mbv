@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 /**
- * Temporary LAN HTTP server for configuring Services and Feeds from a phone or
+ * Temporary LAN HTTP server for configuring Emby on `mbvd` from a phone or
  * computer browser while the TV Settings screen is open.
  *
  * Uses only the JDK standard library and `org.json` — no third-party HTTP
@@ -285,7 +285,7 @@ class SetupWebServer(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mbv Android TV Setup</title>
+<title>mbvd Setup</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   body {
@@ -359,6 +359,11 @@ class SetupWebServer(
     font-size: 0.88rem;
     word-break: break-all;
   }
+  .note {
+    margin: 0;
+    color: #9DA9A0;
+    font-size: 0.9rem;
+  }
   form {
     display: flex;
     flex-direction: column;
@@ -371,7 +376,7 @@ class SetupWebServer(
     font-size: 0.88rem;
     color: #D3C6AA;
   }
-  input, select {
+  input {
     width: 100%;
     min-height: 44px;
     padding: 10px 12px;
@@ -385,7 +390,7 @@ class SetupWebServer(
   input::placeholder {
     color: #9DA9A0;
   }
-  input:focus, select:focus {
+  input:focus {
     border-color: #A7C080;
   }
   .actions {
@@ -437,51 +442,12 @@ class SetupWebServer(
     background: #343F44;
     color: #D3C6AA;
   }
-  .feed-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .feed-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px;
-    border-radius: 8px;
-    background: #1E2326;
-    border: 1px solid #475258;
-  }
-  .feed-info {
-    flex: 1 1 220px;
-    min-width: 0;
-  }
-  .feed-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    font-weight: 600;
-    color: #E9E1CC;
-  }
-  .feed-url {
-    margin-top: 3px;
-    font-size: 0.85rem;
-    color: #9DA9A0;
-    word-break: break-all;
-  }
-  .divider {
-    height: 1px;
-    background: #475258;
-    margin: 4px 0;
-  }
 </style>
 </head>
 <body>
 <div class="container">
   <header>
-    <h1>mbv Android TV Setup</h1>
+    <h1>mbvd Setup</h1>
     <p class="subtitle" id="header-meta">Loading settings from TV…</p>
   </header>
 
@@ -490,6 +456,7 @@ class SetupWebServer(
       <h2>Emby</h2>
       <span class="badge badge-muted" id="emby-badge">Not configured</span>
     </div>
+    <p class="note">Only Emby requires a login here so desktop mbv can discover this receiver. Audiobookshelf, Subsonic, and Feeds credentials ride along automatically when you queue from desktop mbv.</p>
     <p class="meta" id="emby-meta"></p>
     <div class="status" id="emby-status"></div>
     <form id="emby-form">
@@ -511,99 +478,19 @@ class SetupWebServer(
       </div>
     </form>
   </section>
-
-  <section class="card" id="card-audiobookshelf">
-    <div class="card-header">
-      <h2>Audiobookshelf</h2>
-      <span class="badge badge-muted" id="audiobookshelf-badge">Not configured</span>
-    </div>
-    <p class="meta" id="audiobookshelf-meta"></p>
-    <div class="status" id="audiobookshelf-status"></div>
-    <form id="audiobookshelf-form">
-      <label>
-        Server URL
-        <input type="url" id="audiobookshelf-url" placeholder="https://abs.example.com" autocomplete="url" required>
-      </label>
-      <label>
-        API Key
-        <input type="password" id="audiobookshelf-key" placeholder="API key" autocomplete="off" required>
-      </label>
-      <div class="actions">
-        <button type="submit" class="btn-primary">Save</button>
-        <button type="button" class="btn-danger" id="audiobookshelf-remove" style="display:none">Remove</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" id="card-subsonic">
-    <div class="card-header">
-      <h2>Subsonic</h2>
-      <span class="badge badge-muted" id="subsonic-badge">Not configured</span>
-    </div>
-    <p class="meta" id="subsonic-meta"></p>
-    <div class="status" id="subsonic-status"></div>
-    <form id="subsonic-form">
-      <label>
-        Server URL
-        <input type="url" id="subsonic-url" placeholder="https://subsonic.example.com" autocomplete="url" required>
-      </label>
-      <label>
-        Username
-        <input type="text" id="subsonic-user" placeholder="username" autocomplete="username" required>
-      </label>
-      <label>
-        Password
-        <input type="password" id="subsonic-pass" placeholder="password" autocomplete="current-password" required>
-      </label>
-      <div class="actions">
-        <button type="submit" class="btn-primary">Save</button>
-        <button type="button" class="btn-danger" id="subsonic-remove" style="display:none">Remove</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" id="card-feeds">
-    <div class="card-header">
-      <h2>Feeds</h2>
-      <span class="badge badge-muted" id="feeds-badge">0 configured</span>
-    </div>
-    <div class="status" id="feeds-status"></div>
-    <div class="feed-list" id="feeds-list"></div>
-    <div class="divider"></div>
-    <form id="feeds-form">
-      <label>
-        Name (optional)
-        <input type="text" id="feed-name" placeholder="Podcast or channel name">
-      </label>
-      <label>
-        Feed URL
-        <input type="url" id="feed-url" placeholder="https://example.com/feed.xml" required>
-      </label>
-      <label>
-        Kind
-        <select id="feed-kind">
-          <option value="video">video</option>
-          <option value="audio">audio</option>
-        </select>
-      </label>
-      <div class="actions">
-        <button type="submit" class="btn-primary">Add Feed</button>
-      </div>
-    </form>
-  </section>
 </div>
 <script>
 (function() {
   const headerMeta = document.getElementById('header-meta');
 
-  function setStatus(prefix, kind, text) {
-    const el = document.getElementById(prefix + '-status');
+  function setStatus(kind, text) {
+    const el = document.getElementById('emby-status');
     el.className = 'status' + (text ? ' show ' + kind : '');
     el.textContent = text || '';
   }
 
-  function setCardDisabled(cardId, disabled) {
-    const card = document.getElementById(cardId);
+  function setDisabled(disabled) {
+    const card = document.getElementById('card-emby');
     card.querySelectorAll('button').forEach(btn => { btn.disabled = disabled; });
   }
 
@@ -611,87 +498,29 @@ class SetupWebServer(
     const listen = snap.daemonTcpListen || 'unavailable';
     headerMeta.textContent = 'mbvd TCP ctrl listen: ' + listen + ' • Connected';
 
-    const byName = {};
-    (snap.services || []).forEach(s => { byName[s.service] = s; });
+    const emby = snap.emby || { configured: false, serverUrl: '', account: '' };
+    const badge = document.getElementById('emby-badge');
+    const meta = document.getElementById('emby-meta');
+    const removeBtn = document.getElementById('emby-remove');
+    const urlInput = document.getElementById('emby-url');
+    const userInput = document.getElementById('emby-user');
 
-    ['emby', 'audiobookshelf', 'subsonic'].forEach(name => {
-      const s = byName[name] || { configured: false, serverUrl: '', account: '' };
-      const badge = document.getElementById(name + '-badge');
-      const meta = document.getElementById(name + '-meta');
-      const removeBtn = document.getElementById(name + '-remove');
-      const urlInput = document.getElementById(name + '-url');
-      const userInput = document.getElementById(name + '-user');
-
-      if (s.configured) {
-        badge.textContent = 'Configured';
-        badge.className = 'badge badge-ok';
-        meta.textContent = s.account ? (s.serverUrl + ' (' + s.account + ')') : s.serverUrl;
-        removeBtn.style.display = '';
-      } else {
-        badge.textContent = 'Not configured';
-        badge.className = 'badge badge-muted';
-        meta.textContent = '';
-        removeBtn.style.display = 'none';
-      }
-      if (urlInput && !urlInput.value && s.serverUrl) {
-        urlInput.value = s.serverUrl;
-      }
-      if (userInput && !userInput.value && s.account) {
-        userInput.value = s.account;
-      }
-    });
-
-    const feeds = snap.feeds || [];
-    const feedsBadge = document.getElementById('feeds-badge');
-    feedsBadge.textContent = feeds.length + ' configured';
-    feedsBadge.className = feeds.length > 0 ? 'badge badge-ok' : 'badge badge-muted';
-
-    const list = document.getElementById('feeds-list');
-    list.innerHTML = '';
-    if (feeds.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'meta';
-      empty.textContent = 'No feeds configured yet.';
-      list.appendChild(empty);
+    if (emby.configured) {
+      badge.textContent = 'Configured';
+      badge.className = 'badge badge-ok';
+      meta.textContent = emby.account ? (emby.serverUrl + ' (' + emby.account + ')') : emby.serverUrl;
+      removeBtn.style.display = '';
     } else {
-      feeds.forEach(feed => {
-        const row = document.createElement('div');
-        row.className = 'feed-row';
-
-        const info = document.createElement('div');
-        info.className = 'feed-info';
-
-        const title = document.createElement('div');
-        title.className = 'feed-title';
-
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = feed.name || feed.url;
-        title.appendChild(nameSpan);
-
-        const kindBadge = document.createElement('span');
-        kindBadge.className = 'badge badge-muted';
-        kindBadge.textContent = feed.kind || 'video';
-        title.appendChild(kindBadge);
-
-        const urlDiv = document.createElement('div');
-        urlDiv.className = 'feed-url';
-        urlDiv.textContent = feed.url;
-
-        info.appendChild(title);
-        info.appendChild(urlDiv);
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-danger';
-        btn.textContent = 'Remove';
-        btn.addEventListener('click', () => {
-          postMutation('feeds', { op: 'remove', service: 'feeds', url: feed.url }, 'Removed.');
-        });
-
-        row.appendChild(info);
-        row.appendChild(btn);
-        list.appendChild(row);
-      });
+      badge.textContent = 'Not configured';
+      badge.className = 'badge badge-muted';
+      meta.textContent = '';
+      removeBtn.style.display = 'none';
+    }
+    if (urlInput && !urlInput.value && emby.serverUrl) {
+      urlInput.value = emby.serverUrl;
+    }
+    if (userInput && !userInput.value && emby.account) {
+      userInput.value = emby.account;
     }
   }
 
@@ -709,9 +538,9 @@ class SetupWebServer(
     }
   }
 
-  async function postMutation(prefix, payload, successMessage, onSuccess) {
-    setStatus(prefix, 'info', 'Saving…');
-    setCardDisabled('card-' + prefix, true);
+  async function postMutation(payload, successMessage, onSuccess) {
+    setStatus('info', 'Saving…');
+    setDisabled(true);
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
@@ -720,82 +549,34 @@ class SetupWebServer(
       });
       const data = await res.json();
       if (!res.ok || data.error) {
-        setStatus(prefix, 'err', data.error || ('Request failed (' + res.status + ')'));
+        setStatus('err', data.error || ('Request failed (' + res.status + ')'));
         return;
       }
       applySnapshot(data);
       if (onSuccess) onSuccess();
-      setStatus(prefix, 'ok', successMessage);
+      setStatus('ok', successMessage);
     } catch (err) {
-      setStatus(prefix, 'err', 'Network error: ' + err.message);
+      setStatus('err', 'Network error: ' + err.message);
     } finally {
-      setCardDisabled('card-' + prefix, false);
+      setDisabled(false);
     }
   }
 
   document.getElementById('emby-form').addEventListener('submit', e => {
     e.preventDefault();
-    postMutation('emby', {
+    postMutation({
       op: 'save',
-      service: 'emby',
       serverUrl: document.getElementById('emby-url').value.trim(),
       username: document.getElementById('emby-user').value.trim(),
       password: document.getElementById('emby-pass').value,
     }, 'Saved!', () => { document.getElementById('emby-pass').value = ''; });
   });
+
   document.getElementById('emby-remove').addEventListener('click', () => {
-    postMutation('emby', { op: 'remove', service: 'emby' }, 'Removed.', () => {
+    postMutation({ op: 'remove' }, 'Removed.', () => {
       document.getElementById('emby-url').value = '';
       document.getElementById('emby-user').value = '';
       document.getElementById('emby-pass').value = '';
-    });
-  });
-
-  document.getElementById('audiobookshelf-form').addEventListener('submit', e => {
-    e.preventDefault();
-    postMutation('audiobookshelf', {
-      op: 'save',
-      service: 'audiobookshelf',
-      serverUrl: document.getElementById('audiobookshelf-url').value.trim(),
-      apiKey: document.getElementById('audiobookshelf-key').value,
-    }, 'Saved!', () => { document.getElementById('audiobookshelf-key').value = ''; });
-  });
-  document.getElementById('audiobookshelf-remove').addEventListener('click', () => {
-    postMutation('audiobookshelf', { op: 'remove', service: 'audiobookshelf' }, 'Removed.', () => {
-      document.getElementById('audiobookshelf-url').value = '';
-      document.getElementById('audiobookshelf-key').value = '';
-    });
-  });
-
-  document.getElementById('subsonic-form').addEventListener('submit', e => {
-    e.preventDefault();
-    postMutation('subsonic', {
-      op: 'save',
-      service: 'subsonic',
-      serverUrl: document.getElementById('subsonic-url').value.trim(),
-      username: document.getElementById('subsonic-user').value.trim(),
-      password: document.getElementById('subsonic-pass').value,
-    }, 'Saved!', () => { document.getElementById('subsonic-pass').value = ''; });
-  });
-  document.getElementById('subsonic-remove').addEventListener('click', () => {
-    postMutation('subsonic', { op: 'remove', service: 'subsonic' }, 'Removed.', () => {
-      document.getElementById('subsonic-url').value = '';
-      document.getElementById('subsonic-user').value = '';
-      document.getElementById('subsonic-pass').value = '';
-    });
-  });
-
-  document.getElementById('feeds-form').addEventListener('submit', e => {
-    e.preventDefault();
-    postMutation('feeds', {
-      op: 'save',
-      service: 'feeds',
-      name: document.getElementById('feed-name').value.trim(),
-      url: document.getElementById('feed-url').value.trim(),
-      kind: document.getElementById('feed-kind').value,
-    }, 'Saved!', () => {
-      document.getElementById('feed-name').value = '';
-      document.getElementById('feed-url').value = '';
     });
   });
 

@@ -64,24 +64,6 @@ impl From<mbv_emby::EmbyFailure> for BridgeError {
     }
 }
 
-impl From<mbv_audiobookshelf::AudiobookshelfError> for BridgeError {
-    fn from(error: mbv_audiobookshelf::AudiobookshelfError) -> Self {
-        Self::service("audiobookshelf", error)
-    }
-}
-
-impl From<mbv_subsonic::SubsonicError> for BridgeError {
-    fn from(error: mbv_subsonic::SubsonicError) -> Self {
-        Self::service("subsonic", error)
-    }
-}
-
-impl From<mbv_feed::FeedError> for BridgeError {
-    fn from(error: mbv_feed::FeedError) -> Self {
-        Self::service("feeds", error)
-    }
-}
-
 impl BridgeError {
     /// A request that names no operation this bridge serves, or names one with
     /// arguments it cannot use.
@@ -95,12 +77,6 @@ impl BridgeError {
             service,
             message: message.to_string(),
         }
-    }
-
-    /// A request for a Service the app has no setup for: Settings is where the
-    /// user configures it.
-    pub(crate) fn unconfigured(service: &'static str) -> Self {
-        Self::service(service, "this Service is not configured")
     }
 
     /// The `{"error": ...}` JSON the failing JNI method returns.

@@ -20,13 +20,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -42,12 +44,12 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 
 /**
- * The TV Client's single `ComponentActivity` (design D7).
+ * The `mbvd` Android TV receiver's single `ComponentActivity` (design D7).
  *
  * `onCreate` starts and binds [MpvService], opens the [CtrlClient] connection
  * to the in-process `mbvd`, and hosts the Compose shell: a full-screen video
- * `SurfaceView` behind a top-level `NavigationDrawer` with the four
- * destinations Library, Queue, Now Playing, and Settings. The surface's
+ * `SurfaceView` behind a top-level `NavigationDrawer` with the three
+ * destinations Now Playing, Queue, and Settings. The surface's
  * `SurfaceHolder.Callback` hands the `Surface` to `MpvService`
  * (`attachSurface`/`detachSurface`), covering both orders of surface creation
  * versus binder arrival.
@@ -122,9 +124,8 @@ class MainActivity : ComponentActivity() {
 
 /** One top-level `NavigationDrawer` destination (design D7). */
 private enum class Destination(val label: String, val icon: ImageVector) {
-    Library("Library", Icons.Default.Home),
-    Queue("Queue", Icons.AutoMirrored.Filled.List),
     NowPlaying("Now Playing", Icons.Default.PlayArrow),
+    Queue("Queue", Icons.AutoMirrored.Filled.List),
     Settings("Settings", Icons.Default.Settings),
 }
 
@@ -135,9 +136,22 @@ private fun MbvApp(
     onSurfaceGone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
-    var lastBrowseIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(Destination.NowPlaying.ordinal) }
+    var lastBrowseIndex by rememberSaveable { mutableIntStateOf(Destination.Queue.ordinal) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val status by ctrlClient.status.collectAsState()
+    val activeSlotId by ctrlClient.activeSlotId.collectAsState()
+    val isActive = activeSlotId != null || (status?.active ?: false)
+    var wasActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isActive) {
+        if (!wasActive && isActive) {
+            selectedIndex = Destination.NowPlaying.ordinal
+            drawerState.setValue(DrawerValue.Closed)
+        }
+        wasActive = isActive
+    }
+
     LaunchedEffect(selectedIndex) {
         if (Destination.entries[selectedIndex] != Destination.NowPlaying) {
             lastBrowseIndex = selectedIndex
@@ -177,10 +191,12 @@ private fun MbvApp(
         ) {
             Box(Modifier.fillMaxSize()) {
                 when (Destination.entries[selectedIndex]) {
-                    Destination.Library -> LibraryScreen(ctrlClient)
+                    Destination.NowPlaying -> NowPlayingScreen(
+                        ctrlClient = ctrlClient,
+                        onBrowseBack = { selectedIndex = lastBrowseIndex },
+                        onOpenSettings = { selectedIndex = Destination.Settings.ordinal },
+                    )
                     Destination.Queue -> QueueScreen(ctrlClient)
-                    Destination.NowPlaying ->
-                        NowPlayingScreen(ctrlClient, onBrowseBack = { selectedIndex = lastBrowseIndex })
                     Destination.Settings -> SettingsScreen(ctrlClient)
                 }
             }

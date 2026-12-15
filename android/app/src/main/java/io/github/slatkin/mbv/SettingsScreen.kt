@@ -37,34 +37,27 @@ import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 
-/** One Service row of the snapshot (`crates/mbv-android` `ServiceStatus`). */
-private data class ServiceUi(
-    val service: String,
+/** The Emby section of the settings snapshot (`crates/mbv-android`). */
+internal data class EmbyStatusUi(
     val configured: Boolean,
     val serverUrl: String,
     val account: String,
 )
 
-/** One Feed subscription row of the snapshot (`FeedSummary`). */
-private data class FeedUi(val name: String, val url: String, val kind: String)
-
-/** The Services and Feeds sections of a `SettingsSnapshot`, without the listen readout. */
-private data class SettingsSnapshotUi(val services: List<ServiceUi>, val feeds: List<FeedUi>)
-
 private const val SNAPSHOT_REQUEST = "{\"op\":\"snapshot\"}"
+private const val REMOVE_EMBY_REQUEST = "{\"op\":\"remove\"}"
 
 /**
- * The Settings destination (design D7): Service subscription management for
- * Emby, Audiobookshelf, Subsonic, and Feeds through [MbvBridge.configJson]
- * (each edit persists via `mbv-config`), plus the LAN address readout a
- * desktop Client needs to attach to `mbvd`'s TCP `ctrl` port.
+ * The `mbvd` Settings destination (design D7): Emby receiver configuration
+ * through [MbvBridge.configJson] (persisted via `mbv-config`), a temporary LAN
+ * web setup server, and the LAN address readout a desktop Client needs to
+ * attach to `mbvd`'s TCP `ctrl` port.
  */
 @Composable
 fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
-    var snapshot by remember { mutableStateOf<SettingsSnapshotUi?>(null) }
+    var emby by remember { mutableStateOf<EmbyStatusUi?>(null) }
     var listen by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -84,9 +77,9 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             configHandler = { request -> MbvBridge.configJson(request) },
             onSnapshotUpdated = { responseJson ->
                 scope.launch {
-                    runCatching { parseSnapshot(JSONObject(responseJson)) }
+                    runCatching { parseEmbyStatus(JSONObject(responseJson)) }
                         .onSuccess { updated ->
-                            snapshot = updated
+                            emby = updated
                             errorMessage = null
                         }
                 }
@@ -107,34 +100,22 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         }
     }
 
-    // The Service edit form: which Service it belongs to and its field values.
-    var editingService by remember { mutableStateOf<String?>(null) }
+    var editingEmby by remember { mutableStateOf(false) }
     var serverUrlField by remember { mutableStateOf("") }
-    var accountField by remember { mutableStateOf("") }
-    var secretField by remember { mutableStateOf("") }
+    var usernameField by remember { mutableStateOf("") }
+    var passwordField by remember { mutableStateOf("") }
 
-    // The Feed edit form: open for a new row, or pre-filled for `editingFeedUrl`.
-    var feedFormOpen by remember { mutableStateOf(false) }
-    var editingFeedUrl by remember { mutableStateOf("") }
-    var feedNameField by remember { mutableStateOf("") }
-    var feedUrlField by remember { mutableStateOf("") }
-    var feedKind by remember { mutableStateOf("video") }
-
-    fun send(requestJson: String, closeForms: Boolean) {
+    fun send(requestJson: String, closeForm: Boolean) {
         if (busy) return
         busy = true
         scope.launch {
             configRequest(requestJson)
                 .onSuccess { response ->
-                    // Every config answer is the snapshot left behind, so one
-                    // assignment keeps Services, Feeds, and the readout in step.
-                    snapshot = parseSnapshot(response)
+                    emby = parseEmbyStatus(response)
                     errorMessage = null
-                    if (closeForms) {
-                        editingService = null
-                        feedFormOpen = false
-                        editingFeedUrl = ""
-                        secretField = ""
+                    if (closeForm) {
+                        editingEmby = false
+                        passwordField = ""
                     }
                 }
                 .onFailure { failure ->
@@ -149,7 +130,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             withContext(Dispatchers.IO) { MbvBridge.daemonStatusJson() }
         }.map { statusJson -> JSONObject(statusJson).optString("listen") }.getOrDefault("")
         configRequest(SNAPSHOT_REQUEST).fold(
-            onSuccess = { response -> snapshot = parseSnapshot(response) },
+            onSuccess = { response -> emby = parseEmbyStatus(response) },
             onFailure = { failure -> errorMessage = failure.message ?: "the settings snapshot failed" },
         )
     }
@@ -165,7 +146,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             .padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text("mbvd Settings", style = MaterialTheme.typography.headlineMedium)
 
         val webCardShape = RoundedCornerShape(8.dp)
         Column(
@@ -206,7 +187,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
                     }
                 }
                 Text(
-                    "Open this address on the same network to configure services without typing on the remote. Stops automatically when you leave Settings.",
+                    "Open this address on the same network to configure Emby without typing on the remote. Stops automatically when you leave Settings.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(onClick = { webServerEnabled = false }) {
@@ -225,7 +206,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
 
         Column {
             Text(
-                "Connect a desktop mbv Client to this TV",
+                "Connect a desktop mbv Client to this mbvd receiver",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
@@ -243,128 +224,61 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             Text("Error: $message", color = MaterialTheme.colorScheme.error)
         }
 
-        snapshot?.services?.forEach { row ->
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "${serviceTitle(row.service)} — ${if (row.configured) "configured" else "not configured"}",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (row.configured) {
-                    Text(row.serverUrl, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (row.account.isNotEmpty()) {
-                        Text(row.account, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        editingService = row.service
-                        serverUrlField = row.serverUrl
-                        accountField = row.account
-                        secretField = ""
-                    }) {
-                        Text(if (row.configured) "Edit" else "Configure")
-                    }
-                    if (row.configured) {
-                        Button(onClick = { send(removeRequest(row.service), closeForms = true) }) {
-                            Text("Remove")
-                        }
-                    }
-                }
-                if (editingService == row.service) {
-                    SettingsTextField("Server URL", serverUrlField) { serverUrlField = it }
-                    when (row.service) {
-                        "audiobookshelf" ->
-                            SettingsTextField("API key", secretField, obscure = true) { secretField = it }
-                        else -> {
-                            SettingsTextField("Username", accountField) { accountField = it }
-                            SettingsTextField("Password", secretField, obscure = true) { secretField = it }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            send(
-                                saveRequest(
-                                    service = row.service,
-                                    serverUrl = serverUrlField,
-                                    username = accountField,
-                                    secret = secretField,
-                                ),
-                                closeForms = true,
-                            )
-                        }) {
-                            Text("Save")
-                        }
-                        Button(onClick = { editingService = null }) {
-                            Text("Cancel")
-                        }
-                    }
+        val currentEmby = emby
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Emby — ${if (currentEmby?.configured == true) "configured" else "not configured"}",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                "Only Emby requires a login here so desktop mbv can discover this receiver. Audiobookshelf, Subsonic, and Feeds credentials ride along automatically when you queue from desktop mbv.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (currentEmby?.configured == true) {
+                Text(currentEmby.serverUrl, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (currentEmby.account.isNotEmpty()) {
+                    Text(currentEmby.account, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-
-        Text("Feeds", style = MaterialTheme.typography.titleMedium)
-        snapshot?.feeds?.forEach { feed ->
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(feed.name)
-                Text(
-                    "${feed.url} (${feed.kind})",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        feedFormOpen = true
-                        editingFeedUrl = feed.url
-                        feedNameField = feed.name
-                        feedUrlField = feed.url
-                        feedKind = feed.kind
-                    }) {
-                        Text("Edit")
-                    }
-                    Button(onClick = {
-                        send(removeRequest("feeds", feed.url), closeForms = true)
-                    }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    editingEmby = true
+                    serverUrlField = currentEmby?.serverUrl.orEmpty()
+                    usernameField = currentEmby?.account.orEmpty()
+                    passwordField = ""
+                }) {
+                    Text(if (currentEmby?.configured == true) "Edit" else "Configure")
+                }
+                if (currentEmby?.configured == true) {
+                    Button(onClick = { send(REMOVE_EMBY_REQUEST, closeForm = true) }) {
                         Text("Remove")
                     }
                 }
             }
-        }
-        if (feedFormOpen) {
-            SettingsTextField("Name (optional)", feedNameField) { feedNameField = it }
-            SettingsTextField("Feed URL", feedUrlField) { feedUrlField = it }
-            Button(onClick = { feedKind = if (feedKind == "audio") "video" else "audio" }) {
-                Text("Entries play as: $feedKind")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    send(
-                        saveFeedRequest(feedNameField, feedUrlField, feedKind),
-                        closeForms = true,
-                    )
-                }) {
-                    Text("Save")
+            if (editingEmby) {
+                SettingsTextField("Server URL", serverUrlField) { serverUrlField = it }
+                SettingsTextField("Username", usernameField) { usernameField = it }
+                SettingsTextField("Password", passwordField, obscure = true) { passwordField = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        send(
+                            saveEmbyRequest(
+                                serverUrl = serverUrlField,
+                                username = usernameField,
+                                password = passwordField,
+                            ),
+                            closeForm = true,
+                        )
+                    }) {
+                        Text("Save")
+                    }
+                    Button(onClick = { editingEmby = false }) {
+                        Text("Cancel")
+                    }
                 }
-                Button(onClick = {
-                    feedFormOpen = false
-                    editingFeedUrl = ""
-                }) {
-                    Text("Cancel")
-                }
-            }
-        } else {
-            Button(onClick = {
-                feedFormOpen = true
-                editingFeedUrl = ""
-                feedNameField = ""
-                feedUrlField = ""
-                feedKind = "video"
-            }) {
-                Text("Add feed")
             }
         }
     }
@@ -387,7 +301,7 @@ private suspend fun configRequest(requestJson: String): Result<JSONObject> =
     }
 
 /** The device's site-local IPv4 address, the one desktop Clients reach `mbvd` on. */
-private fun lanIpv4(): String? = runCatching {
+internal fun lanIpv4(): String? = runCatching {
     NetworkInterface.getNetworkInterfaces().asSequence()
         .filter { network -> network.isUp && !network.isLoopback }
         .flatMap { network -> Collections.list(network.inetAddresses).asSequence() }
@@ -396,71 +310,27 @@ private fun lanIpv4(): String? = runCatching {
         ?.hostAddress
 }.getOrNull()
 
-private fun serviceTitle(service: String): String = when (service) {
-    "emby" -> "Emby"
-    "audiobookshelf" -> "Audiobookshelf"
-    "subsonic" -> "Subsonic"
-    else -> service
-}
-
-/** One `save` request for a remote Service. */
-private fun saveRequest(
-    service: String,
+/** One `save` request for Emby configuration. */
+private fun saveEmbyRequest(
     serverUrl: String,
     username: String,
-    secret: String,
+    password: String,
 ): String = JSONObject().apply {
     put("op", "save")
-    put("service", service)
     put("serverUrl", serverUrl)
     put("username", username)
-    put("password", secret)
-    put("apiKey", secret)
+    put("password", password)
 }.toString()
 
-/** One `save` request for a Feed subscription. */
-private fun saveFeedRequest(name: String, url: String, kind: String): String = JSONObject().apply {
-    put("op", "save")
-    put("service", "feeds")
-    put("name", name)
-    put("url", url)
-    put("kind", kind)
-}.toString()
-
-/** One `remove` request; Feeds additionally name the feed URL. */
-private fun removeRequest(service: String, url: String = ""): String = JSONObject().apply {
-    put("op", "remove")
-    put("service", service)
-    if (url.isNotEmpty()) {
-        put("url", url)
-    }
-}.toString()
-
-private inline fun <T> JSONArray?.mapRows(map: (JSONObject) -> T): List<T> {
-    if (this == null) {
-        return emptyList()
-    }
-    return (0 until length()).map { index -> map(getJSONObject(index)) }
+/** The Emby status returned in the `MbvBridge.configJson` snapshot. */
+internal fun parseEmbyStatus(response: JSONObject): EmbyStatusUi {
+    val emby = response.optJSONObject("emby")
+    return EmbyStatusUi(
+        configured = emby?.optBoolean("configured") ?: false,
+        serverUrl = emby?.optString("serverUrl").orEmpty(),
+        account = emby?.optString("account").orEmpty(),
+    )
 }
-
-/** The `SettingsSnapshot` the bridge returned, as the rows the screen lists. */
-private fun parseSnapshot(response: JSONObject): SettingsSnapshotUi = SettingsSnapshotUi(
-    services = response.optJSONArray("services").mapRows { row ->
-        ServiceUi(
-            service = row.optString("service"),
-            configured = row.optBoolean("configured"),
-            serverUrl = row.optString("serverUrl"),
-            account = row.optString("account"),
-        )
-    },
-    feeds = response.optJSONArray("feeds").mapRows { row ->
-        FeedUi(
-            name = row.optString("name"),
-            url = row.optString("url"),
-            kind = row.optString("kind"),
-        )
-    },
-)
 
 /** One labeled single-line text field; the only text input on a D-pad TV screen. */
 @Composable

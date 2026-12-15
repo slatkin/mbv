@@ -2,6 +2,7 @@ package io.github.slatkin.mbv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,12 +43,16 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Which track picker is open on the transport overlay, if any. */
 private enum class TrackMenu { None, Audio, Subtitles }
@@ -91,6 +97,7 @@ private val PLAYER_BACKDROP_COLOR = Color(0xFF15191B)
 fun NowPlayingScreen(
     ctrlClient: CtrlClient,
     onBrowseBack: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val status by ctrlClient.status.collectAsState()
@@ -106,6 +113,7 @@ fun NowPlayingScreen(
     val paused = status?.paused ?: true
     val videoActive = (status?.videoHeight ?: 0L) > 0L
     val playbackActive = activeSlotId != null || (status?.active ?: false)
+    val activeSession = playbackActive || videoActive
 
     fun bump() {
         interactionTick++
@@ -135,7 +143,7 @@ fun NowPlayingScreen(
         playSlot(target.slotId)
     }
 
-    BackHandler {
+    BackHandler(enabled = activeSession || overlayVisible || menu != TrackMenu.None) {
         when {
             menu != TrackMenu.None -> menu = TrackMenu.None
             overlayVisible -> overlayVisible = false
@@ -143,10 +151,19 @@ fun NowPlayingScreen(
         }
     }
 
+    LaunchedEffect(activeSession) {
+        if (!activeSession) {
+            overlayVisible = false
+            menu = TrackMenu.None
+        }
+    }
+
     // Idle timer: any overlay interaction bumps the tick and restarts the
-    // countdown; with the overlay hidden the root box keeps focus so the next
-    // D-pad key can re-summon it.
-    LaunchedEffect(overlayVisible, menu, interactionTick) {
+    // countdown; with the overlay hidden during active playback, the root box
+    // keeps focus so the next D-pad key can re-summon it. When idle, normal
+    // D-pad navigation reaches the receiver screen controls and side drawer.
+    LaunchedEffect(activeSession, overlayVisible, menu, interactionTick) {
+        if (!activeSession) return@LaunchedEffect
         if (!overlayVisible) {
             runCatching { rootFocusRequester.requestFocus() }
         } else {
@@ -160,14 +177,25 @@ fun NowPlayingScreen(
         if (overlayVisible) runCatching { playPauseFocusRequester.requestFocus() }
     }
 
+    val backdropColor = when {
+        videoActive -> Color.Transparent
+        playbackActive -> PLAYER_BACKDROP_COLOR
+        else -> MaterialTheme.colorScheme.background
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (videoActive) Color.Transparent else PLAYER_BACKDROP_COLOR)
+            .background(backdropColor)
             .focusRequester(rootFocusRequester)
-            .focusable()
+            .focusable(enabled = activeSession)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && !overlayVisible && event.key in SUMMON_KEYS) {
+                if (
+                    activeSession &&
+                    event.type == KeyEventType.KeyDown &&
+                    !overlayVisible &&
+                    event.key in SUMMON_KEYS
+                ) {
                     overlayVisible = true
                     true
                 } else {
@@ -179,11 +207,9 @@ fun NowPlayingScreen(
             if (playbackActive) {
                 AudioOnlyView(status = status, modifier = Modifier.align(Alignment.Center))
             } else {
-                Text(
-                    "Nothing playing",
+                IdleReceiverView(
+                    onOpenSettings = onOpenSettings,
                     modifier = Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -235,6 +261,107 @@ fun NowPlayingScreen(
                 },
                 modifier = Modifier.align(Alignment.Center),
             )
+        }
+    }
+}
+
+@Composable
+private fun IdleReceiverView(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var listen by remember { mutableStateOf("") }
+    var emby by remember { mutableStateOf<EmbyStatusUi?>(null) }
+    val lanIp = remember { lanIpv4() }
+
+    LaunchedEffect(Unit) {
+        listen = runCatching {
+            withContext(Dispatchers.IO) { MbvBridge.daemonStatusJson() }
+        }.map { statusJson -> JSONObject(statusJson).optString("listen") }.getOrDefault("")
+        emby = runCatching {
+            withContext(Dispatchers.IO) {
+                val json = JSONObject(MbvBridge.configJson("{\"op\":\"snapshot\"}"))
+                if (json.optString("error").isNotEmpty()) {
+                    EmbyStatusUi(configured = false, serverUrl = "", account = "")
+                } else {
+                    parseEmbyStatus(json)
+                }
+            }
+        }.getOrElse { EmbyStatusUi(configured = false, serverUrl = "", account = "") }
+    }
+
+    val port = listen.substringAfterLast(':')
+    val ctrlAddress = when {
+        lanIp != null && port.isNotEmpty() -> "$lanIp:$port"
+        listen.isNotEmpty() -> listen
+        else -> "Address unavailable"
+    }
+    val embyStatusText = when (val current = emby) {
+        null -> "Checking Emby status…"
+        else -> if (current.configured) {
+            if (current.account.isNotEmpty()) {
+                "Emby: ${current.serverUrl} (${current.account})"
+            } else {
+                "Emby: ${current.serverUrl}"
+            }
+        } else {
+            "Emby not configured — open Settings to connect"
+        }
+    }
+
+    val cardShape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .widthIn(max = 560.dp)
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            "mbvd",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            "Ready to receive",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface, cardShape)
+                .border(1.dp, MaterialTheme.colorScheme.border, cardShape)
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "LAN ctrl address",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                ctrlAddress,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                embyStatusText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (emby?.configured == true) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                textAlign = TextAlign.Center,
+            )
+        }
+        Button(onClick = onOpenSettings) {
+            Text("Settings / Web setup")
         }
     }
 }

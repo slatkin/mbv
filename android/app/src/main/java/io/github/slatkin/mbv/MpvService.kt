@@ -221,7 +221,7 @@ class MpvService : Service() {
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("mbv")
+            .setContentTitle("mbvd")
             .setOngoing(true)
             .build()
     }

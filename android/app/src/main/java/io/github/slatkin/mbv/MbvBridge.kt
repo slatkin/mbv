@@ -5,7 +5,7 @@ package io.github.slatkin.mbv
  *
  * Each function takes and returns UTF-8 JSON strings, matching the Rust symbols
  * `Java_io_github_slatkin_mbv_MbvBridge_{startDaemon,stopDaemon,daemonStatusJson,
- * browseJson,configJson}` in `crates/mbv-android`. A lifecycle answer is either
+ * configJson}` in `crates/mbv-android`. A lifecycle answer is either
  * the status JSON (`listen`, `running`, `services`) or the
  * `{"error": ...}` envelope.
  */
@@ -33,9 +33,6 @@ object MbvBridge {
     /** The daemon's listen address, running state, and active Services. */
     external fun daemonStatusJson(): String
 
-    /** One Library page over the Service clients, or the error envelope. */
-    external fun browseJson(requestJson: String): String
-
-    /** The Settings snapshot after the request applied, or the error envelope. */
+    /** The Emby settings snapshot after the request applied, or the error envelope. */
     external fun configJson(requestJson: String): String
 }

@@ -1,11 +1,15 @@
-# Android TV app
+# mbvd for Android (Android TV receiver)
 
-The Android TV Client is `crates/mbv-android/` (Rust `cdylib` + JNI bridge) with
-its Kotlin/Compose app in `android/` (application id
-`io.github.slatkin.mbv`). The Gradle project sits outside the Cargo workspace;
-the cdylib is cross-compiled from it. Build with `make android-apk` from the
-repository root, never with `cargo` or `./gradlew` alone — the Makefile target
-owns the NDK toolchain environment and the `.so` staging step.
+"mbvd for Android" is a pure Android TV receiver (`mbvd` + full-screen TV
+playback) built from `crates/mbv-android/` (Rust `cdylib` + JNI bridge) and its
+Kotlin/Compose app in `android/` (application id `io.github.slatkin.mbv`,
+launcher label `mbvd`). It hosts the in-process `mbvd` Player owner, displays
+Now Playing (or an idle receiver status screen), Queue, and Emby-only Settings
+with temporary LAN web setup; it does not browse libraries. The Gradle project
+sits outside the Cargo workspace; the cdylib is cross-compiled from it. Build
+with `make android-apk` from the repository root, never with `cargo` or
+`./gradlew` alone — the Makefile target owns the NDK toolchain environment and
+the `.so` staging step.
 
 The NDK lives at `/opt/android-sdk/ndk/27.0.12077973`. `mbv-android` is outside
 `workspace.default-members`, so host builds never need the Android toolchain.

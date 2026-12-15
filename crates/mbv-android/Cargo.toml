@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "JNI bridge that hosts the mbv daemon in the Android TV app."
+description = "JNI bridge that hosts mbvd in the Android TV receiver app."
 readme = "../../README.md"
 
 # The `cdylib` is the `libmbv_android.so` the Kotlin side loads; the `rlib` lets
@@ -22,18 +22,10 @@ workspace = true
 # The in-process daemon the Android app starts (design D1): the JNI entries call
 # its run_embedded, DaemonShutdown, and DaemonStartupContext.
 mbv-daemon = { path = "../mbv-daemon" }
-mbv-core = { path = "../mbv-core" }
-mbv-player = { path = "../mbv-player" }
 mbv-config = { path = "../mbv-config" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-emby = { path = "../mbv-emby" }
-mbv-emby-model = { path = "../mbv-emby-model" }
-mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
-mbv-subsonic = { path = "../mbv-subsonic" }
-mbv-feed = { path = "../mbv-feed" }
 mbv-queue = { path = "../mbv-queue" }
-mbv-ids = { path = "../mbv-ids" }
-mbv-net = { path = "../mbv-net" }
 jni = { version = "0.22.5" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
