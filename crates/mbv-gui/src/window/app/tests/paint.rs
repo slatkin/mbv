@@ -322,8 +322,6 @@ fn screen_element(screen: Screen) -> Element {
                 div { class: "flex min-h-0 flex-1 flex-col",
                     LibraryPanel {
                         arrangement: GuiArrangement::Wide,
-                        hero_width: 640.0,
-                        library_column: 900.0,
                     }
                 }
             }

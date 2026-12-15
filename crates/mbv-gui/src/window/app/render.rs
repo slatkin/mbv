@@ -92,11 +92,7 @@ pub(super) fn library_column(
         }
     } else if visible && has_library_list {
         rsx! {
-            LibraryPanel {
-                arrangement,
-                hero_width: widths.hero,
-                library_column: widths.library_column,
-            }
+            LibraryPanel { arrangement }
         }
     } else {
         rsx! {}

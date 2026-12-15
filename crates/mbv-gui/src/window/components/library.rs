@@ -49,14 +49,13 @@ use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
 use crate::window::components::list::{LibraryListView, LibraryTreeView};
-use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::pointer_target::PointerZone;
-use crate::window::resize::PanelWidthsStore;
+use crate::window::resize::HERO_PANE_MAX_WIDTH_PX;
 use crate::window::sections::SectionRef;
 
 mod row_menu;
@@ -64,18 +63,11 @@ mod row_menu;
 #[cfg(test)]
 mod tests;
 
-/// The props of the Library panel (the `LibraryPanel` props, in
-/// order).
+/// The props of the Library panel.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryPanelProps {
     /// The arrangement picked from the Library column width (design D4).
     pub arrangement: GuiArrangement,
-    /// The Hero pane's painted width (design D2 of
-    /// `gui-library-first-layout`): the session's dragged width, or its
-    /// default. Only Wide paints the pane.
-    pub hero_width: f32,
-    /// The Library column the list column sits in: the drag's clamp.
-    pub library_column: f32,
 }
 
 /// A press inside the panel (design D8, D15; gui-collection-dropdown design
@@ -162,7 +154,6 @@ fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
 pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let library = consume_context::<LibraryState>();
     let lists = consume_context::<ListStates>();
-    let widths_store = consume_context::<PanelWidthsStore>();
 
     // The sections the composite reads (design D8): the right-click item menu
     // the window last opened, and the neutral Library section, whose list and
@@ -219,7 +210,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let pane_width = if hero_collapsed {
         HERO_RAIL_WIDTH_PX
     } else {
-        props.hero_width
+        HERO_PANE_MAX_WIDTH_PX
     };
 
     // The right-click item menu's press surface (design D8, D15): the
@@ -238,12 +229,6 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let press_library = library.clone();
     let press_lists = lists.clone();
     let backdrop_library = library.clone();
-    // The list column's divider drag (design D4, D14): the store the drag's
-    // width clamps and saves through. It needs no layout bump: the drag writes
-    // the width the tree paints, so the frame that resolves the new inline
-    // width reports the change and the measure follows (D9).
-    let mut drag_widths = widths_store.clone();
-    let mut reset_widths = widths_store;
 
     rsx! {
         div {
@@ -271,23 +256,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         { list_painter(section) }
                     }
                 }
-                // The Wide Hero pane on the right of the list: its divider
-                // precedes it (`DividerSide::Right`), and while the section
-                // carries no Hero both are absent so the list fills the column.
+                // The Wide Hero pane on the right of the list, at its fixed
+                // maximum width (non-resizable). While the section carries no
+                // Hero, the pane is absent so the list fills the column.
                 if wide && hero_presents {
-                    if !hero_collapsed {
-                        PanelDivider {
-                            side: DividerSide::Right,
-                            name: DividerName::Hero,
-                            width: props.hero_width,
-                            on_drag: move |width| {
-                                drag_widths.drag_hero_width(width, props.library_column);
-                            },
-                            on_reset: move |()| {
-                                reset_widths.reset_hero_width();
-                            },
-                        }
-                    }
                     div {
                         "data-library-region": "hero",
                         class: "flex min-h-0 flex-none flex-col border-l",
