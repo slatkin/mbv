@@ -1,0 +1,79 @@
+# Design
+
+## Context
+
+See `proposal.md` for motivation and scope.
+
+Today, inline video (`[mpv] video_in_window`) is toggled in Settings (`SettingKey::VideoInWindow`). `App::sync_window_video_route_offer` sends `CtrlCmd::WindowVideoRouteOffer` or `CtrlCmd::WindowVideoRouteWithdraw` over the local Owner ctrl connection. `mbv-daemon` updates `CtrlClients.window_video_route` and `Player::set_window_route`, which `Player::cold_start_hosts` only consults when a *new* non-audio run starts. An active video run stays on its current host (`RunHost::Window` in-process `libmpv` with `vo=libmpv` + Wayland subsurface, or `RunHost::Child` external `mpv` child process) until it ends.
+
+Because the two hosts are distinct mpv instances in different processes (ADR 0050), moving an active video between inline and external requires an Owner-coordinated stop-and-resume handoff of the active local video slot onto the new host. No new external dependencies are added.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Move the `[mpv] video_in_window` control out of Settings into a click-only Queue header toolbar toggle beside the Speaker control.
+- Hand off an active local video run seamlessly between `RunHost::Window` and `RunHost::Child` when toggled, preserving slot, exact position (even below the 1% resume gate), paused state, audio/subtitle track selection (including explicit subtitles-off), volume, and mute.
+- Keep `WindowVideoRouteOffer` / `WindowVideoRouteWithdraw` passive so launch, reconnect (including under stay-alive), and window close never interrupt an active run.
+- Keep the ctrl protocol change strictly additive within `CTRL_PROTOCOL_VERSION` 10.
+
+**Non-Goals:**
+- Zero-frame-drop splicing between `libmpv` and an external `mpv` process (not possible across separate mpv instances without changing ADR 0050; a brief reopen/seek cut is expected).
+- Adding a keyboard chord or `mbv-keybinds` action (the toggle is click-only; keyboard chords are slated for a separate overhaul).
+- Non-Wayland desktop support (Linux/Wayland only).
+- Playback speed preservation (`mbv-player` does not track or expose mpv playback speed in `PlayerStatus`).
+
+## Decisions
+
+### D1: Additive `CtrlCmd::WindowVideoRouteSwitch { in_window: bool }` under `CTRL_CAP_WINDOW_VIDEO_HANDOFF`
+
+- **Choice**: Add a new `CtrlCmd::WindowVideoRouteSwitch { in_window: bool }` variant (`#[serde(rename = "window_video_route_switch")]`) gated by `CTRL_CAP_WINDOW_VIDEO_HANDOFF = "window-video-handoff"`, advertised only by the local Owner in `DaemonHelloCaps` (never by packaged `mbvd`). Keep `WindowVideoRouteOffer` and `WindowVideoRouteWithdraw` unchanged as unit variants.
+- **Rationale**: `WindowVideoRouteOffer` and `WindowVideoRouteWithdraw` are unit variants on the wire; adding a field to them would break JSON wire compatibility and require a protocol-version bump. A separate additive command keeps v10 wire compatibility, makes route update + handoff atomic in one message, and preserves passive offer/withdraw semantics for startup, reconnect, and disconnect.
+- **Owner gate**: `OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)` and `mutates_owner_queue() == false`, matching `WindowVideoRouteOffer`.
+- **Fallback**: If a Client connects to an older local Owner that advertised `window-video-route` but not `window-video-handoff`, `App::toggle_video_in_window` falls back to `sync_window_video_route_offer()`.
+
+### D2: Owner-side local video handoff in `mbv-daemon`
+
+- **Choice**: Intercept `CtrlCmd::WindowVideoRouteSwitch { in_window }` in `crates/mbv-daemon/src/event_loop/control_events.rs` (beside `SelectPlaybackOutput` and `SwitchPlaybackOutput`, since it needs `&mut DaemonLoop`) and delegate to a helper in `crates/mbv-daemon/src/output/handoff.rs`.
+- **Eligibility & route update**: Check the same connection eligibility as `set_window_video_route` / `clear_window_video_route` (local Unix Controller that advertised `window-video-route`). Ignore ineligible connections without changing route or playback. Update `clients.set_window_video_route(client_id)` when `in_window == true` or `clients.clear_window_video_route(client_id)` when `in_window == false`, then call `sync_player_route(&clients, &daemon.player)`.
+- **Handoff guard**: Trigger live handoff only when *all* hold:
+  1. `matches!(daemon.owner.output, PlaybackOutput::Local)`
+  2. `PlayerStatus.active == true`
+  3. The active slot is not audio-only (`!slot.is_audio()`, which also excludes audio played with `show_audio_window = true`)
+  4. `daemon.player.current_run_is_window_host() != in_window` (no-op if the active run is already on the requested host)
+- **Sequence**:
+  1. Capture `LocalVideoHandoff`: `slot`, `position_ticks`, `paused`, `audio_id` (`(status.audio_id > 0).then_some(status.audio_id)`), `sub_id` (`Some(status.sub_id)` — where `0` means subtitles explicitly off), `muted` (`status.muted`), and `volume` (`status.volume`, the perceptual 0–`volume_max` value that `init_volume` takes).
+  2. Stop the current local run (`daemon.player.stop()` and wait briefly for teardown ack if needed so the old `libmpv` core or external `mpv` window exits cleanly before the new host starts).
+  3. Record `position_ticks` on the slot and call `submit_queue_slots_for_replace` with `start_position_secs = Some(position_ticks as f64 / 10_000_000.0)`, the one-shot `HandoffOverrides { audio_id, sub_id, muted }`, and `initial_volume = volume`. `submit_queue_slots_for_replace` passes a fixed `100` to `Player::submit_queue_slots` today (`core.rs`), and `init_volume` writes that value to mpv on cold start, so give it an `initial_volume` parameter (existing callers keep `100`).
+  4. If `paused`, call `daemon.player.set_paused(true)` (matching `continue_slot_on_local`).
+- **Alternatives considered**: Putting handoff logic in `control.rs` — rejected because `CtrlContext` does not hold `DaemonLoop` (`owner.output`, `owner.core`, `shared_queue`, `client`), which is the same reason output switches live in `event_loop/control_events.rs`.
+
+### D3: Host tracking and one-shot handoff overrides in `mbv-player`
+
+- **Choice**:
+  - Track `current_is_window_host: Arc<AtomicBool>` on `Player` (mirroring `current_is_headless`), set on cold start from `route.is_some()` and exposed via `Player::current_run_is_window_host(&self) -> bool`.
+  - Add a small `HandoffTrackOverrides` struct (`audio_id: Option<i64>`, `sub_id: Option<i64>`, `muted: bool`) passed optionally into `Player::submit_queue_slots_with_handoff` (or stored on `RunInit` / `PlaybackRun`).
+  - On cold start: `init_volume` applies `mute = yes` when `overrides.muted` is true.
+  - On the first file load (`FileLoaded` / `PlaybackRestart` where `auto_select_tracks` runs): if `HandoffTrackOverrides` is present, take it (`Option::take`) and apply `aid` (when `Some(id)`) and `sid` (`"no"` when `Some(0)`, `id` when `Some(id)`) instead of running `auto_select_tracks`. Subsequent slots in the queue use normal `auto_select_tracks`.
+- **Rationale**: Keeps `PlayerCommand` and normal playback paths untouched while ensuring mid-run track overrides and mute state survive the host swap without leaking to later queue items.
+
+### D4: Remove `SettingKey::VideoInWindow` and add `App::toggle_video_in_window`
+
+- **Choice**:
+  - Remove `SettingKey::VideoInWindow` from `crates/mbv-ui-model/src/settings.rs` and `presentation.rs`, and remove its arms from `crates/mbv-client-core/src/app/dispatch/settings.rs`.
+  - Keep `Config::video_in_window` in `crates/mbv-config` (`[mpv] video_in_window`) for TOML load/save persistence.
+  - Add `App::video_in_window(&self) -> bool`, `App::window_video_route_available(&self) -> bool`, and `App::toggle_video_in_window(&mut self)` on `mbv-client-core`. `toggle_video_in_window` flips `config.video_in_window`, saves config, updates `window_video_route_offered`, and sends `CtrlCmd::WindowVideoRouteSwitch { in_window }` (or falls back to `sync_window_video_route_offer()`).
+  - Passive sync (`set_window_video_route_offer`, connect/reconnect) continues calling `sync_window_video_route_offer()` (which sends `WindowVideoRouteOffer` / `WindowVideoRouteWithdraw`).
+
+### D5: Queue header toggle in `mbv-gui`
+
+- **Choice**:
+  - Extend `GuiQueueSummary` (in `crates/mbv-gui/src/bridge/frame/queue.rs`) with `video_in_window: Option<bool>` (`None` when `window_video_route_available()` is false, `Some(enabled)` when supported).
+  - Add `QueueTargetId::ToggleVideoInWindow` (in `crates/mbv-gui/src/bridge/layout.rs`) and dispatch its `Press` in the Queue leaf (`crates/mbv-gui/src/leaves.rs` / `gui_core`) to `app.toggle_video_in_window()`.
+  - In `QueueHeader` (`crates/mbv-gui/src/window/components/queue_header.rs`), when `summary.video_in_window` is `Some(enabled)`, insert a `BarSlot::Icon(BarIcon { ... })` in `trail` between `filter` and `BarSlot::Speaker`, using `ControlGlyph::MonitorPlay` with active/resting tone reflecting `enabled` (matching `IconButtonLook::QueueHeader` and `IconButtonTone::Accent` vs `Look`).
+  - No keyboard chord, no `mbv-keybinds` entry, no router gate.
+
+## Risks / Trade-offs
+
+- **[Rapid double-toggle teardown race]** → Stopping the old run before starting the new host prevents two `libmpv` cores or an overlapping `WindowVideoCoreRequest` from racing; `VideoRoute` also handles a new run cleanly once the prior core exits.
+- **[Brief rebuffer on remote streams]** → Because `RunHost::Window` and `RunHost::Child` are separate mpv instances, remote Emby/Feed/Twitch streams reopen and seek to `start_position_secs`. Acceptable trade-off of ADR 0050's two-host architecture.
+- **[Spurious Emby/ABS stop-then-start report]** → Stopping the old run and starting a new one produces a standard stop/start cycle at the exact captured position, matching existing local-to-remote output handoff behavior; consume-on-finish only fires on EOF, never on stop, so the item is not consumed.
