@@ -32,7 +32,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::frame::playlists::rename_field_key;
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::playlists::GuiPlaylistsCommand;
-use crate::window::arrangement::{GuiArrangement, LIST_FLOOR_GAP_PX};
+use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::list::LibraryTreeView;
@@ -429,7 +429,7 @@ fn tree_pane(frame: &SectionRef<GuiListFrame>, wide: bool, list_width: f32) -> E
         String::new()
     };
     let style = format!(
-        "{width}padding-bottom: {LIST_FLOOR_GAP_PX}px; background: var(--canvas-library-panel); border-color: var(--canvas-border);"
+        "{width}background: var(--canvas-library-panel); border-color: var(--canvas-border);"
     );
     rsx! {
         div {

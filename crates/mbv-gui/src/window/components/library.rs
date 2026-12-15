@@ -42,7 +42,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
-use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX, LIST_FLOOR_GAP_PX};
+use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
@@ -251,7 +251,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 div {
                     "data-library-region": "list",
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
-                    style: "background: var(--canvas-library-panel); padding-bottom: {LIST_FLOOR_GAP_PX}px;",
+                    style: "background: var(--canvas-library-panel);",
                     if let Some(section) = list_frame.as_ref() {
                         { list_painter(section) }
                     }
