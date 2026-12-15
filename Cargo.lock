@@ -3634,6 +3634,7 @@ name = "mbv-net"
 version = "0.33.0"
 dependencies = [
  "mbv-core",
+ "openssl",
  "percent-encoding",
  "rand 0.10.5",
  "rstest",
