@@ -1,6 +1,7 @@
 package io.github.slatkin.mbv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -18,12 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -87,17 +92,17 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
                     // assignment keeps Services, Feeds, and the readout in step.
                     snapshot = parseSnapshot(response)
                     errorMessage = null
+                    if (closeForms) {
+                        editingService = null
+                        feedFormOpen = false
+                        editingFeedUrl = ""
+                        secretField = ""
+                    }
                 }
                 .onFailure { failure ->
                     errorMessage = failure.message ?: "the settings request failed"
                 }
             busy = false
-        }
-        if (closeForms) {
-            editingService = null
-            feedFormOpen = false
-            editingFeedUrl = ""
-            secretField = ""
         }
     }
 
@@ -117,13 +122,17 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Settings")
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Column {
-            Text("Connect a desktop mbv Client to this TV")
+            Text(
+                "Connect a desktop mbv Client to this TV",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 when {
                     lanIp != null && port.isNotEmpty() -> "$lanIp:$port"
@@ -133,17 +142,25 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             )
         }
         if (busy) {
-            Text("Working…")
+            Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        errorMessage?.let { message -> Text("Error: $message") }
+        errorMessage?.let { message ->
+            Text("Error: $message", color = MaterialTheme.colorScheme.error)
+        }
 
         snapshot?.services?.forEach { row ->
-            Column(Modifier.fillMaxWidth()) {
-                Text("${serviceTitle(row.service)} — ${if (row.configured) "configured" else "not configured"}")
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "${serviceTitle(row.service)} — ${if (row.configured) "configured" else "not configured"}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 if (row.configured) {
-                    Text(row.serverUrl)
+                    Text(row.serverUrl, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (row.account.isNotEmpty()) {
-                        Text(row.account)
+                        Text(row.account, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,11 +210,17 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             }
         }
 
-        Text("Feeds")
+        Text("Feeds", style = MaterialTheme.typography.titleMedium)
         snapshot?.feeds?.forEach { feed ->
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(feed.name)
-                Text("${feed.url} (${feed.kind})")
+                Text(
+                    "${feed.url} (${feed.kind})",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         feedFormOpen = true
@@ -353,18 +376,35 @@ private fun SettingsTextField(
     obscure: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
-    Column(modifier) {
-        Text(label)
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(6.dp)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelLarge,
+        )
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
             textStyle = TextStyle(color = Color.White),
+            cursorBrush = SolidColor(Color.White),
             visualTransformation =
                 if (obscure) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.DarkGray)
+                .onFocusChanged { focused = it.isFocused }
+                .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.border
+                    },
+                    shape = shape,
+                )
                 .padding(8.dp),
         )
     }

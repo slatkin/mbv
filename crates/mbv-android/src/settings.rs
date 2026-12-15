@@ -11,10 +11,18 @@
 //! what `mbvd` reconciles its running setup against, so a save here is what
 //! makes the Service available to browsing and playback.
 
-use mbv_queue::FeedKind;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::Duration;
+
+use mbv_queue::{FeedKind, ServiceKind};
 
 use crate::error::BridgeError;
 use crate::service::Service;
+
+/// Bounded I/O timeout for talking to the local embedded `mbvd` over `ctrl`.
+const RECONCILE_IO_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// The Settings request Kotlin sends.
 #[derive(Debug, serde::Deserialize)]
@@ -174,7 +182,109 @@ fn save_emby(form: &SaveForm) -> Result<(), BridgeError> {
     } else {
         mbv_config::replace_emby_setup_and_secret(&setup, &exchange.token)?;
     }
+    reconcile_running_daemon(ServiceKind::Emby, setup.revision);
     Ok(())
+}
+
+/// Best-effort live reconcile of the running embedded `mbvd` after a committed
+/// Service setup write.
+///
+/// The setup is already durable on disk, so a missing or unresponsive daemon
+/// socket is logged and ignored rather than failing the save.
+fn reconcile_running_daemon(kind: ServiceKind, revision: u64) {
+    let path = mbv_config::control_socket_path();
+    match reconcile_at_path(&path, kind, revision) {
+        Ok(()) => {
+            tracing::info!(
+                name: "android.settings.reconcile.applied",
+                target: "android",
+                service = ?kind,
+                revision,
+                "reconciled running embedded mbvd with committed Service setup"
+            );
+        }
+        Err(reason) => {
+            tracing::warn!(
+                name: "android.settings.reconcile.skipped",
+                target: "android",
+                service = ?kind,
+                revision,
+                reason = %reason,
+                "could not reconcile running embedded mbvd; config is persisted"
+            );
+        }
+    }
+}
+
+/// Connects to the local `ctrl` socket at `path`, exchanges `Hello`, sends
+/// `ApplyServiceSetup`, and waits for the daemon's acknowledgement.
+fn reconcile_at_path(
+    path: impl AsRef<Path>,
+    kind: ServiceKind,
+    revision: u64,
+) -> Result<(), String> {
+    let stream = UnixStream::connect(path.as_ref())
+        .map_err(|error| format!("ctrl socket unavailable: {error}"))?;
+    stream
+        .set_read_timeout(Some(RECONCILE_IO_TIMEOUT))
+        .and_then(|()| stream.set_write_timeout(Some(RECONCILE_IO_TIMEOUT)))
+        .map_err(|error| format!("cannot bound ctrl socket timeout: {error}"))?;
+    let mut writer = stream
+        .try_clone()
+        .map_err(|error| format!("cannot clone ctrl socket: {error}"))?;
+    let mut reader = BufReader::new(stream);
+    read_ctrl_hello(&mut reader)?;
+    send_reconcile_commands(&mut writer, kind, revision)?;
+    wait_for_reconcile_ack(reader)
+}
+
+/// Reads and validates the daemon's opening `Hello` event.
+fn read_ctrl_hello(reader: &mut impl BufRead) -> Result<(), String> {
+    let mut line = String::new();
+    reader
+        .read_line(&mut line)
+        .map_err(|error| format!("ctrl hello read failed: {error}"))?;
+    match serde_json::from_str::<mbv_ctrl::CtrlEvent>(&line) {
+        Ok(mbv_ctrl::CtrlEvent::Hello(hello)) => hello
+            .validate_peer()
+            .map_err(|error| format!("ctrl protocol mismatch: {error}")),
+        Ok(_) => Err("unexpected first ctrl event".to_string()),
+        Err(error) => Err(format!("invalid ctrl hello: {error}")),
+    }
+}
+
+/// Writes the client `Hello` and `ApplyServiceSetup` commands and flushes.
+fn send_reconcile_commands(
+    writer: &mut impl Write,
+    kind: ServiceKind,
+    revision: u64,
+) -> Result<(), String> {
+    let hello = serde_json::to_string(&mbv_ctrl::CtrlCmd::Hello(mbv_ctrl::CtrlHello::current()))
+        .map_err(|error| format!("cannot serialize ctrl hello: {error}"))?;
+    let request = serde_json::to_string(&mbv_ctrl::CtrlCmd::ApplyServiceSetup { kind, revision })
+        .map_err(|error| format!("cannot serialize setup request: {error}"))?;
+    writeln!(writer, "{hello}")
+        .and_then(|()| writeln!(writer, "{request}"))
+        .and_then(|()| writer.flush())
+        .map_err(|error| format!("cannot send setup request: {error}"))
+}
+
+/// Waits for `ServiceSetupApplied` or `ServiceSetupRejected`, skipping unrelated
+/// events emitted on the socket in between.
+fn wait_for_reconcile_ack(reader: impl BufRead) -> Result<(), String> {
+    for next in reader.lines() {
+        let line = next.map_err(|error| format!("setup acknowledgement unavailable: {error}"))?;
+        let event = serde_json::from_str::<mbv_ctrl::CtrlEvent>(&line)
+            .map_err(|error| format!("invalid setup acknowledgement: {error}"))?;
+        match event {
+            mbv_ctrl::CtrlEvent::ServiceSetupApplied { .. } => return Ok(()),
+            mbv_ctrl::CtrlEvent::ServiceSetupRejected { reason, .. } => {
+                return Err(format!("live setup rejected: {reason:?}"));
+            }
+            _ => {}
+        }
+    }
+    Err("ctrl socket closed before setup acknowledgement".to_string())
 }
 
 /// The setup a validated exchange commits: the committed revision plus one, and

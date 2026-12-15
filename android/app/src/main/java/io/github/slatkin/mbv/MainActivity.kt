@@ -12,6 +12,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,9 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.Text
+import androidx.tv.material3.darkColorScheme
 import androidx.tv.material3.rememberDrawerState
 
 /**
@@ -83,11 +88,17 @@ class MainActivity : ComponentActivity() {
             Context.BIND_AUTO_CREATE,
         )
         setContent {
-            MbvApp(
-                ctrlClient = client,
-                onSurfaceReady = ::onSurfaceReady,
-                onSurfaceGone = ::onSurfaceGone,
-            )
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                ) {
+                    MbvApp(
+                        ctrlClient = client,
+                        onSurfaceReady = ::onSurfaceReady,
+                        onSurfaceGone = ::onSurfaceGone,
+                    )
+                }
+            }
         }
     }
 
@@ -133,6 +144,7 @@ private fun MbvApp(
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     var lastBrowseIndex by rememberSaveable { mutableIntStateOf(0) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(selectedIndex) {
         if (Destination.entries[selectedIndex] != Destination.NowPlaying) {
             lastBrowseIndex = selectedIndex
@@ -145,13 +157,21 @@ private fun MbvApp(
             modifier = Modifier.fillMaxSize(),
         )
         NavigationDrawer(
-            drawerState = rememberDrawerState(DrawerValue.Closed),
+            drawerState = drawerState,
             drawerContent = {
-                Column(Modifier.fillMaxHeight().padding(horizontal = 16.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp),
+                ) {
                     Destination.entries.forEachIndexed { index, destination ->
                         NavigationDrawerItem(
                             selected = selectedIndex == index,
-                            onClick = { selectedIndex = index },
+                            onClick = {
+                                selectedIndex = index
+                                drawerState.setValue(DrawerValue.Closed)
+                            },
                             leadingContent = {
                                 Icon(destination.icon, contentDescription = null)
                             },

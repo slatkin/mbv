@@ -374,11 +374,11 @@ private fun TrackMenuPanel(
 ) {
     Box(
         modifier = modifier
+            .width(320.dp)
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
-            .padding(16.dp)
-            .width(320.dp),
+            .padding(16.dp),
     ) {
-        Column(Modifier.padding(16.dp).width(320.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             if (options.isEmpty()) {

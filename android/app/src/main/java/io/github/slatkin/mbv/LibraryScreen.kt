@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.SelectableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -173,7 +175,12 @@ fun LibraryScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 16.dp)) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+    ) {
         ServiceSwitcher(
             selected = service,
             onSelect = { next ->
@@ -193,9 +200,10 @@ fun LibraryScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         when {
             loading -> Text("Loading…")
             currentError != null -> Column {
-                Text(currentError)
+                Text(currentError, color = MaterialTheme.colorScheme.error)
                 Text(
                     "Open Settings to configure this Service.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -257,12 +265,24 @@ private fun ServiceSwitcher(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(LibraryService.entries) { service ->
+            val isSelected = service == selected
             Surface(
                 onClick = { onSelect(service) },
-                selected = service == selected,
+                selected = isSelected,
+                colors = SelectableSurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                    focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    focusedSelectedContainerColor = MaterialTheme.colorScheme.primary,
+                    focusedSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Text(
                     service.label,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 )
             }

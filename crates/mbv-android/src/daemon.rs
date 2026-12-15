@@ -20,6 +20,21 @@ const DEFAULT_TCP_LISTEN: &str = "0.0.0.0:9876";
 /// The app plays video as well as audio, so the daemon admits video slots.
 const AUDIO_ONLY: bool = false;
 
+/// `PROP_VALUE_MAX` from Android NDK `<sys/system_properties.h>`.
+#[cfg(target_os = "android")]
+const PROP_VALUE_MAX: usize = 92;
+
+#[cfg(target_os = "android")]
+unsafe extern "C" {
+    /// Copies the NUL-terminated Android system property `name` into `value`
+    /// (which must hold at least [`PROP_VALUE_MAX`] bytes) and returns its
+    /// byte length, or `0` when unset.
+    fn __system_property_get(
+        name: *const std::ffi::c_char,
+        value: *mut std::ffi::c_char,
+    ) -> std::ffi::c_int;
+}
+
 /// The app-private paths one `startDaemon` call carries (design D4, D5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StartSpec {
@@ -197,7 +212,41 @@ fn apply_env(spec: &StartSpec) {
             // before reaching here.
             unsafe { std::env::set_var(name, value) }
         }
+        #[cfg(target_os = "android")]
+        if let Some(hostname) = android_device_name() {
+            // SAFETY: Same single-threaded `ONCE` guarantee as above, before
+            // any daemon thread is spawned.
+            unsafe { std::env::set_var("HOSTNAME", hostname) }
+        }
     });
+}
+
+/// Reads the TV's user-facing name from Android system properties so
+/// `mbv_emby::device_name()` advertises the device instead of falling back to
+/// `"mbv"` when `/etc/hostname` is absent.
+#[cfg(target_os = "android")]
+fn android_device_name() -> Option<String> {
+    read_android_property(c"persist.sys.device_name")
+        .or_else(|| read_android_property(c"ro.product.model"))
+}
+
+/// Reads one Android system property, returning `None` when unset or blank.
+#[cfg(target_os = "android")]
+fn read_android_property(name: &std::ffi::CStr) -> Option<String> {
+    let mut buf = [0u8; PROP_VALUE_MAX];
+    // SAFETY: `name` is a NUL-terminated C string and `buf` is a writable
+    // buffer of `PROP_VALUE_MAX` bytes as required by `<sys/system_properties.h>`.
+    // `__system_property_get` writes at most `PROP_VALUE_MAX - 1` bytes plus a
+    // trailing NUL and does not retain either pointer.
+    let len = unsafe {
+        __system_property_get(name.as_ptr(), buf.as_mut_ptr().cast::<std::ffi::c_char>())
+    };
+    if len <= 0 {
+        return None;
+    }
+    let len = usize::try_from(len).ok()?.min(PROP_VALUE_MAX - 1);
+    let value = std::str::from_utf8(&buf[..len]).ok()?.trim();
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 /// Loads the app's config, then runs `mbvd` on its own thread.
