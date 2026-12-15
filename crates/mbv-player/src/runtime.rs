@@ -553,9 +553,9 @@ pub(super) fn init_volume(
     st.volume = v;
     // A run that replaces an active one on the other playback host carries the
     // outgoing run's mute state (change `toggle-video-in-window`, design D3).
-    if muted {
-        let _ = mpv.set_property("mute", true);
-    }
+    // Written in both directions: the window host's mpv outlives a run, so a
+    // later override-free run must clear a mute the earlier one set.
+    let _ = mpv.set_property("mute", muted);
     st.muted = muted;
 }
 

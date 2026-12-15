@@ -62,6 +62,23 @@ fn a_handed_off_run_starts_muted() {
     assert!(status.lock().unwrap().muted, "the status reports the mute");
 }
 
+/// Contract: a run without a mute override clears the mute an earlier run left
+/// on the long-lived window host's mpv, so status and mpv agree.
+#[test]
+fn a_run_without_an_override_clears_the_previous_mute() {
+    let (mpv, mut peer) = socket_pair_mpv();
+    let status = Arc::new(Mutex::new(PlayerStatus::default()));
+
+    init_volume(&mpv, &status, 70, false);
+
+    assert_eq!(
+        captured_property_writes(&mut peer, &["mute"]),
+        vec![("mute".to_string(), serde_json::json!(false))],
+        "the run clears the inherited mute"
+    );
+    assert!(!status.lock().unwrap().muted, "the status reports no mute");
+}
+
 /// Contract: the handed-off track selection replaces `auto_select_tracks` on
 /// the first file load — subtitles `0` meaning explicitly off — and is taken
 /// there, so the queue's later slots auto-select normally.
