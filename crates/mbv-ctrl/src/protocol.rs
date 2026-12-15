@@ -167,6 +167,15 @@ pub const CTRL_CAP_SNAPCLIENT_HOST: &str = "snapclient-host";
 /// packaged `mbvd` advertises it. The Client attaches credentials only to a
 /// peer that advertised it (design D1 of `mbvd-queue-credentials`).
 pub const CTRL_CAP_QUEUE_CREDENTIALS: &str = "queue-credentials";
+/// Peer takes `CtrlCmd::WindowVideoRouteSwitch` and moves an active local video
+/// run between the GUI window's host and the Owner's own mpv child, preserving
+/// its position, pause, tracks, volume, and mute (design D1 of
+/// `toggle-video-in-window`). Advertised only by the local Owner: packaged
+/// `mbvd` has no window to hand a run to, and the route offer stays passive
+/// without it. A Client without this capability falls back to offering or
+/// withdrawing the route, which only affects the next run. Additive — no
+/// protocol-version bump.
+pub const CTRL_CAP_WINDOW_VIDEO_HANDOFF: &str = "window-video-handoff";
 /// Peer hosts the window video route: a Client offers its GUI window to hold
 /// the mpv core of a video playback run (`CtrlCmd::WindowVideoRouteOffer` and
 /// `WindowVideoRouteWithdraw`, `CtrlEvent::WindowVideoCoreRequest`, and the

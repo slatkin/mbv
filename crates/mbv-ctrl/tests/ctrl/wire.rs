@@ -138,6 +138,10 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
 )]
 #[case::window_video_route_offer(CtrlCmd::WindowVideoRouteOffer, false)]
 #[case::window_video_route_withdraw(CtrlCmd::WindowVideoRouteWithdraw, false)]
+#[case::window_video_route_switch(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: true },
+    false
+)]
 #[case::window_video_core_ready(CtrlCmd::WindowVideoCoreReady { run: 6 }, false)]
 #[case::window_video_core_failed(
     CtrlCmd::WindowVideoCoreFailed {
@@ -270,10 +274,19 @@ fn subsonic_queue_capability_wire_string_is_pinned() {
 
 // add-gui-inline-video task 3.2: the window video route vocabulary is additive
 // within protocol version 10, so every tag is pinned by an explicit
-// `serde(rename)` and every payload round-trips.
+// `serde(rename)` and every payload round-trips. toggle-video-in-window task
+// 1.1 adds the handoff command in both directions.
 #[rstest::rstest]
 #[case::offer(CtrlCmd::WindowVideoRouteOffer, r#""window_video_route_offer""#)]
 #[case::withdraw(CtrlCmd::WindowVideoRouteWithdraw, r#""window_video_route_withdraw""#)]
+#[case::switch_in_window(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: true },
+    r#"{"window_video_route_switch":{"in_window":true}}"#
+)]
+#[case::switch_to_child(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: false },
+    r#"{"window_video_route_switch":{"in_window":false}}"#
+)]
 #[case::core_ready(
     CtrlCmd::WindowVideoCoreReady { run: 6 },
     r#"{"window_video_core_ready":{"run":6}}"#

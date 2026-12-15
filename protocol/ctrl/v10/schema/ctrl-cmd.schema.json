@@ -2286,6 +2286,27 @@
     },
     {
       "additionalProperties": false,
+      "description": "Move the active local video run to this Client's window (`in_window`\ntrue) or back to the Owner's own mpv child (false), leaving the route to\nthis Client either way. Requires the `window-video-handoff`\ncapability; additive — no protocol-version bump. A route change and a\nlive handoff in one message: an Owner without the capability keeps the\noffer passive and no run is interrupted. An ineligible sender is\nignored, like the offer.",
+      "properties": {
+        "window_video_route_switch": {
+          "properties": {
+            "in_window": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "in_window"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_route_switch"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "The route Client hosts the mpv core for `run` and has its IPC socket\nlistening, so the Owner's run start connects to it.",
       "properties": {
         "window_video_core_ready": {

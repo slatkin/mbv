@@ -482,6 +482,31 @@ fn window_video_route_capability_is_advertised_only_on_request() {
     );
 }
 
+// toggle-video-in-window task 1.1: the window video handoff capability is
+// additive within protocol version 10 (design D1). Only the local Owner
+// advertises it, so the default hello never carries it and a Client reads a
+// peer without it as one that keeps the route offer passive — the toggle then
+// takes effect on the next run instead of handing an active one over.
+#[test]
+fn window_video_handoff_capability_is_advertised_only_on_request() {
+    assert_eq!(CTRL_PROTOCOL_VERSION, 10);
+    assert_eq!(CTRL_CAP_WINDOW_VIDEO_HANDOFF, "window-video-handoff");
+    assert!(!CtrlHello::current().supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF));
+
+    let mut advertising = CtrlHello::current();
+    advertising
+        .capabilities
+        .push(CTRL_CAP_WINDOW_VIDEO_HANDOFF.to_string());
+    advertising.validate_peer().unwrap();
+    assert!(advertising.supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF));
+    assert!(
+        advertising
+            .compatibility()
+            .unwrap()
+            .supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF)
+    );
+}
+
 // add-gui-inline-video task 10.1: the single-GUI-window capability is additive
 // within protocol version 10 (design D16). Only the local Owner's hello and a
 // GUI Client's hello advertise it, so the default hello never carries it and a

@@ -5,6 +5,10 @@
 //! `PlayerEvent::WindowVideoCoreRequest`. None of them mutates the queue, and
 //! the capability that gates the traffic is the Client's to claim in its Hello
 //! and the Owner's to advertise — this crate sends nothing on its own.
+//!
+//! An Owner that advertises `window-video-handoff` also takes the live route
+//! switch, which moves an active run between the two hosts in one message
+//! (design D1 of `toggle-video-in-window`).
 
 use mbv_ctrl::CtrlCmd;
 
@@ -26,6 +30,20 @@ impl RemotePlayer {
     #[must_use]
     pub fn send_window_video_route_withdraw(&self) -> bool {
         self.send_ctrl_cmd(CtrlCmd::WindowVideoRouteWithdraw)
+    }
+
+    /// Move the active local video run into this Client's window (`in_window`
+    /// true) or back to the Owner's own mpv child (false), leaving the route to
+    /// this Client either way (design D1 of `toggle-video-in-window`). The
+    /// Owner hands the run over only when it is local, active, not audio-only,
+    /// and on the other host; anything else updates the route alone. Send it
+    /// only to an Owner that advertised
+    /// `CTRL_CAP_WINDOW_VIDEO_HANDOFF` — one without it ignores the command and
+    /// the change takes effect on the next run. `false` when the ctrl channel
+    /// is closed.
+    #[must_use]
+    pub fn send_window_video_route_switch(&self, in_window: bool) -> bool {
+        self.send_ctrl_cmd(CtrlCmd::WindowVideoRouteSwitch { in_window })
     }
 
     /// Answer `PlayerEvent::WindowVideoCoreRequest` for `run` with success: the
