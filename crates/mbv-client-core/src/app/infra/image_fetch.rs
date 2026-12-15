@@ -160,6 +160,42 @@ impl App {
             }),
         })
     }
+
+    /// The `Row` request for one Subsonic cover (design D13): the row cache
+    /// key holding `library_id`, `cover_id`, and `SUBSONIC_ROW_COVER_SIZE`,
+    /// with the Service credentials. `None` when Subsonic has no committed
+    /// client or no stored credential.
+    pub fn subsonic_row_request(
+        &self,
+        library_id: &str,
+        cover_id: &str,
+        size: mbv_images::RowSize,
+    ) -> Option<mbv_images::ImageFetchReq> {
+        let client = self.subsonic_runtime.gate.committed.as_ref()?;
+        let password = mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic)?;
+        let rendition = mbv_images::ImageRendition::Row(mbv_images::RowRendition {
+            size,
+            square: true,
+            emby: None,
+        });
+        let cache_key = mbv_images::subsonic_cover_cache_key(
+            library_id,
+            cover_id,
+            mbv_images::subsonic_cover_size(&rendition),
+        );
+        Some(mbv_images::ImageFetchReq {
+            cache_key,
+            item_id: cover_id.to_string(),
+            series_id: String::new(),
+            types: Vec::new(),
+            source: mbv_images::ImageSource::Subsonic {
+                server_url: client.server_url().to_owned(),
+                username: client.username().to_owned(),
+                password,
+            },
+            rendition,
+        })
+    }
 }
 
 pub(in crate::app) mod fetch;

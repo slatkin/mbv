@@ -15,6 +15,7 @@
 //! rows resolve.
 
 use super::super::GuiLibraryCommand;
+use super::super::artwork::subsonic_cover_rows_in_view_id;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -66,7 +67,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(dest, &projection, key),
         GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
-        GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(core, dest, &projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(&projection, keys)),
         // Music paints a tree, which offers no List layout (design D7), so its
         // layout switch's act names no list. It carries no header choice either
@@ -113,11 +114,26 @@ fn open_rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> Gui
 /// only row art is the artist row's thumb (gui-delineated-rows design D7): a
 /// nested album or track row names no thumb, and a heading names no item, so
 /// they carry no fetch.
-fn rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+fn rows_in_view(
+    core: &GuiCore,
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    keys: &[GuiRowKey],
+) -> GuiLibraryCommand {
+    let subsonic_library_id = (dest.service == mbv_queue::ServiceKind::Subsonic)
+        .then(|| dest.library_ref(core.app()).map(|lib| lib.library_id))
+        .flatten();
     let ids = keys
         .iter()
         .filter_map(|key| artist_row(projection, key))
-        .map(|artist| artist_rows_in_view_id(&artist.artist_key))
+        .filter_map(|artist| match subsonic_library_id.as_deref() {
+            Some(library_id) => artist
+                .albums
+                .iter()
+                .find_map(|album| album.album.cover_id.as_deref().filter(|id| !id.is_empty()))
+                .map(|cover_id| subsonic_cover_rows_in_view_id(library_id, cover_id)),
+            None => Some(artist_rows_in_view_id(&artist.artist_key)),
+        })
         .collect();
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Music,

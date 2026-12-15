@@ -135,12 +135,23 @@ pub(in crate::gui_core::gui_library) fn section(
             )),
             core.gui_library_menu(dest, &MusicRowTarget::Album(album.album_id.clone())),
         ),
-        Some(GuiMusicHeroSubject::Artist(page)) => (
-            Some(crate::art::GuiArtRef::from(
-                &core.gui_artist_artwork(dest.service, &page.artist_key),
-            )),
-            Vec::new(),
-        ),
+        Some(GuiMusicHeroSubject::Artist(page)) => {
+            let subsonic_album = (dest.service == ServiceKind::Subsonic).then(|| {
+                page.albums.iter().find(|album| {
+                    album
+                        .album
+                        .cover_id
+                        .as_deref()
+                        .is_some_and(|id| !id.is_empty())
+                })
+            });
+            let artwork = if let Some(Some(album)) = subsonic_album {
+                core.gui_library_artwork(dest, &album.album)
+            } else {
+                core.gui_artist_artwork(dest.service, &page.artist_key)
+            };
+            (Some(crate::art::GuiArtRef::from(&artwork)), Vec::new())
+        }
         None => (None, Vec::new()),
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());

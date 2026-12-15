@@ -78,6 +78,12 @@ pub enum GuiRowSource {
         book: bool,
         updated_at_ms: u64,
     },
+    /// A Subsonic cover (`getCoverArt`, design D13): the library/folder id and
+    /// cover art id.
+    Subsonic {
+        library_id: String,
+        cover_id: String,
+    },
 }
 
 /// The row source of an Emby item's row (design D5): the item's Hero artwork
@@ -152,6 +158,32 @@ pub fn artist_rows_in_view_id(artist: &ArtistKey) -> String {
         ArtistKey::Service(id) => format!("{ARTIST_ROW_ID_PREFIX}{id}"),
         ArtistKey::Fallback(name) => format!("{ARTIST_NAME_ROW_ID_PREFIX}{name}"),
     }
+}
+
+/// The prefix a Subsonic Music artist row's `RowsInView` id carries: the
+/// library id and cover id of its representative album (`subsonic-cover:{lib}:{cover}`).
+const SUBSONIC_COVER_ROW_ID_PREFIX: &str = "subsonic-cover:";
+
+/// The `RowsInView` id for a Subsonic cover row.
+#[must_use]
+pub(in crate::gui_core::gui_library) fn subsonic_cover_rows_in_view_id(
+    library_id: &str,
+    cover_id: &str,
+) -> String {
+    format!("{SUBSONIC_COVER_ROW_ID_PREFIX}{library_id}:{cover_id}")
+}
+
+/// The row source a Subsonic cover `RowsInView` id names, if valid.
+#[must_use]
+pub(in crate::gui_core::gui_library) fn subsonic_cover_id_row_source(
+    id: &str,
+) -> Option<GuiRowSource> {
+    let rest = id.strip_prefix(SUBSONIC_COVER_ROW_ID_PREFIX)?;
+    let (library_id, cover_id) = rest.split_once(':')?;
+    (!cover_id.is_empty()).then(|| GuiRowSource::Subsonic {
+        library_id: library_id.to_owned(),
+        cover_id: cover_id.to_owned(),
+    })
 }
 
 /// The row source a Music artist row's `RowsInView` id names (design D5): the
@@ -352,6 +384,14 @@ fn row_cache_key(
         } => app
             .audiobookshelf_server_url()
             .map(|url| mbv_images::abs_row_cache_key(&url, library_item_id, *updated_at_ms, size)),
+        GuiRowSource::Subsonic {
+            library_id,
+            cover_id,
+        } => Some(mbv_images::subsonic_cover_cache_key(
+            library_id,
+            cover_id,
+            mbv_images::SUBSONIC_ROW_COVER_SIZE,
+        )),
     }
 }
 
@@ -380,6 +420,10 @@ pub(crate) fn row_fetch_req(
             book,
             updated_at_ms,
         } => app.audiobookshelf_row_request(library_item_id, *book, *updated_at_ms, size),
+        GuiRowSource::Subsonic {
+            library_id,
+            cover_id,
+        } => app.subsonic_row_request(library_id, cover_id, size),
     }
 }
 

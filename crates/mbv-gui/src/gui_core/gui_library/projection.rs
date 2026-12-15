@@ -446,6 +446,21 @@ fn music_artists(
             .albums
             .push(music_album(app, dest, album, year, name));
     }
+    if dest.service == ServiceKind::Subsonic
+        && let Some(library) = dest.library_ref(app)
+    {
+        for artist in &mut rows {
+            let source = artist
+                .albums
+                .iter()
+                .find_map(|album| album.album.cover_id.as_deref().filter(|id| !id.is_empty()))
+                .map(|cover_id| super::artwork::GuiRowSource::Subsonic {
+                    library_id: library.library_id.clone(),
+                    cover_id: cover_id.to_owned(),
+                });
+            artist.art = row_art(app, layout, source.as_ref());
+        }
+    }
     rows
 }
 

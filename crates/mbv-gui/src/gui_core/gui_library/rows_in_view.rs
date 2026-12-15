@@ -21,7 +21,8 @@ use super::GuiRowArtScope;
 use super::artwork::{
     ARTIST_NAME_ROW_ID_PREFIX, GuiRowSource, artist_id_row_source, artist_row_source,
     audiobookshelf_updated_at_ms, catalog_book_row_source, emby_row_source, episode_row_source,
-    feed_row_source, queue_item_row_source, row_fetch_req, upcoming_row_source as upcoming_source,
+    feed_row_source, queue_item_row_source, row_fetch_req, subsonic_cover_id_row_source,
+    upcoming_row_source as upcoming_source,
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
@@ -230,13 +231,16 @@ fn favourites_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gu
     emby_row_source(&super::favourites::favourites_item(gui, library_id, id)?)
 }
 
-/// The row art source of a Music artist row (design D5): a Service artist's
-/// own id, else the artist item its name resolves to.
+/// The row art source of a Music artist row (design D5): a Subsonic album
+/// cover, a Service artist's own id, else the Emby artist item its name
+/// resolves to.
 fn music_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
-    artist_id_row_source(id).or_else(|| {
-        let name = id.strip_prefix(ARTIST_NAME_ROW_ID_PREFIX)?;
-        ArtistNameLookup::item_id(app, name).map(artist_row_source)
-    })
+    subsonic_cover_id_row_source(id)
+        .or_else(|| artist_id_row_source(id))
+        .or_else(|| {
+            let name = id.strip_prefix(ARTIST_NAME_ROW_ID_PREFIX)?;
+            ArtistNameLookup::item_id(app, name).map(artist_row_source)
+        })
 }
 
 /// The row art source of a Shows Upcoming row: the premiere's series image.
