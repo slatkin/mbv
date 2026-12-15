@@ -32,33 +32,6 @@ fn the_reserve_space_row_toggles_the_saved_reserve() {
     assert!(!stepped.reserve);
 }
 
-/// The `Video in window` row's wire name round-trips through `from_name`, so
-/// a stale frame's activate command still names the row it painted, and the
-/// row presents and reads the `[mpv] video_in_window` flag (change
-/// `add-gui-inline-video`, design D13).
-#[test]
-fn the_video_in_window_row_names_round_trips_and_reads_the_flag() {
-    let cfg = mbv_config::Config {
-        video_in_window: true,
-        ..mbv_config::Config::default()
-    };
-
-    assert_eq!(SettingKey::VideoInWindow.name(), "videoInWindow");
-    assert_eq!(
-        SettingKey::from_name("videoInWindow"),
-        Some(SettingKey::VideoInWindow)
-    );
-    assert_eq!(setting_label(SettingKey::VideoInWindow), "Video in window");
-    assert_eq!(
-        setting_kind(SettingKey::VideoInWindow),
-        SettingValueKind::Boolean
-    );
-    assert_eq!(
-        setting_value(SettingKey::VideoInWindow, &cfg, &UiConfig::default()),
-        bool_val(true)
-    );
-}
-
 /// The Tray row (labelled `Show systray icon`) shows whether the Tray is
 /// enabled, not the stored preference: with stay-alive on the row reads on
 /// even when the preference is off (contract `local-daemon-tray` "Row while

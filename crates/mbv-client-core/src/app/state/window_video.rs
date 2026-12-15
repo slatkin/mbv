@@ -3,14 +3,16 @@
 //! last sent, and the one core request the Owner asks that window to host.
 //!
 //! The Owner holds at most one route, so the offer and its withdraw are the
-//! whole Client-side lifetime. The core names no Client: a Client that has no
-//! window never reports availability, and its Hello never claims the
-//! capability, so no traffic is ever gated on a Client kind.
+//! whole passive lifetime; the one other message is the toggle's switch, which
+//! states the route and moves an active run in the same breath. The core names
+//! no Client: a Client that has no window never reports availability, and its
+//! Hello never claims the capability, so no traffic is ever gated on a Client
+//! kind.
 
 use std::mem;
 
 use crate::app::App;
-use mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE;
+use mbv_ctrl::{CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE};
 
 /// One `PlayerEvent::WindowVideoCoreRequest` the Owner sent this Client: the
 /// run whose mpv core the window hosts, the IPC socket that core listens on,
@@ -59,6 +61,76 @@ pub(in crate::app) struct WindowVideoState {
 }
 
 impl App {
+    /// Whether this Client plays video in its window rather than the Owner's
+    /// own external player (`[mpv] video_in_window`, change
+    /// `toggle-video-in-window` D4).
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned: a
+    /// writer panicked holding it, and the cached configuration cannot be
+    /// trusted.
+    #[must_use]
+    pub fn video_in_window(&self) -> bool {
+        self.config.lock().unwrap().video_in_window
+    }
+
+    /// Whether the video-in-window toggle has a route to act on (change
+    /// `toggle-video-in-window` D4): this Client's window reported
+    /// availability and the local Owner link advertises the window video
+    /// route. A Client with no window never reports one, so it offers the
+    /// toggle to no one.
+    ///
+    /// The handoff capability is not part of this: an Owner that takes the
+    /// route without the switch still stores the flag, for its next run.
+    #[must_use]
+    pub fn window_video_route_available(&self) -> bool {
+        self.window_video.route_offer.available
+            && self
+                .local_owner_link()
+                .is_some_and(|owner| owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE))
+    }
+
+    /// Flip `[mpv] video_in_window` and persist it, then state the route on
+    /// the local Owner link (change `toggle-video-in-window` D4).
+    ///
+    /// An Owner that advertises [`CTRL_CAP_WINDOW_VIDEO_HANDOFF`] takes the
+    /// route and the live handoff in one message, so an active local video
+    /// moves to the new host instead of waiting for the next run. One without
+    /// it keeps the passive offer, which states the route and leaves playback
+    /// alone.
+    ///
+    /// # Panics
+    ///
+    /// Panics while writing the configuration when its lock is poisoned: a
+    /// writer panicked holding it, and the cached configuration cannot be
+    /// trusted.
+    pub fn toggle_video_in_window(&mut self) {
+        let cfg = {
+            let mut config = self.config.lock().unwrap();
+            config.video_in_window = !config.video_in_window;
+            config.clone()
+        };
+        crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
+
+        let connection = self.local_owner_connections;
+        let Some(owner) = self.local_owner_link() else {
+            return;
+        };
+        if !owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF) {
+            self.sync_window_video_route_offer();
+            return;
+        }
+        // The switch states the route the toggle just asked for, so it is the
+        // route position the link now holds: the next tick sends nothing.
+        let in_window =
+            self.window_video_route_wants(owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+        // A closed channel keeps the state, so the next tick tries again.
+        if owner.remote().send_window_video_route_switch(in_window) {
+            self.window_video.route_offer.sent = Some((connection, in_window));
+        }
+    }
+
     /// Report whether this Client's window can host the mpv core of a video
     /// playback run (design D7): the intent a Client calls once its renderer is
     /// usable, and again with `false` when it goes away.
@@ -119,10 +191,10 @@ impl App {
     /// Client's reported availability, the `video_in_window` setting, the
     /// Owner's advertised capability, and the connection that send went out on.
     ///
-    /// Called on the intent, on the setting's toggle, and per tick, so a
-    /// re-attached Owner link is offered the route again — a new connection
-    /// holds no offer, because the Owner clears the route with the connection
-    /// that made it.
+    /// Called on the intent, on the toggle's fallback for an Owner without the
+    /// handoff capability, and per tick, so a re-attached Owner link is offered
+    /// the route again — a new connection holds no offer, because the Owner
+    /// clears the route with the connection that made it.
     ///
     /// # Panics
     ///
@@ -140,9 +212,8 @@ impl App {
         let Some(owner) = self.local_owner_link() else {
             return;
         };
-        let wants = self.window_video.route_offer.available
-            && self.config.lock().unwrap().video_in_window
-            && owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE);
+        let wants =
+            self.window_video_route_wants(owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
         // A withdraw is owed only for an offer this connection took: the Owner
         // holds nothing else from this Client.
         if held.unwrap_or(false) == wants {
@@ -157,5 +228,20 @@ impl App {
         if sent {
             self.window_video.route_offer.sent = Some((connection, wants));
         }
+    }
+
+    /// Whether the local Owner link should hold the route: this Client's
+    /// reported availability, the `video_in_window` setting, and the route
+    /// capability the link advertises. [`App::toggle_video_in_window`] states
+    /// its switch with the same position, so the tick after a toggle finds
+    /// nothing left to send.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    fn window_video_route_wants(&self, route_capable: bool) -> bool {
+        self.window_video.route_offer.available
+            && self.config.lock().unwrap().video_in_window
+            && route_capable
     }
 }

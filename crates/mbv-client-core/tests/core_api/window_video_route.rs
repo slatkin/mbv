@@ -1,8 +1,11 @@
 //! The window video route's Client half (`add-gui-inline-video` row 6.2, design
-//! D7): the offer follows the Client's reported availability, the
-//! `video-in-window` setting, and the Owner's advertised capability; a state the
-//! local Owner link was already sent sends nothing again; and the Owner's core
-//! request is handed out once and answered for its run.
+//! D7, and `toggle-video-in-window` rows 4.1–4.2, design D4): the offer follows
+//! the Client's reported availability, the `video-in-window` setting, and the
+//! Owner's advertised capability; a state the local Owner link was already sent
+//! sends nothing again; the toggle persists its flag and states the route as a
+//! live switch on an Owner that takes one, or as the passive offer on one that
+//! does not; and the Owner's core request is handed out once and answered for
+//! its run.
 
 use std::sync::mpsc;
 
@@ -12,14 +15,17 @@ use mbv_client_core::{
     make_local_daemon_app_stub_with_cmd_rx_and_compat,
 };
 use mbv_ctrl::player::PlayerEvent;
-use mbv_ctrl::{CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlCompatibility};
-use mbv_ui_model::settings::SettingKey;
+use mbv_ctrl::{
+    CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlCompatibility,
+};
 
 /// An `App` attached to a local Owner that advertises (`true`) or hides
-/// (`false`) `window-video-route`, over the command channel the test holds.
-fn app_attached_to_route_owner(advertised: bool) -> (App, mpsc::Receiver<CtrlCmd>) {
+/// (`false`) `window-video-route` and `window-video-handoff`, over the command
+/// channel the test holds.
+fn app_attached_to_owner(route: bool, handoff: bool) -> (App, mpsc::Receiver<CtrlCmd>) {
     let mut compatibility = CtrlCompatibility::current();
-    compatibility.set(CTRL_CAP_WINDOW_VIDEO_ROUTE, advertised);
+    compatibility.set(CTRL_CAP_WINDOW_VIDEO_ROUTE, route);
+    compatibility.set(CTRL_CAP_WINDOW_VIDEO_HANDOFF, handoff);
     let (app, cmd_rx) =
         make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compatibility);
     // The construction synchronizes this Client's prefs to the Owner it
@@ -33,35 +39,54 @@ fn assert_no_further_command(cmd_rx: &mpsc::Receiver<CtrlCmd>) {
     assert!(matches!(cmd_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
 }
 
-/// Available and set on sends one offer, and repeating the state sends nothing.
+/// The toggle flips the `[mpv] video_in_window` flag and persists it, so the
+/// next Client starts on the mode the user chose.
 #[test]
-fn an_available_window_with_the_setting_on_offers_the_route_once() {
+fn the_toggle_flips_and_persists_the_flag() {
     let _guard = TestStateDirGuard::new();
-    let (mut app, cmd_rx) = app_attached_to_route_owner(true);
-    app.handle_settings_activate(SettingKey::VideoInWindow);
+    let (mut app, _cmd_rx) = app_attached_to_owner(true, true);
+    app.set_window_video_route_offer(true);
+    assert!(!app.video_in_window());
 
+    app.toggle_video_in_window();
+
+    assert!(app.video_in_window());
+    assert!(mbv_config::load_config().unwrap().video_in_window);
+}
+
+/// An Owner that takes a live switch gets the route and the handoff in one
+/// message, and the switch states the route: the tick after it sends nothing.
+#[test]
+fn an_owner_that_takes_a_switch_moves_the_route_once() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, cmd_rx) = app_attached_to_owner(true, true);
     app.set_window_video_route_offer(true);
-    app.set_window_video_route_offer(true);
+
+    app.toggle_video_in_window();
+    app.run_periodic_maintenance();
 
     assert!(matches!(
         cmd_rx.try_recv(),
-        Ok(CtrlCmd::WindowVideoRouteOffer)
+        Ok(CtrlCmd::WindowVideoRouteSwitch { in_window: true })
     ));
     assert_no_further_command(&cmd_rx);
 }
 
-/// The setting turned off withdraws the offer, once.
+/// An Owner that advertises the route but not the handoff keeps the passive
+/// path: the toggle offers the route, and a second toggle withdraws it.
 #[test]
-fn turning_the_setting_off_withdraws_the_offer_once() {
+fn an_owner_without_the_handoff_capability_gets_the_passive_offer_and_withdraw() {
     let _guard = TestStateDirGuard::new();
-    let (mut app, cmd_rx) = app_attached_to_route_owner(true);
-    app.handle_settings_activate(SettingKey::VideoInWindow);
+    let (mut app, cmd_rx) = app_attached_to_owner(true, false);
     app.set_window_video_route_offer(true);
-    while cmd_rx.try_recv().is_ok() {}
 
-    app.handle_settings_activate(SettingKey::VideoInWindow);
-    app.run_periodic_maintenance();
+    app.toggle_video_in_window();
+    assert!(matches!(
+        cmd_rx.try_recv(),
+        Ok(CtrlCmd::WindowVideoRouteOffer)
+    ));
 
+    app.toggle_video_in_window();
     assert!(matches!(
         cmd_rx.try_recv(),
         Ok(CtrlCmd::WindowVideoRouteWithdraw)
@@ -69,17 +94,33 @@ fn turning_the_setting_off_withdraws_the_offer_once() {
     assert_no_further_command(&cmd_rx);
 }
 
-/// An Owner without the capability is offered nothing, though the setting is on
-/// and the window is available.
+/// The toggle has nothing to state on an Owner without the route capability,
+/// though the window is available and the flag flips.
 #[test]
-fn an_owner_without_the_capability_is_offered_nothing() {
+fn an_owner_without_the_route_capability_is_sent_nothing() {
     let _guard = TestStateDirGuard::new();
-    let (mut app, cmd_rx) = app_attached_to_route_owner(false);
-    app.handle_settings_activate(SettingKey::VideoInWindow);
+    let (mut app, cmd_rx) = app_attached_to_owner(false, false);
+    app.set_window_video_route_offer(true);
+
+    app.toggle_video_in_window();
+    app.run_periodic_maintenance();
+
+    assert!(app.video_in_window());
+    assert!(!app.window_video_route_available());
+    assert_no_further_command(&cmd_rx);
+}
+
+/// The toggle is offered to a Client only once its window reports
+/// availability: a Client with no window reports none, so it shows no toggle.
+#[test]
+fn the_toggle_is_available_only_once_the_window_reports_availability() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, _cmd_rx) = app_attached_to_owner(true, false);
+    assert!(!app.window_video_route_available());
 
     app.set_window_video_route_offer(true);
 
-    assert_no_further_command(&cmd_rx);
+    assert!(app.window_video_route_available());
 }
 
 /// The Owner's core request is stored by the dispatch, handed out once, and the
@@ -87,7 +128,7 @@ fn an_owner_without_the_capability_is_offered_nothing() {
 #[test]
 fn the_core_request_is_handed_out_once_and_its_answer_names_the_run() {
     let _guard = TestStateDirGuard::new();
-    let (mut app, cmd_rx) = app_attached_to_route_owner(true);
+    let (mut app, cmd_rx) = app_attached_to_owner(true, true);
     let events = inject_local_events(&mut app);
     events
         .send(PlayerEvent::WindowVideoCoreRequest {
