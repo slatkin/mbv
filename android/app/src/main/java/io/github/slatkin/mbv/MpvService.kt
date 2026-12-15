@@ -1,0 +1,280 @@
+package io.github.slatkin.mbv
+
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import android.view.Surface
+import dev.jdtech.mpv.MPVLib
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * The `mediaPlayback` foreground service that owns the single in-process
+ * `libmpv` instance and the `mbvd` daemon (design D3, D5).
+ *
+ * `onCreate` exports the device CA bundle, then initializes `MPVLib` with the
+ * spike-proven options and an IPC socket `mbvd` connects to. `onStartCommand`
+ * promotes the service to foreground and starts the daemon over
+ * [MbvBridge.startDaemon] on a worker thread. A bound Activity attaches and
+ * detaches its video `Surface` through [LocalBinder]; with the surface gone,
+ * `vid=no` keeps audio advancing. Media keys go to the Player owner, never to
+ * `libmpv` directly.
+ */
+class MpvService : Service() {
+    private var mpv: MPVLib? = null
+    private var mediaSession: MediaSession? = null
+    private var caBundlePath: String? = null
+    private val daemonExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private var paused: Boolean = true
+    private var timePos: Double = 0.0
+    private var duration: Double = 0.0
+
+    private val mpvObserver = object : MPVLib.EventObserver {
+        override fun eventProperty(property: String, value: Boolean) {
+            when (property) {
+                "pause" -> {
+                    paused = value
+                    publishPlaybackState()
+                }
+                "idle-active" -> if (value) {
+                    paused = true
+                    timePos = 0.0
+                    duration = 0.0
+                    publishPlaybackState()
+                    publishMetadata(null)
+                }
+            }
+        }
+
+        override fun eventProperty(property: String, value: Double) {
+            when (property) {
+                "time-pos" -> {
+                    timePos = value
+                    publishPlaybackState()
+                }
+                "duration" -> {
+                    duration = value
+                    publishPlaybackState()
+                }
+            }
+        }
+
+        override fun eventProperty(property: String, value: String) {
+            if (property == "media-title") publishMetadata(value)
+        }
+    }
+
+    /** The binder a bound Activity receives to attach and detach its surface. */
+    inner class LocalBinder : Binder() {
+        fun attachSurface(surface: Surface) = this@MpvService.attachSurface(surface)
+        fun detachSurface() = this@MpvService.detachSurface()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        caBundlePath = CaBundleExporter.export(this)
+        createMpv()
+        createMediaSession()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
+            startAsForeground()
+        } catch (error: ForegroundServiceStartNotAllowedException) {
+            Log.w(TAG, "foreground start refused", error)
+            return START_NOT_STICKY
+        } catch (error: SecurityException) {
+            Log.w(TAG, "foreground start refused", error)
+            return START_NOT_STICKY
+        }
+        startDaemon()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder = LocalBinder()
+
+    override fun onDestroy() {
+        daemonExecutor.execute {
+            val status = MbvBridge.stopDaemon()
+            Log.i(TAG, "daemon stopped: $status")
+        }
+        daemonExecutor.shutdown()
+        mediaSession?.release()
+        mediaSession = null
+        mpv?.destroy()
+        mpv = null
+        super.onDestroy()
+    }
+
+    /**
+     * Attaches the Activity's surface and re-enables video output; audio keeps
+     * advancing after [detachSurface] and re-attaching resumes video without
+     * touching the playback position.
+     */
+    fun attachSurface(surface: Surface) {
+        mpv?.attachSurface(surface)
+        mpv?.setPropertyString("vid", "auto")
+    }
+
+    /** Drops the surface and disables video output, keeping audio playback. */
+    fun detachSurface() {
+        mpv?.detachSurface()
+        mpv?.setPropertyString("vid", "no")
+    }
+
+    private fun createMpv() {
+        val created = MPVLib.create(applicationContext)
+        if (created == null) {
+            Log.e(TAG, "MPVLib.create returned null; playback is unavailable")
+            return
+        }
+        val mpv = created
+        val socket = File(filesDir, MPV_SOCKET_NAME)
+        mpv.setOptionString("input-ipc-server", socket.absolutePath)
+        caBundlePath?.let { mpv.setOptionString("tls-ca-file", it) }
+        mpv.setOptionString("idle", "yes")
+        mpv.setOptionString("vo", "gpu")
+        mpv.setOptionString("gpu-context", "android")
+        mpv.setOptionString("hwdec", "mediacodec")
+        mpv.setOptionString("ao", "audiotrack")
+        mpv.init()
+        for ((property, format) in OBSERVED_PROPERTIES) {
+            mpv.observeProperty(property, format)
+        }
+        mpv.addObserver(mpvObserver)
+        this.mpv = mpv
+    }
+
+    private fun createMediaSession() {
+        val session = MediaSession(this, SESSION_TAG)
+        session.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() = forwardMediaKey("play")
+            override fun onPause() = forwardMediaKey("pause")
+            override fun onStop() = forwardMediaKey("stop")
+            override fun onSkipToNext() = forwardMediaKey("next")
+            override fun onSkipToPrevious() = forwardMediaKey("previous")
+            override fun onSeekTo(pos: Long) = forwardMediaKey("seek ${pos / 1000.0}")
+        })
+        session.isActive = true
+        mediaSession = session
+        publishPlaybackState()
+    }
+
+    /**
+     * Sends one remote transport command to the Player owner. `mbvd` is the
+     * queue and playback authority, so media keys never mutate `libmpv`
+     * directly; the ctrl transport that carries the command is `CtrlClient`
+     * and lands with it.
+     */
+    private fun forwardMediaKey(command: String) {
+        Log.d(TAG, "media key for the Player owner: $command")
+    }
+
+    private fun startDaemon() {
+        daemonExecutor.execute {
+            val configDir = File(filesDir, CONFIG_DIR_NAME).apply { mkdirs() }
+            val stateDir = File(filesDir, STATE_DIR_NAME).apply { mkdirs() }
+            val runtimeDir = File(filesDir, RUNTIME_DIR_NAME).apply { mkdirs() }
+            val status = MbvBridge.startDaemon(
+                configDir.absolutePath,
+                stateDir.absolutePath,
+                cacheDir.absolutePath,
+                runtimeDir.absolutePath,
+                File(filesDir, MPV_SOCKET_NAME).absolutePath,
+                caBundlePath ?: "",
+            )
+            Log.i(TAG, "daemon status: $status")
+        }
+    }
+
+    private fun startAsForeground() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("mbv")
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun publishPlaybackState() {
+        val state =
+            if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
+        val actions = PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_STOP or
+            PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackState.ACTION_SEEK_TO
+        val playbackState = PlaybackState.Builder()
+            .setState(state, (timePos * 1000).toLong(), if (paused) 0f else 1f)
+            .setActions(actions)
+            .build()
+        mediaSession?.setPlaybackState(playbackState)
+    }
+
+    private fun publishMetadata(title: String?) {
+        val builder = android.media.MediaMetadata.Builder()
+        if (title != null) builder.putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
+        if (duration > 0.0) {
+            builder.putLong(
+                android.media.MediaMetadata.METADATA_KEY_DURATION,
+                (duration * 1000).toLong(),
+            )
+        }
+        mediaSession?.setMetadata(builder.build())
+    }
+
+    companion object {
+        private const val TAG = "mbv"
+        private const val CHANNEL_ID = "playback"
+        private const val SESSION_TAG = "mbv"
+        private const val NOTIFICATION_ID = 1
+        private const val MPV_SOCKET_NAME = "mpv.sock"
+        private const val CONFIG_DIR_NAME = "config"
+        private const val STATE_DIR_NAME = "state"
+        private const val RUNTIME_DIR_NAME = "run"
+
+        /** Marks a start command as coming from [BootReceiver]. */
+        const val EXTRA_BOOT = "io.github.slatkin.mbv.EXTRA_BOOT"
+
+        /** The playback state `MediaSession` mirrors, as mpv properties. */
+        val OBSERVED_PROPERTIES = mapOf(
+            "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+            "idle-active" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+            "time-pos" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+            "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+            "media-title" to MPVLib.MpvFormat.MPV_FORMAT_STRING,
+        )
+    }
+}
