@@ -103,6 +103,8 @@ fn cold_start_at_slot(ctx: &mut DaemonOwnerContext<'_>, target: QueueSlotId) -> 
         ctx.owner.core.queue.slot_pairs(),
         start_idx,
         None,
+        None,
+        100,
         ctx.client,
     ) {
         tracing::warn!(name: "daemon.transition_dispatch.cold_start.rejected", target: "transition", slot = ?target, "the cold-start submission was rejected");

@@ -221,6 +221,27 @@ fn only_the_local_owner_advertises_single_gui_window() {
     assert!(local.supports(CTRL_CAP_SINGLE_GUI_WINDOW));
 }
 
+/// Contract: change `toggle-video-in-window` design D1 — only the local Owner
+/// advertises `window-video-handoff`. A Client that connects to a packaged
+/// `mbvd` falls back to the passive offer instead of a switch no run would
+/// follow.
+#[test]
+fn only_the_local_owner_advertises_the_window_video_handoff() {
+    let packaged = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Packaged,
+        Some("control-token"),
+    );
+    let local = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(!packaged.supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF));
+    assert!(local.supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF));
+}
+
 /// Contract: spec `ctrl-protocol` *Queue credential transport is additively
 /// negotiated* — only packaged `mbvd` advertises `queue-credentials`, so the
 /// Local Owner never receives a Queue credential it would reject.

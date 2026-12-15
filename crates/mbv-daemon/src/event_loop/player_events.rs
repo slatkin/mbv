@@ -391,6 +391,8 @@ impl DaemonLoop {
             queue.slot_pairs(),
             start_idx,
             start_position_secs,
+            None,
+            100,
             &self.client,
         );
         if !submitted && !queue.is_empty() {

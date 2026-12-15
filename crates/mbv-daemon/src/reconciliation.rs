@@ -203,7 +203,7 @@ fn update_player_queue(
         player.stop();
         return;
     }
-    let _ = submit_queue_slots_for_replace(player, items, active_index, None, client);
+    let _ = submit_queue_slots_for_replace(player, items, active_index, None, None, 100, client);
 }
 
 /// Install the Emby runtime from `values` at `generation` (design D5). A

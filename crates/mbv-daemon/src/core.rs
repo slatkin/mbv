@@ -16,7 +16,7 @@ use mbv_ctrl::{
 };
 use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
-use mbv_player::Player;
+use mbv_player::{HandoffOverrides, Player};
 use mbv_queue::{ExecSlot, PlaybackQueue, QueueItem, QueueSlotId, StartSlotObservation};
 use mbv_ws::WsEvent;
 
@@ -716,26 +716,33 @@ impl std::fmt::Debug for DaemonRuntimeHooks {
 /// Whether the Controller reuses the live run or cold-starts a new one is its
 /// decision (`submit_queue_slots` spawns one when no reusable run exists). The
 /// one shared form of the submission `handle_queue_replace`, owner
-/// reconciliation, and the cold-start slot jump all use. `100` is the initial
-/// volume a freshly spawned run starts at; playback paths apply mute parity
-/// separately via `SetMute`.
+/// reconciliation, and the cold-start slot jump all use. `initial_volume` is
+/// the perceptual volume a freshly spawned run starts at: every path but the
+/// playback-host hand-off starts at `100` and applies mute parity separately
+/// via `SetMute`, while `handoff_overrides` carries the outgoing run's track
+/// selection, mute, and volume across such a hand-off (change
+/// `toggle-video-in-window`, design D3) and forces the cold start the new host
+/// needs.
 pub(crate) fn submit_queue_slots_for_replace(
     player: &Player,
     slots: Vec<ExecSlot>,
     start_idx: usize,
     start_position_secs: Option<f64>,
+    handoff_overrides: Option<HandoffOverrides>,
+    initial_volume: u8,
     client: &Arc<Mutex<EmbyClient>>,
 ) -> bool {
     let all_audio = all_audio(slots.iter().map(|slot| &slot.item));
     let client = Arc::new(client.lock().unwrap().clone());
     let headless = player.headless_for(&client, all_audio);
-    player.submit_queue_slots(
+    player.submit_queue_slots_with_handoff(
         slots,
         start_idx,
         start_position_secs,
         Some(client),
         headless,
-        100,
+        initial_volume,
+        handoff_overrides,
     )
 }
 
