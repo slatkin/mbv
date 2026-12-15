@@ -4,6 +4,9 @@
 //! process through the JSON-over-JNI entry points (design D6). The `rlib` half
 //! of the crate type serves this crate's unit tests on the host (design D1).
 
+mod bridge;
+mod daemon;
+mod error;
 #[cfg(target_os = "android")]
 mod logcat;
 
