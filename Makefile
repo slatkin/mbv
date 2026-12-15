@@ -219,12 +219,13 @@ gui-css:
 	$(TAILWINDCSS) -i crates/mbv-gui/assets/app.css -o crates/mbv-gui/assets/app.generated.css --minify
 
 ## Android TV app
-# Cross-compiles the `mbv-android` cdylib for aarch64-linux-android with NDK
-# 27.0.12077973, stages the .so into android/app/src/main/jniLibs/ (gitignored),
-# and assembles the debug APK. Not part of `checks`, `test`, or `release`: it
-# needs the /opt/android-sdk tree. The NDK env vars are set here so the build
-# is reproducible without hand-exported environment: clang (API 26, minSdk)
-# drives both C and Rust linking, llvm-ar archives C static libs.
+# Cross-compiles the `mbv-android` cdylib for aarch64-linux-android and
+# armv7-linux-androideabi with NDK 27.0.12077973, stages the .so files into
+# android/app/src/main/jniLibs/ (gitignored), and assembles the debug APK.
+# Not part of `checks`, `test`, or `release`: it needs the /opt/android-sdk
+# tree. The NDK env vars are set here so the build is reproducible without
+# hand-exported environment: clang (API 26, minSdk) drives both C and Rust
+# linking, llvm-ar archives C static libs.
 NDK     := /opt/android-sdk/ndk/27.0.12077973
 NDK_BIN := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 
@@ -235,14 +236,22 @@ android-apk:
 	CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$(NDK_BIN)/aarch64-linux-android26-clang \
 	ANDROID_HOME=/opt/android-sdk \
 	$(CARGO) build -p mbv-android --target aarch64-linux-android --release
+	CC_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
+	CXX_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang++ \
+	AR_armv7_linux_androideabi=$(NDK_BIN)/llvm-ar \
+	CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
+	ANDROID_HOME=/opt/android-sdk \
+	$(CARGO) build -p mbv-android --target armv7-linux-androideabi --release
 	# Resolve target-dir through cargo metadata: worktree checkouts redirect it
 	# (a .cargo/config.toml above the worktree shares one target dir), so a
 	# literal target/ path would copy nothing.
 	@target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
 		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
-	mkdir -p android/app/src/main/jniLibs/arm64-v8a; \
+	mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a; \
 	cp "$$target_dir"/aarch64-linux-android/release/libmbv_android.so \
-		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so
+		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so; \
+	cp "$$target_dir"/armv7-linux-androideabi/release/libmbv_android.so \
+		android/app/src/main/jniLibs/armeabi-v7a/libmbv_android.so
 	cd android && ./gradlew --console=plain :app:assembleDebug
 
 check-code-file-lines:

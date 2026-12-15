@@ -30,6 +30,7 @@ pub extern "system" fn Java_io_github_slatkin_mbv_MbvBridge_startDaemon<'local>(
     ca_bundle: JString<'local>,
 ) -> JString<'local> {
     let outcome = unowned.with_env(|env| -> Result<JString<'local>, Error> {
+        crate::init_logging();
         let spec = StartSpec {
             config_dir: config_dir.try_to_string(env)?,
             state_dir: state_dir.try_to_string(env)?,

@@ -34,14 +34,15 @@ pub(crate) struct StartSpec {
 impl StartSpec {
     /// The environment the daemon's threads inherit, as `(name, value)`.
     ///
-    /// `mbv-config` reads the three `XDG_*` homes for its config, state, and
-    /// cache files, the daemon's local `ctrl` socket lives under
-    /// `XDG_RUNTIME_DIR`, and `mbv-net`'s vendored OpenSSL verifies HTTPS
+    /// `mbv-config` reads the `XDG_*` homes for its config, state, data
+    /// (`mbv.pid`), and cache files, the daemon's local `ctrl` socket lives
+    /// under `XDG_RUNTIME_DIR`, and `mbv-net`'s vendored OpenSSL verifies HTTPS
     /// against `SSL_CERT_FILE` (design D4).
-    fn env_pairs(&self) -> [(&'static str, &str); 5] {
+    fn env_pairs(&self) -> [(&'static str, &str); 6] {
         [
             ("XDG_CONFIG_HOME", &self.config_dir),
             ("XDG_STATE_HOME", &self.state_dir),
+            ("XDG_DATA_HOME", &self.state_dir),
             ("XDG_CACHE_HOME", &self.cache_dir),
             ("XDG_RUNTIME_DIR", &self.runtime_dir),
             ("SSL_CERT_FILE", &self.ca_bundle),

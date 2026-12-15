@@ -16,8 +16,9 @@ The NDK lives at `/opt/android-sdk/ndk/27.0.12077973`. `mbv-android` is outside
 make android-apk
 ```
 
-Cross-compiles `libmbv_android.so` for `aarch64-linux-android` (`--release`),
-copies it into `android/app/src/main/jniLibs/arm64-v8a/` (gitignored), and runs
+Cross-compiles `libmbv_android.so` for `aarch64-linux-android` and
+`armv7-linux-androideabi` (`--release`), copies them into
+`android/app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/` (gitignored), and runs
 `./gradlew --console=plain :app:assembleDebug`. The APK lands at
 `android/app/build/outputs/apk/debug/app-debug.apk`.
 
