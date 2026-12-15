@@ -1059,8 +1059,9 @@ header is a 48 px bar on `--ef-bg1` with a 1 px `--ef-bg3` bottom border
 (`gui-queue-panel-redesign` design D7). Its controls paint in the design's
 order and nothing else: the `QUEUE` label — an 11 px letter-spaced small
 caption — the switcher, the new-queue control, the close control, a flex
-spacer, and the filter control at the trailing edge; no remaining count and
-no queue finish clock ride the bar (the folded line keeps both). The
+spacer, and, at the trailing edge, the filter control, the video-in-window
+toggle while the window can host video, and the Speaker control; no remaining
+count and no queue finish clock ride the bar (the folded line keeps both). The
 switcher is always a button, with no plain-title branch and no two-entry
 gate: it carries the list glyph, the shown entry's name — `Queue` while the
 name is empty — the shown queue's slot count in a mono count chip, and a
@@ -1075,7 +1076,9 @@ control hovers the destructive fill and glyph, and the disabled close
 control keeps its opacity and claims no pointer. The header's controls and
 each row name their own target: the switcher, the filter, the new control,
 and the close control send their `QueueChooser`, `Filter`, `NewQueue`, and
-`CloseQueue` acts.
+`CloseQueue` acts, and the video-in-window toggle sends
+`ToggleVideoInWindow`, which runs the Client core's own toggle described below
+under *The window's video route*.
 
 ### The Queue chooser
 
@@ -1307,16 +1310,44 @@ status fact, and the `playback` section no longer carries one.
 
 ## The window's video route
 
-With the "Video in window" setting on (`video_in_window` in the `[mpv]`
-section), a video run of the local playback hosts its mpv core in the GUI
-process instead of an Owner child, and the stage shows the run's video
-([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)). The
-route is a run host, not a `PlaybackOutput` variant: `PlaybackOutput::Local`
+The route is chosen from the Queue header's video-in-window toggle
+(`src/window/components/queue_header.rs`), the click-only control beside the
+Speaker control: it paints while the frame carries the fact
+(`GuiQueueSummary.video_in_window`, which is `None` while the window has no
+Wayland route support or the Owner advertises no `window-video-route`), it
+takes the accent ink while video plays in the window and the look's own ink
+while it plays in mpv's own window, and it keeps no keyboard chord. A press
+sends `QueueTargetId::ToggleVideoInWindow`; the Client core flips and saves
+`video_in_window` in the `[mpv]` section, then states the route on the local
+Owner link as one `CtrlCmd::WindowVideoRouteSwitch` on an Owner that
+advertises `window-video-handoff`, or as the passive offer on one that does
+not.
+
+With `video_in_window` on, a video run of the local playback hosts its mpv core
+in the GUI process instead of an Owner child, and the stage shows the run's
+video ([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)).
+The route is a run host, not a `PlaybackOutput` variant: `PlaybackOutput::Local`
 stays the active output, and everything after the IPC connect is the existing
 run. The Owner holds the route only while the GUI Client advertises the
 `window-video-route` capability and the setting is on; the offer and its
 withdrawal ride the ctrl connection (`App::set_window_video_route_offer`), and
-a disconnect clears it.
+a disconnect clears it. That offer is passive: a launch, a reconnect, or a
+window close states the route for the next local video run and moves no
+running one.
+
+A switch from the toggle is not passive. While the local output plays a
+non-audio slot on the opposite host, the Owner captures the slot, its
+position, its paused state, its audio and subtitle tracks (subtitles
+explicitly off included), its volume, and its mute, stops the old run, and
+resumes the same slot on the new host through the run's one-shot handoff
+overrides — at the captured position, including below the 1% resume gate the
+ordinary resume applies, and without leaking the overrides to a later queue
+item. The two hosts are separate mpv instances in separate processes
+([ADR 0050](../adr/0050-the-gui-window-can-host-a-video-playback-run.md)), so
+the move reopens the item and seeks: a brief cut, never a splice. A switch
+touches no other playback: a stopped local output, an audio-only run
+(`show_audio_window` included), and a Cast receiver or Emby Session run go on
+untouched, and the route changes for the next local video run only.
 
 The window offers the route once per launch, at the first redraw that finds
 the renderer's device (`offer_video_route_when_ready` in
