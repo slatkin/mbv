@@ -5,10 +5,13 @@
 //! of the crate type serves this crate's unit tests on the host (design D1).
 
 mod bridge;
+mod browse;
 mod daemon;
 mod error;
 #[cfg(target_os = "android")]
 mod logcat;
+mod service;
+mod settings;
 
 /// Installs the process-wide tracing subscriber.
 ///
