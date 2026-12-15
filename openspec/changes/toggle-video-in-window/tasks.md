@@ -2,8 +2,8 @@
 
 ## 1. Ctrl Protocol and Remote Client (`mbv-ctrl`, `mbv-remote-player`)
 
-- [ ] 1.1 Add `CTRL_CAP_WINDOW_VIDEO_HANDOFF = "window-video-handoff"` in `crates/mbv-ctrl/src/protocol.rs` (re-exported in `lib.rs`) and `CtrlCmd::WindowVideoRouteSwitch { in_window: bool }` (`#[serde(rename = "window_video_route_switch")]`) in `crates/mbv-ctrl/src/commands.rs`, wired into `OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)` and `mutates_owner_queue() == false`. Extend `crates/mbv-ctrl/tests/ctrl/wire.rs` (pinned wire tag and round-trip contract for `WindowVideoRouteSwitch`) and `crates/mbv-ctrl/tests/ctrl/handshake.rs` (additive capability negotiation contract), bless `protocol/ctrl/v10/` conformance fixtures with `MBV_PROTOCOL_BLESS=1`, and verify with `make test PKG=mbv-ctrl`.
-- [ ] 1.2 Add `RemotePlayer::send_window_video_route_switch(&self, in_window: bool) -> bool` in `crates/mbv-remote-player/src/window_video.rs` and verify with `make checks PKG=mbv-remote-player`.
+- [x] 1.1 Add `CTRL_CAP_WINDOW_VIDEO_HANDOFF = "window-video-handoff"` in `crates/mbv-ctrl/src/protocol.rs` (re-exported in `lib.rs`) and `CtrlCmd::WindowVideoRouteSwitch { in_window: bool }` (`#[serde(rename = "window_video_route_switch")]`) in `crates/mbv-ctrl/src/commands.rs`, wired into `OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)` and `mutates_owner_queue() == false`. Extend `crates/mbv-ctrl/tests/ctrl/wire.rs` (pinned wire tag and round-trip contract for `WindowVideoRouteSwitch`) and `crates/mbv-ctrl/tests/ctrl/handshake.rs` (additive capability negotiation contract), bless `protocol/ctrl/v10/` conformance fixtures with `MBV_PROTOCOL_BLESS=1`, and verify with `make test PKG=mbv-ctrl`.
+- [x] 1.2 Add `RemotePlayer::send_window_video_route_switch(&self, in_window: bool) -> bool` in `crates/mbv-remote-player/src/window_video.rs` and verify with `make checks PKG=mbv-remote-player`.
 
 ## 2. Player Host Tracking and Handoff Overrides (`mbv-player`)
 
