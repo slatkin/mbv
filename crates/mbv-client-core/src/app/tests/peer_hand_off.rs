@@ -60,6 +60,19 @@ fn peer_owner_hand_off_app(
     mpsc::Receiver<mbv_ctrl::CtrlCmd>,
     mbv_emby::SessionInfo,
 ) {
+    peer_owner_hand_off_app_with_peer_queue(active, paused, Vec::new())
+}
+
+fn peer_owner_hand_off_app_with_peer_queue(
+    active: mbv_queue::QueueItem,
+    paused: bool,
+    peer_queue: Vec<mbv_emby_model::EmbyItem>,
+) -> (
+    crate::app::App,
+    mpsc::Receiver<mbv_ctrl::CtrlCmd>,
+    mpsc::Receiver<mbv_ctrl::CtrlCmd>,
+    mbv_emby::SessionInfo,
+) {
     let mut home_compat = mbv_ctrl::CtrlCompatibility::current();
     home_compat.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
     home_compat.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
@@ -72,7 +85,7 @@ fn peer_owner_hand_off_app(
     peer_compat.set(mbv_ctrl::CTRL_CAP_QUEUE_REPLACE_START_POSITION, true);
     peer_compat.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     let (mut peer, _peer_rx, peer_cmd_rx) =
-        mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+        mbv_remote_player::RemotePlayer::stub_with_command_rx(peer_queue, 0);
     peer.set_ctrl_compatibility_for_test(peer_compat);
     let (_dropped_tx, attach_rx) = mpsc::channel();
     app.switch_to_direct_remote(
@@ -221,5 +234,41 @@ fn a_paused_hand_off_pauses_the_peer_when_it_starts_the_slot() {
                 if intent.action == mbv_ctrl::PlaybackIntentAction::SetPaused { paused: true }
         ),
         "the settlement pauses the peer the source left paused"
+    );
+}
+
+/// Regression: when the peer already holds a populated queue, the fork's Enter
+/// answer raises the populated-queue replacement confirm instead of clobbering
+/// `pending_overlay` with a Sessions sidebar dismissal, and confirming it
+/// sends the queue copy to the peer.
+#[test]
+fn populated_peer_queue_keeps_its_replace_confirm_after_fork_enter() {
+    let existing = mbv_emby_model::test_support::make_item("Existing", "Existing");
+    let (mut app, _home_cmd_rx, peer_cmd_rx, target) =
+        peer_owner_hand_off_app_with_peer_queue(podcast_slot(), false, vec![existing]);
+
+    app.activate_session_target(&target);
+    let fork_action = pending_confirm_modal(&app).on_confirm.clone();
+    app.clear_pending_overlay_for_test();
+    app.apply_confirm_action(fork_action, key(Key::Enter));
+
+    let replace_modal = pending_confirm_modal(&app);
+    assert!(
+        matches!(
+            replace_modal.on_confirm,
+            mbv_ui_model::confirm::ConfirmAction::ConfirmQueueTransfer(_)
+        ),
+        "the populated peer queue confirm stays in pending_overlay, got {:?}",
+        replace_modal.on_confirm
+    );
+    let replace_action = replace_modal.on_confirm.clone();
+    app.apply_confirm_action(replace_action, key(Key::Enter));
+
+    assert!(
+        matches!(
+            peer_cmd_rx.try_recv(),
+            Ok(mbv_ctrl::CtrlCmd::UnifiedQueueReplace { .. })
+        ),
+        "confirming the replace modal sends the handed-off queue copy"
     );
 }

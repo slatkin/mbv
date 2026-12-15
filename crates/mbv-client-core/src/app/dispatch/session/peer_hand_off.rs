@@ -41,7 +41,12 @@ impl App {
             return false;
         }
         tracing::info!(name: "sessions.output.handoff.queue_copy", target: "sessions", device = %sess.device_name, device_id = %sess.device_id, "handing the queue to the Session's own Player owner");
-        self.request_sidebar_dismiss(mbv_ui_model::overlay::SidebarId::Sessions);
+        // `pending_overlay` is a single slot: when the transfer staged a
+        // populated-queue confirm modal, dismissing the Sessions sidebar here
+        // would overwrite that modal and leave the transfer stranded.
+        if self.pending_overlay.is_none() {
+            self.request_sidebar_dismiss(mbv_ui_model::overlay::SidebarId::Sessions);
+        }
         true
     }
 }
