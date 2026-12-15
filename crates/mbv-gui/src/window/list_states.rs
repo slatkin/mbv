@@ -51,6 +51,9 @@ use crate::window::components::list::viewport::{
 #[cfg(test)]
 mod tests;
 
+mod selection_seed;
+pub use selection_seed::SelectionSeed;
+
 /// One list's rename draft (design D11): the row whose name is being edited,
 /// and the text the FIELD paints.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +147,9 @@ pub struct ListState {
     /// spends it first, so an older frame cannot reopen a collection the user
     /// closed.
     pub seed_spent: bool,
+    /// Lifecycle of the initial restored selection's ancestor expansion and
+    /// one-shot scroll reveal.
+    pub selection_seed: SelectionSeed,
     /// The album section a Tracklist body paints open (change
     /// `artist-page-album-sections` design D4): `None` while no frame has
     /// seeded the state, `Some(None)` once the seed is spent with every section
@@ -570,7 +576,10 @@ impl ListStates {
 
     /// Pick one row, or clear the pick with `None`.
     pub fn select(&self, id: &GuiListId, key: Option<GuiRowKey>) {
-        self.write(id, |state| state.selected = key);
+        self.write(id, |state| {
+            state.selected = key;
+            state.selection_seed = SelectionSeed::Spent;
+        });
     }
 
     /// Open or close one tree node.

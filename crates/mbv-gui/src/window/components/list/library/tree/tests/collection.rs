@@ -30,8 +30,7 @@ use crate::window::test_fixture::{MountedBoxes, marked_texts, marked_values};
 use super::super::super::heights::library_heights;
 use super::super::geometry::TREE_BAND_ROW_HEIGHT;
 use super::super::paint::{TreePaint, painted};
-use super::super::rows::collections;
-use super::super::rows::parent_index;
+use super::super::rows::{collections, parent_index, selected_ancestors};
 use super::super::{TreeExtra, intent_sink, key_activate};
 use super::{key, list_id, painted_siblings, painted_wells, role_row, tree_frame};
 
@@ -363,6 +362,52 @@ fn a_collection_the_user_closed_stays_closed() {
         sent_acts(&rx),
         vec![GuiListAct::OpenCollection(None)],
         "the close reported no open collection"
+    );
+}
+
+/// Regression: when a restored tree selection names a nested row (an album
+/// under an artist under a collection), applying the selection seed opens both
+/// the collection and the artist once so the selected row is visible, and arms
+/// a one-shot reveal; closing the artist afterward keeps it closed.
+#[test]
+fn a_restored_nested_selection_opens_its_collection_and_artist_once() {
+    type OpenPair = Rc<RefCell<(Vec<GuiRowKey>, Vec<GuiRowKey>)>>;
+    let mut frame = collection_frame();
+    frame.selected = Some(key("Blue"));
+    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let observed: OpenPair = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let captured = Rc::clone(&observed);
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, frame, captured): (mpsc::Sender<CoreInput>, GuiListFrame, OpenPair)| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let id = frame.id.clone();
+            let (selected, ancestors) =
+                selected_ancestors(&frame).expect("Blue is present in the frame");
+            let parents = parent_index(&frame);
+            states.apply_selection_seed(&id, selected, &ancestors, Some(&parents));
+            let after_seed = states.state(&id).open;
+            let opened = states.state(&id);
+            publish_key_facts(&states, &frame, &opened);
+            key_activate(&states, &id, &key("Alice"), &frame, &link);
+            states.apply_selection_seed(&id, selected, &ancestors, Some(&parents));
+            let after_close = states.state(&id).open;
+            *captured.borrow_mut() = (after_seed, after_close);
+            rsx! {}
+        },
+        (tx, frame, captured),
+    );
+    vdom.rebuild_in_place();
+    let (after_seed, after_close) = observed.borrow().clone();
+    assert_eq!(
+        after_seed,
+        vec![key("Jazz"), key("Alice")],
+        "restoring a nested album opens both its collection and its artist"
+    );
+    assert_eq!(
+        after_close,
+        vec![key("Jazz")],
+        "re-applying the seed after the user closes the artist does not reopen it"
     );
 }
 

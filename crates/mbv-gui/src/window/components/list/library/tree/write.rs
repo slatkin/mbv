@@ -17,7 +17,7 @@ use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::{RowHeights, RowLayout, reset_scroll_top};
 use crate::window::components::list::{ListRow, ListSink, RowMotion};
-use crate::window::list_states::{ListState, ListStates, RenameDraft, TreeMotion};
+use crate::window::list_states::{ListState, ListStates, RenameDraft, SelectionSeed, TreeMotion};
 
 use super::rows::{Collections, Parents, collections};
 use super::{TreeExtra, narrowing};
@@ -102,6 +102,7 @@ fn write_toggle(
     let mut after = before.clone();
     states.update(id, |state| {
         state.seed_spent = true;
+        state.selection_seed = SelectionSeed::Spent;
         if let Some(offset_in_view) = anchor {
             state.pending_anchor = Some((key.clone(), offset_in_view));
         }

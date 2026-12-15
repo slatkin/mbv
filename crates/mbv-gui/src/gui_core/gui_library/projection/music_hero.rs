@@ -153,26 +153,36 @@ pub(super) fn music_picked_row(
             page.collection.clone(),
             super::super::music::artist_row_id(&page.artist_key),
         ),
-        GuiMusicHeroSubject::Album(album) => (
-            collection_holding(collections, &album.album_id)
-                .map_or_else(String::new, |collection| collection.key.clone()),
-            super::super::music::album_row_id(&album.album_id),
-        ),
+        GuiMusicHeroSubject::Album(album) => {
+            let found = collection_and_artist_holding(collections, &album.album_id);
+            let collection =
+                found.map_or_else(String::new, |(collection, _)| collection.key.clone());
+            // A one-album artist is flattened in `music/neutral/tree.rs`: its
+            // painted row is the artist row, not a separate album row.
+            let id = match found {
+                Some((_, artist)) if artist.albums.len() == 1 => {
+                    super::super::music::artist_row_id(&artist.artist_key)
+                }
+                _ => super::super::music::album_row_id(&album.album_id),
+            };
+            (collection, id)
+        }
     };
     Some(super::super::music::in_collection(&collection, &id))
 }
 
-/// The collection that lists `album_id`: an album id is unique inside its
-/// Service, so the first collection that holds it is the album's own.
-fn collection_holding<'a>(
+/// The collection and artist that list `album_id`: an album id is unique inside
+/// its Service, so the first match is the album's own.
+fn collection_and_artist_holding<'a>(
     collections: &'a [GuiMusicCollection],
     album_id: &str,
-) -> Option<&'a GuiMusicCollection> {
-    collections.iter().find(|collection| {
+) -> Option<(&'a GuiMusicCollection, &'a GuiMusicArtist)> {
+    collections.iter().find_map(|collection| {
         collection
             .artists
             .iter()
-            .any(|artist| artist.albums.iter().any(|album| album.album_id == album_id))
+            .find(|artist| artist.albums.iter().any(|album| album.album_id == album_id))
+            .map(|artist| (collection, artist))
     })
 }
 

@@ -191,6 +191,31 @@ pub(in crate::window::components::list::library) fn collections(
         .collect()
 }
 
+/// The expandable ancestors of `frame.selected` from shallowest to deepest, or
+/// `None` when `frame.selected` is unset or has not landed in `frame.rows` yet.
+pub(super) fn selected_ancestors(frame: &GuiListFrame) -> Option<(&GuiRowKey, Vec<GuiRowKey>)> {
+    let selected = frame.selected.as_ref()?;
+    let mut ancestors: Vec<&GuiListRowFrame> = Vec::new();
+    for row in frame.rows.iter() {
+        while ancestors
+            .last()
+            .is_some_and(|above| above.depth >= row.depth)
+        {
+            ancestors.pop();
+        }
+        if &row.key == selected {
+            let expandable = ancestors
+                .iter()
+                .filter(|above| above.expandable)
+                .map(|above| above.key.clone())
+                .collect();
+            return Some((selected, expandable));
+        }
+        ancestors.push(row);
+    }
+    None
+}
+
 /// One revision's artifact (design D4): the paint walk, the parent index and the
 /// two key vecs the sink's acts gate on, the sink, and the rename draft's cells.
 /// The build runs the walk once, so the scroll ticks that follow read what it

@@ -50,7 +50,7 @@ use crate::window::components::list::{
 };
 use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::components::list_drag::resolve::ListBox;
-use crate::window::list_states::{ListStates, PaintedLayout};
+use crate::window::list_states::{ListStates, PaintedLayout, SelectionSeed};
 use crate::window::sections::SectionRef;
 
 use super::header::library_list_header;
@@ -381,6 +381,16 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // no frame after that can reopen a collection the user closed.
     let collection_rows = rows::collections(frame);
     states.apply_open_seed(&id, &collection_rows, frame.open_seed.as_ref());
+    // When a restored selection lands in the tree (for example a Music album
+    // under an artist, or a Shows season under a series), open its expandable
+    // ancestors once and arm a one-shot scroll reveal so the highlighted row is
+    // visible.
+    if states.peek_state(&id).selection_seed == SelectionSeed::Pending
+        && let Some((selected, ancestors)) = rows::selected_ancestors(frame)
+    {
+        let parents = rows::parent_index(frame);
+        states.apply_selection_seed(&id, selected, &ancestors, Some(&parents));
+    }
     let state = states.state(&id);
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
@@ -412,6 +422,10 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // moved this row up the painted rows, so it keeps the offset in view the
     // write measured.
     settle_anchor(&states, &id, &rows, &cached.layout, heights);
+    if let Some(target) = states.pending_reveal(&id) {
+        let band_height = pinned_band_height(&rows, &open, &cached.layout, &target);
+        states.settle_reveal(&id, &rows, &cached.layout, band_height);
+    }
     let collapse = states
         .state(&id)
         .motion
@@ -446,7 +460,8 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let measure_id = id.clone();
     let measure_rows = Arc::clone(&rows);
     let measure_layout = cached.layout.clone();
-    let selected = state.selected.clone();
+    let selected = pick.clone();
+    let measure_open = Arc::clone(&open);
     let on_measure = Callback::new(move |(width, height): (f32, f32)| {
         measure_states.measure(
             &measure_id,
@@ -456,6 +471,11 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             width,
             height,
         );
+        if let Some(target) = measure_states.pending_reveal(&measure_id) {
+            let band_height =
+                pinned_band_height(&measure_rows, &measure_open, &measure_layout, &target);
+            measure_states.settle_reveal(&measure_id, &measure_rows, &measure_layout, band_height);
+        }
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();

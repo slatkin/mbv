@@ -37,7 +37,7 @@ use crate::window::components::list::viewport::{
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::layout::length_moved;
-use crate::window::list_states::{ListStates, PaintedLayout};
+use crate::window::list_states::{ListStates, PaintedLayout, SelectionSeed};
 use crate::window::sections::SectionRef;
 
 #[cfg(test)]
@@ -129,6 +129,12 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
+    if states.peek_state(&id).selection_seed == SelectionSeed::Pending
+        && let Some(selected) = frame.selected.as_ref()
+        && frame.rows.iter().any(|row| &row.key == selected)
+    {
+        states.apply_selection_seed(&id, selected, &[], None);
+    }
     let state = states.state(&id);
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
@@ -193,6 +199,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         || library_rows(frame, &state.filter, rows_width),
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
+    states.settle_reveal(&id, &rows, &cached.layout, 0.0);
     // The row this list paints as its pick (design D6): the core's pick where
     // the frame carries one, else the row the window's press picked.
     let picked = painted_pick(frame, &state);
@@ -256,6 +263,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             width,
             height,
         );
+        measure_states.settle_reveal(&measure_id, &measure_rows, &measure_layout, 0.0);
     });
     let scroll_states = states.clone();
     let scroll_id = id.clone();
