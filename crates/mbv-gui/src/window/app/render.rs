@@ -118,7 +118,7 @@ pub(super) fn queue_divider(
     let mut reset_widths = widths;
     rsx! {
         PanelDivider {
-            side: DividerSide::Right,
+            side: DividerSide::Left,
             name: DividerName::Queue,
             width,
             on_drag: move |width| {

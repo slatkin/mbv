@@ -40,14 +40,14 @@ pub struct HeroFooterProps {
 pub fn HeroFooter(props: HeroFooterProps) -> Element {
     let library = consume_context::<LibraryState>();
     let (glyph, label) = if props.collapsed {
-        (ControlGlyph::ChevronsRight, "Expand the Hero pane")
+        (ControlGlyph::ChevronLeft, "Expand the Hero pane")
     } else {
-        (ControlGlyph::ChevronLeft, "Collapse the Hero pane")
+        (ControlGlyph::ChevronsRight, "Collapse the Hero pane")
     };
     rsx! {
         Bar {
             look: BarLook::HeroFooter,
-            trail: vec![BarSlot::Icon(BarIcon {
+            lead: vec![BarSlot::Icon(BarIcon {
                 glyph,
                 label: label.to_owned(),
                 title: Some(label.to_owned()),

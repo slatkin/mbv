@@ -632,18 +632,8 @@ pub fn App() -> Element {
                             // the Library panel's own arrangement.
                             SettingsScreen { arrangement: settings_screen_arrangement }
                         } else {
-                            // Paint order, left to right: Library panel, Queue
-                            // divider, Queue column (design D1).
-                            {library_column(
-                                library_visible,
-                                slot_screen,
-                                has_library_section,
-                                arrangement,
-                                widths,
-                            )}
-                            if two_columns && !panel.collapsed {
-                                {queue_divider(widths.queue, widths_store.clone(), container)}
-                            }
+                            // Paint order, left to right: Queue column, Queue
+                            // divider, Library panel (Queue always on the left).
                             {queue_column(
                                 queue_visible,
                                 two_columns,
@@ -654,6 +644,16 @@ pub fn App() -> Element {
                                     library_visible,
                                     pinned,
                                 },
+                            )}
+                            if two_columns && !panel.collapsed {
+                                {queue_divider(widths.queue, widths_store.clone(), container)}
+                            }
+                            {library_column(
+                                library_visible,
+                                slot_screen,
+                                has_library_section,
+                                arrangement,
+                                widths,
                             )}
                             if let Some(view) = edge_view {
                                 PinEdgeHandle { view, container }

@@ -274,11 +274,11 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             // (left) edge with the band's own padding (`--bar-padding`) — so
             // the press target never moves between the two states.
             div {
-                class: "flex w-full flex-none items-center",
+                class: "flex w-full flex-none items-center justify-end",
                 style: "height: var(--bar-height); padding: var(--bar-padding);",
                 "data-panel-expand-band": "",
                 IconButton {
-                    glyph: ControlGlyph::ChevronLeft,
+                    glyph: ControlGlyph::ChevronsRight,
                     label: "Expand panel".to_owned(),
                     title: Some("Expand panel (z)".to_owned()),
                     look: IconButtonLook::Chevron,

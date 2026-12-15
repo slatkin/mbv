@@ -111,22 +111,6 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
     // source text — no leading icon, as the canvas paints it — and the dirty
     // mark beside the source it describes.
     let mut left: Vec<BarSlot> = Vec::new();
-    if props.library_visible || props.pinned {
-        left.push(BarSlot::Icon(BarIcon {
-            glyph: ControlGlyph::ChevronsRight,
-            label: "Collapse panel".to_owned(),
-            title: Some("Collapse panel (z)".to_owned()),
-            look: IconButtonLook::Collapse,
-            tone: IconButtonTone::Muted,
-            disabled: false,
-            spin: false,
-            onpress: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
-            ),
-            attrs: vec![Attribute::new("data-target", "collapse", None, false)],
-        }));
-    }
     if let Some(autosave) = footer.autosave.as_ref() {
         left.push(BarSlot::Glyph(
             BarGlyph::new(ControlGlyph::SaveOn, 14, 2.0)
@@ -193,6 +177,22 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
             false,
         )]),
     ));
+    if props.library_visible || props.pinned {
+        right.push(BarSlot::Icon(BarIcon {
+            glyph: ControlGlyph::ChevronLeft,
+            label: "Collapse panel".to_owned(),
+            title: Some("Collapse panel (z)".to_owned()),
+            look: IconButtonLook::Collapse,
+            tone: IconButtonTone::Muted,
+            disabled: false,
+            spin: false,
+            onpress: press_act(
+                link.clone(),
+                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
+            ),
+            attrs: vec![Attribute::new("data-target", "collapse", None, false)],
+        }));
+    }
 
     rsx! {
         Bar {

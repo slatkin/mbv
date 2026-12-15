@@ -232,14 +232,14 @@ impl Fixture {
     }
 }
 
-/// Contract (design D1 of `gui-library-first-layout`): the Wide Library panel
-/// paints the Hero region, the Hero pane's divider, then the list region; a
+/// Contract (user request 2026-12-15): the Wide Library panel paints the list
+/// region, the Hero pane's divider, then the Hero region on the right; a
 /// section that carries no Hero paints the list alone, with no pane and no
 /// divider.
 #[rstest]
-#[case::a_hero_paints_its_pane_before_the_list(true, &["hero", "list"], &["hero"])]
+#[case::a_hero_paints_its_pane_after_the_list(true, &["list", "hero"], &["hero"])]
 #[case::no_hero_leaves_the_list_alone(false, &["list"], &[])]
-fn the_wide_library_paints_the_hero_pane_before_the_list(
+fn the_wide_library_paints_the_hero_pane_after_the_list(
     #[case] hero: bool,
     #[case] regions: &'static [&'static str],
     #[case] dividers: &'static [&'static str],

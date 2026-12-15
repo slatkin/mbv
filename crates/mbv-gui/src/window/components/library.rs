@@ -259,18 +259,38 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
             onpointerdown: move |_| press_in_panel(&press_library, &press_lists),
             div {
                 class: "relative flex min-h-0 flex-1",
-                // The Wide Hero pane (design D1 of `gui-library-first-layout`):
-                // the canvas's index, at the Hero pane's width (design D2).
-                // The pane scrolls nothing itself (task 8.3, user direction
-                // 2026-12-07): the Hero's frame pins its artwork and title and
-                // scrolls the parts under them, so the pane holds the one
-                // scroll site the frame paints. While the section carries no
-                // Hero, the pane and its divider are absent and the list
-                // fills the Library column.
+                // The list region: the neutral section's one list (design D6),
+                // painted by the level its frame's shape names. It sits left of
+                // the Hero pane so the Queue (left column) and Hero (right pane)
+                // bracket the list rather than placing two lists side by side.
+                div {
+                    "data-library-region": "list",
+                    class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                    style: "background: var(--canvas-library-panel); padding-bottom: {LIST_FLOOR_GAP_PX}px;",
+                    if let Some(section) = list_frame.as_ref() {
+                        { list_painter(section) }
+                    }
+                }
+                // The Wide Hero pane on the right of the list: its divider
+                // precedes it (`DividerSide::Right`), and while the section
+                // carries no Hero both are absent so the list fills the column.
                 if wide && hero_presents {
+                    if !hero_collapsed {
+                        PanelDivider {
+                            side: DividerSide::Right,
+                            name: DividerName::Hero,
+                            width: props.hero_width,
+                            on_drag: move |width| {
+                                drag_widths.drag_hero_width(width, props.library_column);
+                            },
+                            on_reset: move |()| {
+                                reset_widths.reset_hero_width();
+                            },
+                        }
+                    }
                     div {
                         "data-library-region": "hero",
-                        class: "flex min-h-0 flex-none flex-col border-r",
+                        class: "flex min-h-0 flex-none flex-col border-l",
                         style: format!(
                             "width: {pane_width}px; background: var(--canvas-library-column); border-color: var(--canvas-border);",
                         ),
@@ -286,49 +306,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                                     { hero }
                             }
                         }
-                        // The collapsed rail keeps the footer on the pane's
-                        // floor (user report 2026-12-10: the control jumped to
-                        // the top of the rail). The expanded pane's Hero takes
-                        // the room above the band; the rail paints no Hero, so
-                        // a spacer takes that room and the band keeps its exact
-                        // height and place in both states.
                         if hero_collapsed {
                             div { class: "min-h-0 flex-1" }
                         }
-                        // The pane's footer band: the collapse control, at
-                        // the pane's floor in both states.
                         HeroFooter { collapsed: hero_collapsed }
-                    }
-                    // The Wide Hero pane's divider (design D1, D2): dragging
-                    // it resizes the pane, a double-click returns its default
-                    // width. The collapsed rail carries none: its width is
-                    // the toggle's own.
-                    if !hero_collapsed {
-                        PanelDivider {
-                            side: DividerSide::Left,
-                            name: DividerName::Hero,
-                            width: props.hero_width,
-                            on_drag: move |width| {
-                                drag_widths.drag_hero_width(width, props.library_column);
-                            },
-                            on_reset: move |()| {
-                                reset_widths.reset_hero_width();
-                            },
-                        }
-                    }
-                }
-                // The list region: the neutral section's one list (design D6),
-                // painted by the level its frame's shape names. It takes the
-                // width the Hero pane leaves, and the whole Library column
-                // while no Hero paints beside it (design D1). Nothing mounts
-                // under it (`tree-accordion-library-roots` design D8): the
-                // region keeps a clear gap above the column's floor.
-                div {
-                    "data-library-region": "list",
-                    class: "flex min-h-0 min-w-0 flex-1 flex-col",
-                    style: "background: var(--canvas-library-panel); padding-bottom: {LIST_FLOOR_GAP_PX}px;",
-                    if let Some(section) = list_frame.as_ref() {
-                        { list_painter(section) }
                     }
                 }
                 if overlay_open {
