@@ -56,6 +56,7 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use render::{
     QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider, top_bar,
+    top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows, painted_view,
@@ -514,12 +515,19 @@ pub fn App() -> Element {
         drag_session.hover().is_some(),
     );
 
-    // In wider two-column modes (Wide/Narrow with Queue + Library), the Queue
-    // extends to the very top and the tab bar sits only above the Library &
-    // Hero column. In Mini view (or Settings / single-column views), the tab
-    // bar spans the top of the window.
+    // Keep the Queue artwork flush with the top window border in every mode:
+    // - In wider two-column modes (Wide/Narrow with Queue + Library), the tab
+    //   bar sits only above the Library & Hero column.
+    // - In Mini / single-column Queue view, the reduced Mini tab bar sits
+    //   inside the Queue panel below the playback/title block and above the
+    //   queue toolbar.
+    // - In Settings or Mini Library view, the tab bar spans the top of the
+    //   window.
     let top_bar_in_library = !settings_open && two_columns;
+    let top_bar_in_queue = !settings_open && !two_columns && queue_visible;
     let mini_bar = arrangement == GuiArrangement::Mini;
+    let queue_mini_bar = (top_bar_in_queue && !header_hidden)
+        .then(|| top_bar_props(header.clone(), screen, true, on_destination_opened));
 
     rsx! {
         {root_style_element()}
@@ -613,7 +621,7 @@ pub fn App() -> Element {
             if connected && attach.is_none() {
                 div {
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                    if !top_bar_in_library {
+                    if !top_bar_in_library && !top_bar_in_queue {
                         {top_bar(
                             !header_hidden,
                             header.clone(),
@@ -649,6 +657,7 @@ pub fn App() -> Element {
                                 QueueFacts {
                                     library_visible,
                                     pinned,
+                                    mini_bar: queue_mini_bar,
                                 },
                             )}
                             if two_columns && !panel.collapsed {

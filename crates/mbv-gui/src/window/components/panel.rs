@@ -33,6 +33,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
 use crate::window::components::folded_queue::FoldedQueue;
+use crate::window::components::library_top_bar::{LibraryTopBar, LibraryTopBarProps};
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
@@ -55,6 +56,11 @@ pub struct PanelProps {
     /// window paints the collapse even with no Library panel beside this one.
     #[props(default)]
     pub pinned: bool,
+    /// The reduced Mini tab bar, mounted inside the Queue panel below the
+    /// playback/title block and above the queue toolbar while the Queue shows
+    /// alone in Mini view so the artwork stays flush with the window border.
+    #[props(default)]
+    pub mini_bar: Option<LibraryTopBarProps>,
 }
 
 /// The toggles the panel paints: the collapse applies while the Library panel
@@ -115,18 +121,41 @@ pub fn Panel(props: PanelProps) -> Element {
                     style: style::panel_style(),
                     ..attrs,
                     strip::CompactStrip { next, art }
+                    if let Some(bar) = props.mini_bar {
+                        LibraryTopBar {
+                            tabs: bar.tabs,
+                            current_tab: bar.current_tab,
+                            home_active: bar.home_active,
+                            screen: bar.screen,
+                            snapcast: bar.snapcast,
+                            on_destination_opened: bar.on_destination_opened,
+                            mini: bar.mini,
+                        }
+                    }
                 }
             }
         }
         state => {
-            // The expanded artboard, with the queue rows or (`q`) their
-            // one-line summary.
+            // The expanded artboard, with the optional Mini tab bar below the
+            // title bar and above the queue toolbar, then the queue rows or
+            // (`q`) their one-line summary.
             let attrs = style::frame_attrs(state);
             rsx! {
                 div {
                     style: style::panel_style(),
                     ..attrs,
                     QueuePlaybackPanel {}
+                    if let Some(bar) = props.mini_bar {
+                        LibraryTopBar {
+                            tabs: bar.tabs,
+                            current_tab: bar.current_tab,
+                            home_active: bar.home_active,
+                            screen: bar.screen,
+                            snapcast: bar.snapcast,
+                            on_destination_opened: bar.on_destination_opened,
+                            mini: bar.mini,
+                        }
+                    }
                     div {
                         class: "min-h-0 flex-1",
                         if state == GuiPanelState::ExpandedWithoutQueue {

@@ -13,7 +13,9 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
 use crate::window::components::library::LibraryPanel;
-use crate::window::components::library_top_bar::{HeaderPress, HeaderScreen, LibraryTopBar};
+use crate::window::components::library_top_bar::{
+    HeaderPress, HeaderScreen, LibraryTopBar, LibraryTopBarProps,
+};
 use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::snapcast::SnapcastScreen;
@@ -26,6 +28,30 @@ use crate::window::resize::{PanelWidths, PanelWidthsStore};
 /// it (user request 2026-12-03); a pinned collapsed window paints no header at
 /// all, because the rail paints beside the Queue alone (gui-pin-window design
 /// D7 *Rail*).
+/// Build the props for `LibraryTopBar` from the root's header facts.
+pub(super) fn top_bar_props(
+    header: HeaderFacts,
+    screen: Option<HeaderScreen>,
+    mini: bool,
+    on_destination_opened: Callback<HeaderPress>,
+) -> LibraryTopBarProps {
+    LibraryTopBarProps {
+        tabs: header.tabs,
+        // A screen of the window is the selected route while it shows:
+        // its own control marks itself, and no tab and not Home does.
+        current_tab: if screen.is_some() {
+            None
+        } else {
+            header.current_tab
+        },
+        home_active: header.home_active && screen.is_none(),
+        screen,
+        snapcast: header.snapcast,
+        on_destination_opened: Some(on_destination_opened),
+        mini,
+    }
+}
+
 pub(super) fn top_bar(
     visible: bool,
     header: HeaderFacts,
@@ -36,17 +62,16 @@ pub(super) fn top_bar(
     if !visible {
         return rsx! {};
     }
+    let props = top_bar_props(header, screen, mini, on_destination_opened);
     rsx! {
         LibraryTopBar {
-            tabs: header.tabs,
-            // A screen of the window is the selected route while it shows:
-            // its own control marks itself, and no tab and not Home does.
-            current_tab: if screen.is_some() { None } else { header.current_tab },
-            home_active: header.home_active && screen.is_none(),
-            screen,
-            snapcast: header.snapcast,
-            on_destination_opened: Some(on_destination_opened),
-            mini,
+            tabs: props.tabs,
+            current_tab: props.current_tab,
+            home_active: props.home_active,
+            screen: props.screen,
+            snapcast: props.snapcast,
+            on_destination_opened: props.on_destination_opened,
+            mini: props.mini,
         }
     }
 }
@@ -130,10 +155,11 @@ pub(super) fn queue_divider(
 /// The window facts the Queue panel's mount takes from the root (design D7
 /// *Rail*, D10): whether the Library panel shows beside the Queue, and whether
 /// the window is pinned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct QueueFacts {
     pub(super) library_visible: bool,
     pub(super) pinned: bool,
+    pub(super) mini_bar: Option<LibraryTopBarProps>,
 }
 
 /// The Queue column's mount (design D8): the Player panel over the measured
@@ -163,6 +189,7 @@ pub(super) fn queue_column(
                 container: container.cloned(),
                 library_visible: facts.library_visible,
                 pinned: facts.pinned,
+                mini_bar: facts.mini_bar,
             }
         }
     }
