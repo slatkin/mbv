@@ -1,7 +1,7 @@
 use super::{
-    EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin, PlaybackRun, Player,
-    PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard, QueueItem,
-    QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs, WindowRoute,
+    EmbyClient, EmbyItem, ExecSlot, HandoffOverrides, Mpv, MpvRunConfig, PlaybackOrigin,
+    PlaybackRun, Player, PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard,
+    QueueItem, QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs, WindowRoute,
     active_file_load_location, init_mpv, init_volume, make_wakeup_pipe, observe_properties,
     prepare_source, queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
     spawn_progress_reporter, start_queue_playback,
@@ -23,6 +23,7 @@ enum ColdStartReason {
     StopRequested,
     RunExited,
     SendFailed,
+    Handoff,
 }
 
 impl ColdStartReason {
@@ -33,6 +34,7 @@ impl ColdStartReason {
             Self::StopRequested => "stop_requested",
             Self::RunExited => "run_exited",
             Self::SendFailed => "send_failed",
+            Self::Handoff => "handoff",
         }
     }
 }
@@ -140,6 +142,41 @@ impl Player {
         headless: bool,
         initial_volume: u8,
     ) -> bool {
+        self.submit_queue_slots_with_handoff(
+            items,
+            start_idx,
+            start_position_secs,
+            client,
+            headless,
+            initial_volume,
+            None,
+        )
+    }
+
+    /// `submit_queue_slots` carrying the outgoing run's track selection and
+    /// mute state (change `toggle-video-in-window`, design D3): the Owner hands
+    /// an active local video to the other playback host and the replacement run
+    /// keeps the tracks and mute state the old host was playing.
+    ///
+    /// `handoff_overrides` is one-shot — the replacement run's first file load
+    /// applies it and later slots auto-select — and it forces a cold start: a
+    /// live run's command channel cannot carry it, and the handed-off run must
+    /// start on the new host.
+    ///
+    /// # Panics
+    ///
+    /// Panics under the same conditions as `submit_queue_slots`: a shared
+    /// mutex a previous owner panicked while holding.
+    pub fn submit_queue_slots_with_handoff(
+        &self,
+        items: Vec<ExecSlot>,
+        start_idx: usize,
+        start_position_secs: Option<f64>,
+        client: Option<Arc<EmbyClient>>,
+        headless: bool,
+        initial_volume: u8,
+        handoff_overrides: Option<HandoffOverrides>,
+    ) -> bool {
         if items.is_empty()
             || (items.iter().any(|slot| slot.item.is_audiobookshelf())
                 && !self.can_admit_audiobookshelf())
@@ -157,6 +194,7 @@ impl Player {
             start_idx,
             start_position_secs,
             run_identity,
+            handoff_overrides.is_some(),
         ) {
             Ok(()) => return true,
             Err(failed) => failed,
@@ -227,6 +265,10 @@ impl Player {
         let wakeup_read_fd = wakeup_pipe.as_ref().map_or(-1, |(r, _)| *r);
         *self.wakeup_fd.lock().unwrap() = wakeup_pipe.map(|(_, w)| w);
         let (route, pre_warmed) = self.cold_start_hosts(items[start_idx].item.is_audio());
+        // The host this run plays on (design D3): the Owner reads it to decide
+        // whether a requested route switch still has a run to hand off.
+        self.current_is_window_host
+            .store(route.is_some(), Ordering::Relaxed);
         let spawner = Arc::clone(&self.spawner);
         // A fresh exit flag for this run (design D7): the dying run's thread
         // can still set the previous flag after this point, and it must never
@@ -259,6 +301,7 @@ impl Player {
                 cmd_rx,
                 wakeup_read_fd,
                 run_exited,
+                handoff_overrides,
             });
         });
         *self.thread_handle.lock().unwrap() = Some(handle);
@@ -279,6 +322,10 @@ impl Player {
     /// cold-starts never publishes a seeded status. On any failed check,
     /// returns the cold-start reason with the submission restored for the
     /// cold start.
+    ///
+    /// A handoff submission never reuses the live run (change
+    /// `toggle-video-in-window`, design D3): its overrides belong to a fresh
+    /// run on the new host, and `PlayerCommand::SubmitQueue` cannot carry them.
     fn submit_into_live_run(
         &self,
         headless: bool,
@@ -286,7 +333,16 @@ impl Player {
         mut start_idx: usize,
         mut start_position_secs: Option<f64>,
         run_identity: mbv_ctrl::PlaybackGeneration,
+        handoff: bool,
     ) -> Result<(), (ColdStartReason, Vec<ExecSlot>, usize, Option<f64>)> {
+        if handoff {
+            return Err((
+                ColdStartReason::Handoff,
+                items,
+                start_idx,
+                start_position_secs,
+            ));
+        }
         if self.cmd_tx.lock().unwrap().is_none() {
             return Err((
                 ColdStartReason::NoRun,
@@ -478,6 +534,10 @@ struct PlayerThreadStart {
     /// returns, before the mpv teardown, so the Controller's reuse decision
     /// never submits into a dying run.
     run_exited: Arc<AtomicBool>,
+    /// The outgoing run's track selection and mute state, when this run
+    /// replaces one on the other playback host (change
+    /// `toggle-video-in-window`, design D3).
+    handoff_overrides: Option<HandoffOverrides>,
 }
 
 /// Sets the run's exit flag when the player thread exits, however it exits:
@@ -516,7 +576,14 @@ fn run_player_thread(mut start: PlayerThreadStart) {
             }
         },
     };
-    init_volume(&mpv, &start.status, start.initial_volume);
+    init_volume(
+        &mpv,
+        &start.status,
+        start.initial_volume,
+        start
+            .handoff_overrides
+            .is_some_and(|overrides| overrides.muted),
+    );
 
     let active_file_projection = active_file_projection(&start.items);
     let Some(active_prepared_source) = load_queue_sources(&mpv, &start, active_file_projection)
@@ -556,6 +623,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
         cmd_rx,
         wakeup_read_fd,
         run_exited,
+        handoff_overrides,
         ..
     } = start;
     let (reporter, progress) =
@@ -576,6 +644,7 @@ fn run_player_thread(mut start: PlayerThreadStart) {
             token,
             contexts,
             prepared_source: Some(active_prepared_source),
+            handoff_overrides,
         },
     );
     session.run(

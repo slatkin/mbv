@@ -11,6 +11,27 @@ pub(crate) enum PlaybackOrigin {
     Queue,
 }
 
+/// The track selection and mute state an outgoing run hands to the run that
+/// replaces it on the other playback host (change `toggle-video-in-window`,
+/// design D3).
+///
+/// The Owner captures it from the outgoing run's status, stops that run, and
+/// submits the same slot on the new host with these overrides: `init_volume`
+/// applies `muted`, and the new run's first file load applies the track ids in
+/// place of `auto_select_tracks`. It is one-shot, so a later slot in the queue
+/// still selects its tracks the normal way.
+#[derive(Clone, Copy, Debug)]
+pub struct HandoffOverrides {
+    /// The outgoing run's audio track id; `None` when it played no audio, and
+    /// never `Some(0)`.
+    pub audio_id: Option<i64>,
+    /// The outgoing run's subtitle track id; `Some(0)` is subtitles
+    /// explicitly off.
+    pub sub_id: Option<i64>,
+    /// Whether the outgoing run was muted.
+    pub muted: bool,
+}
+
 /// Arguments shared by the `PlaybackRun` constructors: everything except the
 /// queue itself (`Vec<ExecSlot>` vs `ExecutionSequence`) and the subtitle
 /// URLs only `init_from_queue` takes. One struct so same-type neighbours
@@ -30,6 +51,10 @@ pub(crate) struct RunInit {
     pub(crate) token: String,
     pub(crate) contexts: ServiceContexts,
     pub(crate) prepared_source: Option<PreparedSource>,
+    /// The outgoing run's track selection and mute state, when this run
+    /// replaces one on the other playback host (change
+    /// `toggle-video-in-window`, design D3).
+    pub(crate) handoff_overrides: Option<HandoffOverrides>,
 }
 
 /// An in-flight forced `JumpTo`: the target slot, the request
@@ -81,6 +106,10 @@ pub(crate) struct PlaybackRun {
     /// `lifecycle` module.
     pub(crate) run_lifecycle: RunLifecycle,
     pub(crate) prepared_source: Option<PreparedSource>,
+    /// The one-shot handoff overrides this run still has to apply to its first
+    /// file load (change `toggle-video-in-window`, design D3): taken there, so
+    /// it is `None` for every later slot.
+    pub(crate) handoff_overrides: Option<HandoffOverrides>,
     pub(crate) ext_sub_urls: Vec<String>,
     // loop state
     pub(crate) current_idx: usize,

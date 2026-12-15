@@ -6,7 +6,7 @@ use super::{
     PlayerStatus, SubsonicPlayerContext, SubtitlePrefs, WindowRoute, init_mpv,
 };
 use mbv_queue::QueueItem;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -109,6 +109,11 @@ pub struct Player {
     pub subtitle_prefs: Arc<Mutex<SubtitlePrefs>>,
     pub(super) origin: Mutex<PlaybackOrigin>,
     pub(super) current_is_headless: Arc<AtomicBool>,
+    /// Whether the live run plays on the Client's window video route
+    /// (`true`) or its own `mpv` child (`false`): set from `route.is_some()`
+    /// at each cold start. The Owner compares it before it hands an active
+    /// video to the other host (change `toggle-video-in-window`, design D3).
+    pub(super) current_is_window_host: Arc<AtomicBool>,
     /// The live run's exit flag (design D7): the run thread sets it when its
     /// loop returns, before the mpv teardown, and each cold start installs a
     /// fresh flag — so a dying run's exit can never mark the new run.
@@ -191,6 +196,7 @@ impl Player {
             subtitle_prefs: Arc::new(Mutex::new(subtitle_prefs)),
             origin: Mutex::new(PlaybackOrigin::Standalone),
             current_is_headless: Arc::new(AtomicBool::new(false)),
+            current_is_window_host: Arc::new(AtomicBool::new(false)),
             run_exited: Mutex::new(Arc::new(AtomicBool::new(false))),
             event_tx,
             stop_tx: Arc::new(Mutex::new(None)),
@@ -301,6 +307,16 @@ impl Player {
             return (route, None);
         }
         (route, pre_warmed)
+    }
+
+    /// Whether the live run plays on the Client's window video route (change
+    /// `toggle-video-in-window`, design D3): `true` for a run started on the
+    /// route, `false` for a run on its own `mpv` child. A run keeps its host
+    /// until it ends, so the Owner reads this to see whether a requested host
+    /// switch still has a live run to hand off.
+    #[must_use]
+    pub fn current_run_is_window_host(&self) -> bool {
+        self.current_is_window_host.load(Ordering::Relaxed)
     }
 
     /// Update the local Player owner's Emby access after late Service setup.

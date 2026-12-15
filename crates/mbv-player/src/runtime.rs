@@ -536,7 +536,12 @@ pub(super) fn start_session(
     Ok((mpv, startup_pause_armed))
 }
 
-pub(super) fn init_volume(mpv: &Mpv, status: &Arc<Mutex<PlayerStatus>>, initial_volume: u8) {
+pub(super) fn init_volume(
+    mpv: &Mpv,
+    status: &Arc<Mutex<PlayerStatus>>,
+    initial_volume: u8,
+    muted: bool,
+) {
     let mut st = status.lock().unwrap();
     let raw_max = mpv.get_property::<i64>("volume-max").unwrap_or(130);
     st.volume_max = raw_max * raw_max / 100;
@@ -546,6 +551,12 @@ pub(super) fn init_volume(mpv: &Mpv, status: &Arc<Mutex<PlayerStatus>>, initial_
     );
     let _ = mpv.set_property("volume", mbv_emby_model::i64_to_f64_saturating(raw));
     st.volume = v;
+    // A run that replaces an active one on the other playback host carries the
+    // outgoing run's mute state (change `toggle-video-in-window`, design D3).
+    if muted {
+        let _ = mpv.set_property("mute", true);
+    }
+    st.muted = muted;
 }
 
 pub(super) fn observe_properties(mpv: &Mpv, use_mpv_config: bool) {

@@ -269,6 +269,9 @@ pub use reporting::{
     PlaybackEnd, ScrobbleRejectionHook, ScrobbleReporter, subsonic_occurrence_completed,
 };
 mod run;
+/// The track selection and mute state one playback host hands to the run that
+/// replaces it on the other host (change `toggle-video-in-window`, design D3).
+pub use run::HandoffOverrides;
 #[cfg(test)]
 pub(crate) use run::{
     AdvanceDecisionInput, CompletedMedia, Drained, FinishReason, NextUp, NextUpDecision,

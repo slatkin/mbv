@@ -19,6 +19,7 @@ pub(crate) use lifecycle::*;
 mod decisions;
 pub(crate) use decisions::*;
 mod types;
+pub use types::HandoffOverrides;
 pub(crate) use types::*;
 mod commands;
 mod queue;

@@ -74,6 +74,7 @@ fn make_feed_session() -> (PlaybackRun, Arc<Mutex<PlayerStatus>>) {
             token: String::new(),
             contexts: ServiceContexts::new(None, Arc::new(Mutex::new(None))),
             prepared_source: None,
+            handoff_overrides: None,
         },
     );
     (session, status)

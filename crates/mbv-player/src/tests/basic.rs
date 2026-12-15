@@ -206,6 +206,7 @@ fn queue_session_for_pos_tests_with_client(
             token: "token".into(),
             contexts: ServiceContexts::new(None, Arc::new(Mutex::new(None))),
             prepared_source: None,
+            handoff_overrides: None,
         },
     );
     (session, status, event_rx)

@@ -1,6 +1,7 @@
 use super::super::{
-    Duration, Instant, Mpv, Ordering, PlaybackOrigin, PlaybackRun, PlayerEvent, QueueItem,
-    QueueSlotId, StopReport, auto_select_tracks, mpv_position_ticks, send_ep_info,
+    Arc, Duration, HandoffOverrides, Instant, Mpv, Mutex, Ordering, PlaybackOrigin, PlaybackRun,
+    PlayerEvent, PlayerStatus, QueueItem, QueueSlotId, StopReport, auto_select_tracks,
+    mpv_position_ticks, refresh_tracks, send_ep_info,
 };
 
 impl PlaybackRun {
@@ -38,13 +39,17 @@ impl PlaybackRun {
     }
 
     fn init_tracks_once(&mut self, mpv: &Mpv) {
-        let prefs = self.subtitle_prefs.lock().unwrap().clone();
         for url in &self.ext_sub_urls {
             if let Err(e) = mpv.command("sub-add", &[url.as_str()]) {
                 tracing::warn!(name: "player.subtitle.add_failed", target: "player", { url.path = %mbv_core::applog::UrlPath(url), error = ?e }, "failed to add external subtitle");
             }
         }
-        auto_select_tracks(mpv, &self.status, &prefs);
+        if let Some(overrides) = self.handoff_overrides.take() {
+            apply_handoff_tracks(mpv, &self.status, &overrides);
+        } else {
+            let prefs = self.subtitle_prefs.lock().unwrap().clone();
+            auto_select_tracks(mpv, &self.status, &prefs);
+        }
         self.tracks_initialized = true;
         self.apply_forced_resume(mpv);
         if let Some(item) = self.active_item().cloned()
@@ -161,4 +166,28 @@ impl PlaybackRun {
             self.emit_track_changed(slot_id, transition);
         }
     }
+}
+
+/// Applies the track selection an outgoing run handed over, in place of
+/// `auto_select_tracks` (change `toggle-video-in-window`, design D3): the run
+/// keeps the audio and subtitle track the previous host was playing, with
+/// `sid` `0` meaning subtitles explicitly off.
+fn apply_handoff_tracks(
+    mpv: &Mpv,
+    status: &Arc<Mutex<PlayerStatus>>,
+    overrides: &HandoffOverrides,
+) {
+    if let Some(id) = overrides.audio_id {
+        let _ = mpv.set_property("aid", id);
+        status.lock().unwrap().audio_id = id;
+    }
+    if let Some(id) = overrides.sub_id {
+        if id == 0 {
+            let _ = mpv.set_property("sid", "no".to_string());
+        } else {
+            let _ = mpv.set_property("sid", id);
+        }
+        status.lock().unwrap().sub_id = id;
+    }
+    refresh_tracks(mpv, status);
 }
