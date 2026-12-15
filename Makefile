@@ -2,9 +2,10 @@ BINARY     := mbv
 # The AUR layout: the binaries resolve /usr/share/mbv and /etc/mbv at runtime,
 # so PREFIX stays /usr. DESTDIR stages the tree, as makepkg's $pkgdir does.
 PREFIX     ?= /usr
+MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -66,6 +67,38 @@ install: build
 	else \
 		$(INSTALL) -Dm640 dist/mbvd.toml $(DESTDIR)/etc/mbv/config.toml; \
 	fi
+
+# Build and install mbvd onto a remote host (defaults to music.local).
+# Uses an SSH control socket so password auth prompts once, and `ssh -t` so
+# remote sudo can prompt on the terminal. Override with MBVD_HOST=user@host.
+install-mbvd:
+	$(CARGO) build --release -p mbvd
+	@ctl=$$(mktemp -u /tmp/mbv-ssh-XXXXXX); \
+	stage="/tmp/mbvd-install-$$$$"; \
+	cleanup() { ssh -S "$$ctl" -O exit $(MBVD_HOST) >/dev/null 2>&1 || true; rm -f "$$ctl"; }; \
+	trap cleanup EXIT; \
+	ssh -fNM -o ControlMaster=auto -o ControlPath="$$ctl" -o ControlPersist=60 $(MBVD_HOST); \
+	ssh -S "$$ctl" $(MBVD_HOST) "mkdir -p '$$stage'"; \
+	scp -o ControlPath="$$ctl" \
+		target/release/mbvd \
+		contrib/mbvd.service \
+		contrib/mbvd.sysusers \
+		dist/mbvd.toml \
+		"$(MBVD_HOST):$$stage/"; \
+	ssh -t -S "$$ctl" $(MBVD_HOST) "\
+		set -e; \
+		sudo systemctl stop mbvd 2>/dev/null || true; \
+		sudo install -Dm755 '$$stage/mbvd' $(PREFIX)/bin/mbvd; \
+		sudo install -Dm644 '$$stage/mbvd.service' $(PREFIX)/lib/systemd/system/mbvd.service; \
+		sudo install -Dm644 '$$stage/mbvd.sysusers' $(PREFIX)/lib/sysusers.d/mbvd.conf; \
+		if sudo test -f /etc/mbv/config.toml; then \
+			echo 'Kept existing /etc/mbv/config.toml'; \
+		else \
+			sudo install -Dm640 '$$stage/mbvd.toml' /etc/mbv/config.toml; \
+		fi; \
+		sudo systemctl daemon-reload; \
+		sudo systemctl restart mbvd; \
+		rm -rf '$$stage'"
 
 uninstall:
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/bin/$(BINARY) $(DESTDIR)$(PREFIX)/bin/mbvd $(DESTDIR)$(PREFIX)/bin/mbv-gui $(DESTDIR)$(PREFIX)/bin/mbv-owner
