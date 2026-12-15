@@ -28,4 +28,4 @@
 
 ## 6. Workspace Verification
 
-- [ ] 6.1 Run `make format-check`, `make checks`, `make test`, `make docs-links`, and `make check-code-file-lines`, confirming all gates pass cleanly.
+- [x] 6.1 Run `make format-check`, `make checks`, `make test`, `make docs-links`, and `make check-code-file-lines`, confirming all gates pass cleanly.
