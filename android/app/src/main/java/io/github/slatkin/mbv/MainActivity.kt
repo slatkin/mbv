@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,12 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
-import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.Text
-import androidx.tv.material3.darkColorScheme
 import androidx.tv.material3.rememberDrawerState
 
 /**
@@ -88,16 +85,12 @@ class MainActivity : ComponentActivity() {
             Context.BIND_AUTO_CREATE,
         )
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.onBackground,
-                ) {
-                    MbvApp(
-                        ctrlClient = client,
-                        onSurfaceReady = ::onSurfaceReady,
-                        onSurfaceGone = ::onSurfaceGone,
-                    )
-                }
+            MbvTheme {
+                MbvApp(
+                    ctrlClient = client,
+                    onSurfaceReady = ::onSurfaceReady,
+                    onSurfaceGone = ::onSurfaceGone,
+                )
             }
         }
     }

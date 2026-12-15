@@ -326,7 +326,7 @@ private fun ItemTile(item: ServiceItem, onClick: () -> Unit) {
                         item.subtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.LightGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -349,7 +349,7 @@ private fun ItemDetailDialog(
                 if (item.subtitle.isNotEmpty()) {
                     Text(
                         item.subtitle,
-                        color = Color.LightGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -366,7 +366,7 @@ private fun ItemDetailDialog(
                 if (actionError != null) {
                     Text(
                         actionError,
-                        color = Color(0xFFFFB4AB),
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                 }
@@ -563,7 +563,7 @@ private const val GRID_COLUMNS = 5
 private val DETAIL_WIDTH = 520.dp
 
 /** The placeholder behind rows whose Service hands out no artwork URL. */
-private val PLACEHOLDER_COLOR = Color(0xFF2B2E33)
+private val PLACEHOLDER_COLOR = Color(0xFF2D353B)
 
 /** Correlated appends wait this long for `mbvd`'s `QueueOpResult`. */
 private const val OP_TIMEOUT_MS = 5_000L

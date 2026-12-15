@@ -68,6 +68,9 @@ private val SUMMON_KEYS: Set<Key> = setOf(
 
 private const val OVERLAY_TIMEOUT_MS = 5_000L
 
+/** Deep Everforest backdrop for audio-only playback and video overlay scrims. */
+private val PLAYER_BACKDROP_COLOR = Color(0xFF15191B)
+
 /**
  * The Now Playing / Full-screen Video destination (design D7).
  *
@@ -160,7 +163,7 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (videoActive) Color.Transparent else Color(0xFF101014))
+            .background(if (videoActive) Color.Transparent else PLAYER_BACKDROP_COLOR)
             .focusRequester(rootFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -295,7 +298,7 @@ private fun TransportOverlay(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.65f))
+            .background(PLAYER_BACKDROP_COLOR.copy(alpha = 0.75f))
             .padding(24.dp),
     ) {
         val position = status?.positionTicks ?: 0L

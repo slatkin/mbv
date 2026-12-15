@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +22,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,43 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    var webServerEnabled by remember { mutableStateOf(true) }
+    var webPort by remember { mutableStateOf<Int?>(null) }
+    var webServerError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(webServerEnabled) {
+        if (!webServerEnabled) {
+            webPort = null
+            webServerError = null
+            return@DisposableEffect onDispose {}
+        }
+        val server = SetupWebServer(
+            configHandler = { request -> MbvBridge.configJson(request) },
+            onSnapshotUpdated = { responseJson ->
+                scope.launch {
+                    runCatching { parseSnapshot(JSONObject(responseJson)) }
+                        .onSuccess { updated ->
+                            snapshot = updated
+                            errorMessage = null
+                        }
+                }
+            },
+        )
+        runCatching { server.start() }
+            .onSuccess { boundPort ->
+                webPort = boundPort
+                webServerError = null
+            }
+            .onFailure { failure ->
+                webPort = null
+                webServerError = failure.message ?: "could not start web setup server"
+            }
+        onDispose {
+            server.stop()
+            webPort = null
+        }
+    }
 
     // The Service edit form: which Service it belongs to and its field values.
     var editingService by remember { mutableStateOf<String?>(null) }
@@ -128,6 +166,63 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
+
+        val webCardShape = RoundedCornerShape(8.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface, webCardShape)
+                .border(1.dp, MaterialTheme.colorScheme.border, webCardShape)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Web setup (phone or computer)",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (webServerEnabled) {
+                val activePort = webPort
+                when {
+                    activePort != null && lanIp != null -> {
+                        Text(
+                            "http://$lanIp:$activePort",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    activePort != null -> {
+                        Text(
+                            "LAN IP unavailable (listening on port $activePort)",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    webServerError != null -> {
+                        Text(
+                            "Error: $webServerError",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                Text(
+                    "Open this address on the same network to configure services without typing on the remote. Stops automatically when you leave Settings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { webServerEnabled = false }) {
+                    Text("Stop web setup")
+                }
+            } else {
+                Text(
+                    "Web setup is stopped.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { webServerEnabled = true }) {
+                    Text("Start web setup")
+                }
+            }
+        }
+
         Column {
             Text(
                 "Connect a desktop mbv Client to this TV",
@@ -388,8 +483,8 @@ private fun SettingsTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = Color.White),
-            cursorBrush = SolidColor(Color.White),
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
             visualTransformation =
                 if (obscure) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
