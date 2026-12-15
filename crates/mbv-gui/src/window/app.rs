@@ -122,6 +122,7 @@ fn window_key_router(
             Some(&snapcast),
             &lists,
             menu_anchor,
+            arrangement,
             core_target(&pointer),
         ) {
             return outcome;
@@ -513,6 +514,13 @@ pub fn App() -> Element {
         drag_session.hover().is_some(),
     );
 
+    // In wider two-column modes (Wide/Narrow with Queue + Library), the Queue
+    // extends to the very top and the tab bar sits only above the Library &
+    // Hero column. In Mini view (or Settings / single-column views), the tab
+    // bar spans the top of the window.
+    let top_bar_in_library = !settings_open && two_columns;
+    let mini_bar = arrangement == GuiArrangement::Mini;
+
     rsx! {
         {root_style_element()}
         ThemeStyle {}
@@ -604,18 +612,16 @@ pub fn App() -> Element {
             // `cancel` erased the core's double-click pair on every press.
             if connected && attach.is_none() {
                 div {
-                    // The window's one column (design D7): the global header
-                    // above the panel row, in every arrangement. The panel row
-                    // keeps the box the arrangement measures, so the header's
-                    // 56 px band sits outside that measure.
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                    {top_bar(
-                        !header_hidden,
-                        header,
-                        screen,
-                        arrangement == GuiArrangement::Mini,
-                        on_destination_opened,
-                    )}
+                    if !top_bar_in_library {
+                        {top_bar(
+                            !header_hidden,
+                            header.clone(),
+                            screen,
+                            mini_bar,
+                            on_destination_opened,
+                        )}
+                    }
                     div {
                         class: "relative flex min-h-0 flex-1 w-full min-w-0 overflow-hidden",
                         "data-arrangement": arrangement.name(),
@@ -648,13 +654,33 @@ pub fn App() -> Element {
                             if two_columns && !panel.collapsed {
                                 {queue_divider(widths.queue, widths_store.clone(), container)}
                             }
-                            {library_column(
-                                library_visible,
-                                slot_screen,
-                                has_library_section,
-                                arrangement,
-                                widths,
-                            )}
+                            if top_bar_in_library {
+                                div {
+                                    class: "flex h-full min-h-0 min-w-0 flex-1 flex-col",
+                                    {top_bar(
+                                        !header_hidden,
+                                        header,
+                                        screen,
+                                        false,
+                                        on_destination_opened,
+                                    )}
+                                    {library_column(
+                                        library_visible,
+                                        slot_screen,
+                                        has_library_section,
+                                        arrangement,
+                                        widths,
+                                    )}
+                                }
+                            } else {
+                                {library_column(
+                                    library_visible,
+                                    slot_screen,
+                                    has_library_section,
+                                    arrangement,
+                                    widths,
+                                )}
+                            }
                             if let Some(view) = edge_view {
                                 PinEdgeHandle { view, container }
                             }

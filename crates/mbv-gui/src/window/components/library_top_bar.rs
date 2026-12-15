@@ -141,15 +141,23 @@ pub struct LibraryTopBarProps {
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
-/// or the Playlists screen).
+/// or a screen other than Playlists).
 const DESTINATIONS_LABEL: &str = "Libraries";
 
-/// The destination dropdown's rows: one per tab, in the tabs' order, keyed by
-/// the destination's position, with the current tab selected.
-fn destination_rows(tabs: &[GuiLibraryTabFrame], current_tab: Option<usize>) -> Vec<MenuEntry> {
-    tabs.iter()
+/// Key for the Playlists entry inside the Mini destination dropdown.
+const PLAYLISTS_DROPDOWN_KEY: &str = "playlists";
+
+/// The destination dropdown's rows: one per tab in catalog order, plus
+/// Playlists (since the Playlists icon is hidden in Mini view).
+fn destination_rows(
+    tabs: &[GuiLibraryTabFrame],
+    current_tab: Option<usize>,
+    playlists_active: bool,
+) -> Vec<MenuEntry> {
+    let mut entries: Vec<MenuEntry> = tabs
+        .iter()
         .map(|tab| {
-            let selected = Some(tab.position) == current_tab;
+            let selected = !playlists_active && Some(tab.position) == current_tab;
             MenuEntry {
                 label: tab.label.clone(),
                 key: Some(tab.position.to_string()),
@@ -170,21 +178,45 @@ fn destination_rows(tabs: &[GuiLibraryTabFrame], current_tab: Option<usize>) -> 
                 ..MenuEntry::default()
             }
         })
-        .collect()
+        .collect();
+    entries.push(MenuEntry {
+        label: "Playlists".to_owned(),
+        key: Some(PLAYLISTS_DROPDOWN_KEY.to_owned()),
+        mark: Some(MenuMark::Radio(playlists_active)),
+        mark_attrs: vec![Attribute::new(
+            "data-library-destinations-mark",
+            "",
+            None,
+            false,
+        )],
+        flags: chosen_flags(playlists_active),
+        attrs: vec![Attribute::new(
+            "data-library-destinations-row",
+            PLAYLISTS_DROPDOWN_KEY,
+            None,
+            false,
+        )],
+        ..MenuEntry::default()
+    });
+    entries
 }
 
 /// The Mini arrangement's destination dropdown, in the tab strip's place: a
-/// row press opens that destination, as its tab would, and closes the popover.
+/// row press opens that destination (or Playlists), and closes the popover.
 fn destinations_dropdown(
     library: &LibraryState,
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
+    playlists_active: bool,
     on_destination_opened: Option<Callback<HeaderPress>>,
 ) -> BarMenu {
-    let label = tabs
-        .iter()
-        .find(|tab| Some(tab.position) == current_tab)
-        .map_or_else(|| DESTINATIONS_LABEL.to_owned(), |tab| tab.label.clone());
+    let label = if playlists_active {
+        "Playlists".to_owned()
+    } else {
+        tabs.iter()
+            .find(|tab| Some(tab.position) == current_tab)
+            .map_or_else(|| DESTINATIONS_LABEL.to_owned(), |tab| tab.label.clone())
+    };
     let open = library.ui.cloned().destinations.is_open();
     let toggle_library = library.clone();
     let on_toggle = Callback::new(move |()| toggle_library.toggle_destinations_dropdown());
@@ -193,6 +225,10 @@ fn destinations_dropdown(
     let select_library = library.clone();
     let on_select = Callback::new(move |key: String| {
         select_library.close_destinations_dropdown();
+        if key == PLAYLISTS_DROPDOWN_KEY {
+            open_playlists(&select_library, playlists_active, on_destination_opened);
+            return;
+        }
         let Ok(position) = key.parse::<usize>() else {
             return;
         };
@@ -201,7 +237,7 @@ fn destinations_dropdown(
     BarMenu::new(LibraryDropdownProps {
         label,
         open,
-        entries: destination_rows(tabs, current_tab),
+        entries: destination_rows(tabs, current_tab, playlists_active),
         aria_label: "Library destination",
         trigger_attr: "data-library-destinations-trigger",
         menu_attr: "data-library-destinations-menu",
@@ -488,6 +524,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             &library,
             &props.tabs,
             props.current_tab,
+            playlists_active,
             props.on_destination_opened,
         ))
     } else {
@@ -521,12 +558,11 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
 
     // The Search control, before the Settings control at the bar's right end
     // (user request 2026-11-19): the icon at rest, the field once expanded
-    // (user request 2026-11-30). The control reads the Search section itself.
-    // The Settings screen mounts none: its key router takes every key while it
-    // shows, so a field there could paint and take no key of its own.
+    // (user request 2026-11-30). Omitted on the Settings screen and in Mini
+    // view.
     let settings_active = props.screen == Some(HeaderScreen::Settings);
     let mut trail = Vec::new();
-    if !settings_active {
+    if !settings_active && !props.mini {
         trail.push(BarSlot::Search);
     }
     // The Pin control shows only with a panel host in context (design D7). The
@@ -587,10 +623,16 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     trail.push(settings);
     trail.extend(pin_trail);
 
+    let lead = if props.mini {
+        vec![home]
+    } else {
+        vec![home, playlists]
+    };
+
     rsx! {
         Bar {
             look: BarLook::TopBar,
-            lead: vec![home, playlists],
+            lead,
             title,
             trail,
             attrs: vec![

@@ -177,6 +177,7 @@ fn wiring_root(props: Props) -> Element {
                             Some(&snapcast),
                             &lists,
                             key_anchor,
+                            crate::window::arrangement::GuiArrangement::Wide,
                             core_target(&pointer_target.peek()),
                         )
                         .unwrap_or(KeyOutcome::Core(KeyTarget::None))

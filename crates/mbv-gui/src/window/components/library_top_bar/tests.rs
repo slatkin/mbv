@@ -15,8 +15,8 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{
-    BarSlot, HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press,
-    snapcast_toggle_icon,
+    BarSlot, HeaderScreen, LibraryTopBar, PLAYLISTS_DROPDOWN_KEY, close_available,
+    destination_rows, press_pins, settings_press, snapcast_toggle_icon,
 };
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
@@ -83,6 +83,8 @@ struct FixtureProps {
     screen: Option<HeaderScreen>,
     /// The Connect-to-Snapserver shortcut's facts.
     snapcast: SnapcastToggleFacts,
+    /// Whether the Mini arrangement holds.
+    mini: bool,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
@@ -92,6 +94,7 @@ fn header_app(props: FixtureProps) -> Element {
         panel_host,
         screen,
         snapcast,
+        mini,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
@@ -123,6 +126,7 @@ fn header_app(props: FixtureProps) -> Element {
             home_active: false,
             screen,
             snapcast,
+            mini,
         }
     }
 }
@@ -166,6 +170,7 @@ fn built_with_snapcast_facts(
                 panel_host,
                 screen,
                 snapcast,
+                mini: false,
             },
         ),
         DocumentConfig {
@@ -349,4 +354,39 @@ fn the_settings_control_marks_itself_current_and_drops_the_search_control() {
 #[case::pinned_full_view(PinState::Pinned { view: PinnedView::Full }, true)]
 fn the_close_control_shows_only_while_pinned(#[case] state: PinState, #[case] shown: bool) {
     assert_eq!(close_available(state), shown);
+}
+
+/// Contract (user request 2026-12-15): in Mini view the Playlists button and
+/// global Search control are hidden from the bar, and Playlists appears as an
+/// entry in the destinations dropdown instead.
+#[test]
+fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
+    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            header_app,
+            FixtureProps {
+                sender,
+                panel_host: false,
+                screen: None,
+                snapcast: SnapcastToggleFacts {
+                    enabled: true,
+                    configured: false,
+                    play_here: false,
+                },
+                mini: true,
+            },
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    assert!(!presents(&doc, "[data-library-playlists]"));
+    assert!(!presents(&doc, "[data-library-search-control]"));
+    assert!(presents(&doc, "[data-library-destinations-trigger]"));
+
+    let rows = destination_rows(&[], None, true);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].label, "Playlists");
+    assert_eq!(rows[0].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
+    assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(true)));
 }

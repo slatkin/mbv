@@ -14,6 +14,7 @@
 //! copies none of their values.
 
 use crate::bridge::keys::{DomKey, KeyTarget};
+use crate::window::arrangement::GuiArrangement;
 use crate::window::components::snapcast::{SnapcastControls, route_snapcast_key};
 use crate::window::input::KeyOutcome;
 use crate::window::library::keys::route_search_hold_key;
@@ -39,6 +40,7 @@ pub(crate) fn route_screen_key(
     snapcast: Option<&SnapcastControls>,
     lists: &ListStates,
     anchor: MenuAnchor,
+    arrangement: GuiArrangement,
     target: KeyTarget,
 ) -> Option<KeyOutcome> {
     // (1) An open core overlay or an armed prefix keeps the keyboard with the
@@ -67,8 +69,10 @@ pub(crate) fn route_screen_key(
     // The Search field's keyboard hold runs before the Playlists gate: the
     // top bar's Search control paints above that screen too, so a focused
     // field types there instead of handing its keystrokes to the screen's keys
-    // or the core's keybinds.
-    if let Some(outcome) = route_search_hold_key(key, sections, state) {
+    // or the core's keybinds. Global search is disabled in Mini view.
+    if arrangement != GuiArrangement::Mini
+        && let Some(outcome) = route_search_hold_key(key, sections, state)
+    {
         return Some(outcome);
     }
     // The Snapcast screen's rows take their own keys (design D8 of
