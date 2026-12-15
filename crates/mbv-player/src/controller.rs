@@ -236,6 +236,15 @@ impl Player {
         self
     }
 
+    /// The external `libmpv` IPC socket this Player runs against, when it
+    /// drives a host another process serves instead of an `mpv` child
+    /// (`add-android-tv-app` design D3). `None` for the child-process and
+    /// window-route hosts.
+    #[must_use]
+    pub fn external_mpv_ipc(&self) -> Option<&std::path::Path> {
+        self.spawner.external_socket()
+    }
+
     /// # Panics
     ///
     /// Panics if the `pre_warmed_mpv` mutex is poisoned, i.e. a previous owner

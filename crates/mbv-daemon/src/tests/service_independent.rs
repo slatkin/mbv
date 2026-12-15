@@ -215,6 +215,8 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         emby: None,
         audiobookshelf: None,
         subsonic: None,
+        external_mpv_ipc: None,
+        shutdown: None,
     };
     let error = run_local_with_options(
         startup,

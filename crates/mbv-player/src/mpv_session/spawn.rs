@@ -58,6 +58,9 @@ pub(crate) type StartFn = Box<dyn Fn(StartRequest) -> Result<Started, MpvError> 
 /// child through the same spawner (design D5).
 pub(crate) struct Spawner {
     requests: mpsc::Sender<(StartRequest, mpsc::Sender<Result<Started, MpvError>>)>,
+    /// The host socket this spawner connects to instead of starting a program,
+    /// when a caller supplied one (`add-android-tv-app` design D3).
+    external_socket: Option<PathBuf>,
 }
 
 impl Spawner {
@@ -84,7 +87,10 @@ impl Spawner {
                 let _ = reply.send(start(request));
             }
         });
-        Self { requests }
+        Self {
+            requests,
+            external_socket: None,
+        }
     }
 
     /// The in-process spawner: its worker connects to the host that serves
@@ -92,9 +98,20 @@ impl Spawner {
     /// process (`add-android-tv-app` design D3). The request's program, its
     /// arguments, and its own socket path are unused.
     pub(crate) fn in_process(socket_path: PathBuf) -> Self {
-        Self::with_start(Box::new(move |request| {
-            InProcess::start(&socket_path, request.attempts, request.interval)
-        }))
+        let connect_to = socket_path.clone();
+        Self {
+            external_socket: Some(socket_path),
+            ..Self::with_start(Box::new(move |request| {
+                InProcess::start(&connect_to, request.attempts, request.interval)
+            }))
+        }
+    }
+
+    /// The socket this spawner connects to instead of starting a program, when
+    /// it drives a host another process serves. `None` for the child and
+    /// window-route hosts.
+    pub(crate) fn external_socket(&self) -> Option<&Path> {
+        self.external_socket.as_deref()
     }
 
     /// Starts one child on the spawner thread and returns it to the caller.

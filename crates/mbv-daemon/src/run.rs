@@ -3,10 +3,11 @@ use super::core::{
 };
 use super::{
     AudiobookshelfOwnerContext, CtrlTransport, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner,
-    DaemonRole, DaemonRuntimeHooks, DaemonStartupContext, EmbyOwnerContext, LocalOutputHooks,
-    LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState, broadcast_queue_state,
-    install_daemon_audiobookshelf_context, install_daemon_subsonic_context, pid_file,
-    project_queue_state, setup_shutdown_signal, spawn_ctrl_client, start_queue_enrichment,
+    DaemonRole, DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext, EmbyOwnerContext,
+    LocalOutputHooks, LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState,
+    broadcast_queue_state, install_daemon_audiobookshelf_context, install_daemon_subsonic_context,
+    pid_file, project_queue_state, setup_shutdown_signal, spawn_ctrl_client,
+    start_queue_enrichment,
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
@@ -23,6 +24,7 @@ use mbv_player::{Player, PlayerOwnerState};
 use mbv_queue::QueueSlotId;
 use std::convert::Infallible;
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -155,6 +157,40 @@ fn snapclient_tray_cell(config: &mbv_config::Config) -> Arc<mbv_ctrl::Snapclient
     ))
 }
 
+/// The Player a starting daemon runs. `external_mpv_ipc` names the `libmpv` IPC
+/// socket a host other than this process serves, which the Player then connects
+/// to instead of starting an `mpv` child (`add-android-tv-app` design D3);
+/// `None` keeps the child-process host every desktop caller uses.
+pub(crate) fn daemon_player(
+    client: &EmbyClient,
+    show_audio_window: bool,
+    audio_device: Option<String>,
+    external_mpv_ipc: Option<PathBuf>,
+    player_tx: mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
+    ws_send_tx: Option<mbv_ws::WsSender>,
+) -> Player {
+    let player = Player::new(
+        client.config.server_url.clone(),
+        client.token.clone(),
+        show_audio_window,
+        client.config.use_mpv_config,
+        client.config.no_scripts,
+        false,
+        mbv_ctrl::player::SubtitlePrefs::default(),
+        player_tx,
+        ws_send_tx,
+    )
+    .with_video_cache(
+        client.config.video_cache_forward_mb,
+        client.config.video_cache_back_mb,
+    )
+    .with_audio_device(audio_device);
+    match external_mpv_ipc {
+        Some(socket_path) => player.with_external_mpv_ipc(socket_path),
+        None => player,
+    }
+}
+
 fn start_daemon(
     startup: DaemonStartupContext,
     hooks: DaemonRuntimeHooks,
@@ -166,6 +202,8 @@ fn start_daemon(
     let emby_runtime = startup.emby;
     let audiobookshelf_runtime = startup.audiobookshelf;
     let subsonic_runtime = startup.subsonic;
+    let external_mpv_ipc = startup.external_mpv_ipc;
+    let in_process_shutdown = startup.shutdown;
     let (cast_connector, emby_session_output) = local_outputs.map_or((None, false), |o| {
         (Some(o.cast_connector), o.emby_session_output)
     });
@@ -209,22 +247,14 @@ fn start_daemon(
     // keeps its current (unforced) output regardless of `audio_device`.
     let audio_device =
         (role == DaemonRole::Packaged).then(|| client_locked.config.audio_device.clone());
-    let player = Player::new(
-        client_locked.config.server_url.clone(),
-        client_locked.token.clone(),
+    let player = daemon_player(
+        &client_locked,
         client_locked.config.show_audio_window,
-        client_locked.config.use_mpv_config,
-        client_locked.config.no_scripts,
-        false,
-        mbv_ctrl::player::SubtitlePrefs::default(),
+        audio_device,
+        external_mpv_ipc,
         player_tx,
         ws_send_tx.clone(),
-    )
-    .with_video_cache(
-        client_locked.config.video_cache_forward_mb,
-        client_locked.config.video_cache_back_mb,
-    )
-    .with_audio_device(audio_device);
+    );
     prewarm_player(&player, &client_locked.config);
     let (merged_tx, merged_rx) = mpsc::channel::<DaemonEvent>();
     let player_status = Arc::clone(&player.status);
@@ -263,6 +293,7 @@ fn start_daemon(
         ws_rx,
         emby_runtime.as_ref().map(|runtime| runtime.generation),
         shutdown_signal_rx,
+        in_process_shutdown,
     );
 
     // Install the owner's Audiobookshelf context on the daemon player so
@@ -303,12 +334,13 @@ fn start_daemon(
 /// Forwards the player, Emby-ws, and shutdown-signal sources onto the
 /// daemon's one merged event channel, so the event loop reads a single
 /// channel.
-fn forward_merged_event_sources(
+pub(crate) fn forward_merged_event_sources(
     merged_tx: &mpsc::Sender<DaemonEvent>,
     player_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
     ws_rx: mpsc::Receiver<mbv_ws::WsEvent>,
     ws_generation: Option<mbv_core::service_runtime::SetupGeneration>,
     shutdown_signal_rx: mpsc::Receiver<()>,
+    in_process_shutdown: Option<DaemonShutdown>,
 ) {
     let tx = merged_tx.clone();
     std::thread::spawn(move || {
@@ -330,6 +362,17 @@ fn forward_merged_event_sources(
             let _ = tx.send(DaemonEvent::Shutdown);
         }
     });
+    // The embedded caller's stop is the shutdown signal's counterpart: it needs
+    // no signal to reach the process, so a host that runs `mbvd` in-process can
+    // stop it (`add-android-tv-app` design D5).
+    if let Some(shutdown) = in_process_shutdown {
+        let tx = merged_tx.clone();
+        std::thread::spawn(move || {
+            shutdown.wait();
+            tracing::info!(name: "daemon.shutdown_request.received", target: "daemon", "received in-process shutdown request; initiating graceful shutdown");
+            let _ = tx.send(DaemonEvent::Shutdown);
+        });
+    }
 }
 
 fn initialize_queue(role: DaemonRole, player: &Player) -> (DaemonPlayerOwner, SharedQueueState) {
@@ -570,6 +613,22 @@ pub fn run_with_options(
     audio_only: bool,
     hooks: DaemonRuntimeHooks,
 ) -> Result<Infallible, OwnerLockError> {
+    run_with_owner_outputs(startup, audio_only, hooks, None)?;
+    // Only a stop reaches this point, and the standalone entries own their
+    // process: the run ends it, as it always has.
+    std::process::exit(0)
+}
+
+/// The embedded entry point: `mbvd` runs on the caller's thread and returns once
+/// it has stopped, instead of ending the process. A host that runs `mbvd` inside
+/// its own process (`add-android-tv-app` design D5) stops it through the
+/// startup's [`DaemonShutdown`] trigger; the process's shutdown signals and the
+/// Tray Quit item stop it just as they stop a standalone daemon.
+pub fn run_embedded(
+    startup: DaemonStartupContext,
+    audio_only: bool,
+    hooks: DaemonRuntimeHooks,
+) -> Result<(), OwnerLockError> {
     run_with_owner_outputs(startup, audio_only, hooks, None)
 }
 
@@ -589,15 +648,18 @@ pub fn run_local_with_options(
         return Err(LocalStartupError::NotLocal(startup.role));
     }
     run_with_owner_outputs(startup, audio_only, hooks, Some(local_outputs))
-        .map_err(LocalStartupError::OwnerLock)
+        .map_err(LocalStartupError::OwnerLock)?;
+    std::process::exit(0)
 }
 
+/// Starts the daemon and runs its event loop. Returns only once the loop has
+/// shut down; the entry points above decide whether that ends the process.
 fn run_with_owner_outputs(
     startup: DaemonStartupContext,
     audio_only: bool,
     hooks: DaemonRuntimeHooks,
     local_outputs: Option<LocalOutputHooks>,
-) -> Result<Infallible, OwnerLockError> {
+) -> Result<(), OwnerLockError> {
     let started = start_daemon(startup, hooks, local_outputs)?;
     let DaemonStarted {
         config,
@@ -705,10 +767,17 @@ fn run_with_owner_outputs(
         snapclient,
         snapclient_tray,
     };
-    run_daemon_loop(&mut daemon_loop, &merged_rx)
+    run_daemon_loop(&mut daemon_loop, &merged_rx);
+    Ok(())
 }
 
-fn run_daemon_loop(daemon_loop: &mut DaemonLoop, merged_rx: &mpsc::Receiver<DaemonEvent>) -> ! {
+/// Runs the daemon's event loop until an event shuts it down. Never exits the
+/// process: the shutdown was requested, so the caller decides how the run ends
+/// (the standalone entries end the process, the embedded entry returns).
+pub(crate) fn run_daemon_loop(
+    daemon_loop: &mut DaemonLoop,
+    merged_rx: &mpsc::Receiver<DaemonEvent>,
+) {
     loop {
         daemon_loop.tick(Instant::now());
         match merged_rx.recv_timeout(Duration::from_millis(25)) {
@@ -719,7 +788,7 @@ fn run_daemon_loop(daemon_loop: &mut DaemonLoop, merged_rx: &mpsc::Receiver<Daem
                     if daemon_loop.role == DaemonRole::Packaged {
                         let _ = std::fs::remove_file(pid_file());
                     }
-                    std::process::exit(0);
+                    return;
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {

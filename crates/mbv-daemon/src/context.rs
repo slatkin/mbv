@@ -117,6 +117,16 @@ pub struct DaemonStartupContext {
     pub emby: Option<EmbyOwnerContext>,
     pub audiobookshelf: Option<AudiobookshelfOwnerContext>,
     pub subsonic: Option<SubsonicOwnerContext>,
+    /// The `libmpv` IPC socket another process serves, when the daemon runs
+    /// against an external host instead of starting its own `mpv` child
+    /// (`add-android-tv-app` design D3). `None` keeps the child-process host
+    /// every desktop caller uses.
+    pub external_mpv_ipc: Option<std::path::PathBuf>,
+    /// The in-process stop an embedded caller holds: when it fires, the daemon
+    /// shuts down gracefully with no `SIGTERM` (`add-android-tv-app` design
+    /// D5). `None` leaves the process's shutdown signals and the Tray Quit
+    /// item as the only ways to stop it.
+    pub shutdown: Option<crate::DaemonShutdown>,
 }
 
 impl DaemonStartupContext {
@@ -143,6 +153,8 @@ impl DaemonStartupContext {
             emby,
             audiobookshelf,
             subsonic,
+            external_mpv_ipc: None,
+            shutdown: None,
         }
     }
 }

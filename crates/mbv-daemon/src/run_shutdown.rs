@@ -1,4 +1,50 @@
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+/// An embedded caller's in-process way to stop the daemon gracefully, without
+/// POSIX `SIGTERM` to the process (`add-android-tv-app` design D5).
+///
+/// The daemon watches the trigger for the whole run. A host that runs `mbvd`
+/// inside its own process holds a clone and calls [`Self::shutdown`]; a
+/// standalone `mbvd` holds none and stops through its shutdown signals.
+#[derive(Clone, Debug)]
+pub struct DaemonShutdown {
+    trigger: mpsc::SyncSender<()>,
+    /// The daemon end of the trigger's channel. Behind the lock because
+    /// `Receiver` is neither `Clone` nor `Sync`, and the startup context is
+    /// both; only the daemon's watcher thread receives on it.
+    request: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl DaemonShutdown {
+    #[must_use]
+    pub fn new() -> Self {
+        let (trigger, request) = mpsc::sync_channel(1);
+        Self {
+            trigger,
+            request: Arc::new(Mutex::new(request)),
+        }
+    }
+
+    /// Asks the running daemon to shut down gracefully. Returns immediately, and
+    /// sends one request however often it is called: a request made while the
+    /// previous one is pending is dropped, so a second stop is harmless.
+    pub fn shutdown(&self) {
+        let _ = self.trigger.try_send(());
+    }
+
+    /// Blocks until a shutdown is requested, i.e. until the trigger fires.
+    pub(crate) fn wait(&self) {
+        let request = self.request.lock().expect("shutdown receiver lock");
+        let _ = request.recv();
+    }
+}
+
+impl Default for DaemonShutdown {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 pub(crate) fn setup_shutdown_signal() -> (mpsc::SyncSender<()>, mpsc::Receiver<()>) {
     // Shared shutdown channel — written by SIGTERM thread and tray Quit item.

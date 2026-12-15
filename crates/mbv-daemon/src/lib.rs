@@ -70,6 +70,8 @@ pub(crate) use core_ctrl_spawn::{AcceptedCtrl, DaemonHelloCaps, spawn_ctrl_clien
 mod step;
 pub(crate) use step::next_up_slot;
 mod run_shutdown;
+#[doc(inline)]
+pub use run_shutdown::DaemonShutdown;
 pub(crate) use run_shutdown::setup_shutdown_signal;
 mod run;
 pub(crate) use run::{
@@ -77,9 +79,11 @@ pub(crate) use run::{
     apply_track_completed_observation, record_completed_slot,
 };
 #[cfg(test)]
-pub(crate) use run::{StartupQueues, restored_state_at};
+pub(crate) use run::{
+    StartupQueues, daemon_player, forward_merged_event_sources, restored_state_at, run_daemon_loop,
+};
 #[doc(inline)]
-pub use run::{run_local_with_options, run_with_options};
+pub use run::{run_embedded, run_local_with_options, run_with_options};
 mod event_loop;
 pub(crate) use event_loop::{DaemonLoop, LoopFlow, OpenLaunchState, PendingOpenToken, TrayState};
 mod audiobookshelf;
