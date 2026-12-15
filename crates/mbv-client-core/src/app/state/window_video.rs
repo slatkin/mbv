@@ -98,7 +98,10 @@ impl App {
     /// route and the live handoff in one message, so an active local video
     /// moves to the new host instead of waiting for the next run. One without
     /// it keeps the passive offer, which states the route and leaves playback
-    /// alone.
+    /// alone. A toggle with no route to act on
+    /// ([`App::window_video_route_available`] false) only saves the flag: the
+    /// switch can state nothing but `false`, which is where the link already
+    /// is.
     ///
     /// # Panics
     ///
@@ -117,6 +120,12 @@ impl App {
         let Some(owner) = self.local_owner_link() else {
             return;
         };
+        // Without a route to act on, the switch could only state `false` — the
+        // position the link already holds — so the toggle sends nothing over
+        // the wire and the per-tick sync withdraws whatever the link offered.
+        if !self.window_video_route_available() {
+            return;
+        }
         if !owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_HANDOFF) {
             self.sync_window_video_route_offer();
             return;

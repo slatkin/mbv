@@ -17,6 +17,7 @@ use player_thread::run_player_thread;
 enum ColdStartReason {
     NoRun,
     HeadlessMismatch,
+    HostMismatch,
     StopRequested,
     RunExited,
     SendFailed,
@@ -28,6 +29,7 @@ impl ColdStartReason {
         match self {
             Self::NoRun => "no_run",
             Self::HeadlessMismatch => "headless_mismatch",
+            Self::HostMismatch => "host_mismatch",
             Self::StopRequested => "stop_requested",
             Self::RunExited => "run_exited",
             Self::SendFailed => "send_failed",
@@ -306,11 +308,12 @@ impl Player {
     }
 
     /// The reuse path (design D1): submit into the live run when the run
-    /// exists, the headless class matches, no stop was requested for it, its
-    /// loop has not exited, and the send is accepted. The reported playback
-    /// state does not decide this: an idle or parked run is still live.
+    /// exists, the headless class matches, the run plays on the host this
+    /// submission wants, no stop was requested for it, its loop has not
+    /// exited, and the send is accepted. The reported playback state does not
+    /// decide this: an idle or parked run is still live.
     ///
-    /// Checks 3–5 hold the `stop_tx` lock with the `cmd_tx` lock taken inside
+    /// Checks 4–6 hold the `stop_tx` lock with the `cmd_tx` lock taken inside
     /// it (`stop()` takes `stop_tx`, the send takes `cmd_tx`), so a `stop()`
     /// cannot slip between the check and the send. The send helper's wake
     /// takes `wakeup_fd` inside that nesting too, the same order `stop()`
@@ -351,6 +354,26 @@ impl Player {
         if self.current_is_headless.load(Ordering::Relaxed) != headless {
             return Err((
                 ColdStartReason::HeadlessMismatch,
+                items,
+                start_idx,
+                start_position_secs,
+            ));
+        }
+        // A run keeps its host until it ends (change `toggle-video-in-window`,
+        // design D3), so a submission that wants the other host cold-starts
+        // there instead of reusing a live or parked run on the host the
+        // submission no longer plays on. The wanted host is the one
+        // `cold_start_hosts` selects for the same start item.
+        let wants_window_host = !items[start_idx].item.is_audio()
+            && self
+                .window_route
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(WindowRoute::is_live);
+        if self.current_is_window_host.load(Ordering::Relaxed) != wants_window_host {
+            return Err((
+                ColdStartReason::HostMismatch,
                 items,
                 start_idx,
                 start_position_secs,

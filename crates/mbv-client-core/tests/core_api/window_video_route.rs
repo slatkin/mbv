@@ -123,6 +123,22 @@ fn the_toggle_is_available_only_once_the_window_reports_availability() {
     assert!(app.window_video_route_available());
 }
 
+/// An Owner that takes a switch is still sent nothing when this Client's window
+/// offers no route: the switch could only state `false`, which is where the
+/// link already is (change `toggle-video-in-window` review).
+#[test]
+fn a_window_without_the_route_is_sent_no_no_op_switch() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, cmd_rx) = app_attached_to_owner(true, true);
+
+    app.toggle_video_in_window();
+    app.run_periodic_maintenance();
+
+    assert!(app.video_in_window());
+    assert!(!app.window_video_route_available());
+    assert_no_further_command(&cmd_rx);
+}
+
 /// The Owner's core request is stored by the dispatch, handed out once, and the
 /// window's answer reaches the Owner for that run.
 #[test]

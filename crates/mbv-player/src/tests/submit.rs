@@ -1,6 +1,8 @@
 use super::*;
 use mbv_queue::PlaybackQueue;
 
+mod host_mismatch;
+
 #[test]
 fn jump_to_absent_slot_is_discarded_and_rejected() {
     let (run, _status, events) = make_queue_session_for_pos_tests_with_events(0);

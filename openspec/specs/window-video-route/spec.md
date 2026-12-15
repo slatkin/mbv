@@ -4,6 +4,26 @@
 
 The window video route capability gives the GUI Client a Queue header toggle for playing local video inside the GUI window instead of an external `mpv` window, and hands off an active local video playback run seamlessly between the two hosts when toggled.
 
+## Related
+
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
+- [ADR 0042: The Client Core Names No Client](../../../docs/adr/0042-the-client-core-names-no-client.md)
+- [ADR 0050: The GUI Window Can Host a Video Playback Run](../../../docs/adr/0050-the-gui-window-can-host-a-video-playback-run.md)
+- [Window video route](../../../CONTEXT.md#window-video-route)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [gui-queue-chooser](../gui-queue-chooser/spec.md)
+- [gui-settings-screen](../gui-settings-screen/spec.md)
+- [owner-playback-output](../owner-playback-output/spec.md)
+- [22 The mpv child never outlives the Owner process and never serves two runs](../../../docs/invariants/22-mpv-child-never-outlives-the-owner.md)
+- [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
+- [36 Start slot follows the run](../../../docs/invariants/36-start-slot-follows-the-run.md)
+
 ## Requirements
 
 ### Requirement: The Queue header carries the video-in-window toggle
