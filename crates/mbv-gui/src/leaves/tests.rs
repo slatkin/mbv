@@ -49,6 +49,12 @@ fn emitted(leaf: Leaf, target: &RegionTarget, gesture: GuiPointerGesture) -> Opt
     GuiPointerGesture::Press,
     Msg::Playback(PlaybackRequest::QueueChooserEntry(Some(NamedQueueId::from_raw(7))))
 )]
+#[case::queue_video_in_window(
+    Leaf::Queue,
+    RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::ToggleVideoInWindow)
+)]
 #[case::queue_menu_entry(
     Leaf::Queue,
     RegionTarget::Queue(QueueTargetId::RowMenuEntry(2)),

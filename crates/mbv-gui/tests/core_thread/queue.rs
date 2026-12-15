@@ -1,18 +1,40 @@
 //! The canvas queue's row contracts (add-tauri-gui-client row 6.5, design
 //! D8): a press on the header's filter control runs the `/` chord's text
 //! entry, the QUEUE list's `Menu` act opens the row menu over that row, and a
-//! menu entry's press executes through the Client core.
+//! menu entry's press executes through the Client core. The header's
+//! video-in-window toggle's press runs the Client core's own toggle (design D5
+//! of `toggle-video-in-window`).
+
+use std::sync::mpsc::Receiver;
 
 use mbv_client_core::{
-    stub_app_for_gui_client, stub_app_with_queue_and_cmd_rx, transport_client_capabilities,
+    App, make_local_daemon_app_stub_with_cmd_rx_and_compat, stub_app_for_gui_client,
+    stub_app_with_queue_and_cmd_rx, transport_client_capabilities,
 };
 use mbv_ctrl::player::PlayerEvent;
+use mbv_ctrl::{CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::layout::{QueueTargetId, RegionTarget};
 use mbv_queue::NamedQueueId;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 use crate::{measured_layout, menu_act, press_act, queue_key, test_core, test_core_with};
+
+/// An `App` attached to a local Owner that advertises the window video route
+/// and its live handoff, with the window reporting that it can host video: the
+/// state the header's video-in-window control paints in.
+fn video_route_app() -> (App, Receiver<mbv_ctrl::CtrlCmd>) {
+    let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+    compatibility.set(CTRL_CAP_WINDOW_VIDEO_ROUTE, true);
+    compatibility.set(CTRL_CAP_WINDOW_VIDEO_HANDOFF, true);
+    let (mut app, cmd_rx) =
+        make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compatibility);
+    app.set_window_video_route_offer(true);
+    // The construction synchronizes this Client's prefs to the Owner it
+    // attaches to; the test sees only what its own press sends.
+    while cmd_rx.try_recv().is_ok() {}
+    (app, cmd_rx)
+}
 
 /// The slot moves the Owner received, as `(slot_id, to_index)`.
 fn slot_moves(cmd_rx: &std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) -> Vec<(u64, usize)> {
@@ -78,6 +100,32 @@ fn a_filter_press_focuses_the_filter_text_entry() {
         .unwrap();
     assert!(test.core.step());
     assert!(test.held().summary().filter_active);
+}
+
+/// A press on the header's video-in-window control runs the Client core's
+/// toggle (design D5 of `toggle-video-in-window`): the flag flips, the local
+/// Owner that advertises the handoff is told the route as one live switch, and
+/// the next frame reports the new state.
+#[test]
+fn a_video_in_window_press_toggles_the_flag_and_states_the_route() {
+    let (app, cmd_rx) = video_route_app();
+    let mut test = test_core_with(app);
+    test.tx.send(measured_layout(3)).unwrap();
+    assert!(test.core.step());
+    assert_eq!(test.held().summary().video_in_window, Some(false));
+
+    test.tx
+        .send(press_act(RegionTarget::Queue(
+            QueueTargetId::ToggleVideoInWindow,
+        )))
+        .unwrap();
+    assert!(test.core.step());
+
+    assert_eq!(test.held().summary().video_in_window, Some(true));
+    assert!(matches!(
+        cmd_rx.try_recv(),
+        Ok(mbv_ctrl::CtrlCmd::WindowVideoRouteSwitch { in_window: true })
+    ));
 }
 
 /// The row menu's frame names the row it opened on (add-tauri-gui-client row

@@ -101,6 +101,14 @@ impl<'a> QueueLeaf<'a> {
             RegionTarget::Queue(QueueTargetId::CloseQueue) => {
                 Some(Msg::Playback(PlaybackRequest::CloseQueue))
             }
+            // The queue header's video-in-window control (design D5 of
+            // `toggle-video-in-window`): the press emits the request whose
+            // App-side effect flips the flag, saves it, and states the route.
+            // The control has no chord, so this press is the toggle's only
+            // entry.
+            RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow) => {
+                Some(Msg::Playback(PlaybackRequest::ToggleVideoInWindow))
+            }
             // One entry of the open Queue chooser (task 8.3): the press shows
             // the queue the painted entry named, through the same request the
             // chooser's Enter resolves to, so the press and the key run one

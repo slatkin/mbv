@@ -344,6 +344,7 @@ fn fresh_summary() -> GuiQueueSummary {
         total_partial: false,
         marked_secs: None,
         marked_partial: false,
+        video_in_window: None,
         header: GuiQueueHeaderFacts {
             shown_name: String::new(),
             shown_len: 0,

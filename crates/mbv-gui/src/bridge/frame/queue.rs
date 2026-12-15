@@ -208,6 +208,12 @@ pub struct GuiQueueSummary {
     /// Whether a marked row has an unknown runtime, so [`Self::marked_secs`]
     /// is only a lower bound.
     pub marked_partial: bool,
+    /// Whether video plays in the window (`[mpv] video_in_window`): the Queue
+    /// header's click-only toggle (design D5 of `toggle-video-in-window`).
+    /// `None` while the toggle has no route to act on
+    /// (`App::window_video_route_available`), which the header paints as no
+    /// control at all.
+    pub video_in_window: Option<bool>,
     /// The Queue chooser facts the header's controls read (design D9 of
     /// `gui-named-queues`). They travel as one group because each of the
     /// header's controls is a function of them: the switcher's label and
@@ -239,15 +245,17 @@ pub struct GuiQueueHeaderFacts {
 
 impl GuiQueueSummary {
     /// The summary section from the projection's remaining, next-item, total,
-    /// and filter facts, the shown queue's end offsets' tail (design D5), and
-    /// the header's chooser facts (design D9 of `gui-named-queues`). Consumes
-    /// `summary`: the frame reads it once, so its owned strings move instead
-    /// of a second clone.
+    /// and filter facts, the shown queue's end offsets' tail (design D5), the
+    /// header's chooser facts (design D9 of `gui-named-queues`), and the
+    /// header's video-in-window fact (design D5 of `toggle-video-in-window`).
+    /// Consumes `summary`: the frame reads it once, so its owned strings move
+    /// instead of a second clone.
     #[must_use]
     pub fn build(
         summary: QueueSummaryProjection,
         offsets: &QueueEndOffsets,
         header: &QueueHeaderProjection,
+        video_in_window: Option<bool>,
     ) -> Self {
         Self {
             remaining: summary.remaining,
@@ -259,6 +267,7 @@ impl GuiQueueSummary {
             total_partial: summary.total_partial,
             marked_secs: summary.marked_secs,
             marked_partial: summary.marked_partial,
+            video_in_window,
             header: GuiQueueHeaderFacts {
                 shown_name: header.shown_name.clone(),
                 shown_len: header.shown_len,

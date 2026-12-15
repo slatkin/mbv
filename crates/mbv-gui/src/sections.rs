@@ -439,12 +439,23 @@ impl SectionLedger {
         // the projections above read, so the frame cannot disagree inside one
         // tick.
         let header = core.gui_queue_header_projection();
+        // The Queue header's video-in-window toggle (design D5 of
+        // `toggle-video-in-window`): the flag, offered only while the toggle
+        // has a route to act on, so a Client that cannot host video paints no
+        // control.
+        let video_in_window = app
+            .window_video_route_available()
+            .then(|| app.video_in_window());
         // The attached core clears the pre-attach state (design D4): `null`
         // rides the first batch, and no later build changes it.
         self.attach.adopt(None);
         self.queue.adopt(GuiQueue::from_surface(queue, &summary));
-        self.summary
-            .adopt(GuiQueueSummary::build(summary, &offsets, &header));
+        self.summary.adopt(GuiQueueSummary::build(
+            summary,
+            &offsets,
+            &header,
+            video_in_window,
+        ));
         self.panel.adopt(GuiPanelToggles::new(
             &core.panel_toggles_projection(),
             reset_epoch,
