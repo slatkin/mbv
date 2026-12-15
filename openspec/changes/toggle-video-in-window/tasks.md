@@ -22,9 +22,9 @@
 
 ## 5. GUI Queue Header Toggle and Docs (`mbv-gui`, docs)
 
-- [ ] 5.1 Project `video_in_window: Option<bool>` onto `GuiQueueSummary` (`crates/mbv-gui/src/bridge/frame/queue.rs` and its builder in `crates/mbv-gui/src/sections/`), add `QueueTargetId::ToggleVideoInWindow` (`crates/mbv-gui/src/bridge/layout.rs`), and dispatch its press in `crates/mbv-gui/src/leaves.rs` to `app.toggle_video_in_window()`. Verify with `make checks PKG=mbv-gui`.
-- [ ] 5.2 Render the click-only video-in-window `BarSlot::Icon` in `QueueHeader` (`crates/mbv-gui/src/window/components/queue_header.rs`) between `filter` and `BarSlot::Speaker` whenever `summary.video_in_window` is `Some(enabled)`, with tone reflecting `enabled` and omitted when `None`. Add a headless component test covering shown-on, shown-off, and hidden-when-unavailable states, plus a pointer-act dispatch test in `crates/mbv-gui/tests/`; verify with `make test PKG=mbv-gui`.
-- [ ] 5.3 Update `docs/architecture/gui-client.md` to document the Queue header video-in-window toggle and live handoff (replacing the Settings row reference). Verify with `make docs-links`.
+- [x] 5.1 Project `video_in_window: Option<bool>` onto `GuiQueueSummary` (`crates/mbv-gui/src/bridge/frame/queue.rs` and its builder in `crates/mbv-gui/src/sections/`), add `QueueTargetId::ToggleVideoInWindow` (`crates/mbv-gui/src/bridge/layout.rs`), and dispatch its press in `crates/mbv-gui/src/leaves.rs` to `app.toggle_video_in_window()`. Verify with `make checks PKG=mbv-gui`.
+- [x] 5.2 Render the click-only video-in-window `BarSlot::Icon` in `QueueHeader` (`crates/mbv-gui/src/window/components/queue_header.rs`) between `filter` and `BarSlot::Speaker` whenever `summary.video_in_window` is `Some(enabled)`, with tone reflecting `enabled` and omitted when `None`. Add a headless component test covering shown-on, shown-off, and hidden-when-unavailable states, plus a pointer-act dispatch test in `crates/mbv-gui/tests/`; verify with `make test PKG=mbv-gui`.
+- [x] 5.3 Update `docs/architecture/gui-client.md` to document the Queue header video-in-window toggle and live handoff (replacing the Settings row reference). Verify with `make docs-links`.
 
 ## 6. Workspace Verification
 
