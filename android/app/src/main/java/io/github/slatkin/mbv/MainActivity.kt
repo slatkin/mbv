@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,6 +132,12 @@ private fun MbvApp(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var lastBrowseIndex by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(selectedIndex) {
+        if (Destination.entries[selectedIndex] != Destination.NowPlaying) {
+            lastBrowseIndex = selectedIndex
+        }
+    }
     Box(modifier = modifier.fillMaxSize()) {
         MpvSurface(
             onSurfaceReady = onSurfaceReady,
@@ -159,7 +166,8 @@ private fun MbvApp(
                 when (Destination.entries[selectedIndex]) {
                     Destination.Library -> LibraryScreen(ctrlClient)
                     Destination.Queue -> QueueScreen(ctrlClient)
-                    Destination.NowPlaying -> NowPlayingScreen(ctrlClient)
+                    Destination.NowPlaying ->
+                        NowPlayingScreen(ctrlClient, onBrowseBack = { selectedIndex = lastBrowseIndex })
                     Destination.Settings -> SettingsScreen(ctrlClient)
                 }
             }
