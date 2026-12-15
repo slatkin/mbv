@@ -17,8 +17,8 @@
 
 ## 4. Settings Removal and Core Toggle (`mbv-ui-model`, `mbv-client-core`)
 
-- [ ] 4.1 Remove `SettingKey::VideoInWindow` from `crates/mbv-ui-model/src/settings.rs`, `presentation.rs`, and `tests.rs` (keeping `Config::video_in_window` in `mbv-config`), and remove its arms from `crates/mbv-client-core/src/app/dispatch/settings.rs`. Verify with `make test PKG=mbv-ui-model`.
-- [ ] 4.2 Add `App::video_in_window(&self) -> bool`, `App::window_video_route_available(&self) -> bool`, and `App::toggle_video_in_window(&mut self)` in `crates/mbv-client-core/src/app/state/window_video.rs`: flip and persist `config.video_in_window`, send `CtrlCmd::WindowVideoRouteSwitch { in_window }` when the Owner advertised `CTRL_CAP_WINDOW_VIDEO_HANDOFF`, and fall back to `sync_window_video_route_offer()` otherwise. Update `crates/mbv-client-core/tests/core_api/window_video_route.rs` to cover toggle persistence, switch command vs fallback, and passive reconnect offer unchanged; verify with `make test PKG=mbv-client-core`.
+- [x] 4.1 Remove `SettingKey::VideoInWindow` from `crates/mbv-ui-model/src/settings.rs`, `presentation.rs`, and `tests.rs` (keeping `Config::video_in_window` in `mbv-config`), and remove its arms from `crates/mbv-client-core/src/app/dispatch/settings.rs`. Verify with `make test PKG=mbv-ui-model`.
+- [x] 4.2 Add `App::video_in_window(&self) -> bool`, `App::window_video_route_available(&self) -> bool`, and `App::toggle_video_in_window(&mut self)` in `crates/mbv-client-core/src/app/state/window_video.rs`: flip and persist `config.video_in_window`, send `CtrlCmd::WindowVideoRouteSwitch { in_window }` when the Owner advertised `CTRL_CAP_WINDOW_VIDEO_HANDOFF`, and fall back to `sync_window_video_route_offer()` otherwise. Update `crates/mbv-client-core/tests/core_api/window_video_route.rs` to cover toggle persistence, switch command vs fallback, and passive reconnect offer unchanged; verify with `make test PKG=mbv-client-core`.
 
 ## 5. GUI Queue Header Toggle and Docs (`mbv-gui`, docs)
 
