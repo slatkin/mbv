@@ -1,4 +1,5 @@
 use std::os::unix::io::RawFd;
+use std::path::PathBuf;
 
 use super::PlaybackOrigin;
 use super::{
@@ -222,6 +223,16 @@ impl Player {
     #[must_use]
     pub fn with_audio_device(mut self, audio_device: Option<String>) -> Self {
         self.audio_device = audio_device;
+        self
+    }
+
+    /// Runs every run against the `libmpv` IPC socket that another process
+    /// serves, instead of starting an `mpv` child (`add-android-tv-app` design
+    /// D3). No run then owns a process, so a run's end stops playback and
+    /// closes the socket, and later runs connect to the same host.
+    #[must_use]
+    pub fn with_external_mpv_ipc(mut self, socket_path: PathBuf) -> Self {
+        self.spawner = Arc::new(Spawner::in_process(socket_path));
         self
     }
 

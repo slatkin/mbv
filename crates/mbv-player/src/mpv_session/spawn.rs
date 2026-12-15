@@ -3,6 +3,11 @@
 //! `spawn_args` turns the option list that the embedded client used to set
 //! through libmpv into `mpv` command-line arguments with the same values. The
 //! child-process backend starts the child with this list.
+//!
+//! The module also holds the hosts one run can drive (design D4 of
+//! `mpv-child-process`, D2 of `add-gui-inline-video`, D3 of
+//! `add-android-tv-app`): the `mpv` child it starts, the window route's core,
+//! and the in-process `libmpv` instance it only connects to.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, ErrorKind};
@@ -80,6 +85,16 @@ impl Spawner {
             }
         });
         Self { requests }
+    }
+
+    /// The in-process spawner: its worker connects to the host that serves
+    /// `socket_path` instead of starting a program, so a run on it owns no
+    /// process (`add-android-tv-app` design D3). The request's program, its
+    /// arguments, and its own socket path are unused.
+    pub(crate) fn in_process(socket_path: PathBuf) -> Self {
+        Self::with_start(Box::new(move |request| {
+            InProcess::start(&socket_path, request.attempts, request.interval)
+        }))
     }
 
     /// Starts one child on the spawner thread and returns it to the caller.
@@ -294,9 +309,29 @@ pub(crate) struct Child {
     process: ProcessChild,
 }
 
+/// A `libmpv` host that another process owns, which this run only connects to
+/// (`add-android-tv-app` design D3). Nothing is started: the process that owns
+/// the host, on Android the foreground service, keeps it alive and idle
+/// between runs.
+pub(crate) struct InProcess;
+
+impl InProcess {
+    /// Connects to the host at `socket_path`, retrying while it comes up. No
+    /// program is started, so no child process and no `PR_SET_PDEATHSIG` is
+    /// involved.
+    pub(crate) fn start(
+        socket_path: &Path,
+        attempts: u32,
+        interval: Duration,
+    ) -> Result<Started, MpvError> {
+        let stream = connect_retrying(socket_path, attempts, interval, None, || Ok(()))?;
+        Ok((RunHost::InProcess, stream))
+    }
+}
+
 /// What serves one run's IPC socket (design D4). The run owns a child host's
-/// process and owns no process for a window host, so the host decides what a
-/// peer close means.
+/// process and owns no process for a window or in-process host, so the host
+/// decides what a peer close means.
 pub(crate) enum RunHost {
     /// The `mpv` child this run started. The field is never read: it exists so
     /// the child lives exactly as long as the run and its `Drop` kills and
@@ -304,6 +339,9 @@ pub(crate) enum RunHost {
     Child { _child: Child },
     /// The window host that owns the video surface and outlives the run.
     Window,
+    /// The `libmpv` host that the owner process keeps alive across runs
+    /// (`add-android-tv-app` design D3).
+    InProcess,
 }
 
 impl RunHost {
@@ -312,14 +350,8 @@ impl RunHost {
         match self {
             Self::Child { .. } => HostKind::Child,
             Self::Window => HostKind::Window,
+            Self::InProcess => HostKind::InProcess,
         }
-    }
-
-    /// Whether this host outlives the run it serves (design D2, D4): a child
-    /// dies with the session, and the window's core lives in the GUI process
-    /// until it is told to quit.
-    pub(crate) fn outlives_the_run(&self) -> bool {
-        matches!(self, Self::Window)
     }
 }
 

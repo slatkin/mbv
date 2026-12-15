@@ -9,6 +9,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{ErrorKind, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -58,14 +59,19 @@ pub(crate) enum HostKind {
     /// The window host that serves the socket and outlives the run. It owns no
     /// process, so a close with no requested quit is a normal stop.
     Window,
+    /// The `libmpv` host that the owner process keeps alive across runs
+    /// (`add-android-tv-app` design D3). The run owns no process, so a close
+    /// with no requested stop ends this run as an error and nothing else.
+    InProcess,
 }
 
 impl HostKind {
     /// The end event that a peer close with no requested quit yields (design
-    /// D4).
+    /// D4). A host whose process the run does not own ends only the run, as
+    /// its disappearance is the error.
     fn peer_close(self) -> MpvEvent {
         match self {
-            Self::Child => MpvEvent::Failed(MpvFailure::ProcessExited),
+            Self::Child | Self::InProcess => MpvEvent::Failed(MpvFailure::ProcessExited),
             Self::Window => MpvEvent::Shutdown,
         }
     }
@@ -111,6 +117,14 @@ impl IpcSession {
     /// it together with the wakeup pipe (design D3).
     pub(crate) fn socket_fd(&self) -> std::os::unix::io::RawFd {
         self.stream.as_raw_fd()
+    }
+
+    /// Closes the socket to a host that outlives the run (`add-android-tv-app`
+    /// design D3). The host keeps serving, so only this connection ends: the
+    /// next run connects to it again, and this session reads nothing more.
+    pub(crate) fn close(&mut self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+        self.liveness = Liveness::Ended;
     }
 
     /// A request passed its timeout. A pending quit is on its way out, so its
