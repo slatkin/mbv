@@ -7,8 +7,8 @@
 
 ## 2. Player Host Tracking and Handoff Overrides (`mbv-player`)
 
-- [ ] 2.1 Track `current_is_window_host: Arc<AtomicBool>` on `Player` (`crates/mbv-player/src/controller.rs` and `submit.rs`), set from `route.is_some()` on cold start and exposed via `Player::current_run_is_window_host(&self) -> bool`. Verify with `make test PKG=mbv-player`.
-- [ ] 2.2 Add one-shot `HandoffOverrides { audio_id: Option<i64>, sub_id: Option<i64>, muted: bool }` on `RunInit` / `PlaybackRun` (`crates/mbv-player/src/submit.rs`, `runtime.rs`, `run/events/restart.rs`, `run/commands.rs`): apply `mute = yes` in `init_volume` when `muted` is true, and on the first file load consume `HandoffOverrides` to apply `aid` and `sid` (`"no"` for `Some(0)`, track id for `Some(id)`) in place of `auto_select_tracks`, leaving later slots on normal `auto_select_tracks`. Add a unit test in `crates/mbv-player/src/tests/` covering the one-shot track and mute override contract, and verify with `make test PKG=mbv-player`.
+- [x] 2.1 Track `current_is_window_host: Arc<AtomicBool>` on `Player` (`crates/mbv-player/src/controller.rs` and `submit.rs`), set from `route.is_some()` on cold start and exposed via `Player::current_run_is_window_host(&self) -> bool`. Verify with `make test PKG=mbv-player`.
+- [x] 2.2 Add one-shot `HandoffOverrides { audio_id: Option<i64>, sub_id: Option<i64>, muted: bool }` on `RunInit` / `PlaybackRun` (`crates/mbv-player/src/submit.rs`, `runtime.rs`, `run/events/restart.rs`, `run/commands.rs`): apply `mute = yes` in `init_volume` when `muted` is true, and on the first file load consume `HandoffOverrides` to apply `aid` and `sid` (`"no"` for `Some(0)`, track id for `Some(id)`) in place of `auto_select_tracks`, leaving later slots on normal `auto_select_tracks`. Add a unit test in `crates/mbv-player/src/tests/` covering the one-shot track and mute override contract, and verify with `make test PKG=mbv-player`.
 
 ## 3. Owner Route Switch and Local Video Handoff (`mbv-daemon`)
 
