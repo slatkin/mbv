@@ -54,7 +54,7 @@ No other new Rust crates. Android logcat output uses a small `tracing_subscriber
 | Android Gradle Plugin (`com.android.application`) | `9.5.3` | Latest stable, verified in spike. Built-in Kotlin support (do NOT apply `org.jetbrains.kotlin.android`). |
 | Gradle | `9.9.3` | Latest stable, verified in spike. |
 | Kotlin & Compose Compiler plugin (`org.jetbrains.kotlin.plugin.compose`) | `2.4.21` | Matches the Kotlin version bundled in AGP `9.5.3` (verified via `./gradlew buildEnvironment`). |
-| `compileSdk` / `buildToolsVersion` | `37` / `"36.0.0"` | Verified installed in `/opt/android-sdk` and required by AGP `9.5.3`. |
+| `compileSdk` / `buildToolsVersion` | `37.2` / `"36.0.0"` | Verified installed in `/opt/android-sdk` and required by AGP `9.5.3`. Bumped from `37` to `37.2`: the pinned latest-stable deps (coil 3.7.0, compose-bom 2026.12.00) are compiled against Android API 37.1+; `platforms;android-37.2` is installed. |
 | `minSdk` / `targetSdk` | `26` / `35` | `minSdk 26` matches `dev.jdtech.mpv:libmpv:1.1.0`; `targetSdk 35` aligns with modern FGS rules. |
 | NDK | `27.0.12077973` | Installed at `/opt/android-sdk/ndk/27.0.12077973`. Used directly via Cargo `CC`/`AR`/`LINKER` env vars (no `cargo-ndk` needed). |
 | `dev.jdtech.mpv:libmpv` | `1.1.0` | Latest stable, verified on Shield TV in spike (bundles mpv 0.42.0, FFmpeg 9.0.2). |
