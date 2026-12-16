@@ -14,7 +14,7 @@ use dioxus_native::prelude::{Element, Event, MountedData, Signal};
 
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowSwitchFrame, GuiRowThumbFrame,
 };
 use crate::gui_core::GuiListLayout;
 
@@ -261,6 +261,10 @@ pub struct ListRow<Key, Extra> {
     pub expandable: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
+    /// The inline segmented switch the row offers (change
+    /// `homevideos-grouped-tree-view` design D4), `None` on a row that offers
+    /// none.
+    pub switch: Option<GuiRowSwitchFrame>,
     /// The painted pixels the level adds to the role's height (design D3): a
     /// tree leaf's well gaps, and zero on every other row.
     pub extra_height: f32,
@@ -297,6 +301,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             art: frame.art,
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
+            switch: frame.switch,
             extra_height: 0.0,
             motion: RowMotion::None,
             tile: None,
@@ -325,6 +330,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             art: self.art,
             expandable: self.expandable,
             hover_actions: self.hover_actions,
+            switch: self.switch,
             extra_height: self.extra_height,
             motion: self.motion,
             tile: self.tile,

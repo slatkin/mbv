@@ -73,6 +73,12 @@ pub enum GuiListAct {
     Menu(GuiRowKey),
     /// A press on one of the row's hover actions.
     RowAction(GuiRowKey, GuiRowActionId),
+    /// A press on one option of the destination-neutral single-choice control
+    /// a row offers (change `homevideos-grouped-tree-view` design D4): the row's
+    /// stable key, and the pressed option's key. The core resolves the pair to
+    /// the destination's own choice, and a row that paints no switch resolves
+    /// it to nothing.
+    RowChoice(GuiRowKey, GuiChoiceKey),
     /// The rename draft's commit, with the new text.
     Rename(GuiRowKey, String),
     /// A drag drop that reorders the list: the carried rows in list order, and
