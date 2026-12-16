@@ -5,7 +5,7 @@ PREFIX     ?= /usr
 MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -253,6 +253,27 @@ android-apk:
 	cp "$$target_dir"/armv7-linux-androideabi/release/libmbv_android.so \
 		android/app/src/main/jniLibs/armeabi-v7a/libmbv_android.so
 	cd android && ./gradlew --console=plain :app:assembleDebug
+
+# Fast local emulator build: cross-compiles `mbv-android` for x86_64 in debug
+# mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
+# and assembles the debug APK.
+android-emu-apk:
+	CC_x86_64_linux_android=$(NDK_BIN)/x86_64-linux-android26-clang \
+	CXX_x86_64_linux_android=$(NDK_BIN)/x86_64-linux-android26-clang++ \
+	AR_x86_64_linux_android=$(NDK_BIN)/llvm-ar \
+	CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$(NDK_BIN)/x86_64-linux-android26-clang \
+	ANDROID_HOME=/opt/android-sdk \
+	$(CARGO) build -p mbv-android --target x86_64-linux-android
+	@target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
+		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
+	mkdir -p android/app/src/main/jniLibs/x86_64; \
+	cp "$$target_dir"/x86_64-linux-android/debug/libmbv_android.so \
+		android/app/src/main/jniLibs/x86_64/libmbv_android.so
+	cd android && ./gradlew --console=plain :app:assembleDebug
+
+# Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
+android-emu-install: android-emu-apk
+	cd android && ./gradlew --console=plain :app:installDebug
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh

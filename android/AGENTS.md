@@ -32,6 +32,46 @@ needs the `/opt/android-sdk` tree, which CI does not have.
 Host-side Rust checks for the crate stay in the normal gates:
 `make checks PKG=mbv-android` and `make test PKG=mbv-android`.
 
+## Local emulator iteration
+
+For fast local UI and JNI iteration without a physical TV, use the `mbv-tv`
+Android TV `x86_64` AVD (`tv_1080p`, API 36):
+
+```
+/opt/android-sdk/emulator/emulator -avd mbv-tv
+```
+
+Once the emulator is running, build and install the single-ABI `x86_64` debug
+APK (skips `--release` and ARM targets):
+
+```
+make android-emu-install
+```
+
+Use `make android-emu-apk` to assemble the APK without installing. For
+Kotlin/Compose-only edits (when `crates/mbv-android` has not changed and
+`jniLibs/x86_64/libmbv_android.so` is already staged), skip Rust compilation:
+
+```
+cd android && ./gradlew --console=plain :app:installDebug
+```
+
+Launch and inspect logs over ADB:
+
+```
+adb shell am start -n io.github.slatkin.mbv/.MainActivity
+adb logcat -s mbv
+```
+
+To attach a local desktop `mbv` Client on the Linux host to `mbvd` running
+inside the emulator (default TCP `ctrl` port `9876`), forward the port:
+
+```
+adb forward tcp:9876 tcp:9876
+```
+
+Then connect the desktop Client to `127.0.0.1:9876`.
+
 ## Sideload install
 
 The debug APK is sideloaded over ADB over the network. Live runs on the Shield

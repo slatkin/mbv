@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
