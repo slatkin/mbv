@@ -146,7 +146,8 @@ fn resolve_marks(core: &mut GuiCore, painted: PaintedFrames<'_>, intent: &GuiLis
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_) => false,
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..) => false,
     }
 }
 
@@ -225,6 +226,7 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Choose(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(..)
+        | GuiListAct::RowChoice(..)
         // The Queue is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
     }
