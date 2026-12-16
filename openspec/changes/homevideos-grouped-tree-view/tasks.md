@@ -2,7 +2,7 @@
 
 ## 1. Launch-State Persistence (`mbv-config`)
 
-- [ ] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `feed_incoming_windows: Vec<GuiLaunchIncomingWindow>` (keyed by `TabIdentity` with `GuiLaunchIncomingDays` for `7d` / `14d` / `30d`, `#[serde(default)]` so older launch files deserialize with no entries) and verify round-trip and backward-compatible deserialization with a unit test in `crates/mbv-config/tests/config/` covering missing-field default and `7d`/`14d`/`30d` round-trip (`make test PKG=mbv-config`).
+- [x] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `feed_incoming_windows: Vec<GuiLaunchIncomingWindow>` (keyed by `TabIdentity` with `GuiLaunchIncomingDays` for `7d` / `14d` / `30d`, `#[serde(default)]` so older launch files deserialize with no entries) and verify round-trip and backward-compatible deserialization with a unit test in `crates/mbv-config/tests/config/` covering missing-field default and `7d`/`14d`/`30d` round-trip (`make test PKG=mbv-config`).
 
 ## 2. Neutral Row Switch Bridge & Window Band Painter (`mbv-gui` bridge + window)
 
