@@ -1,9 +1,46 @@
 //! What the shell's pointer and resize events apply to the window: the pointer
-//! target the pointer sits on, and the viewport size the tree lays out at.
+//! target the pointer sits on, the viewport size the tree lays out at, and the
+//! hover tooltip (`gui-tooltips` design D2).
+
+use dioxus_native::winit::event::{ElementState, WindowEvent as WinitWindowEvent};
 
 use super::*;
 
+use crate::window::tooltip::{hovered_node, hovered_tooltip};
+
 impl MbvApplication {
+    /// `This crate:` the tooltip the pointer rests on (`gui-tooltips` design
+    /// D2).
+    ///
+    /// The hovered node is Blitz's own, resolved inside the shell's handler and
+    /// again after every layout and scroll, so this reads the icon the window
+    /// shows the `:hover` look on. The store times the reveal and writes the
+    /// root's tooltip signal only when the visible tooltip changed.
+    pub(super) fn apply_tooltip_hover(&mut self, window_id: WindowId) {
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
+        };
+        let target = hovered_tooltip(&view.doc.inner());
+        let doc = view.downcast_doc_mut::<DioxusDocument>();
+        self.tooltip.hover(&doc.vdom, target);
+    }
+
+    /// `This crate:` dismiss the window's tooltip (`gui-tooltips` design D2).
+    ///
+    /// It runs after the shell handled the event, and the event's own hover
+    /// read is skipped, so the dismissal stands rather than being overwritten in
+    /// the same pass. The node under the pointer is read here, because
+    /// [`DismissKind::Interaction`] keeps it suppressed until the pointer moves
+    /// off it.
+    pub(super) fn dismiss_tooltip(&mut self, window_id: WindowId, kind: DismissKind) {
+        let Some(view) = self.inner.windows.get_mut(&window_id) else {
+            return;
+        };
+        let hovered = hovered_node(&view.doc.inner());
+        let doc = view.downcast_doc_mut::<DioxusDocument>();
+        self.tooltip.dismiss(&doc.vdom, kind, hovered);
+    }
+
     /// `This crate:` the pointer target (`gui-pointer-target-interaction` D1).
     ///
     /// The node under the pointer is Blitz's own: `BaseDocument::resolve`
@@ -41,5 +78,31 @@ impl MbvApplication {
         // from the window on this event. The layout size does not travel here;
         // it reached the tree above.
         let _ = self.events.unbounded_send(WindowEvent::Viewport);
+    }
+}
+
+/// The tooltip dismissal `event` asks for (`gui-tooltips` design D2), or `None`
+/// for an event that leaves the tooltip standing.
+///
+/// The raw winit events are the dismissal site rather than the `mbv-root`
+/// handlers, so a press a button stops propagating and a key a text field
+/// consumes still dismiss: a press and a key press and a focus loss cool the
+/// session down (`Interaction`), so the control the user just used shows no
+/// tooltip while the pointer rests on it, and a scroll and the pointer leaving
+/// the window clear it outright (`Clear`).
+pub(super) fn dismiss_kind(event: &WinitWindowEvent) -> Option<DismissKind> {
+    match event {
+        WinitWindowEvent::PointerButton {
+            state: ElementState::Pressed,
+            ..
+        }
+        | WinitWindowEvent::Focused(false) => Some(DismissKind::Interaction),
+        WinitWindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+            Some(DismissKind::Interaction)
+        }
+        WinitWindowEvent::MouseWheel { .. } | WinitWindowEvent::PointerLeft { .. } => {
+            Some(DismissKind::Clear)
+        }
+        _ => None,
     }
 }

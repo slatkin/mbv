@@ -63,15 +63,21 @@ pub fn hovered_tooltip(document: &BaseDocument) -> Option<TooltipTarget> {
     None
 }
 
+/// The node Blitz resolved as hovered (design D2), as the id the machine
+/// suppresses after an interaction, or `None` while the pointer is outside the
+/// window or over no node.
+#[must_use]
+pub fn hovered_node(document: &BaseDocument) -> Option<usize> {
+    node_id(document.get_hover_node_id()?)
+}
+
 /// The target `text` names on `node`, or `None` while the attribute opts out or
 /// the node has no box.
 fn target_at(document: &BaseDocument, node: NodeId, text: &str) -> Option<TooltipTarget> {
     if text.is_empty() {
         return None;
     }
-    // A node's id is a `u64` (the slot index and its version); every target mbv
-    // runs on holds ids in a `usize`.
-    let node_id = usize::try_from(node.as_u64()).ok()?;
+    let node_id = node_id(node)?;
     let rect = document.get_client_bounding_rect(node)?;
     Some(TooltipTarget {
         node_id,
@@ -83,4 +89,10 @@ fn target_at(document: &BaseDocument, node: NodeId, text: &str) -> Option<Toolti
             height: f32_from_f64(rect.height),
         },
     })
+}
+
+/// A node's id as a `usize`: Blitz mints it as a `u64` (the slot index and its
+/// version), and every target mbv runs on holds ids in a `usize`.
+fn node_id(node: NodeId) -> Option<usize> {
+    usize::try_from(node.as_u64()).ok()
 }

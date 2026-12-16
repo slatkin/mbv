@@ -14,10 +14,11 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use crate::bridge::layout::LayoutSize;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::input::f32_from_f64;
+use crate::window::layout::ViewportSize;
 use crate::window::test_fixture::poll_until_idle;
 use crate::window::tooltip::{
-    DismissKind, SHOW_DELAY, TooltipMachine, TooltipRect, TooltipTarget, WARM_GRACE,
-    hovered_tooltip, place_tooltip,
+    DismissKind, SHOW_DELAY, TooltipLayer, TooltipMachine, TooltipRect, TooltipTarget,
+    VisibleTooltip, WARM_GRACE, hovered_tooltip, place_tooltip,
 };
 
 // The machine, over the recording clock.
@@ -469,4 +470,77 @@ fn a_two_word_label_wraps_inside_the_pinned_rail() {
         "the label wraps rather than overflows: {placed:?}"
     );
     assert!(placed.x >= 4.0 && placed.x + placed.width <= RAIL.width - 4.0 + 0.01);
+}
+
+// The root's layer, over a mounted root.
+
+/// The root's tooltip contexts and the layer: what `App` provides and mounts
+/// (design D3, D4), over the tooltip `visible` starts as.
+fn layer_host((visible,): (Option<VisibleTooltip>,)) -> Element {
+    let tooltip: Signal<Option<VisibleTooltip>> = use_signal(|| visible);
+    provide_context(tooltip);
+    let viewport = use_hook(ViewportSize::new);
+    let provided_viewport = viewport.clone();
+    let size: Signal<LayoutSize> = use_signal(|| VIEWPORT);
+    use_hook(move || provided_viewport.provide(size));
+    provide_context(viewport);
+    rsx! {
+        TooltipLayer {}
+    }
+}
+
+/// A root mounting the layer over the tooltip `visible` starts as.
+fn mounted_layer(visible: Option<VisibleTooltip>) -> DioxusDocument {
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(layer_host, (visible,)),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// The painted bubble's `role` and `style`, or `None` while the layer paints no
+/// bubble.
+fn painted_bubble(doc: &DioxusDocument) -> Option<(String, String)> {
+    let dom = doc.inner();
+    let id = dom
+        .query_selector("[data-tooltip-bubble]")
+        .expect("the selector is valid")?;
+    let node = dom.get_node(id)?;
+    Some((
+        node.attr("role".into())?.to_owned(),
+        node.attr("style".into())?.to_owned(),
+    ))
+}
+
+/// Contract (design D4): the layer paints nothing while no tooltip is visible,
+/// so a hover that shows nothing shifts no layout and paints no empty bubble.
+#[test]
+fn the_layer_paints_no_bubble_while_no_tooltip_is_visible() {
+    let doc = mounted_layer(None);
+
+    assert_eq!(painted_bubble(&doc), None);
+}
+
+/// Contract (design D4): the layer paints the visible tooltip as a fixed
+/// `role="tooltip"` bubble at the coordinates [`place_tooltip`] computed, and
+/// takes no pointer input.
+#[test]
+fn the_layer_paints_the_visible_tooltip_where_the_placement_puts_it() {
+    let anchor = anchor(100.0, 100.0);
+    let tooltip = VisibleTooltip {
+        text: "Play".to_owned(),
+        anchor,
+    };
+    let placed = place_tooltip(anchor, "Play", VIEWPORT);
+
+    let doc = mounted_layer(Some(tooltip));
+
+    let (role, style) = painted_bubble(&doc).expect("the layer paints the bubble");
+    assert_eq!(role, "tooltip");
+    assert!(style.contains("position: fixed"), "{style}");
+    assert!(style.contains("pointer-events: none"), "{style}");
+    assert!(style.contains(&format!("left: {}px", placed.x)), "{style}");
+    assert!(style.contains(&format!("top: {}px", placed.y)), "{style}");
 }

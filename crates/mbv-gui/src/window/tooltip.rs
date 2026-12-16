@@ -13,13 +13,15 @@
 //! tests with `RecordingClock` and no test sleeps.
 
 mod hover;
+mod layer;
 mod machine;
 mod place;
 
 #[cfg(test)]
 mod tests;
 
-pub use hover::{TooltipRect, TooltipTarget, hovered_tooltip};
+pub use hover::{TooltipRect, TooltipTarget, hovered_node, hovered_tooltip};
+pub use layer::TooltipLayer;
 pub use machine::{DismissKind, TooltipMachine};
 pub use place::{TooltipPlacement, place_tooltip};
 
@@ -119,24 +121,25 @@ impl TooltipStore {
     /// when the machine makes it visible.
     pub fn hover(&self, vdom: &VirtualDom, target: Option<TooltipTarget>) {
         self.change(|machine| machine.hover(target));
-        self.publish(vdom);
+        self.publish(|mut signal, value| vdom.in_runtime(move || signal.set(value)));
     }
 
     /// Dismiss the tooltip (design D2, D3): `hovered` is the node under the
     /// pointer, which an interaction keeps suppressed until hover moves off it.
     pub fn dismiss(&self, vdom: &VirtualDom, kind: DismissKind, hovered: Option<usize>) {
         self.change(|machine| machine.dismiss(kind, hovered));
-        self.publish(vdom);
+        self.publish(|mut signal, value| vdom.in_runtime(move || signal.set(value)));
     }
 
     /// Consume a timer the clock passed if the machine armed it (design D3), so
-    /// the drain never forwards it to `FiredTimers`.
+    /// the drain never forwards it to `FiredTimers`. The drain dispatches inside
+    /// the vdom's runtime, so the signal write needs no `VirtualDom` to enter it.
     #[must_use]
-    pub fn on_timer(&self, vdom: &VirtualDom, timer: TimerId) -> bool {
+    pub fn on_timer(&self, timer: TimerId) -> bool {
         let mut matched = false;
         self.change(|machine| matched = machine.on_timer(timer));
         if matched {
-            self.publish(vdom);
+            self.publish(|mut signal, value| signal.set(value));
         }
         matched
     }
@@ -153,7 +156,11 @@ impl TooltipStore {
     /// the one last written (design D3). A signal write marks its subscribers, an
     /// equal value included, so the comparison is what keeps a hover that shows
     /// nothing from re-rendering the window.
-    fn publish(&self, vdom: &VirtualDom) {
+    ///
+    /// `write` carries the signal into the root's runtime: the launch copy and
+    /// the re-dock write from outside it, through [`VirtualDom::in_runtime`],
+    /// while the drain's timer dispatch is already inside it.
+    fn publish(&self, write: impl FnOnce(Signal<Option<VisibleTooltip>>, Option<VisibleTooltip>)) {
         let visible = self
             .machine
             .borrow()
@@ -162,11 +169,10 @@ impl TooltipStore {
         if self.written.borrow().as_ref() == visible.as_ref() {
             return;
         }
-        let Some(mut signal) = *self.signal.borrow() else {
+        let Some(signal) = *self.signal.borrow() else {
             return;
         };
-        let write = visible.clone();
-        vdom.in_runtime(move || signal.set(write));
+        write(signal, visible.clone());
         *self.written.borrow_mut() = visible;
     }
 }
