@@ -1,7 +1,8 @@
-//! The rows the plain and feed-group modes project (row 8.1, contracts a and
-//! b): the plain mode's rows, letters, and Hero with no Workspace, the
-//! feed-group mode's pills and date-ordered rows, no Hero for a folder or a
-//! boxset row, and the row art each mode's items paint.
+//! The rows a plain Emby library projects (row 8.1, contracts a and b): its
+//! rows, letters, and Hero with no Workspace, no Hero for a folder or a boxset
+//! row, and the row art its items paint. A feed-view `homevideos` library
+//! paints its own group tree instead (change `homevideos-grouped-tree-view`
+//! design D1), whose rows `emby_projection::feed_tree`'s own tests cover.
 
 use super::*;
 use crate::bridge::frame::hero::{GuiCastMemberFrame, GuiHeroFrame, GuiHeroMetaFrame};
@@ -73,42 +74,6 @@ fn plain_movies_app(items: Vec<EmbyItem>) -> App {
     app
 }
 
-/// A stub `App` whose feed-view library is active with the All group holding
-/// `items`, as a landed feed fetch leaves it (row 8.1): the state the
-/// projection's feed-group mode reads with no Service behind it.
-fn feed_state_app(items: Vec<EmbyItem>) -> App {
-    let mut app = make_app_stub();
-    let mut library = make_item("YouTube", "CollectionFolder");
-    library.id = FEED_ID.into();
-    library.collection_type = "homevideos".into();
-    library.is_folder = true;
-    app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack.push(level(
-            FEED_ID,
-            "YouTube",
-            vec![folder_item("folder-1", "Channel 1")],
-        ));
-        library.feed_home_video = Some(FeedHomeVideoState {
-            items: [(FeedHomeVideoSelection::All, items)].into_iter().collect(),
-            ..FeedHomeVideoState::default()
-        });
-    });
-    app
-}
-
-/// The stub `App` one state case projects through: the plain list's root-list
-/// store in the plain mode, the feed group's All list in the feed-group mode.
-fn state_app(feed: bool, item: EmbyItem) -> App {
-    if feed {
-        feed_state_app(vec![item])
-    } else {
-        plain_movies_app(vec![item])
-    }
-}
-
 /// A played movie, as a server's watched flag leaves it.
 fn state_played_item() -> EmbyItem {
     let mut item = movie_item(
@@ -148,8 +113,7 @@ fn state_played_music_item() -> EmbyItem {
 /// the row's `state` is what the one derivation derives — a played item to
 /// `Played`, a resumable position to `Active`, an unplayed item to
 /// `Ordinary`, and a played music item to `Ordinary` through the music
-/// exception — in both the plain mode's and the feed-group mode's rows. The
-/// derivation internals are `mbv-ui-model`'s.
+/// exception. The derivation internals are `mbv-ui-model`'s.
 #[rstest]
 #[case::a_played_item_is_played(
     state_played_item(),
@@ -174,14 +138,13 @@ fn state_played_music_item() -> EmbyItem {
     "a played music item is Ordinary through the music exception"
 )]
 fn an_emby_row_carries_the_shared_play_state(
-    #[values(false, true)] feed: bool,
     #[case] item: EmbyItem,
     #[case] expected: MediaSemanticState,
     #[case] why: &str,
 ) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let id = item.id.clone();
-    let mut app = state_app(feed, item);
+    let mut app = plain_movies_app(vec![item]);
 
     let projection = gui_emby_projection(&mut app, 0);
 
@@ -271,8 +234,8 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         "the plain rows carry no subtitle: their facts ride the Fact columns"
     );
     assert!(
-        projection.collections.is_none() && !projection.feed_group,
-        "the plain mode carries no collection selector"
+        projection.collections.is_none(),
+        "the plain list carries no collection selector"
     );
     assert!(!projection.loading && !projection.failed);
     assert_eq!(
@@ -338,116 +301,6 @@ fn the_plain_mode_projects_rows_letters_and_the_hero_without_workspace() {
         frame_cast_names(&frame.cast),
         ["Jane Doe"],
         "the painted cast carries the projected members"
-    );
-}
-
-/// The feed-group mode's projection (row 8.1, contract b; 2.6, design D2, D3,
-/// D4): the pills are All and each root folder, with the checked set's pill
-/// checked, the checked folders' items are the rows in the stored date order
-/// with the production year as their Date fact, the programme as their
-/// subtitle, and no rail letter, and the mode's flag is set.
-#[test]
-fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    let mut library = make_item("YouTube", "CollectionFolder");
-    library.id = FEED_ID.into();
-    library.collection_type = "homevideos".into();
-    library.is_folder = true;
-    app.push_library_for_test(LibraryTab::new(library));
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
-    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack.push(level(
-            FEED_ID,
-            "YouTube",
-            vec![
-                folder_item("folder-1", "Channel 1"),
-                folder_item("folder-2", "Empty"),
-            ],
-        ));
-    });
-    let mut first = make_item("Old Clip", "Video");
-    first.id = "vid-1".into();
-    first.production_year = 2020;
-    first.parent_id = "folder-1".into();
-    first.date_added = "2020-01-01T10:00:00.0000000Z".into();
-    let mut second = make_item("New Clip", "Video");
-    second.id = "vid-2".into();
-    second.parent_id = "folder-1".into();
-    second.date_added = "2026-01-01T10:00:00.0000000Z".into();
-    app.edit_library_for_test(0, |library| {
-        library.feed_home_video = Some(FeedHomeVideoState {
-            folder_counts: [("folder-1".to_string(), 2_usize)].into_iter().collect(),
-            items: [(FeedHomeVideoSelection::All, vec![first, second])]
-                .into_iter()
-                .collect(),
-            ..FeedHomeVideoState::default()
-        });
-    });
-    seed_gui_emby_pick(0, "vid-2");
-
-    let projection = gui_emby_projection(&mut app, 0);
-
-    assert!(projection.feed_group, "the feed-group mode is named");
-    let collections = projection
-        .collections
-        .as_ref()
-        .expect("the feed-group mode carries its collections");
-    let names: Vec<&str> = collections
-        .entries
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        ["Channel 1", "Empty"],
-        "the dropdown offers each root folder, with no New row"
-    );
-    let selected: Vec<&str> = collections
-        .entries
-        .iter()
-        .filter(|entry| entry.checked)
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(selected, Vec::<&str>::new(), "All checks no folder's row");
-    assert!(collections.all, "the selection is All");
-    let ids: Vec<&str> = projection.rows.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["vid-2", "vid-1"],
-        "the rows are the checked folders' date order, newest first"
-    );
-    assert!(
-        projection.rows.iter().all(|row| row.sort_letter.is_none()),
-        "the date-ordered list shows no rail"
-    );
-    assert_eq!(
-        projection.rows[0].date.as_deref(),
-        Some("1 Jan"),
-        "date_added rides the feed row's Date fact even without a production year"
-    );
-    assert_eq!(
-        projection.rows[1].date.as_deref(),
-        Some("1 Jan"),
-        "date_added rides the older feed row's Date fact"
-    );
-    assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
-        Some("Channel 1"),
-        "an All row names the programme (root folder) the video sits in"
-    );
-    assert_eq!(projection.collection_names, vec!["All"]);
-    assert_eq!(
-        projection.selected.as_deref(),
-        Some("vid-2"),
-        "the picked row is the Hero's"
-    );
-    let hero = projection.hero.as_ref().expect("the Hero paints");
-    assert_eq!(
-        row_facts(&hero.facts),
-        vec![(GuiHeroFactLabel::Added, "1 Jan 2026".into())],
-        "the video Hero exposes its full date_added"
     );
 }
 
@@ -757,20 +610,17 @@ fn the_cast_carries_the_non_directors_names_and_roles(
     );
 }
 
-/// Every row an Emby list paints resolves through the right-click menu's row
-/// lookup, in the plain mode and the feed-group mode alike: a list whose rows
-/// the lookup misses has no right-click menu (the homevideos list had none
-/// because its feed-state store was not searched).
-#[rstest]
-#[case::plain_mode(plain_movies_app(vec![
-    movie_item("m-1", "One", 2001, 0),
-    movie_item("m-2", "Two", 2002, 0),
-]))]
-#[case::feed_group_mode(feed_state_app(vec![
-    movie_item("v-1", "Clip One", 2001, 0),
-    movie_item("v-2", "Clip Two", 2002, 0),
-]))]
-fn every_painted_emby_row_resolves_for_the_row_menu(#[case] mut app: App) {
+/// Every row a plain Emby list paints resolves through the right-click menu's
+/// row lookup: a list whose rows the lookup misses has no right-click menu (the
+/// homevideos list had none because its feed-state store was not searched). A
+/// feed-view library's tree rows resolve through the same lookup
+/// (`emby_projection::feed_tree`'s own test covers that arm).
+#[test]
+fn every_painted_emby_row_resolves_for_the_row_menu() {
+    let mut app = plain_movies_app(vec![
+        movie_item("m-1", "One", 2001, 0),
+        movie_item("m-2", "Two", 2002, 0),
+    ]);
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
 
     let ids: Vec<String> = gui_emby_projection(&mut app, 0)

@@ -98,9 +98,7 @@ pub(in crate::gui_core::gui_library) fn gui_title_sort_key(name: &str) -> String
 /// key them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSortTarget {
-    /// A plain Emby library's list, or that library's feed-group list: the
-    /// two modes share the choices and the identity, and only the default
-    /// differs.
+    /// A plain Emby library's flat list, or its Favourites list.
     Library(usize),
     /// The Audiobookshelf book library's Audiobooks list, at the
     /// Audiobookshelf library index.
@@ -124,13 +122,12 @@ impl GuiSortTarget {
     }
 
     /// The sort the target's list reads when the store holds none (design
-    /// D2). `feed_group` says whether a `Library` target is its feed-group
-    /// mode, which shares the plain mode's choices but not its default; the
-    /// other targets read it as `false`.
+    /// D2). A feed-view `homevideos` library paints no sort control and reads
+    /// no sort (change `homevideos-grouped-tree-view` design D7), so its
+    /// target reads the plain default.
     #[must_use]
-    pub const fn default_sort(self, feed_group: bool) -> GuiListSort {
+    pub const fn default_sort(self) -> GuiListSort {
         match self {
-            Self::Library(_) if feed_group => GuiListSort::Newest,
             Self::Library(_) => GuiListSort::Title,
             Self::Audiobooks(_) => GuiListSort::Author,
             Self::Podcasts(_) | Self::Feeds => GuiListSort::Newest,
@@ -138,8 +135,7 @@ impl GuiSortTarget {
     }
 
     /// The destination kind the target's identity resolves through (design
-    /// D3): a `Library` target resolves as a plain Emby library, whose
-    /// identity the feed-group mode shares.
+    /// D3): a `Library` target resolves as a plain Emby library.
     #[must_use]
     const fn destination_kind(self) -> GuiDestinationKind {
         match self {
@@ -253,7 +249,7 @@ fn sort_target_present(app: &App, target: GuiSortTarget) -> bool {
 /// default too.
 #[must_use]
 pub(crate) fn list_sort(app: &App, gui: &GuiClientState, target: GuiSortTarget) -> GuiListSort {
-    let default = target.default_sort(sort_target_is_feed_group(app, target));
+    let default = target.default_sort();
     let Some(identity) = sort_target_identity(app, target) else {
         return default;
     };
@@ -348,13 +344,4 @@ pub(in crate::gui_core::gui_library) fn install_by_identity<T>(
 /// sort across a restart and two libraries of one kind keep their own.
 fn sort_target_identity(app: &App, target: GuiSortTarget) -> Option<TabIdentity> {
     super::launch::destinations::destination_identity(app, target.destination_kind())
-}
-
-/// Whether `target` is a `Library` target in the feed-group mode (design D2),
-/// whose default sort differs from the plain mode's.
-fn sort_target_is_feed_group(app: &App, target: GuiSortTarget) -> bool {
-    match target {
-        GuiSortTarget::Library(lib_idx) => app.is_feed_home_video_library(lib_idx),
-        GuiSortTarget::Audiobooks(_) | GuiSortTarget::Podcasts(_) | GuiSortTarget::Feeds => false,
-    }
 }

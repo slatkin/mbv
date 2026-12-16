@@ -5,10 +5,12 @@
 //! press, key, hover, and header paths send today, so no destination behaviour
 //! moves into the window.
 //!
-//! The list is the same in both play-state modes: the plain mode's name order
-//! and the feed-group mode's merged date order carry one row frame, so every
-//! row act resolves the same way in both. A letter heading and a key a repaint
-//! no longer carries name no row, so every row act on them runs nothing.
+//! A plain library, an aggregate, and its Favourites view carry one row frame,
+//! so every row act resolves the same way on each. A letter heading and a key a
+//! repaint no longer carries name no row, so every row act on them runs
+//! nothing. A feed-view `homevideos` library paints its group tree instead, so
+//! its acts are that tree's (change `homevideos-grouped-tree-view` design D1,
+//! D7).
 //!
 //! The acts the window runs itself resolve to `None`: the list is flat, so it
 //! carries no open control, no rename draft, and no tree control. The
@@ -49,6 +51,12 @@ pub(in crate::gui_core::gui_library) fn resolve(
     lib_idx: usize,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
+    // A feed-view library paints its own tree, so its acts are that tree's
+    // (change `homevideos-grouped-tree-view` design D1, D5). The tree is the
+    // destination's whole section, so no flat list of its own resolves an act.
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return super::feed_tree::resolve::resolve(core, lib_idx, act);
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve(
@@ -59,11 +67,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
             },
             act,
         );
-    }
-    // A feed-view library paints its own tree, so its acts are that tree's
-    // (change `homevideos-grouped-tree-view` design D1, D5).
-    if core.app.is_feed_home_video_library(lib_idx) {
-        return super::feed_tree::resolve::resolve(core, lib_idx, act);
     }
     match act {
         GuiListAct::Press(key) => press(lib_idx, &projection, key),
@@ -185,12 +188,10 @@ fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryC
 }
 
 /// A header dropdown's press (design D7; user requirement, one view dropdown):
-/// the collection selector toggles its folder or selects All, and its
-/// Favourites entry — the feed-group mode's one dropdown carries it beside the
-/// folders — selects the destination's Favourites view. The view dropdown
-/// selects one of the destination's own views. A choice id the list carries no
-/// control for runs nothing, and so does an entry the destination does not
-/// offer.
+/// the member selector toggles its library or selects All, and the view
+/// dropdown selects one of the destination's own views. A choice id the list
+/// carries no control for runs nothing, and so does an entry the destination
+/// does not offer.
 fn choose(
     lib_idx: usize,
     list: &GuiEmbyProjection,
@@ -198,9 +199,6 @@ fn choose(
     key: &GuiChoiceKey,
 ) -> Option<GuiLibraryCommand> {
     match id.as_str() {
-        COLLECTIONS_CHOICE_ID if key.as_str() == GuiLibraryView::Favourites.key() => {
-            view_command(lib_idx, key)
-        }
         COLLECTIONS_CHOICE_ID => list
             .collections
             .as_ref()
@@ -238,14 +236,14 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    let projection = core.gui_emby_projection(lib_idx);
-    if projection.view.is_favourites_view() {
-        return favourites::resolve_hero(projection.favourites.as_ref()?, act);
-    }
     // A feed-view library's Hero describes the tree's picked row (change
     // `homevideos-grouped-tree-view` design D1, D2).
     if core.app.is_feed_home_video_library(lib_idx) {
         return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
+    }
+    let projection = core.gui_emby_projection(lib_idx);
+    if projection.view.is_favourites_view() {
+        return favourites::resolve_hero(projection.favourites.as_ref()?, act);
     }
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, id),

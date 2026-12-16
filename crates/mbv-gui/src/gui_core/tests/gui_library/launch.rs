@@ -12,14 +12,6 @@ mod music;
 const FEED_A: &str = "https://example.test/a";
 const FEED_B: &str = "https://example.test/b";
 
-/// A folder row of the feed-view library's root listing in the launch fixture.
-fn folder_item(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
-    let mut item = make_item(name, "Folder");
-    item.id = id.to_string();
-    item.is_folder = true;
-    item
-}
-
 /// A stub `App` with the active destination and landed catalog of one
 /// collection dropdown: the saved selection's own identities, and no fetch
 /// behind the install, so the test observes the launch path alone.
@@ -36,30 +28,6 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
             let mut app = make_app_stub();
             app.seed_gui_feeds_for_test(&[("Feed A", FEED_A), ("Feed B", FEED_B)]);
             app.seed_active_tab_for_test(TabSelection::Feeds);
-            app
-        }
-        GuiCollectionTarget::EmbyFeed(_) => {
-            let mut app = make_app_stub();
-            let mut config = app.config_for_test(|config| config.clone());
-            config.server_url = "http://127.0.0.1:1".into();
-            install_test_emby(&mut app, config);
-            app.config_for_test(|config| config.feed_view_libraries = vec!["youtube".into()]);
-            app.disconnect_emby_client_for_test();
-            let mut library = make_item("YouTube", "CollectionFolder");
-            library.id = "lib-feed".into();
-            library.collection_type = "homevideos".into();
-            library.is_folder = true;
-            let mut tab = LibraryTab::new(library);
-            tab.nav_stack.push(level(
-                "lib-feed",
-                "YouTube",
-                vec![
-                    folder_item("folder-a", "Folder A"),
-                    folder_item("folder-b", "Folder B"),
-                ],
-            ));
-            app.push_library_for_test(tab);
-            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
             app
         }
         GuiCollectionTarget::EmbyLibraries(_) => {
@@ -89,14 +57,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
         GuiCollectionTarget::Feeds => {
             state.feeds_selection.selection = selection;
         }
-        GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            // The feed-group tree keeps one open group, so a saved selection
-            // seeds that group: the last key the set names.
-            let group = keys
-                .last()
-                .map(|key| crate::gui_core::GuiEmbyFeedGroup::Folder((*key).to_string()));
-            state.emby_feed_open_groups.insert(*lib_idx, group);
-        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => {
             state.emby_library_sets.insert(*lib_idx, selection);
         }
@@ -115,17 +75,6 @@ fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiColl
             .set
             .clone(),
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
-        GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            // The feed-group tree's one open group is the destination's
-            // selection: the open folder is the checked key, and a category
-            // group — or a closed tree — is All.
-            match state.emby_feed_open_groups.get(lib_idx) {
-                Some(Some(crate::gui_core::GuiEmbyFeedGroup::Folder(id))) => {
-                    GuiCollectionSet::Checked(vec![id.clone()])
-                }
-                _ => GuiCollectionSet::ALL,
-            }
-        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => state
             .emby_library_sets
             .get(lib_idx)
@@ -156,11 +105,6 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
     GuiCollectionTarget::Feeds,
     &[FEED_B, FEED_A],
     Some((GuiSortTarget::Feeds, GuiListSort::Oldest))
-)]
-#[case::emby_feed(
-    GuiCollectionTarget::EmbyFeed(0),
-    &["folder-b"],
-    Some((GuiSortTarget::Library(0), GuiListSort::Oldest))
 )]
 fn a_saved_checked_set_restores_as_saved(
     #[case] target: GuiCollectionTarget,

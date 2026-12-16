@@ -72,7 +72,7 @@ fn a_closed_feed_tree_fetches_no_groups_videos() {
         "no group's fetch is outstanding while every group is closed"
     );
     assert!(
-        checked_folder_ids(&app, "folder-1").is_empty(),
+        cached_folder_ids(&app, "folder-1").is_empty(),
         "a closed folder band loads no folder list"
     );
     let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
@@ -106,7 +106,7 @@ fn opening_incoming_fetches_the_all_list_alone() {
         "the All list landed"
     );
     assert!(
-        checked_folder_ids(&app, "folder-1").is_empty(),
+        cached_folder_ids(&app, "folder-1").is_empty(),
         "a folder band stays unloaded while Incoming is the open group"
     );
 }
@@ -130,7 +130,7 @@ fn opening_a_folder_band_fetches_that_folders_list_alone() {
     );
     land_until_fetched(&mut app);
     assert_eq!(
-        checked_folder_ids(&app, "folder-1"),
+        cached_folder_ids(&app, "folder-1"),
         vec!["vid-1"],
         "the folder's items landed"
     );
@@ -189,7 +189,7 @@ fn a_folder_band_the_root_listing_does_not_name_fetches_nothing() {
     );
     land_until_fetched(&mut app);
     assert_eq!(
-        checked_folder_ids(&app, "folder-3"),
+        cached_folder_ids(&app, "folder-3"),
         vec!["vid-1"],
         "the landing the gate allowed is the one the cache keeps"
     );
@@ -268,7 +268,7 @@ fn a_failed_feed_folder_fetch_disarms_deferred_navigation() {
         episode_id: None,
     });
 
-    toggle_folder(&mut app, "folder-1");
+    open_feed_group(&mut app, &folder_key("folder-1"));
     land_until_fetched(&mut app);
 
     assert_eq!(

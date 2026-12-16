@@ -31,10 +31,7 @@ use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored}
 use super::list_sort::GuiListSort;
 use super::shows_projection::GuiShowsSection;
 use super::tabs::{GuiDestinationKind, MusicDestination};
-use super::{
-    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiPodcastsCollectionSite,
-};
+use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite, GuiPodcastsCollectionSite};
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
@@ -279,9 +276,6 @@ impl GuiCore {
             GuiCollectionTarget::Feeds => {
                 self.restore_collection_at(&GuiFeedsCollectionSite, entry);
             }
-            GuiCollectionTarget::EmbyFeed(lib_idx) => {
-                self.restore_collection_at(&GuiEmbyFeedCollectionSite(*lib_idx), entry);
-            }
             GuiCollectionTarget::EmbyLibraries(lib_idx) => {
                 self.restore_collection_at(&GuiEmbyAggregateCollectionSite(*lib_idx), entry);
             }
@@ -422,11 +416,6 @@ impl GuiCore {
                         launch_target,
                         destination,
                     ),
-                    GuiCollectionTarget::EmbyFeed(lib_idx) => self.gui_launch_collection_entry(
-                        &GuiEmbyFeedCollectionSite(lib_idx),
-                        launch_target,
-                        destination,
-                    ),
                     GuiCollectionTarget::EmbyLibraries(lib_idx) => self
                         .gui_launch_collection_entry(
                             &GuiEmbyAggregateCollectionSite(lib_idx),
@@ -487,22 +476,17 @@ impl GuiCore {
     }
 
     /// The collection dropdown a presented destination carries (design D4,
-    /// D5): Podcasts and Feeds, a feed-view Emby library's folder dropdown, and
-    /// a non-Music aggregate's member-library dropdown. A Music destination,
-    /// and a single Shows, Audiobooks, or plain Emby destination, has no
-    /// collection dropdown, so it names no target here.
+    /// D5): Podcasts, Feeds, and a non-Music aggregate's member-library
+    /// dropdown. A Music destination, a feed-view Emby library — whose group
+    /// tree replaces the dropdown (change `homevideos-grouped-tree-view`
+    /// design D7) — and a single Shows, Audiobooks, or plain Emby destination
+    /// has no collection dropdown, so it names no target here.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(GuiCollectionTarget::Podcasts(lib_idx))
             }
             GuiDestinationKind::Feeds => Some(GuiCollectionTarget::Feeds),
-            GuiDestinationKind::Library { lib_idx }
-                if lib_idx < self.app.emby_library_count()
-                    && self.app.is_feed_home_video_library(lib_idx) =>
-            {
-                Some(GuiCollectionTarget::EmbyFeed(lib_idx))
-            }
             GuiDestinationKind::Library { lib_idx } | GuiDestinationKind::Shows { lib_idx }
                 if is_member_aggregate(&self.app, lib_idx) =>
             {
@@ -692,7 +676,6 @@ fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollection
     match target {
         GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
         GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
-        GuiCollectionTarget::EmbyFeed(_) => GuiLaunchCollectionTarget::EmbyFeed,
         GuiCollectionTarget::EmbyLibraries(_) => GuiLaunchCollectionTarget::Libraries,
     }
 }

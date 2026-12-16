@@ -13,21 +13,13 @@
 //! so a group that failed last time retries on reopening while a repaint never
 //! retries it.
 //!
-//! Until group 4 builds the tree projection and group 5 removes the collection
-//! dropdown, the vestigial dropdown derives its checked set from the open group
-//! ([`collection_set`]) and maps a press back onto it ([`install_collection_set`]):
-//! a dropdown press opens the folder it names, so one store answers both paths.
-//!
 //! Every step is a free function over the `App` the GUI core owns and the GUI
 //! Client's own state beside it, with the `GuiCore` entry as a one-line call
 //! (design D4 of `add-gui-library-panel`).
 
-use std::borrow::Cow;
-
 use mbv_client_core::App;
 use mbv_ui_model::feed::FeedHomeVideoSelection;
 
-use super::collection::GuiCollectionSet;
 use super::favourites;
 use super::request::GuiSectionRequest;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -104,11 +96,10 @@ pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmb
 
 /// Open `group` in `lib_idx`'s tree, or close every group (change
 /// `homevideos-grouped-tree-view` design D5): the user's own open, from the
-/// tree's open control and — until the dropdown goes — from its presses. The
-/// write is the one ask that clears the opened group's terminal failure mark,
-/// so a group whose fetch failed retries here and never on a repaint, and it
-/// then runs the destination's load pass, which starts the group's own target
-/// when the cache holds no list for it.
+/// tree's open control. The write is the one ask that clears the opened
+/// group's terminal failure mark, so a group whose fetch failed retries here
+/// and never on a repaint, and it then runs the destination's load pass, which
+/// starts the group's own target when the cache holds no list for it.
 pub(crate) fn open_emby_feed_group(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -171,40 +162,6 @@ pub(crate) fn clear_feed_claim_failure(
     {
         claim.failed.remove(target);
     }
-}
-
-/// The checked set the vestigial collection dropdown paints, derived from the
-/// open group (temporary: group 5 removes the dropdown). A folder band paints
-/// that folder checked, and every category band that reads a whole list — and a
-/// closed tree — paints `All`.
-pub(crate) fn collection_set(gui: &GuiClientState, lib_idx: usize) -> Cow<'_, GuiCollectionSet> {
-    match open_group(gui, lib_idx) {
-        Some(GuiEmbyFeedGroup::Folder(id)) => {
-            Cow::Owned(GuiCollectionSet::Checked(vec![id.clone()]))
-        }
-        Some(GuiEmbyFeedGroup::Incoming | GuiEmbyFeedGroup::Favourites) | None => {
-            Cow::Borrowed(&GuiCollectionSet::ALL)
-        }
-    }
-}
-
-/// Map a dropdown press onto the open group (temporary: group 5 removes the
-/// dropdown). The dropdown names one or more checked folders where the tree
-/// names one open band, so `All` opens `Incoming` and a checked set opens its
-/// last pressed folder — the folder the press itself named.
-pub(crate) fn install_collection_set(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    set: GuiCollectionSet,
-) {
-    let group = match set {
-        GuiCollectionSet::All => Some(GuiEmbyFeedGroup::Incoming),
-        GuiCollectionSet::Checked(keys) => {
-            keys.last().map(|id| GuiEmbyFeedGroup::Folder(id.clone()))
-        }
-    };
-    open_emby_feed_group(app, gui, lib_idx, group);
 }
 
 /// Start `lib_idx`'s favourites fetch when the store holds no landed list

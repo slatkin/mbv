@@ -11,7 +11,6 @@ use crate::gui_core::GuiListLayout;
 use crate::gui_core::gui_library::{GuiLayoutList, list_layout};
 use mbv_config::TabIdentity;
 use mbv_queue::ServiceKind;
-use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use rstest::rstest;
 
 /// A stub `App` whose plain Movies library is the presented Emby library at
@@ -55,19 +54,15 @@ fn the_layout_placement_follows_the_named_lists(
     });
 }
 
-/// The stub's feed-group (home-video) library id, which the config names as a
+/// The stub's feed-view (home-video) library id, which the config names as a
 /// feed-view library.
 const FEED: &str = "lib-youtube";
 
-/// The library's one root folder, which the list's collection selector offers
-/// and the destination checks below.
-const CHANNEL: &str = "f-1";
-
-/// The row the destination has picked, the second row under the Oldest sort, so
+/// The row the plain list has picked, the second row under the Oldest sort, so
 /// a write that fell back to the first row would show.
 const PICKED: &str = "clip-newer";
 
-/// One clip of the feed-group list, dated the way the list's date sort reads it.
+/// One clip of the library's list, dated the way the list's date sort reads it.
 fn clip(id: &str, name: &str, date_added: &str) -> EmbyItem {
     let mut item = make_item(name, "Video");
     item.id = id.into();
@@ -83,67 +78,46 @@ fn clips() -> Vec<EmbyItem> {
     ]
 }
 
-/// A browse level over `items`, hanging off `parent_id`.
-fn level(parent_id: &str, title: &str, items: Vec<EmbyItem>) -> BrowseLevel {
-    BrowseLevel {
-        parent_id: parent_id.to_string(),
-        title: title.to_string(),
-        items,
-        rows: ServerRows::new(0),
-        resting: BrowseResting::new(0, 0),
-        item_types: None,
-        unplayed_only: false,
-        sort_by: "SortName".to_string(),
-        sort_order: "Ascending".to_string(),
-        loading: false,
-        all_items: None,
-        letter_filter: None,
-        tv_content_mode: None,
-    }
+/// A stub `App` whose plain Emby library is the active destination, with its
+/// root-list store holding the two clips: the state a landed fetch leaves, and
+/// the list a layout press must leave alone.
+fn clips_app() -> App {
+    let mut app = make_app_stub();
+    let mut library = make_item("Clips", "CollectionFolder");
+    library.id = "lib-clips".into();
+    library.collection_type = "movies".into();
+    library.is_folder = true;
+    app.push_library_for_test(LibraryTab::new(library));
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
+    stub_gui_state(|gui| {
+        gui.emby_roots.insert(
+            0,
+            crate::gui_core::gui_library::GuiEmbyRootItems::Loaded(clips()),
+        );
+    });
+    app
 }
 
-/// A stub `App` whose feed-group library is the active destination: its root
-/// listing holds one folder, and both the All group and that folder's group
-/// carry the two clips, as a landed feed fetch leaves them. Both groups carry
-/// the clips, so checking the folder keeps the list's rows and its pick.
-fn feed_group_app() -> App {
+/// A stub `App` whose feed-view library is the active destination: enough for
+/// the tree's own no-layout-press rule, which reads the library the config
+/// names.
+fn feed_view_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("YouTube", "CollectionFolder");
     library.id = FEED.into();
     library.collection_type = "homevideos".into();
     library.is_folder = true;
-    let mut tab = LibraryTab::new(library);
-    tab.nav_stack
-        .push(level(FEED, "YouTube", vec![channel(CHANNEL)]));
-    tab.feed_home_video = Some(FeedHomeVideoState {
-        items: [
-            (FeedHomeVideoSelection::All, clips()),
-            (FeedHomeVideoSelection::Folder(CHANNEL.into()), clips()),
-        ]
-        .into_iter()
-        .collect(),
-        ..FeedHomeVideoState::default()
-    });
-    app.push_library_for_test(tab);
+    app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app
 }
 
-/// A root folder row of the library's listing.
-fn channel(id: &str) -> EmbyItem {
-    let mut item = make_item("Channel 1", "Folder");
-    item.id = id.into();
-    item.is_folder = true;
-    item
-}
-
 /// The destination facts a layout press must leave alone: its sort control, its
-/// collection selector, its row pick, and its rows.
+/// row pick, and its rows.
 #[derive(Debug, PartialEq, Eq)]
 struct ListFacts {
     sort: Option<GuiListSortFrame>,
-    collections: Option<GuiCollections>,
     selected: Option<String>,
     rows: Vec<String>,
 }
@@ -154,7 +128,6 @@ fn list_facts(core: &mut GuiCore) -> ListFacts {
     let projection = core.gui_emby_projection(0);
     ListFacts {
         sort: projection.sort,
-        collections: projection.collections,
         selected: projection.selected,
         rows: projection.rows.iter().map(|row| row.id.clone()).collect(),
     }
@@ -168,16 +141,13 @@ fn layout_of_presented_list(core: &mut GuiCore) -> Option<GuiListLayout> {
 /// Contract (gui-library-first-layout design D7, the `gui-library-layouts`
 /// requirement "A layout change keeps the pick and shows it"): a layout write
 /// changes only the destination's List layout. The filter field's text is the
-/// window's list state and its rows are the core's, so the core-owned
-/// collection selection and row set stand for the filter here; the sort, that
-/// selection, the pick, and the rows must survive the write. A feed-group
-/// library paints the group tree, whose header carries no layout switch, so its
-/// destination resolves no layout press at all (change
-/// `homevideos-grouped-tree-view` design D1, D2); the write is driven directly.
+/// window's list state and its rows are the core's, so the core-owned row set
+/// stands for the filter here; the sort, the pick, and the rows must survive
+/// the write.
 #[test]
 fn the_layout_act_writes_only_the_destinations_layout() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = feed_group_app();
+    let mut app = clips_app();
     apply_gui_library_command(
         &mut app,
         GuiLibraryCommand::ListSort {
@@ -186,14 +156,6 @@ fn the_layout_act_writes_only_the_destinations_layout() {
         },
     );
     stub_gui_state(|gui| {
-        // The feed-group tree's one open group is the destination's collection
-        // selection: an open folder paints that folder checked.
-        gui.emby_feed_open_groups.insert(
-            0,
-            Some(crate::gui_core::GuiEmbyFeedGroup::Folder(
-                CHANNEL.to_string(),
-            )),
-        );
         gui.emby_libs
             .entry(0)
             .or_default()
@@ -206,18 +168,13 @@ fn the_layout_act_writes_only_the_destinations_layout() {
             before.sort.as_ref().map(|frame| frame.active),
             before.selected.as_deref(),
             before.rows.clone(),
-            before
-                .collections
-                .as_ref()
-                .map(|collections| collections.all),
         ),
         (
             Some(GuiListSort::Oldest),
             Some(PICKED),
             vec!["clip-older".to_string(), "clip-newer".to_string()],
-            Some(false),
         ),
-        "the destination opens on the Oldest sort, both rows, the second row picked, and a checked folder"
+        "the destination opens on the Oldest sort, both rows, and the second row picked"
     );
     assert_eq!(
         with_stub_gui(&mut app, layout_of_presented_list),
@@ -239,8 +196,18 @@ fn the_layout_act_writes_only_the_destinations_layout() {
     assert_eq!(
         with_stub_gui(&mut app, list_facts),
         before,
-        "the layout write leaves the sort, the collections, the pick, and the rows alone"
+        "the layout write leaves the sort, the pick, and the rows alone"
     );
+}
+
+/// Contract (change `homevideos-grouped-tree-view` design D7): a feed-view
+/// library paints its group tree, whose header carries no layout switch, so its
+/// destination resolves no layout press at all.
+#[test]
+fn the_feed_view_tree_resolves_no_layout_press() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = feed_view_app();
+
     assert_eq!(
         with_stub_gui(&mut app, |core| core
             .resolve_library_list(&GuiListAct::Layout(GuiListLayout::Large))),

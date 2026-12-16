@@ -76,7 +76,6 @@ pub use self::collection::{
 };
 pub use self::command::{GuiLibraryCommand, GuiRowArtScope, GuiRowDestination, GuiRowVerb};
 pub use self::dispatch::playing_track_id_for_shell;
-use self::emby::GuiEmbyFeedCollectionSite;
 pub use self::emby::GuiEmbyLibrarySelection;
 pub(crate) use self::emby::GuiEmbyRootItems;
 pub(crate) use self::emby::emby_feed_wants_target_in_set;

@@ -2,18 +2,15 @@
 //! design D5): the destination-neutral op and rejection vocabulary, the
 //! per-destination site trait, and the shared apply and selector build the
 //! dropdowns' sites plug into. The sites live beside their destination's store
-//! and side effects (`podcasts.rs`, `feeds.rs`, `emby.rs`,
-//! `emby_aggregate.rs`); this module holds what they share.
+//! and side effects (`podcasts.rs`, `feeds.rs`, `emby_aggregate.rs`); this
+//! module holds what they share.
 
 use std::borrow::Cow;
 
 use mbv_config::GuiGroupPick;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSet, GuiCollectionTarget, GuiCollections};
-use super::{
-    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiPodcastsCollectionSite,
-};
+use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite, GuiPodcastsCollectionSite};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -52,10 +49,13 @@ pub(in crate::gui_core::gui_library) enum CollectionRejection {
 
 /// One collection destination's command site (gui-collection-dropdown design
 /// D5): the destination's own reject, staleness, catalog, and install steps
-/// the one shared collection path calls. The Podcasts, Feeds, and Emby
-/// feed-group sites live beside their destination's store and side effects. A
-/// Music destination paints no dropdown and keeps no set (change
-/// `tree-accordion-library-roots` design D8, D9), so it has no site.
+/// the one shared collection path calls. The Podcasts, Feeds, and aggregate
+/// sites live beside their destination's store and side effects. A Music
+/// destination paints no dropdown and keeps no set (change
+/// `tree-accordion-library-roots` design D8, D9), so it has no site, and a
+/// feed-view Emby library paints its group tree instead of a dropdown
+/// (change `homevideos-grouped-tree-view` design D7), so it has none
+/// either.
 pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The noun the destination's selector reads (design D6).
     fn noun(&self) -> GuiCollectionNoun;
@@ -84,9 +84,8 @@ pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The destination's stored set (design D1): the raw entry the effective
     /// set retains against the catalog. All's site borrows
     /// [`GuiCollectionSet::ALL`], so a library without a stored entry never
-    /// clones a default. The set lives in the Client's own state; a site whose
-    /// selection is no stored set of its own derives it, and returns it owned.
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet>;
+    /// clones a default. The set lives in the Client's own state.
+    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet;
 
     /// Whether the session has changed this destination's collection state
     /// (design D10): a launch restore never overwrites a choice the session
@@ -131,12 +130,7 @@ pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
         gui: &'a GuiClientState,
     ) -> Cow<'a, GuiCollectionSet> {
         let present = self.present(app);
-        match self.stored_set(gui) {
-            Cow::Borrowed(stored) => stored.effective(present),
-            // A derived set holds no borrow to keep, so its retention returns
-            // the value it owns.
-            Cow::Owned(stored) => Cow::Owned(stored.effective(present).into_owned()),
-        }
+        self.stored_set(gui).effective(present)
     }
 }
 
@@ -173,9 +167,6 @@ pub(in crate::gui_core::gui_library) fn apply_collection(
             apply_collection_at(app, gui, &GuiPodcastsCollectionSite(*lib_idx), op);
         }
         GuiCollectionTarget::Feeds => apply_collection_at(app, gui, &GuiFeedsCollectionSite, op),
-        GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            apply_collection_at(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), op);
-        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => {
             apply_collection_at(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), op);
         }
@@ -240,9 +231,6 @@ pub(in crate::gui_core::gui_library) fn collections(
             site_collections(app, gui, &GuiPodcastsCollectionSite(*lib_idx), target)
         }
         GuiCollectionTarget::Feeds => site_collections(app, gui, &GuiFeedsCollectionSite, target),
-        GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            site_collections(app, gui, &GuiEmbyFeedCollectionSite(*lib_idx), target)
-        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => {
             site_collections(app, gui, &GuiEmbyAggregateCollectionSite(*lib_idx), target)
         }

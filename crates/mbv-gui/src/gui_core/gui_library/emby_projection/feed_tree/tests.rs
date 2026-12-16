@@ -463,8 +463,10 @@ fn a_band_takes_no_press_and_no_menu() {
     );
 }
 
-/// A video row selects its branch-scoped key, plays the video the key names, and
-/// gives the Hero that video's facts — `Added` among them (design D2, D5).
+/// A video row selects its branch-scoped key, plays the video the key names,
+/// gives the Hero that video's facts — `Added` among them — and resolves through
+/// the row menu's own lookup, which probes the cached feed lists (design D2,
+/// D5).
 #[test]
 fn a_video_row_selects_plays_and_paints_its_hero() {
     let _guard = TestStateDirGuard::new();
@@ -533,6 +535,14 @@ fn a_video_row_selects_plays_and_paints_its_hero() {
             verb: GuiRowVerb::Play,
             id: "vid-1".to_owned(),
         }),
-        "the Hero's Play acts on the picked video"
+        "the Hero's play acts on the picked video"
+    );
+    let resolved_item = with_stub_gui(&mut app, |core| {
+        crate::gui_core::gui_library::library_item(&core.app, &core.gui, "vid-1")
+    });
+    assert_eq!(
+        resolved_item.map(|(lib_idx, item)| (lib_idx, item.id)),
+        Some((0, "vid-1".to_owned())),
+        "a video row resolves through the row menu's own lookup"
     );
 }

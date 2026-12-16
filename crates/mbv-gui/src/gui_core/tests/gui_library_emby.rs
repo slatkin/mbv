@@ -35,17 +35,6 @@ const MOVIES_BODY: &str = r#"{"Items":[{"Id":"m-1","Name":"A Movie","Type":"Movi
 const VIDEO_BODY: &str =
     r#"{"Items":[{"Id":"vid-1","Name":"Clip","Type":"Video"}],"TotalRecordCount":1}"#;
 
-/// Press one folder in the Emby feed-view destination's collection dropdown.
-fn toggle_folder(app: &mut App, folder_id: &str) {
-    apply_gui_library_command(
-        app,
-        GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::EmbyFeed(0),
-            key: folder_id.to_string(),
-        },
-    );
-}
-
 /// A browse level over `items`, hanging off `parent_id`.
 fn level(parent_id: &str, title: &str, items: Vec<EmbyItem>) -> BrowseLevel {
     BrowseLevel {
@@ -147,9 +136,8 @@ fn shown_selection_fetching(app: &App) -> bool {
         .is_some_and(|state| state.fetching.is_some())
 }
 
-/// The ids one checked folder's cached list holds, as the merged list reads
-/// it.
-fn checked_folder_ids<'a>(app: &'a App, folder_id: &str) -> Vec<&'a str> {
+/// The ids one folder's cached list holds, as the tree reads them.
+fn cached_folder_ids<'a>(app: &'a App, folder_id: &str) -> Vec<&'a str> {
     app.libs_for_test()[0]
         .feed_home_video
         .as_ref()
@@ -196,13 +184,13 @@ fn opening_a_movies_library_lands_its_root_rows_on_the_app() {
     );
 }
 
-/// The interim folder pill checks a folder without moving the TUI's own
-/// selection (2.6, design D2, D3): the GUI fetches the checked folder's items
-/// into the shared cache, a completion for a folder the set does not hold is
-/// dropped on arrival, and the TUI's `FeedHomeVideoState::selection` stays
-/// what the TUI set.
+/// A folder band's open loads that folder without moving the TUI's own
+/// selection (design D5): the GUI fetches the open group's items into the
+/// shared cache, a completion for a group the tree does not want is dropped on
+/// arrival, and the TUI's `FeedHomeVideoState::selection` stays what the TUI
+/// set.
 #[test]
-fn checking_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
+fn opening_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond_repeated(200, VIDEO_BODY, 4);
@@ -218,9 +206,9 @@ fn checking_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
         library.feed_home_video = Some(FeedHomeVideoState::default());
     });
 
-    toggle_folder(&mut app, "folder-1");
-    // A completion for a folder the checked set does not hold: the stale-drop
-    // rule drops it whatever order it arrives in.
+    open_feed_group(&mut app, "emby-feed-group:folder:folder-1");
+    // A completion for a folder the tree does not want: the stale-drop rule
+    // drops it whatever order it arrives in.
     app.send_lib_event_for_test(LibEvent::Browse(
         mbv_client_core::BrowseEvent::FeedHomeVideoSelectionLoaded {
             lib_idx: 0,
@@ -238,7 +226,7 @@ fn checking_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
         "the TUI's own selection stays where the TUI left it"
     );
     assert_eq!(
-        checked_folder_ids(&app, "folder-1"),
+        cached_folder_ids(&app, "folder-1"),
         vec!["vid-1"],
         "the checked folder's items landed"
     );

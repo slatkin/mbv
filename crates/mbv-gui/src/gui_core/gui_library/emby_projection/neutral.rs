@@ -19,16 +19,15 @@
 //! | --- | --- |
 //! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}:{view}`; the index itself is the core's |
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, every root folder with its checked flag, and the Favourites entry that selects the Favourites view), present exactly in the feed-group mode, whose header paints no other dropdown |
+//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, and every member library with its checked flag), present exactly on a non-Music aggregate destination |
 //! | `collection_names` | no neutral field: the filter field's placeholder names the checked collections, not the list |
-//! | `feed_group` | no neutral field: the rows' own subtitles, Fact columns, and letters carry the mode's difference |
-//! | `view` | the id's view segment, and — in the plain mode alone, whose header carries no collection selector — the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
+//! | `view` | the id's view segment, and the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `emby-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the row's stable Service id |
 //! | `sort` | the header's `sort`, present on the All view |
-//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre` in the plain mode and on the Favourites list, `Date, Runtime` in the feed-group mode |
-//! | the List layout | the header's `layout`, present in the plain mode and the feed-group mode |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre`, the plain list's and the Favourites list's order |
+//! | the List layout | the header's `layout` |
 //! | a landed list holding no row | the notice, `Empty` with `No items` |
 //! | `favourites` | no neutral field here: the Favourites view paints the favourites list, which [`GuiFavouritesList`](super::super::GuiFavouritesList) mints |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
@@ -39,9 +38,9 @@
 //! | --- | --- |
 //! | `id` | the row's key, the stable Service id |
 //! | `title` | the row's title cell, with its folder count decoration |
-//! | `subtitle` | the row's subtitle cell: the feed-group mode's programme; the plain mode and the Favourites list carry none |
+//! | `subtitle` | the row's subtitle cell, which the plain list and the Favourites list leave empty |
 //! | `year` | the `Year` column's cell |
-//! | `date` | the `Date` column's cell in the feed-group mode (short `date_added`) |
+//! | `date` | the `Date` column's cell |
 //! | `runtime` | the `Runtime` column's cell |
 //! | `genre` | the `Genre` column's cell |
 //! | `description` | the row's `description`, which the Large layout paints under the title |
@@ -98,8 +97,8 @@ use crate::gui_core::gui_library::neutral_common::{
     fact_rows, heading_mark, hero_meta, letter_heading,
 };
 use crate::gui_core::{
-    GuiCollections, GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow,
-    GuiEmbyRowKind, GuiHeroHeart, GuiLibraryView, GuiListLayout,
+    GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
+    GuiHeroHeart, GuiLibraryView, GuiListLayout,
 };
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
@@ -117,27 +116,14 @@ const HEADING_KEY: &str = "emby-letter";
 /// The Fact columns a plain Emby library and its Favourites list name
 /// (gui-library-first-layout design D8), in priority order: the production
 /// year, the runtime, and the genres. The shared Favourites list paints this
-/// same order, whichever destination's items it holds.
+/// same order, whichever destination's items it holds, and a feed-view
+/// library's tree rows carry their date as a trailing trail instead (change
+/// `homevideos-grouped-tree-view` design D2), so they name no column.
 pub(in crate::gui_core::gui_library) const PLAIN_COLUMNS: [GuiFactColumn; 3] = [
     GuiFactColumn::Year,
     GuiFactColumn::Runtime,
     GuiFactColumn::Genre,
 ];
-
-/// The Fact columns the feed-group mode names (design D8): the short
-/// `date_added` and the runtime. Its rows keep the programme (root folder) as
-/// their subtitle.
-const FEED_COLUMNS: [GuiFactColumn; 2] = [GuiFactColumn::Date, GuiFactColumn::Runtime];
-
-/// The Fact columns the active list names (design D8): the feed-group mode's
-/// date and runtime, the plain mode's year, runtime, and genre.
-fn list_columns(projection: &GuiEmbyProjection) -> &'static [GuiFactColumn] {
-    if projection.feed_group {
-        &FEED_COLUMNS
-    } else {
-        &PLAIN_COLUMNS
-    }
-}
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift. The
@@ -209,8 +195,7 @@ fn list_frame(
     layout: Option<GuiListLayout>,
     label: Option<&str>,
 ) -> GuiListFrame {
-    let columns = list_columns(projection);
-    let (rows, letters) = lettered_rows(&projection.rows, columns);
+    let (rows, letters) = lettered_rows(&projection.rows, &PLAIN_COLUMNS);
     GuiListFrame {
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
@@ -223,11 +208,10 @@ fn list_frame(
     }
 }
 
-/// The list header's facts (design D6): the Emby mark, the mode's one dropdown
-/// — the collection selector carrying the Favourites entry in the feed-group
-/// mode, the view dropdown elsewhere — the All view's sort control, the
-/// refresh control, and the `/` filter field, whose placeholder names the
-/// selected collections.
+/// The list header's facts (design D6): the Emby mark, the view dropdown and,
+/// on an aggregate destination, its member selector, the All view's sort
+/// control, the refresh control, and the `/` filter field, whose placeholder
+/// names the selected collections.
 fn list_header(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
@@ -242,7 +226,7 @@ fn list_header(
             None
         },
         layout,
-        columns: list_columns(projection).to_vec(),
+        columns: PLAIN_COLUMNS.to_vec(),
         choices: header_choices(lib_idx, projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
@@ -253,36 +237,16 @@ fn list_header(
 }
 
 /// The header's dropdowns (design D6, D7; user requirement, one view
-/// dropdown): the feed-group mode paints its one selector frame, which carries
-/// the Favourites entry beside the collection rows. A non-Music aggregate
-/// destination paints the ordinary view dropdown and, beside it, its member
-/// selector, as the Shows destination paints its collection selector. Every
-/// other library paints the view dropdown alone, because its header carries no
-/// selector.
+/// dropdown): a non-Music aggregate destination paints the ordinary view
+/// dropdown and, beside it, its member selector, as the Shows destination
+/// paints its collection selector. Every other library paints the view
+/// dropdown alone, because its header carries no selector.
 fn header_choices(lib_idx: usize, projection: &GuiEmbyProjection) -> Vec<GuiChoiceFrame> {
     let view = view_choice(GuiDestinationKind::Library { lib_idx }, projection.view);
     match projection.collections.as_ref() {
-        Some(collections) if projection.feed_group => {
-            vec![feed_group_choice(collections, projection.view)]
-        }
         Some(collections) => vec![view, collections_choice(COLLECTIONS_CHOICE_ID, collections)],
         None => vec![view],
     }
-}
-
-/// The feed-group mode's one dropdown (user requirement, one view dropdown):
-/// the collection selector's All row, every root folder with its checked flag,
-/// the checkbox mark, and the filter row, with the Favourites entry as its last
-/// row. The mode paints this frame alone, so its header offers no second view
-/// dropdown and Favourites is reachable from the one it has.
-fn feed_group_choice(collections: &GuiCollections, active: GuiLibraryView) -> GuiChoiceFrame {
-    let mut frame = collections_choice(COLLECTIONS_CHOICE_ID, collections);
-    frame.entries.push(GuiChoiceEntryFrame {
-        key: GuiChoiceKey::new(GuiLibraryView::Favourites.key()),
-        label: GuiLibraryView::Favourites.label().to_owned(),
-        checked: active.is_favourites_view(),
-    });
-    frame
 }
 
 /// The filter field's placeholder (design D6): the selected collections' names,

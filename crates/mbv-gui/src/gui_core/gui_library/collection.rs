@@ -1,9 +1,11 @@
 //! The GUI Library's collection-selection core (gui-collection-dropdown
 //! design D1, D4): one set type for every collection destination — Podcast
-//! shows, Feeds subscriptions, and Emby feed-group folders — whose selection is
-//! All or a non-empty set of checked collections, plus the date comparator the
-//! date sorts share. Music carries no dropdown and no checked set of its own
-//! (change `tree-accordion-library-roots` design D8). A list's sort is not a collection
+//! shows, Feeds subscriptions, and aggregate member libraries — whose selection
+//! is All or a non-empty set of checked collections, plus the date comparator
+//! the date sorts share. Music carries no dropdown and no checked set of its own
+//! (change `tree-accordion-library-roots` design D8), and a feed-view Emby
+//! library paints its group tree instead of a dropdown (change
+//! `homevideos-grouped-tree-view` design D7). A list's sort is not a collection
 //! fact, so it lives in the list-sort store (`list_sort.rs`). The TUI-shared
 //! stores never hold a set, so the TUI does not change.
 
@@ -19,10 +21,10 @@ pub const ALL_KEY: &str = "";
 /// All, or the checked collections of one destination (design D1). `Checked`
 /// is never empty: the toggle and the retention rules fall back to [`Self::All`]
 /// when no collection stays checked, so every reader can match on the two
-/// shapes alone. The keys are the stable Service ids (the Music group id, the
-/// podcast show's `library_item_id`, the subscription URL, the Emby folder
-/// id), and they keep press order; the projections paint in the collection's
-/// own order, so the order inside the set has no effect.
+/// shapes alone. The keys are the stable Service ids (the podcast show's
+/// `library_item_id`, the subscription URL, the Emby member library id), and
+/// they keep press order; the projections paint in the collection's own order,
+/// so the order inside the set has no effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiCollectionSet {
     /// Every collection of the destination: the default and the fallback.
@@ -134,11 +136,10 @@ impl GuiCollectionSet {
 }
 
 /// One destination's whole stored selection (design D2, D4): the checked set
-/// the dropdown paints. The one shape all four stores hold — the Music
-/// store's set, the Podcasts and Feeds selections' halves, and the Emby
-/// feed-group map's value. The list's sort is not a collection fact, so it
-/// lives in the list-sort store beside the destination's own state
-/// (`App::list_sorts`).
+/// the dropdown paints. The one shape every store holds — the Podcasts and
+/// Feeds selections' halves and the aggregate member libraries' value. The
+/// list's sort is not a collection fact, so it lives in the list-sort store
+/// beside the destination's own state (`App::list_sorts`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiCollectionSelection {
     /// The checked collections, or All. All is the default.
@@ -167,28 +168,24 @@ pub enum GuiCollectionTarget {
     Podcasts(usize),
     /// The Feeds tab.
     Feeds,
-    /// The Emby library in feed-group mode at the Emby library index.
-    EmbyFeed(usize),
     /// A non-Music aggregate destination at its lead library index: its member
     /// libraries are the collections (change `aggregate-libraries` design D4).
     EmbyLibraries(usize),
 }
 
 /// The noun a destination's collections take (design D6): the trigger label
-/// reads "2 groups", "2 libraries", "2 shows", "2 subscriptions", or "2
-/// folders".
+/// reads "2 groups", "2 libraries", "2 shows", or "2 subscriptions".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiCollectionNoun {
     Groups,
     Libraries,
     Shows,
     Subscriptions,
-    Folders,
 }
 
 impl GuiCollectionNoun {
     /// The noun the selector's count label reads (design D6): "2 groups",
-    /// "2 shows", "2 subscriptions", or "2 folders".
+    /// "2 shows", or "2 subscriptions".
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -196,7 +193,6 @@ impl GuiCollectionNoun {
             Self::Libraries => "libraries",
             Self::Shows => "shows",
             Self::Subscriptions => "subscriptions",
-            Self::Folders => "folders",
         }
     }
 
@@ -209,7 +205,6 @@ impl GuiCollectionNoun {
             Self::Libraries => "Find a library",
             Self::Shows => "Find a show",
             Self::Subscriptions => "Find a subscription",
-            Self::Folders => "Find a folder",
         }
     }
 }
@@ -289,15 +284,11 @@ impl GuiCollections {
         }
     }
 
-    /// The names the Music Hero header and the list's filter placeholder read
+    /// The Music Hero header and the list's filter placeholder read these
     /// (design D6): All names itself, and a checked set names its checked
     /// collections' names in catalog order. The one derivation of the names
-    /// those two readers carry, so every painter that names the selected
-    /// collections reads the same fact. The Emby feed-group list reads its own
-    /// derivation over the checked set's press order instead
-    /// (`feed_collection_names`), whose stale-folder fallback to the stable id
-    /// the entries cannot carry: a folder the listing no longer names holds no
-    /// entry here.
+    /// those readers carry, so every painter that names the selected
+    /// collections reads the same fact.
     #[must_use]
     pub fn selected_names(&self) -> Vec<String> {
         if self.all {
@@ -314,9 +305,8 @@ impl GuiCollections {
 /// Compare two epoch-second dates in `order` (design D4): Newest puts the
 /// later date first, Oldest the earlier first, and a row with no date stays
 /// last in both orders. The one owner of the "undated last" rule, so the
-/// Podcasts, Feeds, and Emby feed-group sorts cannot drift. The providers
-/// carry `u64` seconds; a count past `i64::MAX` names no real date, so it
-/// saturates.
+/// Podcasts and Feeds sorts cannot drift. The providers carry `u64` seconds; a
+/// count past `i64::MAX` names no real date, so it saturates.
 #[must_use]
 pub fn compare_gui_date_order(a: Option<u64>, b: Option<u64>, order: GuiDateOrder) -> Ordering {
     match (a, b) {

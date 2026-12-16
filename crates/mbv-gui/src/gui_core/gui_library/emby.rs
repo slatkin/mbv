@@ -3,10 +3,10 @@
 //! row, a feed-view library's open tree group, and that library's claim on its
 //! fetched results with their failed targets — gui-collection-dropdown design
 //! D2, D3; change `homevideos-grouped-tree-view` design D5), and the open,
-//! select, collection-toggle, and All actions the core's commands apply. A
-//! feed-view library's open group reads and fills the shared `feed_home_video`
-//! cache without writing its `selection`, so the TUI's own pill selection stays
-//! the TUI's. The root-list store
+//! select, refresh, and fetch actions the core's commands apply. A feed-view
+//! library's open group reads and fills the shared `feed_home_video` cache
+//! without writing its `selection`, so the TUI's own pill selection stays the
+//! TUI's. The root-list store
 //! follows the Music collection store's precedent (design D5): the TUI's root
 //! path cannot serve a full flat list — a library over `LIBRARY_PILL_THRESHOLD`
 //! is bucketed by letter range and a smaller one pages as its cursor moves —
@@ -16,18 +16,15 @@
 //!
 //! Every step is a free function over the `App` the GUI core owns and the GUI
 //! Client's own state beside it, with the `GuiCore` entries as one-line calls
-//! (design D4), so the load sites, the collection site, and the projections
+//! (design D4), so the load sites, the tree's resolver, and the projections
 //! reach them through the two values they already hold.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::feed::FeedHomeVideoTarget;
 
 use super::GuiEmbyFeedGroup;
-use super::collection::{GuiCollectionNoun, GuiCollectionSet};
-use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
@@ -94,68 +91,6 @@ impl GuiEmbyFeedClaim {
             (FeedHomeVideoSelection::All, FeedHomeVideoTarget::Folder(_))
             | (FeedHomeVideoSelection::Folder(_), FeedHomeVideoTarget::All) => false,
         })
-    }
-}
-
-/// The Emby feed-group destination's collection-command site
-/// (gui-collection-dropdown design D5): the feed-view guard, the root
-/// listing's staleness rule, the folder catalog, and the selection install
-/// the shared collection path calls.
-pub(super) struct GuiEmbyFeedCollectionSite(pub(super) usize);
-
-impl GuiCollectionSite for GuiEmbyFeedCollectionSite {
-    fn noun(&self) -> GuiCollectionNoun {
-        GuiCollectionNoun::Folders
-    }
-
-    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        let root = app.emby_library_root_level(self.0)?;
-        if root.loading {
-            return None;
-        }
-        Some(move |key: &str| {
-            root.items
-                .iter()
-                .any(|item| item.is_folder && item.id == key)
-        })
-    }
-
-    fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        super::emby_projection::root_folder_names(app, self.0)
-            .into_iter()
-            .map(|(id, name)| (id.to_owned(), name.to_owned()))
-    }
-
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet> {
-        // Temporary (group 5 removes the dropdown): the tree's one open group
-        // is the destination's one selection, so the dropdown paints the open
-        // folder checked and every category band — and a closed tree — All.
-        super::emby_feed::collection_set(gui, self.0)
-    }
-
-    fn has_stored_selection(&self, gui: &GuiClientState) -> bool {
-        // Only a user open stores a group: the shown pass's claim is not a
-        // choice, so a painted frame never blocks the saved group.
-        gui.emby_feed_open_groups.contains_key(&self.0)
-    }
-
-    fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        emby_feed_reject_reason(app, self.0)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
-    }
-
-    fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if emby_folder_known(app, self.0, key) {
-            None
-        } else {
-            Some(CollectionRejection::Stale(key.to_string()))
-        }
-    }
-
-    fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
-        // Temporary (group 5 removes the dropdown): a dropdown press opens the
-        // tree group it names, so the open group stays the one selection.
-        super::emby_feed::install_collection_set(app, gui, self.0, set);
     }
 }
 
@@ -336,19 +271,6 @@ fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str
     }
 }
 
-/// Why a collection command cannot apply to `lib_idx` at all (row 8.1;
-/// gui-collection-dropdown design D5): the index names no plain Emby library,
-/// or that library presents no feed-view folders.
-fn emby_feed_reject_reason(app: &App, lib_idx: usize) -> Option<&'static str> {
-    if !emby_library(app, lib_idx) {
-        return Some("the destination is no plain Emby library");
-    }
-    if !app.is_feed_home_video_library(lib_idx) {
-        return Some("the destination is no feed-view library");
-    }
-    None
-}
-
 /// Start the one fetch `lib_idx`'s open tree group is missing (change
 /// `homevideos-grouped-tree-view` design D5): the group's own target — the
 /// library's `All` list for `Incoming`, that folder's list for a folder band —
@@ -499,20 +421,6 @@ fn emby_folder_catalog(app: &App, lib_idx: usize) -> Option<Vec<String>> {
 /// the folder gone.
 fn emby_folder_known(app: &App, lib_idx: usize, folder_id: &str) -> bool {
     emby_folder_catalog(app, lib_idx).is_none_or(|present| present.iter().any(|id| id == folder_id))
-}
-
-/// The feed-group selection the flat projection paints, derived from the open
-/// group (temporary: group 4 builds the tree projection, which reads the group
-/// itself, and group 5 removes the dropdown this serves). A folder band's set is
-/// retained against the root listing, so a folder the listing no longer holds
-/// falls back to All; every other group's set is All. A set nothing drops is
-/// returned borrowed, so a per-frame reader clones nothing.
-pub(crate) fn emby_feed_effective_set<'a>(
-    app: &'a App,
-    gui: &'a GuiClientState,
-    lib_idx: usize,
-) -> Cow<'a, GuiCollectionSet> {
-    GuiEmbyFeedCollectionSite(lib_idx).effective_set(app, gui)
 }
 
 /// Whether `target` is a list the GUI's feed-group tree still wants (change
