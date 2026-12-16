@@ -17,17 +17,18 @@ use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
-    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
-    GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView,
-    GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore,
-    GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
+    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedGroup,
+    GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId,
+    GuiLibraryView, GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection,
+    GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection,
+    MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
 use mbv_client_core::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use mbv_config::TabIdentity;
 use mbv_feed::FeedPlatform;
-use mbv_ui_model::feed::FeedHomeVideoSelection;
+use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
 
 /// The canvas panel's two toggles: `z` collapses the panel to its rail, and
 /// `q` folds the expanded panel's queue to its one-line summary. The Client
@@ -204,14 +205,23 @@ pub struct GuiClientState {
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
-    /// `emby_feed_sets`.
+    /// `emby_feed_open_groups`.
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
-    /// The Emby collection selection, by library index.
-    pub(crate) emby_feed_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
+    /// The feed-group group a feed-view Emby library has open, by library
+    /// index (change `homevideos-grouped-tree-view` design D5): the tree's one
+    /// open category band, and `None` after the user closed every group. A
+    /// library with no entry shows every group closed, which is how the tree
+    /// opens.
+    pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
+    /// The rolling window a feed-view Emby library's `Incoming` group covers,
+    /// by library index (change `homevideos-grouped-tree-view` design D3): the
+    /// seven-day window for a library with no entry.
+    pub(crate) emby_feed_windows: std::collections::HashMap<usize, IncomingWindow>,
     /// A non-Music aggregate destination's checked member libraries, by lead
     /// library index (change `aggregate-libraries` design D4). Distinct from
-    /// `emby_feed_sets` (a feed-view library's folders), so a membership
-    /// change clears it without touching another destination's selection.
+    /// `emby_feed_open_groups` (a feed-view library's open group), so a
+    /// membership change clears it without touching another destination's
+    /// selection.
     pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
     /// The feed-group targets one library's refresh wants, in paint order
     /// (gui-list-header-buttons design D7a): the queue the selection step
@@ -368,7 +378,8 @@ impl GuiClientState {
             favourites_picks: std::collections::HashMap::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
-            emby_feed_sets: std::collections::HashMap::new(),
+            emby_feed_open_groups: std::collections::HashMap::new(),
+            emby_feed_windows: std::collections::HashMap::new(),
             emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),

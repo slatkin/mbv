@@ -1,14 +1,14 @@
 //! Tests of the GUI Library's plain Emby-library data path (add-gui-library-
 //! panel design D12, row 8.1): a Movies library's open lands its full root
 //! list on the App through the GUI tick's own drain, a feed-view library's
-//! open loads its default selection and its set-feed-group action loads
-//! another group's items while a stale completion drops, the select action
-//! stores the picked row and ignores a stale id, and the presented
-//! destination set names the plain Emby libraries. The Emby boundary is the
-//! in-memory mock transport, so no request leaves the process and no worker
-//! outlives the assertion. The feed-group fetch path's tests live in the
-//! `feed_fetch` child module, the feed-group refresh's in `feed_refresh`, and
-//! the rows the plain and feed-group modes project in `projection`.
+//! open leaves every tree group closed so no group's videos load while a stale
+//! completion drops, the select action stores the picked row and ignores a
+//! stale id, and the presented destination set names the plain Emby libraries.
+//! The Emby boundary is the in-memory mock transport, so no request leaves the
+//! process and no worker outlives the assertion. The feed-group tree's lazy
+//! load tests live in the `feed_fetch` child module, its refresh's in
+//! `feed_refresh`, and the rows the plain and feed-group modes project in
+//! `projection`.
 
 use super::*;
 use mbv_queue::ServiceKind;
@@ -34,14 +34,6 @@ const MOVIES_BODY: &str = r#"{"Items":[{"Id":"m-1","Name":"A Movie","Type":"Movi
 /// the two requests share one scripted body whatever order they arrive in.
 const VIDEO_BODY: &str =
     r#"{"Items":[{"Id":"vid-1","Name":"Clip","Type":"Video"}],"TotalRecordCount":1}"#;
-
-/// The first checked folder's listing: the old video and the video both
-/// folders publish, with the date added the GUI's list sorts by.
-const FIRST_FOLDER_BODY: &str = r#"{"Items":[{"Id":"vid-old","Name":"Old Clip","Type":"Video","DateCreated":"2020-01-01T10:00:00.0000000Z"},{"Id":"vid-shared","Name":"Shared Clip","Type":"Video","DateCreated":"2022-06-01T10:00:00.0000000Z"}],"TotalRecordCount":2}"#;
-
-/// The second checked folder's listing: the shared video and the newest one,
-/// so the merged list de-duplicates the shared row.
-const SECOND_FOLDER_BODY: &str = r#"{"Items":[{"Id":"vid-shared","Name":"Shared Clip","Type":"Video","DateCreated":"2022-06-01T10:00:00.0000000Z"},{"Id":"vid-new","Name":"New Clip","Type":"Video","DateCreated":"2026-01-01T10:00:00.0000000Z"}],"TotalRecordCount":2}"#;
 
 /// Press one folder in the Emby feed-view destination's collection dropdown.
 fn toggle_folder(app: &mut App, folder_id: &str) {
@@ -139,29 +131,12 @@ fn land_root_listing(app: &mut App) {
     }
 }
 
-/// Land events until the shown selection's items have landed: the completion
-/// that runs the shown pass starting the selection's fetch, then that fetch's
-/// own completion.
-fn land_shown_selection(app: &mut App) {
-    while shown_selection_unloaded(app) {
-        land(app);
-    }
-}
-
 /// Land events until no feed-group fetch is outstanding: the stale frame's
 /// event and the fetch's own completion both ride the channel.
 fn land_until_fetched(app: &mut App) {
     while shown_selection_fetching(app) {
         land(app);
     }
-}
-
-/// Whether the shown selection holds no items yet.
-fn shown_selection_unloaded(app: &App) -> bool {
-    app.libs_for_test()[0]
-        .feed_home_video
-        .as_ref()
-        .is_some_and(|state| state.selected_len() == 0)
 }
 
 /// Whether a feed-group target's fetch is outstanding.
@@ -221,40 +196,6 @@ fn opening_a_movies_library_lands_its_root_rows_on_the_app() {
     );
 }
 
-/// Opening a feed-view library loads its default selection (row 8.1,
-/// contract b): the open seeds the folder listing and the feed state, the
-/// frame path's shown-pass trigger fetches the default All selection once the
-/// listing completes, and its items land in the feed state the projection
-/// reads.
-#[test]
-fn opening_a_feed_view_library_loads_its_default_selection() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    // Every request this open path makes — the folder listing, the
-    // destination Latest snapshot, and the default selection's fetch — reads
-    // the same one-video body, so the concurrent requests' order cannot
-    // mis-script one: the listing holds the video, the snapshot parses it,
-    // and the selection's items are the video.
-    http.respond_repeated(200, VIDEO_BODY, 6);
-    let mut app = emby_app(&http, "homevideos", FEED_ID, "YouTube");
-    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-
-    gui_emby_open(&mut app, 0);
-    land_root_listing(&mut app);
-    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
-    land_shown_selection(&mut app);
-
-    let items = app.feed_home_video_selected_items(0);
-    assert_eq!(
-        items
-            .iter()
-            .map(|item| item.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["vid-1"],
-        "the default All selection's items landed"
-    );
-}
-
 /// The interim folder pill checks a folder without moving the TUI's own
 /// selection (2.6, design D2, D3): the GUI fetches the checked folder's items
 /// into the shared cache, a completion for a folder the set does not hold is
@@ -308,101 +249,6 @@ fn checking_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
         "the stale completion stored nothing"
     );
     assert_eq!(state.fetching, None, "the live fetch retired its mark");
-}
-
-/// Two checked folders fetch one at a time and merge (2.6, design D3, D4): the
-/// first uncached target's fetch runs while `fetching` names it, the second
-/// starts only after the first lands, and the list is both folders' items
-/// de-duplicated by id and sorted by date added, newest first.
-#[test]
-fn two_checked_feed_folders_fetch_in_turn_and_merge_newest_first() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    // One answer per folder, so the two fetches cannot mis-script each other:
-    // the shared item rides both folders' lists.
-    http.respond_when("ParentId=folder-1", 200, FIRST_FOLDER_BODY);
-    http.respond_when("ParentId=folder-2", 200, SECOND_FOLDER_BODY);
-    let mut app = emby_app(&http, "homevideos", FEED_ID, "YouTube");
-    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack.push(level(
-            FEED_ID,
-            "YouTube",
-            vec![
-                folder_item("folder-1", "Channel 1"),
-                folder_item("folder-2", "Channel 2"),
-            ],
-        ));
-    });
-    app.edit_library_for_test(0, |library| {
-        library.feed_home_video = Some(FeedHomeVideoState::default());
-    });
-
-    toggle_folder(&mut app, "folder-1");
-    toggle_folder(&mut app, "folder-2");
-    assert_eq!(
-        app.libs_for_test()[0]
-            .feed_home_video
-            .as_ref()
-            .unwrap()
-            .fetching,
-        Some(FeedHomeVideoSelection::Folder("folder-1".into())),
-        "the first checked folder's fetch runs while the second waits"
-    );
-
-    land(&mut app);
-    assert_eq!(
-        app.libs_for_test()[0]
-            .feed_home_video
-            .as_ref()
-            .unwrap()
-            .fetching,
-        None,
-        "the first fetch retired its mark"
-    );
-    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
-    assert_eq!(
-        app.libs_for_test()[0]
-            .feed_home_video
-            .as_ref()
-            .unwrap()
-            .fetching,
-        Some(FeedHomeVideoSelection::Folder("folder-2".into())),
-        "the second folder's fetch starts once the first lands"
-    );
-    land(&mut app);
-
-    let projection = gui_emby_projection(&mut app, 0);
-    let ids: Vec<&str> = projection.rows.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["vid-new", "vid-shared", "vid-old"],
-        "the merged list is newest first, with the shared item once"
-    );
-    let collections = projection
-        .collections
-        .as_ref()
-        .expect("the feed-group mode carries its collections");
-    let names: Vec<&str> = collections
-        .entries
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        ["Channel 1", "Channel 2"],
-        "the dropdown offers each folder, with no New row"
-    );
-    assert!(
-        collections.entries.iter().all(|entry| entry.checked),
-        "both checked folders' rows are checked"
-    );
-    assert!(!collections.all, "All is not the selection");
-    assert_eq!(
-        projection.collection_names,
-        ["Channel 1", "Channel 2"],
-        "the filter placeholder names the checked folders"
-    );
 }
 
 /// The select action stores the picked row and ignores a stale id (row 8.1):

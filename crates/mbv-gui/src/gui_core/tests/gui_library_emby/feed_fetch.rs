@@ -1,26 +1,35 @@
-//! Tests of the GUI Library's Emby feed-group fetch path (gui-collection-
-//! dropdown design D2, D3): a painted frame's claim does not block the saved
-//! folder set, and a failed folder fetch retries on a user press alone. The
-//! Emby boundary is the in-memory mock transport, so no request leaves the
-//! process and no worker outlives the assertion.
+//! Tests of the GUI Library's feed-group tree load path (change
+//! `homevideos-grouped-tree-view` design D5): a feed-view library loads no
+//! group's videos until the user opens that group, and a group whose fetch
+//! failed retries on reopening alone. The Emby boundary is the in-memory mock
+//! transport, so no request leaves the process and no worker outlives the
+//! assertion.
 
 use super::*;
 
 use mbv_client_core::state::events::PendingSeriesLanding;
 
-/// A painted frame does not defeat the saved folder set (gui-collection-
-/// dropdown design D2, D3): the shown pass claims the library's fetched
-/// results without storing a selection, so the launch restore still installs
-/// the saved folders over the painted frame instead of opening on All.
-#[test]
-fn a_shown_pass_before_the_restore_still_restores_the_saved_folder_set() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    let mut app = emby_app(&http, "homevideos", FEED_ID, "YouTube");
+/// The `Incoming` band's row key, as the tree's open control names it.
+const INCOMING_KEY: &str = "emby-feed-group:incoming";
+
+/// A root folder band's row key.
+fn folder_key(id: &str) -> String {
+    format!("emby-feed-group:folder:{id}")
+}
+
+/// The target whose fetch is outstanding, `None` while none is.
+fn fetching_target(app: &App) -> Option<FeedHomeVideoSelection> {
+    app.libs_for_test()[0]
+        .feed_home_video
+        .as_ref()
+        .and_then(|state| state.fetching.clone())
+}
+
+/// A feed-view library whose root listing holds two named folders, with no
+/// group open: the state a destination opens in.
+fn closed_feed_app(http: &MockHttp) -> App {
+    let mut app = emby_app(http, "homevideos", FEED_ID, "YouTube");
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-    // No client: the shown pass claims the library and starts no fetch, so the
-    // test observes the restore alone.
-    app.disconnect_emby_client_for_test();
     app.edit_library_for_test(0, |library| {
         library.nav_stack.push(level(
             FEED_ID,
@@ -34,83 +43,118 @@ fn a_shown_pass_before_the_restore_still_restores_the_saved_folder_set() {
     app.edit_library_for_test(0, |library| {
         library.feed_home_video = Some(FeedHomeVideoState::default());
     });
+    app
+}
 
-    crate::gui_core::test_support::ensure_gui_destination(
-        &mut app,
-        GuiDestinationKind::Library { lib_idx: 0 },
+/// Open the library as the tab's activation does (the root listing) and run
+/// the destination's load pass: the state a painted frame leaves.
+fn open_and_land_root_listing(app: &mut App) {
+    gui_emby_open(app, 0);
+    land_root_listing(app);
+    ensure_gui_destination(app, GuiDestinationKind::Library { lib_idx: 0 });
+}
+
+/// A feed-view library whose every group is closed loads no group's videos
+/// (change `homevideos-grouped-tree-view` design D5): the open loads the root
+/// folder listing and its counts alone, which the closed folder bands read, so
+/// no `All` list and no folder list is fetched and no fetch is outstanding.
+#[test]
+fn a_closed_feed_tree_fetches_no_groups_videos() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_repeated(200, VIDEO_BODY, 6);
+    let mut app = closed_feed_app(&http);
+
+    open_and_land_root_listing(&mut app);
+
+    assert!(
+        fetching_target(&app).is_none(),
+        "no group's fetch is outstanding while every group is closed"
     );
     assert!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .emby_libs
-            .get(&0)
-            .is_some_and(|stored| stored.feed_claim.is_some())),
-        "the shown pass claims the library's fetched results"
+        checked_folder_ids(&app, "folder-1").is_empty(),
+        "a closed folder band loads no folder list"
     );
-
-    let core =
-        crate::gui_core::GuiCore::new(std::mem::replace(&mut app, mbv_client_core::handoff_app()));
-    let mut state = core.gui_launch_state();
-    app = core.into_app();
-    let destination = state.destination.clone();
-    state.collections = vec![mbv_config::GuiDestinationCollections {
-        destination: destination.clone(),
-        target: mbv_config::GuiLaunchCollectionTarget::EmbyFeed,
-        group_ids: vec!["folder-2".to_string()],
-        order: None,
-        picks: Vec::new(),
-    }];
-
-    assert!(crate::gui_core::test_support::restore_launch_collections(
-        &mut app,
-        &state,
-        &destination
-    ));
-
-    let stored = crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.emby_feed_sets
-            .get(&0)
-            .cloned()
-            .expect("the saved folder set installed over the painted frame")
-    });
-    assert_eq!(
-        stored.set.checked_keys(),
-        ["folder-2".to_string()].as_slice(),
-        "the destination opens on the saved folder, not on All"
+    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
+    assert!(
+        !state.items.contains_key(&FeedHomeVideoSelection::All),
+        "the All list loads only when Incoming opens"
     );
 }
 
-/// A failed folder fetch retries on a user press and not on a repaint
-/// (gui-collection-dropdown design D3, scenario "A failed collection is
-/// fetched again on a press"): the failed target retires its in-flight mark
-/// and keeps a terminal failure mark, so the shown pass offers no request for
-/// it while a press clears the mark and requests it again.
+/// Opening `Incoming` fetches the library's `All` list and nothing else
+/// (design D5): the band's own target is the one fetch the open starts.
 #[test]
-fn a_failed_feed_folder_fetch_retries_on_a_press_and_not_on_a_repaint() {
+fn opening_incoming_fetches_the_all_list_alone() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    // The first checked folder's fetch fails, so the press's retry is the one
-    // request the count can see; the second folder answers.
-    http.respond_when("ParentId=folder-1", 500, "");
-    http.respond_when("ParentId=folder-2", 200, VIDEO_BODY);
-    let mut app = emby_app(&http, "homevideos", FEED_ID, "YouTube");
-    app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
-    app.edit_library_for_test(0, |library| {
-        library.nav_stack.push(level(
-            FEED_ID,
-            "YouTube",
-            vec![
-                folder_item("folder-1", "Channel 1"),
-                folder_item("folder-2", "Channel 2"),
-            ],
-        ));
-    });
-    app.edit_library_for_test(0, |library| {
-        library.feed_home_video = Some(FeedHomeVideoState::default());
-    });
+    http.respond_repeated(200, VIDEO_BODY, 6);
+    let mut app = closed_feed_app(&http);
+    open_and_land_root_listing(&mut app);
 
-    toggle_folder(&mut app, "folder-1");
-    land(&mut app);
-    let fetched = http.request_count();
+    open_feed_group(&mut app, INCOMING_KEY);
+
+    assert_eq!(
+        fetching_target(&app),
+        Some(FeedHomeVideoSelection::All),
+        "the Incoming band's open starts the All fetch"
+    );
+    land_until_fetched(&mut app);
+    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
+    assert!(
+        state.items.contains_key(&FeedHomeVideoSelection::All),
+        "the All list landed"
+    );
+    assert!(
+        checked_folder_ids(&app, "folder-1").is_empty(),
+        "a folder band stays unloaded while Incoming is the open group"
+    );
+}
+
+/// Opening a folder band fetches that folder's list and nothing else (design
+/// D5): the folder the band names is the one target its open loads.
+#[test]
+fn opening_a_folder_band_fetches_that_folders_list_alone() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_repeated(200, VIDEO_BODY, 6);
+    let mut app = closed_feed_app(&http);
+    open_and_land_root_listing(&mut app);
+
+    open_feed_group(&mut app, &folder_key("folder-1"));
+
+    assert_eq!(
+        fetching_target(&app),
+        Some(FeedHomeVideoSelection::Folder("folder-1".to_string())),
+        "the folder band's open starts that folder's fetch"
+    );
+    land_until_fetched(&mut app);
+    assert_eq!(
+        checked_folder_ids(&app, "folder-1"),
+        vec!["vid-1"],
+        "the folder's items landed"
+    );
+    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
+    assert!(
+        !state.items.contains_key(&FeedHomeVideoSelection::All),
+        "the All list stays unloaded while a folder band is the open group"
+    );
+}
+
+/// A group whose fetch failed retries when the user opens it again, and never
+/// on a repaint (design D5): the open clears the group's terminal failure mark,
+/// while the painting pass keeps honouring it.
+#[test]
+fn a_failed_group_fetch_retries_on_reopen_and_not_on_a_repaint() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("ParentId=folder-1", 500, "");
+    let mut app = closed_feed_app(&http);
+    open_and_land_root_listing(&mut app);
+
+    open_feed_group(&mut app, &folder_key("folder-1"));
+    land_until_fetched(&mut app);
+    let failed = http.request_count();
     assert!(
         app.libs_for_test()[0]
             .feed_home_video
@@ -119,22 +163,24 @@ fn a_failed_feed_folder_fetch_retries_on_a_press_and_not_on_a_repaint() {
         "the failed fetch retired its in-flight mark"
     );
 
-    crate::gui_core::test_support::ensure_gui_destination(
-        &mut app,
-        GuiDestinationKind::Library { lib_idx: 0 },
-    );
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
     assert_eq!(
         http.request_count(),
-        fetched,
-        "a repaint issues no request for the failed folder"
+        failed,
+        "a repaint issues no request for the failed group"
     );
 
-    toggle_folder(&mut app, "folder-2");
-    land(&mut app);
+    open_feed_group(&mut app, &folder_key("folder-1"));
+    assert_eq!(
+        fetching_target(&app),
+        Some(FeedHomeVideoSelection::Folder("folder-1".to_string())),
+        "reopening the failed group starts its fetch again"
+    );
+    land_until_fetched(&mut app);
     assert_eq!(
         http.request_count(),
-        fetched + 1,
-        "the press requests the failed folder again"
+        failed + 1,
+        "the reopened group's fetch was the one request the reopen issued"
     );
 }
 

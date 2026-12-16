@@ -92,8 +92,8 @@ impl GuiCollectionSite for GuiFeedsCollectionSite {
         super::feeds_projection::feeds_subscriptions(app)
     }
 
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        &gui.feeds_selection.selection.set
+    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet> {
+        Cow::Borrowed(&gui.feeds_selection.selection.set)
     }
 
     fn has_stored_selection(&self, gui: &GuiClientState) -> bool {

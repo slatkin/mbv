@@ -29,6 +29,8 @@ impl GuiCore {
         // the reset is presentation only, and no refetch follows it, as the
         // TUI's reset keeps its fetched content too.
         self.gui.clear_all_destination_selections();
+        self.gui.emby_feed_open_groups.clear();
+        self.gui.emby_feed_windows.clear();
         self.gui.home_selection.clear();
         self.gui.shows_open_sections.clear();
         self.gui.favourites_picks.clear();

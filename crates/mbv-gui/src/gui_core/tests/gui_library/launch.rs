@@ -90,7 +90,12 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
             state.feeds_selection.selection = selection;
         }
         GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            state.emby_feed_sets.insert(*lib_idx, selection);
+            // The feed-group tree keeps one open group, so a saved selection
+            // seeds that group: the last key the set names.
+            let group = keys
+                .last()
+                .map(|key| crate::gui_core::GuiEmbyFeedGroup::Folder((*key).to_string()));
+            state.emby_feed_open_groups.insert(*lib_idx, group);
         }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => {
             state.emby_library_sets.insert(*lib_idx, selection);
@@ -110,12 +115,17 @@ fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiColl
             .set
             .clone(),
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
-        GuiCollectionTarget::EmbyFeed(lib_idx) => state
-            .emby_feed_sets
-            .get(lib_idx)
-            .expect("the set was restored")
-            .set
-            .clone(),
+        GuiCollectionTarget::EmbyFeed(lib_idx) => {
+            // The feed-group tree's one open group is the destination's
+            // selection: the open folder is the checked key, and a category
+            // group — or a closed tree — is All.
+            match state.emby_feed_open_groups.get(lib_idx) {
+                Some(Some(crate::gui_core::GuiEmbyFeedGroup::Folder(id))) => {
+                    GuiCollectionSet::Checked(vec![id.clone()])
+                }
+                _ => GuiCollectionSet::ALL,
+            }
+        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => state
             .emby_library_sets
             .get(lib_idx)
@@ -149,7 +159,7 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 )]
 #[case::emby_feed(
     GuiCollectionTarget::EmbyFeed(0),
-    &["folder-b", "folder-a"],
+    &["folder-b"],
     Some((GuiSortTarget::Library(0), GuiListSort::Oldest))
 )]
 fn a_saved_checked_set_restores_as_saved(

@@ -7,6 +7,7 @@
 //! The site reads the core's destination mapping for its member catalog and
 //! the GUI's own state for the stored set, so it adds no cache of its own.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mbv_client_core::App;
@@ -48,10 +49,12 @@ impl GuiCollectionSite for GuiEmbyAggregateCollectionSite {
         aggregate::member_scopes(app, self.0)
     }
 
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        gui.emby_library_sets
-            .get(&self.0)
-            .map_or(&GuiCollectionSet::ALL, |stored| &stored.set)
+    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet> {
+        Cow::Borrowed(
+            gui.emby_library_sets
+                .get(&self.0)
+                .map_or(&GuiCollectionSet::ALL, |stored| &stored.set),
+        )
     }
 
     fn has_stored_selection(&self, gui: &GuiClientState) -> bool {

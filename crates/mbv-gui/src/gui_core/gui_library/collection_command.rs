@@ -84,8 +84,9 @@ pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The destination's stored set (design D1): the raw entry the effective
     /// set retains against the catalog. All's site borrows
     /// [`GuiCollectionSet::ALL`], so a library without a stored entry never
-    /// clones a default. The set lives in the Client's own state.
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet;
+    /// clones a default. The set lives in the Client's own state; a site whose
+    /// selection is no stored set of its own derives it, and returns it owned.
+    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet>;
 
     /// Whether the session has changed this destination's collection state
     /// (design D10): a launch restore never overwrites a choice the session
@@ -122,13 +123,20 @@ pub(in crate::gui_core::gui_library) trait GuiCollectionSite {
     /// The effective selection the destination paints (design D1): the stored
     /// set retained against the catalog. A set nothing drops is returned
     /// borrowed, so a per-frame reader clones nothing. The borrow is the
-    /// `App`'s alone, so the caller's site value need not outlive it.
+    /// `App`'s or the stored set's alone, so the caller's site value need not
+    /// outlive it.
     fn effective_set<'a>(
         &self,
         app: &'a App,
         gui: &'a GuiClientState,
     ) -> Cow<'a, GuiCollectionSet> {
-        self.stored_set(gui).effective(self.present(app))
+        let present = self.present(app);
+        match self.stored_set(gui) {
+            Cow::Borrowed(stored) => stored.effective(present),
+            // A derived set holds no borrow to keep, so its retention returns
+            // the value it owns.
+            Cow::Owned(stored) => Cow::Owned(stored.effective(present).into_owned()),
+        }
     }
 }
 

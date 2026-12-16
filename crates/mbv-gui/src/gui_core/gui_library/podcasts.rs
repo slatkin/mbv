@@ -87,10 +87,12 @@ impl GuiCollectionSite for GuiPodcastsCollectionSite {
         super::podcasts_projection::podcast_shows(app, self.0)
     }
 
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        gui.podcast_libs
-            .get(&self.0)
-            .map_or(&GuiCollectionSet::ALL, |stored| &stored.selection.set)
+    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> Cow<'a, GuiCollectionSet> {
+        Cow::Borrowed(
+            gui.podcast_libs
+                .get(&self.0)
+                .map_or(&GuiCollectionSet::ALL, |stored| &stored.selection.set),
+        )
     }
 
     fn has_stored_selection(&self, gui: &GuiClientState) -> bool {

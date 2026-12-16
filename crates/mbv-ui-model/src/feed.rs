@@ -22,6 +22,44 @@ pub enum FeedHomeVideoTarget<'a> {
     All,
     Folder(&'a str),
 }
+
+/// The rolling window a feed home-video group view's `Incoming` group covers
+/// (change `homevideos-grouped-tree-view` design D3): the videos whose added
+/// date falls inside the last seven, fourteen, or thirty days.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IncomingWindow {
+    /// The last seven days: the window a destination starts on.
+    #[default]
+    Days7,
+    /// The last fourteen days.
+    Days14,
+    /// The last thirty days.
+    Days30,
+}
+
+/// The seconds one day covers: the unit [`IncomingWindow`]'s durations count.
+const SECONDS_PER_DAY: u64 = 86_400;
+
+impl IncomingWindow {
+    /// How many seconds the window covers.
+    #[must_use]
+    pub fn secs(self) -> u64 {
+        match self {
+            Self::Days7 => 7 * SECONDS_PER_DAY,
+            Self::Days14 => 14 * SECONDS_PER_DAY,
+            Self::Days30 => 30 * SECONDS_PER_DAY,
+        }
+    }
+
+    /// Whether a video added at `added_secs` falls inside the window as the
+    /// clock reading `now_secs` measures it (design D3): the age saturates, so
+    /// a slightly future-dated server timestamp stays included instead of
+    /// underflowing.
+    #[must_use]
+    pub fn is_within_window(self, now_secs: u64, added_secs: u64) -> bool {
+        now_secs.saturating_sub(added_secs) <= self.secs()
+    }
+}
 #[derive(Clone, Debug, Default)]
 pub struct FeedHomeVideoState {
     /// The selection whose items the view paints; the key into `items` and

@@ -161,6 +161,18 @@ pub(crate) fn ensure_gui_destination(app: &mut App, kind: crate::gui_core::GuiDe
     with_stub_gui(app, |core| core.ensure_gui_destination(kind));
 }
 
+/// Open one category band of a feed-view library's tree over a stub `App` a
+/// test holds: the `OpenCollection` act the window's open control sends,
+/// resolved by the destination's own resolver (change
+/// `homevideos-grouped-tree-view` design D5).
+#[cfg(test)]
+pub(crate) fn open_feed_group(app: &mut App, key: &str) {
+    let act = crate::bridge::intent::GuiListAct::OpenCollection(Some(
+        crate::bridge::frame::list::GuiRowKey::new(key),
+    ));
+    with_stub_gui(app, |core| core.resolve_library_list(&act));
+}
+
 /// One destination's projection over a stub `App` a test holds.
 #[cfg(test)]
 pub(crate) fn gui_audiobooks_projection(

@@ -184,8 +184,14 @@ fn the_layout_act_writes_only_the_destinations_layout() {
         },
     );
     stub_gui_state(|gui| {
-        gui.emby_feed_sets.entry(0).or_default().set =
-            GuiCollectionSet::Checked(vec![CHANNEL.to_string()]);
+        // The feed-group tree's one open group is the destination's collection
+        // selection: an open folder paints that folder checked.
+        gui.emby_feed_open_groups.insert(
+            0,
+            Some(crate::gui_core::GuiEmbyFeedGroup::Folder(
+                CHANNEL.to_string(),
+            )),
+        );
         gui.emby_libs
             .entry(0)
             .or_default()
