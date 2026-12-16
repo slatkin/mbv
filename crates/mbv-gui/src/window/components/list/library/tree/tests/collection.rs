@@ -16,7 +16,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{
     GuiChoiceKey, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
-    GuiRowKey, GuiRowRole,
+    GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -413,6 +413,10 @@ fn a_restored_nested_selection_opens_its_collection_and_artist_once() {
     );
 }
 
+/// The width the band's fixture paints its row at, in logical pixels: the
+/// `400` its viewport names, which the band's row spans.
+const BAND_WIDTH_PX: f32 = 400.0;
+
 /// The band's row: an open Shows section carrying its count, as the projection
 /// mints one.
 fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
@@ -428,10 +432,34 @@ fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
     ListRow::from_frame(frame, TreeExtra::None)
 }
 
+/// The band's row offering both an inline switch and the hover toggle (change
+/// `homevideos-grouped-tree-view` design D4): the one band that shares its box
+/// with another control.
+fn switch_band_row() -> ListRow<GuiRowKey, TreeExtra> {
+    let mut frame = role_row("Recent", GuiRowRole::Collection, 0, true);
+    frame.switch = Some(GuiRowSwitchFrame {
+        label: "Recent".to_owned(),
+        options: ["7d", "14d", "30d"]
+            .into_iter()
+            .map(|window| GuiRowSwitchOptionFrame {
+                key: GuiChoiceKey::new(window),
+                label: window.to_uppercase(),
+                active: window == "7d",
+            })
+            .collect(),
+    });
+    frame.hover_actions = GuiRowActionsFrame {
+        actions: Vec::new(),
+        toggle: true,
+    };
+    ListRow::from_frame(frame, TreeExtra::None)
+}
+
 /// The band's row through the shared row host, with the band painter painting
-/// it: the tree's level, one row inside a box of the band's layout height and
-/// the stylesheet's hover-host positioning rules.
-fn band_root(open: bool) -> Element {
+/// `row`: the tree's level, one row inside a box of the band's layout height and
+/// the stylesheet's hover-host positioning rules. The hover controls paint at
+/// rest here, as a hovered band shows them, so a test can read their box.
+fn band_body(row: ListRow<GuiRowKey, TreeExtra>, open: bool) -> Element {
     let sink = ListSink::new(
         list_id(),
         Callback::new(|_: GuiListIntent| {}),
@@ -446,7 +474,7 @@ fn band_root(open: bool) -> Element {
         div {
             style: "height: {TREE_BAND_ROW_HEIGHT}px;",
             RowHost::<TreeExtra> {
-                row: band_row(),
+                row,
                 state: RowState {
                     open: Some(open),
                     ..RowState::default()
@@ -458,13 +486,29 @@ fn band_root(open: bool) -> Element {
     }
 }
 
+/// The band's plain row as its root: the host's `open` prop.
+fn band_root(open: bool) -> Element {
+    band_body(band_row(), open)
+}
+
+/// The band's row offering a switch as its root.
+fn switch_band_root(open: bool) -> Element {
+    band_body(switch_band_row(), open)
+}
+
 /// The painted band, after its first build settled and laid out.
 fn band_document(open: bool) -> DioxusDocument {
+    band_document_of(band_root, open)
+}
+
+/// The band the `root` component paints, after its first build settled and laid
+/// out.
+fn band_document_of(root: fn(bool) -> Element, open: bool) -> DioxusDocument {
     let config = DocumentConfig {
         viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
         ..DocumentConfig::default()
     };
-    let mut doc = DioxusDocument::new(VirtualDom::new_with_props(band_root, open), config);
+    let mut doc = DioxusDocument::new(VirtualDom::new_with_props(root, open), config);
     doc.initial_build();
     doc.lay_out();
     doc
@@ -549,6 +593,35 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         (button_y, button_h),
         (2.0, TREE_BAND_ROW_HEIGHT - 2.0),
         "the raised band did not sit below its 2 px top gap"
+    );
+    // A band with no switch keeps its control at the row's own trailing end.
+    let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
+    assert_eq!(
+        actions_x + actions_w,
+        BAND_WIDTH_PX,
+        "the band's hover control did not reach its own trailing end"
+    );
+}
+
+/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a band
+/// that offers both an inline switch and the hover toggle keeps the control
+/// clear of the switch, so the control never covers a switch option and a press
+/// over one stays the option's own `RowChoice` rather than the row's `Toggle`.
+/// The control stops at the row button's box, which is why the band measures no
+/// inset, and the switch keeps its place at the bar's end.
+#[test]
+fn the_band_hover_toggle_clears_its_inline_switch() {
+    let doc = band_document_of(switch_band_root, true);
+    let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
+    let (switch_x, _, switch_w, _) = doc.box_rect("data-row-switch");
+    assert!(
+        actions_x + actions_w <= switch_x,
+        "the band's hover control ended at {} px, past its switch at {switch_x} px",
+        actions_x + actions_w
+    );
+    assert!(
+        switch_x + switch_w <= BAND_WIDTH_PX,
+        "the control pushed the band's switch past the row's end"
     );
 }
 

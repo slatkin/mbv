@@ -382,7 +382,9 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
             choice_sender.send(GuiListAct::RowChoice(choice_row.clone(), choice));
         }),
     };
-    // The band arms no hover control, so its row paints no hover swap either.
+    // The band arms no hover control, so its row paints no hover swap either,
+    // and no control can cover an option of its inline switch: the option under
+    // the pointer is always the option's own press.
     let mut body_row = row;
     body_row.hover_actions = GuiRowActionsFrame {
         actions: Vec::new(),

@@ -13,6 +13,12 @@
 //! controls for no `--row-hover-end` inset: its only control is its
 //! Expand/collapse toggle.
 //!
+//! The hover controls anchor in the row button's own box, not in the host, so a
+//! control at their trailing end stops where the button stops. A band that
+//! shares its bar with an inline switch therefore keeps its control clear of the
+//! switch's options by layout: no inset is measured, and the switch option under
+//! the pointer stays the option's own press.
+//!
 //! Every fact the row paints is data: the neutral row the core minted and the
 //! window's row state. The band paints no rail, no swatch, and no divider. The
 //! fill names the host's `--row-fill`, as every row's does, and the row button
@@ -25,7 +31,7 @@
 //!
 //! A row that offers an inline switch (change `homevideos-grouped-tree-view`
 //! design D4) paints it beside its own button, never inside it: the band's
-//! hover host is one flex bar holding the row button and the segmented control
+//! hover host is one flex bar holding the button's box and the segmented control
 //! as siblings, so a switch option is its own press and the row's toggle keeps
 //! the button's semantics.
 
@@ -79,22 +85,31 @@ const SWITCH_GAP_PX: f32 = 8.0;
 /// mono face, one step under its count.
 const SWITCH_FONT_PX: f32 = 10.0;
 
-/// The band's three outer boxes (design D3, D4): the strip holding the gap
+/// The box the row button paints in, and the one box the shared hover controls
+/// are positioned in: `position: relative` is what anchors them, so their
+/// trailing end is the button's trailing end (design D4).
+const FACE_BOX: &str = "position: relative; height: 100%; box-sizing: border-box;";
+
+/// The band's four outer boxes (design D3, D4): the strip holding the gap
 /// above the band, the hover host that carries the band's raised fill as
-/// `--row-fill`, and the row button that wears the same fill.
+/// `--row-fill`, the button's face box that the hover controls anchor in, and
+/// the row button that wears the same fill.
 struct BandBoxes {
     /// The strip: the gap above the band, in the level's own tone.
     strip: String,
     /// The hover host: the band's fill, and the flex bar a switch shares.
     host: String,
+    /// The button's box, and the containing block of the hover controls.
+    face: String,
     /// The row button: the same fill, so the shared hover veil shows across it.
     button: String,
 }
 
-/// The band's three outer boxes for `fill` (design D3, D4). `bar` is whether
+/// The band's four outer boxes for `fill` (design D3, D4). `bar` is whether
 /// the band splits its box with an inline switch (change
 /// `homevideos-grouped-tree-view` design D4): the host then paints as one flex
-/// bar and the button takes the bar's remaining width.
+/// bar, the face box takes the bar's remaining width, and the button fills the
+/// face box.
 fn band_boxes(fill: &str, bar: bool) -> BandBoxes {
     // The strip (design D4): the 2 px gap above the band in the level's own
     // tone, outside the hover host so the hover host and its hover controls
@@ -112,11 +127,21 @@ fn band_boxes(fill: &str, bar: bool) -> BandBoxes {
     } else {
         row_host_style(fill, 0.0)
     };
+    // The face box (design D4): the button's own box, and the box the shared
+    // hover controls anchor in, so a control at its trailing end stops at the
+    // button's trailing end — clear of a switch beside it, with no measured
+    // inset. A band that shares its bar with a switch makes the box a flex item
+    // of the bar, and the button fills it.
+    let face = if bar {
+        format!("{FACE_BOX} display: flex; align-items: center; flex: 1 1 0%; min-width: 0;")
+    } else {
+        FACE_BOX.to_owned()
+    };
     // The button box (design D4): the band's own fill, carried by the button
     // itself rather than by the box under it, so the shared hover veil keeps
     // showing over the whole band (the stylesheet paints it on the row button)
     // while the band still paints raised. No divider, no rail. A band that
-    // shares its bar with a switch gives the button the rest of the width.
+    // shares its bar with a switch gives the button the rest of the face box.
     let width = if bar {
         " flex: 1 1 0%; min-width: 0; width: auto;"
     } else {
@@ -128,6 +153,7 @@ fn band_boxes(fill: &str, bar: bool) -> BandBoxes {
     BandBoxes {
         strip,
         host,
+        face,
         button,
     }
 }
@@ -157,11 +183,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The band's one flex bar (design D4): a band that offers a switch shares
     // its box between the row button and the control, and every other band
     // keeps the button filling the host.
-    let BandBoxes {
-        strip: strip_style,
-        host: host_style,
-        button: button_style,
-    } = band_boxes(fill, inline_switch.is_some());
+    let boxes = band_boxes(fill, inline_switch.is_some());
 
     // The band box (design D4): the chevron, the label, and the count, on the
     // button's fill. It paints no fill of its own, so the button's fill and the
@@ -213,46 +235,52 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let row_class = face_class(row.expandable);
     rsx! {
         div {
-            style: "{strip_style}",
+            style: "{boxes.strip}",
             div {
                 class: "row-hover-host row-hover-row",
-                style: "{host_style}",
-                button {
-                    "type": "button",
-                    class: "{row_class}",
-                    style: "{button_style}",
-                    onclick: move |event: MouseEvent| press.call(event),
-                    ondoubleclick: move |_| double.call(()),
-                    oncontextmenu: move |event: MouseEvent| context.call(event),
-                    onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
-                    ..row_markers(row, state),
-                    div {
-                        style: "{box_style}",
-                        span {
-                            class: "flex-none",
-                            style: "display: flex; align-items: center;",
-                            "data-band-chevron": "{mark}",
-                            {glyph}
-                        }
-                        Truncate {
-                            text: label.clone(),
-                            class: "min-w-0",
-                            css: label_css,
-                            style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
-                            attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
-                        }
-                        if let Some(count) = count {
+                style: "{boxes.host}",
+                // The button's face box (design D4): the hover controls' own
+                // containing block, so their trailing end is the button's, and
+                // a switch beside the button is never covered by them.
+                div {
+                    style: "{boxes.face}",
+                    button {
+                        "type": "button",
+                        class: "{row_class}",
+                        style: "{boxes.button}",
+                        onclick: move |event: MouseEvent| press.call(event),
+                        ondoubleclick: move |_| double.call(()),
+                        oncontextmenu: move |event: MouseEvent| context.call(event),
+                        onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
+                        ..row_markers(row, state),
+                        div {
+                            style: "{box_style}",
                             span {
                                 class: "flex-none",
-                                style: "{count_css}",
-                                "data-list-trailing": "{count}",
-                                "{count}"
+                                style: "display: flex; align-items: center;",
+                                "data-band-chevron": "{mark}",
+                                {glyph}
+                            }
+                            Truncate {
+                                text: label.clone(),
+                                class: "min-w-0",
+                                css: label_css,
+                                style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
+                                attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
+                            }
+                            if let Some(count) = count {
+                                span {
+                                    class: "flex-none",
+                                    style: "{count_css}",
+                                    "data-list-trailing": "{count}",
+                                    "{count}"
+                                }
                             }
                         }
                     }
+                    {actions}
                 }
                 {inline_switch}
-                {actions}
             }
         }
     }
