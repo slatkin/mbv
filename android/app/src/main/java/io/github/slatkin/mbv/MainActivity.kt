@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var currentSurface: Surface? = null
     private var currentSurfaceSize: Pair<Int, Int>? = null
     private var ctrlClient: CtrlClient? = null
+    private var userInteractionNonce by mutableLongStateOf(0L)
     private var serviceBound: Boolean = false
 
     private val serviceConnection = object : ServiceConnection {
@@ -95,6 +97,7 @@ class MainActivity : ComponentActivity() {
             MbvTheme {
                 MbvApp(
                     ctrlClient = client,
+                    userInteractionNonce = userInteractionNonce,
                     onSurfaceReady = ::onSurfaceReady,
                     onSurfaceResized = ::onSurfaceResized,
                     onSurfaceGone = ::onSurfaceGone,
@@ -102,6 +105,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        userInteractionNonce++
     }
 
     override fun onDestroy() {
@@ -157,6 +165,7 @@ private enum class Destination(val label: String, val icon: ImageVector) {
 @Composable
 private fun MbvApp(
     ctrlClient: CtrlClient,
+    userInteractionNonce: Long,
     onSurfaceReady: (Surface) -> Unit,
     onSurfaceResized: (Int, Int) -> Unit,
     onSurfaceGone: () -> Unit,
@@ -198,6 +207,7 @@ private fun MbvApp(
             PlaybackScreen(
                 status = status,
                 activeSlotId = activeSlotId,
+                userInteractionNonce = userInteractionNonce,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
