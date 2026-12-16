@@ -59,7 +59,7 @@ Other emulator targets and shortcuts:
   ```
 - Inspect Rust logs over ADB:
   ```
-  /opt/android-sdk/platform-tools/adb -e logcat -s mbv
+  /opt/android-sdk/platform-tools/adb -s emulator-5554 logcat -s mbv
   ```
 
 ## Sideload install

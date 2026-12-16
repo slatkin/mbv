@@ -276,25 +276,35 @@ android-emu-apk:
 	cd android && ./gradlew --console=plain :app:assembleDebug
 
 # Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
+# Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected
+# hardware (e.g. Shield TV over Wi-Fi/LAN) as well as emulators.
 android-emu-install: android-emu-apk
-	$(ADB) -e install -r android/app/build/outputs/apk/debug/app-debug.apk
+	@serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+	test -n "$$serial" || { echo "error: no running emulator found (start one with make android-emu-run)"; exit 1; }; \
+	$(ADB) -s "$$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 # Builds the x86_64 debug APK, boots the Android TV AVD if not already running,
 # installs the APK, forwards the mbvd TCP ctrl port (9876), and launches the app.
 android-emu-run: android-emu-apk
-	@if ! $(ADB) devices | grep -q '^emulator-'; then \
-		echo "==> Starting Android TV emulator ($(ANDROID_AVD))..."; \
-		nohup $(EMULATOR) -avd $(ANDROID_AVD) >/dev/null 2>&1 & \
-	fi
-	@echo "==> Waiting for emulator to boot..."
-	@$(ADB) -e wait-for-device
-	@until [ "$$($(ADB) -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do \
+	@serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+	if [ -z "$$serial" ]; then \
+		if ! $(ADB) devices | grep -q '^emulator-'; then \
+			echo "==> Starting Android TV emulator ($(ANDROID_AVD))..."; \
+			nohup $(EMULATOR) -avd $(ANDROID_AVD) >/dev/null 2>&1 & \
+		fi; \
+		echo "==> Waiting for emulator to boot..."; \
+		until [ -n "$$serial" ]; do \
+			sleep 1; \
+			serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+		done; \
+	fi; \
+	until [ "$$($(ADB) -s "$$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do \
 		sleep 1; \
-	done
-	$(ADB) -e install -r android/app/build/outputs/apk/debug/app-debug.apk
-	$(ADB) -e forward tcp:9876 tcp:9876
-	$(ADB) -e shell am force-stop io.github.slatkin.mbv
-	$(ADB) -e shell am start -n io.github.slatkin.mbv/.MainActivity
+	done; \
+	$(ADB) -s "$$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk && \
+	$(ADB) -s "$$serial" forward tcp:9876 tcp:9876 && \
+	$(ADB) -s "$$serial" shell am force-stop io.github.slatkin.mbv && \
+	$(ADB) -s "$$serial" shell am start -n io.github.slatkin.mbv/.MainActivity
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh
