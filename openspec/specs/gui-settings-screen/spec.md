@@ -46,6 +46,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [service-management](../service-management/spec.md)
 - [snapcast-snapclient](../snapcast-snapclient/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
+- [window-video-route](../window-video-route/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
 
 ## Requirements
@@ -852,3 +853,12 @@ Each password or API-key field SHALL have a control that shows or hides the type
 - **GIVEN** the user typed a password on the Emby page
 - **WHEN** the user activates the field's show control
 - **THEN** the field shows the typed text, and a second activation hides it
+
+### Requirement: Video-in-window is not shown in the Settings screen
+
+The Settings screen's `Mpv` section SHALL NOT show a `Video in window` row. The `[mpv] video_in_window` setting SHALL remain persisted in configuration and SHALL be toggled from the Queue header bar instead.
+
+#### Scenario: Opening the Mpv settings section
+
+- **WHEN** the user opens the `Mpv` section of the Settings screen
+- **THEN** no `Video in window` row is shown
