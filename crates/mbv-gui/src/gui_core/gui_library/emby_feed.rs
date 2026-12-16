@@ -34,13 +34,13 @@ use crate::gui_core::gui_client_state::GuiClientState;
 
 /// The `Incoming` band's row key (change `homevideos-grouped-tree-view`
 /// design D2).
-const INCOMING_KEY: &str = "emby-feed-group:incoming";
+pub(in crate::gui_core::gui_library) const INCOMING_KEY: &str = "emby-feed-group:incoming";
 
 /// The `Favourites` band's row key.
-const FAVOURITES_KEY: &str = "emby-feed-group:favourites";
+pub(in crate::gui_core::gui_library) const FAVOURITES_KEY: &str = "emby-feed-group:favourites";
 
 /// The prefix every folder band's row key carries.
-const FOLDER_KEY_PREFIX: &str = "emby-feed-group:folder:";
+pub(in crate::gui_core::gui_library) const FOLDER_KEY_PREFIX: &str = "emby-feed-group:folder:";
 
 /// One top-level category band of a feed-view library's tree (change
 /// `homevideos-grouped-tree-view` design D5): the library's whole recent
@@ -67,6 +67,18 @@ impl GuiEmbyFeedGroup {
                 .strip_prefix(FOLDER_KEY_PREFIX)
                 .filter(|id| !id.is_empty())
                 .map(|id| Self::Folder(id.to_string())),
+        }
+    }
+
+    /// The band's tree row key (change `homevideos-grouped-tree-view` design
+    /// D2): the string the tree's open control names, so the open group and the
+    /// band row it opens are one key.
+    #[must_use]
+    pub fn row_key(&self) -> String {
+        match self {
+            Self::Incoming => INCOMING_KEY.to_owned(),
+            Self::Favourites => FAVOURITES_KEY.to_owned(),
+            Self::Folder(id) => format!("{FOLDER_KEY_PREFIX}{id}"),
         }
     }
 

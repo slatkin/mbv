@@ -165,7 +165,9 @@ const TEXTS: NoticeTexts = NoticeTexts {
 };
 
 /// The plain Emby destination's section frames (design D6, D5): the active
-/// list and the selected row's Hero. The Favourites view paints the shared Favourites list, so this function forwards
+/// list and the selected row's Hero. A feed-view library paints its own tree
+/// (change `homevideos-grouped-tree-view` design D1), which mints the tree list
+/// and its group bands. The Favourites view paints the shared Favourites list, so this function forwards
 /// to that projection. The section's chrome is the Library's, not one
 /// destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
@@ -173,9 +175,9 @@ pub(in crate::gui_core::gui_library) fn section(
     lib_idx: usize,
     label: Option<&str>,
 ) -> Option<GuiLibrarySection> {
-    let projection = core.gui_emby_projection(lib_idx);
     let destination = GuiDestinationKind::Library { lib_idx };
-    if projection.view.is_favourites_view() {
+    if super::super::library_view::paints_favourites(&core.gui, lib_idx) {
+        let projection = core.gui_emby_projection(lib_idx);
         let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Favourites(destination));
         return super::super::favourites::neutral::section(
             projection.favourites.as_ref(),
@@ -185,6 +187,10 @@ pub(in crate::gui_core::gui_library) fn section(
             label,
         );
     }
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return Some(super::feed_tree::section(core, lib_idx, label));
+    }
+    let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
     Some(GuiLibrarySection {
         list: list_frame(lib_idx, &projection, layout, label),

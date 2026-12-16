@@ -17,6 +17,7 @@
 //! `rows` holds one list row's shape: the plain, Favourites, and feed-group row
 //! builders with the item facts and art they read.
 
+mod feed_tree;
 pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
