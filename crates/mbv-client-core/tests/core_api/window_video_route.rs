@@ -11,13 +11,14 @@ use std::sync::mpsc;
 
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{
-    App, WindowVideoCoreRequest, inject_local_events,
+    App, LocalPlaybackTarget, WindowVideoCoreRequest, inject_local_events,
     make_local_daemon_app_stub_with_cmd_rx_and_compat,
 };
-use mbv_ctrl::player::PlayerEvent;
+use mbv_ctrl::player::{PlayerEvent, PlayerStatus};
 use mbv_ctrl::{
     CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlCompatibility,
 };
+use mbv_queue::{QueueLineage, QueueSource};
 
 /// An `App` attached to a local Owner that advertises (`true`) or hides
 /// (`false`) `window-video-route` and `window-video-handoff`, over the command
@@ -37,6 +38,42 @@ fn app_attached_to_owner(route: bool, handoff: bool) -> (App, mpsc::Receiver<Ctr
 /// Assert the Owner received nothing more on its command channel.
 fn assert_no_further_command(cmd_rx: &mpsc::Receiver<CtrlCmd>) {
     assert!(matches!(cmd_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+}
+
+/// The Owner's report for a run playing a video with mute `muted`, run
+/// generation `generation`.
+fn running_video(muted: bool, generation: u64) -> mbv_ctrl::UnifiedQueueStateData {
+    mbv_ctrl::UnifiedQueueStateData {
+        queue: None,
+        start_slot: None,
+        status: PlayerStatus {
+            active: true,
+            video_height: 1080,
+            muted,
+            sequence_generation: generation,
+            ..PlayerStatus::default()
+        },
+        slots: Vec::new(),
+        active_slot: None,
+        revision: 1,
+        source: QueueSource::Remote,
+        lineage: QueueLineage::default(),
+        in_flight_transition: None,
+        queued_latest_transition: None,
+    }
+}
+
+/// Deliver one Owner report through the injected local link, as the drain sees
+/// it.
+fn report_status(
+    app: &mut App,
+    events: &mpsc::Sender<PlayerEvent>,
+    state: mbv_ctrl::UnifiedQueueStateData,
+) {
+    events
+        .send(PlayerEvent::UnifiedQueueUpdated(Box::new(state)))
+        .expect("the fixture's event channel is open");
+    app.drain_player_event();
 }
 
 /// The toggle flips the `[mpv] video_in_window` flag and persists it, so the
@@ -136,6 +173,37 @@ fn a_window_without_the_route_is_sent_no_no_op_switch() {
 
     assert!(app.video_in_window());
     assert!(!app.window_video_route_available());
+    assert_no_further_command(&cmd_rx);
+}
+
+/// Contract: spec `window-video-route` — the switch preserves mute, so a mute
+/// this Client never asked for (set in the `mpv` window, or by an Emby remote
+/// that reached the Owner directly) survives it. The Client takes the outgoing
+/// run's mute as its own, and the replacement run's report is answered with no
+/// `SetMute`, which would undo the mute the new run starts with (review
+/// finding 2).
+#[test]
+fn the_switch_keeps_the_mute_the_outgoing_run_plays_with() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, cmd_rx) = app_attached_to_owner(true, true);
+    app.set_window_video_route_offer(true);
+    let events = inject_local_events(&mut app);
+    report_status(&mut app, &events, running_video(true, 3));
+    // The reconcile's push for the running video is setup noise: this test
+    // reads the toggle's own traffic.
+    while cmd_rx.try_recv().is_ok() {}
+
+    app.toggle_video_in_window();
+    report_status(&mut app, &events, running_video(true, 4));
+
+    assert!(
+        LocalPlaybackTarget::displayed_mute(&app),
+        "the GUI keeps the mute the switch carried"
+    );
+    assert!(matches!(
+        cmd_rx.try_recv(),
+        Ok(CtrlCmd::WindowVideoRouteSwitch { in_window: true })
+    ));
     assert_no_further_command(&cmd_rx);
 }
 

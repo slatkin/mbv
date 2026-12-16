@@ -133,10 +133,33 @@ impl App {
         // The switch states the route the toggle just asked for, so it is the
         // route position the link now holds: the next tick sends nothing.
         let in_window = cfg.video_in_window;
+        self.adopt_handoff_mute();
+        let Some(owner) = self.local_owner_link() else {
+            return;
+        };
         // A closed channel keeps the state, so the next tick tries again.
         if owner.remote().send_window_video_route_switch(in_window) {
             self.window_video.route_offer.sent = Some((connection, in_window));
         }
+    }
+
+    /// Adopt the mute the switch carries to the replacement run (spec
+    /// `window-video-route`: the switch preserves mute, review finding 2).
+    ///
+    /// The replacement run starts with the outgoing run's mute, and that mute
+    /// can be one this Client never asked for: set in an external `mpv` window,
+    /// or by an Emby remote that reached the Owner directly. Taking it here
+    /// keeps `reconcile_owner_mute` agreeing with the value the new run carries,
+    /// where pushing `mute_on` would undo the mute the switch has to preserve
+    /// (invariant 42). Nothing plays means nothing is handed off, so nothing is
+    /// adopted.
+    fn adopt_handoff_mute(&mut self) {
+        let status = self.local_queue_player().status_snapshot();
+        if !status.active || status.muted == self.mute_on {
+            return;
+        }
+        self.mute_on = status.muted;
+        self.save_prefs();
     }
 
     /// Report whether this Client's window can host the mpv core of a video
