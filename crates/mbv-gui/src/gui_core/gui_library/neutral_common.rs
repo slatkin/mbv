@@ -93,6 +93,7 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+        switch: None,
     }
 }
 

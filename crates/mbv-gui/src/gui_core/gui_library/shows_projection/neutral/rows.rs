@@ -127,6 +127,7 @@ fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) 
             actions: Vec::new(),
             toggle: true,
         },
+        switch: None,
     }
 }
 
@@ -156,6 +157,7 @@ fn spacer_row() -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+        switch: None,
     }
 }
 
@@ -272,6 +274,7 @@ fn series_row(
             ],
             toggle: expandable,
         },
+        switch: None,
     }
 }
 
@@ -312,6 +315,7 @@ fn season_row(
             ],
             toggle: expandable,
         },
+        switch: None,
     }
 }
 
@@ -360,6 +364,7 @@ fn tree_episode_row(
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
+        switch: None,
     }
 }
 
@@ -398,5 +403,6 @@ fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
             },
             toggle: false,
         },
+        switch: None,
     }
 }
