@@ -24,8 +24,8 @@
 
 ## 5. Documentation and Final Verification
 
-- [ ] 5.1 Document the GUI tooltip framework (`data-tooltip`, `TooltipStore`, `TooltipMachine`, `TooltipLayer`, and the compile-time icon contract) in `docs/architecture/gui-client.md` and verify `make docs-links` passes.
-- [ ] 5.2 Run `make gui-css`, `make format`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`, and `make check-code-file-lines`, and confirm with `rg` that no dead `title:` attributes on GUI controls or `[data-tip-host]` rules remain in `crates/mbv-gui`.
+- [x] 5.1 Document the GUI tooltip framework (`data-tooltip`, `TooltipStore`, `TooltipMachine`, `TooltipLayer`, and the compile-time icon contract) in `docs/architecture/gui-client.md` and verify `make docs-links` passes.
+- [x] 5.2 Run `make gui-css`, `make format`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`, and `make check-code-file-lines`, and confirm with `rg` that no dead `title:` attributes on GUI controls or `[data-tip-host]` rules remain in `crates/mbv-gui`.
 
 ## Workflow follow-up
 
