@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::host::{RowHandlers, heading, row_body};
 use crate::window::components::list::sink::RowSender;
@@ -206,7 +206,8 @@ pub(super) struct BandWiring<'a> {
     pub total: f32,
     /// The list's scroll store, which the band's wheel and press write.
     pub store: Signal<ListScroll>,
-    /// The list's sink: a pinned row's press sends its `Toggle` through it.
+    /// The list's sink: a pinned row's press sends its `Toggle`, and an
+    /// option of its inline switch its `RowChoice`, through it.
     pub sender: RowSender,
     /// The window's pick, which fills the row it names.
     pub pick: Option<GuiRowKey>,
@@ -320,7 +321,8 @@ pub(super) struct PinnedRowProps {
     /// The list's scroll position, whose measured viewport the press holds its
     /// offset inside.
     pub view: ListScroll,
-    /// The list's sink: the press sends its `Toggle` through it.
+    /// The list's sink: the press sends its `Toggle`, and an option of the
+    /// row's inline switch its `RowChoice`, through it.
     pub sender: RowSender,
     /// The band's one cursor reveal: no pinned row is a cursor.
     pub reveal: Signal<Option<Event<MountedData>>>,
@@ -329,10 +331,13 @@ pub(super) struct PinnedRowProps {
 /// One pinned row (`tree-accordion-library-roots` design D3, D4): the row as the
 /// list paints it, wrapped in the band's press target alone.
 ///
-/// A press closes the node and puts its row under its own pinned headers; it
-/// sends no `Press`, so nothing is picked and the Hero stays. It takes no
-/// double-click and no menu, and the band arms no drag. A pinned letter heading
-/// takes no press at all, as the list's own heading takes none.
+/// A press on a category row scrolls its own band back under the pinned headers
+/// and leaves the category open (change `homevideos-grouped-tree-view` design
+/// D4); every other press closes the node and puts its row under its own pinned
+/// headers. Neither sends a `Press`, so nothing is picked and the Hero stays. A
+/// pinned row takes no double-click and no menu, and the band arms no drag. A
+/// pinned letter heading takes no press at all, as the list's own heading takes
+/// none.
 #[component]
 pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
     let PinnedRowProps {
@@ -348,10 +353,19 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         reveal,
     } = props;
     let pressed = row.key.clone();
+    let choice_row = row.key.clone();
+    let choice_sender = sender.clone();
+    // A pinned category band stays open (change `homevideos-grouped-tree-view`
+    // design D4): its press scrolls its own row back under the band and sends
+    // no `Toggle`, so the category it heads stays where the jump lands. Every
+    // other pinned row closes, and its act goes first, so the rows the close
+    // drops are already gone when the list settles the row under its
+    // ancestors.
+    let category = row.role == GuiRowRole::Collection;
     let press = Callback::new(move |_event: MouseEvent| {
-        // The act first, so the rows the close drops are already gone when the
-        // list settles the row under its ancestors.
-        sender.send(GuiListAct::Toggle(pressed.clone(), false));
+        if !category {
+            sender.send(GuiListAct::Toggle(pressed.clone(), false));
+        }
         set_scroll_top(
             store,
             clamp_scroll_top_to(total, top - above, view.viewport_height),
@@ -361,6 +375,12 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         press,
         double: Callback::new(|()| {}),
         context: Callback::new(|_event: MouseEvent| {}),
+        // A pinned row's inline switch sends its choice as the list's does
+        // (design D4), so the same control answers the same way inline and
+        // while pinned.
+        row_choice: Callback::new(move |choice: GuiChoiceKey| {
+            choice_sender.send(GuiListAct::RowChoice(choice_row.clone(), choice));
+        }),
     };
     // The band arms no hover control, so its row paints no hover swap either.
     let mut body_row = row;

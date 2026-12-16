@@ -50,7 +50,7 @@ mod tests;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiPressMode;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::cursor_reveal::cursor_reveal;
@@ -326,12 +326,13 @@ fn flat<Extra: RowExtra>(
     }
 }
 
-/// The row's acts (design D7): a press, a double-click, and a right-press. A
-/// tree parent's double-click toggles it; every other row's activates it. A
-/// right-press picks the row as a press does and opens its menu, which the core
-/// resolves — the window keeps the pointer point the popover paints at, because
-/// the core never sees a coordinate. A collection row's right-press is no
-/// gesture at all: it opens no menu (design D5).
+/// The row's acts (design D7): a press, a double-click, a right-press, and the
+/// choice its inline switch sends. A tree parent's double-click toggles it;
+/// every other row's activates it. A right-press picks the row as a press does
+/// and opens its menu, which the core resolves — the window keeps the pointer
+/// point the popover paints at, because the core never sees a coordinate. A
+/// collection row's right-press is no gesture at all: it opens no menu (design
+/// D5).
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
     /// The row's press: it picks the row, in the selection the click's
@@ -341,10 +342,14 @@ pub struct RowHandlers {
     pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
     pub context: Callback<MouseEvent>,
+    /// The choice one option of the row's inline switch sends (change
+    /// `homevideos-grouped-tree-view` design D4): the row's key is already
+    /// named, so a painter hands it only the option's key.
+    pub row_choice: Callback<GuiChoiceKey>,
 }
 
 impl RowHandlers {
-    /// The row's three acts, each stamped with the list and the core's row key.
+    /// The row's four acts, each stamped with the list and the core's row key.
     pub fn new<Extra: RowExtra>(
         row: &ListRow<GuiRowKey, Extra>,
         state: RowState,
@@ -357,6 +362,8 @@ impl RowHandlers {
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
+        let choice_sender = sender.clone();
+        let choice_key = key.clone();
         let anchor = try_consume_context::<MenuAnchor>();
         Self {
             press: press(sender, key.clone()),
@@ -383,6 +390,12 @@ impl RowHandlers {
                     anchor.open(f32_from_f64(coordinates.x), f32_from_f64(coordinates.y));
                 }
                 context_sender.send(crate::bridge::intent::GuiListAct::Menu(key.clone()));
+            }),
+            row_choice: Callback::new(move |choice: GuiChoiceKey| {
+                choice_sender.send(crate::bridge::intent::GuiListAct::RowChoice(
+                    choice_key.clone(),
+                    choice,
+                ));
             }),
         }
     }
