@@ -52,6 +52,7 @@ pub(super) fn resolve(frame: &GuiSearchProjection, act: &GuiListAct) -> Option<G
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
         // The results are no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
     }

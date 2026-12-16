@@ -289,7 +289,27 @@ fn write_act(
             reset_scroll_top(states.store(id));
             None
         }
-        _ => None,
+        // The remaining acts write no window list state here: a double-click, a
+        // row menu, a hover control, a switch option, a rename draft, and a
+        // header refresh are the core's to resolve; a reorder and a cross-list
+        // drop are the drag session's; the open-collection report is this
+        // match's answer, never its input; the tree paints no dropdown and no
+        // List layout; and the rows-in-view and open-parent reports belong to
+        // LIST BASE.
+        GuiListAct::Activate(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::Menu(..)
+        | GuiListAct::RowAction(..)
+        | GuiListAct::RowChoice(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::Drop(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::Layout(_)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::Header(_) => None,
     }
 }
 
