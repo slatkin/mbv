@@ -162,6 +162,14 @@ impl Measure {
         layout.break_all_lines(Some(width));
         layout.lines().count()
     }
+
+    /// The size of the box `text` lays out at `style`: on one line when
+    /// `max_width` is `None`, else wrapped within `max_width` CSS pixels.
+    fn text_box(&mut self, text: &str, style: &TextStyle, max_width: Option<f32>) -> (f32, f32) {
+        let mut layout = self.builder(text, style).build(text);
+        layout.break_all_lines(max_width);
+        (layout.width(), layout.height())
+    }
 }
 
 /// The seven bundled face files (D11), as `net.rs` serves them.
@@ -187,6 +195,23 @@ pub fn text_width(text: &str, style: &TextStyle) -> f32 {
         .lock()
         .expect("the measure is not poisoned")
         .width(text, style)
+}
+
+/// The size of the box `text` lays out at `style`, in CSS pixels: `(width,
+/// height)`. A `max_width` of `None` lays the text out on one line; `Some` wraps
+/// it within that many CSS pixels, so the box grows taller and never wider. This
+/// is the measure a caller that sizes its own box takes before the first layout
+/// runs — the tooltip bubble (design D4 of `gui-tooltips`).
+///
+/// # Panics
+/// Panics when the process measure is poisoned — only possible if a caller
+/// panicked while holding it.
+#[must_use]
+pub(crate) fn measure_text_box(text: &str, style: TextStyle, max_width: Option<f32>) -> (f32, f32) {
+    MEASURE
+        .lock()
+        .expect("the measure is not poisoned")
+        .text_box(text, &style, max_width)
 }
 
 /// The byte index of the longest grapheme-cluster prefix of `text` that `fits`
