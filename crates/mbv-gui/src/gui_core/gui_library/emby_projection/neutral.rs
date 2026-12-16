@@ -415,6 +415,7 @@ pub(in crate::gui_core::gui_library) fn item_row(
             actions: item_actions(row.kind),
             toggle: false,
         },
+        switch: None,
     }
 }
 

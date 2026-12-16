@@ -260,6 +260,7 @@ fn letter_heading_row(heading_key: &str, letter: char) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+        switch: None,
     }
 }
 

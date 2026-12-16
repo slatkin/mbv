@@ -201,6 +201,7 @@ fn heading_row(text: &str) -> GuiListRowFrame {
         art: None,
         expandable: false,
         hover_actions: no_actions(),
+        switch: None,
     }
 }
 
@@ -226,6 +227,7 @@ fn spacer_row(following_heading: &str) -> GuiListRowFrame {
         art: None,
         expandable: false,
         hover_actions: no_actions(),
+        switch: None,
     }
 }
 
@@ -258,6 +260,7 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
             actions: item_actions(item),
             toggle: false,
         },
+        switch: None,
     }
 }
 
