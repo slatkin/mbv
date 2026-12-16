@@ -171,7 +171,7 @@ Every clickable icon in `crates/mbv-gui` receives these exact tooltip labels:
 | Footers & fold | `hero_footer.rs` | Collapse / Expand Hero pane | `Collapse hero` / `Expand hero` |
 | Collapsed rail & strip | `panel/strip.rs`, `panel/rail.rs` | Play / Pause | `Play` / `Pause` |
 | Collapsed rail & strip | `panel/strip.rs`, `panel/rail.rs` | Next | `Next` |
-| Collapsed rail | `panel/rail.rs` | Mute | `Mute` |
+| Collapsed rail | `panel/rail.rs` | Mute | `Mute` / `Unmute` |
 | Collapsed rail | `panel/rail.rs` | Snapcast | `Snapcast` |
 | Collapsed rail | `panel/rail.rs` | Unpin / Close / Expand panel | `Unpin` / `Close` / `Expand panel` |
 | Library header | `list/library/header.rs` | Refresh | `Refresh` |
