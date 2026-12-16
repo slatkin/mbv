@@ -15,7 +15,8 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{
-    GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowKey, GuiRowRole,
+    GuiChoiceKey, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -32,6 +33,7 @@ use super::super::geometry::TREE_BAND_ROW_HEIGHT;
 use super::super::paint::{TreePaint, painted};
 use super::super::rows::{collections, parent_index, selected_ancestors};
 use super::super::{TreeExtra, intent_sink, key_activate};
+use super::pinned::{BAND_CATEGORY, PRESSED_CHOICE, category_frame, painted_tree_of, press_acts};
 use super::{key, list_id, painted_siblings, painted_wells, role_row, tree_frame};
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
@@ -548,4 +550,32 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         (2.0, TREE_BAND_ROW_HEIGHT - 2.0),
         "the raised band did not sit below its 2 px top gap"
     );
+}
+
+/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a press
+/// on a collection band's inline switch option, painted in the list rather than
+/// in the pinned band, sends that option's `RowChoice` alone — no `Toggle` — and
+/// leaves the list's scroll where it was, so a choice neither collapses the band
+/// nor moves it. The mounted tree is the pinned band's own fixture with nothing
+/// scrolled, so the option pressed is the row's inline one.
+#[test]
+fn a_press_on_an_inline_switch_option_sends_its_choice_alone() {
+    let mut tree = painted_tree_of(category_frame(), key(BAND_CATEGORY));
+    let held = tree.offset();
+    assert!(
+        tree.pinned().is_empty(),
+        "the fixture pinned the band instead of painting it inline"
+    );
+
+    tree.click(&format!("[data-row-switch-option=\"{PRESSED_CHOICE}\"]"));
+
+    assert_eq!(
+        press_acts(tree.sent()),
+        vec![GuiListAct::RowChoice(
+            key(BAND_CATEGORY),
+            GuiChoiceKey::new(PRESSED_CHOICE)
+        )],
+        "the option's press sent more than its own choice"
+    );
+    assert_eq!(tree.offset(), held, "the choice moved the list");
 }
