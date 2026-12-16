@@ -72,7 +72,7 @@ fn make_feed_session() -> (PlaybackRun, Arc<Mutex<PlayerStatus>>) {
             shutdown_report_timeout: Arc::new(Mutex::new(None)),
             server_url: String::new(),
             token: String::new(),
-            contexts: ServiceContexts::new(None, Arc::new(Mutex::new(None))),
+            contexts: ServiceContexts::new(Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None))),
             prepared_source: None,
         },
     );

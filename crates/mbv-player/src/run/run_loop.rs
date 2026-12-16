@@ -1,6 +1,7 @@
 use super::super::{
-    Duration, Instant, Mpv, MpvEvent, Ordering, PlayerCommand, PlayerEvent, PreparedSource,
-    PropertyValue, mpsc, mpv_position_ticks, quit_timeout_stop_flags, refresh_tracks, thread,
+    Duration, Instant, Mpv, MpvEvent, Ordering, PlaybackEnd, PlayerCommand, PlayerEvent,
+    PreparedSource, PropertyValue, mpsc, mpv_position_ticks, quit_timeout_stop_flags,
+    refresh_tracks, thread,
 };
 use super::{PlaybackRun, ProgressGuard, StopOutcome};
 use mbv_core::applog as app_logging;
@@ -169,8 +170,12 @@ impl PlaybackRun {
         }
         self.observe_reporting(false);
 
-        if !cancel_stop && self.quit_at.is_none() && stop_rx.try_recv().is_ok() {
-            self.handle_stop_request(mpv);
+        if !cancel_stop
+            && self.quit_at.is_none()
+            && stop_rx.try_recv().is_ok()
+            && self.handle_stop_request(mpv, progress)
+        {
+            return true;
         }
 
         if self
@@ -198,23 +203,36 @@ impl PlaybackRun {
         false
     }
 
-    /// A synchronous quit exits promptly for regular playback.
-    /// FIFO output can block mpv in its audio thread, so keep
-    /// that path asynchronous and let the bounded fallback
-    /// handle a delayed Shutdown event.
-    fn handle_stop_request(&mut self, mpv: &Mpv) {
+    /// Handles a stop request from the Player controller. Returns `true` when
+    /// the run exits immediately.
+    ///
+    /// An in-process `libmpv` host (Android TV) outlives every run and must
+    /// never receive `quit` (which would tear down `libmpv` and close its IPC
+    /// socket permanently for all later runs): it stops playback, closes the
+    /// active source lifecycle, emits the final stop, and exits at once.
+    /// Child and window hosts receive `quit` and wait for `Shutdown` or the
+    /// bounded fallback timeout; FIFO output sends `quit` asynchronously so a
+    /// blocked audio thread never stalls teardown.
+    fn handle_stop_request(&mut self, mpv: &Mpv, progress: &mut ProgressGuard) -> bool {
         tracing::info!(name: "player.run.stop_request", target: "player", "run applying a stop request");
+        // Pin the slot identity now, while it is still the observed
+        // active slot, so a QueueMove/QueueRemove drained before the
+        // deferred Stopped emit cannot rename the occurrence (D2).
+        self.stop_slot = self.active_slot_id();
+        self.pin_stop_runtime();
+        if mpv.is_in_process() {
+            let _ = mpv.command("stop", &[]);
+            self.close_prepared_source(PlaybackEnd::Interrupted);
+            self.finalize_quit(progress);
+            return true;
+        }
         if self.config.audio_pipe_path.is_some() {
             let _ = mpv.command_async("quit", &[]);
         } else {
             let _ = mpv.command("quit", &[]);
         }
         self.quit_at = Some(Instant::now());
-        // Pin the slot identity now, while it is still the observed
-        // active slot, so a QueueMove/QueueRemove drained before the
-        // deferred Stopped emit cannot rename the occurrence (D2).
-        self.stop_slot = self.active_slot_id();
-        self.pin_stop_runtime();
+        false
     }
 
     /// Emit the final `Stopped` after the quit timeout elapsed, through the
@@ -449,5 +467,52 @@ mod unavailable_property_tests {
         run.on_property_change("video-params/h", PropertyValue::None, &mpv, &tx);
 
         assert_eq!(status.lock().unwrap().video_height, 720);
+    }
+
+    /// Regression: stopping an in-process `libmpv` host (Android TV) must send
+    /// `stop`, never `quit` (which would kill the shared `libmpv` instance and
+    /// break every subsequent playback run), and exit the run immediately.
+    #[test]
+    fn in_process_stop_request_sends_stop_never_quit_and_exits_run() {
+        use crate::mpv_session::spawn::RunHost;
+        use crate::runtime::ProgressGuard;
+        use serde_json::Value;
+        use std::io::{BufRead, BufReader, Write};
+
+        let (mut run, _status, _events) = make_queue_session_for_pos_tests_with_events(0);
+        let (ours, peer) = UnixStream::pair().expect("socket pair");
+        let peer_thread = std::thread::spawn(move || {
+            let mut writer = peer.try_clone().expect("clone peer");
+            let mut reader = BufReader::new(peer);
+            let mut commands = Vec::new();
+            let mut line = String::new();
+            while reader.read_line(&mut line).expect("read line") > 0 {
+                let msg: Value = serde_json::from_str(&line).expect("json");
+                let req_id = msg["request_id"].as_u64().expect("request_id");
+                if let Some(cmd) = msg["command"][0].as_str() {
+                    commands.push(cmd.to_owned());
+                }
+                writeln!(writer, r#"{{"request_id":{req_id},"error":"success"}}"#).expect("ack");
+                writer.flush().expect("flush");
+                line.clear();
+            }
+            commands
+        });
+
+        let mpv = Mpv::from_host((RunHost::InProcess, ours)).expect("in-process mpv session");
+        let (stop_tx, _stop_rx) = mpsc::channel();
+        let mut progress = ProgressGuard {
+            stop_tx,
+            handle: None,
+        };
+
+        assert!(
+            run.handle_stop_request(&mpv, &mut progress),
+            "in-process stop exits the run immediately without waiting for Shutdown"
+        );
+        drop(mpv);
+
+        let commands = peer_thread.join().expect("peer joins");
+        assert_eq!(commands, vec!["stop".to_owned()]);
     }
 }

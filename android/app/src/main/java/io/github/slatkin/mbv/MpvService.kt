@@ -70,7 +70,7 @@ class MpvService : Service() {
             when (change) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     hasAudioFocus = true
-                    mpv?.setPropertyDouble("volume-gain", 0.0)
+                    setDucked(false)
                     if (resumeOnFocusGain) {
                         resumeOnFocusGain = false
                         PlaybackAction.SetPaused(false)
@@ -81,7 +81,7 @@ class MpvService : Service() {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     hasAudioFocus = false
                     resumeOnFocusGain = false
-                    mpv?.setPropertyDouble("volume-gain", 0.0)
+                    setDucked(false)
                     if (!paused && !idleActive) PlaybackAction.SetPaused(true) else null
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -96,7 +96,7 @@ class MpvService : Service() {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                     // Duck via `volume-gain` rather than `volume` so `mbvd`'s
                     // authoritative volume level stays untouched.
-                    mpv?.setPropertyDouble("volume-gain", DUCK_VOLUME_GAIN_DB)
+                    setDucked(true)
                     null
                 }
                 else -> null
@@ -120,6 +120,7 @@ class MpvService : Service() {
 
     private var hasAudioFocus: Boolean = false
     private var resumeOnFocusGain: Boolean = false
+    private var ducked: Boolean = false
     private var noisyReceiverRegistered: Boolean = false
 
     @Volatile private var idleActive: Boolean = true
@@ -439,13 +440,20 @@ class MpvService : Service() {
         }
     }
 
+    private fun setDucked(shouldDuck: Boolean) {
+        if (ducked == shouldDuck) return
+        ducked = shouldDuck
+        val gainDb = if (shouldDuck) DUCK_VOLUME_GAIN_DB else 0.0
+        runOnDaemonThread { mpv?.setPropertyDouble("volume-gain", gainDb) }
+    }
+
     private fun ensureAudioFocus() {
         val denied = synchronized(audioFocusLock) {
             if (hasAudioFocus) return
             val result = audioManager.requestAudioFocus(audioFocusRequest)
             if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 hasAudioFocus = true
-                mpv?.setPropertyDouble("volume-gain", 0.0)
+                setDucked(false)
                 false
             } else {
                 true
@@ -459,7 +467,7 @@ class MpvService : Service() {
     private fun abandonAudioFocus() {
         synchronized(audioFocusLock) {
             resumeOnFocusGain = false
-            mpv?.setPropertyDouble("volume-gain", 0.0)
+            setDucked(false)
             if (!hasAudioFocus) return
             audioManager.abandonAudioFocusRequest(audioFocusRequest)
             hasAudioFocus = false
