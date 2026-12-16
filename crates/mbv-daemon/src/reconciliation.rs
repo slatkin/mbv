@@ -366,11 +366,48 @@ pub(super) fn stored_runtimes(
     (emby, audiobookshelf, subsonic)
 }
 
+/// Drop the Emby runtime: finalize an active Emby run, purge its Bound slots,
+/// stop the WebSocket and capability updates, clear the shared client's
+/// credentials, and set the runtime to `None`.
+fn drop_emby_runtime(
+    current: &mut Option<EmbyOwnerContext>,
+    ws_send_tx: &mut Option<mbv_ws::WsSender>,
+    ctx: &mut DaemonOwnerContext<'_>,
+) -> Result<(), ServiceSetupRejection> {
+    let active_old_emby = ctx
+        .owner
+        .core
+        .queue
+        .active_slot()
+        .is_some_and(|slot| matches!(slot.item, QueueItem::Emby(_)));
+    if active_old_emby && !stop_old_emby_run(ctx.player) {
+        return Err(ServiceSetupRejection::TransitionRejected);
+    }
+    let (items, purged) = purge_queue(&mut ctx.owner.core.queue, |item| {
+        matches!(item, QueueItem::Emby(_))
+    });
+    if purged {
+        publish_purged_queue(ctx, items);
+    }
+    if let Some(previous_ws) = ws_send_tx.take() {
+        previous_ws.shutdown();
+    }
+    {
+        let mut client = ctx.client.lock().unwrap();
+        client.config.server_url.clear();
+        client.user_id.clear();
+        client.token.clear();
+    };
+    ctx.player.clear_emby_runtime();
+    *current = None;
+    Ok(())
+}
+
 /// Reconcile the Local owner's Emby runtime by rereading owner storage. It is a
-/// storage read, then an install when a setup is stored. A missing setup, a
-/// mismatched revision, or unreadable storage rejects without a change: Emby
-/// has no removal through this path, so the owner never answers "applied" for a
-/// setup it did not apply.
+/// storage read, then an install when a setup is stored. When storage has no
+/// setup but the installed runtime carries the requested revision, the request
+/// is the removal signal: the runtime drops and confirms Applied. A missing
+/// runtime, mismatched revision, or unreadable storage rejects without a change.
 pub(super) fn reconcile_packaged_emby(
     requested_revision: u64,
     current: &mut Option<EmbyOwnerContext>,
@@ -385,7 +422,13 @@ pub(super) fn reconcile_packaged_emby(
         tracing::warn!(name: "daemon.emby_context_load.failed", target: "daemon", error = %error, "failed to load Emby owner context");
         ServiceSetupRejection::StorageUnavailable
     })? else {
-        return Err(ServiceSetupRejection::StorageUnavailable);
+        let Some(runtime) = current.as_ref() else {
+            return Err(ServiceSetupRejection::StorageUnavailable);
+        };
+        if runtime.revision != requested_revision {
+            return Err(ServiceSetupRejection::RevisionMismatch);
+        }
+        return drop_emby_runtime(current, ws_send_tx, ctx);
     };
     if values.revision != requested_revision {
         return Err(ServiceSetupRejection::RevisionMismatch);

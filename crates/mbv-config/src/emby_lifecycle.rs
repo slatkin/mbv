@@ -179,6 +179,31 @@ fn restore_emby_image_cache(snapshot: &[(String, Vec<u8>)]) -> Result<(), Config
     Ok(())
 }
 
+/// Commit a validated credential exchange over `existing`: the next revision,
+/// with the previous server's owned state cleared when the server changes.
+pub fn commit_emby_setup(
+    existing: Option<&EmbySetup>,
+    server_url: String,
+    user_id: String,
+    username: String,
+    token: &str,
+) -> Result<EmbySetup, ConfigError> {
+    let mut setup = EmbySetup::new(server_url, user_id).with_username(username);
+    setup.revision = match existing {
+        None => 1,
+        Some(old) => old
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| ConfigError::admin("the Emby setup revision is exhausted"))?,
+    };
+    if existing.is_none_or(|old| old.server_url == setup.server_url) {
+        persist_emby_setup_and_secret(&setup, token)?;
+    } else {
+        replace_emby_setup_and_secret(&setup, token)?;
+    }
+    Ok(setup)
+}
+
 /// Clear Emby-owned state and then commit a validated setup. The existing
 /// setup/secret transaction snapshots both durable halves; this outer seam
 /// adds the owner-state snapshot and rollback required for replacement.

@@ -2,13 +2,23 @@
 //! combination that `init_mpv` handles, with the embedded-client defaults
 //! from mpv 0.41's `[libmpv]` profile restored.
 
+use std::io::{BufRead, BufReader};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use rstest::rstest;
+use serde_json::{Value, json};
 
-use super::{Child, SpawnPaths, connect_once, spawn_args};
+use super::{
+    CONNECT_ATTEMPTS, CONNECT_INTERVAL, Child, SpawnPaths, Spawner, StartRequest, connect_once,
+    spawn_args,
+};
 use crate::mpv_error::MpvError;
+use crate::mpv_session::Mpv;
+use crate::mpv_session::ipc::HostKind;
 use crate::runtime::MpvRunConfig;
 
 const IPC_PATH: &str = "/run/mbv/mbv-mpv.sock";
@@ -165,4 +175,79 @@ fn start_that_exits_immediately_is_a_child_exited_error() {
         Err(other) => panic!("expected a child-exited error, got {other:?}"),
         Ok(_) => panic!("expected a child-exited error"),
     }
+}
+
+/// A path for the fake host's listener, cleared of an earlier run's file.
+fn host_socket_path() -> PathBuf {
+    let path = std::env::temp_dir().join(format!("mbv-in-process-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+/// A stand-in in-process host: a listener that serves one connection per run
+/// and hands the test each connection's command lines once it closes.
+fn fake_host(socket_path: &Path) -> mpsc::Receiver<Vec<String>> {
+    let listener = UnixListener::bind(socket_path).expect("bind the fake host socket");
+    let (lines_tx, lines_rx) = mpsc::channel();
+    thread::spawn(move || {
+        for stream in listener.incoming().map_while(Result::ok) {
+            let lines = BufReader::new(stream)
+                .lines()
+                .map_while(Result::ok)
+                .collect();
+            if lines_tx.send(lines).is_err() {
+                return;
+            }
+        }
+    });
+    lines_rx
+}
+
+/// The request one run makes. The program would fail to start, so a run that
+/// started anything at all fails the test that uses this.
+fn in_process_request(socket_path: &Path) -> StartRequest {
+    StartRequest {
+        program: "mbv-test-no-such-mpv-program".to_owned(),
+        args: Vec::new(),
+        socket_path: socket_path.to_path_buf(),
+        attempts: CONNECT_ATTEMPTS,
+        interval: CONNECT_INTERVAL,
+    }
+}
+
+// `add-android-tv-app` design D3: a run that only connects to a host owns no
+// process, so its end sends `stop` instead of `quit` and closes the socket,
+// and the host keeps serving the next run.
+#[test]
+fn in_process_run_end_sends_stop_and_leaves_the_host_alive() {
+    let socket_path = host_socket_path();
+    let lines = fake_host(&socket_path);
+    let spawner = Spawner::in_process(socket_path.clone());
+
+    let (host, stream) = spawner
+        .start(in_process_request(&socket_path))
+        .expect("connect to the fake host");
+    assert_eq!(host.kind(), HostKind::InProcess);
+    let mpv = Mpv::from_host((host, stream)).expect("a session over the connected socket");
+
+    mpv.end_host();
+
+    let commands = lines
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the host saw the run's commands");
+    assert_eq!(commands.len(), 1, "{commands:?}");
+    let command: Value = serde_json::from_str(&commands[0]).expect("a command line");
+    assert_eq!(command["command"], json!(["stop"]));
+
+    // The host outlived the run: the next run connects to the same socket.
+    let (host, stream) = spawner
+        .start(in_process_request(&socket_path))
+        .expect("the host still serves the socket");
+    assert_eq!(host.kind(), HostKind::InProcess);
+    drop((host, stream));
+    let next = lines
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the host saw the next connection close");
+    assert!(next.is_empty(), "{next:?}");
+    let _ = std::fs::remove_file(&socket_path);
 }

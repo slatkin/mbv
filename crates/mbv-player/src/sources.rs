@@ -102,6 +102,16 @@ impl AudiobookshelfPlayerContext {
     pub const fn generation(&self) -> SetupGeneration {
         self.generation
     }
+
+    #[must_use]
+    pub(crate) fn server_url(&self) -> &str {
+        &self.setup.server_url
+    }
+
+    #[must_use]
+    pub(crate) fn credential(&self) -> &str {
+        &self.credential
+    }
 }
 
 /// In-process Subsonic access owned by a Player (change `add-subsonic-service`,
@@ -164,6 +174,11 @@ impl SubsonicPlayerContext {
         self.rejection_hook.as_ref()
     }
 
+    #[must_use]
+    pub(crate) fn server_url(&self) -> &str {
+        &self.setup.server_url
+    }
+
     /// The client a track's stream and scrobble requests go through, built from
     /// this context. `None` only for a blank setup or credential, which
     /// [`Self::new`] already refuses.
@@ -178,8 +193,10 @@ impl SubsonicPlayerContext {
 /// Service adds a field here, not another parameter along the controller →
 /// submit → run → [`prepare_source`] chain.
 pub(crate) struct ServiceContexts {
-    /// Snapshotted at submission: admission and this slot's source both need it.
-    pub(crate) audiobookshelf: Option<AudiobookshelfPlayerContext>,
+    /// The Player's live Audiobookshelf context, shared by `Arc` so a Queue
+    /// credential installed after a live audio run starts (e.g., Subsonic ->
+    /// ABS) reaches the next prepared slot.
+    pub(crate) audiobookshelf: Arc<Mutex<Option<AudiobookshelfPlayerContext>>>,
     /// The Player's live Subsonic context, shared by `Arc` instead of copied at
     /// cold-start time, so a credential change or a server replacement reaches
     /// a slot the run prepares afterwards (add-subsonic-service review). The
@@ -189,7 +206,7 @@ pub(crate) struct ServiceContexts {
 
 impl ServiceContexts {
     pub(crate) const fn new(
-        audiobookshelf: Option<AudiobookshelfPlayerContext>,
+        audiobookshelf: Arc<Mutex<Option<AudiobookshelfPlayerContext>>>,
         subsonic: Arc<Mutex<Option<SubsonicPlayerContext>>>,
     ) -> Self {
         Self {
@@ -305,10 +322,12 @@ pub(super) fn prepare_source(
 ) -> Result<PreparedSource, AudiobookshelfError> {
     match item {
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(episode)) => {
-            prepare_episode_source(episode, contexts.audiobookshelf.as_ref())
+            let context = contexts.audiobookshelf.lock().unwrap().clone();
+            prepare_episode_source(episode, context.as_ref())
         }
         QueueItem::Audiobookshelf(AudiobookshelfItem::Book(book)) => {
-            prepare_book_source(book, contexts.audiobookshelf.as_ref())
+            let context = contexts.audiobookshelf.lock().unwrap().clone();
+            prepare_book_source(book, context.as_ref())
         }
         QueueItem::Emby(emby) => Ok(PreparedSource::plain(
             item,
@@ -544,7 +563,10 @@ mod tests {
     }
 
     fn prepare_track() -> PreparedSource {
-        let contexts = ServiceContexts::new(None, Arc::new(Mutex::new(Some(subsonic_context()))));
+        let contexts = ServiceContexts::new(
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(Some(subsonic_context()))),
+        );
         prepare_source(&track(), "", "", &contexts)
             .expect("a track prepares from the owner's setup")
     }
@@ -594,7 +616,7 @@ mod tests {
     /// text.
     #[test]
     fn subsonic_track_without_context_fails_naming_subsonic() {
-        let contexts = ServiceContexts::new(None, Arc::new(Mutex::new(None)));
+        let contexts = ServiceContexts::new(Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
         let Err(error) = prepare_source(&track(), "", "", &contexts) else {
             panic!("a track without a Subsonic context fails");
         };

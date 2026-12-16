@@ -5,7 +5,7 @@ PREFIX     ?= /usr
 MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-lint android-emu-apk android-emu-install android-emu-run android-tv-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -24,6 +24,9 @@ CARGO   = env -u DESTDIR -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS cargo
 # Staging (DESTDIR) needs no privileges; a system install does.
 INSTALL = $(if $(DESTDIR),install,sudo install)
 RM_ROOT = $(if $(DESTDIR),rm,sudo rm)
+# Where cargo puts the binaries. A .cargo/config.toml above a worktree can
+# redirect it, so a literal target/ path can be missing or stale.
+TARGET_DIR = $(shell $(CARGO) metadata --no-deps --format-version 1 | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
 
 build:
 	$(CARGO) build --release
@@ -44,12 +47,12 @@ install: build
 			sleep 0.1; \
 		done; \
 	fi
-	$(INSTALL) -Dm755 target/release/$(BINARY) $(DESTDIR)$(PREFIX)/bin/$(BINARY)
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/$(BINARY) $(DESTDIR)$(PREFIX)/bin/$(BINARY)
 	# The GUI Client was `mbv-gui` before it became `mbv`; a stale copy would
 	# start an older build that the Owner refuses.
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/bin/mbv-gui
-	$(INSTALL) -Dm755 target/release/mbvd $(DESTDIR)$(PREFIX)/bin/mbvd
-	$(INSTALL) -Dm755 target/release/mbv-owner $(DESTDIR)$(PREFIX)/bin/mbv-owner
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/mbvd $(DESTDIR)$(PREFIX)/bin/mbvd
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/mbv-owner $(DESTDIR)$(PREFIX)/bin/mbv-owner
 	$(INSTALL) -Dm644 contrib/mbv.desktop $(DESTDIR)$(PREFIX)/share/applications/mbv.desktop
 	$(INSTALL) -Dm644 assets/icon.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/mbv.svg
 	$(INSTALL) -d $(DESTDIR)$(PREFIX)/share/mbv/scripts
@@ -80,7 +83,7 @@ install-mbvd:
 	ssh -fNM -o ControlMaster=auto -o ControlPath="$$ctl" -o ControlPersist=60 $(MBVD_HOST); \
 	ssh -S "$$ctl" $(MBVD_HOST) "mkdir -p '$$stage'"; \
 	scp -o ControlPath="$$ctl" \
-		target/release/mbvd \
+		$(TARGET_DIR)/release/mbvd \
 		contrib/mbvd.service \
 		contrib/mbvd.sysusers \
 		dist/mbvd.toml \
@@ -217,6 +220,118 @@ gui-css:
 		echo 'and put it on PATH as tailwindcss (make TAILWINDCSS=/path names it instead).'; \
 		exit 1; }; \
 	$(TAILWINDCSS) -i crates/mbv-gui/assets/app.css -o crates/mbv-gui/assets/app.generated.css --minify
+
+## Android TV app
+# Cross-compiles the `mbv-android` cdylib for aarch64-linux-android and
+# armv7-linux-androideabi with NDK 27.0.12077973, stages the .so files into
+# android/app/src/main/jniLibs/ (gitignored), and assembles the debug APK.
+# Not part of `checks`, `test`, or `release`: it needs the /opt/android-sdk
+# tree. The NDK env vars are set here so the build is reproducible without
+# hand-exported environment: clang (API 26, minSdk) drives both C and Rust
+# linking, llvm-ar archives C static libs.
+ANDROID_SDK     ?= /opt/android-sdk
+ANDROID_AVD     ?= mbv-tv
+ANDROID_TV_HOST ?= 192.168.0.106:5555
+NDK             := $(ANDROID_SDK)/ndk/27.0.12077973
+NDK_BIN         := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
+ADB             := $(ANDROID_SDK)/platform-tools/adb
+EMULATOR        := $(ANDROID_SDK)/emulator/emulator
+# $(call ndk_env,<rust target, upper>,<rust target, lower>,<clang prefix>)
+ndk_env = CC_$(2)=$(NDK_BIN)/$(3)26-clang CXX_$(2)=$(NDK_BIN)/$(3)26-clang++ \
+	AR_$(2)=$(NDK_BIN)/llvm-ar CARGO_TARGET_$(1)_LINKER=$(NDK_BIN)/$(3)26-clang
+NDK_ENV_ARM64 := $(call ndk_env,AARCH64_LINUX_ANDROID,aarch64_linux_android,aarch64-linux-android)
+NDK_ENV_ARMV7 := $(call ndk_env,ARMV7_LINUX_ANDROIDEABI,armv7_linux_androideabi,armv7a-linux-androideabi)
+NDK_ENV_X86   := $(call ndk_env,X86_64_LINUX_ANDROID,x86_64_linux_android,x86_64-linux-android)
+# Stages one .so, making its directory; unprivileged, unlike INSTALL.
+INSTALL_JNI = install -D
+# Shell command that prints the first running emulator's serial.
+EMU_SERIAL = $(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'
+
+android-apk:
+	$(NDK_ENV_ARM64) $(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
+	$(CARGO) build -p mbv-android --release \
+		--target aarch64-linux-android --target armv7-linux-androideabi
+	rm -rf android/app/src/main/jniLibs
+	$(INSTALL_JNI) $(TARGET_DIR)/aarch64-linux-android/release/libmbv_android.so \
+		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so
+	$(INSTALL_JNI) $(TARGET_DIR)/armv7-linux-androideabi/release/libmbv_android.so \
+		android/app/src/main/jniLibs/armeabi-v7a/libmbv_android.so
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
+
+# Runs the Android Lint checks for the Kotlin/Compose project.
+android-lint:
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug
+
+# Fast local emulator build: cross-compiles `mbv-android` for x86_64 in debug
+# mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
+# and assembles the debug APK.
+android-emu-apk:
+	$(NDK_ENV_X86) ANDROID_HOME=$(ANDROID_SDK) \
+	$(CARGO) build -p mbv-android --target x86_64-linux-android
+	rm -rf android/app/src/main/jniLibs
+	$(INSTALL_JNI) $(TARGET_DIR)/x86_64-linux-android/debug/libmbv_android.so \
+		android/app/src/main/jniLibs/x86_64/libmbv_android.so
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
+
+# Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
+# Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected
+# hardware (e.g. Shield TV over Wi-Fi/LAN) as well as emulators.
+android-emu-install: android-emu-apk
+	@serial=$$($(EMU_SERIAL)); \
+	test -n "$$serial" || { echo "error: no running emulator found (start one with make android-emu-run)"; exit 1; }; \
+	$(ADB) -s "$$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+# Builds the x86_64 debug APK, boots the Android TV AVD if not already running,
+# installs the APK, forwards the mbvd TCP ctrl port (9876), and launches the app.
+android-emu-run: android-emu-apk
+	@serial=$$($(EMU_SERIAL)); \
+	if [ -z "$$serial" ]; then \
+		if ! $(ADB) devices | grep -q '^emulator-'; then \
+			echo "==> Starting Android TV emulator ($(ANDROID_AVD))..."; \
+			nohup $(EMULATOR) -avd $(ANDROID_AVD) >/dev/null 2>&1 & \
+		fi; \
+		echo "==> Waiting for emulator to boot..."; \
+		until [ -n "$$serial" ]; do \
+			sleep 1; \
+			serial=$$($(EMU_SERIAL)); \
+		done; \
+	fi; \
+	until [ "$$($(ADB) -s "$$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do \
+		sleep 1; \
+	done; \
+	$(ADB) -s "$$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk && \
+	$(ADB) -s "$$serial" forward tcp:9876 tcp:9876 && \
+	$(ADB) -s "$$serial" shell am force-stop io.github.slatkin.mbv && \
+	$(ADB) -s "$$serial" shell am start -n io.github.slatkin.mbv/.MainActivity
+
+# Fast single-ABI debug deploy to a networked Android TV (default Shield TV).
+# Detects the device ABI over ADB, compiles only that Rust target in debug mode,
+# assembles the debug APK, installs it, and launches MainActivity.
+android-tv-run:
+	@$(ADB) connect $(ANDROID_TV_HOST)
+	@abi=$$($(ADB) -s $(ANDROID_TV_HOST) shell getprop ro.product.cpu.abi | tr -d '\r'); \
+	case "$$abi" in \
+		arm64-v8a) \
+			echo "==> Building debug mbv-android for arm64-v8a (aarch64-linux-android)..."; \
+			$(NDK_ENV_ARM64) ANDROID_HOME=$(ANDROID_SDK) \
+			$(CARGO) build -p mbv-android --target aarch64-linux-android || exit 1; \
+			rust_target=aarch64-linux-android ;; \
+		armeabi-v7a) \
+			echo "==> Building debug mbv-android for armeabi-v7a (armv7-linux-androideabi)..."; \
+			$(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
+			$(CARGO) build -p mbv-android --target armv7-linux-androideabi || exit 1; \
+			rust_target=armv7-linux-androideabi ;; \
+		*) \
+			echo "error: unsupported device ABI '$$abi' on $(ANDROID_TV_HOST)"; \
+			exit 1 ;; \
+	esac; \
+	rm -rf android/app/src/main/jniLibs; \
+	$(INSTALL_JNI) "$(TARGET_DIR)/$$rust_target/debug/libmbv_android.so" \
+		"android/app/src/main/jniLibs/$$abi/libmbv_android.so"
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
+	$(ADB) -s $(ANDROID_TV_HOST) install -r android/app/build/outputs/apk/debug/app-debug.apk
+	$(ADB) -s $(ANDROID_TV_HOST) shell am force-stop io.github.slatkin.mbv
+	$(ADB) -s $(ANDROID_TV_HOST) shell am start -n io.github.slatkin.mbv/.MainActivity
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh

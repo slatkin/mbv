@@ -35,6 +35,11 @@ pub use error::{DaemonLibError, LocalStartupError};
 pub(crate) use owner_settings::OwnerSettings;
 pub(crate) use owner_settings::OwnerSettingsReader;
 mod core;
+mod runtime_hooks;
+#[doc(inline)]
+pub use crate::runtime_hooks::{
+    DaemonArtworkHandle, DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks,
+};
 #[cfg(test)]
 pub(crate) use core::PlaybackIntentState;
 pub(crate) use core::{
@@ -42,8 +47,6 @@ pub(crate) use core::{
     audio_only_rejection, broadcast, dispatch_slot_jump, expire_and_redispatch, named_queues_state,
     reset_slot_jumps, settle_and_redispatch, submit_queue_slots_for_replace,
 };
-#[doc(inline)]
-pub use core::{DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks};
 mod cast;
 #[doc(inline)]
 pub use cast::{
@@ -70,6 +73,8 @@ pub(crate) use core_ctrl_spawn::{AcceptedCtrl, DaemonHelloCaps, spawn_ctrl_clien
 mod step;
 pub(crate) use step::next_up_slot;
 mod run_shutdown;
+#[doc(inline)]
+pub use run_shutdown::DaemonShutdown;
 pub(crate) use run_shutdown::setup_shutdown_signal;
 mod run;
 pub(crate) use run::{
@@ -77,9 +82,11 @@ pub(crate) use run::{
     apply_track_completed_observation, record_completed_slot,
 };
 #[cfg(test)]
-pub(crate) use run::{StartupQueues, restored_state_at};
+pub(crate) use run::{
+    StartupQueues, daemon_player, forward_merged_event_sources, restored_state_at, run_daemon_loop,
+};
 #[doc(inline)]
-pub use run::{run_local_with_options, run_with_options};
+pub use run::{run_embedded, run_local_with_options, run_with_options};
 mod event_loop;
 pub(crate) use event_loop::{DaemonLoop, LoopFlow, OpenLaunchState, PendingOpenToken, TrayState};
 mod audiobookshelf;

@@ -22,6 +22,14 @@ percent-encoding.workspace = true
 rand.workspace = true
 tracing.workspace = true
 
+# `native-tls` reaches OpenSSL through `openssl-sys`, which on the host finds the
+# system libssl. Android has none, so the graph must build the vendored copy
+# (the workspace `openssl` node carries `vendored`). Declared here, in the crate
+# that picks the TLS provider, and only for Android: the target table keeps it
+# out of every host build.
+[target.'cfg(target_os = "android")'.dependencies]
+openssl.workspace = true
+
 [dev-dependencies]
 mbv-core = { path = "../mbv-core", features = ["test"] }
 rstest.workspace = true

@@ -11,8 +11,8 @@
 //! to prepare or to quit.
 
 use crate::DaemonEvent;
-use crate::core::{LaunchFlavor, NotifyHook, OpenCommandHook};
 use crate::ctrl::ClientRegistry;
+use crate::runtime_hooks::{LaunchFlavor, NotifyHook, OpenCommandHook};
 use mbv_ctrl::{CtrlEvent, SWAP_TOKEN_ENV};
 use std::process::Command;
 use std::sync::mpsc;

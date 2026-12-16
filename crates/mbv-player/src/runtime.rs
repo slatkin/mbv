@@ -530,8 +530,17 @@ pub(super) fn start_session(
     };
     let _ = mpv.request_log_messages(log_level);
 
-    configure_caches(&mpv, config);
-    let startup_pause_armed = configure_audio_output(&mpv, config)?;
+    // An in-process `libmpv` host (Android TV) is configured once by its owning
+    // service and reused across runs: overwriting `hwdec` with `auto-safe`
+    // strips zero-copy MediaCodec, headless runs setting `vo=null` would break
+    // subsequent video runs on the shared instance, and desktop ALSA/pipe audio
+    // properties do not apply.
+    let startup_pause_armed = if mpv.is_in_process() {
+        false
+    } else {
+        configure_caches(&mpv, config);
+        configure_audio_output(&mpv, config)?
+    };
 
     Ok((mpv, startup_pause_armed))
 }
@@ -658,3 +667,6 @@ pub(crate) fn shift_index_for_move(idx: usize, from: usize, to: usize) -> usize 
         idx
     }
 }
+
+#[cfg(test)]
+mod tests;

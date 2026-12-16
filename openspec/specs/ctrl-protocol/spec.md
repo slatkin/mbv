@@ -256,11 +256,15 @@ The Local daemon SHALL authenticate ctrl clients with its stable same-user Contr
 - **THEN** the daemon hello and client hello SHALL contain no Service-credential field
 
 ### Requirement: Packaged owner-service reconciliation is local-only
-The v9 ctrl protocol SHALL carry `CtrlCmd::ApplyServiceSetup { kind, revision }` and the matching `CtrlEvent::ServiceSetupApplied { kind, revision }` or `CtrlEvent::ServiceSetupRejected { kind, revision, reason }` for `ServiceKind::Emby`, `ServiceKind::Audiobookshelf`, and `ServiceKind::Subsonic`. It SHALL carry no setup values, identity hash, or Service credential. `reason` SHALL be one of `UnsupportedService`, `RevisionMismatch`, `StorageUnavailable`, or `TransitionRejected`. Packaged `mbvd` SHALL accept `ApplyServiceSetup` only for Emby and only over its local Unix ctrl socket. It has no stored Audiobookshelf or Subsonic setup and SHALL reject `ApplyServiceSetup` for those kinds on every transport.
+The v9 ctrl protocol SHALL carry `CtrlCmd::ApplyServiceSetup { kind, revision }` and the matching `CtrlEvent::ServiceSetupApplied { kind, revision }` or `CtrlEvent::ServiceSetupRejected { kind, revision, reason }` for `ServiceKind::Emby`, `ServiceKind::Audiobookshelf`, and `ServiceKind::Subsonic`. It SHALL carry no setup values, identity hash, or Service credential. `reason` SHALL be one of `UnsupportedService`, `RevisionMismatch`, `StorageUnavailable`, or `TransitionRejected`. Packaged `mbvd` SHALL accept `ApplyServiceSetup` only for Emby and only over its local Unix ctrl socket. It has no stored Audiobookshelf or Subsonic setup and SHALL reject `ApplyServiceSetup` for those kinds on every transport. When the daemon's stored Emby setup has been removed and it receives `ApplyServiceSetup` for Emby with the revision of its installed Emby runtime, it SHALL drop that runtime, stop its WebSocket and capability updates, clear its Emby credentials, purge Emby Bound slots, and answer `ServiceSetupApplied`. An absent setup without a matching installed runtime revision SHALL reject with `StorageUnavailable` or `RevisionMismatch`.
 
 #### Scenario: Packaged Unix ctrl applies a persisted setup
 - **WHEN** a packaged-daemon local Unix client sends `ApplyServiceSetup` for a committed Emby setup revision
 - **THEN** the daemon SHALL return an applied or explicitly rejected response for that request
+
+#### Scenario: Packaged Unix ctrl removes an installed Emby runtime
+- **WHEN** the stored Emby setup is absent and a packaged-daemon local Unix client sends `ApplyServiceSetup` for Emby with the installed runtime's revision
+- **THEN** the daemon SHALL drop the Emby runtime and credentials, purge Emby Bound slots, and return `ServiceSetupApplied`
 
 #### Scenario: Packaged Unix ctrl sends a non-Emby kind
 - **WHEN** a packaged-daemon local Unix client sends `ApplyServiceSetup` for Audiobookshelf or Subsonic

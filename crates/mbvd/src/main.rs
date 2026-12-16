@@ -214,28 +214,14 @@ fn commit_emby_setup(
     existing: Option<&config::EmbySetup>,
     exchange: mbv_emby::EmbyCredentialExchange,
 ) -> Result<config::EmbySetup, DaemonError> {
-    let mut setup = config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id)
-        .with_username(exchange.username);
-    setup.revision = match existing.as_ref() {
-        None => 1,
-        Some(old) => old
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| DaemonError::failure("mbvd: Emby setup revision exhausted"))?,
-    };
-    let same_server = existing
-        .as_ref()
-        .is_some_and(|old| old.server_url == setup.server_url);
-    if existing.is_none() || same_server {
-        config::persist_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not persist Emby setup", error)
-        })?;
-    } else {
-        config::replace_emby_setup_and_secret(&setup, &exchange.token).map_err(|error| {
-            DaemonError::failure_context("mbvd: could not replace Emby setup", error)
-        })?;
-    }
-    Ok(setup)
+    config::commit_emby_setup(
+        existing,
+        exchange.server_url,
+        exchange.user_id,
+        exchange.username,
+        &exchange.token,
+    )
+    .map_err(|error| DaemonError::failure_context("mbvd: could not commit Emby setup", error))
 }
 
 /// `--connect emby` refuses an effective uid of 0 (design D7a). As root it
@@ -386,19 +372,11 @@ fn run() -> Result<(), DaemonError> {
     let Err(error) = mbv_daemon::run_with_options(
         mbv_daemon::DaemonStartupContext::new(config, mbv_daemon::DaemonRole::Packaged),
         audio_only,
-        mbv_daemon::DaemonRuntimeHooks {
-            on_player_ready: Box::new(|_| {}),
-            // Deliberately a stub: mbvd runs as a system service with no
-            // user session, so there's no tray to spawn into.
-            on_tray_ready: Box::new(|_| None),
-            // mbvd is a headless server daemon with no desktop session, so
-            // it never starts a GUI window (design D5): the hook reports that
-            // and no notification could ever reach a user.
-            open_command: Box::new(|_| {
-                Err("mbvd has no desktop session and cannot open a GUI window".to_string())
-            }),
-            notify: Box::new(|_| {}),
-        },
+        // mbvd is a headless server daemon with no desktop session, so it
+        // never starts a GUI window (design D5).
+        mbv_daemon::DaemonRuntimeHooks::headless(
+            "mbvd has no desktop session and cannot open a GUI window",
+        ),
     );
     Err(DaemonError::failure(format!("mbvd: {error}")))
 }

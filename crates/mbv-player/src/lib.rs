@@ -286,6 +286,9 @@ pub(crate) use run::{
 pub(crate) use run::{IntroState, PlaybackOrigin, PlaybackRun, RunInit, mpv_url_for_queue_item};
 // `run/` keeps the hot-loop files physically grouped while the controller and
 // submission concerns remain sibling modules.
+mod artwork;
+#[doc(inline)]
+pub use artwork::PlayerArtworkHandle;
 mod controller;
 mod submit;
 pub(crate) use controller::make_wakeup_pipe;

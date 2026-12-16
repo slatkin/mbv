@@ -1,4 +1,5 @@
 use std::os::unix::io::RawFd;
+use std::path::PathBuf;
 
 use super::PlaybackOrigin;
 use super::{
@@ -221,6 +222,17 @@ impl Player {
         }
     }
 
+    /// Returns a cloneable handle for fetching stage artwork using this
+    /// Player's live Service credentials (including Queue credentials).
+    #[must_use]
+    pub fn artwork_handle(&self) -> crate::PlayerArtworkHandle {
+        crate::PlayerArtworkHandle::new(
+            Arc::clone(&self.credentials),
+            Arc::clone(&self.audiobookshelf_context),
+            Arc::clone(&self.subsonic_context),
+        )
+    }
+
     /// Sets the video cache budgets projected on every run for this Player's lifetime.
     #[must_use]
     pub fn with_video_cache(mut self, forward_mb: u32, back_mb: u32) -> Self {
@@ -237,6 +249,25 @@ impl Player {
     pub fn with_audio_device(mut self, audio_device: Option<String>) -> Self {
         self.audio_device = audio_device;
         self
+    }
+
+    /// Runs every run against the `libmpv` IPC socket that another process
+    /// serves, instead of starting an `mpv` child (`add-android-tv-app` design
+    /// D3). No run then owns a process, so a run's end stops playback and
+    /// closes the socket, and later runs connect to the same host.
+    #[must_use]
+    pub fn with_external_mpv_ipc(mut self, socket_path: PathBuf) -> Self {
+        self.spawner = Arc::new(Spawner::in_process(socket_path));
+        self
+    }
+
+    /// The external `libmpv` IPC socket this Player runs against, when it
+    /// drives a host another process serves instead of an `mpv` child
+    /// (`add-android-tv-app` design D3). `None` for the child-process and
+    /// window-route hosts.
+    #[must_use]
+    pub fn external_mpv_ipc(&self) -> Option<&std::path::Path> {
+        self.spawner.external_socket()
     }
 
     /// # Panics
@@ -383,6 +414,18 @@ impl Player {
     pub fn update_emby_runtime(&self, server_url: String, token: String, ws_tx: mbv_ws::WsSender) {
         self.update_emby_credentials(server_url, token);
         *self.ws_tx.lock().unwrap() = Some(ws_tx);
+    }
+
+    /// Drop the local Player owner's Emby access and WebSocket sender when the
+    /// Service setup is removed. New Emby runs then fail admission, and no
+    /// further events can be sent on the old server's socket.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the credentials or `ws_tx` mutex is poisoned.
+    pub fn clear_emby_runtime(&self) {
+        self.update_emby_credentials(String::new(), String::new());
+        *self.ws_tx.lock().unwrap() = None;
     }
 
     /// Replace or clear runtime-only Audiobookshelf access. This seam is

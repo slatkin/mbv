@@ -3,10 +3,11 @@ use super::core::{
 };
 use super::{
     AudiobookshelfOwnerContext, CtrlTransport, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner,
-    DaemonRole, DaemonRuntimeHooks, DaemonStartupContext, EmbyOwnerContext, LocalOutputHooks,
-    LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState, broadcast_queue_state,
-    install_daemon_audiobookshelf_context, install_daemon_subsonic_context, pid_file,
-    project_queue_state, setup_shutdown_signal, spawn_ctrl_client, start_queue_enrichment,
+    DaemonRole, DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext, EmbyOwnerContext,
+    LocalOutputHooks, LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState,
+    broadcast_queue_state, install_daemon_audiobookshelf_context, install_daemon_subsonic_context,
+    pid_file, project_queue_state, setup_shutdown_signal, spawn_ctrl_client,
+    start_queue_enrichment,
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
@@ -23,6 +24,7 @@ use mbv_player::{Player, PlayerOwnerState};
 use mbv_queue::QueueSlotId;
 use std::convert::Infallible;
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,6 +34,8 @@ pub(super) use observations::{
     ConsumePolicy, apply_stopped_observation, apply_track_completed_observation,
     record_completed_slot,
 };
+mod control_plane;
+use control_plane::{ControlPlane, start_control_plane};
 mod restore;
 #[cfg(test)]
 pub(crate) use restore::{StartupQueues, restored_state_at};
@@ -90,6 +94,9 @@ struct DaemonStarted {
     /// Whether the runtime hosts an Emby Session output (emby-session-owner-output
     /// design D2), advertised as the `emby-session-output` capability.
     emby_session_output: bool,
+    /// Reports startup listener readiness once, before the event loop runs.
+    on_started: Box<dyn FnOnce(Result<(), String>)>,
+    artwork: crate::DaemonArtworkHandle,
 }
 
 fn spawn_queue_persistence_worker(
@@ -155,6 +162,40 @@ fn snapclient_tray_cell(config: &mbv_config::Config) -> Arc<mbv_ctrl::Snapclient
     ))
 }
 
+/// The Player a starting daemon runs. `external_mpv_ipc` names the `libmpv` IPC
+/// socket a host other than this process serves, which the Player then connects
+/// to instead of starting an `mpv` child (`add-android-tv-app` design D3);
+/// `None` keeps the child-process host every desktop caller uses.
+pub(crate) fn daemon_player(
+    client: &EmbyClient,
+    show_audio_window: bool,
+    audio_device: Option<String>,
+    external_mpv_ipc: Option<PathBuf>,
+    player_tx: mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
+    ws_send_tx: Option<mbv_ws::WsSender>,
+) -> Player {
+    let player = Player::new(
+        client.config.server_url.clone(),
+        client.token.clone(),
+        show_audio_window,
+        client.config.use_mpv_config,
+        client.config.no_scripts,
+        false,
+        mbv_ctrl::player::SubtitlePrefs::default(),
+        player_tx,
+        ws_send_tx,
+    )
+    .with_video_cache(
+        client.config.video_cache_forward_mb,
+        client.config.video_cache_back_mb,
+    )
+    .with_audio_device(audio_device);
+    match external_mpv_ipc {
+        Some(socket_path) => player.with_external_mpv_ipc(socket_path),
+        None => player,
+    }
+}
+
 fn start_daemon(
     startup: DaemonStartupContext,
     hooks: DaemonRuntimeHooks,
@@ -162,10 +203,13 @@ fn start_daemon(
 ) -> Result<DaemonStarted, OwnerLockError> {
     let role = startup.role;
     let config = startup.config;
+    let on_started = hooks.on_started;
     let owner_settings = crate::owner_settings::reader(role, &config);
     let emby_runtime = startup.emby;
     let audiobookshelf_runtime = startup.audiobookshelf;
     let subsonic_runtime = startup.subsonic;
+    let external_mpv_ipc = startup.external_mpv_ipc;
+    let in_process_shutdown = startup.shutdown;
     let (cast_connector, emby_session_output) = local_outputs.map_or((None, false), |o| {
         (Some(o.cast_connector), o.emby_session_output)
     });
@@ -205,26 +249,19 @@ fn start_daemon(
     // always_play_next, always_skip_intro, and subtitle/audio-lang prefs are
     // controlling-client preferences, not daemon config — mbvd never reads
     // them from its own host config.toml, regardless of what's in it.
-    // Clocked ALSA output is a packaged-mbvd default; the Local daemon
-    // keeps its current (unforced) output regardless of `audio_device`.
-    let audio_device =
-        (role == DaemonRole::Packaged).then(|| client_locked.config.audio_device.clone());
-    let player = Player::new(
-        client_locked.config.server_url.clone(),
-        client_locked.token.clone(),
+    // Clocked ALSA output is a desktop packaged-mbvd default; the Local daemon
+    // and an embedded in-process `libmpv` host (Android TV) own their own audio
+    // output regardless of `audio_device`.
+    let audio_device = (role == DaemonRole::Packaged && external_mpv_ipc.is_none())
+        .then(|| client_locked.config.audio_device.clone());
+    let player = daemon_player(
+        &client_locked,
         client_locked.config.show_audio_window,
-        client_locked.config.use_mpv_config,
-        client_locked.config.no_scripts,
-        false,
-        mbv_ctrl::player::SubtitlePrefs::default(),
+        audio_device,
+        external_mpv_ipc,
         player_tx,
         ws_send_tx.clone(),
-    )
-    .with_video_cache(
-        client_locked.config.video_cache_forward_mb,
-        client_locked.config.video_cache_back_mb,
-    )
-    .with_audio_device(audio_device);
+    );
     prewarm_player(&player, &client_locked.config);
     let (merged_tx, merged_rx) = mpsc::channel::<DaemonEvent>();
     let player_status = Arc::clone(&player.status);
@@ -237,11 +274,13 @@ fn start_daemon(
     // updates it in place (add-snapcast-service D11/D12). A disabled Snapcast
     // reads off (per-source-settings-pages D9).
     let snapclient_tray = snapclient_tray_cell(&config);
+    let artwork = crate::DaemonArtworkHandle::new(player.artwork_handle());
     (hooks.on_player_ready)(DaemonPlayerHandle {
         status: player_status,
         transport_tx,
         attached_clients: Arc::clone(&attached_clients),
         snapclient_tray: Arc::clone(&snapclient_tray),
+        artwork: artwork.clone(),
     });
 
     // Tray ownership lives in the loop (design D4): one startup reconcile in
@@ -263,6 +302,7 @@ fn start_daemon(
         ws_rx,
         emby_runtime.as_ref().map(|runtime| runtime.generation),
         shutdown_signal_rx,
+        in_process_shutdown,
     );
 
     // Install the owner's Audiobookshelf context on the daemon player so
@@ -297,18 +337,21 @@ fn start_daemon(
         snapclient_tray,
         cast_connector,
         emby_session_output,
+        on_started,
+        artwork,
     })
 }
 
 /// Forwards the player, Emby-ws, and shutdown-signal sources onto the
 /// daemon's one merged event channel, so the event loop reads a single
 /// channel.
-fn forward_merged_event_sources(
+pub(crate) fn forward_merged_event_sources(
     merged_tx: &mpsc::Sender<DaemonEvent>,
     player_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
     ws_rx: mpsc::Receiver<mbv_ws::WsEvent>,
     ws_generation: Option<mbv_core::service_runtime::SetupGeneration>,
     shutdown_signal_rx: mpsc::Receiver<()>,
+    in_process_shutdown: Option<DaemonShutdown>,
 ) {
     let tx = merged_tx.clone();
     std::thread::spawn(move || {
@@ -330,6 +373,17 @@ fn forward_merged_event_sources(
             let _ = tx.send(DaemonEvent::Shutdown);
         }
     });
+    // The embedded caller's stop is the shutdown signal's counterpart: it needs
+    // no signal to reach the process, so a host that runs `mbvd` in-process can
+    // stop it (`add-android-tv-app` design D5).
+    if let Some(shutdown) = in_process_shutdown {
+        let tx = merged_tx.clone();
+        std::thread::spawn(move || {
+            shutdown.wait();
+            tracing::info!(name: "daemon.shutdown_request.received", target: "daemon", "received in-process shutdown request; initiating graceful shutdown");
+            let _ = tx.send(DaemonEvent::Shutdown);
+        });
+    }
 }
 
 fn initialize_queue(role: DaemonRole, player: &Player) -> (DaemonPlayerOwner, SharedQueueState) {
@@ -416,59 +470,56 @@ fn start_local_control_server(
     shared_queue: &SharedQueueState,
     control_credential: Option<&String>,
     owner_settings: crate::OwnerSettingsReader,
-) {
+) -> bool {
     // Bind and start the control socket only once the daemon can immediately
     // accept and speak the protocol, so local clients never connect and hang
     // waiting for the daemon hello.
-    if let Some(listener) = bind_ctrl_listener() {
-        let ctrl_clients = Arc::clone(ctrl_clients);
-        let merged_tx2 = merged_tx.clone();
-        let player_status = Arc::clone(&player.status);
-        let shared_queue = shared_queue.clone();
-        let control_credential = control_credential.cloned();
-        std::thread::spawn(move || {
-            let settings_reader = owner_settings;
-            for stream in listener.incoming() {
-                let Ok(stream) = stream else { continue };
-                spawn_ctrl_client(
-                    AcceptedCtrl {
-                        stream: SocketStream::Unix(stream),
-                        transport: CtrlTransport::Local,
-                        slot: None,
-                    },
-                    merged_tx2.clone(),
-                    Arc::clone(&ctrl_clients),
-                    control_credential.clone(),
-                    Arc::clone(&player_status),
-                    shared_queue.clone(),
-                    caps,
-                    role,
-                    Arc::clone(&settings_reader),
-                );
-            }
-        });
-    }
+    let Some(listener) = bind_ctrl_listener() else {
+        return false;
+    };
+    let ctrl_clients = Arc::clone(ctrl_clients);
+    let merged_tx2 = merged_tx.clone();
+    let player_status = Arc::clone(&player.status);
+    let shared_queue = shared_queue.clone();
+    let control_credential = control_credential.cloned();
+    std::thread::spawn(move || {
+        let settings_reader = owner_settings;
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            spawn_ctrl_client(
+                AcceptedCtrl {
+                    stream: SocketStream::Unix(stream),
+                    transport: CtrlTransport::Local,
+                    slot: None,
+                },
+                merged_tx2.clone(),
+                Arc::clone(&ctrl_clients),
+                control_credential.clone(),
+                Arc::clone(&player_status),
+                shared_queue.clone(),
+                caps,
+                role,
+                Arc::clone(&settings_reader),
+            );
+        }
+    });
+    true
 }
 
-fn bind_tcp_control(listen: &str, direct_commands: &mut Vec<String>) -> Option<TcpListener> {
+fn bind_tcp_control(
+    listen: &str,
+    direct_commands: &mut Vec<String>,
+) -> Result<Option<TcpListener>, std::io::Error> {
     if listen.trim().is_empty() {
-        None
-    } else {
-        match TcpListener::bind(listen.trim()) {
-            Ok(listener) => {
-                let port = listener.local_addr().map_or(0, |addr| addr.port());
-                if port > 0 {
-                    direct_commands.push(mbv_direct_tcp_port_command(port));
-                    tracing::info!(name: "daemon.ctrl_tcp_listen.started", target: "daemon", address = %listener.local_addr().map_or_else(|_| listen.to_string(), |addr| addr.to_string()), "daemon TCP control listening");
-                }
-                Some(listener)
-            }
-            Err(e) => {
-                tracing::warn!(name: "daemon.ctrl_tcp_bind.failed", target: "daemon", address = %listen, error = %e, "daemon TCP control bind failed");
-                None
-            }
-        }
+        return Ok(None);
     }
+    let listener = TcpListener::bind(listen.trim())?;
+    let port = listener.local_addr().map_or(0, |addr| addr.port());
+    if port > 0 {
+        direct_commands.push(mbv_direct_tcp_port_command(port));
+        tracing::info!(name: "daemon.ctrl_tcp_listen.started", target: "daemon", address = %listener.local_addr().map_or_else(|_| listen.to_string(), |addr| addr.to_string()), "daemon TCP control listening");
+    }
+    Ok(Some(listener))
 }
 
 fn register_capabilities(
@@ -570,6 +621,20 @@ pub fn run_with_options(
     audio_only: bool,
     hooks: DaemonRuntimeHooks,
 ) -> Result<Infallible, OwnerLockError> {
+    run_with_owner_outputs(startup, audio_only, hooks, None)?;
+    // Only a stop reaches this point, and the standalone entries own their
+    // process: the run ends it, as it always has.
+    std::process::exit(0)
+}
+
+/// The embedded entry point: `mbvd` runs on the caller's thread and returns when
+/// stopped, by the startup's [`DaemonShutdown`] trigger (`add-android-tv-app`
+/// design D5) or by what stops a standalone daemon, without ending the process.
+pub fn run_embedded(
+    startup: DaemonStartupContext,
+    audio_only: bool,
+    hooks: DaemonRuntimeHooks,
+) -> Result<(), OwnerLockError> {
     run_with_owner_outputs(startup, audio_only, hooks, None)
 }
 
@@ -589,15 +654,18 @@ pub fn run_local_with_options(
         return Err(LocalStartupError::NotLocal(startup.role));
     }
     run_with_owner_outputs(startup, audio_only, hooks, Some(local_outputs))
-        .map_err(LocalStartupError::OwnerLock)
+        .map_err(LocalStartupError::OwnerLock)?;
+    std::process::exit(0)
 }
 
+/// Starts the daemon and runs its event loop. Returns only once the loop has
+/// shut down; the entry points above decide whether that ends the process.
 fn run_with_owner_outputs(
     startup: DaemonStartupContext,
     audio_only: bool,
     hooks: DaemonRuntimeHooks,
     local_outputs: Option<LocalOutputHooks>,
-) -> Result<Infallible, OwnerLockError> {
+) -> Result<(), OwnerLockError> {
     let started = start_daemon(startup, hooks, local_outputs)?;
     let DaemonStarted {
         config,
@@ -613,8 +681,7 @@ fn run_with_owner_outputs(
         ws_send_tx,
         owner_settings,
         tray,
-        // Held past every later move, so the owner's flock stays up for
-        // the whole run (the loop below never returns).
+        // Held for the whole run so the PID flock stays up.
         pid_lock: _pid_lock,
         open_launch,
         pending_open,
@@ -622,17 +689,17 @@ fn run_with_owner_outputs(
         snapclient_tray,
         cast_connector,
         emby_session_output,
+        on_started,
+        artwork,
     } = started;
     let (owner, shared_queue) = initialize_queue(role, &player);
+    artwork.attach_queue(&shared_queue);
     let caps = crate::DaemonHelloCaps {
         audio_only,
         playback_output: cast_connector.is_some(),
         emby_session_output,
     };
-    // Owner restore runs the same progress refresh as cold adoption and a
-    // manual queue refresh: the restored queue carries no Service positions
-    // (design D3), so Emby and Audiobookshelf slots get the server's values
-    // before the loop starts serving clients.
+    // Restored queue items get the server's Service positions before clients attach.
     start_queue_enrichment(
         &owner.core.queue,
         &client,
@@ -644,35 +711,20 @@ fn run_with_owner_outputs(
         attached_clients,
         pending_open,
     )));
-    start_local_control_server(
+    let (direct_commands, startup_error) = start_control_plane(&ControlPlane {
         role,
         caps,
-        &merged_tx,
-        &ctrl_clients,
-        &player,
-        &shared_queue,
-        control_credential.as_ref(),
-        Arc::clone(&owner_settings),
-    );
-
-    let mut direct_commands = Vec::new();
-    // --- From here on: network/Emby-session-visibility setup. Local control
-    // is already up and serving connections above. ---
-    let tcp_listener = bind_tcp_control(&config.daemon_server_tcp_listen, &mut direct_commands);
-    register_capabilities(&client, emby_runtime.as_ref(), &direct_commands, audio_only);
-    serve_tcp_control(
-        tcp_listener,
-        role,
-        caps,
-        &ctrl_clients,
-        &merged_tx,
-        &player,
-        &shared_queue,
-        control_credential.as_ref(),
-        Arc::clone(&owner_settings),
-    );
-    spawn_status_broadcast(&client, &player, &ctrl_clients);
-
+        config: &config,
+        control_credential: control_credential.as_ref(),
+        owner_settings: &owner_settings,
+        client: &client,
+        emby_runtime: emby_runtime.as_ref(),
+        audio_only,
+        player: &player,
+        merged_tx: &merged_tx,
+        ctrl_clients: &ctrl_clients,
+        shared_queue: &shared_queue,
+    });
     let queue_persist_tx = spawn_queue_persistence_worker(merged_tx.clone());
     let snapclient = crate::snapclient::start_for_role(role, config.snapcast_setup.as_ref());
     let mut daemon_loop = DaemonLoop {
@@ -705,10 +757,18 @@ fn run_with_owner_outputs(
         snapclient,
         snapclient_tray,
     };
-    run_daemon_loop(&mut daemon_loop, &merged_rx)
+    on_started(startup_error.map_or(Ok(()), Err));
+    run_daemon_loop(&mut daemon_loop, &merged_rx);
+    Ok(())
 }
 
-fn run_daemon_loop(daemon_loop: &mut DaemonLoop, merged_rx: &mpsc::Receiver<DaemonEvent>) -> ! {
+/// Runs the daemon's event loop until an event shuts it down. Never exits the
+/// process: the shutdown was requested, so the caller decides how the run ends
+/// (the standalone entries end the process, the embedded entry returns).
+pub(crate) fn run_daemon_loop(
+    daemon_loop: &mut DaemonLoop,
+    merged_rx: &mpsc::Receiver<DaemonEvent>,
+) {
     loop {
         daemon_loop.tick(Instant::now());
         match merged_rx.recv_timeout(Duration::from_millis(25)) {
@@ -719,7 +779,7 @@ fn run_daemon_loop(daemon_loop: &mut DaemonLoop, merged_rx: &mpsc::Receiver<Daem
                     if daemon_loop.role == DaemonRole::Packaged {
                         let _ = std::fs::remove_file(pid_file());
                     }
-                    std::process::exit(0);
+                    return;
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {

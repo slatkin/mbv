@@ -215,6 +215,8 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         emby: None,
         audiobookshelf: None,
         subsonic: None,
+        external_mpv_ipc: None,
+        shutdown: None,
     };
     let error = run_local_with_options(
         startup,
@@ -224,6 +226,7 @@ fn run_local_with_options_refuses_a_packaged_startup() {
             on_tray_ready: Box::new(|_| None),
             open_command: Box::new(|_| Err(String::new())),
             notify: Box::new(|_| {}),
+            on_started: Box::new(|_| {}),
         },
         LocalOutputHooks {
             cast_connector: local_cast_connector(),
@@ -707,5 +710,28 @@ fn emby_reconciliation_reports_storage_unavailable_without_a_stored_setup() {
     assert!(
         current.is_none(),
         "a rejected reconciliation installs no runtime"
+    );
+}
+
+/// Contract: removing the stored Emby setup drops the installed runtime when the
+/// removal reconcile carries that runtime's revision, without a restart.
+#[test]
+fn emby_reconciliation_drops_the_installed_runtime_after_setup_removal() {
+    let _guard = mbv_config::TestStateDirGuard::new();
+    mbv_config::persist_emby_setup_and_secret(
+        &mbv_config::EmbySetup::new("https://emby.example.test", "owner-user"),
+        "stored-emby-token",
+    )
+    .unwrap();
+    let mut current = None;
+    reconcile_emby(1, &mut current).expect("the stored Emby setup installs");
+    assert!(current.is_some(), "the runtime is installed before removal");
+
+    mbv_config::remove_emby_setup_and_secret().unwrap();
+    reconcile_emby(1, &mut current).expect("the removal reconcile applies");
+
+    assert!(
+        current.is_none(),
+        "the removed setup drops the Emby runtime"
     );
 }

@@ -80,22 +80,42 @@ impl Mpv {
         }
     }
 
-    /// End a host that outlives the run (`add-gui-inline-video` design D2): the
-    /// window's core lives in the GUI process, so the run's end tells it to
-    /// quit, where a child needs nothing because its process dies with the
-    /// session (design D5). The call queues the command, so a host that has
-    /// already gone away is no failure of the run's.
+    /// Whether this session drives a long-lived in-process `libmpv` host
+    /// configured by its owning service (Android TV) rather than a spawned
+    /// desktop child or window route.
+    pub(crate) const fn is_in_process(&self) -> bool {
+        matches!(self.host, Some(RunHost::InProcess))
+    }
+
+    /// End a host that outlives the run: the window's core lives in the GUI
+    /// process, so the run's end tells it to quit (`add-gui-inline-video` design
+    /// D2). The in-process host is the `libmpv` instance that the owner process
+    /// keeps for later runs, so the run's end only stops playback and closes
+    /// the socket, and never quits it (`add-android-tv-app` design D3). A child
+    /// needs nothing, because its process dies with the session (design D5).
+    /// The calls queue the command, so a host that has already gone away is no
+    /// failure of the run's.
     pub(crate) fn end_host(&self) {
-        let outlives = self.host.as_ref().is_some_and(RunHost::outlives_the_run);
-        if !outlives {
-            return;
+        match self.host.as_ref() {
+            Some(RunHost::Window) => self.end_host_with("quit"),
+            Some(RunHost::InProcess) => {
+                self.end_host_with("stop");
+                self.session.borrow_mut().close();
+            }
+            Some(RunHost::Child { .. }) | None => {}
         }
-        if let Err(error) = self.command_async("quit", &[]) {
+    }
+
+    /// Sends the one command that ends a run on its host, and logs a send
+    /// fault: nothing the run does from here changes its outcome.
+    fn end_host_with(&self, command: &str) {
+        if let Err(error) = self.command_async(command, &[]) {
             tracing::debug!(
                 name: "player.run.host_quit_failed",
                 target: "player",
+                command = %command,
                 error = %error,
-                "the run could not tell its host to quit"
+                "the run could not tell its host that it ended"
             );
         }
     }

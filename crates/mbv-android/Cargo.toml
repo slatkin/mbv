@@ -1,0 +1,33 @@
+[package]
+name = "mbv-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "JNI bridge that hosts mbvd in the Android TV receiver app."
+readme = "../../README.md"
+
+# The `cdylib` is the `libmbv_android.so` the Kotlin side loads; the `rlib` lets
+# this crate's unit tests run on the host (`cargo test -p mbv-android`).
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The in-process daemon the Android app starts (design D1): the JNI entries call
+# its run_embedded, DaemonShutdown, and DaemonStartupContext.
+mbv-daemon = { path = "../mbv-daemon" }
+mbv-config = { path = "../mbv-config" }
+mbv-ctrl = { path = "../mbv-ctrl" }
+mbv-emby = { path = "../mbv-emby" }
+mbv-queue = { path = "../mbv-queue" }
+jni = { version = "0.22.5" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

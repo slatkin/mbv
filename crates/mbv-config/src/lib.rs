@@ -171,8 +171,8 @@ pub use snapcast_setup::{
 mod emby_lifecycle;
 #[doc(inline)]
 pub use emby_lifecycle::{
-    EmbyOwnedStateSnapshot, clear_emby_owned_state, replace_emby_setup_and_secret,
-    restore_emby_owned_state, snapshot_emby_owned_state,
+    EmbyOwnedStateSnapshot, clear_emby_owned_state, commit_emby_setup,
+    replace_emby_setup_and_secret, restore_emby_owned_state, snapshot_emby_owned_state,
 };
 
 #[cfg(any(test, feature = "test"))]

@@ -234,10 +234,10 @@ impl Player {
         let subtitle_prefs = Arc::clone(&self.subtitle_prefs);
         let shutdown_report_timeout = Arc::clone(&self.shutdown_report_timeout);
         let (server_url, token) = self.credentials.lock().unwrap().clone().unwrap_or_default();
-        // The Subsonic half stays shared so a later credential change reaches a
-        // slot this run prepares (add-subsonic-service review).
+        // Both Service contexts stay shared so a Queue credential or server
+        // change installed after cold start reaches a slot this run prepares.
         let contexts = ServiceContexts::new(
-            self.audiobookshelf_context.lock().unwrap().clone(),
+            Arc::clone(&self.audiobookshelf_context),
             Arc::clone(&self.subsonic_context),
         );
         let origin = if items.len() == 1 {
