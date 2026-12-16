@@ -10,6 +10,7 @@
 
 mod config {
     mod emby_admin;
+    mod gui_launch_state;
     mod keybinds;
     mod library;
     mod named_queues;

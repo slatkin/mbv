@@ -79,6 +79,11 @@ pub struct GuiLaunchState {
     /// file without the field loads as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlists_pick: Option<String>,
+    /// One entry per destination whose homevideos `Incoming` group held a
+    /// window. An older file without the field loads as no saved window, and
+    /// each destination opens on the seven-day window.
+    #[serde(default)]
+    pub feed_incoming_windows: Vec<GuiLaunchIncomingWindow>,
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
@@ -217,6 +222,48 @@ pub struct GuiGroupPick {
     pub album_id: String,
 }
 
+/// The saved `Incoming` window of one homevideos tree: the destination's
+/// stable identity, never a tab or a library position, and the window that
+/// identity held. Absent means no saved window, and the Client opens the
+/// seven-day window.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuiLaunchIncomingWindow {
+    pub destination: TabIdentity,
+    #[serde(default)]
+    pub days: GuiLaunchIncomingDays,
+}
+
+/// The rolling window a destination's `Incoming` group covers. The saved value
+/// names the window only; a window this build does not know reads as the
+/// seven-day window, so one unknown value never costs the whole launch file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum GuiLaunchIncomingDays {
+    /// The last seven days.
+    #[default]
+    #[serde(rename = "7d")]
+    Days7,
+    /// The last fourteen days.
+    #[serde(rename = "14d")]
+    Days14,
+    /// The last thirty days.
+    #[serde(rename = "30d")]
+    Days30,
+}
+
+impl<'de> serde::Deserialize<'de> for GuiLaunchIncomingDays {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let name = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match name.as_str() {
+            "14d" => Self::Days14,
+            "30d" => Self::Days30,
+            _ => Self::Days7,
+        })
+    }
+}
+
 #[must_use]
 pub fn gui_launch_state_path() -> PathBuf {
     state_dir().join("gui_launch_state.json")
@@ -245,6 +292,7 @@ pub fn first_launch() -> GuiLaunchState {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
+        feed_incoming_windows: Vec::new(),
     }
 }
 
