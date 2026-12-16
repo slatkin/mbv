@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,11 +47,12 @@ import androidx.tv.material3.rememberDrawerState
  *
  * `onCreate` starts and binds [MpvService], opens the [CtrlClient] connection
  * to the in-process `mbvd`, and hosts the Compose shell: a full-screen video
- * `SurfaceView` behind a top-level `NavigationDrawer` with the three
- * destinations Now Playing, Queue, and Settings. The surface's
- * `SurfaceHolder.Callback` hands the `Surface` to `MpvService`
- * (`attachSurface`/`detachSurface`), covering both orders of surface creation
- * versus binder arrival.
+ * `SurfaceView` behind the receiver UI. While playback is active the shell
+ * shows only the video surface or album art, with no navigation or controls.
+ * When idle it shows a top-level `NavigationDrawer` with Now Playing, Queue,
+ * and Settings. The surface's `SurfaceHolder.Callback` hands the `Surface` to
+ * [MpvService] (`attachSurface`/`detachSurface`), covering both orders of
+ * surface creation versus binder arrival.
  */
 class MainActivity : ComponentActivity() {
     private var mpvBinder: MpvService.LocalBinder? = null
@@ -137,24 +137,15 @@ private fun MbvApp(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(Destination.NowPlaying.ordinal) }
-    var lastBrowseIndex by rememberSaveable { mutableIntStateOf(Destination.Queue.ordinal) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val status by ctrlClient.status.collectAsState()
     val activeSlotId by ctrlClient.activeSlotId.collectAsState()
     val isActive = activeSlotId != null || (status?.active ?: false)
-    var wasActive by remember { mutableStateOf(false) }
 
     LaunchedEffect(isActive) {
-        if (!wasActive && isActive) {
+        if (isActive) {
             selectedIndex = Destination.NowPlaying.ordinal
             drawerState.setValue(DrawerValue.Closed)
-        }
-        wasActive = isActive
-    }
-
-    LaunchedEffect(selectedIndex) {
-        if (Destination.entries[selectedIndex] != Destination.NowPlaying) {
-            lastBrowseIndex = selectedIndex
         }
     }
     Box(modifier = modifier.fillMaxSize()) {
@@ -163,41 +154,45 @@ private fun MbvApp(
             onSurfaceGone = onSurfaceGone,
             modifier = Modifier.fillMaxSize(),
         )
-        NavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                Column(
-                    Modifier
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 16.dp),
-                ) {
-                    Destination.entries.forEachIndexed { index, destination ->
-                        NavigationDrawerItem(
-                            selected = selectedIndex == index,
-                            onClick = {
-                                selectedIndex = index
-                                drawerState.setValue(DrawerValue.Closed)
-                            },
-                            leadingContent = {
-                                Icon(destination.icon, contentDescription = null)
-                            },
-                            content = { Text(destination.label) },
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
+        if (isActive) {
+            PlaybackScreen(status = status, modifier = Modifier.fillMaxSize())
+        } else {
+            NavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    Column(
+                        Modifier
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Destination.entries.forEachIndexed { index, destination ->
+                            NavigationDrawerItem(
+                                selected = selectedIndex == index,
+                                onClick = {
+                                    selectedIndex = index
+                                    drawerState.setValue(DrawerValue.Closed)
+                                },
+                                leadingContent = {
+                                    Icon(destination.icon, contentDescription = null)
+                                },
+                                content = { Text(destination.label) },
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
                     }
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                when (Destination.entries[selectedIndex]) {
-                    Destination.NowPlaying -> NowPlayingScreen(
-                        ctrlClient = ctrlClient,
-                        onBrowseBack = { selectedIndex = lastBrowseIndex },
-                        onOpenSettings = { selectedIndex = Destination.Settings.ordinal },
-                    )
-                    Destination.Queue -> QueueScreen(ctrlClient)
-                    Destination.Settings -> SettingsScreen(ctrlClient)
+                },
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    when (Destination.entries[selectedIndex]) {
+                        Destination.NowPlaying -> NowPlayingScreen(
+                            onOpenSettings = {
+                                selectedIndex = Destination.Settings.ordinal
+                            },
+                        )
+                        Destination.Queue -> QueueScreen(ctrlClient)
+                        Destination.Settings -> SettingsScreen(ctrlClient)
+                    }
                 }
             }
         }
@@ -205,7 +200,7 @@ private fun MbvApp(
 }
 
 /**
- * The video layer: a `SurfaceView` behind the navigation content whose
+ * The video layer: a `SurfaceView` behind the receiver content whose
  * `SurfaceHolder.Callback` attaches and detaches the `Surface` on
  * [MpvService].
  */
