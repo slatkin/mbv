@@ -34,6 +34,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.security.SecureRandom
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,15 +67,19 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
 
     var webServerEnabled by remember { mutableStateOf(true) }
     var webPort by remember { mutableStateOf<Int?>(null) }
+    var webToken by remember { mutableStateOf<String?>(null) }
     var webServerError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(webServerEnabled) {
         if (!webServerEnabled) {
             webPort = null
+            webToken = null
             webServerError = null
             return@DisposableEffect onDispose {}
         }
+        val token = generateSetupToken()
         val server = SetupWebServer(
+            token = token,
             configHandler = { request -> MbvBridge.configJson(request) },
             onSnapshotUpdated = { responseJson ->
                 scope.launch {
@@ -89,15 +94,18 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         runCatching { server.start() }
             .onSuccess { boundPort ->
                 webPort = boundPort
+                webToken = token
                 webServerError = null
             }
             .onFailure { failure ->
                 webPort = null
+                webToken = null
                 webServerError = failure.message ?: "could not start web setup server"
             }
         onDispose {
             server.stop()
             webPort = null
+            webToken = null
         }
     }
 
@@ -163,13 +171,18 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             )
             if (webServerEnabled) {
                 val activePort = webPort
+                val activeToken = webToken
                 when {
-                    activePort != null && lanIp != null -> {
+                    activePort != null && activeToken != null && lanIp != null -> {
                         Text(
-                            "http://$lanIp:$activePort",
+                            "http://$lanIp:$activePort/?token=$activeToken",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Setup code: $activeToken",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     activePort != null -> {
@@ -298,6 +311,15 @@ internal suspend fun configRequest(requestJson: String): Result<JSONObject> =
             response
         }
     }
+
+/** A fresh per-session setup token shown only on the TV. */
+private fun generateSetupToken(): String {
+    val bytes = ByteArray(16)
+    SecureRandom().nextBytes(bytes)
+    return bytes.joinToString("") { byte ->
+        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+    }
+}
 
 /** The embedded daemon's TCP `ctrl` listen address, or empty when unknown. */
 internal suspend fun daemonListen(): String = runCatching {

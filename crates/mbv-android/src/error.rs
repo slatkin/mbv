@@ -23,6 +23,8 @@ pub(crate) enum BridgeError {
         /// The provider's own rendering of the failure.
         message: String,
     },
+    /// The embedded daemon could not start.
+    Daemon(String),
 }
 
 impl fmt::Display for BridgeError {
@@ -32,6 +34,7 @@ impl fmt::Display for BridgeError {
             Self::Thread(error) => write!(f, "could not start the mbvd thread: {error}"),
             Self::Request(message) => write!(f, "invalid request: {message}"),
             Self::Service { service, message } => write!(f, "{service}: {message}"),
+            Self::Daemon(message) => write!(f, "{message}"),
         }
     }
 }
@@ -41,7 +44,7 @@ impl std::error::Error for BridgeError {
         match self {
             Self::Config(error) => Some(error),
             Self::Thread(error) => Some(error),
-            Self::Request(_) | Self::Service { .. } => None,
+            Self::Request(_) | Self::Service { .. } | Self::Daemon(_) => None,
         }
     }
 }

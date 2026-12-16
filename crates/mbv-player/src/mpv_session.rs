@@ -80,6 +80,13 @@ impl Mpv {
         }
     }
 
+    /// Whether this session drives a long-lived in-process `libmpv` host
+    /// configured by its owning service (Android TV) rather than a spawned
+    /// desktop child or window route.
+    pub(crate) const fn is_in_process(&self) -> bool {
+        matches!(self.host, Some(RunHost::InProcess))
+    }
+
     /// End a host that outlives the run: the window's core lives in the GUI
     /// process, so the run's end tells it to quit (`add-gui-inline-video` design
     /// D2). The in-process host is the `libmpv` instance that the owner process

@@ -87,12 +87,13 @@ fun QueueScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(16.dp))
         if (queue.isEmpty()) {
+            val state = connectionState
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (connectionState == CtrlConnectionState.Connected) {
-                        "Queue is empty"
-                    } else {
-                        "Waiting for mbvd..."
+                    when (state) {
+                        CtrlConnectionState.Connected -> "Queue is empty"
+                        is CtrlConnectionState.Incompatible -> state.message
+                        else -> "Waiting for mbvd..."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

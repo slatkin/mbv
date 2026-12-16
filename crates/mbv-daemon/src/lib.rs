@@ -35,6 +35,11 @@ pub use error::{DaemonLibError, LocalStartupError};
 pub(crate) use owner_settings::OwnerSettings;
 pub(crate) use owner_settings::OwnerSettingsReader;
 mod core;
+mod runtime_hooks;
+#[doc(inline)]
+pub use crate::runtime_hooks::{
+    DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks,
+};
 #[cfg(test)]
 pub(crate) use core::PlaybackIntentState;
 pub(crate) use core::{
@@ -42,8 +47,6 @@ pub(crate) use core::{
     audio_only_rejection, broadcast, dispatch_slot_jump, expire_and_redispatch, named_queues_state,
     reset_slot_jumps, settle_and_redispatch, submit_queue_slots_for_replace,
 };
-#[doc(inline)]
-pub use core::{DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks};
 mod cast;
 #[doc(inline)]
 pub use cast::{

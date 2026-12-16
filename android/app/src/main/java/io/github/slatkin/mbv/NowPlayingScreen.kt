@@ -65,12 +65,14 @@ fun PlaybackScreen(status: PlayerStatus?, modifier: Modifier = Modifier) {
  */
 @Composable
 fun NowPlayingScreen(
+    connectionState: CtrlConnectionState,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var listen by remember { mutableStateOf("") }
     var emby by remember { mutableStateOf<EmbyStatusUi?>(null) }
     val lanIp = rememberLanIp()
+    val connectionError = (connectionState as? CtrlConnectionState.Incompatible)?.message
 
     LaunchedEffect(Unit) {
         listen = daemonListen()
@@ -146,6 +148,14 @@ fun NowPlayingScreen(
                     },
                     textAlign = TextAlign.Center,
                 )
+                if (connectionError != null) {
+                    Text(
+                        connectionError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             Button(onClick = onOpenSettings) {
                 Text("Settings / Web setup")

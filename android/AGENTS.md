@@ -32,6 +32,9 @@ needs the `/opt/android-sdk` tree, which CI does not have.
 Host-side Rust checks for the crate stay in the normal gates:
 `make checks PKG=mbv-android` and `make test PKG=mbv-android`.
 
+Android Lint runs as part of `make android-apk` and `make android-emu-apk`,
+and directly with `make android-lint`.
+
 ## Local emulator iteration
 
 For fast local UI and JNI iteration without a physical TV, use the `mbv-tv`

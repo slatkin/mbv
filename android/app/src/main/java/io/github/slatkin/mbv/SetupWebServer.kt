@@ -8,6 +8,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -23,6 +24,7 @@ import org.json.JSONObject
  * the Compose TV screen stays in sync live.
  */
 class SetupWebServer(
+    private val token: String,
     private val configHandler: (String) -> String,
     private val onSnapshotUpdated: (String) -> Unit,
 ) {
@@ -31,6 +33,11 @@ class SetupWebServer(
 
     @Volatile
     private var workerPool: ExecutorService? = null
+
+    @Volatile
+    private var boundPort: Int = 0
+
+    private val expectedTokenBytes: ByteArray = token.toByteArray(StandardCharsets.UTF_8)
 
     /**
      * Binds [DEFAULT_PORT] (falling back to an ephemeral port if it is in use),
@@ -48,6 +55,7 @@ class SetupWebServer(
         }
         serverSocket = socket
         workerPool = pool
+        boundPort = socket.localPort
 
         val acceptThread = Thread(
             { acceptLoop(socket, pool) },
@@ -105,7 +113,16 @@ class SetupWebServer(
                     return
                 }
                 val method = requestParts[0].uppercase(Locale.US)
-                val path = requestParts[1].substringBefore('?')
+                val target = requestParts[1]
+                val path = target.substringBefore('?')
+                val queryToken = target.substringAfter('?', "")
+                    .split('&')
+                    .mapNotNull { part ->
+                        val separator = part.indexOf('=')
+                        if (separator < 0) null else part.substring(0, separator) to part.substring(separator + 1)
+                    }
+                    .firstOrNull { (key, _) -> key == "token" }
+                    ?.second
 
                 val headers = HashMap<String, String>()
                 for (i in 1 until lines.size) {
@@ -118,11 +135,24 @@ class SetupWebServer(
                     }
                 }
 
+                if (!validHostAndOrigin(headers)) {
+                    writeJsonError(output, 403, "Forbidden", "Request host or origin is not allowed")
+                    return
+                }
+
                 when {
                     method == "GET" && (path == "/" || path == "/index.html") -> {
+                        if (!tokenMatches(queryToken)) {
+                            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
+                            return
+                        }
                         writeResponse(output, 200, "OK", CONTENT_TYPE_HTML, INDEX_HTML)
                     }
                     method == "GET" && path == "/api/settings" -> {
+                        if (!tokenMatches(headers["x-mbv-token"])) {
+                            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
+                            return
+                        }
                         respondFromConfig(output, SNAPSHOT_REQUEST)
                     }
                     method == "POST" && path == "/api/settings" -> {
@@ -136,11 +166,70 @@ class SetupWebServer(
         }
     }
 
+    private fun tokenMatches(candidate: String?): Boolean {
+        if (candidate.isNullOrEmpty()) return false
+        return MessageDigest.isEqual(
+            candidate.toByteArray(StandardCharsets.UTF_8),
+            expectedTokenBytes,
+        )
+    }
+
+    private fun validHostAndOrigin(headers: Map<String, String>): Boolean {
+        val host = headers["host"]
+        if (!validHost(host)) return false
+        val origin = headers["origin"]
+        if (origin != null && !origin.equals("http://$host", ignoreCase = true)) return false
+        return true
+    }
+
+    private fun validHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val hostName: String
+        val portText: String
+        if (host.startsWith("[")) {
+            val close = host.indexOf(']')
+            if (close <= 1 || close + 2 > host.length || host[close + 1] != ':') return false
+            hostName = host.substring(1, close)
+            portText = host.substring(close + 2)
+            if (!hostName.matches(Regex("[0-9a-fA-F:.%]+"))) return false
+        } else {
+            val colon = host.lastIndexOf(':')
+            if (colon <= 0 || colon == host.length - 1) return false
+            hostName = host.substring(0, colon)
+            portText = host.substring(colon + 1)
+            if (!hostName.equals("localhost", ignoreCase = true) && !isIpv4(hostName)) return false
+        }
+        if (portText.toIntOrNull() != boundPort) return false
+        return true
+    }
+
+    private fun isIpv4(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        return parts.all { part ->
+            part.isNotEmpty() && part.all(Char::isDigit) && part.toIntOrNull()?.let { it in 0..255 } == true
+        }
+    }
+
     private fun handlePostSettings(
         input: BufferedInputStream,
         headers: Map<String, String>,
         output: OutputStream,
     ) {
+        if (!tokenMatches(headers["x-mbv-token"])) {
+            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
+            return
+        }
+        val origin = headers["origin"]
+        if (origin == null || !origin.equals("http://${headers["host"]}", ignoreCase = true)) {
+            writeJsonError(output, 403, "Forbidden", "Missing or invalid Origin")
+            return
+        }
+        val contentType = headers["content-type"]?.substringBefore(';')?.trim()?.lowercase(Locale.US)
+        if (contentType != "application/json") {
+            writeJsonError(output, 415, "Unsupported Media Type", "Content-Type must be application/json")
+            return
+        }
         val lengthHeader = headers["content-length"]
         val contentLength = lengthHeader?.toIntOrNull()
         if (contentLength == null || contentLength < 0) {
@@ -456,6 +545,11 @@ class SetupWebServer(
 <script>
 (function() {
   const headerMeta = document.getElementById('header-meta');
+  const setupToken = new URLSearchParams(window.location.search).get('token') || '';
+
+  function authHeaders(extra) {
+    return Object.assign({ 'X-Mbv-Token': setupToken }, extra || {});
+  }
 
   function setStatus(kind, text) {
     const el = document.getElementById('emby-status');
@@ -500,7 +594,10 @@ class SetupWebServer(
 
   async function loadSnapshot() {
     try {
-      const res = await fetch('/api/settings', { cache: 'no-store' });
+      const res = await fetch('/api/settings', {
+        cache: 'no-store',
+        headers: authHeaders(),
+      });
       const data = await res.json();
       if (!res.ok || data.error) {
         headerMeta.textContent = 'Error loading settings: ' + (data.error || res.statusText);
@@ -518,7 +615,7 @@ class SetupWebServer(
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       const data = await res.json();

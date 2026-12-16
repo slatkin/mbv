@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,13 +59,16 @@ import androidx.tv.material3.rememberDrawerState
 class MainActivity : ComponentActivity() {
     private var mpvBinder: MpvService.LocalBinder? = null
     private var currentSurface: Surface? = null
+    private var currentSurfaceSize: Pair<Int, Int>? = null
     private var ctrlClient: CtrlClient? = null
+    private var serviceBound: Boolean = false
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             val binder = service as MpvService.LocalBinder
             mpvBinder = binder
             currentSurface?.let(binder::attachSurface)
+            currentSurfaceSize?.let { (width, height) -> binder.resizeSurface(width, height) }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -81,7 +86,7 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             Log.w(TAG, "foreground service start refused", error)
         }
-        bindService(
+        serviceBound = bindService(
             Intent(this, MpvService::class.java),
             serviceConnection,
             Context.BIND_AUTO_CREATE,
@@ -91,14 +96,19 @@ class MainActivity : ComponentActivity() {
                 MbvApp(
                     ctrlClient = client,
                     onSurfaceReady = ::onSurfaceReady,
+                    onSurfaceResized = ::onSurfaceResized,
                     onSurfaceGone = ::onSurfaceGone,
+                    onKeepScreenOnChanged = ::setKeepScreenOn,
                 )
             }
         }
     }
 
     override fun onDestroy() {
-        unbindService(serviceConnection)
+        if (serviceBound) {
+            unbindService(serviceConnection)
+            serviceBound = false
+        }
         ctrlClient?.close()
         ctrlClient = null
         super.onDestroy()
@@ -109,9 +119,23 @@ class MainActivity : ComponentActivity() {
         mpvBinder?.attachSurface(surface)
     }
 
+    private fun onSurfaceResized(width: Int, height: Int) {
+        currentSurfaceSize = width to height
+        mpvBinder?.resizeSurface(width, height)
+    }
+
     private fun onSurfaceGone() {
         currentSurface = null
+        currentSurfaceSize = null
         mpvBinder?.detachSurface()
+    }
+
+    private fun setKeepScreenOn(keepOn: Boolean) {
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private companion object {
@@ -134,14 +158,26 @@ private enum class Destination(val label: String, val icon: ImageVector) {
 private fun MbvApp(
     ctrlClient: CtrlClient,
     onSurfaceReady: (Surface) -> Unit,
+    onSurfaceResized: (Int, Int) -> Unit,
     onSurfaceGone: () -> Unit,
+    onKeepScreenOnChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(Destination.NowPlaying.ordinal) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val status by ctrlClient.status.collectAsState()
     val activeSlotId by ctrlClient.activeSlotId.collectAsState()
+    val connectionState by ctrlClient.connectionState.collectAsState()
     val isActive = activeSlotId != null || (status?.active ?: false)
+    val videoActive = isActive && (status?.videoHeight ?: 0L) > 0L
+    val keepScreenOn = videoActive && !(status?.paused ?: false)
+
+    DisposableEffect(keepScreenOn) {
+        onKeepScreenOnChanged(keepScreenOn)
+        onDispose {
+            onKeepScreenOnChanged(false)
+        }
+    }
 
     LaunchedEffect(isActive) {
         if (isActive) {
@@ -152,6 +188,7 @@ private fun MbvApp(
     Box(modifier = modifier.fillMaxSize()) {
         MpvSurface(
             onSurfaceReady = onSurfaceReady,
+            onSurfaceResized = onSurfaceResized,
             onSurfaceGone = onSurfaceGone,
             modifier = Modifier.fillMaxSize(),
         )
@@ -187,6 +224,7 @@ private fun MbvApp(
                 Box(Modifier.fillMaxSize()) {
                     when (Destination.entries[selectedIndex]) {
                         Destination.NowPlaying -> NowPlayingScreen(
+                            connectionState = connectionState,
                             onOpenSettings = {
                                 selectedIndex = Destination.Settings.ordinal
                             },
@@ -208,6 +246,7 @@ private fun MbvApp(
 @Composable
 private fun MpvSurface(
     onSurfaceReady: (Surface) -> Unit,
+    onSurfaceResized: (Int, Int) -> Unit,
     onSurfaceGone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -226,6 +265,7 @@ private fun MpvSurface(
                         width: Int,
                         height: Int,
                     ) {
+                        onSurfaceResized(width, height)
                     }
 
                     override fun surfaceDestroyed(holder: SurfaceHolder) {

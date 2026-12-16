@@ -34,6 +34,8 @@ pub(super) use observations::{
     ConsumePolicy, apply_stopped_observation, apply_track_completed_observation,
     record_completed_slot,
 };
+mod control_plane;
+use control_plane::{ControlPlane, start_control_plane};
 mod restore;
 #[cfg(test)]
 pub(crate) use restore::{StartupQueues, restored_state_at};
@@ -92,6 +94,8 @@ struct DaemonStarted {
     /// Whether the runtime hosts an Emby Session output (emby-session-owner-output
     /// design D2), advertised as the `emby-session-output` capability.
     emby_session_output: bool,
+    /// Reports startup listener readiness once, before the event loop runs.
+    on_started: Box<dyn FnOnce(Result<(), String>)>,
 }
 
 fn spawn_queue_persistence_worker(
@@ -198,6 +202,7 @@ fn start_daemon(
 ) -> Result<DaemonStarted, OwnerLockError> {
     let role = startup.role;
     let config = startup.config;
+    let on_started = hooks.on_started;
     let owner_settings = crate::owner_settings::reader(role, &config);
     let emby_runtime = startup.emby;
     let audiobookshelf_runtime = startup.audiobookshelf;
@@ -243,10 +248,11 @@ fn start_daemon(
     // always_play_next, always_skip_intro, and subtitle/audio-lang prefs are
     // controlling-client preferences, not daemon config — mbvd never reads
     // them from its own host config.toml, regardless of what's in it.
-    // Clocked ALSA output is a packaged-mbvd default; the Local daemon
-    // keeps its current (unforced) output regardless of `audio_device`.
-    let audio_device =
-        (role == DaemonRole::Packaged).then(|| client_locked.config.audio_device.clone());
+    // Clocked ALSA output is a desktop packaged-mbvd default; the Local daemon
+    // and an embedded in-process `libmpv` host (Android TV) own their own audio
+    // output regardless of `audio_device`.
+    let audio_device = (role == DaemonRole::Packaged && external_mpv_ipc.is_none())
+        .then(|| client_locked.config.audio_device.clone());
     let player = daemon_player(
         &client_locked,
         client_locked.config.show_audio_window,
@@ -328,6 +334,7 @@ fn start_daemon(
         snapclient_tray,
         cast_connector,
         emby_session_output,
+        on_started,
     })
 }
 
@@ -459,59 +466,56 @@ fn start_local_control_server(
     shared_queue: &SharedQueueState,
     control_credential: Option<&String>,
     owner_settings: crate::OwnerSettingsReader,
-) {
+) -> bool {
     // Bind and start the control socket only once the daemon can immediately
     // accept and speak the protocol, so local clients never connect and hang
     // waiting for the daemon hello.
-    if let Some(listener) = bind_ctrl_listener() {
-        let ctrl_clients = Arc::clone(ctrl_clients);
-        let merged_tx2 = merged_tx.clone();
-        let player_status = Arc::clone(&player.status);
-        let shared_queue = shared_queue.clone();
-        let control_credential = control_credential.cloned();
-        std::thread::spawn(move || {
-            let settings_reader = owner_settings;
-            for stream in listener.incoming() {
-                let Ok(stream) = stream else { continue };
-                spawn_ctrl_client(
-                    AcceptedCtrl {
-                        stream: SocketStream::Unix(stream),
-                        transport: CtrlTransport::Local,
-                        slot: None,
-                    },
-                    merged_tx2.clone(),
-                    Arc::clone(&ctrl_clients),
-                    control_credential.clone(),
-                    Arc::clone(&player_status),
-                    shared_queue.clone(),
-                    caps,
-                    role,
-                    Arc::clone(&settings_reader),
-                );
-            }
-        });
-    }
+    let Some(listener) = bind_ctrl_listener() else {
+        return false;
+    };
+    let ctrl_clients = Arc::clone(ctrl_clients);
+    let merged_tx2 = merged_tx.clone();
+    let player_status = Arc::clone(&player.status);
+    let shared_queue = shared_queue.clone();
+    let control_credential = control_credential.cloned();
+    std::thread::spawn(move || {
+        let settings_reader = owner_settings;
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            spawn_ctrl_client(
+                AcceptedCtrl {
+                    stream: SocketStream::Unix(stream),
+                    transport: CtrlTransport::Local,
+                    slot: None,
+                },
+                merged_tx2.clone(),
+                Arc::clone(&ctrl_clients),
+                control_credential.clone(),
+                Arc::clone(&player_status),
+                shared_queue.clone(),
+                caps,
+                role,
+                Arc::clone(&settings_reader),
+            );
+        }
+    });
+    true
 }
 
-fn bind_tcp_control(listen: &str, direct_commands: &mut Vec<String>) -> Option<TcpListener> {
+fn bind_tcp_control(
+    listen: &str,
+    direct_commands: &mut Vec<String>,
+) -> Result<Option<TcpListener>, std::io::Error> {
     if listen.trim().is_empty() {
-        None
-    } else {
-        match TcpListener::bind(listen.trim()) {
-            Ok(listener) => {
-                let port = listener.local_addr().map_or(0, |addr| addr.port());
-                if port > 0 {
-                    direct_commands.push(mbv_direct_tcp_port_command(port));
-                    tracing::info!(name: "daemon.ctrl_tcp_listen.started", target: "daemon", address = %listener.local_addr().map_or_else(|_| listen.to_string(), |addr| addr.to_string()), "daemon TCP control listening");
-                }
-                Some(listener)
-            }
-            Err(e) => {
-                tracing::warn!(name: "daemon.ctrl_tcp_bind.failed", target: "daemon", address = %listen, error = %e, "daemon TCP control bind failed");
-                None
-            }
-        }
+        return Ok(None);
     }
+    let listener = TcpListener::bind(listen.trim())?;
+    let port = listener.local_addr().map_or(0, |addr| addr.port());
+    if port > 0 {
+        direct_commands.push(mbv_direct_tcp_port_command(port));
+        tracing::info!(name: "daemon.ctrl_tcp_listen.started", target: "daemon", address = %listener.local_addr().map_or_else(|_| listen.to_string(), |addr| addr.to_string()), "daemon TCP control listening");
+    }
+    Ok(Some(listener))
 }
 
 fn register_capabilities(
@@ -673,8 +677,7 @@ fn run_with_owner_outputs(
         ws_send_tx,
         owner_settings,
         tray,
-        // Held past every later move, so the owner's flock stays up for
-        // the whole run (the loop below never returns).
+        // Held for the whole run so the PID flock stays up.
         pid_lock: _pid_lock,
         open_launch,
         pending_open,
@@ -682,6 +685,7 @@ fn run_with_owner_outputs(
         snapclient_tray,
         cast_connector,
         emby_session_output,
+        on_started,
     } = started;
     let (owner, shared_queue) = initialize_queue(role, &player);
     let caps = crate::DaemonHelloCaps {
@@ -689,10 +693,7 @@ fn run_with_owner_outputs(
         playback_output: cast_connector.is_some(),
         emby_session_output,
     };
-    // Owner restore runs the same progress refresh as cold adoption and a
-    // manual queue refresh: the restored queue carries no Service positions
-    // (design D3), so Emby and Audiobookshelf slots get the server's values
-    // before the loop starts serving clients.
+    // Restored queue items get the server's Service positions before clients attach.
     start_queue_enrichment(
         &owner.core.queue,
         &client,
@@ -704,35 +705,20 @@ fn run_with_owner_outputs(
         attached_clients,
         pending_open,
     )));
-    start_local_control_server(
+    let (direct_commands, startup_error) = start_control_plane(&ControlPlane {
         role,
         caps,
-        &merged_tx,
-        &ctrl_clients,
-        &player,
-        &shared_queue,
-        control_credential.as_ref(),
-        Arc::clone(&owner_settings),
-    );
-
-    let mut direct_commands = Vec::new();
-    // --- From here on: network/Emby-session-visibility setup. Local control
-    // is already up and serving connections above. ---
-    let tcp_listener = bind_tcp_control(&config.daemon_server_tcp_listen, &mut direct_commands);
-    register_capabilities(&client, emby_runtime.as_ref(), &direct_commands, audio_only);
-    serve_tcp_control(
-        tcp_listener,
-        role,
-        caps,
-        &ctrl_clients,
-        &merged_tx,
-        &player,
-        &shared_queue,
-        control_credential.as_ref(),
-        Arc::clone(&owner_settings),
-    );
-    spawn_status_broadcast(&client, &player, &ctrl_clients);
-
+        config: &config,
+        control_credential: control_credential.as_ref(),
+        owner_settings: &owner_settings,
+        client: &client,
+        emby_runtime: emby_runtime.as_ref(),
+        audio_only,
+        player: &player,
+        merged_tx: &merged_tx,
+        ctrl_clients: &ctrl_clients,
+        shared_queue: &shared_queue,
+    });
     let queue_persist_tx = spawn_queue_persistence_worker(merged_tx.clone());
     let snapclient = crate::snapclient::start_for_role(role, config.snapcast_setup.as_ref());
     let mut daemon_loop = DaemonLoop {
@@ -765,6 +751,7 @@ fn run_with_owner_outputs(
         snapclient,
         snapclient_tray,
     };
+    on_started(startup_error.map_or(Ok(()), Err));
     run_daemon_loop(&mut daemon_loop, &merged_rx);
     Ok(())
 }

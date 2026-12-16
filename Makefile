@@ -5,7 +5,7 @@ PREFIX     ?= /usr
 MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install android-emu-run android-tv-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-lint android-emu-apk android-emu-install android-emu-run android-tv-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -256,7 +256,11 @@ android-apk:
 		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so
 	$(INSTALL_JNI) $(TARGET_DIR)/armv7-linux-androideabi/release/libmbv_android.so \
 		android/app/src/main/jniLibs/armeabi-v7a/libmbv_android.so
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
+
+# Runs the Android Lint checks for the Kotlin/Compose project.
+android-lint:
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug
 
 # Fast local emulator build: cross-compiles `mbv-android` for x86_64 in debug
 # mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
@@ -267,7 +271,7 @@ android-emu-apk:
 	rm -rf android/app/src/main/jniLibs
 	$(INSTALL_JNI) $(TARGET_DIR)/x86_64-linux-android/debug/libmbv_android.so \
 		android/app/src/main/jniLibs/x86_64/libmbv_android.so
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
 
 # Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
 # Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected

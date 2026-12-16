@@ -351,6 +351,18 @@ impl Player {
         *self.ws_tx.lock().unwrap() = Some(ws_tx);
     }
 
+    /// Drop the local Player owner's Emby access and WebSocket sender when the
+    /// Service setup is removed. New Emby runs then fail admission, and no
+    /// further events can be sent on the old server's socket.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the credentials or `ws_tx` mutex is poisoned.
+    pub fn clear_emby_runtime(&self) {
+        self.update_emby_credentials(String::new(), String::new());
+        *self.ws_tx.lock().unwrap() = None;
+    }
+
     /// Replace or clear runtime-only Audiobookshelf access. This seam is
     /// deliberately in-process and is not represented by PlayerCommand/ctrl.
     ///

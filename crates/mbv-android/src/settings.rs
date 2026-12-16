@@ -89,7 +89,7 @@ impl SettingsRequest {
         match self {
             Self::Snapshot => {}
             Self::Save(form) => save_emby(&form)?,
-            Self::Remove => mbv_config::remove_emby_setup_and_secret()?,
+            Self::Remove => remove_emby()?,
         }
         snapshot()
     }
@@ -128,6 +128,21 @@ fn save_emby(form: &EmbySaveForm) -> Result<(), BridgeError> {
         &exchange.token,
     )?;
     reconcile_running_daemon(ServiceKind::Emby, setup.revision);
+    Ok(())
+}
+
+/// Removes the stored Emby setup and secret, then asks a running embedded daemon
+/// to drop its Emby runtime at the revision it last held. Without the live
+/// reconcile, the daemon would keep its token, WebSocket, and Emby registration
+/// until the next restart.
+fn remove_emby() -> Result<(), BridgeError> {
+    let revision = mbv_config::load_config()?
+        .emby_setup
+        .map(|setup| setup.revision);
+    mbv_config::remove_emby_setup_and_secret()?;
+    if let Some(revision) = revision {
+        reconcile_running_daemon(ServiceKind::Emby, revision);
+    }
     Ok(())
 }
 
@@ -235,9 +250,15 @@ fn wait_for_reconcile_ack(reader: impl BufRead) -> Result<(), String> {
 /// The Settings state `config.toml` holds right now.
 fn snapshot() -> Result<SettingsSnapshot, BridgeError> {
     let config = mbv_config::load_config()?;
+    let host_listen = crate::daemon::shared().status().listen;
+    let daemon_tcp_listen = if host_listen.is_empty() {
+        crate::daemon::effective_tcp_listen(&config)
+    } else {
+        host_listen
+    };
     let emby = config.emby_setup.unwrap_or_default();
     Ok(SettingsSnapshot {
-        daemon_tcp_listen: config.daemon_server_tcp_listen.trim().to_string(),
+        daemon_tcp_listen,
         emby: EmbyStatus {
             configured: !emby.server_url.is_empty(),
             server_url: emby.server_url,

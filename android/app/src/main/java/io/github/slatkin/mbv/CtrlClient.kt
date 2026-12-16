@@ -41,16 +41,22 @@ sealed interface CtrlConnectionState {
     data object Disconnected : CtrlConnectionState
     data object Connecting : CtrlConnectionState
     data object Connected : CtrlConnectionState
+    data class Incompatible(val message: String) : CtrlConnectionState
 }
 
 /**
  * The parts of the daemon's `PlayerStatus` the TV UI mirrors. Other fields are
  * not read, so an unchanged value does not recompose the UI on each tick.
  */
-data class PlayerStatus(val active: Boolean, val videoHeight: Long) {
+data class PlayerStatus(
+    val active: Boolean,
+    val paused: Boolean = false,
+    val videoHeight: Long = 0,
+) {
     companion object {
         fun fromJson(obj: JSONObject): PlayerStatus = PlayerStatus(
             active = obj.optBoolean("active", false),
+            paused = obj.optBoolean("paused", false),
             videoHeight = obj.optLong("video_height", 0),
         )
     }
@@ -113,6 +119,7 @@ data class QueueStateData(
  * and ignored, matching the daemon's own rule for events it does not know.
  */
 sealed interface CtrlEvent {
+    data class Hello(val protocolVersion: Int) : CtrlEvent
     data class UnifiedQueueState(val data: QueueStateData) : CtrlEvent
     data class StatusOnly(val status: PlayerStatus) : CtrlEvent
     data class Player(val event: PlayerEvent) : CtrlEvent
@@ -253,6 +260,7 @@ private fun parseEvent(line: String): CtrlEvent {
     val obj = JSONObject(line)
     val tag = obj.keys().next() ?: return CtrlEvent.Unknown(line)
     return when (tag) {
+        "Hello" -> CtrlEvent.Hello(obj.getJSONObject(tag).optInt("protocol_version", -1))
         "UnifiedQueueState" -> CtrlEvent.UnifiedQueueState(parseQueueStateData(obj.getJSONObject(tag)))
         "StatusOnly" -> CtrlEvent.StatusOnly(PlayerStatus.fromJson(obj.getJSONObject(tag)))
         "Player" -> CtrlEvent.Player(parsePlayerEvent(obj.getJSONObject(tag)))
@@ -282,6 +290,7 @@ class CtrlClient(
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("mbv-ctrl"))
     private val sendMutex = Mutex()
+    private val stateLock = Any()
     private val nextRequestId = AtomicLong(1)
     private var socket: LocalSocket? = null
     private var output: OutputStream? = null
@@ -311,9 +320,11 @@ class CtrlClient(
     suspend fun send(cmd: CtrlCmd) {
         val line = cmd.toWire().toString()
         sendMutex.withLock {
-            val stream = output ?: throw IOException("ctrl socket is not connected")
-            stream.write((line + "\n").toByteArray(Charsets.UTF_8))
-            stream.flush()
+            synchronized(stateLock) {
+                val stream = output ?: throw IOException("ctrl socket is not connected")
+                stream.write((line + "\n").toByteArray(Charsets.UTF_8))
+                stream.flush()
+            }
         }
     }
 
@@ -349,14 +360,31 @@ class CtrlClient(
             try {
                 _connectionState.value = CtrlConnectionState.Connecting
                 val socket = LocalSocket()
+                synchronized(stateLock) { this.socket = socket }
                 socket.connect(
                     LocalSocketAddress(socketFile.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM),
                 )
-                this.socket = socket
-                output = socket.outputStream
+                val reader = BufferedReader(
+                    InputStreamReader(socket.inputStream, Charsets.UTF_8),
+                )
+                synchronized(stateLock) { output = socket.outputStream }
                 send(HelloCmd(appVersion = appVersion))
+                val greeting = readNextLine(reader)
+                    ?: throw IOException("daemon closed before its Hello")
+                val hello = parseEvent(greeting)
+                if (hello !is CtrlEvent.Hello) {
+                    throw IOException("daemon sent an unexpected ctrl greeting")
+                }
+                if (hello.protocolVersion != CTRL_PROTOCOL_VERSION) {
+                    val message =
+                        "mbvd ctrl protocol v${hello.protocolVersion} does not match app v$CTRL_PROTOCOL_VERSION"
+                    Log.e(TAG, message)
+                    _connectionState.value = CtrlConnectionState.Incompatible(message)
+                    closeSocket()
+                    return
+                }
                 _connectionState.value = CtrlConnectionState.Connected
-                readEvents(socket)
+                readEvents(reader)
                 Log.w(TAG, "ctrl socket closed by the daemon")
             } catch (error: CancellationException) {
                 throw error
@@ -369,11 +397,16 @@ class CtrlClient(
         }
     }
 
-    private suspend fun readEvents(socket: LocalSocket) {
-        val reader = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
+    private fun readNextLine(reader: BufferedReader): String? {
+        while (true) {
+            val line = reader.readLine() ?: return null
+            if (line.isNotBlank()) return line
+        }
+    }
+
+    private suspend fun readEvents(reader: BufferedReader) {
         while (currentCoroutineContext().isActive) {
-            val line = reader.readLine() ?: return
-            if (line.isBlank()) continue
+            val line = readNextLine(reader) ?: return
             try {
                 onEvent(parseEvent(line))
             } catch (error: JSONException) {
@@ -384,6 +417,7 @@ class CtrlClient(
 
     private fun onEvent(event: CtrlEvent) {
         when (event) {
+            is CtrlEvent.Hello -> Log.d(TAG, "duplicate ctrl Hello v${event.protocolVersion}")
             is CtrlEvent.UnifiedQueueState -> adoptQueueState(event.data)
             is CtrlEvent.StatusOnly -> _status.value = event.status
             is CtrlEvent.Player -> onPlayerEvent(event.event)
@@ -410,9 +444,12 @@ class CtrlClient(
     }
 
     private fun closeSocket() {
-        val socket = socket
-        this.socket = null
-        output = null
+        val socket = synchronized(stateLock) {
+            val current = this.socket
+            this.socket = null
+            output = null
+            current
+        }
         try {
             socket?.close()
         } catch (error: IOException) {

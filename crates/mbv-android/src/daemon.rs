@@ -6,6 +6,7 @@
 //! [`DaemonShutdown`] trigger it was started with: no `SIGTERM` to self.
 
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::sync::{Mutex, Once, OnceLock};
 use std::thread::JoinHandle;
 
@@ -142,23 +143,28 @@ impl DaemonHost {
     }
 
     /// Stops the daemon and waits for its thread; a second call is a no-op.
+    ///
+    /// The state lock stays held while the thread joins, so a concurrent
+    /// `start` cannot launch a second daemon before the old one has stopped.
     pub(crate) fn stop(&self) -> DaemonStatus {
-        let (daemon, status) = {
-            let mut state = self.lock();
-            state.status.running = false;
-            (state.daemon.take(), state.status.clone())
+        let mut state = self.lock();
+        let Some(daemon) = state.daemon.as_ref() else {
+            return state.status.clone();
         };
-        if let Some(daemon) = daemon {
-            daemon.shutdown.shutdown();
-            if daemon.thread.join().is_err() {
-                tracing::error!(
-                    name: "android.daemon.thread.panicked",
-                    target: "android",
-                    "mbvd thread panicked before it stopped"
-                );
-            }
+        daemon.shutdown.shutdown();
+        let daemon = state
+            .daemon
+            .take()
+            .expect("daemon present while holding lock");
+        if daemon.thread.join().is_err() {
+            tracing::error!(
+                name: "android.daemon.thread.panicked",
+                target: "android",
+                "mbvd thread panicked before it stopped"
+            );
         }
-        status
+        state.status.running = false;
+        state.status.clone()
     }
 
     /// The start path with its two effects injected, so a host test owns the
@@ -249,14 +255,27 @@ fn read_android_property(name: &std::ffi::CStr) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
+/// The effective TCP `ctrl` listen address: the configured value when set,
+/// else [`DEFAULT_TCP_LISTEN`].
+pub(crate) fn effective_tcp_listen(config: &mbv_config::Config) -> String {
+    let configured = config.daemon_server_tcp_listen.trim();
+    if configured.is_empty() {
+        DEFAULT_TCP_LISTEN.to_string()
+    } else {
+        configured.to_string()
+    }
+}
+
 /// Loads the app's config, then runs `mbvd` on its own thread.
+///
+/// The call waits until the daemon reports it started (or failed to start), so
+/// it never reports `running: true` for a PID-lock, socket, or thread failure.
 fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
     let mut config = mbv_config::load_config()?;
-    if config.daemon_server_tcp_listen.trim().is_empty() {
-        config.daemon_server_tcp_listen = DEFAULT_TCP_LISTEN.to_string();
-    }
+    let listen = effective_tcp_listen(&config);
+    config.daemon_server_tcp_listen.clone_from(&listen);
     let status = DaemonStatus {
-        listen: config.daemon_server_tcp_listen.trim().to_string(),
+        listen,
         running: true,
         services: active_services(&config),
     };
@@ -264,27 +283,55 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
     let mut startup = DaemonStartupContext::new(config, DaemonRole::Packaged);
     startup.external_mpv_ipc = Some(PathBuf::from(&spec.mpv_socket));
     startup.shutdown = Some(shutdown.clone());
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let thread = std::thread::Builder::new()
         .name("mbvd".to_string())
         .spawn(move || {
-            let hooks = DaemonRuntimeHooks::headless(
+            let started_tx = ready_tx.clone();
+            let mut hooks = DaemonRuntimeHooks::headless(
                 "the Android app has no desktop session to open a window in",
             );
-            if let Err(error) = mbv_daemon::run_embedded(startup, AUDIO_ONLY, hooks) {
-                tracing::error!(
-                    name: "android.daemon.start.failed",
-                    target: "android",
-                    error = %error,
-                    "embedded mbvd could not start"
-                );
+            hooks.on_started = Box::new(move |result| {
+                let _ = started_tx.send(result);
+            });
+            let outcome = mbv_daemon::run_embedded(startup, AUDIO_ONLY, hooks);
+            match outcome {
+                Ok(()) => {
+                    let _ = ready_tx.send(Err(
+                        "embedded mbvd stopped before it reported ready".to_string()
+                    ));
+                }
+                Err(error) => {
+                    tracing::error!(
+                        name: "android.daemon.start.failed",
+                        target: "android",
+                        error = %error,
+                        "embedded mbvd could not start"
+                    );
+                    let _ = ready_tx.send(Err(format!("embedded mbvd could not start: {error}")));
+                }
             }
         })
         .map_err(BridgeError::Thread)?;
-    Ok(Launched {
-        status,
-        shutdown,
-        thread,
-    })
+    match ready_rx.recv() {
+        Ok(Ok(())) => Ok(Launched {
+            status,
+            shutdown,
+            thread,
+        }),
+        Ok(Err(message)) => {
+            shutdown.shutdown();
+            let _ = thread.join();
+            Err(BridgeError::Daemon(message))
+        }
+        Err(_) => {
+            shutdown.shutdown();
+            let _ = thread.join();
+            Err(BridgeError::Daemon(
+                "embedded mbvd exited during startup".to_string(),
+            ))
+        }
+    }
 }
 
 /// The Services the app has a setup for, in a stable order.

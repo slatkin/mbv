@@ -4,6 +4,19 @@
 
 Runs `mbvd` inside an Android `mediaPlayback` foreground service backed by an in-process `libmpv` host over its Unix IPC socket, so Android TV devices can act as a full mbv Player owner for both local TV playback and remote Clients.
 
+## Related
+
+- [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
+- [ADR 0048: Packaged mbvd Takes Service Credentials From Its Queue](../../../docs/adr/0048-packaged-mbvd-takes-service-credentials-from-its-queue.md)
+- [Remote Service](../../../CONTEXT.md#remote-service)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [mbvd](../../../CONTEXT.md#mbvd)
+- [Client](../../../CONTEXT.md#client)
+- [ctrl-protocol](../ctrl-protocol/spec.md)
+- [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
+- [android-tv-client](../android-tv-client/spec.md)
+- [21 A held Owner lock is the only authority to signal a PID](../../../docs/invariants/21-signal-only-a-held-owner-lock.md)
+
 ## Requirements
 
 ### Requirement: Android service hosts one Player owner and one in-process libmpv instance
@@ -15,6 +28,12 @@ The Android TV app SHALL run `mbvd` inside a `mediaPlayback` foreground service 
 - **WHEN** the Android foreground service starts
 - **THEN** it SHALL initialize the in-process `libmpv` instance with a Unix IPC socket in app-private storage
 - **AND** it SHALL start the `mbvd` runtime connected to that IPC socket and listening for both local and remote TCP `ctrl` Clients
+- **AND** it SHALL report the daemon started only after the daemon has reached its running state
+
+#### Scenario: Service stops in order
+
+- **WHEN** the Android foreground service is destroyed
+- **THEN** it SHALL stop and join the embedded `mbvd` daemon before destroying the `libmpv` instance
 
 #### Scenario: Remote desktop Client controls the Android TV service
 
@@ -37,12 +56,17 @@ The Android foreground service SHALL export the device's trusted system CA store
 
 ### Requirement: Video surface attach and detach preserves background audio
 
-The Android foreground service SHALL accept a video surface from a bound Activity and keep audio playback advancing when the surface is detached.
+The Android foreground service SHALL accept a video surface from a bound Activity and keep audio playback advancing when the surface is detached. It SHALL start with video output disabled and enable it only while a surface is attached.
 
 #### Scenario: Activity binds and provides a video surface
 
 - **WHEN** the Android TV Client Activity supplies a valid surface to the bound service
 - **THEN** the service SHALL attach the surface to `libmpv` and enable video output so active or subsequent video items render on screen
+
+#### Scenario: Service starts with no surface
+
+- **WHEN** the service starts from boot or another source before any Activity attaches a surface
+- **THEN** `libmpv` SHALL keep video output disabled while audio playback and `ctrl` responsiveness continue
 
 #### Scenario: User leaves the Activity during playback
 
@@ -57,12 +81,17 @@ The Android foreground service SHALL accept a video surface from a bound Activit
 
 ### Requirement: Android MediaSession reflects playback state and handles remote media keys
 
-The Android foreground service SHALL publish playback state and active track metadata through an Android `MediaSession` and route remote transport keys (play, pause, stop, next, previous, seek) through the Player owner.
+The Android foreground service SHALL publish playback state and active track metadata through an Android `MediaSession` and route remote transport keys (play, pause, stop, next, previous, seek) through the Player owner. When no item is active, the session SHALL publish a stopped or none state rather than a paused playback state.
 
 #### Scenario: Remote control media key arrives
 
 - **WHEN** the user presses a hardware media key (play/pause, next, or previous) on the TV remote while the service is active
 - **THEN** the service SHALL forward the corresponding playback command to `mbvd` rather than mutating `libmpv` directly
+
+#### Scenario: Service is idle
+
+- **WHEN** `libmpv` reports `idle-active`
+- **THEN** the `MediaSession` SHALL publish `STATE_STOPPED` or `STATE_NONE`
 
 ### Requirement: Boot startup degrades cleanly across Android OS versions
 

@@ -5,7 +5,7 @@
 //! is what removes the icon (design D5).
 
 use crate::OwnerSettingsReader;
-use crate::core::OnTrayReady;
+use crate::runtime_hooks::OnTrayReady;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 

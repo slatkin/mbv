@@ -286,6 +286,7 @@ pub fn run_local_daemon_main() -> ! {
             }),
             open_command: Box::new(move |flavor| launch_open_command(flavor, held_gui.as_ref())),
             notify: Box::new(mbv_desktop::launch::notify),
+            on_started: Box::new(|_| {}),
         },
         // The Local daemon owns the Cast connector and hosts an Emby
         // Session output; see `LocalOutputHooks` for the entry-point rule.
