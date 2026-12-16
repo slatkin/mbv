@@ -1,7 +1,7 @@
 use super::super::{
     Arc, Duration, HandoffOverrides, Instant, Mpv, Mutex, Ordering, PlaybackOrigin, PlaybackRun,
     PlayerEvent, PlayerStatus, QueueItem, QueueSlotId, StopReport, auto_select_tracks,
-    mpv_position_ticks, refresh_tracks, send_ep_info,
+    mpv_position_ticks, refresh_tracks, send_ep_info, set_track_property,
 };
 
 impl PlaybackRun {
@@ -178,15 +178,11 @@ fn apply_handoff_tracks(
     overrides: &HandoffOverrides,
 ) {
     if let Some(id) = overrides.audio_id {
-        let _ = mpv.set_property("aid", id);
+        set_track_property(mpv, "aid", id);
         status.lock().unwrap().audio_id = id;
     }
     if let Some(id) = overrides.sub_id {
-        if id == 0 {
-            let _ = mpv.set_property("sid", "no".to_string());
-        } else {
-            let _ = mpv.set_property("sid", id);
-        }
+        set_track_property(mpv, "sid", id);
         status.lock().unwrap().sub_id = id;
     }
     refresh_tracks(mpv, status);

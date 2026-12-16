@@ -296,17 +296,28 @@ impl Player {
         &self,
         is_audio: bool,
     ) -> (Option<WindowRoute>, Option<(Mpv, bool)>) {
-        let route = if is_audio {
-            None
-        } else {
-            let held = self.window_route.lock().unwrap().clone();
-            held.filter(WindowRoute::is_live)
-        };
+        let route = self.window_route_for(is_audio);
         let pre_warmed = self.pre_warmed_mpv.lock().unwrap().take();
         if route.is_some() {
             return (route, None);
         }
         (route, pre_warmed)
+    }
+
+    /// The window video route a run of this start item plays on, or `None` for
+    /// its own `mpv` child: audio never takes the route, and an ended route
+    /// counts as none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `window_route` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    pub(super) fn window_route_for(&self, is_audio: bool) -> Option<WindowRoute> {
+        if is_audio {
+            return None;
+        }
+        let held = self.window_route.lock().unwrap().clone();
+        held.filter(WindowRoute::is_live)
     }
 
     /// Whether the live run plays on the Client's window video route (change

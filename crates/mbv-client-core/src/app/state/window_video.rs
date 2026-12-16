@@ -132,8 +132,7 @@ impl App {
         }
         // The switch states the route the toggle just asked for, so it is the
         // route position the link now holds: the next tick sends nothing.
-        let in_window =
-            self.window_video_route_wants(owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+        let in_window = cfg.video_in_window;
         // A closed channel keeps the state, so the next tick tries again.
         if owner.remote().send_window_video_route_switch(in_window) {
             self.window_video.route_offer.sent = Some((connection, in_window));
@@ -221,8 +220,7 @@ impl App {
         let Some(owner) = self.local_owner_link() else {
             return;
         };
-        let wants =
-            self.window_video_route_wants(owner.remote().supports(CTRL_CAP_WINDOW_VIDEO_ROUTE));
+        let wants = self.window_video_route_available() && self.video_in_window();
         // A withdraw is owed only for an offer this connection took: the Owner
         // holds nothing else from this Client.
         if held.unwrap_or(false) == wants {
@@ -237,20 +235,5 @@ impl App {
         if sent {
             self.window_video.route_offer.sent = Some((connection, wants));
         }
-    }
-
-    /// Whether the local Owner link should hold the route: this Client's
-    /// reported availability, the `video_in_window` setting, and the route
-    /// capability the link advertises. [`App::toggle_video_in_window`] states
-    /// its switch with the same position, so the tick after a toggle finds
-    /// nothing left to send.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    fn window_video_route_wants(&self, route_capable: bool) -> bool {
-        self.window_video.route_offer.available
-            && self.config.lock().unwrap().video_in_window
-            && route_capable
     }
 }

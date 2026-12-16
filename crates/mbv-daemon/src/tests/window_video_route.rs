@@ -404,23 +404,23 @@ fn the_capture_carries_the_runs_position_pause_tracks_volume_and_mute() {
     let captured = crate::output::handoff::local_video_handoff(&switch.t.event_loop, true)
         .expect("an active local video on the other host hands off");
 
-    assert_eq!(captured.slot, slot);
-    assert_eq!(captured.position_ticks, CAPTURED_TICKS);
-    assert!(!captured.paused, "the run was playing");
-    assert_eq!(captured.audio_id, Some(2));
+    assert_eq!(captured.playback.slot, slot);
+    assert_eq!(captured.playback.start_ticks, CAPTURED_TICKS);
+    assert!(!captured.playback.paused, "the run was playing");
+    assert_eq!(captured.overrides.audio_id, Some(2));
     assert_eq!(
-        captured.sub_id,
+        captured.overrides.sub_id,
         Some(0),
         "subtitles explicitly off survive the hand-off"
     );
-    assert!(captured.muted);
+    assert!(captured.overrides.muted);
     assert_eq!(captured.volume, 84);
 
     switch.t.event_loop.player.status.lock().unwrap().audio_id = 0;
     let captured = crate::output::handoff::local_video_handoff(&switch.t.event_loop, true)
         .expect("the run still hands off");
     assert_eq!(
-        captured.audio_id, None,
+        captured.overrides.audio_id, None,
         "a run with no audio track overrides no audio track"
     );
 }

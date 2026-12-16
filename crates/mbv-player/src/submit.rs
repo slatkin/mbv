@@ -362,15 +362,10 @@ impl Player {
         // A run keeps its host until it ends (change `toggle-video-in-window`,
         // design D3), so a submission that wants the other host cold-starts
         // there instead of reusing a live or parked run on the host the
-        // submission no longer plays on. The wanted host is the one
-        // `cold_start_hosts` selects for the same start item.
-        let wants_window_host = !items[start_idx].item.is_audio()
-            && self
-                .window_route
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_some_and(WindowRoute::is_live);
+        // submission no longer plays on.
+        let wants_window_host = self
+            .window_route_for(items[start_idx].item.is_audio())
+            .is_some();
         if self.current_is_window_host.load(Ordering::Relaxed) != wants_window_host {
             return Err((
                 ColdStartReason::HostMismatch,

@@ -269,6 +269,37 @@ fn continue_slot_on_local(
     handoff: HandoffPlayback,
     reply_tx: &CtrlSender,
 ) {
+    if continue_slot_on_fresh_run(daemon, handoff, None, None, 100) == Err(ContinueError::Rejected)
+    {
+        send_to(
+            reply_tx,
+            &CtrlEvent::CommandRejected(
+                "starting local playback for the handed-off slot failed".to_string(),
+            ),
+        );
+    }
+}
+
+/// Why a handed-off slot did not continue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ContinueError {
+    /// The slot was edited out of the queue, so there is nothing to start.
+    SlotMissing,
+    /// The player refused the submission.
+    Rejected,
+}
+
+/// Starts a fresh local run for a handed-off slot and applies the queue
+/// bookkeeping and pause state that both hand-offs share. The captured position
+/// is recorded on the slot first, because the run's resume position reads the
+/// item's own progress.
+fn continue_slot_on_fresh_run(
+    daemon: &mut DaemonLoop,
+    handoff: HandoffPlayback,
+    start_position_secs: Option<f64>,
+    overrides: Option<mbv_player::HandoffOverrides>,
+    volume: u8,
+) -> Result<(), ContinueError> {
     let Some(slot) = daemon.owner.core.queue.slot(handoff.slot) else {
         tracing::warn!(
             name: "daemon.handoff.slot_missing",
@@ -276,7 +307,7 @@ fn continue_slot_on_local(
             slot = ?handoff.slot,
             "the handed-off slot is absent; nothing was started"
         );
-        return;
+        return Err(ContinueError::SlotMissing);
     };
     let played = slot.local_progress().played;
     let _ = daemon
@@ -285,7 +316,7 @@ fn continue_slot_on_local(
         .queue
         .apply_progress(handoff.slot, handoff.start_ticks, played);
     let Some(start_idx) = daemon.owner.core.queue.slot_index(handoff.slot) else {
-        return;
+        return Err(ContinueError::SlotMissing);
     };
     tracing::info!(
         name: "daemon.handoff.local_start",
@@ -299,9 +330,9 @@ fn continue_slot_on_local(
         &daemon.player,
         daemon.owner.core.queue.slot_pairs(),
         start_idx,
-        None,
-        None,
-        100,
+        start_position_secs,
+        overrides,
+        volume,
         &daemon.client,
     ) {
         tracing::warn!(
@@ -310,13 +341,7 @@ fn continue_slot_on_local(
             slot = ?handoff.slot,
             "the local cold-start submission was rejected"
         );
-        send_to(
-            reply_tx,
-            &CtrlEvent::CommandRejected(
-                "starting local playback for the handed-off slot failed".to_string(),
-            ),
-        );
-        return;
+        return Err(ContinueError::Rejected);
     }
     // The queue's own active marker follows the handed-off slot and the old
     // output's observation is dropped — the fresh run's own observation
@@ -339,21 +364,17 @@ fn continue_slot_on_local(
         // and the pause follows it.
         daemon.player.set_paused(true);
     }
+    Ok(())
 }
 
 /// The active local video a route switch moves to the other playback host
-/// (change `toggle-video-in-window`, design D2): the slot, the presentation the
-/// new host resumes from — position and pause state — and the one-shot hand-off
-/// overrides and volume the fresh run starts with, so the track selection,
-/// mute, and volume survive the host swap.
+/// (change `toggle-video-in-window`, design D2): the presentation the new host
+/// resumes from, and the one-shot hand-off overrides and volume the fresh run
+/// starts with, so the track selection, mute, and volume survive the host swap.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LocalVideoHandoff {
-    pub(crate) slot: QueueSlotId,
-    pub(crate) position_ticks: i64,
-    pub(crate) paused: bool,
-    pub(crate) audio_id: Option<i64>,
-    pub(crate) sub_id: Option<i64>,
-    pub(crate) muted: bool,
+    pub(crate) playback: HandoffPlayback,
+    pub(crate) overrides: mbv_player::HandoffOverrides,
     pub(crate) volume: u8,
 }
 
@@ -380,21 +401,22 @@ pub(crate) fn hand_off_window_video_route(
 ) {
     let eligible = {
         let mut clients = daemon.ctrl_clients.lock().unwrap();
-        let held = clients
-            .window_video_route
-            .as_ref()
-            .is_some_and(|route| route.holds(client_id));
-        if in_window {
+        let holds = |clients: &crate::ctrl::CtrlClients| {
+            clients
+                .window_video_route
+                .as_ref()
+                .is_some_and(|route| route.holds(client_id))
+        };
+        let followed = if in_window {
             clients.set_window_video_route(client_id);
+            holds(&clients)
         } else {
+            let held = holds(&clients);
             clients.clear_window_video_route(client_id);
-        }
-        let routed = clients
-            .window_video_route
-            .as_ref()
-            .is_some_and(|route| route.holds(client_id));
+            held
+        };
         crate::window_video::sync_player_route(&clients, &daemon.player);
-        if in_window { routed } else { held }
+        followed
     };
     if !eligible {
         return;
@@ -412,20 +434,26 @@ pub(crate) fn hand_off_window_video_route(
         &mut daemon.owner.core.transitions,
         &mut daemon.owner.queued_transition_origin,
     );
-    if !start_handoff_run(daemon, handoff) {
+    // The captured position is also passed as the start position, so the run
+    // resumes exactly where the old host stopped even below the position the
+    // item's progress would resume from.
+    let start_position_secs = mbv_emby_model::ticks_to_seconds(handoff.playback.start_ticks);
+    if continue_slot_on_fresh_run(
+        daemon,
+        handoff.playback,
+        Some(start_position_secs),
+        Some(handoff.overrides),
+        handoff.volume,
+    )
+    .is_err()
+    {
         tracing::warn!(
             name: "daemon.handoff.window_video_route.rejected",
             target: "daemon",
-            slot = ?handoff.slot,
+            slot = ?handoff.playback.slot,
             in_window,
-            "the handed-off slot's submission on the other host was rejected"
+            "the handed-off slot did not start on the other host"
         );
-        return;
-    }
-    if handoff.paused {
-        // A local cold start cannot begin paused: the run starts and the pause
-        // follows it, as `continue_slot_on_local` does.
-        daemon.player.set_paused(true);
     }
 }
 
@@ -441,40 +469,27 @@ pub(crate) fn local_video_handoff(
     if !matches!(daemon.owner.output, PlaybackOutput::Local) {
         return None;
     }
-    let (active, position_ticks, paused, audio_id, sub_id, muted, volume) = {
+    if daemon.player.current_run_is_window_host() == in_window {
+        return None;
+    }
+    let playback = capture_local_handoff(daemon)?;
+    if daemon.owner.core.queue.slot(playback.slot)?.item.is_audio() {
+        return None;
+    }
+    let (audio_id, sub_id, muted, volume) = {
         let status = daemon.player.status.lock().unwrap();
-        (
-            status.active,
-            status.position_ticks,
-            status.paused,
-            status.audio_id,
-            status.sub_id,
-            status.muted,
-            status.volume,
-        )
+        (status.audio_id, status.sub_id, status.muted, status.volume)
     };
-    if !active || daemon.player.current_run_is_window_host() == in_window {
-        return None;
-    }
-    let slot = daemon
-        .owner
-        .core
-        .observed_active_slot()
-        .or_else(|| daemon.owner.core.queue.active_slot_id())?;
-    let item = &daemon.owner.core.queue.slot(slot)?.item;
-    if item.is_audio() {
-        return None;
-    }
     Some(LocalVideoHandoff {
-        slot,
-        position_ticks,
-        paused,
-        // `0` is no audio track and no subtitle track; subtitles explicitly off
-        // is `Some(0)` on the wire, so the audio id is the one that maps to
-        // `None`.
-        audio_id: (audio_id > 0).then_some(audio_id),
-        sub_id: Some(sub_id),
-        muted,
+        playback,
+        overrides: mbv_player::HandoffOverrides {
+            // `0` is no audio track and no subtitle track; subtitles
+            // explicitly off is `Some(0)` on the wire, so the audio id is the
+            // one that maps to `None`.
+            audio_id: (audio_id > 0).then_some(audio_id),
+            sub_id: Some(sub_id),
+            muted,
+        },
         volume: initial_volume(volume),
     })
 }
@@ -483,72 +498,4 @@ pub(crate) fn local_video_handoff(
 /// 0–`volume_max` value, held to the `u8` range the run start carries.
 fn initial_volume(volume: i64) -> u8 {
     u8::try_from(volume.clamp(0, i64::from(u8::MAX))).unwrap_or(u8::MAX)
-}
-
-/// Starts a fresh run that continues `handoff.slot` on the host the route now
-/// selects (design D2). The captured position is recorded on the slot — the
-/// item's own progress, which the run's resume position reads — and also passed
-/// as the start position, so the run resumes exactly where the old host stopped
-/// even below the position the item's progress would resume from. The
-/// submission carries the captured track selection and mute, and the captured
-/// volume as the run's initial volume.
-fn start_handoff_run(daemon: &mut DaemonLoop, handoff: LocalVideoHandoff) -> bool {
-    let Some(slot) = daemon.owner.core.queue.slot(handoff.slot) else {
-        tracing::warn!(
-            name: "daemon.handoff.window_video_route.slot_missing",
-            target: "daemon",
-            slot = ?handoff.slot,
-            "the handed-off slot is absent; nothing was started"
-        );
-        return false;
-    };
-    let played = slot.local_progress().played;
-    let _ = daemon
-        .owner
-        .core
-        .queue
-        .apply_progress(handoff.slot, handoff.position_ticks, played);
-    let Some(start_idx) = daemon.owner.core.queue.slot_index(handoff.slot) else {
-        return false;
-    };
-    tracing::info!(
-        name: "daemon.handoff.window_video_route.start",
-        target: "daemon",
-        slot = ?handoff.slot,
-        position_ticks = handoff.position_ticks,
-        paused = handoff.paused,
-        "the handed-off video slot continues on the other playback host"
-    );
-    let submitted = crate::core::submit_queue_slots_for_replace(
-        &daemon.player,
-        daemon.owner.core.queue.slot_pairs(),
-        start_idx,
-        Some(mbv_emby_model::ticks_to_seconds(handoff.position_ticks)),
-        Some(mbv_player::HandoffOverrides {
-            audio_id: handoff.audio_id,
-            sub_id: handoff.sub_id,
-            muted: handoff.muted,
-        }),
-        handoff.volume,
-        &daemon.client,
-    );
-    if !submitted {
-        return false;
-    }
-    // The same bookkeeping `continue_slot_on_local` applies: the queue's active
-    // marker follows the handed-off slot, and the old run's observation is
-    // dropped so the fresh run's own observation becomes playback truth.
-    let _ = daemon.owner.core.queue.set_active_slot(handoff.slot);
-    daemon.owner.core.note_observed_active_slot(None);
-    daemon.shared_queue.publish_observed(&daemon.owner.core);
-    crate::broadcast_queue_state(
-        &daemon.ctrl_clients,
-        &daemon.player,
-        &daemon.shared_queue,
-        &daemon.owner.core.queue,
-        &daemon.owner.core.source,
-        &daemon.owner.core.transitions,
-        None,
-    );
-    true
 }

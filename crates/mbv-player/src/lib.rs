@@ -230,7 +230,7 @@ mod tracks;
 use tracks::lang_code_to_name;
 #[doc(inline)]
 pub use tracks::lang_short_code;
-use tracks::{auto_select_tracks, refresh_tracks};
+use tracks::{auto_select_tracks, refresh_tracks, set_track_property};
 mod resume;
 #[doc(inline)]
 pub use resume::{resume_ticks_for_item, resume_ticks_for_replace_start, resume_ticks_for_slot};
