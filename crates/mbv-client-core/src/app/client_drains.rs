@@ -331,7 +331,12 @@ impl App {
                 run,
                 socket_path,
                 options,
-            } => self.store_window_video_core_request(run, socket_path, options),
+            } => {
+                self.store_window_video_core_request(run, socket_path, options);
+            }
+            PlayerEvent::WindowVideoCoreStop { run } => {
+                self.withdraw_window_video_core_request(run);
+            }
             PlayerEvent::FocusWindow { activation_token } => {
                 self.store_focus_window_request(activation_token);
             }

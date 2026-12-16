@@ -296,7 +296,8 @@ impl GuiCore {
             // the request's own arm already applied it above. The remaining
             // queue-header controls dispatch a panel intent the core applies
             // itself (the filter's chord equivalent, the new, rename, and
-            // close requests), so their effect is complete before this match.
+            // close requests, and the video-in-window toggle), so their effect
+            // is complete before this match.
             PlaybackRequest::TogglePlayPause
             | PlaybackRequest::Stop
             | PlaybackRequest::Previous
@@ -311,7 +312,8 @@ impl GuiCore {
             | PlaybackRequest::ActivateQueueFilter
             | PlaybackRequest::NewQueue
             | PlaybackRequest::RenameQueue
-            | PlaybackRequest::CloseQueue => {}
+            | PlaybackRequest::CloseQueue
+            | PlaybackRequest::ToggleVideoInWindow => {}
         }
     }
 

@@ -54,12 +54,16 @@ impl App {
             }
             WsEvent::SetMute(muted) => {
                 self.mute_on = muted;
+                // A remote mute the user asked for is theirs, like the `m` key's:
+                // it ends any armed window video mute adoption (invariant 42).
+                self.disarm_handoff_mute_adoption();
                 self.push_mute_to_owner(&self.player);
                 self.save_prefs();
             }
             WsEvent::ToggleMute => {
                 let muted = !self.player.status_snapshot().muted;
                 self.mute_on = muted;
+                self.disarm_handoff_mute_adoption();
                 self.push_mute_to_owner(&self.player);
                 self.save_prefs();
             }

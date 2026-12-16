@@ -99,7 +99,7 @@ impl PlaybackRun {
         };
         progress.stop_and_join(Self::progress_join_budget());
         let _ = self.reporter.report_stopped(outgoing_pos);
-        self.tracks_initialized = false;
+        self.await_track_selection();
         self.set_next_item_status(&item);
         self.start_next_item_reporting(&item);
         self.mark_reported(StopReport::NotSent);
@@ -118,7 +118,7 @@ impl PlaybackRun {
         // settle on PlaybackRestart because no outgoing EndFile exists.
         let from_idle = !self.status.lock().unwrap().active;
         if from_idle {
-            self.tracks_initialized = false;
+            self.await_track_selection();
         }
         let transition = match self.run_lifecycle.jump_arm() {
             JumpArm::Pending(jump) => jump.transition,

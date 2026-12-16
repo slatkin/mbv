@@ -6,7 +6,7 @@ use super::{
     PlayerStatus, SubsonicPlayerContext, SubtitlePrefs, WindowRoute, init_mpv,
 };
 use mbv_queue::QueueItem;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -109,6 +109,18 @@ pub struct Player {
     pub subtitle_prefs: Arc<Mutex<SubtitlePrefs>>,
     pub(super) origin: Mutex<PlaybackOrigin>,
     pub(super) current_is_headless: Arc<AtomicBool>,
+    /// Whether the live run plays on the Client's window video route
+    /// (`true`) or its own `mpv` child (`false`): set from `route.is_some()`
+    /// at each cold start. The Owner compares it before it hands an active
+    /// video to the other host (change `toggle-video-in-window`, design D3).
+    pub(super) current_is_window_host: Arc<AtomicBool>,
+    /// Whether the live run has begun playing its item: it has initialized its
+    /// track selection, so its reported track ids, pause, and position are the
+    /// run's own rather than the submission's seed. Every submission clears it,
+    /// and the run's first file load sets it. The Owner reads it before it hands
+    /// the run's track selection to the other playback host (change
+    /// `toggle-video-in-window`, review finding 1).
+    pub(super) run_observed: Arc<AtomicBool>,
     /// The live run's exit flag (design D7): the run thread sets it when its
     /// loop returns, before the mpv teardown, and each cold start installs a
     /// fresh flag — so a dying run's exit can never mark the new run.
@@ -191,6 +203,8 @@ impl Player {
             subtitle_prefs: Arc::new(Mutex::new(subtitle_prefs)),
             origin: Mutex::new(PlaybackOrigin::Standalone),
             current_is_headless: Arc::new(AtomicBool::new(false)),
+            current_is_window_host: Arc::new(AtomicBool::new(false)),
+            run_observed: Arc::new(AtomicBool::new(false)),
             run_exited: Mutex::new(Arc::new(AtomicBool::new(false))),
             event_tx,
             stop_tx: Arc::new(Mutex::new(None)),
@@ -290,17 +304,57 @@ impl Player {
         &self,
         is_audio: bool,
     ) -> (Option<WindowRoute>, Option<(Mpv, bool)>) {
-        let route = if is_audio {
-            None
-        } else {
-            let held = self.window_route.lock().unwrap().clone();
-            held.filter(WindowRoute::is_live)
-        };
+        let route = self.window_route_for(is_audio);
         let pre_warmed = self.pre_warmed_mpv.lock().unwrap().take();
         if route.is_some() {
             return (route, None);
         }
         (route, pre_warmed)
+    }
+
+    /// The window video route a run of this start item plays on, or `None` for
+    /// its own `mpv` child: audio never takes the route, and an ended route
+    /// counts as none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `window_route` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    pub(super) fn window_route_for(&self, is_audio: bool) -> Option<WindowRoute> {
+        if is_audio {
+            return None;
+        }
+        let held = self.window_route.lock().unwrap().clone();
+        held.filter(WindowRoute::is_live)
+    }
+
+    /// Whether the live run plays on the Client's window video route (change
+    /// `toggle-video-in-window`, design D3): `true` for a run started on the
+    /// route, `false` for a run on its own `mpv` child. A run keeps its host
+    /// until it ends, so the Owner reads this to see whether a requested host
+    /// switch still has a live run to hand off.
+    #[must_use]
+    pub fn current_run_is_window_host(&self) -> bool {
+        self.current_is_window_host.load(Ordering::Relaxed)
+    }
+
+    /// Whether the live run has begun playing its item (change
+    /// `toggle-video-in-window`, review finding 1): its first file load has
+    /// initialized the track selection, so its reported track ids, pause, and
+    /// position are the run's own. A run that has not reached that point still
+    /// reports the submission's seed, which carries the previous run's track ids
+    /// and no pause, so the Owner must not hand those over.
+    #[must_use]
+    pub fn run_observed(&self) -> bool {
+        self.run_observed.load(Ordering::Relaxed)
+    }
+
+    /// Mark the live run as having initialized its tracks, so a test's status is
+    /// the run's own report rather than a submission's seed (change
+    /// `toggle-video-in-window`, review finding 1).
+    #[cfg(any(test, feature = "test"))]
+    pub fn note_run_observed(&self) {
+        self.run_observed.store(true, Ordering::Relaxed);
     }
 
     /// Update the local Player owner's Emby access after late Service setup.

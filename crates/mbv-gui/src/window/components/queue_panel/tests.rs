@@ -14,3 +14,4 @@ mod chooser;
 mod cross_panel;
 mod harness;
 mod menu_drag;
+mod video_toggle;

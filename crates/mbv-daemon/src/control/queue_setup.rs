@@ -531,6 +531,8 @@ pub(super) fn start_replaced_queue(
         ctx.owner.core.queue.slot_pairs(),
         next_cursor,
         start_position_secs,
+        None,
+        100,
         ctx.client,
     );
     // The replacement installs a new lineage before the observation clear.

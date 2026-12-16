@@ -119,6 +119,16 @@ pub enum CtrlEvent {
         socket_path: String,
         options: Vec<String>,
     },
+    /// The Owner withdrew its core request for `run` before the Client answered
+    /// it: no run will connect the core the window is making, so the window ends
+    /// it instead of holding a core and a render thread with no owner. Sent only
+    /// to the route holder, which is the Client the request went to (change
+    /// `toggle-video-in-window`, review finding 4). Additive — no
+    /// protocol-version bump.
+    #[serde(rename = "window_video_core_stop")]
+    WindowVideoCoreStop {
+        run: u64,
+    },
 
     // ── Single GUI window events (require `single-gui-window`) ──────────
     /// The Owner brought a GUI window forward for a launch's

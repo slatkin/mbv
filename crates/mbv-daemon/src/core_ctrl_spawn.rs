@@ -8,7 +8,8 @@ use mbv_ctrl::{
     CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
     CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd,
+    CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -689,10 +690,17 @@ fn daemon_hello(
     // window to host the mpv core of a video run, so only it advertises the
     // window video route (add-gui-inline-video design D6), and only it keeps
     // one GUI window, so only it advertises `single-gui-window` (design D16).
+    // Only it also moves an active video between that window and its own mpv
+    // child, so only it advertises `window-video-handoff` (change
+    // `toggle-video-in-window`, design D1): a Client that sees the capability
+    // at a packaged `mbvd` knows its switch would interrupt nothing.
     if role == DaemonRole::Local {
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_NAMED_QUEUES.to_string());
+        daemon_hello
+            .capabilities
+            .push(CTRL_CAP_WINDOW_VIDEO_HANDOFF.to_string());
         daemon_hello = daemon_hello
             .with_snapclient_host()
             .with_window_video_route()

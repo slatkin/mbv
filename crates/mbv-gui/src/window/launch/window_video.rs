@@ -63,8 +63,9 @@ impl MbvApplication {
         self.core.video_route_available(false);
     }
 
-    /// The daemon-lost edge (`add-gui-inline-video` design D7): the Owner link
-    /// is gone, so the route stops and the stage returns to the still.
+    /// The route-stop edge (`add-gui-inline-video` design D7): the Owner link is
+    /// gone, or the Owner withdrew the core request this window has not answered
+    /// yet, so the route stops and the stage returns to the still.
     pub(super) fn stop_video_route_on_daemon_lost(&mut self) {
         let Some(window_id) = self.current_window else {
             return;

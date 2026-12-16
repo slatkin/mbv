@@ -113,7 +113,8 @@ impl RegionTarget {
                 | QueueTargetId::Filter
                 | QueueTargetId::NewQueue
                 | QueueTargetId::CloseQueue
-                | QueueTargetId::RenameQueue,
+                | QueueTargetId::RenameQueue
+                | QueueTargetId::ToggleVideoInWindow,
             )
             | Self::QueuePlayback(_) => false,
         }
@@ -190,6 +191,11 @@ pub enum QueueTargetId {
     /// queue's name for edit, as a new queue's name opens. The control reports
     /// no region while the shown entry is not a local queue.
     RenameQueue,
+    /// The queue header's video-in-window control (design D5 of
+    /// `toggle-video-in-window`): a press toggles `[mpv] video_in_window` and
+    /// states the route on the local Owner. The control paints only while the
+    /// toggle has a route to act on, and it has no chord.
+    ToggleVideoInWindow,
     /// One entry of the open Queue chooser that is a local Named queue
     /// (gui-named-queues task 8.3): the number is `NamedQueueId::raw`. A press
     /// shows that queue, as the chooser's Enter does, and starts, stops, and

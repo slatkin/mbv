@@ -30,7 +30,7 @@ The GUI Client SHALL show a pointer-only video-in-window toggle on the trailing 
 
 ### Requirement: Toggling during an active local video hands off playback to the other host
 
-When the user toggles video-in-window during an active local video run (`PlaybackOutput::Local`) hosted on the opposite host, the Owner SHALL update its route, stop the current run, and resume the same slot on the new host. The resumed run SHALL start at the captured position regardless of any resume-threshold gate, and SHALL preserve paused state, audio and subtitle track selection (including subtitles off), volume, and mute.
+When the user toggles video-in-window during an active local video run (`PlaybackOutput::Local`) hosted on the opposite host, the Owner SHALL update its route, stop the current run, and resume the same slot on the new host. The resumed run SHALL start at the captured position regardless of any resume-threshold gate, and SHALL preserve paused state, audio and subtitle track selection (including subtitles off), volume, and mute. Where the outgoing run reports no track selection at all, the resumed run SHALL select its tracks the normal way instead of keeping a selection nobody made.
 
 #### Scenario: Switch from inline video to external mpv window while playing
 
@@ -49,6 +49,52 @@ When the user toggles video-in-window during an active local video run (`Playbac
 - **GIVEN** a local video item is playing at 0:02 (below the 1% resume threshold)
 - **WHEN** the user toggles video-in-window
 - **THEN** playback resumes on the other host at 0:02 rather than restarting from 0:00
+
+#### Scenario: Switch again before the replacement run reaches its first frame
+
+- **GIVEN** a switch has resumed the same slot on the other host, and that run has not yet loaded its file
+- **WHEN** the user toggles video-in-window again
+- **THEN** the second switch carries the track selection and pause the first switch asked for, and the slot's own recorded position, rather than the track ids and position of the run before it
+
+#### Scenario: Switch after another item was submitted into the same run
+
+- **GIVEN** a local video plays, a different item was just submitted into that same run, and the run has not loaded the new item yet
+- **WHEN** the user toggles video-in-window
+- **THEN** the switch carries no track ids, and the replacement run selects its tracks from the user's preferences rather than keeping the track selection of the item that played before
+
+#### Scenario: Switch after the run advanced to another item
+
+- **GIVEN** a switch resumed the same slot on the other host, that run has not loaded its file yet, and it then advanced (or was jumped) to another slot
+- **WHEN** the user toggles video-in-window
+- **THEN** the switch carries no track ids and no pause for the new slot, and the replacement run selects its tracks from the user's preferences rather than inheriting the paused hand-off of the item that went away
+
+#### Scenario: Mute the GUI never asked for survives the switch
+
+- **GIVEN** a local video plays muted, muted in the `mpv` window or by an Emby remote rather than by the GUI
+- **WHEN** the user toggles video-in-window
+- **THEN** the replacement run starts muted, and the Client adopts the mute that run reports instead of sending the owner an unmute, even when its own last report of the outgoing run predates that mute
+
+#### Scenario: A mute the user asks for after the switch wins
+
+- **GIVEN** a switch resumed the same slot on the other host, and the Client is waiting to adopt the mute that run reports
+- **WHEN** the user mutes or unmutes through the GUI before that run reports
+- **THEN** the Client keeps the user's mute, sends it to the owner, and adopts nothing
+
+### Requirement: A withdrawn core request ends the window's core
+
+When the Owner withdraws a run's core request before the route holder answers it, it SHALL tell the holder to end the core it is making, so no core and no render thread stay alive with no run to serve. A withdrawal naming another run SHALL NOT stop the window's route.
+
+#### Scenario: The route is withdrawn while the window makes the core
+
+- **GIVEN** the Owner asked the window to host a run's mpv core and the window is still making it
+- **WHEN** the route is withdrawn before the window answers
+- **THEN** the Owner tells the window to end that core, and the run that asked for it starts no playback
+
+#### Scenario: A stop naming another run changes nothing
+
+- **GIVEN** the window was asked to host run 7's core
+- **WHEN** the Owner's withdrawal names run 8
+- **THEN** the window keeps the core it is making for run 7
 
 ### Requirement: Toggling does not interrupt non-video, stopped, or remote playback
 

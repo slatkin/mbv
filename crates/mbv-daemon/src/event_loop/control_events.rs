@@ -84,6 +84,19 @@ impl DaemonLoop {
             );
             return EventOutcome::CONTINUE;
         }
+        // A window video route switch moves the active local video between this
+        // Owner's own mpv child and the switching Client's window (change
+        // `toggle-video-in-window`, design D2). It reaches the hand-off here for
+        // the same reason the output selections do: the hand-off needs the
+        // loop's owner state, which `CtrlContext` does not carry. The packaged
+        // `mbvd` role hosts no window, so it leaves the command to the role
+        // gate, which refuses it like the other route commands.
+        if self.role == DaemonRole::Local
+            && let CtrlCmd::WindowVideoRouteSwitch { in_window } = cmd
+        {
+            crate::output::handoff::hand_off_window_video_route(self, client_id, in_window);
+            return EventOutcome::CONTINUE;
+        }
         let persist_after_command = cmd.mutates_owner_queue();
         // A committed Snapcast setup changes the Tray's Connect and
         // Disconnect Snapclient item (add-snapcast-service D11): the handler

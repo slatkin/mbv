@@ -312,6 +312,12 @@ pub enum PlayerEvent {
     },
     /// Emitted after the player confirms its paused property transition.
     PausedChanged(bool),
+    /// Emitted after the player confirms its muted property transition: the
+    /// pause's counterpart for audio state. A mute change then reaches the
+    /// Owner's reported status at once instead of at the next periodic
+    /// broadcast, so no reader carries a mute the run has already left behind
+    /// (change `toggle-video-in-window`, PR 1139 review).
+    MutedChanged(bool),
     /// mpv's `PlaybackRestart` event. This confirms mbv's player output
     /// boundary, not sound at a downstream pipe consumer.
     OutputStarted,
@@ -436,6 +442,15 @@ pub enum PlayerEvent {
         run: u64,
         socket_path: String,
         options: Vec<String>,
+    },
+    /// The Owner withdrew the core request for `run` before this Client answered
+    /// it, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`
+    /// capability; change `toggle-video-in-window`, review finding 4). No run
+    /// will connect the core the window is making, so the Client stops the
+    /// window's video route rather than leaving the core and its render thread
+    /// alive with no owner.
+    WindowVideoCoreStop {
+        run: u64,
     },
     /// The Owner asks this Client's window to come forward, forwarded from
     /// `CtrlEvent::FocusWindow` (`single-gui-window` capability;

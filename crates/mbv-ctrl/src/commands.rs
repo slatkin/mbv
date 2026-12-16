@@ -258,6 +258,17 @@ pub enum CtrlCmd {
     /// the offer when the holding Client's connection closes.
     #[serde(rename = "window_video_route_withdraw")]
     WindowVideoRouteWithdraw,
+    /// Move the active local video run to this Client's window (`in_window`
+    /// true) or back to the Owner's own mpv child (false), leaving the route to
+    /// this Client either way. Requires the `window-video-handoff`
+    /// capability; additive — no protocol-version bump. A route change and a
+    /// live handoff in one message: an Owner without the capability keeps the
+    /// offer passive and no run is interrupted. An ineligible sender is
+    /// ignored, like the offer.
+    #[serde(rename = "window_video_route_switch")]
+    WindowVideoRouteSwitch {
+        in_window: bool,
+    },
     /// The route Client hosts the mpv core for `run` and has its IPC socket
     /// listening, so the Owner's run start connects to it.
     #[serde(rename = "window_video_core_ready")]
@@ -348,7 +359,7 @@ pub enum OwnerGateRejection {
     /// refuses `ApplySnapclientSetup`.
     SnapclientSetup,
     /// The window video route is a local-Owner feature: a packaged `mbvd` has
-    /// no desktop window to host the mpv core, so it refuses the four route
+    /// no desktop window to host the mpv core, so it refuses the route
     /// commands.
     WindowVideoRoute,
     /// One GUI window is a local-Owner rule: a packaged `mbvd` has no desktop
@@ -393,6 +404,7 @@ impl CtrlCmd {
             }
             CtrlCmd::WindowVideoRouteOffer
             | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoRouteSwitch { .. }
             | CtrlCmd::WindowVideoCoreReady { .. }
             | CtrlCmd::WindowVideoCoreFailed { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::WindowVideoRoute)
@@ -469,6 +481,7 @@ impl CtrlCmd {
             // The window video route is not part of the persisted queue.
             | CtrlCmd::WindowVideoRouteOffer
             | CtrlCmd::WindowVideoRouteWithdraw
+            | CtrlCmd::WindowVideoRouteSwitch { .. }
             | CtrlCmd::WindowVideoCoreReady { .. }
             | CtrlCmd::WindowVideoCoreFailed { .. }
             // Bringing a window forward edits no queue state.

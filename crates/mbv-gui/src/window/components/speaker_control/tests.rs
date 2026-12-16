@@ -100,6 +100,7 @@ fn summary() -> GuiQueueSummary {
         total_partial: false,
         marked_secs: None,
         marked_partial: false,
+        video_in_window: None,
         header: GuiQueueHeaderFacts {
             shown_name: "Default".to_owned(),
             shown_len: 26,

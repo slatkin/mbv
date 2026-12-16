@@ -87,5 +87,11 @@ Known limits:
 - A start whose socket connect fails after the window answered `ready` leaves a
   core the Owner can no longer address: the protocol has no release event. The
   window ends it at its next run start, or on close.
+- One end path has no run to carry it: a core request the Owner withdraws before
+  the window answers. `WindowVideoRoute::withdraw`
+  (`crates/mbv-daemon/src/window_video.rs`) sends `CtrlEvent::WindowVideoCoreStop`
+  to its holder there, and the Client stops its window's video route for that run
+  only (`App::withdraw_window_video_core_request`). A holder whose connection
+  closed first cannot be told; its core dies with that process.
 - The window's `quit` is queued and not acknowledged. A wedged core swallows
   it, and the window's main thread waits on that core's worker without a bound.

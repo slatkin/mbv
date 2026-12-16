@@ -19,6 +19,7 @@ pub(crate) enum PlayerShape {
     Stopped,
     TrackChanged,
     PausedChanged,
+    MutedChanged,
     OutputStarted,
     TrackCompleted,
     NextUpThreshold,
@@ -44,6 +45,7 @@ pub(crate) enum PlayerShape {
     TogglePinnedWindow,
     SetPinnedWindow,
     WindowVideoCoreRequest,
+    WindowVideoCoreStop,
     FocusWindow,
     GuiWindowAlreadyOpen,
 }
@@ -58,6 +60,7 @@ impl PlayerShape {
             PlayerShape::Stopped => "Stopped",
             PlayerShape::TrackChanged => "TrackChanged",
             PlayerShape::PausedChanged => "PausedChanged",
+            PlayerShape::MutedChanged => "MutedChanged",
             PlayerShape::OutputStarted => "OutputStarted",
             PlayerShape::TrackCompleted => "TrackCompleted",
             PlayerShape::NextUpThreshold => "NextUpThreshold",
@@ -83,6 +86,7 @@ impl PlayerShape {
             PlayerShape::TogglePinnedWindow => "TogglePinnedWindow",
             PlayerShape::SetPinnedWindow => "SetPinnedWindow",
             PlayerShape::WindowVideoCoreRequest => "WindowVideoCoreRequest",
+            PlayerShape::WindowVideoCoreStop => "WindowVideoCoreStop",
             PlayerShape::FocusWindow => "FocusWindow",
             PlayerShape::GuiWindowAlreadyOpen => "GuiWindowAlreadyOpen",
         }
@@ -104,6 +108,7 @@ impl PlayerShape {
                 transition: None,
             },
             PlayerShape::PausedChanged => PlayerEvent::PausedChanged(true),
+            PlayerShape::MutedChanged => PlayerEvent::MutedChanged(true),
             PlayerShape::OutputStarted => PlayerEvent::OutputStarted,
             PlayerShape::TrackCompleted => PlayerEvent::TrackCompleted {
                 slot_id: QueueSlotId::from_raw(1),
@@ -165,6 +170,9 @@ impl PlayerShape {
                 socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
                 options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
             },
+            PlayerShape::WindowVideoCoreStop => PlayerEvent::WindowVideoCoreStop {
+                run: WINDOW_VIDEO_RUN,
+            },
             PlayerShape::FocusWindow => PlayerEvent::FocusWindow {
                 activation_token: Some(ACTIVATION_TOKEN.to_owned()),
             },
@@ -184,6 +192,7 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::Stopped { .. } => PlayerShape::Stopped,
         PlayerEvent::TrackChanged { .. } => PlayerShape::TrackChanged,
         PlayerEvent::PausedChanged(_) => PlayerShape::PausedChanged,
+        PlayerEvent::MutedChanged(_) => PlayerShape::MutedChanged,
         PlayerEvent::OutputStarted => PlayerShape::OutputStarted,
         PlayerEvent::TrackCompleted { .. } => PlayerShape::TrackCompleted,
         PlayerEvent::NextUpThreshold { .. } => PlayerShape::NextUpThreshold,
@@ -209,6 +218,7 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::TogglePinnedWindow => PlayerShape::TogglePinnedWindow,
         PlayerEvent::SetPinnedWindow { .. } => PlayerShape::SetPinnedWindow,
         PlayerEvent::WindowVideoCoreRequest { .. } => PlayerShape::WindowVideoCoreRequest,
+        PlayerEvent::WindowVideoCoreStop { .. } => PlayerShape::WindowVideoCoreStop,
         PlayerEvent::FocusWindow { .. } => PlayerShape::FocusWindow,
         PlayerEvent::GuiWindowAlreadyOpen => PlayerShape::GuiWindowAlreadyOpen,
     }

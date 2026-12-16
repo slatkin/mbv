@@ -4,11 +4,45 @@ use super::{
     QueueSlotId, RunLifecycle, SessionReporter, StartupPause, SubtitlePrefs, mpsc,
 };
 use crate::ServiceContexts;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PlaybackOrigin {
     Standalone,
     Queue,
+}
+
+/// The track selection and mute state an outgoing run hands to the run that
+/// replaces it on the other playback host (change `toggle-video-in-window`,
+/// design D3).
+///
+/// The Owner captures it from the outgoing run's status, stops that run, and
+/// submits the same slot on the new host with these overrides: `init_volume`
+/// applies `muted`, and the new run's first file load applies the track ids in
+/// place of `auto_select_tracks`. It is one-shot, so a later slot in the queue
+/// still selects its tracks the normal way.
+#[derive(Clone, Copy, Debug)]
+pub struct HandoffOverrides {
+    /// The outgoing run's audio track id; `None` when it played no audio, and
+    /// never `Some(0)`.
+    pub audio_id: Option<i64>,
+    /// The outgoing run's subtitle track id; `Some(0)` is subtitles
+    /// explicitly off.
+    pub sub_id: Option<i64>,
+    /// Whether the outgoing run was muted.
+    pub muted: bool,
+}
+
+impl HandoffOverrides {
+    /// Whether the hand-off names any track at all. A switch that could not
+    /// read the outgoing run's selection carries none (the run had not reported
+    /// yet and no earlier hand-off recorded one), and the run that replaces it
+    /// then selects its tracks the normal way instead of keeping a selection
+    /// nobody made.
+    #[must_use]
+    pub fn names_tracks(&self) -> bool {
+        self.audio_id.is_some() || self.sub_id.is_some()
+    }
 }
 
 /// Arguments shared by the `PlaybackRun` constructors: everything except the
@@ -30,6 +64,14 @@ pub(crate) struct RunInit {
     pub(crate) token: String,
     pub(crate) contexts: ServiceContexts,
     pub(crate) prepared_source: Option<PreparedSource>,
+    /// The outgoing run's track selection and mute state, when this run
+    /// replaces one on the other playback host (change
+    /// `toggle-video-in-window`, design D3).
+    pub(crate) handoff_overrides: Option<HandoffOverrides>,
+    /// The Controller's observation flag for this run (review finding 1): the
+    /// run sets it when it initializes its track selection, so the Owner can
+    /// tell a run's own report from the submission's seed.
+    pub(crate) run_observed: Arc<AtomicBool>,
 }
 
 /// An in-flight forced `JumpTo`: the target slot, the request
@@ -81,6 +123,14 @@ pub(crate) struct PlaybackRun {
     /// `lifecycle` module.
     pub(crate) run_lifecycle: RunLifecycle,
     pub(crate) prepared_source: Option<PreparedSource>,
+    /// The one-shot handoff overrides this run still has to apply to its first
+    /// file load (change `toggle-video-in-window`, design D3): taken there, so
+    /// it is `None` for every later slot.
+    pub(crate) handoff_overrides: Option<HandoffOverrides>,
+    /// This run's observation flag (review finding 1): set when the run
+    /// initializes its track selection, so the Controller can tell the run's own
+    /// report from the submission's seed.
+    pub(crate) run_observed: Arc<AtomicBool>,
     pub(crate) ext_sub_urls: Vec<String>,
     // loop state
     pub(crate) current_idx: usize,

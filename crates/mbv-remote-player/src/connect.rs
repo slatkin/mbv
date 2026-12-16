@@ -98,6 +98,14 @@ fn apply_ctrl_event(
                 options,
             },
         ),
+        // The Owner withdrew the core request for `run` before this window
+        // answered it, so no run will connect that core: the Client core stops
+        // the window's video route instead of leaving the core and its render
+        // thread with no owner (change `toggle-video-in-window`, review
+        // finding 4).
+        CtrlEvent::WindowVideoCoreStop { run } => {
+            send_if_notifying(notify, event_tx, PlayerEvent::WindowVideoCoreStop { run });
+        }
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
         // documented no-op here, grouped with the other reply-only no-ops.
@@ -245,6 +253,10 @@ fn apply_player_event(
         // the Client, whose queue coordinates are replaced by the next unified
         // snapshot rather than merged from this event.
         PlayerEvent::PausedChanged(paused) => status.lock().unwrap().paused = *paused,
+        // The pause's counterpart, so a mute change lands in this Client's
+        // mirror of the owner's status as it happens rather than at the next
+        // periodic broadcast (change `toggle-video-in-window`, PR 1139 review).
+        PlayerEvent::MutedChanged(muted) => status.lock().unwrap().muted = *muted,
         _ => {}
     }
     send_if_notifying(notify, event_tx, event);

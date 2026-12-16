@@ -2,6 +2,7 @@ use super::*;
 use mbv_emby_model::EmbyImageTags;
 use mbv_ids::{EmbySessionId, ItemId, MediaSourceId};
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 // ── shift_index_for_move ──────────────────────────────────────────────────
 
@@ -206,6 +207,8 @@ fn queue_session_for_pos_tests_with_client(
             token: "token".into(),
             contexts: ServiceContexts::new(None, Arc::new(Mutex::new(None))),
             prepared_source: None,
+            handoff_overrides: None,
+            run_observed: Arc::new(AtomicBool::new(false)),
         },
     );
     (session, status, event_rx)

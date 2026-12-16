@@ -275,7 +275,7 @@ impl PlaybackRun {
         }
         self.report_active_item();
         // Tracks and next-up belong to the entry that just started.
-        self.tracks_initialized = false;
+        self.await_track_selection();
         // Any resume re-seek was armed for whatever entry a forced jump asked
         // for; mpv adopted a *different* entry here (that's what this path is
         // for), so the armed value belongs to nothing about to restart and
@@ -520,6 +520,8 @@ impl PlaybackRun {
             token,
             contexts,
             prepared_source,
+            handoff_overrides,
+            run_observed,
         } = init;
         let start_idx = start_idx.min(queue.slots().len().saturating_sub(1));
         let initial_item = queue
@@ -566,6 +568,8 @@ impl PlaybackRun {
             contexts,
             run_lifecycle,
             prepared_source,
+            handoff_overrides,
+            run_observed,
             active_lifecycle,
             ext_sub_urls,
             current_idx: start_idx,

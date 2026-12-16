@@ -289,6 +289,16 @@ pub(super) fn auto_select_tracks(
     refresh_tracks(mpv, status);
 }
 
+/// Writes a track selection to mpv's `aid` or `sid` property; an id of `0` or
+/// less is mpv's `"no"`.
+pub(super) fn set_track_property(mpv: &Mpv, property: &str, id: i64) {
+    if id > 0 {
+        let _ = mpv.set_property(property, id);
+    } else {
+        let _ = mpv.set_property(property, "no".to_string());
+    }
+}
+
 pub(super) fn refresh_tracks(mpv: &Mpv, status: &Arc<Mutex<PlayerStatus>>) {
     let count: i64 = match mpv.get_property("track-list/count") {
         Ok(n) => n,

@@ -46,7 +46,7 @@ fn playlist_move_args_land_the_entry_at_the_requested_index(
 /// An mpv session over a socket pair: the run's commands land on `peer`
 /// without a live mpv handle (design D9), and the zero request timeout keeps
 /// the run's command calls from waiting on the silent peer.
-fn socket_pair_mpv() -> (Mpv, UnixStream) {
+pub(super) fn socket_pair_mpv() -> (Mpv, UnixStream) {
     let (ours, peer) = UnixStream::pair().expect("socket pair");
     let mpv =
         Mpv::for_test(crate::mpv_session::ipc::IpcSession::from_stream(ours).expect("session"));

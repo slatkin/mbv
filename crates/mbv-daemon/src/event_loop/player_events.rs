@@ -45,6 +45,17 @@ impl DaemonLoop {
             &self.owner.core.queue,
             StartSlotObservation::Active(resolved_slot_id),
         );
+        // A pending window-video hand-off describes the slot its switch started,
+        // so a run that moved on ends it for good: an advance or a jump to
+        // another slot leaves nothing to carry back, not even for a jump that
+        // returns to the handed-off slot later.
+        if self
+            .owner
+            .pending_window_handoff
+            .is_some_and(|handoff| handoff.slot != resolved_slot_id)
+        {
+            self.owner.pending_window_handoff = None;
+        }
         broadcast(
             &self.ctrl_clients,
             &CtrlEvent::Player(PlayerEvent::TrackChanged {
@@ -391,6 +402,8 @@ impl DaemonLoop {
             queue.slot_pairs(),
             start_idx,
             start_position_secs,
+            None,
+            100,
             &self.client,
         );
         if !submitted && !queue.is_empty() {

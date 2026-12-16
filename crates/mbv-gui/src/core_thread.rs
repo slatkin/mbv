@@ -708,7 +708,8 @@ impl CoreThread {
         (self.window_video)(request);
     }
 
-    /// Push the daemon-lost stop to the window when the flag is set: the
+    /// Push the route stop to the window when the flag is set: the daemon-lost
+    /// edge and the Owner's withdrawal of a core request both raise it, and the
     /// window stops the video route and clears the stage's video fact.
     fn push_stop_video_route(&mut self) {
         if self.core.app_mut().take_stop_video_route() {

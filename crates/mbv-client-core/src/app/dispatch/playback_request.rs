@@ -114,6 +114,11 @@ impl App {
             PlaybackRequest::NewQueue => self.dispatch_panel(PanelIntent::RequestNewQueue),
             PlaybackRequest::RenameQueue => self.dispatch_panel(PanelIntent::RequestRenameQueue),
             PlaybackRequest::CloseQueue => self.dispatch_panel(PanelIntent::RequestCloseQueue),
+            // The Queue header's video-in-window control (design D5 of
+            // `toggle-video-in-window`): the whole effect is the App's own
+            // toggle — the flag, its save, and the route the local Owner link
+            // is told — so the press runs it here and no Client adds a half.
+            PlaybackRequest::ToggleVideoInWindow => self.toggle_video_in_window(),
             // The Speaker dropdown's volume and device rows (design D5 and D8 of
             // `local-audio-output`): each runs the App intent its own key rule
             // runs, so the row's press and the chord reach one path. The volume

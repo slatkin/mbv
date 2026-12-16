@@ -1156,6 +1156,19 @@
           "type": "object"
         },
         {
+          "additionalProperties": false,
+          "description": "Emitted after the player confirms its muted property transition: the\npause's counterpart for audio state. A mute change then reaches the\nOwner's reported status at once instead of at the next periodic\nbroadcast, so no reader carries a mute the run has already left behind\n(change `toggle-video-in-window`, PR 1139 review).",
+          "properties": {
+            "MutedChanged": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "MutedChanged"
+          ],
+          "type": "object"
+        },
+        {
           "const": "OutputStarted",
           "description": "mpv's `PlaybackRestart` event. This confirms mbv's player output\nboundary, not sound at a downstream pipe consumer.",
           "type": "string"
@@ -1536,6 +1549,29 @@
           },
           "required": [
             "WindowVideoCoreRequest"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner withdrew the core request for `run` before this Client answered\nit, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`\ncapability; change `toggle-video-in-window`, review finding 4). No run\nwill connect the core the window is making, so the Client stops the\nwindow's video route rather than leaving the core and its render thread\nalive with no owner.",
+          "properties": {
+            "WindowVideoCoreStop": {
+              "properties": {
+                "run": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "run"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "WindowVideoCoreStop"
           ],
           "type": "object"
         },
@@ -2669,6 +2705,29 @@
       },
       "required": [
         "window_video_core_request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner withdrew its core request for `run` before the Client answered\nit: no run will connect the core the window is making, so the window ends\nit instead of holding a core and a render thread with no owner. Sent only\nto the route holder, which is the Client the request went to (change\n`toggle-video-in-window`, review finding 4). Additive — no\nprotocol-version bump.",
+      "properties": {
+        "window_video_core_stop": {
+          "properties": {
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_stop"
       ],
       "type": "object"
     },

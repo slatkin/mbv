@@ -230,10 +230,13 @@ mod tracks;
 use tracks::lang_code_to_name;
 #[doc(inline)]
 pub use tracks::lang_short_code;
-use tracks::{auto_select_tracks, refresh_tracks};
+use tracks::{auto_select_tracks, refresh_tracks, set_track_property};
 mod resume;
 #[doc(inline)]
-pub use resume::{resume_ticks_for_item, resume_ticks_for_replace_start, resume_ticks_for_slot};
+pub use resume::{
+    resume_ticks_for_item, resume_ticks_for_replace_start, resume_ticks_for_slot,
+    starts_from_beginning,
+};
 mod sources;
 #[doc(inline)]
 pub use sources::{
@@ -269,6 +272,9 @@ pub use reporting::{
     PlaybackEnd, ScrobbleRejectionHook, ScrobbleReporter, subsonic_occurrence_completed,
 };
 mod run;
+/// The track selection and mute state one playback host hands to the run that
+/// replaces it on the other host (change `toggle-video-in-window`, design D3).
+pub use run::HandoffOverrides;
 #[cfg(test)]
 pub(crate) use run::{
     AdvanceDecisionInput, CompletedMedia, Drained, FinishReason, NextUp, NextUpDecision,

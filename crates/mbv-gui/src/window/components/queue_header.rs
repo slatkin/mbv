@@ -4,9 +4,10 @@
 //! It paints one row of controls in the design's order — the playback target
 //! control (user request 2026-11-20), the Queue switcher, the
 //! new-queue control, the close control, a spacer, and, at the trailing edge,
-//! the filter control and then the Speaker control (user decision 2026-12-06)
-//! — and nothing else (spec `gui-queue-chooser` "The queue header holds the
-//! chooser and its controls").
+//! the filter control, the video-in-window toggle (design D5 of
+//! `toggle-video-in-window`), and then the Speaker control (user decision
+//! 2026-12-06) — and nothing else (spec `gui-queue-chooser` "The queue header
+//! holds the chooser and its controls").
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
@@ -46,6 +47,10 @@
 //! The switcher and the chooser's rows send their own acts naming the target
 //! they painted, like every other control here: a press on either reaches the
 //! core once, and the press stops at the trigger or the row (design D8).
+//!
+//! The video-in-window toggle is the one control here with no chord: it names
+//! its own target and the press runs the Client core's toggle, which flips and
+//! saves `[mpv] video_in_window` and states the route on the local Owner.
 //!
 //! The close and rename controls paint disabled while they act on nothing (the
 //! only local queue has no close, and the peer has no name to edit), and a
@@ -182,6 +187,48 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         summary.filter_active,
         press_act(link.clone(), RegionTarget::Queue(QueueTargetId::Filter)),
     ));
+    // The video-in-window toggle (design D5 of `toggle-video-in-window`): the
+    // click-only control of `[mpv] video_in_window` beside the Speaker
+    // control, and the toggle keeps no chord. It paints only while the frame
+    // carries the fact — `None` is a Client that cannot host video, which
+    // paints no control — and the glyph takes the accent while video plays in
+    // the window, the look's own ink while it plays in the player.
+    let video_in_window = summary.video_in_window.map(|in_window| {
+        BarSlot::Icon(BarIcon {
+            glyph: ControlGlyph::MonitorPlay,
+            label: "Video in window".to_owned(),
+            title: Some(
+                if in_window {
+                    "Video in the window: on"
+                } else {
+                    "Video in the window: off"
+                }
+                .to_owned(),
+            ),
+            look: IconButtonLook::QueueHeader,
+            tone: if in_window {
+                IconButtonTone::Accent
+            } else {
+                IconButtonTone::Look
+            },
+            disabled: false,
+            spin: false,
+            onpress: press_act(
+                link.clone(),
+                RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow),
+            ),
+            attrs: vec![
+                Attribute::new("data-video-in-window", "", None, false),
+                Attribute::new("aria-pressed", in_window.to_string(), None, false),
+            ],
+        })
+    });
+
+    // The trailing edge in the design's order: the filter, the video-in-window
+    // toggle while the frame carries it, then the Speaker control.
+    let mut trail = vec![filter];
+    trail.extend(video_in_window);
+    trail.push(BarSlot::Speaker);
 
     rsx! {
         Bar {
@@ -194,7 +241,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 rename,
             ],
             spacer: true,
-            trail: vec![filter, BarSlot::Speaker],
+            trail: trail,
             attrs: vec![Attribute::new("data-queue-header", "", None, false)],
         }
     }

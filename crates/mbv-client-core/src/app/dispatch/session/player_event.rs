@@ -81,10 +81,14 @@ impl App {
             // No action: next-up thresholds are presentation-only and intro
             // completion needs no handling. A pipe-output phase is progress, not
             // a failure: the output itself is the feedback, so the Client shows
-            // nothing.
+            // nothing. A mute change needs no core action either: it exists so
+            // the new value reaches this Client's mirror of the owner's status
+            // at once, which `RemotePlayer` does before the drain sees it, and
+            // the mute reconcile runs on the status adoptions (invariant 42).
             PlayerEvent::NextUpThreshold { .. }
             | PlayerEvent::IntroEnded
             | PlayerEvent::PipePlaybackStatus(_)
+            | PlayerEvent::MutedChanged(_)
             // The pinned-window toggle is a Client fact: both drains intercept it
             // as `ClientLifecycle::TogglePinnedWindow` before this dispatch, so
             // this arm only keeps the match exhaustive for direct dispatch. The
@@ -149,11 +153,12 @@ impl App {
             }
             // The request is stored for the Client's window, which takes it
             // after the tick and answers it (design D7 of
-            // `add-gui-inline-video`).
+            // `add-gui-inline-video`); a withdrawal before the window answers
+            // ends the core it is making (review finding 4).
             PlayerEvent::WindowVideoCoreRequest { run, socket_path, options } => {
-                self.store_window_video_core_request(run, socket_path, options);
-                PlayerEventFlow::Proceed
+                self.store_window_video_core_request(run, socket_path, options)
             }
+            PlayerEvent::WindowVideoCoreStop { run } => self.withdraw_window_video_core_request(run),
             // The focus request is stored for the window to take; the Owner's
             // refusal of a second window ends the run showing nothing (design
             // D16, D18, D19 of `add-gui-inline-video`).

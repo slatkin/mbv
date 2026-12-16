@@ -522,6 +522,7 @@ fn dispatch_ctrl_command(
         CtrlCmd::SelectPlaybackOutput(_) | CtrlCmd::SwitchPlaybackOutput(_) => {
             log_output_selection_outside_loop();
         }
+        CtrlCmd::WindowVideoRouteSwitch { .. } => log_window_video_route_switch_outside_loop(),
         // The window video route (add-gui-inline-video design D5, D6): the
         // latest offer holds the route, a withdrawal clears it, the Player's
         // next video run starts on whatever the registry holds, and the holder's
@@ -739,6 +740,13 @@ fn log_owner_action_outside_loop() {
 /// `CtrlContext` does not carry.
 fn log_output_selection_outside_loop() {
     tracing::debug!(name: "daemon.ctrl_select_output.ignored", target: "daemon", "ignoring an output selection outside the event-loop selection path");
+}
+
+/// Documented no-op: a route switch hands an active run to another playback
+/// host, so it needs the event loop's owner state, which `CtrlContext` does not
+/// carry (change `toggle-video-in-window`, design D2).
+fn log_window_video_route_switch_outside_loop() {
+    tracing::debug!(name: "daemon.ctrl_window_video_route_switch.ignored", target: "daemon", "ignoring a window video route switch outside the event-loop hand-off path");
 }
 
 fn log_unexpected_hello_after_negotiation() {

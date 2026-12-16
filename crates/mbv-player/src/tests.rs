@@ -3,6 +3,7 @@ use super::*;
 mod active_file;
 mod basic;
 mod decisions;
+mod handoff;
 mod pipe;
 mod proxy;
 mod queue_move;

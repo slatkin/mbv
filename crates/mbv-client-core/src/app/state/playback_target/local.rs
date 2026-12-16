@@ -49,6 +49,9 @@ impl LocalPlaybackTarget {
 
     pub(in crate::app) fn toggle_command_mute(app: &mut App) {
         app.mute_on = !app.mute_on;
+        // A mute the user asks for is theirs: it answers no window video route
+        // switch, so the adoption an armed switch holds ends here (invariant 42).
+        app.disarm_handoff_mute_adoption();
         app.push_mute_to_owner(app.shown_queue_owner_player());
         app.save_prefs();
     }
@@ -270,6 +273,23 @@ impl App {
         status: &mbv_ctrl::player::PlayerStatus,
     ) -> bool {
         if link != self.active_queue_link() || !status.active {
+            return false;
+        }
+        // A window video route switch handed this Client's run to the other
+        // host, and the replacement carries the mute the outgoing run had. The
+        // Client takes that run's own report as its value and pushes nothing:
+        // `mute_on` can predate the mute the switch preserved, so pushing it
+        // would undo the mute the switch has to keep (spec `window-video-route`,
+        // invariant 42). The report of a later generation is the replacement's,
+        // so the adoption ends there.
+        if let Some(from) = self.window_video.mute_adoption {
+            if status.sequence_generation != from {
+                self.window_video.mute_adoption = None;
+            }
+            if status.muted != self.mute_on {
+                self.mute_on = status.muted;
+                self.save_prefs();
+            }
             return false;
         }
         let wanted = self.mute_on;

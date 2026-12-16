@@ -77,6 +77,12 @@ pub enum PlaybackRequest {
     /// The canvas queue header's rename control: opens the shown local queue's
     /// name for edit in the Queue chooser's rename draft. GUI-painted only.
     RenameQueue,
+    /// The canvas queue header's video-in-window control (design D5 of
+    /// `toggle-video-in-window`): the click-only toggle of `[mpv]
+    /// video_in_window`, which flips the flag, persists it, and states the
+    /// route on the local Owner. GUI-painted only, and the toggle keeps no
+    /// chord, so this request is its one entry.
+    ToggleVideoInWindow,
     /// One entry of the open Queue chooser (task 8.3 of `gui-named-queues`): the
     /// entry's painted identity — a local Named queue, or `None` for the
     /// connected peer Player owner — so the press shows what the window painted

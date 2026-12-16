@@ -1,28 +1,27 @@
 use super::{
-    EmbyClient, EmbyItem, ExecSlot, Mpv, MpvRunConfig, PlaybackOrigin, PlaybackRun, Player,
-    PlayerCommand, PlayerEvent, PlayerStatus, PreparedSource, ProgressGuard, QueueItem,
-    QueueSlotId, RunInit, ServiceContexts, SessionReporter, SubtitlePrefs, WindowRoute,
-    active_file_load_location, init_mpv, init_volume, make_wakeup_pipe, observe_properties,
-    prepare_source, queue_load_indices, queue_load_location, reassert_queue_layout, send_ep_info,
-    spawn_progress_reporter, start_queue_playback,
+    EmbyClient, EmbyItem, ExecSlot, HandoffOverrides, Mpv, MpvRunConfig, PlaybackOrigin, Player,
+    PlayerCommand, PlayerEvent, PlayerStatus, QueueItem, QueueSlotId, ServiceContexts,
+    SubtitlePrefs, WindowRoute, make_wakeup_pipe,
 };
-use crate::resume::{EMBY_RESUME_RETRY_DELAYS, ResumeSeam};
-use mbv_ids::{EmbySessionId, ItemId, MediaSourceId};
+use crate::mpv_session::spawn::Spawner;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use crate::mpv_session::spawn::Spawner;
+mod player_thread;
+use player_thread::run_player_thread;
 
 /// Why `submit_queue_slots` fell through to a cold start (design D1, D5).
 #[derive(Clone, Copy)]
 enum ColdStartReason {
     NoRun,
     HeadlessMismatch,
+    HostMismatch,
     StopRequested,
     RunExited,
     SendFailed,
+    Handoff,
 }
 
 impl ColdStartReason {
@@ -30,9 +29,11 @@ impl ColdStartReason {
         match self {
             Self::NoRun => "no_run",
             Self::HeadlessMismatch => "headless_mismatch",
+            Self::HostMismatch => "host_mismatch",
             Self::StopRequested => "stop_requested",
             Self::RunExited => "run_exited",
             Self::SendFailed => "send_failed",
+            Self::Handoff => "handoff",
         }
     }
 }
@@ -48,6 +49,25 @@ fn submit_queue_parts(cmd: PlayerCommand) -> (Vec<ExecSlot>, usize, Option<f64>)
         } => (items, start_idx, start_position_secs),
         _ => unreachable!("the reuse path only sends SubmitQueue"),
     }
+}
+
+/// Seed `status` for a cold start of `items[start_idx]` (design D2): the item's
+/// own facts, its carried start position when the submission has one, and
+/// nothing the run observes later (queue-handoff-and-take review P2). The item's
+/// stored ticks would briefly report a stale position until the first playback
+/// observation.
+fn seed_cold_start_status(
+    status: &Arc<Mutex<PlayerStatus>>,
+    items: &[ExecSlot],
+    start_idx: usize,
+    start_position_secs: Option<f64>,
+) {
+    let mut st = status.lock().unwrap();
+    st.seed_from_item(&items[start_idx].item, start_idx, items.len());
+    if let Some(secs) = start_position_secs {
+        st.position_ticks = mbv_emby_model::seconds_to_ticks(secs);
+    }
+    st.active = true;
 }
 
 impl Player {
@@ -140,6 +160,41 @@ impl Player {
         headless: bool,
         initial_volume: u8,
     ) -> bool {
+        self.submit_queue_slots_with_handoff(
+            items,
+            start_idx,
+            start_position_secs,
+            client,
+            headless,
+            initial_volume,
+            None,
+        )
+    }
+
+    /// `submit_queue_slots` carrying the outgoing run's track selection and
+    /// mute state (change `toggle-video-in-window`, design D3): the Owner hands
+    /// an active local video to the other playback host and the replacement run
+    /// keeps the tracks and mute state the old host was playing.
+    ///
+    /// `handoff_overrides` is one-shot — the replacement run's first file load
+    /// applies it and later slots auto-select — and it forces a cold start: a
+    /// live run's command channel cannot carry it, and the handed-off run must
+    /// start on the new host.
+    ///
+    /// # Panics
+    ///
+    /// Panics under the same conditions as `submit_queue_slots`: a shared
+    /// mutex a previous owner panicked while holding.
+    pub fn submit_queue_slots_with_handoff(
+        &self,
+        items: Vec<ExecSlot>,
+        start_idx: usize,
+        start_position_secs: Option<f64>,
+        client: Option<Arc<EmbyClient>>,
+        headless: bool,
+        initial_volume: u8,
+        handoff_overrides: Option<HandoffOverrides>,
+    ) -> bool {
         if items.is_empty()
             || (items.iter().any(|slot| slot.item.is_audiobookshelf())
                 && !self.can_admit_audiobookshelf())
@@ -157,6 +212,7 @@ impl Player {
             start_idx,
             start_position_secs,
             run_identity,
+            handoff_overrides.is_some(),
         ) {
             Ok(()) => return true,
             Err(failed) => failed,
@@ -191,21 +247,12 @@ impl Player {
         };
         *self.origin.lock().unwrap() = origin;
         self.current_is_headless.store(headless, Ordering::Relaxed);
+        // A new submission has observed nothing yet: its status seed carries the
+        // previous run's track ids, no pause, and the item's stored progress
+        // until the run's first file load (review finding 1).
+        self.run_observed.store(false, Ordering::Relaxed);
 
-        // Set initial status for the start item.
-        let start_item = &items[start_idx].item;
-        {
-            let mut st = status.lock().unwrap();
-            st.seed_from_item(start_item, start_idx, items.len());
-            // A replacement that carries a start position seeds its carried
-            // position (queue-handoff-and-take review P2): the item's stored
-            // ticks would briefly report a stale position until the first
-            // playback observation.
-            if let Some(secs) = start_position_secs {
-                st.position_ticks = mbv_emby_model::seconds_to_ticks(secs);
-            }
-            st.active = true;
-        };
+        seed_cold_start_status(&status, &items, start_idx, start_position_secs);
 
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         *self.stop_tx.lock().unwrap() = Some(stop_tx);
@@ -227,12 +274,17 @@ impl Player {
         let wakeup_read_fd = wakeup_pipe.as_ref().map_or(-1, |(r, _)| *r);
         *self.wakeup_fd.lock().unwrap() = wakeup_pipe.map(|(_, w)| w);
         let (route, pre_warmed) = self.cold_start_hosts(items[start_idx].item.is_audio());
+        // The host this run plays on (design D3): the Owner reads it to decide
+        // whether a requested route switch still has a run to hand off.
+        self.current_is_window_host
+            .store(route.is_some(), Ordering::Relaxed);
         let spawner = Arc::clone(&self.spawner);
         // A fresh exit flag for this run (design D7): the dying run's thread
         // can still set the previous flag after this point, and it must never
         // mark the new run.
         let run_exited = Arc::new(AtomicBool::new(false));
         *self.run_exited.lock().unwrap() = Arc::clone(&run_exited);
+        let run_observed = Arc::clone(&self.run_observed);
 
         let handle = thread::spawn(move || {
             run_player_thread(PlayerThreadStart {
@@ -259,6 +311,8 @@ impl Player {
                 cmd_rx,
                 wakeup_read_fd,
                 run_exited,
+                handoff_overrides,
+                run_observed,
             });
         });
         *self.thread_handle.lock().unwrap() = Some(handle);
@@ -266,11 +320,12 @@ impl Player {
     }
 
     /// The reuse path (design D1): submit into the live run when the run
-    /// exists, the headless class matches, no stop was requested for it, its
-    /// loop has not exited, and the send is accepted. The reported playback
-    /// state does not decide this: an idle or parked run is still live.
+    /// exists, the headless class matches, the run plays on the host this
+    /// submission wants, no stop was requested for it, its loop has not
+    /// exited, and the send is accepted. The reported playback state does not
+    /// decide this: an idle or parked run is still live.
     ///
-    /// Checks 3–5 hold the `stop_tx` lock with the `cmd_tx` lock taken inside
+    /// Checks 4–6 hold the `stop_tx` lock with the `cmd_tx` lock taken inside
     /// it (`stop()` takes `stop_tx`, the send takes `cmd_tx`), so a `stop()`
     /// cannot slip between the check and the send. The send helper's wake
     /// takes `wakeup_fd` inside that nesting too, the same order `stop()`
@@ -279,6 +334,10 @@ impl Player {
     /// cold-starts never publishes a seeded status. On any failed check,
     /// returns the cold-start reason with the submission restored for the
     /// cold start.
+    ///
+    /// A handoff submission never reuses the live run (change
+    /// `toggle-video-in-window`, design D3): its overrides belong to a fresh
+    /// run on the new host, and `PlayerCommand::SubmitQueue` cannot carry them.
     fn submit_into_live_run(
         &self,
         headless: bool,
@@ -286,7 +345,16 @@ impl Player {
         mut start_idx: usize,
         mut start_position_secs: Option<f64>,
         run_identity: mbv_ctrl::PlaybackGeneration,
+        handoff: bool,
     ) -> Result<(), (ColdStartReason, Vec<ExecSlot>, usize, Option<f64>)> {
+        if handoff {
+            return Err((
+                ColdStartReason::Handoff,
+                items,
+                start_idx,
+                start_position_secs,
+            ));
+        }
         if self.cmd_tx.lock().unwrap().is_none() {
             return Err((
                 ColdStartReason::NoRun,
@@ -298,6 +366,21 @@ impl Player {
         if self.current_is_headless.load(Ordering::Relaxed) != headless {
             return Err((
                 ColdStartReason::HeadlessMismatch,
+                items,
+                start_idx,
+                start_position_secs,
+            ));
+        }
+        // A run keeps its host until it ends (change `toggle-video-in-window`,
+        // design D3), so a submission that wants the other host cold-starts
+        // there instead of reusing a live or parked run on the host the
+        // submission no longer plays on.
+        let wants_window_host = self
+            .window_route_for(items[start_idx].item.is_audio())
+            .is_some();
+        if self.current_is_window_host.load(Ordering::Relaxed) != wants_window_host {
+            return Err((
+                ColdStartReason::HostMismatch,
                 items,
                 start_idx,
                 start_position_secs,
@@ -347,6 +430,12 @@ impl Player {
         drop(stop_tx);
         if sent {
             tracing::info!(name: "player.submit.reused_run", target: "player", run_identity, "queue replacement submitted into the live run");
+            // The live run has not loaded the replacement's start item yet, so
+            // the track ids the status is about to hold are the outgoing
+            // item's, not this submission's: no reader may take them for the
+            // run's own observation until the run's next file load
+            // (invariant 44).
+            self.run_observed.store(false, Ordering::Relaxed);
             let mut st = self.status.lock().unwrap();
             st.seed_from_item(&start_item, start_idx, items_len);
             // The carried position seeds the status here too (queue-handoff-and-take
@@ -395,55 +484,6 @@ impl Player {
         }
     }
 }
-
-fn make_reporter(
-    client: Option<Arc<EmbyClient>>,
-    ws_tx: Option<mbv_ws::WsSender>,
-    item: &QueueItem,
-    status: Arc<Mutex<PlayerStatus>>,
-) -> (SessionReporter, ProgressGuard) {
-    let session = client.as_ref().zip(item.as_emby()).map(|(client, emby)| {
-        // The ids resolve here, but the start report itself waits until the
-        // run observes actual playback (`PlaybackRestart`), so a run that
-        // never plays reports no session start and no server-side churn.
-        let info = client.get_playback_info(&emby.id);
-        (
-            ItemId::new(emby.id.clone()),
-            info.media_source_id,
-            info.session_id,
-        )
-    });
-    let client = client.unwrap_or_else(|| Arc::new(EmbyClient::new(mbv_config::Config::default())));
-    let has_session = session.is_some();
-    let (item_id, media_source_id, session_id) = session.unwrap_or_else(|| {
-        (
-            ItemId::empty(),
-            MediaSourceId::new(""),
-            EmbySessionId::new(""),
-        )
-    });
-    let reporter = SessionReporter::new(
-        client,
-        ws_tx,
-        item_id,
-        media_source_id,
-        session_id,
-        item.is_audio(),
-        status,
-    );
-    let progress = if has_session {
-        spawn_progress_reporter(reporter.clone())
-    } else {
-        reporter.clear_session();
-        let (stop_tx, _stop_rx) = mpsc::channel();
-        ProgressGuard {
-            stop_tx,
-            handle: None,
-        }
-    };
-    (reporter, progress)
-}
-
 struct PlayerThreadStart {
     pre_warmed: Option<(Mpv, bool)>,
     /// The window video route this run plays on (design D5); `None` when the run
@@ -478,263 +518,11 @@ struct PlayerThreadStart {
     /// returns, before the mpv teardown, so the Controller's reuse decision
     /// never submits into a dying run.
     run_exited: Arc<AtomicBool>,
-}
-
-/// Sets the run's exit flag when the player thread exits, however it exits:
-/// the normal loop return, a pre-loop startup failure, or a panic unwinding
-/// out of the thread body (design D7, review correction). Without it, a run
-/// that dies before or beside `PlaybackRun::run` leaves the flag unset and a
-/// replacement submitted into that teardown tail is channel-accepted but
-/// never read. `PlaybackRun::run` sets the flag earlier — before `drop(mpv)`
-/// — so the guard is only the backstop for the exits `run` never reaches.
-struct RunExitGuard(Arc<AtomicBool>);
-
-impl Drop for RunExitGuard {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-}
-
-fn run_player_thread(mut start: PlayerThreadStart) {
-    let _run_exit = RunExitGuard(Arc::clone(&start.run_exited));
-    let (mpv, startup_pause_for_pipe) = match start.pre_warmed.take() {
-        Some(warmed) => warmed,
-        None => match init_mpv(&start.spawner, start.route.as_ref(), &start.config) {
-            Ok(value) => value,
-            Err(error) => {
-                tracing::error!(name: "player.startup.failed", target: "player", error = %error, "mpv startup failed");
-                start.status.lock().unwrap().active = false;
-                let _ = start.event_tx.send(PlayerEvent::Stopped {
-                    slot_id: None,
-                    run_identity: start.run_identity,
-                    position_ticks: 0,
-                    played: false,
-                    consume: false,
-                    error: Some(format!("mpv startup failed: {error}")),
-                });
-                return;
-            }
-        },
-    };
-    init_volume(&mpv, &start.status, start.initial_volume);
-
-    let active_file_projection = active_file_projection(&start.items);
-    let Some(active_prepared_source) = load_queue_sources(&mpv, &start, active_file_projection)
-    else {
-        return;
-    };
-    if !active_file_projection {
-        // Design D3 load-then-play: every load above was no-play, so playback
-        // starts at the requested slot and the layout check must now pass.
-        start_queue_playback(&mpv, start.start_idx);
-        reassert_queue_layout(&mpv, start.start_idx, start.items.len());
-    }
-    if let Some(emby) = start
-        .items
-        .get(start.start_idx)
-        .and_then(|slot| slot.item.as_emby())
-    {
-        send_ep_info(&mpv, emby);
-    }
-    observe_properties(&mpv, start.config.use_mpv_config);
-
-    let PlayerThreadStart {
-        config,
-        status,
-        event_tx,
-        items,
-        start_idx,
-        server_url,
-        token,
-        contexts,
-        client,
-        ws_tx,
-        origin,
-        subtitle_prefs,
-        shutdown_report_timeout,
-        stop_rx,
-        cmd_rx,
-        wakeup_read_fd,
-        run_exited,
-        ..
-    } = start;
-    let (reporter, progress) =
-        make_reporter(client, ws_tx, &items[start_idx].item, Arc::clone(&status));
-    let session = PlaybackRun::new_from_slot_items(
-        items,
-        RunInit {
-            start_idx,
-            origin,
-            reporter,
-            config,
-            startup_pause_for_pipe,
-            status,
-            event_tx,
-            subtitle_prefs,
-            shutdown_report_timeout,
-            server_url,
-            token,
-            contexts,
-            prepared_source: Some(active_prepared_source),
-        },
-    );
-    session.run(
-        mpv,
-        &stop_rx,
-        &cmd_rx,
-        progress,
-        wakeup_read_fd,
-        &run_exited,
-    );
-}
-
-/// True when a cold start must install the active-file projection: some
-/// submitted slot's source is built when that slot becomes active
-/// (Audiobookshelf, Subsonic), so it cannot be baked into a direct mpv URL
-/// here.
-fn active_file_projection(items: &[ExecSlot]) -> bool {
-    items
-        .iter()
-        .any(|slot| slot.item.needs_active_file_projection())
-}
-
-/// The slots a cold start loads: the start slot alone in the active-file
-/// projection — every later slot's source is prepared when its slot becomes
-/// active — and every remaining slot in the playlist projection.
-fn cold_start_load_indices(
-    len: usize,
-    start_idx: usize,
-    active_file_projection: bool,
-) -> Vec<usize> {
-    if active_file_projection {
-        vec![start_idx]
-    } else {
-        queue_load_indices(len, start_idx).collect()
-    }
-}
-
-fn load_queue_sources(
-    mpv: &Mpv,
-    start: &PlayerThreadStart,
-    active_file_projection: bool,
-) -> Option<PreparedSource> {
-    // Design D1: an Emby video's start position comes from Emby, fetched
-    // before any `start=` option is baked into the loads below. This runs
-    // before `make_reporter`, so it uses the same Emby client the reporter
-    // will hold (`start.client`).
-    let items: Vec<QueueItem> = start.items.iter().map(|slot| slot.item.clone()).collect();
-    let items = match start.client.as_deref() {
-        Some(client) => ResumeSeam::new(
-            &mut |ids| client.get_items_by_ids(ids),
-            &EMBY_RESUME_RETRY_DELAYS,
-        )
-        .refresh(items),
-        None => items,
-    };
-    let load_indices =
-        cold_start_load_indices(items.len(), start.start_idx, active_file_projection);
-    let mut active_prepared_source = None;
-    for index in load_indices {
-        let item = &items[index];
-        let mut prepared =
-            match prepare_source(item, &start.server_url, &start.token, &start.contexts) {
-                Ok(source) => source,
-                Err(error) => {
-                    start.status.lock().unwrap().active = false;
-                    let _ = start.event_tx.send(PlayerEvent::Stopped {
-                        slot_id: None,
-                        run_identity: start.run_identity,
-                        position_ticks: 0,
-                        played: false,
-                        consume: false,
-                        error: Some(format!("failed to prepare media: {error}")),
-                    });
-                    return None;
-                }
-            };
-        // A queue replacement that carries a start position starts its start
-        // slot at the carried position (queue-handoff-and-take design D4),
-        // replacing whatever the per-medium source baked in — no one-percent
-        // gate. Every later load keeps its own source.
-        if index == start.start_idx
-            && let Some(secs) = start.start_position_secs
-        {
-            prepared.override_start_seconds(secs);
-        }
-        let (mode, position) = if active_file_projection {
-            // An active-file load is the whole playlist, so it must start it.
-            active_file_load_location()
-        } else {
-            queue_load_location(index, start.start_idx)
-        };
-        let options = prepared.mpv_load_options(item);
-        tracing::info!(name: "player.queue_load.started", target: "player", { url.path = %mbv_core::applog::UrlPath(prepared.url.as_str()), mode = mode }, "queue loadfile starting");
-        if let Err(error) = mpv.command(
-            "loadfile",
-            &[prepared.url.as_str(), mode, &position, &options],
-        ) {
-            tracing::warn!(name: "player.queue_load.failed", target: "player", error = %error, mode, "queue loadfile failed");
-            if index == start.start_idx {
-                let mut prepared = prepared;
-                prepared.close(0.0);
-                start.status.lock().unwrap().active = false;
-                let _ = start.event_tx.send(PlayerEvent::Stopped {
-                    slot_id: None,
-                    run_identity: start.run_identity,
-                    position_ticks: 0,
-                    played: false,
-                    consume: false,
-                    error: Some(format!("failed to load media: {error}")),
-                });
-                return None;
-            }
-        }
-        if index == start.start_idx {
-            active_prepared_source = Some(prepared);
-        }
-    }
-    active_prepared_source
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{active_file_projection, cold_start_load_indices};
-    use crate::tests::{make_feed_entry, owner_paired, subsonic_item};
-    use mbv_queue::QueueItem;
-
-    /// A cold-started multi-track Subsonic queue loads only its start slot:
-    /// every later slot's stream is built when that slot becomes active, not
-    /// baked into an mpv URL at submission (U7 review P1).
-    #[test]
-    fn a_cold_started_subsonic_queue_loads_only_its_start_slot() {
-        let items = owner_paired(vec![subsonic_item("track-1"), subsonic_item("track-2")]);
-        let projection = active_file_projection(&items);
-
-        assert!(
-            projection,
-            "a Subsonic slot has no direct mpv URL, so the projection is active-file"
-        );
-        assert_eq!(
-            cold_start_load_indices(items.len(), 0, projection),
-            vec![0],
-            "the later track is prepared at its own activation"
-        );
-    }
-
-    /// The playlist projection keeps the load-then-play plan: a cold start
-    /// without an activation-prepared slot loads every remaining slot.
-    #[test]
-    fn a_cold_started_directly_loadable_queue_loads_every_remaining_slot() {
-        let items = owner_paired(vec![
-            QueueItem::Feed(make_feed_entry("feed-a", "Episode A")),
-            QueueItem::Feed(make_feed_entry("feed-b", "Episode B")),
-        ]);
-        let projection = active_file_projection(&items);
-
-        assert!(!projection, "a Feed entry is a direct mpv URL");
-        assert_eq!(
-            cold_start_load_indices(items.len(), 0, projection),
-            vec![0, 1]
-        );
-    }
+    /// The outgoing run's track selection and mute state, when this run
+    /// replaces one on the other playback host (change
+    /// `toggle-video-in-window`, design D3).
+    handoff_overrides: Option<HandoffOverrides>,
+    /// This run's observation flag (review finding 1): the run sets it when it
+    /// initializes its track selection.
+    run_observed: Arc<AtomicBool>,
 }

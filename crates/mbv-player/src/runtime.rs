@@ -536,7 +536,24 @@ pub(super) fn start_session(
     Ok((mpv, startup_pause_armed))
 }
 
-pub(super) fn init_volume(mpv: &Mpv, status: &Arc<Mutex<PlayerStatus>>, initial_volume: u8) {
+/// The run's volume and mute, written to `mpv` before the first file loads.
+///
+/// `muted` is the mute the run starts with, and `write_mute` decides whether
+/// the property is written at all. Two hosts need it written, in both
+/// directions: the window host's `mpv` outlives a run, so an override-free run
+/// must clear a mute the earlier one set, and a run that replaces an active one
+/// on the other playback host carries the outgoing run's mute state (change
+/// `toggle-video-in-window`, design D3). The Owner's own child is fresh, so a
+/// write there would replace a `mute=yes` the user's `mpv.conf` sets under
+/// `use_mpv_config` (change `toggle-video-in-window`, review finding 5); its
+/// mute comes from the observed property instead.
+pub(super) fn init_volume(
+    mpv: &Mpv,
+    status: &Arc<Mutex<PlayerStatus>>,
+    initial_volume: u8,
+    muted: bool,
+    write_mute: bool,
+) {
     let mut st = status.lock().unwrap();
     let raw_max = mpv.get_property::<i64>("volume-max").unwrap_or(130);
     st.volume_max = raw_max * raw_max / 100;
@@ -546,6 +563,10 @@ pub(super) fn init_volume(mpv: &Mpv, status: &Arc<Mutex<PlayerStatus>>, initial_
     );
     let _ = mpv.set_property("volume", mbv_emby_model::i64_to_f64_saturating(raw));
     st.volume = v;
+    if write_mute {
+        let _ = mpv.set_property("mute", muted);
+        st.muted = muted;
+    }
 }
 
 pub(super) fn observe_properties(mpv: &Mpv, use_mpv_config: bool) {

@@ -138,6 +138,10 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
 )]
 #[case::window_video_route_offer(CtrlCmd::WindowVideoRouteOffer, false)]
 #[case::window_video_route_withdraw(CtrlCmd::WindowVideoRouteWithdraw, false)]
+#[case::window_video_route_switch(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: true },
+    false
+)]
 #[case::window_video_core_ready(CtrlCmd::WindowVideoCoreReady { run: 6 }, false)]
 #[case::window_video_core_failed(
     CtrlCmd::WindowVideoCoreFailed {
@@ -270,10 +274,19 @@ fn subsonic_queue_capability_wire_string_is_pinned() {
 
 // add-gui-inline-video task 3.2: the window video route vocabulary is additive
 // within protocol version 10, so every tag is pinned by an explicit
-// `serde(rename)` and every payload round-trips.
+// `serde(rename)` and every payload round-trips. toggle-video-in-window task
+// 1.1 adds the handoff command in both directions.
 #[rstest::rstest]
 #[case::offer(CtrlCmd::WindowVideoRouteOffer, r#""window_video_route_offer""#)]
 #[case::withdraw(CtrlCmd::WindowVideoRouteWithdraw, r#""window_video_route_withdraw""#)]
+#[case::switch_in_window(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: true },
+    r#"{"window_video_route_switch":{"in_window":true}}"#
+)]
+#[case::switch_to_child(
+    CtrlCmd::WindowVideoRouteSwitch { in_window: false },
+    r#"{"window_video_route_switch":{"in_window":false}}"#
+)]
 #[case::core_ready(
     CtrlCmd::WindowVideoCoreReady { run: 6 },
     r#"{"window_video_core_ready":{"run":6}}"#
@@ -318,6 +331,24 @@ fn window_video_core_request_keeps_its_pinned_tag_and_round_trips() {
         })
     );
     let wire = serde_json::to_string(&request).expect("the event encodes");
+    let decoded: CtrlEvent = serde_json::from_str(&wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
+}
+
+// change `toggle-video-in-window` review finding 4: the Owner's withdrawal of a
+// core request keeps its pinned tag and round-trips; the run it withdrew is its
+// whole payload.
+#[test]
+fn window_video_core_stop_keeps_its_pinned_tag_and_round_trips() {
+    let stop = CtrlEvent::WindowVideoCoreStop { run: 6 };
+    assert_eq!(
+        serde_json::to_value(&stop).expect("the event encodes"),
+        serde_json::json!({ "window_video_core_stop": { "run": 6 } })
+    );
+    let wire = serde_json::to_string(&stop).expect("the event encodes");
     let decoded: CtrlEvent = serde_json::from_str(&wire).expect("the event decodes");
     assert_eq!(
         serde_json::to_string(&decoded).expect("the decoded event encodes"),

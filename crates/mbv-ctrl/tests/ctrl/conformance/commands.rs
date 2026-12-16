@@ -48,6 +48,7 @@ enum CommandShape {
     ReportPinnedWindow,
     WindowVideoRouteOffer,
     WindowVideoRouteWithdraw,
+    WindowVideoRouteSwitch,
     WindowVideoCoreReady,
     WindowVideoCoreFailed,
     FocusGuiWindow,
@@ -94,6 +95,7 @@ impl CommandShape {
                 | CommandShape::ReportPinnedWindow
                 | CommandShape::WindowVideoRouteOffer
                 | CommandShape::WindowVideoRouteWithdraw
+                | CommandShape::WindowVideoRouteSwitch
                 | CommandShape::WindowVideoCoreReady
                 | CommandShape::WindowVideoCoreFailed
                 | CommandShape::FocusGuiWindow => shapes.push(shape),
@@ -128,6 +130,7 @@ impl CommandShape {
             CommandShape::ReportPinnedWindow => "ReportPinnedWindow".into(),
             CommandShape::WindowVideoRouteOffer => "WindowVideoRouteOffer".into(),
             CommandShape::WindowVideoRouteWithdraw => "WindowVideoRouteWithdraw".into(),
+            CommandShape::WindowVideoRouteSwitch => "WindowVideoRouteSwitch".into(),
             CommandShape::WindowVideoCoreReady => "WindowVideoCoreReady".into(),
             CommandShape::WindowVideoCoreFailed => "WindowVideoCoreFailed".into(),
             CommandShape::FocusGuiWindow => "FocusGuiWindow".into(),
@@ -182,6 +185,9 @@ impl CommandShape {
             },
             CommandShape::WindowVideoRouteOffer => CtrlCmd::WindowVideoRouteOffer,
             CommandShape::WindowVideoRouteWithdraw => CtrlCmd::WindowVideoRouteWithdraw,
+            CommandShape::WindowVideoRouteSwitch => {
+                CtrlCmd::WindowVideoRouteSwitch { in_window: true }
+            }
             CommandShape::WindowVideoCoreReady => CtrlCmd::WindowVideoCoreReady {
                 run: WINDOW_VIDEO_RUN,
             },
@@ -499,6 +505,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::ReportPinnedWindow { .. } => CommandShape::ReportPinnedWindow,
         CtrlCmd::WindowVideoRouteOffer => CommandShape::WindowVideoRouteOffer,
         CtrlCmd::WindowVideoRouteWithdraw => CommandShape::WindowVideoRouteWithdraw,
+        CtrlCmd::WindowVideoRouteSwitch { .. } => CommandShape::WindowVideoRouteSwitch,
         CtrlCmd::WindowVideoCoreReady { .. } => CommandShape::WindowVideoCoreReady,
         CtrlCmd::WindowVideoCoreFailed { .. } => CommandShape::WindowVideoCoreFailed,
         CtrlCmd::FocusGuiWindow { .. } => CommandShape::FocusGuiWindow,

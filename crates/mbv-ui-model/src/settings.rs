@@ -68,7 +68,6 @@ pub enum SettingKey {
     UseMpvConfig,
     NoScripts,
     Autoload,
-    VideoInWindow,
     ShowSysTrayIcon,
     ClientVersion,
     OwnerVersion,
@@ -121,7 +120,6 @@ impl SettingKey {
             K::UseMpvConfig => "useMpvConfig",
             K::NoScripts => "noScripts",
             K::Autoload => "autoload",
-            K::VideoInWindow => "videoInWindow",
             K::ShowSysTrayIcon => "showSysTrayIcon",
             K::ClientVersion => "clientVersion",
             K::OwnerVersion => "ownerVersion",
@@ -172,7 +170,6 @@ impl SettingKey {
             "useMpvConfig" => K::UseMpvConfig,
             "noScripts" => K::NoScripts,
             "autoload" => K::Autoload,
-            "videoInWindow" => K::VideoInWindow,
             "showSysTrayIcon" => K::ShowSysTrayIcon,
             "clientVersion" => K::ClientVersion,
             "ownerVersion" => K::OwnerVersion,
@@ -232,7 +229,6 @@ impl SettingKey {
             | K::UseMpvConfig
             | K::NoScripts
             | K::Autoload
-            | K::VideoInWindow
             | K::ShowSysTrayIcon
             | K::ClientVersion
             | K::OwnerVersion
@@ -400,7 +396,6 @@ pub static SETTING_SECTIONS: &[(&str, &[SettingKey])] = &[
             SettingKey::UseMpvConfig,
             SettingKey::NoScripts,
             SettingKey::Autoload,
-            SettingKey::VideoInWindow,
         ],
     ),
     ("Feeds", &[SettingKey::ManageFeeds]),

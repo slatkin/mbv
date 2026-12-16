@@ -656,39 +656,6 @@ button[data-control] {
 	--control-flex: none;
 }
 
-/* The player's glyph inks: the transport's glyphs paint in the primary role
-   while their control acts and muted while it does not, the Stop control
-   paints the red role, the collapsed rail's next control paints strong, and
-   the play circle's glyph takes the accent while paused and the focus accent
-   while it plays. */
-[data-control="icon"][data-control-tone="primary"] {
-	--control-ink: var(--mbv-textPrimary);
-}
-
-[data-control="icon"][data-control-tone="strong"] {
-	--control-ink: var(--mbv-textStrong);
-}
-
-[data-control="icon"][data-control-tone="muted"] {
-	--control-ink: var(--mbv-textMuted);
-}
-
-[data-control="icon"][data-control-tone="danger"] {
-	--control-ink: var(--ef-red);
-}
-
-[data-control="icon"][data-control-tone="accent"] {
-	--control-ink: var(--mbv-accent);
-}
-
-[data-control="icon"][data-control-tone="focus"] {
-	--control-ink: var(--mbv-textFocusAccent);
-}
-
-[data-control="icon"][data-control-tone="on-accent"] {
-	--control-ink: var(--mbv-textOnAccent);
-}
-
 /* The Library top bar's routes and the Queue header's controls. The top bar
    icons sit in the header's 56 px band, every one in the bar's one icon box
    width (`--top-bar-icon-width`): the Home and Playlists marks, the Settings
@@ -735,6 +702,11 @@ button[data-control] {
 	--control-ink: var(--ef-fg);
 }
 
+[data-control="icon"][data-control-kind="queue-header"][data-control-tone="accent"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg3);
+	--control-ink: var(--mbv-accent);
+}
+
 [data-control="icon"][data-control-kind="queue-header"]:disabled {
 	opacity: 0.4;
 }
@@ -755,6 +727,37 @@ button[data-control] {
 	--control-ink: var(--canvas-muted);
 	--control-justify: center;
 	--control-flex: none;
+}
+
+/* The icon tones live after every `[data-control="icon"][data-control-kind=...]`
+   rule: both carry the same selector specificity, so placing the tones last
+   lets an explicit tone override any look's default `--control-ink`. */
+[data-control="icon"][data-control-tone="primary"] {
+	--control-ink: var(--mbv-textPrimary);
+}
+
+[data-control="icon"][data-control-tone="strong"] {
+	--control-ink: var(--mbv-textStrong);
+}
+
+[data-control="icon"][data-control-tone="muted"] {
+	--control-ink: var(--mbv-textMuted);
+}
+
+[data-control="icon"][data-control-tone="danger"] {
+	--control-ink: var(--ef-red);
+}
+
+[data-control="icon"][data-control-tone="accent"] {
+	--control-ink: var(--mbv-accent);
+}
+
+[data-control="icon"][data-control-tone="focus"] {
+	--control-ink: var(--mbv-textFocusAccent);
+}
+
+[data-control="icon"][data-control-tone="on-accent"] {
+	--control-ink: var(--mbv-textOnAccent);
 }
 
 [data-control="icon"][data-control-tone="selected"] {

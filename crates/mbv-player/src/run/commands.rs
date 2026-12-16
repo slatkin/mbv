@@ -2,8 +2,8 @@ use super::{
     ActiveItemLifecycle, Mpv, PlaybackEnd, PlaybackOrigin, PlaybackRun, ProgressGuard, StopOutcome,
     StopReport, auto_select_tracks, mpv_load_opts, mpv_title_opt, mpv_url_for_queue_item,
     queue_load_indices, queue_load_location, reassert_queue_layout, refresh_tracks,
-    reject_stale_jump, resolve_jump_target, seek_decision, send_ep_info, spawn_progress_reporter,
-    start_queue_playback, volume_decision,
+    reject_stale_jump, resolve_jump_target, seek_decision, send_ep_info, set_track_property,
+    spawn_progress_reporter, start_queue_playback, volume_decision,
 };
 use mbv_ctrl::player::{PlayerCommand, PlayerEvent};
 use mbv_emby_model::EmbyItem;
@@ -41,20 +41,12 @@ impl PlaybackRun {
                 self.cmd_queue_reorder(&order, mpv);
             }
             PlayerCommand::SetAudio(id) => {
-                if id > 0 {
-                    let _ = mpv.set_property("aid", id);
-                } else {
-                    let _ = mpv.set_property("aid", "no".to_string());
-                }
+                set_track_property(mpv, "aid", id);
                 self.status.lock().unwrap().audio_id = id;
                 refresh_tracks(mpv, &self.status);
             }
             PlayerCommand::SetSub(id) => {
-                if id == 0 {
-                    let _ = mpv.set_property("sid", "no".to_string());
-                } else {
-                    let _ = mpv.set_property("sid", id);
-                }
+                set_track_property(mpv, "sid", id);
                 refresh_tracks(mpv, &self.status);
                 self.status.lock().unwrap().sub_id = id;
             }
