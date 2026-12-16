@@ -24,6 +24,9 @@ CARGO   = env -u DESTDIR -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS cargo
 # Staging (DESTDIR) needs no privileges; a system install does.
 INSTALL = $(if $(DESTDIR),install,sudo install)
 RM_ROOT = $(if $(DESTDIR),rm,sudo rm)
+# Where cargo puts the binaries. A .cargo/config.toml above a worktree can
+# redirect it, so a literal target/ path can be missing or stale.
+TARGET_DIR = $(shell $(CARGO) metadata --no-deps --format-version 1 | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
 
 build:
 	$(CARGO) build --release
@@ -44,12 +47,12 @@ install: build
 			sleep 0.1; \
 		done; \
 	fi
-	$(INSTALL) -Dm755 target/release/$(BINARY) $(DESTDIR)$(PREFIX)/bin/$(BINARY)
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/$(BINARY) $(DESTDIR)$(PREFIX)/bin/$(BINARY)
 	# The GUI Client was `mbv-gui` before it became `mbv`; a stale copy would
 	# start an older build that the Owner refuses.
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/bin/mbv-gui
-	$(INSTALL) -Dm755 target/release/mbvd $(DESTDIR)$(PREFIX)/bin/mbvd
-	$(INSTALL) -Dm755 target/release/mbv-owner $(DESTDIR)$(PREFIX)/bin/mbv-owner
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/mbvd $(DESTDIR)$(PREFIX)/bin/mbvd
+	$(INSTALL) -Dm755 $(TARGET_DIR)/release/mbv-owner $(DESTDIR)$(PREFIX)/bin/mbv-owner
 	$(INSTALL) -Dm644 contrib/mbv.desktop $(DESTDIR)$(PREFIX)/share/applications/mbv.desktop
 	$(INSTALL) -Dm644 assets/icon.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/mbv.svg
 	$(INSTALL) -d $(DESTDIR)$(PREFIX)/share/mbv/scripts
@@ -80,7 +83,7 @@ install-mbvd:
 	ssh -fNM -o ControlMaster=auto -o ControlPath="$$ctl" -o ControlPersist=60 $(MBVD_HOST); \
 	ssh -S "$$ctl" $(MBVD_HOST) "mkdir -p '$$stage'"; \
 	scp -o ControlPath="$$ctl" \
-		target/release/mbvd \
+		$(TARGET_DIR)/release/mbvd \
 		contrib/mbvd.service \
 		contrib/mbvd.sysusers \
 		dist/mbvd.toml \
