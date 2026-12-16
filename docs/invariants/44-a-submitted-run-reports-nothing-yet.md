@@ -37,11 +37,13 @@ Emby server had reported. Two toggles within the first second of playback reach 
 - `local_video_handoff` (`crates/mbv-daemon/src/output/handoff.rs`) reads the run's status only
   while `run_observed`. Otherwise it carries `DaemonPlayerOwner::pending_window_handoff`, the
   record `continue_slot_on_fresh_run` wrote for the run the switch is replacing: its one-shot
-  track overrides and its pause. The record carries the run generation it belongs to, so a later
-  submission makes it inapplicable (`pending_handoff` compares generations). A switch with neither
-  an observation nor a pending record carries no track ids at all, and the replacement run then
-  selects its tracks from the user's preferences (`HandoffOverrides::names_tracks`,
-  `crates/mbv-player/src/run/events/restart.rs`) instead of skipping the selection.
+  track overrides and its pause. The record carries the run generation it belongs to and the slot
+  it started, so a later submission and a run that advanced or jumped to another slot both make it
+  inapplicable (`pending_handoff` compares both, and a `TrackChanged` that names another slot drops
+  the record for good). A switch with neither an observation nor a pending record carries no track
+  ids at all, and the replacement run then selects its tracks from the user's preferences
+  (`HandoffOverrides::names_tracks`, `crates/mbv-player/src/run/events/restart.rs`) instead of
+  skipping the selection.
 - `unplayed_playback` takes the position from the slot's stored progress while the run reports
   none. The status seed and that progress agree at the submission, and diverge only when newer
   progress arrives — the case the seed loses.
@@ -51,7 +53,10 @@ Emby server had reported. Two toggles within the first second of playback reach 
 - Guard tests: `a_switch_before_the_run_reports_carries_the_pending_handoff`
   (`crates/mbv-daemon/src/tests/window_video_route.rs`) drives a second switch inside the seed
   window with a stale `aid`/`sid` in the status and newer slot progress, and asserts the pending
-  selection, the pause, and the stored position; `the_capture_carries_the_runs_position_pause_tracks_volume_and_mute`
+  selection, the pause, and the stored position;
+  `a_switch_after_the_run_moved_on_carries_no_pending_handoff` in the same file pins the in-run
+  advance that bumps no generation, which must carry neither the departed slot's selection nor its
+  pause; `the_capture_carries_the_runs_position_pause_tracks_volume_and_mute`
   in the same file pins the observed path; `a_replacement_submitted_into_the_live_run_reports_nothing_yet`
   (`crates/mbv-player/src/tests/submit.rs`) pins the in-place replacement's seed; and
   `a_handoff_that_names_no_track_leaves_the_selection_to_the_preference`

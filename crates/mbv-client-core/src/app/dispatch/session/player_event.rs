@@ -81,10 +81,14 @@ impl App {
             // No action: next-up thresholds are presentation-only and intro
             // completion needs no handling. A pipe-output phase is progress, not
             // a failure: the output itself is the feedback, so the Client shows
-            // nothing.
+            // nothing. A mute change needs no core action either: it exists so
+            // the new value reaches this Client's mirror of the owner's status
+            // at once, which `RemotePlayer` does before the drain sees it, and
+            // the mute reconcile runs on the status adoptions (invariant 42).
             PlayerEvent::NextUpThreshold { .. }
             | PlayerEvent::IntroEnded
             | PlayerEvent::PipePlaybackStatus(_)
+            | PlayerEvent::MutedChanged(_)
             // The pinned-window toggle is a Client fact: both drains intercept it
             // as `ClientLifecycle::TogglePinnedWindow` before this dispatch, so
             // this arm only keeps the match exhaustive for direct dispatch. The

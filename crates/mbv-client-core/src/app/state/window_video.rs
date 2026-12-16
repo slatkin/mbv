@@ -160,14 +160,34 @@ impl App {
     /// The replacement run carries the outgoing run's mute, and that mute can
     /// be one this Client never asked for: set in an `mpv` window, or by an
     /// Emby remote that reached the Owner directly. The last status this Client
-    /// got can predate it — the window's own mute sends no event, and a remote
-    /// one arrives seconds late — so reading it here would carry a stale value
-    /// to the new run either way. The run the switch creates reports the mute
-    /// the Owner handed it, and that report is what the Client takes. Nothing
-    /// plays means nothing is handed off, so nothing is armed.
+    /// got can predate it — the switch carries it from the run's own report,
+    /// which this Client hears a moment later — so reading it here would carry a
+    /// stale value to the new run either way. The run the switch creates reports
+    /// the mute the Owner handed it, and that report is what the Client takes.
+    /// Nothing plays means nothing is handed off, so nothing is armed, and
+    /// neither does a local audio slot: the switch hands off video only, so an
+    /// armed adoption there would outlive it and answer the next run instead.
     fn arm_handoff_mute_adoption(&mut self) {
         let status = self.local_queue_player().status_snapshot();
-        self.window_video.mute_adoption = status.active.then_some(status.sequence_generation);
+        self.window_video.mute_adoption =
+            (status.active && !self.local_slot_is_audio()).then_some(status.sequence_generation);
+    }
+
+    /// Whether the local queue's active slot holds audio, the one slot kind a
+    /// window video route switch hands nothing over for. A slot the Client
+    /// cannot resolve is not known to be audio, so it counts as a video run.
+    fn local_slot_is_audio(&self) -> bool {
+        self.local_view.active_slot_id().is_some_and(|slot_id| {
+            self.local_view
+                .slot(slot_id)
+                .is_some_and(|slot| slot.item.is_audio())
+        })
+    }
+
+    /// Forget the armed adoption: a mute the user asks for is theirs, so the
+    /// replacement run's report must not answer it (invariant 42).
+    pub(in crate::app) fn disarm_handoff_mute_adoption(&mut self) {
+        self.window_video.mute_adoption = None;
     }
 
     /// Report whether this Client's window can host the mpv core of a video

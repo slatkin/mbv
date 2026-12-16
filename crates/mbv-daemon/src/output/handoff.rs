@@ -366,6 +366,7 @@ fn continue_slot_on_fresh_run(
     }
     daemon.owner.pending_window_handoff = Some(PendingWindowHandoff {
         generation: daemon.player.status.lock().unwrap().sequence_generation,
+        slot: handoff.slot,
         overrides,
         paused: handoff.paused,
     });
@@ -383,11 +384,19 @@ fn continue_slot_on_fresh_run(
 /// survive the switch. The position needs no record: the submission already
 /// recorded it on the slot, which is what a run that has reported no position
 /// hands over.
+///
+/// The record describes one slot and one run generation, and applies to neither
+/// once the queue moved on: a run that advanced or jumped to another slot
+/// reports nothing of its own yet, and this record would then give that new item
+/// the tracks and the pause of the item that went away.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PendingWindowHandoff {
     /// The run generation the submission established: a later submission
     /// replaces the run, and the record with it.
     pub(crate) generation: u64,
+    /// The slot the submission started: the record applies to that slot only,
+    /// so an in-run advance or jump leaves nothing to carry.
+    pub(crate) slot: QueueSlotId,
     /// The track overrides the run was started with.
     pub(crate) overrides: Option<mbv_player::HandoffOverrides>,
     /// Whether the run was told to pause once it starts.
@@ -395,13 +404,14 @@ pub(crate) struct PendingWindowHandoff {
 }
 
 /// The pending hand-off that still belongs to the live run, or `None` when the
-/// status reports another run generation or a later run's own report.
-fn pending_handoff(daemon: &DaemonLoop) -> Option<PendingWindowHandoff> {
+/// status reports another run generation, or the run plays another slot than the
+/// one the record was made for.
+fn pending_handoff(daemon: &DaemonLoop, slot: QueueSlotId) -> Option<PendingWindowHandoff> {
     let generation = daemon.player.status.lock().unwrap().sequence_generation;
     daemon
         .owner
         .pending_window_handoff
-        .filter(|handoff| handoff.generation == generation)
+        .filter(|handoff| handoff.generation == generation && handoff.slot == slot)
 }
 
 /// The active local video a route switch moves to the other playback host
@@ -542,7 +552,7 @@ pub(crate) fn local_video_handoff(
     // that started the run asked for instead (review finding 1). Mute is the
     // presented one either way: it is the `mpv` instance's own state.
     let observed = daemon.player.run_observed();
-    let pending = pending_handoff(daemon);
+    let pending = pending_handoff(daemon, playback.slot);
     let pending_tracks = pending.and_then(|handoff| handoff.overrides);
     let (audio_id, sub_id) = if observed {
         // `0` is no audio track and no subtitle track; subtitles explicitly off

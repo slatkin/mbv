@@ -678,6 +678,25 @@ fn the_window_video_core_request_decodes_to_the_player_event() {
     peer.join().unwrap();
 }
 
+/// Contract: change `toggle-video-in-window` (PR 1139 review) — a mute change in
+/// a run reaches this Client's mirror of the owner's status as it happens, the
+/// pause's counterpart. A window video route switch carries the outgoing run's
+/// mute across, and this mirror is what decides whether the mute reconcile
+/// un-mutes the fresh run, so a mirror that only moved at the next periodic
+/// broadcast could still hold the mute the run has already left.
+#[test]
+fn a_mute_change_reaches_the_status_mirror() {
+    let status = Arc::new(Mutex::new(PlayerStatus::default()));
+    let (event_tx, _event_rx) = mpsc::channel();
+
+    apply_player_event(PlayerEvent::MutedChanged(true), &status, &event_tx, false);
+
+    assert!(
+        status.lock().unwrap().muted,
+        "the mute the run reports is the one this Client reads"
+    );
+}
+
 mod capabilities;
 mod daemon_endpoint;
 mod gui_window;

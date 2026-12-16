@@ -62,11 +62,23 @@ When the user toggles video-in-window during an active local video run (`Playbac
 - **WHEN** the user toggles video-in-window
 - **THEN** the switch carries no track ids, and the replacement run selects its tracks from the user's preferences rather than keeping the track selection of the item that played before
 
+#### Scenario: Switch after the run advanced to another item
+
+- **GIVEN** a switch resumed the same slot on the other host, that run has not loaded its file yet, and it then advanced (or was jumped) to another slot
+- **WHEN** the user toggles video-in-window
+- **THEN** the switch carries no track ids and no pause for the new slot, and the replacement run selects its tracks from the user's preferences rather than inheriting the paused hand-off of the item that went away
+
 #### Scenario: Mute the GUI never asked for survives the switch
 
 - **GIVEN** a local video plays muted, muted in the `mpv` window or by an Emby remote rather than by the GUI
 - **WHEN** the user toggles video-in-window
 - **THEN** the replacement run starts muted, and the Client adopts the mute that run reports instead of sending the owner an unmute, even when its own last report of the outgoing run predates that mute
+
+#### Scenario: A mute the user asks for after the switch wins
+
+- **GIVEN** a switch resumed the same slot on the other host, and the Client is waiting to adopt the mute that run reports
+- **WHEN** the user mutes or unmutes through the GUI before that run reports
+- **THEN** the Client keeps the user's mute, sends it to the owner, and adopts nothing
 
 ### Requirement: A withdrawn core request ends the window's core
 

@@ -362,6 +362,16 @@ impl PlaybackRun {
             }
             ("mute", PropertyValue::Flag(m)) => {
                 self.status.lock().unwrap().muted = m;
+                // The pause's counterpart: a mute change is reported at once
+                // rather than waiting for the next periodic status broadcast.
+                // A reader that carries the mute to another run (a window video
+                // route switch) then never sees the value this one just left.
+                let _ = self.event_tx.send(PlayerEvent::MutedChanged(m));
+                self.observe_reporting(true);
+                if self.quit_at.is_none() {
+                    let event_name = if m { "Mute" } else { "Unmute" };
+                    let _ = progress_report_tx.send(event_name.to_string());
+                }
             }
             ("video-params/h", PropertyValue::Int64(h)) => {
                 self.set_video_height(h);

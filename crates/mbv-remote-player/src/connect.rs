@@ -253,6 +253,10 @@ fn apply_player_event(
         // the Client, whose queue coordinates are replaced by the next unified
         // snapshot rather than merged from this event.
         PlayerEvent::PausedChanged(paused) => status.lock().unwrap().paused = *paused,
+        // The pause's counterpart, so a mute change lands in this Client's
+        // mirror of the owner's status as it happens rather than at the next
+        // periodic broadcast (change `toggle-video-in-window`, PR 1139 review).
+        PlayerEvent::MutedChanged(muted) => status.lock().unwrap().muted = *muted,
         _ => {}
     }
     send_if_notifying(notify, event_tx, event);

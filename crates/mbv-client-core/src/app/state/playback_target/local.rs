@@ -49,6 +49,9 @@ impl LocalPlaybackTarget {
 
     pub(in crate::app) fn toggle_command_mute(app: &mut App) {
         app.mute_on = !app.mute_on;
+        // A mute the user asks for is theirs: it answers no window video route
+        // switch, so the adoption an armed switch holds ends here (invariant 42).
+        app.disarm_handoff_mute_adoption();
         app.push_mute_to_owner(app.shown_queue_owner_player());
         app.save_prefs();
     }

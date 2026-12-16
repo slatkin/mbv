@@ -11,8 +11,8 @@ use std::sync::mpsc;
 
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{
-    App, LocalPlaybackTarget, WindowVideoCoreRequest, inject_local_events,
-    make_local_daemon_app_stub_with_cmd_rx_and_compat,
+    App, AppCommand, LocalPlaybackTarget, PlaybackIntent, WindowVideoCoreRequest,
+    inject_local_events, make_local_daemon_app_stub_with_cmd_rx_and_compat,
 };
 use mbv_ctrl::player::{PlayerEvent, PlayerStatus};
 use mbv_ctrl::{
@@ -205,6 +205,30 @@ fn the_switch_keeps_the_mute_the_outgoing_run_plays_with() {
         Ok(CtrlCmd::WindowVideoRouteSwitch { in_window: true })
     ));
     assert_no_further_command(&cmd_rx);
+}
+
+/// Contract: change `toggle-video-in-window` (PR 1139 review, regression from
+/// `d5eb80bd9`) — a mute the user asks for after a switch is the user's, so the
+/// armed adoption ends with it. Left armed, the next report of the run the
+/// switch did not replace adopts that run's mute back over the user's, and the
+/// GUI shows the mute the user just left.
+#[test]
+fn the_users_own_mute_ends_the_armed_adoption() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, _cmd_rx) = app_attached_to_owner(true, true);
+    app.set_window_video_route_offer(true);
+    let events = inject_local_events(&mut app);
+    report_status(&mut app, &events, running_video(false, 3));
+    app.toggle_video_in_window();
+    // The user mutes, and the outgoing run keeps reporting itself unmuted
+    // because the switch handed off nothing for the Owner to replace.
+    app.dispatch(&AppCommand::Playback(PlaybackIntent::ToggleMute));
+    report_status(&mut app, &events, running_video(false, 3));
+
+    assert!(
+        LocalPlaybackTarget::displayed_mute(&app),
+        "the user's mute is not reverted by an adoption no run answered"
+    );
 }
 
 /// Contract: change `toggle-video-in-window` review finding 4 — the Owner

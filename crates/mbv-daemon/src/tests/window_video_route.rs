@@ -548,6 +548,45 @@ fn a_switch_before_the_run_reports_carries_the_pending_handoff() {
     );
 }
 
+/// Contract: change `toggle-video-in-window` (PR 1139 review, regression from
+/// `d5eb80bd9`) — the pending hand-off describes the slot its switch started, so
+/// a run that advanced (or jumped) to another slot carries nothing of it. That
+/// advance bumps no run generation, so the record must be fenced by its slot:
+/// otherwise the item that now loads inherits the departed item's track
+/// selection and its pause.
+#[test]
+fn a_switch_after_the_run_moved_on_carries_no_pending_handoff() {
+    let mut switch = RouteSwitch::playing(vec![video_feed_qi("a"), video_feed_qi("b")], true);
+    let next = switch.t.event_loop.owner.core.queue.slots()[1].slot_id;
+    switch.switch(true);
+    // The handed-off run plays on, item `a` ends, and the run moves to `b`
+    // before its first frame: the same generation, another slot.
+    switch
+        .t
+        .event_loop
+        .handle_event(DaemonEvent::Player(PlayerEvent::TrackChanged {
+            slot_id: next,
+            transition: None,
+        }));
+    assert!(
+        !switch.t.event_loop.player.run_observed(),
+        "the advanced-to item has not loaded its file yet"
+    );
+
+    let captured = crate::output::handoff::local_video_handoff(&switch.t.event_loop, true)
+        .expect("the run still hands off");
+
+    assert_eq!(captured.playback.slot, next);
+    assert_eq!(
+        (captured.overrides.audio_id, captured.overrides.sub_id),
+        (None, None),
+        "no item's selection is carried onto the item that replaced it"
+    );
+    assert!(
+        !captured.playback.paused,
+        "the paused hand-off belonged to the slot that went away"
+    );
+}
 /// The ways a route switch changes no host.
 #[derive(Clone, Copy)]
 enum QuietSwitch {

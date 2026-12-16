@@ -312,6 +312,12 @@ pub enum PlayerEvent {
     },
     /// Emitted after the player confirms its paused property transition.
     PausedChanged(bool),
+    /// Emitted after the player confirms its muted property transition: the
+    /// pause's counterpart for audio state. A mute change then reaches the
+    /// Owner's reported status at once instead of at the next periodic
+    /// broadcast, so no reader carries a mute the run has already left behind
+    /// (change `toggle-video-in-window`, PR 1139 review).
+    MutedChanged(bool),
     /// mpv's `PlaybackRestart` event. This confirms mbv's player output
     /// boundary, not sound at a downstream pipe consumer.
     OutputStarted,

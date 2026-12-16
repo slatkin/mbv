@@ -1156,6 +1156,19 @@
           "type": "object"
         },
         {
+          "additionalProperties": false,
+          "description": "Emitted after the player confirms its muted property transition: the\npause's counterpart for audio state. A mute change then reaches the\nOwner's reported status at once instead of at the next periodic\nbroadcast, so no reader carries a mute the run has already left behind\n(change `toggle-video-in-window`, PR 1139 review).",
+          "properties": {
+            "MutedChanged": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "MutedChanged"
+          ],
+          "type": "object"
+        },
+        {
           "const": "OutputStarted",
           "description": "mpv's `PlaybackRestart` event. This confirms mbv's player output\nboundary, not sound at a downstream pipe consumer.",
           "type": "string"
