@@ -9,9 +9,9 @@
 use std::collections::HashMap;
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
+use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::media_list::MediaSemanticState;
-use mbv_ui_model::ui_util::fmt_duration_short;
-use mbv_ui_model::ui_util::{description_line, joined_genres};
+use mbv_ui_model::ui_util::{description_line, fmt_duration_short, joined_genres, row_date};
 
 use super::super::artwork::{emby_media_kind, emby_row_source, row_art};
 use super::super::list_layout::GuiListLayout;
@@ -61,6 +61,7 @@ pub(super) fn emby_row(
         title: row_title(item),
         subtitle,
         year: row_year(item),
+        date: row_date(emby_date_added_secs(item)),
         runtime: row_runtime(item),
         genre: joined_genres(&item.genres),
         description: description_line(&item.overview),
@@ -73,8 +74,7 @@ pub(super) fn emby_row(
 }
 
 /// The row's production year (design D8): the Year column's fact on a plain
-/// Emby list and its Favourites, and the Date column's in the feed-group mode,
-/// as the TUI's feed-group rows paint it. `None` when the item carries no year.
+/// Emby list and its Favourites. `None` when the item carries no year.
 fn row_year(item: &EmbyItem) -> Option<String> {
     (item.production_year > 0).then(|| item.production_year.to_string())
 }

@@ -40,7 +40,8 @@
 //! | `id` | the row's key, the stable Service id |
 //! | `title` | the row's title cell, with its folder count decoration |
 //! | `subtitle` | the row's subtitle cell: the feed-group mode's programme; the plain mode and the Favourites list carry none |
-//! | `year` | the `Year` column's cell, and the `Date` column's in the feed-group mode |
+//! | `year` | the `Year` column's cell |
+//! | `date` | the `Date` column's cell in the feed-group mode (short `date_added`) |
 //! | `runtime` | the `Runtime` column's cell |
 //! | `genre` | the `Genre` column's cell |
 //! | `description` | the row's `description`, which the Large layout paints under the title |
@@ -123,9 +124,9 @@ pub(in crate::gui_core::gui_library) const PLAIN_COLUMNS: [GuiFactColumn; 3] = [
     GuiFactColumn::Genre,
 ];
 
-/// The Fact columns the feed-group mode names (design D8): the production-year
-/// date and the runtime. Its rows keep the programme (root folder) as their
-/// subtitle.
+/// The Fact columns the feed-group mode names (design D8): the short
+/// `date_added` and the runtime. Its rows keep the programme (root folder) as
+/// their subtitle.
 const FEED_COLUMNS: [GuiFactColumn; 2] = [GuiFactColumn::Date, GuiFactColumn::Runtime];
 
 /// The Fact columns the active list names (design D8): the feed-group mode's
@@ -422,7 +423,8 @@ pub(in crate::gui_core::gui_library) fn item_row(
 /// keeps its place, so a value never shifts into another column.
 fn row_fact(row: &GuiEmbyRow, column: GuiFactColumn) -> Option<GuiMetaSegmentFrame> {
     let (text, kind) = match column {
-        GuiFactColumn::Year | GuiFactColumn::Date => (row.year.as_ref()?, GuiMetaKindFrame::Date),
+        GuiFactColumn::Year => (row.year.as_ref()?, GuiMetaKindFrame::Date),
+        GuiFactColumn::Date => (row.date.as_ref()?, GuiMetaKindFrame::Date),
         GuiFactColumn::Runtime => (row.runtime.as_ref()?, GuiMetaKindFrame::Time),
         GuiFactColumn::Genre => (row.genre.as_ref()?, GuiMetaKindFrame::Plain),
         GuiFactColumn::Duration

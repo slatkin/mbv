@@ -235,13 +235,16 @@ fn the_plain_rows_fill_the_year_runtime_and_genre_columns() {
 }
 
 /// Contract (gui-library-first-layout design D8): the feed-group mode names the
-/// Date and Runtime columns, fills the date from the production year the
-/// trailing gutter used to carry, and keeps the programme (root folder) as the
-/// row's subtitle.
+/// Date and Runtime columns, fills the date from the item's `date_added`
+/// (Emby `DateCreated`, the same field the list sorts by) rather than
+/// `production_year`, and keeps the programme (root folder) as the row's
+/// subtitle.
 #[test]
 fn the_feed_group_rows_fill_the_date_and_runtime_columns() {
     let _guard = TestStateDirGuard::new();
     let mut clip = movie("v-1", "A Clip", 2020);
+    clip.item_type = "Video".into();
+    clip.date_added = "2026-09-21T19:39:41.0000000Z".into();
     clip.runtime_ticks = 900 * mbv_emby_model::TICKS_PER_SECOND;
     clip.parent_id = "f-1".into();
     let mut app = home_video_app(&[("f-1", "Channel 1")], vec![clip]);
@@ -256,8 +259,8 @@ fn the_feed_group_rows_fill_the_date_and_runtime_columns() {
     let painted = row(&frame.list, "v-1");
     assert_eq!(
         column_texts(painted),
-        [Some("2020"), Some("15:00")],
-        "the production year fills the date column and the runtime the next"
+        [Some("21 Sep"), Some("15:00")],
+        "date_added fills the date column and the runtime the next"
     );
     assert_eq!(
         painted.cells.subtitle.as_deref(),

@@ -11,6 +11,7 @@ use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem,
     SubsonicQueueItem,
 };
+use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::{seasons_label, series_years_range};
 use mbv_ui_model::meta::{MetaKind, MetaSegment};
 use mbv_ui_model::ui_util::{fmt_duration_hms, fmt_publish_date, format_release_date};
@@ -60,6 +61,8 @@ pub enum GuiHeroFactLabel {
     Author,
     /// The podcast episode's or the feed entry's publish date.
     Published,
+    /// The home-video item's date added (`DateCreated`).
+    Added,
 }
 
 /// The Emby item's facts (design D1): the movie arm's year, genre, runtime,
@@ -103,6 +106,16 @@ pub fn hero_facts_emby(item: &EmbyItem) -> GuiHeroFacts {
         facts.rows.push(fact_row(
             GuiHeroFactLabel::Released,
             MetaSegment::new(format_release_date(&item.premiere_date), MetaKind::Date),
+        ));
+    }
+    if item.item_type == "Video"
+        && let Some(date) = emby_date_added_secs(item)
+            .map(fmt_publish_date)
+            .filter(|date| !date.is_empty())
+    {
+        facts.rows.push(fact_row(
+            GuiHeroFactLabel::Added,
+            MetaSegment::new(date, MetaKind::Date),
         ));
     }
     if movie {

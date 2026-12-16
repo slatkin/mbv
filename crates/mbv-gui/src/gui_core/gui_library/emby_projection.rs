@@ -76,9 +76,12 @@ pub struct GuiEmbyRow {
     /// columns.
     pub subtitle: Option<String>,
     /// The row's production year (design D8): the Year column's fact on a plain
-    /// Emby list and its Favourites, and the Date column's fact in the
-    /// feed-group mode. `None` when the item carries no year.
+    /// Emby list and its Favourites. `None` when the item carries no year.
     pub year: Option<String>,
+    /// The row's short date-added text (`day month`, `row_date` over Emby's
+    /// `DateCreated`): the Date column's fact in the feed-group mode. `None`
+    /// when the item carries no parseable `date_added`.
+    pub date: Option<String>,
     /// The row's runtime in the list's short form (design D8). `None` when the
     /// item carries no runtime.
     pub runtime: Option<String>,
@@ -367,7 +370,7 @@ impl GuiCore {
     /// The feed-group mode's projection (row 8.1; gui-collection-dropdown
     /// design D2, D3, D4): the All-and-folders pill row over the GUI's
     /// effective set, the checked folders' merged items in the stored date
-    /// order, its production year as the Date column's fact, and no rail, and
+    /// order, its `date_added` as the Date column's fact, and no rail, and
     /// the selected row's Hero. The effective set is the frame's one read —
     /// the items and the pill names read the set it borrows — and the
     /// programme lookup's id-to-name map is built once, so a row's programme

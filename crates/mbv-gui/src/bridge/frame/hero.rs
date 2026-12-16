@@ -256,6 +256,8 @@ pub enum GuiHeroFactLabelFrame {
     Author,
     /// The podcast episode's or the feed entry's publish date.
     Published,
+    /// The home-video item's date added (`DateCreated`).
+    Added,
 }
 
 impl From<&GuiHeroPill> for GuiHeroMetaFrame {
@@ -285,6 +287,7 @@ impl From<GuiHeroFactLabel> for GuiHeroFactLabelFrame {
             GuiHeroFactLabel::Studio => Self::Studio,
             GuiHeroFactLabel::Author => Self::Author,
             GuiHeroFactLabel::Published => Self::Published,
+            GuiHeroFactLabel::Added => Self::Added,
         }
     }
 }

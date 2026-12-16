@@ -22,6 +22,7 @@ use super::{
 enum SourceKind {
     Movie,
     OtherEmbyItem,
+    Video,
     Series,
     AbsBook,
     AbsEpisode,
@@ -42,6 +43,7 @@ fn facts_for(kind: SourceKind) -> GuiHeroFacts {
     match kind {
         SourceKind::Movie => hero_facts_emby(&movie()),
         SourceKind::OtherEmbyItem => hero_facts_emby(&other_emby_item()),
+        SourceKind::Video => hero_facts_emby(&video()),
         SourceKind::Series => hero_facts_series(&series(), Some(5)),
         SourceKind::AbsBook => hero_facts_abs_book(&abs_book()),
         SourceKind::AbsEpisode => hero_facts_abs_episode(&abs_episode()),
@@ -99,6 +101,15 @@ fn other_emby_item() -> EmbyItem {
     item.genres = vec!["Drama".into()];
     item.runtime_ticks = 2_700 * TICKS_PER_SECOND;
     item.premiere_date = "2023-03-05T00:00:00.0000000Z".into();
+    item
+}
+
+/// A home-video item with a runtime and a `date_added` (`DateCreated`), no
+/// production year or premiere date — exposes the Added row.
+fn video() -> EmbyItem {
+    let mut item = make_item("A Clip", "Video");
+    item.runtime_ticks = 900 * TICKS_PER_SECOND;
+    item.date_added = "2026-09-21T19:39:41.0000000Z".into();
     item
 }
 
@@ -239,6 +250,11 @@ fn actual_rows(facts: &GuiHeroFacts) -> Vec<(GuiHeroFactLabel, String, Option<Me
         ("45:00", MetaKind::Time, None),
     ],
     &[(GuiHeroFactLabel::Released, "5 Mar 2023", MetaKind::Date)],
+)]
+#[case::video(
+    SourceKind::Video,
+    &[("15:00", MetaKind::Time, None)],
+    &[(GuiHeroFactLabel::Added, "21 Sep 2026", MetaKind::Date)],
 )]
 #[case::series(
     SourceKind::Series,

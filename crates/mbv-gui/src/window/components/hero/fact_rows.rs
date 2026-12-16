@@ -32,6 +32,7 @@ fn label_word(label: GuiHeroFactLabelFrame) -> &'static str {
         GuiHeroFactLabelFrame::Studio => "Studio",
         GuiHeroFactLabelFrame::Author => "Author",
         GuiHeroFactLabelFrame::Published => "Published",
+        GuiHeroFactLabelFrame::Added => "Added",
     }
 }
 
@@ -43,6 +44,7 @@ fn label_wire(label: GuiHeroFactLabelFrame) -> &'static str {
         GuiHeroFactLabelFrame::Studio => "studio",
         GuiHeroFactLabelFrame::Author => "author",
         GuiHeroFactLabelFrame::Published => "published",
+        GuiHeroFactLabelFrame::Added => "added",
     }
 }
 

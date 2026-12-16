@@ -423,9 +423,14 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
         "the date-ordered list shows no rail"
     );
     assert_eq!(
-        projection.rows[1].year.as_deref(),
-        Some("2020"),
-        "the production year rides the feed row's Date fact"
+        projection.rows[0].date.as_deref(),
+        Some("1 Jan"),
+        "date_added rides the feed row's Date fact even without a production year"
+    );
+    assert_eq!(
+        projection.rows[1].date.as_deref(),
+        Some("1 Jan"),
+        "date_added rides the older feed row's Date fact"
     );
     assert_eq!(
         projection.rows[0].subtitle.as_deref(),
@@ -438,7 +443,12 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
         Some("vid-2"),
         "the picked row is the Hero's"
     );
-    assert!(projection.hero.is_some(), "the Hero paints");
+    let hero = projection.hero.as_ref().expect("the Hero paints");
+    assert_eq!(
+        row_facts(&hero.facts),
+        vec![(GuiHeroFactLabel::Added, "1 Jan 2026".into())],
+        "the video Hero exposes its full date_added"
+    );
 }
 
 /// The TUI's Hero gate (row 8.1, design D15): a row that is a folder paints no
