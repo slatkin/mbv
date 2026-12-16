@@ -13,6 +13,7 @@ use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::GuiQueuePlayback;
 use mbv_gui::bridge::frame::queue::{GuiQueue, GuiQueueRow, GuiQueueSummary, GuiSemanticState};
 use mbv_gui::bridge::frame::settings::GuiSettingsFrame;
+use mbv_gui::bridge::frame::speaker::GuiSpeakerControl;
 use mbv_gui::bridge::frame::theme::GuiRole;
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::gui_core::GuiCore;
@@ -64,6 +65,10 @@ impl Built {
 
     fn settings(&self) -> Option<&GuiSettingsFrame> {
         optional(self.0.settings.as_ref())
+    }
+
+    fn speaker(&self) -> &GuiSpeakerControl {
+        value(self.0.speaker.as_ref())
     }
 }
 
@@ -132,6 +137,20 @@ fn playing_queue_frame_carries_rows_and_active_slot() {
     let frame = frame_after_tick(&mut app);
     assert_eq!(frame.queue().rows.len(), 3);
     assert_eq!(frame.queue().active, Some(1));
+}
+
+/// Contract (design D5 of `gui-tooltips`): the speaker section carries the shown
+/// owner's mute, which is the fact the rail's Mute control names its action from
+/// while the dropdown is closed.
+#[test]
+fn the_speaker_section_carries_the_shown_owners_mute() {
+    let mut app = stub_app_with_playing_queue(1);
+    app.seed_played_mute_for_test(true);
+    let frame = frame_after_tick(&mut app);
+    assert!(
+        frame.speaker().muted,
+        "the speaker section did not carry the owner's mute"
+    );
 }
 
 /// An empty queue's frame carries no rows and no active slot, and its

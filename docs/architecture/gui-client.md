@@ -837,9 +837,8 @@ the whole registration step.
 
 - **The attribute.** An element opts in with `data-tooltip="<text>"`
   (`TOOLTIP_ATTRIBUTE`). An empty value is an opt-out, so a descendant can
-  silence a container it sits in. A call site whose text is not an `rsx!`
-  literal uses `tooltip_attr(text)` for the same attribute. A tooltipped
-  control paints no `title`: the attribute and the bubble are its only tooltip.
+  silence a container it sits in. A tooltipped control paints no `title`: the
+  attribute and the bubble are its only tooltip.
   The menu entry's three trail marks keep a `title` — they are decoration that
   takes no press, and Blitz paints no tooltip for it anyway.
 - **The icon contract.** A control that paints a glyph alone names its tooltip
@@ -903,11 +902,17 @@ in a `use_hook` from `src/window/app.rs`. Only the visible tooltip is written,
 and only when it changed, so hovering something with no tooltip — or moving
 within one anchor — costs one comparison and re-renders nothing. The window
 feeds it from `src/window/launch/shell_events.rs` after every window event:
-`apply_tooltip_hover` reads the hovered target, and `dismiss_kind` names the
+`apply_tooltip_hover` reads the hovered target, and `tooltip_step` names the
 event that dismisses instead. `MouseWheel` and `PointerLeft` clear, a press, a
 key press, and `Focused(false)` suppress. The raw winit events are the
 dismissal site rather than the `mbv-root` handlers, so a press a button stops
-propagating and a key a text field consumes still dismiss. A re-dock
+propagating and a key a text field consumes still dismiss. The same step tracks
+the primary button: a press holds it, so the hover is not read while it is held
+— a drag that captures no pointer, a scrollbar thumb or a text selection, would
+otherwise arm a tooltip mid-drag — and the release reads the hover again. A lost
+release drops the hold too: a focus loss, the pointer leaving the window, and the
+re-dock that hands the pointer to a new window all release it, so the hold never
+sticks and the window keeps reading its hover. A re-dock
 (`redock`) clears the hover and dismisses outright, so the closed window's
 tooltip does not re-arm on the new window's first frame.
 

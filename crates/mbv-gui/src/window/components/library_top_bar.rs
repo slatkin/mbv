@@ -381,7 +381,10 @@ fn snapcast_toggle_icon(
         disabled: !facts.acts(),
         spin: false,
         onpress: facts.acts().then_some(onpress),
-        onsecondary: facts.acts().then_some(onsecondary),
+        // The right press stops at the icon whether the shortcut acts or not,
+        // so the surface behind it never resolves the same press as its own
+        // context gesture; the disabled control runs no callback (`IconButton`).
+        onsecondary: Some(onsecondary),
         attrs: vec![Attribute::new("data-library-snapcast", "", None, false)],
     })
 }

@@ -257,10 +257,10 @@ fn the_snapcast_shortcut_paints_disabled_without_an_enabled_configured_service(
     assert_eq!(presents(&doc, "[data-library-snapcast]:disabled"), disabled);
 }
 
-/// Whether the shortcut answers a right-click over `facts`. The shortcut builds
-/// its callbacks, so the test asks from a component of its own inside a running
-/// Dioxus runtime and sends the answer back.
-fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
+/// Whether the shortcut's icon takes a right press of its own. The shortcut
+/// builds its callbacks, so the test asks from a component of its own inside a
+/// running Dioxus runtime and sends the answer back.
+fn shortcut_takes_right_click(facts: (bool, bool)) -> bool {
     let (tx, rx) = mpsc::channel::<bool>();
     let mut vdom = VirtualDom::new_with_props(
         |(facts, tx): ((bool, bool), mpsc::Sender<bool>)| {
@@ -284,18 +284,17 @@ fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
     rx.try_recv().unwrap_or(false)
 }
 
-/// Contract (change `per-source-settings-pages`, design D8): the shortcut's
-/// right-click opens the Snapcast list only while the shortcut acts, the same
-/// fact its disabled paint and its left-click read.
-#[rstest]
-#[case::not_configured((true, false), false)]
-#[case::disabled_with_a_setup((false, true), false)]
-#[case::enabled_with_a_setup((true, true), true)]
-fn the_snapcast_shortcut_takes_no_right_click_while_disabled(
-    #[case] facts: (bool, bool),
-    #[case] right_click: bool,
-) {
-    assert_eq!(shortcut_answers_right_click(facts), right_click);
+/// Contract (design D1 of `gui-tooltips`, PR 1142 review): the shortcut's icon
+/// takes its right press even while the shortcut does not act. The press then
+/// stops at the icon, so it never reaches the window root's handler, which
+/// closes an open popup. `IconButton` runs no callback for the disabled control;
+/// its own test holds that half.
+#[test]
+fn a_disabled_snapcast_shortcut_stops_its_right_click() {
+    assert!(
+        shortcut_takes_right_click((true, false)),
+        "the disabled shortcut let its right press reach the window root"
+    );
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the host half): with

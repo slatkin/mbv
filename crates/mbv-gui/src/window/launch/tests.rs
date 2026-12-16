@@ -25,8 +25,10 @@ use crate::window::pin::host::{
 use crate::window::pin::start::PinStart;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::tooltip::DismissKind;
 
 use super::document::{focus_within, restore_root_focus};
+use super::shell_events::{PointerHold, TooltipEventKind, tooltip_step};
 use super::{RedockGuard, focus_lost, redock_attributes, startup_attributes};
 
 /// The window's root, as `window::app` paints it: the element that carries the
@@ -337,5 +339,61 @@ fn a_pointer_target_writes_only_when_it_changes() {
         renders.get(),
         settled + 1,
         "an unchanged target writes nothing"
+    );
+}
+
+/// Contract (design D2 of `gui-tooltips`, PR 1142 review): a hover read that
+/// arrives while the primary button is held would arm a tooltip during a drag
+/// that captures no pointer — a scrollbar thumb, a text selection — so the hold
+/// stops the read and outlasts the event.
+#[test]
+fn a_held_primary_button_reads_no_hover() {
+    let step = tooltip_step(TooltipEventKind::Other, PointerHold::Held);
+    assert!(
+        !step.read_hover,
+        "an event during a held drag still read the hover"
+    );
+    assert_eq!(step.hold, PointerHold::Held, "the hold did not outlast it");
+}
+
+/// Contract (design D2): the release reads the hover again, so a tooltip appears
+/// after a drag ends.
+#[test]
+fn the_primary_release_reads_the_hover_again() {
+    let step = tooltip_step(TooltipEventKind::PrimaryRelease, PointerHold::Held);
+    assert!(
+        step.read_hover,
+        "the release left the window reading no hover"
+    );
+    assert_eq!(step.hold, PointerHold::Released);
+}
+
+/// Contract (design D2): the primary press dismisses and holds the button, so a
+/// press a control swallows still closes the tooltip.
+#[test]
+fn the_primary_press_holds_the_button_and_dismisses() {
+    let step = tooltip_step(TooltipEventKind::PrimaryPress, PointerHold::Released);
+    assert_eq!(step.dismiss, Some(DismissKind::Interaction));
+    assert_eq!(step.hold, PointerHold::Held);
+    assert!(!step.read_hover, "the press kept reading the hover");
+}
+
+/// Contract (design D2): a lost release — a focus loss, the pointer leaving the
+/// window — drops the hold, so a window that never saw the release keeps reading
+/// its hover.
+#[test]
+fn a_lost_release_drops_the_hold() {
+    let focus_lost = tooltip_step(TooltipEventKind::FocusLost, PointerHold::Held);
+    assert_eq!(
+        focus_lost.hold,
+        PointerHold::Released,
+        "a focus loss kept the hold"
+    );
+
+    let pointer_left = tooltip_step(TooltipEventKind::PointerLeft, PointerHold::Held);
+    assert_eq!(
+        pointer_left.hold,
+        PointerHold::Released,
+        "the pointer leaving kept the hold"
     );
 }

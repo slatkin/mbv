@@ -16,7 +16,7 @@ See `proposal.md` for motivation and scope. `crates/mbv-gui` renders through Dio
 
 **Goals:**
 
-- One window-wide tooltip mechanism that any DOM element anywhere in `crates/mbv-gui` can opt into via a single `data-tooltip` attribute (plus a small `tooltip_attr` helper).
+- One window-wide tooltip mechanism that any DOM element anywhere in `crates/mbv-gui` can opt into via a single `data-tooltip` attribute, set in the markup it paints.
 - Compile-time enforcement that every `IconButton`, `BarIcon`, and `HoverAction` specifies a tooltip, with automatic tooltip emission on icon-only `Tab` controls and explicit attributes on standalone icon buttons (`HeroHeart`, Hero `more_actions`, Snapcast mute and stream controls).
 - OS-style timing (500 ms show delay, 300 ms warm sibling grace window), immediate dismissal on interaction/leave/scroll/focus-loss/unmount, and post-click suppression until hover changes node.
 - Single-frame accurate placement (preferred below, auto-flip above, horizontal clamping, narrow 72 px pinned-rail wrapping) with zero overflow clipping and zero idle re-renders.
@@ -32,7 +32,7 @@ See `proposal.md` for motivation and scope. `crates/mbv-gui` renders through Dio
 
 ### D1. Attribute-driven registration (`data-tooltip`) with compile-time icon coverage
 
-Any element opts in by setting `data-tooltip="<text>"` (empty string means no tooltip, allowing a descendant to opt out if ever needed). A helper `pub const TOOLTIP_ATTRIBUTE: &str = "data-tooltip"` and `pub fn tooltip_attr(text: impl Into<String>) -> Attribute` live in `src/window/tooltip.rs`.
+Any element opts in by setting `data-tooltip="<text>"` (empty string means no tooltip, allowing a descendant to opt out if ever needed). `pub const TOOLTIP_ATTRIBUTE: &str = "data-tooltip"` names the attribute in `src/window/tooltip.rs`; every call site paints the literal, so no attribute-building helper exists (PR 1142 review: one had no caller and was deleted).
 
 - **Icon enforcement at the CONTROL BASE / BAR BASE boundary:**
   - `IconButtonProps`: replace `#[props(default)] pub title: Option<String>` with required `pub tooltip: String`; paint `"data-tooltip": "{props.tooltip}"` and drop `title`. Add `#[props(default)] pub onsecondary: Option<Callback<()>>` so `BarTipped` can be deleted completely (Snapcast's top-bar icon becomes a plain `BarIcon` with `onsecondary`).
@@ -82,11 +82,12 @@ Handling interaction dismissal in `MbvApplication::window_event` (rather than on
 - `WinitWindowEvent::CursorLeft { .. }` -> `tooltip.dismiss(DismissKind::Clear)` (Blitz calls `clear_hover()` on pointer leave).
 - On non-dismissing events (`CursorMoved`, `RedrawRequested`, `SurfaceResized`, `ScaleFactorChanged`, `MouseInput::Released`), `apply_tooltip_hover(window_id)` feeds `hovered_tooltip(&doc)` into `TooltipStore`.
 - On `MouseInput::Pressed`, `KeyboardInput::Pressed`, `MouseWheel`, `CursorLeft`, and `Focused(false)`, skip `apply_tooltip_hover` for that same event so the dismissal is not immediately overwritten before the next pointer move or redraw.
+- The primary button's hold (`PointerHold`) travels with those decisions: a primary press holds it, so a non-dismissing event during the hold reads no hover (a drag that captures no pointer — a scrollbar thumb, a text selection — would otherwise arm a tooltip mid-drag), and the primary release reads the hover again. A focus loss, the pointer leaving the window, and a re-dock drop the hold too, so a release the window never saw cannot stick. `tooltip_step` is the pure fold over those facts, tested without a winit event.
 
 ### D3. Pure `Clock`-driven state machine (`TooltipMachine`) and `TooltipStore`
 
 Module layout (following `AGENTS.md`: `tooltip.rs` + `tooltip/` directory, no `mod.rs`):
-- `src/window/tooltip.rs` — public constants (`TOOLTIP_ATTRIBUTE`, `SHOW_DELAY`, `WARM_GRACE`), `tooltip_attr`, `TooltipStore`, `VisibleTooltip`, and re-exports.
+- `src/window/tooltip.rs` — public constants (`TOOLTIP_ATTRIBUTE`, `SHOW_DELAY`, `WARM_GRACE`), `TooltipStore`, `VisibleTooltip`, and re-exports.
 - `src/window/tooltip/machine.rs` — pure `TooltipMachine` generic/injected over `Arc<dyn Clock>` (unit-tested with `RecordingClock`, zero sleeps).
 - `src/window/tooltip/hover.rs` — pure `hovered_tooltip(&BaseDocument)` extraction.
 - `src/window/tooltip/place.rs` — pure `place_tooltip(anchor, bubble, viewport)` geometry + Parley text measurement helper.

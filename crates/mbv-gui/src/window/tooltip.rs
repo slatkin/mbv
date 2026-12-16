@@ -30,7 +30,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dioxus_native::prelude::{Attribute, Signal, VirtualDom, WritableExt};
+use dioxus_native::prelude::{Signal, VirtualDom, WritableExt};
 
 use crate::window::clock::{Clock, TimerId};
 
@@ -45,13 +45,6 @@ pub const SHOW_DELAY: Duration = Duration::from_millis(500);
 /// How long off every tooltipped element a shown tooltip keeps the session
 /// warm, so the next element's tooltip appears without [`SHOW_DELAY`].
 pub const WARM_GRACE: Duration = Duration::from_millis(300);
-
-/// The [`TOOLTIP_ATTRIBUTE`] an element paints for a call site whose text is not
-/// a literal in its `rsx!` — the same attribute the markup sets by hand.
-#[must_use]
-pub fn tooltip_attr(text: impl Into<String>) -> Attribute {
-    Attribute::new(TOOLTIP_ATTRIBUTE, text.into(), None, false)
-}
 
 /// The tooltip the root's layer paints (design D3): the text and the box it
 /// anchors to. Two tooltips that paint the same box compare equal, so a hover

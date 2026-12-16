@@ -254,19 +254,12 @@ pub fn IconButton(props: IconButtonProps) -> Element {
             onpointerdown: move |event: PointerEvent| {
                 // The control's own secondary press (design D1 of
                 // `gui-tooltips`): it stops here, so the surface behind the
-                // control resolves no context gesture of its own. A disabled
-                // control stops it too, because the surface behind it must not
-                // take the press the control swallowed; it just runs no press.
+                // control resolves no context gesture of its own.
                 if matches!(
                     event.data.trigger_button(),
                     Some(dioxus_html::input_data::MouseButton::Secondary)
                 ) {
-                    if let Some(press) = onsecondary {
-                        event.stop_propagation();
-                        if !disabled {
-                            press.call(());
-                        }
-                    }
+                    secondary_press(&event, onsecondary, disabled);
                     return;
                 }
                 if disabled {
@@ -300,3 +293,20 @@ pub fn IconButton(props: IconButtonProps) -> Element {
         }
     }
 }
+
+/// The control's own secondary (right-button) press (design D1 of
+/// `gui-tooltips`): the press stops at the control, so the surface behind it
+/// resolves no context gesture of its own, and an enabled control runs the press
+/// it was given. A disabled control stops the press too — the surface behind it
+/// must not take a press the control swallowed — and runs nothing.
+fn secondary_press(event: &PointerEvent, onsecondary: Option<Callback<()>>, disabled: bool) {
+    if let Some(press) = onsecondary {
+        event.stop_propagation();
+        if !disabled {
+            press.call(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

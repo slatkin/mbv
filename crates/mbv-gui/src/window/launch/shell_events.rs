@@ -2,7 +2,9 @@
 //! target the pointer sits on, the viewport size the tree lays out at, and the
 //! hover tooltip (`gui-tooltips` design D2).
 
-use dioxus_native::winit::event::{ElementState, WindowEvent as WinitWindowEvent};
+use dioxus_native::winit::event::{
+    ButtonSource, ElementState, MouseButton, WindowEvent as WinitWindowEvent,
+};
 
 use super::*;
 
@@ -82,8 +84,7 @@ impl MbvApplication {
     }
 }
 
-/// The tooltip dismissal `event` asks for (`gui-tooltips` design D2), or `None`
-/// for an event that leaves the tooltip standing.
+/// The kind of tooltip event `event` is (`gui-tooltips` design D2).
 ///
 /// The raw winit events are the dismissal site rather than the `mbv-root`
 /// handlers, so a press a button stops propagating and a key a text field
@@ -91,19 +92,126 @@ impl MbvApplication {
 /// session down (`Interaction`), so the control the user just used shows no
 /// tooltip while the pointer rests on it, and a scroll and the pointer leaving
 /// the window clear it outright (`Clear`).
-pub(super) fn dismiss_kind(event: &WinitWindowEvent) -> Option<DismissKind> {
+pub(super) fn tooltip_kind(event: &WinitWindowEvent) -> TooltipEventKind {
     match event {
-        WinitWindowEvent::PointerButton {
-            state: ElementState::Pressed,
-            ..
+        WinitWindowEvent::PointerButton { state, button, .. } => {
+            match (state, primary_button(button)) {
+                (ElementState::Pressed, true) => TooltipEventKind::PrimaryPress,
+                (ElementState::Released, true) => TooltipEventKind::PrimaryRelease,
+                (ElementState::Pressed, false) => TooltipEventKind::OtherPress,
+                (ElementState::Released, false) => TooltipEventKind::Other,
+            }
         }
-        | WinitWindowEvent::Focused(false) => Some(DismissKind::Interaction),
         WinitWindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-            Some(DismissKind::Interaction)
+            TooltipEventKind::KeyPress
         }
-        WinitWindowEvent::MouseWheel { .. } | WinitWindowEvent::PointerLeft { .. } => {
-            Some(DismissKind::Clear)
+        WinitWindowEvent::Focused(false) => TooltipEventKind::FocusLost,
+        WinitWindowEvent::MouseWheel { .. } => TooltipEventKind::Wheel,
+        WinitWindowEvent::PointerLeft { .. } => TooltipEventKind::PointerLeft,
+        _ => TooltipEventKind::Other,
+    }
+}
+
+/// Whether the pointer button `source` names is the primary one, whose hold a
+/// drag uses: a mouse's left button, and a touch contact or a tablet tip, which
+/// the conversion reports as the left button.
+fn primary_button(source: &ButtonSource) -> bool {
+    source.clone().mouse_button() == Some(MouseButton::Left)
+}
+
+/// The kind of window event the tooltip's timing reads (`gui-tooltips` design
+/// D2).
+///
+/// The raw winit event carries fields a test would have to build to read one
+/// decision, so the classification is separate from the fold over it, and
+/// [`tooltip_step`] is what the tests drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TooltipEventKind {
+    /// The primary button went down. A drag may be under way, and the surfaces
+    /// that drag without capturing the pointer — a scrollbar thumb, a text
+    /// selection — would otherwise arm a tooltip mid-drag.
+    PrimaryPress,
+    /// The primary button came up: no drag is under way, so the hover is read
+    /// again.
+    PrimaryRelease,
+    /// Another button's press: a context gesture, which dismisses.
+    OtherPress,
+    /// A key press.
+    KeyPress,
+    /// The window gave up focus, which loses a held button's release.
+    FocusLost,
+    /// The pointer left the window, which loses it too.
+    PointerLeft,
+    /// The wheel, which clears outright.
+    Wheel,
+    /// An event that asks nothing of the tooltip: a pointer move, a redraw, a
+    /// resize, a release of another button, an embedder event.
+    Other,
+}
+
+/// Whether the primary pointer button is held (`gui-tooltips` design D2).
+///
+/// A held button is a drag under way, and the surfaces that drag without
+/// capturing the pointer — a scrollbar thumb, a text selection — must not arm a
+/// tooltip, so the window reads no hover until the button comes up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum PointerHold {
+    /// No primary button is down: the window reads its hover.
+    #[default]
+    Released,
+    /// The primary button is down.
+    Held,
+}
+
+/// What one window event asks of the hover tooltip (`gui-tooltips` design D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TooltipStep {
+    /// The dismissal the event asks for, `None` for one that leaves the tooltip
+    /// standing.
+    pub(super) dismiss: Option<DismissKind>,
+    /// Whether the primary button is held once the event is applied.
+    pub(super) hold: PointerHold,
+    /// Whether the event reads the hovered tooltip.
+    pub(super) read_hover: bool,
+}
+
+impl TooltipStep {
+    /// A step that asks `dismiss` and leaves the primary button in `hold`.
+    ///
+    /// It reads the hover only when it dismisses nothing and no button is held:
+    /// a dismissing event must stand until the next pointer move or frame, and
+    /// a held button means a drag under way, which shows no tooltip.
+    fn new(dismiss: Option<DismissKind>, hold: PointerHold) -> Self {
+        Self {
+            dismiss,
+            hold,
+            read_hover: dismiss.is_none() && hold == PointerHold::Released,
         }
-        _ => None,
+    }
+}
+
+/// The tooltip work `kind` asks for, given whether the primary button was held
+/// before it (`gui-tooltips` design D2).
+///
+/// A primary press holds the button, a primary release drops it, and a lost
+/// release — a focus loss, the pointer leaving the window — drops it too, so a
+/// window that never saw the release does not keep reading no hover for good.
+pub(super) fn tooltip_step(kind: TooltipEventKind, held: PointerHold) -> TooltipStep {
+    match kind {
+        TooltipEventKind::PrimaryPress => {
+            TooltipStep::new(Some(DismissKind::Interaction), PointerHold::Held)
+        }
+        TooltipEventKind::PrimaryRelease => TooltipStep::new(None, PointerHold::Released),
+        TooltipEventKind::OtherPress | TooltipEventKind::KeyPress => {
+            TooltipStep::new(Some(DismissKind::Interaction), held)
+        }
+        TooltipEventKind::FocusLost => {
+            TooltipStep::new(Some(DismissKind::Interaction), PointerHold::Released)
+        }
+        TooltipEventKind::PointerLeft => {
+            TooltipStep::new(Some(DismissKind::Clear), PointerHold::Released)
+        }
+        TooltipEventKind::Wheel => TooltipStep::new(Some(DismissKind::Clear), held),
+        TooltipEventKind::Other => TooltipStep::new(None, held),
     }
 }

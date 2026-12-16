@@ -56,6 +56,7 @@ use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
 use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts};
+use shell_events::PointerHold;
 
 pub use embedder::{RedockEvent, ShellCommand};
 #[doc(inline)]
@@ -143,6 +144,12 @@ struct MbvApplication {
     /// store the root hands its tooltip signal and clock to, fed with the
     /// tooltip the pointer rests on after each window event.
     tooltip: TooltipStore,
+    /// `This crate:` the primary pointer button's hold (`gui-tooltips` design
+    /// D2). A held button is a drag under way, and a drag that captures no
+    /// pointer — a scrollbar thumb, a text selection — must not arm a tooltip,
+    /// so the hover is read again only once the button is released, and a lost
+    /// release drops the hold.
+    tooltip_hold: PointerHold,
     /// The window the application currently holds (design D5): the one the
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
     /// `ShellCommand::CloseCurrent` closes it.
@@ -205,6 +212,7 @@ impl MbvApplication {
             load_framed: false,
             pointer_target: root.pointer_target,
             tooltip: root.tooltip,
+            tooltip_hold: PointerHold::default(),
             current_window: None,
             dock: Dock::default(),
             redock_guard: RedockGuard::default(),
@@ -316,9 +324,12 @@ impl MbvApplication {
         // `initial_build`: the tree is already built.
         provide_window_contexts(doc, renderer, winit_window);
         // The new window has no hover yet (`gui-tooltips` design D2), so the
-        // tooltip the old window showed does not re-arm from the stale one.
+        // tooltip the old window showed does not re-arm from the stale one. The
+        // press that re-docked is over for the new window, which sees no release
+        // of it: a hold carried over would stop every later hover read.
         doc.inner_mut().clear_hover();
         self.tooltip.dismiss(&doc.vdom, DismissKind::Clear, None);
+        self.tooltip_hold = PointerHold::Released;
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
@@ -524,7 +535,7 @@ impl ApplicationHandler for MbvApplication {
         let focused_out = matches!(event, WinitWindowEvent::Focused(false));
         // `This crate:` the hover tooltip's dismissal (`gui-tooltips` design
         // D2), read before the shell takes the event.
-        let tooltip_dismiss = shell_events::dismiss_kind(&event);
+        let tooltip_kind = shell_events::tooltip_kind(&event);
         // The frame takes the pending net answer before the shell resolves
         // (D12): that resolve applies the answer and lays out again, and the
         // take lets the next answer request its own frame.
@@ -574,10 +585,17 @@ impl ApplicationHandler for MbvApplication {
         self.apply_pointer_target(window_id);
         // `This crate:` `gui-tooltips` design D2. A dismissing event is not
         // followed by a hover read, so its dismissal stands until the next
-        // pointer move or frame; every other event re-reads the hover.
-        match tooltip_dismiss {
+        // pointer move or frame; every other event re-reads the hover, except
+        // while the primary button is held. A held button is a drag under way,
+        // and the surfaces that drag without capturing the pointer — a scrollbar
+        // thumb, a text selection — must not arm a tooltip mid-drag, so the
+        // hover is read again once the button is released.
+        let tooltip = shell_events::tooltip_step(tooltip_kind, self.tooltip_hold);
+        self.tooltip_hold = tooltip.hold;
+        match tooltip.dismiss {
             Some(kind) => self.dismiss_tooltip(window_id, kind),
-            None => self.apply_tooltip_hover(window_id),
+            None if tooltip.read_hover => self.apply_tooltip_hover(window_id),
+            None => {}
         }
         if viewport {
             self.apply_viewport(window_id);
