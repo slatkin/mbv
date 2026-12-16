@@ -26,7 +26,7 @@
 
 ## 6. Workspace Verification & Docs Hygiene
 
-- [ ] 6.1 Run `make format`, `make checks`, `make test`, and `make check-code-file-lines` across the workspace, verifying all new and existing unit tests pass, clippy is clean with `-D warnings`, and every modified file is at or below 800 lines.
+- [x] 6.1 Run `make format`, `make checks`, `make test`, and `make check-code-file-lines` across the workspace, verifying all new and existing unit tests pass, clippy is clean with `-D warnings`, and every modified file is at or below 800 lines.
 
 ## Workflow follow-up
 
