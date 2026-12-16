@@ -113,7 +113,7 @@ fn rows_in_view(list: &GuiEmbyProjection, keys: &[GuiRowKey]) -> GuiLibraryComma
 /// A press selects the row (row 8.1): the Hero shows the picked row.
 /// The row act the destination's own paths send (design D12): `id` is the
 /// row's stable Service identity.
-fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+pub(super) fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Emby { lib_idx },
         verb,
@@ -246,7 +246,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         return favourites::resolve_hero(projection.favourites.as_ref()?, act);
     }
     match act {
-        GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, id),
+        GuiHeroAct::Action(id) => hero_action(lib_idx, &selected_row(&projection)?, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),
         // The plain Emby library's Hero is already at the item's place, so
         // its title is no link; it paints no More actions control and no body
@@ -257,21 +257,17 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 
 /// The Hero's action row (design D12, row 8.1): Play and Enqueue name the
 /// picked row's own stable id.
-fn hero_action(
+pub(super) fn hero_action(
     lib_idx: usize,
-    list: &GuiEmbyProjection,
+    item_id: &str,
     id: &GuiHeroActionId,
 ) -> Option<GuiLibraryCommand> {
-    let item_id = selected_row(list)?;
-    match id.as_str() {
-        HERO_PLAY => Some(row_act(lib_idx, GuiRowVerb::Play, item_id)),
-        HERO_ENQUEUE => Some(row_act(
-            lib_idx,
-            GuiRowVerb::Queue(QueueInsertAt::Tail),
-            item_id,
-        )),
-        _ => None,
-    }
+    let verb = match id.as_str() {
+        HERO_PLAY => GuiRowVerb::Play,
+        HERO_ENQUEUE => GuiRowVerb::Queue(QueueInsertAt::Tail),
+        _ => return None,
+    };
+    Some(row_act(lib_idx, verb, item_id.to_owned()))
 }
 
 /// The selected row the Hero's controls name: the row the frame painted, only

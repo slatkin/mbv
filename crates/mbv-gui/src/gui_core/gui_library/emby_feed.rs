@@ -147,17 +147,8 @@ pub(crate) fn saved_group(app: &App, lib_idx: usize, keys: &[String]) -> Option<
 /// nothing stale, so the saved folder stands, and the tree's own fetch gate
 /// drops it if the listing later loses it.
 fn saved_folder(app: &App, lib_idx: usize, id: &str) -> Option<GuiEmbyFeedGroup> {
-    if id.is_empty() {
-        return None;
-    }
-    let known = app.emby_library_root_level(lib_idx).is_none_or(|root| {
-        root.loading
-            || root
-                .items
-                .iter()
-                .any(|item| item.is_folder && item.id.as_str() == id)
-    });
-    known.then(|| GuiEmbyFeedGroup::Folder(id.to_owned()))
+    (!id.is_empty() && super::emby::emby_folder_known(app, lib_idx, id))
+        .then(|| GuiEmbyFeedGroup::Folder(id.to_owned()))
 }
 
 /// Open `group` in `lib_idx`'s tree, or close every group (change
@@ -208,7 +199,7 @@ pub(crate) fn refresh_open_feed_group(app: &mut App, gui: &mut GuiClientState, l
         return;
     };
     gui.emby_feed_refresh_targets
-        .insert(lib_idx, vec![target.clone()]);
+        .insert(lib_idx, target.clone());
     clear_feed_claim_failure(gui, lib_idx, &target);
     super::emby::ensure_emby_feed_fetch(app, gui, lib_idx);
 }

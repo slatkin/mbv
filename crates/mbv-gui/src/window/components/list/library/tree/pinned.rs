@@ -14,9 +14,9 @@ use std::collections::HashMap;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiListAct;
-use crate::window::components::list::host::{RowHandlers, heading, row_body};
+use crate::window::components::list::host::{RowHandlers, heading, row_body, row_choice};
 use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::viewport::{
     ListScroll, RowHeights, RowLayout, clamp_scroll_top_to, set_scroll_top, wheel_scroll_top,
@@ -353,8 +353,7 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         reveal,
     } = props;
     let pressed = row.key.clone();
-    let choice_row = row.key.clone();
-    let choice_sender = sender.clone();
+    let choose = row_choice(&sender, row.key.clone());
     // A pinned category band stays open (change `homevideos-grouped-tree-view`
     // design D4): its press scrolls its own row back under the band and sends
     // no `Toggle`, so the category it heads stays where the jump lands. Every
@@ -378,9 +377,7 @@ pub(super) fn PinnedRow(props: PinnedRowProps) -> Element {
         // A pinned row's inline switch sends its choice as the list's does
         // (design D4), so the same control answers the same way inline and
         // while pinned.
-        row_choice: Callback::new(move |choice: GuiChoiceKey| {
-            choice_sender.send(GuiListAct::RowChoice(choice_row.clone(), choice));
-        }),
+        row_choice: choose,
     };
     // The band arms no hover control, so its row paints no hover swap either,
     // and no control can cover an option of its inline switch: the option under

@@ -463,13 +463,7 @@ fn feed_tree_item(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<EmbyItem> {
-    if let Some(item) = app
-        .emby_library_feed_home_video(lib_idx)
-        .into_iter()
-        .flat_map(|state| state.items.values())
-        .flatten()
-        .find(|item| item.id == item_id)
-    {
+    if let Some(item) = super::emby::feed_cached_video(app, lib_idx, item_id) {
         return Some(item.clone());
     }
     super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)

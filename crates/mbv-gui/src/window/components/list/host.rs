@@ -362,8 +362,6 @@ impl RowHandlers {
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
-        let choice_sender = sender.clone();
-        let choice_key = key.clone();
         let anchor = try_consume_context::<MenuAnchor>();
         Self {
             press: press(sender, key.clone()),
@@ -391,14 +389,20 @@ impl RowHandlers {
                 }
                 context_sender.send(crate::bridge::intent::GuiListAct::Menu(key.clone()));
             }),
-            row_choice: Callback::new(move |choice: GuiChoiceKey| {
-                choice_sender.send(crate::bridge::intent::GuiListAct::RowChoice(
-                    choice_key.clone(),
-                    choice,
-                ));
-            }),
+            row_choice: row_choice(sender, row.key.clone()),
         }
     }
+}
+
+/// The row's inline-switch callback: it sends `RowChoice` for the row's key.
+pub(super) fn row_choice(sender: &RowSender, key: GuiRowKey) -> Callback<GuiChoiceKey> {
+    let sender = sender.clone();
+    Callback::new(move |choice| {
+        sender.send(crate::bridge::intent::GuiListAct::RowChoice(
+            key.clone(),
+            choice,
+        ));
+    })
 }
 
 /// The row's press callback: it sends `Press` for the row's key, with the

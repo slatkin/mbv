@@ -23,18 +23,19 @@ use crate::bridge::frame::list::{
     GuiRowSwitchOptionFrame,
 };
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
-use crate::gui_core::gui_library::neutral_common::child_count_segment;
+use crate::gui_core::gui_library::neutral_common::child_count;
 
 use super::super::rows::{emby_row, programme_of};
 use super::keys;
 
 /// The `Incoming` band's window choices, in paint order (change
 /// `homevideos-grouped-tree-view` design D3, D4): the option key a `RowChoice`
-/// act names, the label the control paints, and the window it selects.
-const WINDOW_CHOICES: [(&str, &str, IncomingWindow); 3] = [
-    ("7d", "7d", IncomingWindow::Days7),
-    ("14d", "14d", IncomingWindow::Days14),
-    ("30d", "30d", IncomingWindow::Days30),
+/// act names, which the control also paints as its label, and the window it
+/// selects.
+const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
+    ("7d", IncomingWindow::Days7),
+    ("14d", IncomingWindow::Days14),
+    ("30d", IncomingWindow::Days30),
 ];
 
 /// The accessible name of the `Incoming` band's window switch.
@@ -87,35 +88,6 @@ pub(super) fn band_row(
     }
 }
 
-/// The gap between the `Favourites` band and the first folder band (design D2):
-/// a `Spacer` row, which paints no cell, takes no press, and opens nothing.
-pub(super) fn spacer_row() -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(keys::spacer()),
-        role: GuiRowRole::Spacer,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: String::new(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        switch: None,
-    }
-}
-
 /// The `Incoming` band's rolling-window switch (design D4): one option per
 /// window, the active one marked, each option's key the string a `RowChoice`
 /// act names.
@@ -124,9 +96,9 @@ pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
         label: WINDOW_SWITCH_LABEL.to_owned(),
         options: WINDOW_CHOICES
             .iter()
-            .map(|(key, label, choice)| GuiRowSwitchOptionFrame {
+            .map(|(key, choice)| GuiRowSwitchOptionFrame {
                 key: crate::bridge::frame::list::GuiChoiceKey::new(*key),
-                label: (*label).to_owned(),
+                label: (*key).to_owned(),
                 active: *choice == window,
             })
             .collect(),
@@ -140,8 +112,8 @@ pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
 pub(super) fn window_choice(key: &str) -> Option<IncomingWindow> {
     WINDOW_CHOICES
         .iter()
-        .find(|(option, _, _)| *option == key)
-        .map(|(_, _, choice)| *choice)
+        .find(|(option, _)| *option == key)
+        .map(|(_, choice)| *choice)
 }
 
 /// One video row (design D2): a depth-1 `Root` row under its band, with its art
@@ -201,12 +173,6 @@ pub(super) fn video_key(branch: &VideoBranch<'_>, item_id: &str) -> String {
         VideoBranch::Favourites => keys::favourites_video(item_id),
         VideoBranch::Folder(folder_id) => keys::folder_video(folder_id, item_id),
     }
-}
-
-/// A band's trailing count (design D2): its child count, or no cell while it
-/// holds none.
-fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
-    (count > 0).then(|| child_count_segment(count, noun))
 }
 
 /// A row's short `date_added` trail (design D2): the `Date` cell, and no cell

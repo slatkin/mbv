@@ -9,6 +9,7 @@
 //! and no filtered subset. A season whose episode load has not landed carries no
 //! child row and counts as expandable, so its open asks the core for the load.
 
+use crate::gui_core::gui_library::neutral_common::{child_count, spacer_row};
 use std::collections::BTreeMap;
 
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
@@ -74,7 +75,7 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     // follows the section's rows and is pushed only when a letter section
     // follows, so a library with no series paints no gap.
     if !projection.series.is_empty() {
-        rows.push(spacer_row());
+        rows.push(spacer_row("shows-spacer:letters".to_string()));
     }
     for (group, series) in by_group(&projection.series) {
         rows.push(section_row(
@@ -129,42 +130,6 @@ fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) 
         },
         switch: None,
     }
-}
-
-/// The gap between the Favourites section and the first letter section (design
-/// D10): a `Spacer` row, which paints no cell, takes no press, and opens
-/// nothing.
-fn spacer_row() -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new("shows-spacer:letters".to_string()),
-        role: GuiRowRole::Spacer,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: String::new(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-        switch: None,
-    }
-}
-
-/// A section's child count as its trailing cell, or `None` while it holds no
-/// child.
-fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
-    (count > 0).then(|| child_count_segment(count, noun))
 }
 
 /// One series with its seasons and their loaded episodes, under one section. A

@@ -18,17 +18,16 @@
 //! cross-list drop — resolve to nothing here as well.
 
 use super::super::super::GuiLibraryCommand;
-use super::super::neutral::{HERO_ENQUEUE, HERO_PLAY};
+use super::super::resolve::{hero_action, row_act};
 use super::rows::window_choice;
 use super::{GuiEmbyFeedTree, tree};
-use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::emby_feed::{
     GuiEmbyFeedGroup, INCOMING_KEY, open_emby_feed_group,
 };
-use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowDestination, GuiRowVerb};
+use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
 use mbv_ui_msg::QueueInsertAt;
 
 /// The command a feed-view tree list act runs (design D4, D5).
@@ -64,6 +63,8 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
             }
             return None;
         }
+        // A header press names no row, so it needs no tree.
+        GuiListAct::Header(act) => return header(*act),
         _ => {}
     }
     let painted = tree(&core.app, &core.gui, lib_idx);
@@ -76,7 +77,6 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
             row: GuiLibraryMenuRow::Emby(item_id.to_owned()),
         }),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted, key, *action),
-        GuiListAct::Header(act) => header(*act),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted, keys)),
         // These acts run no core command: the two band acts are handled above,
         // the tree's header paints no dropdown, no List layout switch, and no
@@ -94,6 +94,7 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::SetMarks(..)
+        | GuiListAct::Header(_)
         | GuiListAct::Drop(..) => None,
     }
 }
@@ -136,16 +137,6 @@ fn row_action(
     video(painted, key, |item_id| {
         row_act(lib_idx, verb, item_id.to_owned())
     })
-}
-
-/// The command a video row's verb sends (design D12): `id` is the row's key for
-/// a select and its stable Service identity for a play or an add.
-fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
-    GuiLibraryCommand::Row {
-        dest: GuiRowDestination::Emby { lib_idx },
-        verb,
-        id,
-    }
 }
 
 /// The header's presses (design D2, D5): Refresh refetches the open group in
@@ -199,13 +190,14 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    let picked = tree(&core.app, &core.gui, lib_idx).picked?;
-    let item = super::super::emby_item(&core.app, &core.gui, lib_idx, &picked)?;
+    let painted = tree(&core.app, &core.gui, lib_idx);
+    let picked = painted.picked()?;
+    let item = super::super::emby_item(&core.app, &core.gui, lib_idx, picked)?;
     if !super::super::hero_item(&core.app, lib_idx, &item) {
         return None;
     }
     match act {
-        GuiHeroAct::Action(id) => hero_action(lib_idx, &picked, id),
+        GuiHeroAct::Action(id) => hero_action(lib_idx, picked, id),
         GuiHeroAct::SetFavourite(favourite) => {
             super::super::GuiHeroHeart::of_item(&item).map(|heart| {
                 GuiLibraryCommand::SetFavourite {
@@ -216,15 +208,4 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve_hero(
         }
         GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
-}
-
-/// The Hero's action row (design D5): Play and Enqueue name the picked video's
-/// own stable id.
-fn hero_action(lib_idx: usize, item_id: &str, id: &GuiHeroActionId) -> Option<GuiLibraryCommand> {
-    let verb = match id.as_str() {
-        HERO_PLAY => GuiRowVerb::Play,
-        HERO_ENQUEUE => GuiRowVerb::Queue(QueueInsertAt::Tail),
-        _ => return None,
-    };
-    Some(row_act(lib_idx, verb, item_id.to_owned()))
 }

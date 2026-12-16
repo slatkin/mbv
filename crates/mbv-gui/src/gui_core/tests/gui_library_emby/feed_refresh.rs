@@ -51,8 +51,8 @@ fn fetching_target(app: &App) -> Option<FeedHomeVideoSelection> {
         .and_then(|state| state.fetching.clone())
 }
 
-/// The targets the library's refresh queued, in paint order.
-fn queued_targets() -> Option<Vec<FeedHomeVideoSelection>> {
+/// The target the library's refresh queued.
+fn queued_target() -> Option<FeedHomeVideoSelection> {
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.emby_feed_refresh_targets.get(&0).cloned()
     })
@@ -99,8 +99,8 @@ fn a_refresh_refetches_only_the_open_groups_list() {
     crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
 
     assert_eq!(
-        queued_targets().unwrap_or_default(),
-        Vec::<FeedHomeVideoSelection>::new(),
+        queued_target(),
+        None,
         "the queued target started, so the queue is empty again"
     );
     assert_eq!(
@@ -149,7 +149,7 @@ fn a_refresh_of_a_closed_tree_fetches_no_groups_videos() {
         "no group's fetch starts while every group is closed"
     );
     assert_eq!(
-        queued_targets(),
+        queued_target(),
         None,
         "the closed tree queues no group's target"
     );

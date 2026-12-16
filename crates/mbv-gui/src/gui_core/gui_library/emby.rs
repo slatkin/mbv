@@ -22,7 +22,6 @@
 use std::collections::HashSet;
 
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::feed::FeedHomeVideoTarget;
 
 use super::GuiEmbyFeedGroup;
 use super::pick::Pick;
@@ -79,20 +78,7 @@ pub struct GuiEmbyFeedClaim {
     pub failed: HashSet<FeedHomeVideoSelection>,
 }
 
-impl GuiEmbyFeedClaim {
-    /// Whether `target`'s fetch failed, probed through the borrowed target so
-    /// the per-frame ensure walk clones no folder id.
-    fn is_failed(&self, target: FeedHomeVideoTarget<'_>) -> bool {
-        self.failed.iter().any(|mark| match (mark, target) {
-            (FeedHomeVideoSelection::All, FeedHomeVideoTarget::All) => true,
-            (FeedHomeVideoSelection::Folder(mark_id), FeedHomeVideoTarget::Folder(target_id)) => {
-                mark_id == target_id
-            }
-            (FeedHomeVideoSelection::All, FeedHomeVideoTarget::Folder(_))
-            | (FeedHomeVideoSelection::Folder(_), FeedHomeVideoTarget::All) => false,
-        })
-    }
-}
+impl GuiEmbyFeedClaim {}
 
 impl GuiCore {
     /// Open the Emby library `lib_idx` (row 8.1; gui-one-destination-ensure
@@ -130,7 +116,7 @@ impl GuiCore {
     /// Refetch the feed-group library `lib_idx`'s items, keeping the rows it
     /// paints (gui-list-header-buttons design D7a).
     pub fn refresh_gui_feed_group(&mut self, lib_idx: usize) {
-        refresh_emby_feed_group(&mut self.app, &mut self.gui, lib_idx);
+        super::emby_feed::refresh_open_feed_group(&mut self.app, &mut self.gui, lib_idx);
     }
 }
 
@@ -313,7 +299,7 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     // A refresh's queued target starts first, even while the cache holds its
     // list (design D7a): the fetch starts through the shared spawn body, and
     // the queue drops the target once it has started.
-    if let Some(target) = queued_feed_refresh_target(gui, lib_idx) {
+    if let Some(target) = gui.emby_feed_refresh_targets.get(&lib_idx).cloned() {
         if app.spawn_feed_home_video_fetch(lib_idx, target.clone()) {
             gui.drop_feed_refresh_target(lib_idx, &target);
         }
@@ -326,67 +312,21 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
         super::emby_feed::ensure_favourites_loaded(app, gui, lib_idx);
         return;
     };
+    // A cached list needs no fetch, and a failed target waits for a user open:
+    // the open clears its mark, so no repaint starts a retry storm.
+    let failed = emby_feed_claim(gui, lib_idx).is_some_and(|claim| claim.failed.contains(&target));
+    if failed || state.items.contains_key(&target) {
+        return;
+    }
     // A target the tree no longer keeps starts no fetch, by the result arm's
     // own rule ([`emby_feed_wants_target_in_set`]): a landing it would drop is
     // never cached, so fetching it would refetch the same list on every pass.
     // The gate records no failure mark, so the walk re-arms itself the moment
     // the landed root listing names the folder again — after a later listing
     // page, a refresh, or the first landing.
-    if !emby_feed_wants_target_in_set(app, gui, lib_idx, &target) {
-        return;
-    }
-    // A failed target waits for a user open: the open clears its mark, so an
-    // automatic repaint never retries it and no retry storm starts.
-    let failed = emby_feed_claim(gui, lib_idx)
-        .is_some_and(|claim| claim.is_failed(feed_target_probe(&target)));
-    if !failed && state.items_for(feed_target_probe(&target)).is_none() {
+    if emby_feed_wants_target_in_set(app, gui, lib_idx, &target) {
         app.spawn_feed_home_video_fetch(lib_idx, target);
     }
-}
-
-/// The next target `lib_idx`'s refresh queue names, borrowed from the queue's
-/// front (design D7a): the targets are taken in paint order, so the list the
-/// user sees refreshes first.
-fn queued_feed_refresh_target(
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> Option<FeedHomeVideoSelection> {
-    gui.emby_feed_refresh_targets
-        .get(&lib_idx)
-        .and_then(|queue| queue.first())
-        .cloned()
-}
-
-/// The borrowed cache probe one owned target names (design D5): the walk
-/// probes `items_for` through it, so a cached group clones no folder id.
-fn feed_target_probe(target: &FeedHomeVideoSelection) -> FeedHomeVideoTarget<'_> {
-    match target {
-        FeedHomeVideoSelection::All => FeedHomeVideoTarget::All,
-        FeedHomeVideoSelection::Folder(id) => FeedHomeVideoTarget::Folder(id.as_str()),
-    }
-}
-
-/// Refetch a feed-group library's open group, keeping the rows it paints
-/// (change `homevideos-grouped-tree-view` design D5): the header's Refresh
-/// action. Only the open group's list reloads, and a closed tree reloads the
-/// root folder listing and its counts instead of any group's videos
-/// ([`super::emby_feed::refresh_open_feed_group`]). `App::refresh_lib` is not
-/// called for an open group: its completion clears the shared
-/// `feed_home_video.items` map, which would blank the painted rows until the
-/// next fetch landed.
-pub(in crate::gui_core::gui_library) fn refresh_emby_feed_group(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-) {
-    if !app.is_feed_home_video_library(lib_idx) {
-        super::log_ignored_library_command(
-            "refresh",
-            format_args!("the destination is no feed-view library"),
-        );
-        return;
-    }
-    super::emby_feed::refresh_open_feed_group(app, gui, lib_idx);
 }
 
 /// The GUI's claim on `lib_idx`'s fetched results (design D2, D3): `None`
@@ -399,28 +339,31 @@ fn emby_feed_claim(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmbyFeedC
         .and_then(|selection| selection.feed_claim.as_ref())
 }
 
-/// The folder catalog a folder band resolves against (design D1, D3): the root
-/// listing's folders' stable ids, or `None` while the listing has not landed —
-/// a folder is then kept, because the listing is what would name it gone.
-fn emby_folder_catalog(app: &App, lib_idx: usize) -> Option<Vec<String>> {
-    let root = app.emby_library_root_level(lib_idx)?;
-    if root.loading {
-        return None;
-    }
-    Some(
-        root.items
-            .iter()
-            .filter(|item| item.is_folder)
-            .map(|item| item.id.clone())
-            .collect(),
-    )
-}
-
 /// Whether the GUI may bind a press to `folder_id` (row 8.1): the root listing
 /// holds the folder, or the listing has not landed yet — it is what would name
 /// the folder gone.
-fn emby_folder_known(app: &App, lib_idx: usize, folder_id: &str) -> bool {
-    emby_folder_catalog(app, lib_idx).is_none_or(|present| present.iter().any(|id| id == folder_id))
+pub(super) fn emby_folder_known(app: &App, lib_idx: usize, folder_id: &str) -> bool {
+    app.emby_library_root_level(lib_idx).is_none_or(|root| {
+        root.loading
+            || root
+                .items
+                .iter()
+                .any(|item| item.is_folder && item.id == folder_id)
+    })
+}
+
+/// The feed state's cached video `item_id` names, in the `All` list or any
+/// folder list.
+pub(super) fn feed_cached_video<'a>(
+    app: &'a App,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<&'a EmbyItem> {
+    app.emby_library_feed_home_video(lib_idx)?
+        .items
+        .values()
+        .flatten()
+        .find(|item| item.id == item_id)
 }
 
 /// Whether `target` is a list the GUI's feed-group tree still wants (change
@@ -439,11 +382,7 @@ pub(crate) fn emby_feed_wants_target_in_set(
 ) -> bool {
     // A refresh's queued target is wanted whatever group is open (design D7a):
     // the press asked for that list, so its landing paints.
-    if gui
-        .emby_feed_refresh_targets
-        .get(&lib_idx)
-        .is_some_and(|queue| queue.contains(target))
-    {
+    if gui.emby_feed_refresh_targets.get(&lib_idx) == Some(target) {
         return true;
     }
     match super::emby_feed::open_group(gui, lib_idx) {

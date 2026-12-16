@@ -417,12 +417,7 @@ pub(crate) fn library_item(
         };
         // A feed-view (homevideos) row paints from the feed state's cached
         // selections, which no other store holds.
-        let feed_video = || {
-            app.emby_library_feed_home_video(lib_idx)
-                .into_iter()
-                .flat_map(|state| state.items.values().flatten())
-                .find(|item| item.id == item_id)
-        };
+        let feed_video = || super::emby::feed_cached_video(app, lib_idx, item_id);
         if let Some(item) = emby_root()
             .or_else(browsed)
             .or_else(shows_new)

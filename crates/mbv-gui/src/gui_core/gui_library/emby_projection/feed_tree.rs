@@ -30,7 +30,6 @@ mod keys;
 pub(super) mod resolve;
 mod rows;
 
-use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -40,7 +39,7 @@ use mbv_ui_model::feed::{FeedHomeVideoState, FeedHomeVideoTarget, IncomingWindow
 use mbv_ui_model::feed_age::current_time_secs;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 
-use self::rows::{VideoBranch, band_row, spacer_row, video_key, video_row, window_switch};
+use self::rows::{VideoBranch, band_row, video_key, video_row, window_switch};
 use super::root_folder_names;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -54,15 +53,15 @@ use crate::gui_core::gui_library::emby::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, open_group};
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::list_sort::GuiListSort;
 use crate::gui_core::gui_library::log_stale_library_item;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
+use crate::gui_core::gui_library::neutral_common::spacer_row;
 use crate::gui_core::gui_library::request::GuiSectionRequest;
 
-/// The filter field's placeholder (design D2): the tree lists videos alone.
-const FILTER_PLACEHOLDER: &str = "Filter videos";
-
-/// The filter field's accessible label.
-const FILTER_LABEL: &str = "Filter videos";
+/// The filter field's placeholder and accessible label (design D2): the tree
+/// lists videos alone.
+const FILTER_TEXT: &str = "Filter videos";
 
 /// The word the list paints while the root listing has not landed.
 const LOADING_TEXT: &str = "Loading…";
@@ -91,10 +90,19 @@ struct GuiEmbyFeedTree {
     /// The picked video's row key: the stored pick, while the tree still
     /// paints the row it names.
     pub(super) selected: Option<String>,
-    /// The picked video's stable Service id, which the Hero describes.
-    pub(super) picked: Option<String>,
     /// The band the window opens one time: the user's open group.
     open_seed: Option<String>,
+}
+
+impl GuiEmbyFeedTree {
+    /// The picked video's stable Service id, which the Hero describes.
+    fn picked(&self) -> Option<&str> {
+        let selected = self.selected.as_ref()?;
+        self.videos
+            .iter()
+            .find(|(key, _)| key == selected)
+            .map(|(_, item_id)| item_id.as_str())
+    }
 }
 
 /// The feed-view library's section frames (design D1): its tree and the picked
@@ -106,11 +114,11 @@ pub(super) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let tree = tree(&core.app, &core.gui, lib_idx);
-    let picked = tree.picked.clone();
-    if let Some(picked) = picked.as_deref() {
+    let picked = tree.picked();
+    if let Some(picked) = picked {
         warm_hero_neighbours(core, lib_idx, &tree.videos, picked);
     }
-    let hero = core.emby_hero_for(lib_idx, picked.as_deref());
+    let hero = core.emby_hero_for(lib_idx, picked);
     GuiLibrarySection {
         list: list_frame(lib_idx, tree, label),
         hero: hero.as_ref().map(super::neutral::emby_hero_frame),
@@ -203,8 +211,8 @@ fn list_header(label: Option<&str>) -> GuiListHeaderFrame {
         columns: Vec::new(),
         choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
-            placeholder: FILTER_PLACEHOLDER.to_owned(),
-            label: FILTER_LABEL.to_owned(),
+            placeholder: FILTER_TEXT.to_owned(),
+            label: FILTER_TEXT.to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
     }
@@ -231,7 +239,7 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     let mut built = Built::default();
     let incoming = incoming_items(state, window);
     built.push_band(
-        keys::incoming(),
+        GuiEmbyFeedGroup::Incoming.row_key(),
         "Incoming",
         &incoming,
         "video",
@@ -240,7 +248,7 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     built.push_videos(app, layout, &incoming, VideoBranch::Incoming, &programmes);
     let favourites = favourites_items(app, gui, lib_idx);
     built.push_band(
-        keys::favourites(),
+        GuiEmbyFeedGroup::Favourites.row_key(),
         "Favourites",
         &favourites,
         "favourite",
@@ -268,16 +276,11 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
                 .resolve(|picked| videos.iter().any(|(key, _)| key == picked))
         })
         .cloned();
-    let picked = selected
-        .as_deref()
-        .and_then(keys::video_item)
-        .map(str::to_owned);
     GuiEmbyFeedTree {
         rows,
         videos,
         loading: loading(app, gui, lib_idx),
         selected,
-        picked,
         open_seed: open_group(gui, lib_idx).map(GuiEmbyFeedGroup::row_key),
     }
 }
@@ -342,11 +345,16 @@ impl Built {
         if nonempty.is_empty() {
             return;
         }
-        self.rows.push(spacer_row());
+        self.rows.push(spacer_row(keys::spacer()));
         for (id, name, count) in nonempty {
             let items = folder_items(state, id);
-            self.rows
-                .push(band_row(keys::folder(id), name, count, "video", None));
+            self.rows.push(band_row(
+                GuiEmbyFeedGroup::Folder(id.to_owned()).row_key(),
+                name,
+                count,
+                "video",
+                None,
+            ));
             self.push_videos(app, layout, &items, VideoBranch::Folder(id), programmes);
         }
     }
@@ -369,11 +377,12 @@ fn favourites_items<'a>(app: &App, gui: &'a GuiClientState, lib_idx: usize) -> V
     let Some(library_id) = app.emby_library_id(lib_idx) else {
         return Vec::new();
     };
-    let items = match gui.favourites.get(library_id) {
-        Some(GuiSectionRequest::Landed(items)) => items.as_slice(),
-        Some(GuiSectionRequest::Requesting) | None => &[],
-    };
-    newest_first(items)
+    newest_first(
+        gui.favourites
+            .get(library_id)
+            .into_iter()
+            .flat_map(GuiSectionRequest::items),
+    )
 }
 
 /// One folder band's cached videos (design D2, D5): that folder's own list, and
@@ -383,16 +392,14 @@ fn folder_items<'a>(state: Option<&'a FeedHomeVideoState>, folder_id: &str) -> V
     newest_first(items.into_iter().flatten())
 }
 
-/// The rows newest first (design D2): by `date_added` descending, the video's
-/// stable id the tie-break, and an undated video last — it dates to the epoch,
-/// so it sorts as the oldest row instead of leading the list.
+/// The rows newest first (design D2): by `date_added` descending, an undated
+/// video last, and the video's stable id the tie-break.
 fn newest_first<'a>(items: impl IntoIterator<Item = &'a EmbyItem>) -> Vec<&'a EmbyItem> {
     let mut items: Vec<&EmbyItem> = items.into_iter().collect();
-    items.sort_by_cached_key(|item| {
-        (
-            Reverse(emby_date_added_secs(item).unwrap_or(0)),
-            item.id.clone(),
-        )
+    items.sort_by(|left, right| {
+        GuiListSort::Newest
+            .compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
+            .then_with(|| left.id.cmp(&right.id))
     });
     items
 }

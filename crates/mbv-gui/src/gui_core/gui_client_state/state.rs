@@ -223,14 +223,9 @@ pub struct GuiClientState {
     /// membership change clears it without touching another destination's
     /// selection.
     pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The feed-group targets one library's refresh wants, in paint order
-    /// (gui-list-header-buttons design D7a): the queue the selection step
-    /// takes its next fetch from, so a refresh refetches the targets the
-    /// destination paints instead of clearing the shared cache. A target
-    /// leaves the queue when its fetch starts, and on its landing or its
-    /// failure.
-    pub(crate) emby_feed_refresh_targets:
-        std::collections::HashMap<usize, Vec<FeedHomeVideoSelection>>,
+    /// The one target each library's Refresh asked for, until its fetch
+    /// starts, lands, or fails (gui-list-header-buttons design D7a).
+    pub(crate) emby_feed_refresh_targets: std::collections::HashMap<usize, FeedHomeVideoSelection>,
     /// The Emby library's root items, by library index.
     pub(crate) emby_roots: std::collections::HashMap<usize, GuiEmbyRootItems>,
     /// The libraries whose root-list refetch is in flight (gui-list-header-
@@ -497,20 +492,15 @@ impl GuiClientState {
         }
     }
 
-    /// Drop `selection` from `lib_idx`'s feed-group refresh queue (design
-    /// D7a): a target's landing, its failure, or the start of its fetch ends
-    /// the refresh's interest in it, so the queue never refetches what already
-    /// arrived or is already running. An emptied queue leaves no entry behind.
+    /// Drop `lib_idx`'s refresh target if it is `selection` (design D7a): the
+    /// target's landing, its failure, or the start of its fetch ends the
+    /// refresh's interest in it.
     pub(crate) fn drop_feed_refresh_target(
         &mut self,
         lib_idx: usize,
         selection: &FeedHomeVideoSelection,
     ) {
-        let Some(queue) = self.emby_feed_refresh_targets.get_mut(&lib_idx) else {
-            return;
-        };
-        queue.retain(|queued| queued != selection);
-        if queue.is_empty() {
+        if self.emby_feed_refresh_targets.get(&lib_idx) == Some(selection) {
             self.emby_feed_refresh_targets.remove(&lib_idx);
         }
     }
