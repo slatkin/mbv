@@ -20,7 +20,7 @@ import java.security.cert.X509Certificate
  */
 object CaBundleExporter {
     private const val TAG = "mbv"
-    private const val BUNDLE_NAME = "cacerts.pem"
+    internal const val BUNDLE_NAME = "cacerts.pem"
 
     /**
      * Writes the bundle and returns its absolute path, or null when the device

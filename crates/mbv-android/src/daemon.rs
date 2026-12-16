@@ -205,23 +205,29 @@ struct Launched {
 ///
 /// The daemon reads these through `std::env`, so they have to be in place
 /// before its thread starts and they never change afterwards (design D4, D5).
+/// On Android, `MbvApplication.onCreate` already populates these variables
+/// before any Activity or worker thread starts, so checking whether each
+/// variable already matches avoids unnecessary concurrent `setenv` calls.
 fn apply_env(spec: &StartSpec) {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         for (name, value) in spec.env_pairs() {
+            if std::env::var_os(name).as_deref() == Some(std::ffi::OsStr::new(value)) {
+                continue;
+            }
             // SAFETY: `set_var` is unsafe because another thread reading the
             // environment concurrently is a data race. `ONCE` runs this write
-            // sequence at most once, from the thread that calls `startDaemon`,
-            // before this crate spawns any thread: the daemon reads the
-            // environment only later, inside the thread spawned below, and no
-            // other Rust code of this process reads it. A later start returns
-            // before reaching here.
+            // sequence at most once; on Android, `MbvApplication.onCreate`
+            // already sets every entry synchronously before any thread exists,
+            // so this branch is only reached when running outside `MbvApplication`.
             unsafe { std::env::set_var(name, value) }
         }
         #[cfg(target_os = "android")]
-        if let Some(hostname) = android_device_name() {
-            // SAFETY: Same single-threaded `ONCE` guarantee as above, before
-            // any daemon thread is spawned.
+        if std::env::var_os("HOSTNAME").is_none()
+            && let Some(hostname) = android_device_name()
+        {
+            // SAFETY: Same single-threaded `ONCE` guarantee as above; skipped
+            // when `MbvApplication.onCreate` already set `HOSTNAME`.
             unsafe { std::env::set_var("HOSTNAME", hostname) }
         }
     });

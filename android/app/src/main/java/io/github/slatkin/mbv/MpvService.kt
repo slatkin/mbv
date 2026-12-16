@@ -37,8 +37,8 @@ import kotlin.math.abs
  *
  * `onCreate` starts the worker that exports the device CA bundle and subtitle
  * fontconfig config, then initializes `MPVLib` with Android TV playback
- * defaults (`vo=gpu-next`, `hwdec=mediacodec,mediacodec-copy`,
- * `ao=audiotrack,opensles`) and an IPC socket `mbvd` connects to, off the main
+ * defaults (`vo=gpu`, `hwdec=mediacodec-copy`, `ao=audiotrack,opensles`) and
+ * an IPC socket `mbvd` connects to, off the main
  * thread so foreground-service startup is not delayed. `onStartCommand`
  * promotes the service to foreground and starts the daemon over
  * [MbvBridge.startDaemon] on the same worker. A bound Activity attaches,
@@ -611,11 +611,15 @@ class MpvService : Service() {
         private const val MPV_SOCKET_NAME = "mpv.sock"
         private const val MPV_CONFIG_DIR_NAME = "mpv"
         private const val MPV_CACHE_DIR_NAME = "mpv"
-        private const val CONFIG_DIR_NAME = "config"
-        private const val STATE_DIR_NAME = "state"
-        private const val VIDEO_OUTPUT = "gpu-next"
+        internal const val CONFIG_DIR_NAME = "config"
+        internal const val STATE_DIR_NAME = "state"
+        // `vo=gpu` + `mediacodec-copy` avoids the NVIDIA Shield Tegra GLES
+        // external-sampler purple-screen bug in `vo=gpu-next` + zero-copy
+        // `mediacodec` while keeping hardware MediaCodec decoding and accurate
+        // 10-bit/HDR color-space handling.
+        private const val VIDEO_OUTPUT = "gpu"
         private const val AUDIO_OUTPUT = "audiotrack,opensles"
-        private const val HWDEC_POLICY = "mediacodec,mediacodec-copy"
+        private const val HWDEC_POLICY = "mediacodec-copy"
         private const val HWDEC_CODECS = "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1"
         private const val DEMUXER_MAX_BYTES = "64MiB"
         private const val DEMUXER_MAX_BACK_BYTES = "32MiB"

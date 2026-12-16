@@ -74,9 +74,10 @@ fun NowPlayingScreen(
     val lanIp = rememberLanIp()
     val connectionError = (connectionState as? CtrlConnectionState.Incompatible)?.message
 
-    LaunchedEffect(Unit) {
-        listen = daemonListen()
-        emby = parseEmbyStatus(configRequest(SNAPSHOT_REQUEST).getOrElse { JSONObject() })
+    LaunchedEffect(connectionState) {
+        val snapshot = configRequest(SNAPSHOT_REQUEST).getOrElse { JSONObject() }
+        listen = daemonListen().ifEmpty { snapshot.optString("daemonTcpListen") }
+        emby = parseEmbyStatus(snapshot)
     }
 
     val ctrlAddress = lanCtrlAddress(lanIp, listen)

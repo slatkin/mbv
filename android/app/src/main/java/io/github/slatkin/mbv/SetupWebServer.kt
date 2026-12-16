@@ -8,7 +8,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -24,7 +23,6 @@ import org.json.JSONObject
  * the Compose TV screen stays in sync live.
  */
 class SetupWebServer(
-    private val token: String,
     private val configHandler: (String) -> String,
     private val onSnapshotUpdated: (String) -> Unit,
 ) {
@@ -36,8 +34,6 @@ class SetupWebServer(
 
     @Volatile
     private var boundPort: Int = 0
-
-    private val expectedTokenBytes: ByteArray = token.toByteArray(StandardCharsets.UTF_8)
 
     /**
      * Binds [DEFAULT_PORT] (falling back to an ephemeral port if it is in use),
@@ -113,16 +109,7 @@ class SetupWebServer(
                     return
                 }
                 val method = requestParts[0].uppercase(Locale.US)
-                val target = requestParts[1]
-                val path = target.substringBefore('?')
-                val queryToken = target.substringAfter('?', "")
-                    .split('&')
-                    .mapNotNull { part ->
-                        val separator = part.indexOf('=')
-                        if (separator < 0) null else part.substring(0, separator) to part.substring(separator + 1)
-                    }
-                    .firstOrNull { (key, _) -> key == "token" }
-                    ?.second
+                val path = requestParts[1].substringBefore('?')
 
                 val headers = HashMap<String, String>()
                 for (i in 1 until lines.size) {
@@ -142,17 +129,9 @@ class SetupWebServer(
 
                 when {
                     method == "GET" && (path == "/" || path == "/index.html") -> {
-                        if (!tokenMatches(queryToken)) {
-                            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
-                            return
-                        }
                         writeResponse(output, 200, "OK", CONTENT_TYPE_HTML, INDEX_HTML)
                     }
                     method == "GET" && path == "/api/settings" -> {
-                        if (!tokenMatches(headers["x-mbv-token"])) {
-                            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
-                            return
-                        }
                         respondFromConfig(output, SNAPSHOT_REQUEST)
                     }
                     method == "POST" && path == "/api/settings" -> {
@@ -164,14 +143,6 @@ class SetupWebServer(
                 }
             }
         }
-    }
-
-    private fun tokenMatches(candidate: String?): Boolean {
-        if (candidate.isNullOrEmpty()) return false
-        return MessageDigest.isEqual(
-            candidate.toByteArray(StandardCharsets.UTF_8),
-            expectedTokenBytes,
-        )
     }
 
     private fun validHostAndOrigin(headers: Map<String, String>): Boolean {
@@ -216,10 +187,6 @@ class SetupWebServer(
         headers: Map<String, String>,
         output: OutputStream,
     ) {
-        if (!tokenMatches(headers["x-mbv-token"])) {
-            writeJsonError(output, 403, "Forbidden", "Missing or invalid setup token")
-            return
-        }
         val origin = headers["origin"]
         if (origin == null || !origin.equals("http://${headers["host"]}", ignoreCase = true)) {
             writeJsonError(output, 403, "Forbidden", "Missing or invalid Origin")
@@ -545,11 +512,6 @@ class SetupWebServer(
 <script>
 (function() {
   const headerMeta = document.getElementById('header-meta');
-  const setupToken = new URLSearchParams(window.location.search).get('token') || '';
-
-  function authHeaders(extra) {
-    return Object.assign({ 'X-Mbv-Token': setupToken }, extra || {});
-  }
 
   function setStatus(kind, text) {
     const el = document.getElementById('emby-status');
@@ -594,10 +556,7 @@ class SetupWebServer(
 
   async function loadSnapshot() {
     try {
-      const res = await fetch('/api/settings', {
-        cache: 'no-store',
-        headers: authHeaders(),
-      });
+      const res = await fetch('/api/settings', { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || data.error) {
         headerMeta.textContent = 'Error loading settings: ' + (data.error || res.statusText);
@@ -615,7 +574,7 @@ class SetupWebServer(
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
