@@ -20,7 +20,7 @@ mod place;
 #[cfg(test)]
 mod tests;
 
-pub use hover::{TooltipRect, TooltipTarget, hovered_node, hovered_tooltip};
+pub use hover::{TooltipRect, TooltipTarget, hovered_carrier, hovered_tooltip};
 pub use layer::TooltipLayer;
 pub use machine::{DismissKind, TooltipMachine};
 pub use place::{TooltipPlacement, place_tooltip};
@@ -124,10 +124,11 @@ impl TooltipStore {
         self.publish(|mut signal, value| vdom.in_runtime(move || signal.set(value)));
     }
 
-    /// Dismiss the tooltip (design D2, D3): `hovered` is the node under the
-    /// pointer, which an interaction keeps suppressed until hover moves off it.
-    pub fn dismiss(&self, vdom: &VirtualDom, kind: DismissKind, hovered: Option<usize>) {
-        self.change(|machine| machine.dismiss(kind, hovered));
+    /// Dismiss the tooltip (design D2, D3): `carrier` is the `data-tooltip` node
+    /// the pointer rests in, which an interaction keeps suppressed until hover
+    /// moves off it.
+    pub fn dismiss(&self, vdom: &VirtualDom, kind: DismissKind, carrier: Option<usize>) {
+        self.change(|machine| machine.dismiss(kind, carrier));
         self.publish(|mut signal, value| vdom.in_runtime(move || signal.set(value)));
     }
 

@@ -842,19 +842,25 @@ the whole registration step.
   control paints no `title`: the attribute and the bubble are its only tooltip.
   The menu entry's three trail marks keep a `title` — they are decoration that
   takes no press, and Blitz paints no tooltip for it anyway.
-- **The icon contract.** A control that paints a glyph alone cannot ship
-  without a tooltip, and the compiler enforces it: `IconButtonProps::tooltip`,
-  `BarIcon::tooltip`, and `HoverActionProps::tooltip` are required `String`
-  fields, painted as `data-tooltip`. `BarIcon` is the BAR BASE data, so every
+- **The icon contract.** A control that paints a glyph alone names its tooltip
+  in its props: `IconButtonProps::tooltip`, `BarIcon::tooltip`, and
+  `HoverActionProps::tooltip` are required `String` fields, painted as
+  `data-tooltip`, so a call site cannot leave the field out. The compiler cannot
+  tell a label from an empty string, which the tooltip reads as an opt-out, so
+  the words are the call site's part. `BarIcon` is the BAR BASE data, so every
   band icon passes one. A `Tab` whose label is replaced by a glyph emits its
   label as its tooltip itself, and a tab that paints its label emits none. The
-  controls with no glyph to speak for them — the Hero heart, the Hero
-  `more_actions` button, the Snapcast mute and stream controls, the field clear
-  and reveal controls — pass `data-tooltip` in their own markup.
+  field clear and reveal controls are `IconButton` call sites, so they pass a
+  `tooltip:` like every other icon. The controls that paint no `IconButton` at
+  all — the Hero heart, the Hero `more_actions` button, and the Snapcast mute
+  and stream controls — set `data-tooltip` in their own markup.
 - **The words.** A tooltip is the short action label (`Play`, `Filter queue`,
   `Collapse panel`), never a keybind hint and never a row's name:
   `HoverActionProps` carries `label` for the accessible name separately, so a
-  row action's `aria-label` may name the row and its tooltip stays `Play`.
+  row action's `aria-label` may name the row and its tooltip stays `Play`. A
+  stateful toggle names the action its press takes in the state it paints, so
+  the collapsed rail's Mute control reads `Unmute` while the shown owner is
+  muted, from the same mute fact the Speaker dropdown's mute row toggles.
 
 `hovered_tooltip` (`src/window/tooltip/hover.rs`) resolves the target: it climbs
 from Blitz's own hovered node (`BaseDocument::get_hover_node_id`) through the
@@ -880,11 +886,15 @@ window `Clock`:
 A tooltip that just went away keeps the session warm for `WARM_GRACE`, so
 sliding across a toolbar shows each label without the delay; when the cool-down
 expires the next hover is cold again. Dismissal has two kinds.
-`DismissKind::Interaction` — a press, a key press, or a focus loss — records
-the node under the pointer in `Idle { suppressed }`, and no hover re-arms it
-until the pointer moves off that node, so the control the user just used shows
-no tooltip while the pointer rests on it. `DismissKind::Clear` — a scroll or
-the pointer leaving the window — suppresses nothing.
+`DismissKind::Interaction` — a press, a key press, or a focus loss — records the
+tooltip carrier under the pointer in `Idle { suppressed }`: the `data-tooltip`
+element Blitz's hovered node sits in, so a press on a button's glyph suppresses
+the button and not the glyph. No hover re-arms the suppressed carrier until the
+pointer moves off it, so the control the user just used shows no tooltip while
+the pointer rests anywhere on it. `hovered_carrier` reads the same ancestor walk
+`hovered_tooltip` does, so the node the machine times and the node an interaction
+suppresses are one element. `DismissKind::Clear` — a scroll or the pointer
+leaving the window — suppresses nothing.
 
 `TooltipStore` (`src/window/tooltip.rs`) owns the machine and the root's
 signal. It is a root context the launch copy creates
@@ -960,7 +970,8 @@ artwork, play/pause, next, the
 remaining time, and a control that expands the panel again. A pinned
 window's rail also paints the quick toggle bar (user request 2026-12-14): a
 vertical row of Mute, Connect-to-Snapserver, Unpin, and Close, centred in the
-rail's free space. Those are the global header's controls, which a pinned
+rail's free space, where the Mute control names `Unmute` while the shown owner
+is muted. Those are the global header's controls, which a pinned
 window hides at the rail width; the mute press is the Speaker dropdown's mute
 row, the Snapcast press is the header's Connect-to-Snapserver toggle, and the
 Unpin and Close presses are the header's own once the row is used. A measured

@@ -6,7 +6,7 @@ use dioxus_native::winit::event::{ElementState, WindowEvent as WinitWindowEvent}
 
 use super::*;
 
-use crate::window::tooltip::{hovered_node, hovered_tooltip};
+use crate::window::tooltip::{hovered_carrier, hovered_tooltip};
 
 impl MbvApplication {
     /// `This crate:` the tooltip the pointer rests on (`gui-tooltips` design
@@ -29,16 +29,17 @@ impl MbvApplication {
     ///
     /// It runs after the shell handled the event, and the event's own hover
     /// read is skipped, so the dismissal stands rather than being overwritten in
-    /// the same pass. The node under the pointer is read here, because
+    /// the same pass. The tooltip carrier under the pointer is read here, because
     /// [`DismissKind::Interaction`] keeps it suppressed until the pointer moves
-    /// off it.
+    /// off it: a press on a button's glyph suppresses the button, so the tooltip
+    /// the machine would time for that button stays away.
     pub(super) fn dismiss_tooltip(&mut self, window_id: WindowId, kind: DismissKind) {
         let Some(view) = self.inner.windows.get_mut(&window_id) else {
             return;
         };
-        let hovered = hovered_node(&view.doc.inner());
+        let carrier = hovered_carrier(&view.doc.inner());
         let doc = view.downcast_doc_mut::<DioxusDocument>();
-        self.tooltip.dismiss(&doc.vdom, kind, hovered);
+        self.tooltip.dismiss(&doc.vdom, kind, carrier);
     }
 
     /// `This crate:` the pointer target (`gui-pointer-target-interaction` D1).

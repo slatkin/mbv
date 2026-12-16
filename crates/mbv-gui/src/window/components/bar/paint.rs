@@ -206,7 +206,8 @@ pub struct BarIcon {
     pub onpress: Option<Callback<()>>,
     /// A secondary (right-button) press on the control, which the control takes
     /// itself: the press stops there, so the surface behind it resolves no
-    /// context gesture of its own. A disabled control takes none.
+    /// context gesture of its own. A disabled control stops it too, and runs no
+    /// callback.
     pub onsecondary: Option<Callback<()>>,
     /// The control's own attributes: its markers.
     pub attrs: Vec<Attribute>,

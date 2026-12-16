@@ -5,12 +5,12 @@
 //!
 //! ```text
 //!   Idle { suppressed } --hover(t)--> Pending { t, timer }
-//   Pending { t, timer } --on_timer--> Visible { t }
-//   Visible { t } --hover(other)--> Visible { other }
-//   Visible { t } --hover(None)--> Warm { timer }
+//!   Pending { t, timer } --on_timer--> Visible { t }
+//!   Visible { t } --hover(other)--> Visible { other }
+//!   Visible { t } --hover(None)--> Warm { timer }
 //!   Warm { timer } --hover(t)--> Visible { t }
 //!   Warm { timer } --on_timer--> Idle { suppressed: None }
-//!   any --dismiss(Interaction, node)--> Idle { suppressed: node }
+//!   any --dismiss(Interaction, carrier)--> Idle { suppressed: carrier }
 //!   any --dismiss(Clear)--> Idle { suppressed: None }
 //! ```
 //!
@@ -38,10 +38,12 @@ pub enum DismissKind {
 /// The machine's one state (design D3).
 #[derive(Debug, Clone, PartialEq)]
 enum State {
-    /// Nothing is visible and no reveal is pending. `suppressed` is the node an
-    /// interaction dismissed, which no hover re-arms until hover moves off it.
+    /// Nothing is visible and no reveal is pending. `suppressed` is the
+    /// tooltip's carrier — the node Blitz resolved as hovered, so a press on a
+    /// glyph suppresses the button it sits in — which no hover re-arms until
+    /// hover moves off it.
     Idle {
-        /// The node whose tooltip stays suppressed.
+        /// The tooltip carrier whose bubble stays suppressed.
         suppressed: Option<usize>,
     },
     /// A reveal is pending: `timer` fires it after [`SHOW_DELAY`].
@@ -105,13 +107,13 @@ impl TooltipMachine {
         };
     }
 
-    /// Dismiss whatever the machine shows or pends (design D3). `hovered` is the
-    /// node under the pointer, which [`DismissKind::Interaction`] keeps
-    /// suppressed.
-    pub fn dismiss(&mut self, kind: DismissKind, hovered: Option<usize>) {
+    /// Dismiss whatever the machine shows or pends (design D3). `carrier` is the
+    /// tooltip carrier under the pointer, which [`DismissKind::Interaction`]
+    /// keeps suppressed.
+    pub fn dismiss(&mut self, kind: DismissKind, carrier: Option<usize>) {
         self.cancel();
         let suppressed = match kind {
-            DismissKind::Interaction => hovered,
+            DismissKind::Interaction => carrier,
             DismissKind::Clear => None,
         };
         self.state = State::Idle { suppressed };
@@ -147,8 +149,9 @@ impl TooltipMachine {
         }
     }
 
-    /// The hover from [`State::Idle`]: a node the last interaction suppressed
-    /// waits until the pointer moves off it, and any other node arms the reveal.
+    /// The hover from [`State::Idle`]: the carrier the last interaction
+    /// suppressed waits until the pointer moves off it, and any other node arms
+    /// the reveal.
     fn idle_hover(&self, suppressed: Option<usize>, target: Option<TooltipTarget>) -> State {
         let Some(target) = target else {
             return State::Idle { suppressed: None };
@@ -162,8 +165,9 @@ impl TooltipMachine {
         }
     }
 
-    /// The hover from [`State::Pending`]: the same node keeps the armed reveal
-    /// (only its anchor or text moved), and another node restarts the delay.
+    /// The hover from [`State::Pending`]: the same carrier keeps the armed
+    /// reveal (only its anchor or text moved), and another node restarts the
+    /// delay.
     fn pending_hover(
         &self,
         current: &TooltipTarget,

@@ -15,14 +15,19 @@
 use mbv_client_core::AudioOutputAvailability;
 
 /// The Speaker control's own facts while its dropdown is closed (design D8 of
-/// `local-audio-output`): what the device part can do here, and where the audio
-/// plays while it is not local. The control's tooltip and its dropdown's
-/// heading read it; the open dropdown carries the same value on
-/// [`GuiSpeaker`](super::speaker::GuiSpeaker).
+/// `local-audio-output`): what the device part can do here, where the audio
+/// plays while it is not local, and whether the shown owner is muted. The
+/// control's tooltip and its dropdown's heading read it, and the open dropdown
+/// carries the same values on [`GuiSpeaker`](super::speaker::GuiSpeaker).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiSpeakerControl {
     /// What the device part can do here, and where the audio plays otherwise.
     pub availability: AudioOutputAvailability,
+    /// Whether the shown Player owner is muted: the fact the mute row's toggle
+    /// reads when the dropdown is open, so the rail's Mute control can name the
+    /// action its press takes (design D5 of `gui-tooltips`) while the dropdown is
+    /// closed.
+    pub muted: bool,
 }
 
 /// The open Speaker dropdown, as the window paints it (design D8 of

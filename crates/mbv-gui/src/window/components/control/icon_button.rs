@@ -15,12 +15,16 @@
 //! filter closes. Such a control leaves the tab order and stops the click's
 //! default action, so the field keeps the caret it had.
 //!
-//! Every icon button names its tooltip at compile time: the required `tooltip`
-//! is the short action label the window's hover tooltip paints (design D1 of
-//! `gui-tooltips`), so no icon-only control can ship without one. A control
-//! may also take a secondary press of its own, which only a primary press's
-//! neighbour: the press stops at the control, so the surface behind it never
-//! resolves the same right-click as its own context gesture.
+//! Every icon button names its tooltip: the required `tooltip` is the short
+//! action label the window's hover tooltip paints (design D1 of
+//! `gui-tooltips`), so a call site cannot leave the field out. The compiler
+//! cannot tell a label from an empty string, which the tooltip reads as an
+//! opt-out, so passing real words is the call site's part.
+//!
+//! A control may also take a secondary (right-button) press of its own. That
+//! press stops at the control whether the control is enabled or disabled, so the
+//! surface behind it never resolves the same right-click as its own context
+//! gesture. A disabled control keeps the stop and takes no press.
 
 use dioxus_native::prelude::*;
 
@@ -202,7 +206,8 @@ pub struct IconButtonProps {
     pub onpress: Option<Callback<()>>,
     /// A secondary (right-button) press on the control: the press stops at the
     /// control, so the surface behind it resolves no context gesture of its own
-    /// (design D1 of `gui-tooltips`). A disabled control takes none.
+    /// (design D1 of `gui-tooltips`). A disabled control stops the press too,
+    /// and runs no callback.
     #[props(default)]
     pub onsecondary: Option<Callback<()>>,
     /// The consumer's own attributes: its hooks.
@@ -247,20 +252,24 @@ pub fn IconButton(props: IconButtonProps) -> Element {
             "aria-disabled": disabled.then_some("true"),
             tabindex: keeps_focus.then_some(-1),
             onpointerdown: move |event: PointerEvent| {
-                if disabled {
-                    return;
-                }
                 // The control's own secondary press (design D1 of
                 // `gui-tooltips`): it stops here, so the surface behind the
-                // control resolves no context gesture of its own.
+                // control resolves no context gesture of its own. A disabled
+                // control stops it too, because the surface behind it must not
+                // take the press the control swallowed; it just runs no press.
                 if matches!(
                     event.data.trigger_button(),
                     Some(dioxus_html::input_data::MouseButton::Secondary)
                 ) {
                     if let Some(press) = onsecondary {
                         event.stop_propagation();
-                        press.call(());
+                        if !disabled {
+                            press.call(());
+                        }
                     }
+                    return;
+                }
+                if disabled {
                     return;
                 }
                 if !matches!(

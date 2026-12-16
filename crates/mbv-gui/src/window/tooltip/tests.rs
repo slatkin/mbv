@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use blitz_dom::Document as _;
+use blitz_dom::NodeId;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -18,7 +19,7 @@ use crate::window::layout::ViewportSize;
 use crate::window::test_fixture::poll_until_idle;
 use crate::window::tooltip::{
     DismissKind, SHOW_DELAY, TooltipLayer, TooltipMachine, TooltipRect, TooltipTarget,
-    VisibleTooltip, WARM_GRACE, hovered_tooltip, place_tooltip,
+    VisibleTooltip, WARM_GRACE, hovered_carrier, hovered_tooltip, place_tooltip,
 };
 
 // The machine, over the recording clock.
@@ -56,6 +57,13 @@ impl Timing {
         fired.into_iter().any(|timer| self.machine.on_timer(timer))
     }
 
+    /// Whether a deadline the machine armed is still due after `after`: it fires
+    /// the due timers as the real thread would, and answers whether there were
+    /// any, so an assertion fails when a dismissal left a reveal in the clock.
+    fn due(&self, after: Duration) -> bool {
+        !self.clock.fire_due(Instant::now() + after).is_empty()
+    }
+
     /// The tooltip the layer would paint.
     fn shown(&self) -> Option<String> {
         self.machine
@@ -91,14 +99,18 @@ fn a_cold_hover_shows_only_after_the_delay() {
 }
 
 /// Contract (design D3, "Hovering briefly does not show a tooltip"): leaving
-/// before the delay cancels the armed reveal, so nothing appears then or later.
+/// before the delay cancels the armed reveal, so no deadline is left to fire and
+/// nothing appears then or later.
 #[test]
 fn leaving_before_the_delay_cancels_the_reveal() {
     let mut timing = Timing::cold();
     timing.hover(1);
     timing.leave();
 
-    assert!(!timing.pass(SHOW_DELAY), "the cancelled reveal never fires");
+    assert!(
+        !timing.due(SHOW_DELAY),
+        "the cancelled reveal is no deadline"
+    );
     assert_eq!(timing.shown(), None);
 }
 
@@ -282,16 +294,29 @@ fn painted_box(doc: &DioxusDocument, marker: &str) -> TooltipRect {
     }
 }
 
+/// The tooltip the pointer resolves while it rests at `(x, y)`.
+fn hover_at(doc: &DioxusDocument, x: f32, y: f32) -> Option<TooltipTarget> {
+    doc.inner.borrow_mut().set_hover_to(x, y);
+    hovered_tooltip(&doc.inner())
+}
+
 /// The tooltip the pointer resolves while it rests in the middle of the box
 /// carrying `marker`.
 fn hover(doc: &DioxusDocument, marker: &str) -> Option<TooltipTarget> {
     let anchor = painted_box(doc, marker);
-    let (x, y) = (
+    hover_at(
+        doc,
         anchor.x + anchor.width / 2.0,
         anchor.y + anchor.height / 2.0,
-    );
-    doc.inner.borrow_mut().set_hover_to(x, y);
-    hovered_tooltip(&doc.inner())
+    )
+}
+
+/// The node the element carrying `marker` is.
+fn node_of(doc: &DioxusDocument, marker: &str) -> NodeId {
+    doc.inner()
+        .query_selector(&format!("[{marker}]"))
+        .expect("the selector is valid")
+        .unwrap_or_else(|| panic!("{marker} paints"))
 }
 
 /// Contract (design D2, "Resting on a child inside a tooltipped element"): the
@@ -354,6 +379,46 @@ fn two_icons_with_one_text_are_two_targets() {
 
     assert_eq!(first.text, second.text);
     assert_ne!(first.node_id, second.node_id);
+}
+
+/// Contract (design D3, "Clicking an icon dismisses its tooltip"), regression:
+/// a press on a button's inner glyph suppresses the button that carries the
+/// tooltip, not the glyph Blitz resolved. The dismissal used to record the
+/// glyph's own id, so the button armed a reveal again under a pointer that never
+/// left it.
+#[test]
+fn a_press_on_a_glyph_suppresses_the_button_that_carries_its_tooltip() {
+    let doc = document();
+    let glyph = painted_box(&doc, "data-test='glyph'");
+    let host = painted_box(&doc, "data-test='glyph-host'");
+    let pressed = hover_at(
+        &doc,
+        glyph.x + glyph.width / 2.0,
+        glyph.y + glyph.height / 2.0,
+    );
+    assert_eq!(
+        pressed.expect("the button carries a tooltip").anchor,
+        host,
+        "the press lands on the glyph inside the button"
+    );
+    assert_ne!(
+        doc.inner().get_hover_node_id(),
+        Some(node_of(&doc, "data-test='glyph-host'")),
+        "the press's node is the glyph, one level inside the button"
+    );
+
+    let mut timing = Timing::cold();
+    timing
+        .machine
+        .dismiss(DismissKind::Interaction, hovered_carrier(&doc.inner()));
+    let resting = hover_at(&doc, host.x + host.width - 4.0, host.y + host.height - 4.0);
+    timing.machine.hover(resting);
+
+    assert_eq!(timing.shown(), None);
+    assert!(
+        !timing.pass(SHOW_DELAY),
+        "the suppressed button armed a reveal again"
+    );
 }
 
 // The placement geometry.

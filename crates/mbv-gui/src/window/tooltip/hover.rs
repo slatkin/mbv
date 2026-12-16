@@ -11,6 +11,12 @@
 //! The node's own identity is part of the target: two icons with the same text
 //! are two tooltips, so a move between them updates the anchor, while a move
 //! inside one icon (a button to its glyph) is the same target.
+//!
+//! One walk answers both questions the window asks of the hover fact: which
+//! tooltip to time ([`hovered_tooltip`]), and which node an interaction
+//! suppresses ([`hovered_carrier`]). They are the same node — the carrier — so a
+//! press on a button's glyph suppresses the button, not the glyph Blitz landed
+//! on.
 
 use blitz_dom::{BaseDocument, LocalName, NodeId};
 
@@ -52,23 +58,40 @@ pub struct TooltipTarget {
 /// `None`, so a descendant can silence a container it sits in.
 #[must_use]
 pub fn hovered_tooltip(document: &BaseDocument) -> Option<TooltipTarget> {
+    let (node, text) = carrier(document)?;
+    target_at(document, node, text)
+}
+
+/// The node an interaction suppresses (design D3): the id of the
+/// [`TOOLTIP_ATTRIBUTE`] carrier the pointer rests in, or `None` while it rests
+/// in none or the carrier it finds opts out with an empty value.
+///
+/// It is the carrier's id rather than Blitz's innermost hit, so a press on a
+/// button's glyph suppresses the button whose tooltip the machine times, and the
+/// tooltip stays away while the pointer rests anywhere on that button.
+#[must_use]
+pub fn hovered_carrier(document: &BaseDocument) -> Option<usize> {
+    let (node, text) = carrier(document)?;
+    if text.is_empty() {
+        return None;
+    }
+    node_id(node)
+}
+
+/// The nearest ancestor of Blitz's hovered node that carries
+/// [`TOOLTIP_ATTRIBUTE`], and the text it carries: the one walk the tooltip and
+/// the suppression both read, so the target the machine times and the node it
+/// suppresses are the same element.
+fn carrier(document: &BaseDocument) -> Option<(NodeId, &str)> {
     let mut candidate = document.get_hover_node_id();
     while let Some(id) = candidate {
         let node = document.get_node(id)?;
         if let Some(text) = node.attr(LocalName::from(TOOLTIP_ATTRIBUTE)) {
-            return target_at(document, id, text);
+            return Some((id, text));
         }
         candidate = node.parent;
     }
     None
-}
-
-/// The node Blitz resolved as hovered (design D2), as the id the machine
-/// suppresses after an interaction, or `None` while the pointer is outside the
-/// window or over no node.
-#[must_use]
-pub fn hovered_node(document: &BaseDocument) -> Option<usize> {
-    node_id(document.get_hover_node_id()?)
 }
 
 /// The target `text` names on `node`, or `None` while the attribute opts out or

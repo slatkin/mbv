@@ -26,6 +26,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use crate::gui_core::GuiCore;
+use mbv_client_core::LocalPlaybackTarget;
 use mbv_surfaces::queue::QueueSurface;
 
 use crate::bridge::frame::GuiAttachState;
@@ -492,9 +493,13 @@ impl SectionLedger {
             .adopt(GuiStatusBar::from(&app.status_bar_projection()));
         // The Speaker control's own facts (`local-audio-output` design D8): the
         // availability decides its tooltip while the dropdown is closed, and the
-        // same read feeds the open dropdown's frame in this collect.
+        // same read feeds the open dropdown's frame in this collect. The mute is
+        // the fact the open dropdown's mute row reads, so the rail's Mute
+        // control — the same press — names the action it takes (design D5 of
+        // `gui-tooltips`).
         self.speaker.adopt(GuiSpeakerControl {
             availability: app.audio_output_availability(),
+            muted: LocalPlaybackTarget::displayed_mute(app),
         });
         // The toast cards the window's stack paints (design D6). The section
         // is compared, so a toast that expires leaves on the next build with

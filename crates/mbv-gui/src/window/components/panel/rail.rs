@@ -121,6 +121,12 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     } else {
         IconButtonTone::Muted
     };
+    // The rail's Mute control is the Speaker dropdown's mute row: it names the
+    // action its press takes, so a muted owner's control says `Unmute`
+    // (`gui-tooltips` spec: a stateful toggle follows the state). The fact is
+    // the one the dropdown's mute row toggles.
+    let muted = sections.speaker.cloned().muted;
+    let mute_label = if muted { "Unmute" } else { "Mute" };
     // The shell the Pin and Close presses leave through (the header's own
     // path): a press outside a window sends nothing.
     let shell = use_hook(try_consume_context::<BlitzShellProxy>);
@@ -224,8 +230,8 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     "data-panel-quick-toggles": "",
                     IconButton {
                         glyph: ControlGlyph::Mute,
-                        label: "Mute".to_owned(),
-                        tooltip: "Mute".to_owned(),
+                        label: mute_label.to_owned(),
+                        tooltip: mute_label.to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: press_act(
