@@ -119,10 +119,22 @@ impl TooltipStore {
 
     /// Dismiss the tooltip (design D2, D3): `carrier` is the `data-tooltip` node
     /// the pointer rests in, which an interaction keeps suppressed until hover
-    /// moves off it.
+    /// moves off it. A visible tooltip ignores everything but
+    /// [`DismissKind::Clear`], so it stays until the pointer leaves its item.
     pub fn dismiss(&self, vdom: &VirtualDom, kind: DismissKind, carrier: Option<usize>) {
         self.change(|machine| machine.dismiss(kind, carrier));
         self.publish(|mut signal, value| vdom.in_runtime(move || signal.set(value)));
+    }
+
+    /// Whether the layer paints a tooltip right now (design D2): a visible
+    /// tooltip follows the pointer, so the window reads the hover for it even
+    /// while a button is held, and only the pointer leaving its item hides it.
+    #[must_use]
+    pub fn showing(&self) -> bool {
+        self.machine
+            .borrow()
+            .as_ref()
+            .is_some_and(TooltipMachine::shows)
     }
 
     /// Consume a timer the clock passed if the machine armed it (design D3), so

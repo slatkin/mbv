@@ -56,7 +56,7 @@ use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
 use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts};
-use shell_events::PointerHold;
+use shell_events::{PointerHold, Showing};
 
 pub use embedder::{RedockEvent, ShellCommand};
 #[doc(inline)]
@@ -148,7 +148,8 @@ struct MbvApplication {
     /// D2). A held button is a drag under way, and a drag that captures no
     /// pointer — a scrollbar thumb, a text selection — must not arm a tooltip,
     /// so the hover is read again only once the button is released, and a lost
-    /// release drops the hold.
+    /// release drops the hold. A tooltip that is already visible still reads its
+    /// hover through the hold, so the item leaving the pointer hides it.
     tooltip_hold: PointerHold,
     /// The window the application currently holds (design D5): the one the
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
@@ -583,14 +584,23 @@ impl ApplicationHandler for MbvApplication {
         // and written into the root's signal while the window still paints the
         // node it names.
         self.apply_pointer_target(window_id);
-        // `This crate:` `gui-tooltips` design D2. A dismissing event is not
-        // followed by a hover read, so its dismissal stands until the next
-        // pointer move or frame; every other event re-reads the hover, except
-        // while the primary button is held. A held button is a drag under way,
-        // and the surfaces that drag without capturing the pointer — a scrollbar
-        // thumb, a text selection — must not arm a tooltip mid-drag, so the
-        // hover is read again once the button is released.
-        let tooltip = shell_events::tooltip_step(tooltip_kind, self.tooltip_hold);
+        // `This crate:` `gui-tooltips` design D2. The step says what the event
+        // asks of the tooltip: a tooltip that is painted stays until the pointer
+        // leaves its item, so its own dismissal only cancels a reveal that has
+        // not shown yet (the machine holds that rule) and the event still reads
+        // the hover for it, so a label that changes under a still pointer — a
+        // press on Play — updates in place. A tooltip that is not painted reads
+        // its hover only from an event that dismisses nothing, and not while the
+        // primary button is held: a held button is a drag under way, and the
+        // surfaces that drag without capturing the pointer — a scrollbar thumb,
+        // a text selection — must not arm a tooltip mid-drag. The reveal comes
+        // back with the release.
+        let showing = if self.tooltip.showing() {
+            Showing::Shown
+        } else {
+            Showing::Hidden
+        };
+        let tooltip = shell_events::tooltip_step(tooltip_kind, self.tooltip_hold, showing);
         self.tooltip_hold = tooltip.hold;
         match tooltip.dismiss {
             Some(kind) => self.dismiss_tooltip(window_id, kind),

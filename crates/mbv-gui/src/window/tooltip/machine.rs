@@ -10,9 +10,15 @@
 //!   Visible { t } --hover(None)--> Warm { timer }
 //!   Warm { timer } --hover(t)--> Visible { t }
 //!   Warm { timer } --on_timer--> Idle { suppressed: None }
-//!   any --dismiss(Interaction, carrier)--> Idle { suppressed: carrier }
+//!   Pending | Warm | Idle --dismiss(Interaction, carrier)--> Idle { suppressed: carrier }
+//!   Pending | Warm | Idle --dismiss(Scroll)--> Idle { suppressed: None }
+//!   Visible --dismiss(Interaction | Scroll)--> Visible { t }
 //!   any --dismiss(Clear)--> Idle { suppressed: None }
 //! ```
+//!
+//! A visible tooltip stays until the pointer leaves its item: a press, a key, a
+//! focus loss, and the wheel leave it standing, and only the hover moving off
+//! the item (or `Clear`) takes it away.
 //!
 //! The machine owns no signal and no DOM: it is pure over the injected
 //! [`Clock`], so its contracts are unit tests over `RecordingClock`.
@@ -24,14 +30,25 @@ use crate::window::tooltip::hover::TooltipTarget;
 use crate::window::tooltip::{SHOW_DELAY, VisibleTooltip, WARM_GRACE};
 
 /// Why a tooltip went away (design D3).
+///
+/// Only [`Self::Clear`] takes a visible tooltip away: a visible one stays until
+/// the pointer leaves its item, and the hover moving off the item is what says
+/// so. The other two kinds reach the machine to cancel a tooltip that has not
+/// shown yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DismissKind {
-    /// The user acted: a press, a key, or a focus loss. The node under the
-    /// pointer stays suppressed, so the tooltip does not return while the
-    /// pointer rests on the control the user just used.
+    /// The user acted: a press, a key, or a focus loss. A pending reveal is
+    /// cancelled and the node under the pointer stays suppressed, so the
+    /// tooltip does not return while the pointer rests on the control the user
+    /// just used. A visible tooltip stays.
     Interaction,
-    /// Nothing stays suppressed: the pointer left, the window scrolled, or the
-    /// target unmounted.
+    /// The wheel: a pending reveal is cancelled and nothing stays suppressed,
+    /// so the pointer resting on afterwards arms again. A visible tooltip
+    /// stays — scrolling under a still pointer does not take the label away,
+    /// and the item leaving the pointer does.
+    Scroll,
+    /// Nothing stays suppressed: the pointer left the window, the window
+    /// re-docked, or the target unmounted. A visible tooltip goes too.
     Clear,
 }
 
@@ -110,11 +127,20 @@ impl TooltipMachine {
     /// Dismiss whatever the machine shows or pends (design D3). `carrier` is the
     /// tooltip carrier under the pointer, which [`DismissKind::Interaction`]
     /// keeps suppressed.
+    ///
+    /// A visible tooltip stays: it goes when the pointer leaves its item, which
+    /// reaches the machine as a hover rather than as a dismissal, so a press on
+    /// the control the user is reading — and the label that press changes under
+    /// the still pointer — leaves the bubble where it is. Only
+    /// [`DismissKind::Clear`] takes it away.
     pub fn dismiss(&mut self, kind: DismissKind, carrier: Option<usize>) {
+        if kind != DismissKind::Clear && self.shows() {
+            return;
+        }
         self.cancel();
         let suppressed = match kind {
             DismissKind::Interaction => carrier,
-            DismissKind::Clear => None,
+            DismissKind::Scroll | DismissKind::Clear => None,
         };
         self.state = State::Idle { suppressed };
     }
@@ -147,6 +173,14 @@ impl TooltipMachine {
             State::Visible { target } => Some(VisibleTooltip::of(target)),
             State::Idle { .. } | State::Pending { .. } | State::Warm { .. } => None,
         }
+    }
+
+    /// Whether a tooltip is painted (design D2, D3), which is what the window
+    /// reads to keep following the pointer for it and what keeps it standing
+    /// through everything but [`DismissKind::Clear`].
+    #[must_use]
+    pub fn shows(&self) -> bool {
+        matches!(self.state, State::Visible { .. })
     }
 
     /// The hover from [`State::Idle`]: the carrier the last interaction

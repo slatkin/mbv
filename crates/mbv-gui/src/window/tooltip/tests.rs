@@ -86,6 +86,15 @@ fn target(node: usize) -> TooltipTarget {
     }
 }
 
+/// The target on `node` carrying `text`: one control, whose label the window
+/// changes under a still pointer.
+fn labelled(node: usize, text: &str) -> TooltipTarget {
+    TooltipTarget {
+        text: text.to_owned(),
+        ..target(node)
+    }
+}
+
 /// Contract (design D3, "Tooltips appear after a hover delay"): a cold hover
 /// shows nothing until the pointer has rested for [`SHOW_DELAY`].
 #[test]
@@ -160,20 +169,68 @@ fn the_cool_down_ends_the_warm_session() {
     assert_eq!(timing.shown(), Some("tooltip 2".to_owned()));
 }
 
-/// Contract (design D3, "Clicking an icon dismisses its tooltip"): an
-/// interaction suppresses the node the pointer rests on, so it shows no
-/// tooltip while the pointer stays there.
+/// Contract (design D3, "A press before the delay cancels the reveal"): a
+/// press cancels the reveal that had not shown yet and suppresses the node the
+/// pointer rests on, so it shows no tooltip while the pointer stays there.
 #[test]
-fn a_clicked_node_stays_suppressed_while_the_pointer_rests() {
+fn a_press_before_the_delay_suppresses_the_carrier() {
     let mut timing = Timing::cold();
     timing.hover(1);
-    timing.pass(SHOW_DELAY);
 
     timing.machine.dismiss(DismissKind::Interaction, Some(1));
     timing.hover(1);
 
     assert_eq!(timing.shown(), None);
     assert!(!timing.pass(SHOW_DELAY), "the suppressed node arms nothing");
+}
+
+/// Contract (design D3, "A visible tooltip stays until the pointer leaves its
+/// item", the `gui-tooltips` user test): a press on the control whose tooltip is
+/// painted leaves the bubble up. It used to suppress the carrier and take the
+/// tooltip away until the pointer moved off the control.
+#[test]
+fn a_press_leaves_a_visible_tooltip_standing() {
+    let mut timing = Timing::cold();
+    timing.hover(1);
+    timing.pass(SHOW_DELAY);
+
+    timing.machine.dismiss(DismissKind::Interaction, Some(1));
+
+    assert_eq!(timing.shown(), Some("tooltip 1".to_owned()));
+}
+
+/// Contract (design D3, "The wheel leaves a visible tooltip standing"): a wheel
+/// under a still pointer does not take a painted tooltip away. It used to clear
+/// it outright, so a list scrolling beneath the pointer lost its label.
+#[test]
+fn a_wheel_leaves_a_visible_tooltip_standing() {
+    let mut timing = Timing::cold();
+    timing.hover(1);
+    timing.pass(SHOW_DELAY);
+
+    timing.machine.dismiss(DismissKind::Scroll, None);
+
+    assert_eq!(timing.shown(), Some("tooltip 1".to_owned()));
+    assert!(
+        !timing.due(WARM_GRACE),
+        "the wheel left a cool-down armed behind the tooltip"
+    );
+}
+
+/// Contract (design D3, "A label that changes under the still pointer updates in
+/// place"): the press that flips Play to Pause leaves the tooltip painted, and
+/// the next hover read on the same control swaps its words without a timer.
+#[test]
+fn a_label_change_under_a_still_pointer_updates_in_place() {
+    let mut timing = Timing::cold();
+    timing.machine.hover(Some(labelled(1, "Play")));
+    timing.pass(SHOW_DELAY);
+
+    timing.machine.dismiss(DismissKind::Interaction, Some(1));
+    timing.machine.hover(Some(labelled(1, "Pause")));
+
+    assert_eq!(timing.shown(), Some("Pause".to_owned()));
+    assert!(!timing.due(WARM_GRACE), "the label change armed a deadline");
 }
 
 /// Contract (design D3): hover moving off the node an interaction suppressed
@@ -189,10 +246,11 @@ fn moving_off_a_clicked_node_clears_the_suppression() {
     assert_eq!(timing.shown(), Some("tooltip 1".to_owned()));
 }
 
-/// Contract (design D3): a clear dismissal suppresses nothing, so the node the
-/// pointer still rests on arms its tooltip again.
+/// Contract (design D3, "The pointer leaving the window hides the tooltip"): a
+/// clear dismissal takes a painted tooltip away and suppresses nothing, so the
+/// node the pointer still rests on arms its tooltip again.
 #[test]
-fn a_clear_dismissal_suppresses_nothing() {
+fn a_clear_dismissal_hides_and_suppresses_nothing() {
     let mut timing = Timing::cold();
     timing.hover(1);
     timing.pass(SHOW_DELAY);
@@ -202,6 +260,22 @@ fn a_clear_dismissal_suppresses_nothing() {
 
     assert_eq!(timing.shown(), None);
     assert!(timing.pass(SHOW_DELAY), "the cleared node arms again");
+}
+
+/// Contract (design D3, "A wheel before the delay cancels the reveal"): a scroll
+/// dismissal cancels the reveal that had not shown yet and suppresses nothing,
+/// so a pointer that settles on the control afterwards arms the delay again.
+#[test]
+fn a_wheel_before_the_delay_cancels_without_suppressing() {
+    let mut timing = Timing::cold();
+    timing.hover(1);
+
+    timing.machine.dismiss(DismissKind::Scroll, Some(1));
+    timing.hover(1);
+
+    assert_eq!(timing.shown(), None);
+    assert!(timing.pass(SHOW_DELAY), "the scrolled node arms again");
+    assert_eq!(timing.shown(), Some("tooltip 1".to_owned()));
 }
 
 // The hover extraction, over a mounted document.
