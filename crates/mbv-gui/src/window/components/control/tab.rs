@@ -14,7 +14,8 @@
 //! A tab that carries a glyph paints the glyph in place of its visible label,
 //! and its label stays its accessible name (`gui-library-first-layout` design
 //! D7's List layout switch): the mark is data the control paints, so the
-//! consumer hands no markup in.
+//! consumer hands no markup in. Such a tab is an icon-only control, so the
+//! same label is its tooltip (design D1 of `gui-tooltips`).
 
 use dioxus_native::prelude::*;
 
@@ -96,6 +97,10 @@ pub fn Tab(props: TabProps) -> Element {
     let page = kind == TabKind::Bar;
     let glyph = props.glyph.map(|glyph| glyph.paint(kind.glyph(), ""));
     let named = glyph.is_some();
+    // A tab that paints a glyph in place of its label is an icon-only control,
+    // so its label is also its tooltip (design D1 of `gui-tooltips`). A tab
+    // that paints its label needs none.
+    let tooltip = named.then(|| props.label.clone());
     rsx! {
         button {
             "type": "button",
@@ -103,6 +108,7 @@ pub fn Tab(props: TabProps) -> Element {
             "aria-current": (page && current).then_some("page"),
             "aria-checked": (kind == TabKind::Segment).then(|| current.to_string()),
             "aria-label": named.then(|| props.label.clone()),
+            "data-tooltip": tooltip,
             role: (kind == TabKind::Segment).then_some("radio"),
             onclick: move |_| onpress.call(()),
             ..attrs,

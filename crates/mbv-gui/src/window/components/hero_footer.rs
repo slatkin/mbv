@@ -39,10 +39,18 @@ pub struct HeroFooterProps {
 #[component]
 pub fn HeroFooter(props: HeroFooterProps) -> Element {
     let library = consume_context::<LibraryState>();
-    let (glyph, label) = if props.collapsed {
-        (ControlGlyph::ChevronLeft, "Expand the Hero pane")
+    let (glyph, label, tooltip) = if props.collapsed {
+        (
+            ControlGlyph::ChevronLeft,
+            "Expand the Hero pane",
+            "Expand hero",
+        )
     } else {
-        (ControlGlyph::ChevronsRight, "Collapse the Hero pane")
+        (
+            ControlGlyph::ChevronsRight,
+            "Collapse the Hero pane",
+            "Collapse hero",
+        )
     };
     rsx! {
         Bar {
@@ -50,7 +58,7 @@ pub fn HeroFooter(props: HeroFooterProps) -> Element {
             lead: vec![BarSlot::Icon(BarIcon {
                 glyph,
                 label: label.to_owned(),
-                title: Some(label.to_owned()),
+                tooltip: tooltip.to_owned(),
                 look: IconButtonLook::Collapse,
                 tone: IconButtonTone::Muted,
                 disabled: false,
@@ -58,6 +66,7 @@ pub fn HeroFooter(props: HeroFooterProps) -> Element {
                 onpress: Some(Callback::new(move |()| {
                     library.toggle_library_hero_collapse();
                 })),
+                onsecondary: None,
                 attrs: vec![Attribute::new("data-hero-footer-collapse", "", None, false)],
             })],
             attrs: vec![Attribute::new("data-hero-footer", "", None, false)],

@@ -40,27 +40,8 @@ use crate::window::sections::Sections;
 /// over the queue rows.
 const CARD_BELOW: &str = "calc(100% + 4px)";
 
-/// The control's accessible name, which its glyph carries.
+/// The control's accessible name, its tooltip, and its card's heading stem.
 const CONTROL_LABEL: &str = "Audio output";
-
-/// The tooltip the control paints for `availability`: the current output
-/// device while mbv's audio is local, the place where it plays otherwise, and
-/// a plain statement while `PipeWire` is unreachable (spec `local-audio-output`
-/// "The Queue header carries the Speaker control").
-fn speaker_tooltip(availability: &AudioOutputAvailability) -> String {
-    match availability {
-        AudioOutputAvailability::Local {
-            current_device: Some(device),
-        } => device.clone(),
-        // PipeWire answers and names no device yet: the control still opens,
-        // and its tooltip claims no device it has not read.
-        AudioOutputAvailability::Local {
-            current_device: None,
-        } => CONTROL_LABEL.to_owned(),
-        AudioOutputAvailability::Remote { where_label } => where_label.clone(),
-        AudioOutputAvailability::Unavailable => "Audio output unavailable".to_owned(),
-    }
-}
 
 /// The dropdown's heading: what its device part can do here, and where the
 /// audio plays while it is not local (spec "The device part is disabled when
@@ -182,7 +163,6 @@ pub fn SpeakerControl() -> Element {
         || sections.speaker.cloned().availability,
         |speaker| speaker.availability.clone(),
     );
-    let tooltip = speaker_tooltip(&availability);
     let open = speaker.is_some();
     rsx! {
         div {
@@ -191,7 +171,10 @@ pub fn SpeakerControl() -> Element {
             IconButton {
                 glyph: ControlGlyph::Speaker,
                 label: CONTROL_LABEL.to_owned(),
-                title: Some(tooltip),
+                // The control's short action label, which the shared tooltip
+                // framework paints (design D5 of `gui-tooltips`): the device the
+                // card names, never a second name for the control.
+                tooltip: CONTROL_LABEL.to_owned(),
                 look: IconButtonLook::Collapse,
                 tone: IconButtonTone::Look,
                 target: Some(RegionTarget::Speaker(SpeakerTargetId::Control)),

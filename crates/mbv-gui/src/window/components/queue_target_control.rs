@@ -106,7 +106,6 @@ pub fn QueueTargetControl() -> Element {
                 attrs: vec![
                     Attribute::new("data-target", "playbackTarget", None, false),
                     Attribute::new("aria-label", "Playback target", None, false),
-                    Attribute::new("title", "Playback target", None, false),
                     Attribute::new("aria-expanded", chooser.is_some().to_string(), None, false),
                 ],
             }

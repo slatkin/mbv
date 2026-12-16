@@ -8,8 +8,9 @@
 //! The left group leads with the collapse control that the player panel's
 //! header used to paint (`move-playback-header-into-queue-footer` D1, D2),
 //! whose press runs the same toggle as the `z` chord. It compacts to the
-//! band's 28 px control height, keeps its aria-label and its
-//! `Collapse panel (z)` title, and paints a muted `ChevronsRight` glyph — the
+//! band's 28 px control height, keeps its aria-label and names
+//! `Collapse panel` as its short tooltip, and paints a muted `ChevronsRight`
+//! glyph — the
 //! inverse of the collapsed rail's `ChevronsLeft` expand control (user request
 //! 2026-11-20). The playback target control moved to the Queue header
 //! (`queue_target_control.rs`, user request 2026-11-20). Then the queue source
@@ -181,7 +182,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         right.push(BarSlot::Icon(BarIcon {
             glyph: ControlGlyph::ChevronLeft,
             label: "Collapse panel".to_owned(),
-            title: Some("Collapse panel (z)".to_owned()),
+            tooltip: "Collapse panel".to_owned(),
             look: IconButtonLook::Collapse,
             tone: IconButtonTone::Muted,
             disabled: false,
@@ -190,6 +191,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
                 link.clone(),
                 RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse),
             ),
+            onsecondary: None,
             attrs: vec![Attribute::new("data-target", "collapse", None, false)],
         }));
     }

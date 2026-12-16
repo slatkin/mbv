@@ -403,44 +403,21 @@ fn the_queue_header_paints_one_speaker_control() {
     );
 }
 
-/// Spec "The tooltip names the device": the control's tooltip names the current
-/// output device while mbv's audio is local, and the place where it plays
-/// otherwise, with a plain statement while `PipeWire` is unreachable.
+/// Contract (design D5 of `gui-tooltips`, `local-audio-output` "The Queue header
+/// carries the Speaker control and dropdown"): the control's tooltip is the one
+/// short action label at every availability, and no dead HTML `title` remains.
 #[test]
-fn the_tooltip_names_the_device_or_where_the_audio_plays() {
-    let cases = [
-        (
-            AudioOutputAvailability::Local {
-                current_device: Some("FiiO K7".to_owned()),
-            },
-            "FiiO K7",
-        ),
-        (
-            AudioOutputAvailability::Local {
-                current_device: None,
-            },
-            "Audio output",
-        ),
-        (
-            AudioOutputAvailability::Remote {
-                where_label: "Living Room".to_owned(),
-            },
-            "Living Room",
-        ),
-        (
-            AudioOutputAvailability::Unavailable,
-            "Audio output unavailable",
-        ),
-    ];
-    for (availability, expected) in cases {
-        let fixture = Fixture::new(availability);
-        assert_eq!(
-            fixture
-                .attr_of("[data-speaker-control]", "title")
-                .as_deref(),
-            Some(expected)
-        );
-    }
+fn the_control_carries_the_short_audio_output_tooltip() {
+    let fixture = Fixture::new(AudioOutputAvailability::Remote {
+        where_label: "Living Room".to_owned(),
+    });
+    assert_eq!(
+        fixture
+            .attr_of("[data-speaker-control]", "data-tooltip")
+            .as_deref(),
+        Some("Audio output")
+    );
+    assert_eq!(fixture.attr_of("[data-speaker-control]", "title"), None);
 }
 
 /// Spec "The dropdown lists the output devices of this machine" and "The

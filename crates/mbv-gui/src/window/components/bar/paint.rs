@@ -32,7 +32,6 @@ impl BarSlot {
         match self {
             Self::Text(text) => text.paint(),
             Self::Icon(icon) => icon.paint(),
-            Self::Tipped(tipped) => tipped.paint(),
             Self::Glyph(glyph) => glyph.paint(),
             Self::Pill(pill) => pill.paint(),
             Self::Hint(hint) => hint.paint(),
@@ -192,8 +191,9 @@ pub struct BarIcon {
     pub glyph: ControlGlyph,
     /// The control's accessible name.
     pub label: String,
-    /// The control's tooltip, where the band paints one.
-    pub title: Option<String>,
+    /// The control's tooltip: the short action label the pointer's hover paints
+    /// (design D1 of `gui-tooltips`). Never a keybind hint.
+    pub tooltip: String,
     /// The control's look.
     pub look: IconButtonLook,
     /// The control's glyph ink.
@@ -204,65 +204,27 @@ pub struct BarIcon {
     pub spin: bool,
     /// A press on the control.
     pub onpress: Option<Callback<()>>,
+    /// A secondary (right-button) press on the control, which the control takes
+    /// itself: the press stops there, so the surface behind it resolves no
+    /// context gesture of its own. A disabled control takes none.
+    pub onsecondary: Option<Callback<()>>,
     /// The control's own attributes: its markers.
     pub attrs: Vec<Attribute>,
 }
 
 impl BarIcon {
-    /// The control at `glyph` and `label`, in every other way the band's own.
-    #[must_use]
-    pub fn new(glyph: ControlGlyph, label: impl Into<String>) -> Self {
-        Self {
-            glyph,
-            label: label.into(),
-            title: None,
-            look: IconButtonLook::Header,
-            tone: IconButtonTone::Look,
-            disabled: false,
-            spin: false,
-            onpress: None,
-            attrs: Vec::new(),
-        }
-    }
-
-    /// The control at `look`.
-    #[must_use]
-    pub fn look(self, look: IconButtonLook) -> Self {
-        Self { look, ..self }
-    }
-
-    /// The control in `tone`.
-    #[must_use]
-    pub fn tone(self, tone: IconButtonTone) -> Self {
-        Self { tone, ..self }
-    }
-
-    /// The control with a tooltip.
-    #[must_use]
-    pub fn title(self, title: impl Into<String>) -> Self {
-        Self {
-            title: Some(title.into()),
-            ..self
-        }
-    }
-
-    /// The control with its own attributes.
-    #[must_use]
-    pub fn attrs(self, attrs: Vec<Attribute>) -> Self {
-        Self { attrs, ..self }
-    }
-
     fn paint(self) -> Element {
         rsx! {
             IconButton {
                 glyph: self.glyph,
                 label: self.label,
-                title: self.title,
+                tooltip: self.tooltip,
                 look: self.look,
                 tone: self.tone,
                 spin: self.spin,
                 disabled: self.disabled,
                 onpress: self.onpress,
+                onsecondary: self.onsecondary,
                 attrs: self.attrs,
             }
         }
@@ -603,7 +565,6 @@ impl BarFilter {
             rsx! {
                 span {
                     "data-bar-filter": "",
-                    title: "Filter (/)",
                     // The act is the press's (design D8) and stops at the
                     // control, so the window's root press forward never reads
                     // it as an outside press on the filter's own overlay. Only
@@ -641,57 +602,16 @@ impl BarFilter {
             let control = BarIcon {
                 glyph: ControlGlyph::Search,
                 label: "Filter queue".to_owned(),
-                title: Some("Filter (/)".to_owned()),
+                tooltip: "Filter queue".to_owned(),
                 look: IconButtonLook::QueueHeader,
                 tone: IconButtonTone::Look,
                 disabled: false,
                 spin: false,
                 onpress: press,
+                onsecondary: None,
                 attrs,
             };
             control.paint()
-        }
-    }
-}
-
-/// An icon control under a hover tooltip (user request 2026-12-05): the host
-/// span paints the tooltip bubble after the stylesheet's 300 ms hover delay, and
-/// takes a secondary press, which the icon button itself leaves to the surface
-/// behind it. A disabled icon takes neither press (control/style.rs:70), so its
-/// right-click never reaches the handler.
-#[derive(Debug, Clone, PartialEq)]
-pub struct BarTipped {
-    /// The icon control.
-    pub icon: BarIcon,
-    /// The tooltip's text.
-    pub tip: String,
-    /// A secondary (right-button) press on the control.
-    pub onsecondary: Option<Callback<()>>,
-}
-
-impl BarTipped {
-    fn paint(self) -> Element {
-        let onsecondary = self.onsecondary.filter(|_| !self.icon.disabled);
-        let tip = self.tip;
-        let icon = self.icon.paint();
-        rsx! {
-            span {
-                "data-tip-host": "",
-                onpointerdown: move |event: PointerEvent| {
-                    if !matches!(
-                        event.data.trigger_button(),
-                        Some(dioxus_html::input_data::MouseButton::Secondary)
-                    ) {
-                        return;
-                    }
-                    event.stop_propagation();
-                    if let Some(press) = onsecondary {
-                        press.call(());
-                    }
-                },
-                {icon}
-                span { "data-tip": "", "{tip}" }
-            }
         }
     }
 }

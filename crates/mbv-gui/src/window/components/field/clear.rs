@@ -16,21 +16,22 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::field::style::field_clear_style;
 
-/// The clear control, in its slot: its accessible name and tooltip, the draft
-/// write it empties, and the consumer's fact once the clear has run.
+/// The clear control, in its slot: its accessible name, the draft write it
+/// empties, and the consumer's fact once the clear has run. Its tooltip is the
+/// one short action label the shared framework paints (design D5 of
+/// `gui-tooltips`), while its accessible name may name what it clears.
 pub(super) fn paint_clear(
     label: String,
     on_input: Callback<String>,
     on_cleared: Option<Callback<()>>,
 ) -> Element {
-    let title = label.clone();
     rsx! {
         div {
             style: field_clear_style(),
             IconButton {
                 glyph: ControlGlyph::Close,
                 label,
-                title: Some(title),
+                tooltip: "Clear".to_owned(),
                 look: IconButtonLook::Field,
                 keeps_focus: true,
                 attrs: vec![Attribute::new("data-field-clear", "", None, false)],

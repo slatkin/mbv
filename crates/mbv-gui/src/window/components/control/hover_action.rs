@@ -24,8 +24,12 @@ const ACTION_GLYPH: GlyphPaint = GlyphPaint {
 pub struct HoverActionProps {
     /// The action's name, as the `data-row-action` attribute paints it.
     pub action: &'static str,
-    /// The control's accessible name, which is also its tooltip.
+    /// The control's accessible name: it may name the row, as `Play {row_name}`
+    /// does.
     pub label: String,
+    /// The control's tooltip: the short action label the pointer's hover paints
+    /// (design D1 of `gui-tooltips`), never the row's name.
+    pub tooltip: String,
     /// The control's glyph.
     pub glyph: ControlGlyph,
     /// A press on the control.
@@ -55,7 +59,7 @@ pub fn HoverAction(props: HoverActionProps) -> Element {
             "type": "button",
             style: control_style(),
             "aria-label": "{props.label}",
-            title: "{props.label}",
+            "data-tooltip": "{props.tooltip}",
             onclick: move |event: MouseEvent| {
                 event.stop_propagation();
                 onpress.call(());

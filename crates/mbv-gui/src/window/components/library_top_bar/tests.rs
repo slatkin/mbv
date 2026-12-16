@@ -217,7 +217,7 @@ fn the_header_paints_no_pin_control_without_a_panel_host() {
 #[test]
 fn the_snapcast_route_sits_immediately_left_of_settings() {
     let (doc, _receiver) = built(false);
-    let snapcast = trail_position(&doc, "data-tip-host");
+    let snapcast = trail_position(&doc, "data-library-snapcast");
     let settings = trail_position(&doc, "data-library-settings");
     assert_eq!(
         snapcast.map(|position| position + 1),
@@ -274,7 +274,7 @@ fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
                 Callback::new(|()| {}),
                 Callback::new(|()| {}),
             );
-            let answers = matches!(slot, BarSlot::Tipped(tipped) if tipped.onsecondary.is_some());
+            let answers = matches!(slot, BarSlot::Icon(icon) if icon.onsecondary.is_some());
             let _ = tx.send(answers);
             rsx! {}
         },
@@ -389,4 +389,46 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
     assert_eq!(rows[0].label, "Playlists");
     assert_eq!(rows[0].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
     assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(true)));
+}
+
+/// The `attribute` an element matching `selector` paints, if it paints one.
+fn attribute_of(doc: &DioxusDocument, selector: &str, attribute: &str) -> Option<String> {
+    let dom = doc.inner();
+    let id = dom
+        .query_selector(selector)
+        .expect("the selector is valid")?;
+    dom.get_node(id)?
+        .attr(blitz_dom::LocalName::from(attribute))
+        .map(str::to_owned)
+}
+
+/// Contract (design D5 of `gui-tooltips`): every clickable icon the header
+/// paints carries its short one-to-two-word action label, and none of them
+/// carries a keybind hint.
+#[rstest]
+#[case::home("[data-library-home]", "Home")]
+#[case::playlists("[data-library-playlists]", "Playlists")]
+#[case::snapcast("[data-library-snapcast]", "Snapcast")]
+#[case::search("[data-library-search-control]", "Search")]
+#[case::settings("[data-library-settings]", "Settings")]
+#[case::pin("[data-library-pin]", "Pin")]
+fn a_header_icon_carries_its_short_action_tooltip(#[case] selector: &str, #[case] tooltip: &str) {
+    let (doc, _receiver) = built(true);
+    assert_eq!(
+        attribute_of(&doc, selector, "data-tooltip").as_deref(),
+        Some(tooltip)
+    );
+}
+
+/// Contract (design D5 of `gui-tooltips`): the retired bespoke tooltip leaves
+/// no `data-tip` bubble and no dead HTML `title` behind in the header.
+#[test]
+fn the_header_retires_the_bespoke_tooltip_and_the_dead_title() {
+    let (doc, _receiver) = built(true);
+    let bubble = doc
+        .inner()
+        .query_selector("[data-tip]")
+        .expect("the selector is valid");
+    assert!(bubble.is_none(), "the bespoke tooltip bubble still paints");
+    assert_eq!(attribute_of(&doc, "[data-library-settings]", "title"), None);
 }

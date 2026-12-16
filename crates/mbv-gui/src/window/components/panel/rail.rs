@@ -180,7 +180,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     ControlGlyph::Pause
                 },
                 label: (if paused { "Play" } else { "Pause" }).to_owned(),
-                title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
+                tooltip: (if paused { "Play" } else { "Pause" }).to_owned(),
                 look: IconButtonLook::Rail,
                 tone: play_tone,
                 onpress: press_act(
@@ -192,7 +192,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             IconButton {
                 glyph: ControlGlyph::SkipForward,
                 label: "Next".to_owned(),
-                title: Some("Next".to_owned()),
+                tooltip: "Next".to_owned(),
                 look: IconButtonLook::RailNext,
                 tone: next_tone,
                 onpress: press_act(
@@ -225,7 +225,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Mute,
                         label: "Mute".to_owned(),
-                        title: Some("Mute".to_owned()),
+                        tooltip: "Mute".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: press_act(
@@ -237,7 +237,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Snapcast,
                         label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
-                        title: Some(CONNECT_TO_SNAPSERVER_LABEL.to_owned()),
+                        tooltip: "Snapcast".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: snapcast_tone,
                         disabled: !snapcast.acts(),
@@ -247,7 +247,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::PinOff,
                         label: "Unpin".to_owned(),
-                        title: Some("Unpin".to_owned()),
+                        tooltip: "Unpin".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: unpin_press,
@@ -256,7 +256,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Close,
                         label: "Close".to_owned(),
-                        title: Some("Close".to_owned()),
+                        tooltip: "Close".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: close_press,
@@ -280,7 +280,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::ChevronsRight,
                     label: "Expand panel".to_owned(),
-                    title: Some("Expand panel (z)".to_owned()),
+                    tooltip: "Expand panel".to_owned(),
                     look: IconButtonLook::Chevron,
                     tone: IconButtonTone::Muted,
                     onpress: press_act(

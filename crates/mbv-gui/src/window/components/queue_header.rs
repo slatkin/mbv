@@ -125,7 +125,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     .row_targets(props.chooser_targets)
     .attrs(vec![
         Attribute::new("data-queue-chooser", "", None, false),
-        Attribute::new("title", "Queue chooser (t)", None, false),
         Attribute::new("aria-label", "Queue chooser", None, false),
     ])
     .menu_attrs(vec![Attribute::new(
@@ -140,12 +139,13 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     let new_queue = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Plus,
         label: "New queue".to_owned(),
-        title: Some("New queue (Ctrl+T)".to_owned()),
+        tooltip: "New queue".to_owned(),
         look: IconButtonLook::QueueHeader,
         tone: IconButtonTone::Look,
         disabled: false,
         spin: false,
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::NewQueue)),
+        onsecondary: None,
         attrs: vec![Attribute::new("data-new-queue", "", None, false)],
     });
     // The close control: a press closes the shown entry, the same request
@@ -155,12 +155,13 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     let close = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Close,
         label: "Close queue".to_owned(),
-        title: Some("Close queue (Ctrl+W)".to_owned()),
+        tooltip: "Close queue".to_owned(),
         look: IconButtonLook::QueueHeader,
         tone: IconButtonTone::Look,
         disabled: !props.close_enabled,
         spin: false,
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
+        onsecondary: None,
         attrs: vec![Attribute::new("data-close-queue", "", None, false)],
     });
     // The rename control: a press opens the shown local queue's name for edit,
@@ -169,7 +170,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     let rename = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Rename,
         label: "Rename queue".to_owned(),
-        title: Some("Rename queue".to_owned()),
+        tooltip: "Rename queue".to_owned(),
         look: IconButtonLook::QueueHeader,
         tone: IconButtonTone::Look,
         disabled: !props.rename_enabled,
@@ -178,6 +179,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
             link.clone(),
             RegionTarget::Queue(QueueTargetId::RenameQueue),
         ),
+        onsecondary: None,
         attrs: vec![Attribute::new("data-rename-queue", "", None, false)],
     });
     // A press on the filter sends the `filter` act, and the core runs the `/`
@@ -197,14 +199,9 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         BarSlot::Icon(BarIcon {
             glyph: ControlGlyph::MonitorPlay,
             label: "Video in window".to_owned(),
-            title: Some(
-                if in_window {
-                    "Video in the window: on"
-                } else {
-                    "Video in the window: off"
-                }
-                .to_owned(),
-            ),
+            // The toggle names what a press does now, so its tooltip says the
+            // action rather than the state (design D5 of `gui-tooltips`).
+            tooltip: "Inline video".to_owned(),
             look: IconButtonLook::QueueHeader,
             tone: if in_window {
                 IconButtonTone::Accent
@@ -217,6 +214,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 link.clone(),
                 RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow),
             ),
+            onsecondary: None,
             attrs: vec![
                 Attribute::new("data-video-in-window", "", None, false),
                 Attribute::new("aria-pressed", in_window.to_string(), None, false),
@@ -246,3 +244,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

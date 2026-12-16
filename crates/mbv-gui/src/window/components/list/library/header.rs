@@ -150,7 +150,7 @@ fn trail_slots(
         trail.push(BarSlot::Icon(BarIcon {
             glyph: ControlGlyph::Refresh,
             label: "Refresh".to_owned(),
-            title: Some("Refresh".to_owned()),
+            tooltip: "Refresh".to_owned(),
             look: IconButtonLook::Header,
             tone: IconButtonTone::Look,
             // The refresh glyph spins while the destination's refresh is in
@@ -161,6 +161,7 @@ fn trail_slots(
             onpress: Some(Callback::new(move |()| {
                 send.call(GuiListAct::Header(GuiListHeaderAct::Refresh));
             })),
+            onsecondary: None,
             attrs: vec![Attribute::new("data-library-refresh", "", None, false)],
         }));
     }

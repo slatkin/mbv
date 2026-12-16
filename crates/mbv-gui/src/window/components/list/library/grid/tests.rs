@@ -365,4 +365,12 @@ fn a_tile_row_paints_every_tile_with_its_own_marks_and_acts() {
         ],
         "the tiles did not paint their own hover controls"
     );
+    // The accessible name names the row, and the tooltip stays the concise
+    // action (`gui-tooltips` spec: *Row play hover action tooltip stays
+    // concise*).
+    assert_eq!(
+        marked_values(&doc, "data-row-action", "data-tooltip"),
+        vec!["Play".to_owned(), "Play".to_owned()],
+        "the tiles' Play tooltips did not stay the short action"
+    );
 }

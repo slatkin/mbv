@@ -64,7 +64,7 @@ pub fn FoldedQueue() -> Element {
             IconButton {
                 glyph: ControlGlyph::ChevronDown,
                 label: "Expand queue".to_owned(),
-                title: Some("Expand queue (q)".to_owned()),
+                tooltip: "Expand queue".to_owned(),
                 look: IconButtonLook::Chevron,
                 tone: IconButtonTone::Muted,
                 target: Some(RegionTarget::QueuePlayback(QueuePlaybackTargetId::QueueFold)),
