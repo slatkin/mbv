@@ -18,6 +18,7 @@ mod destination;
 mod dispatch;
 pub(crate) mod emby;
 mod emby_aggregate;
+pub(crate) mod emby_feed;
 pub(crate) mod emby_projection;
 pub(crate) mod ensure;
 mod entry_list;
@@ -75,11 +76,12 @@ pub use self::collection::{
 };
 pub use self::command::{GuiLibraryCommand, GuiRowArtScope, GuiRowDestination, GuiRowVerb};
 pub use self::dispatch::playing_track_id_for_shell;
-use self::emby::GuiEmbyFeedCollectionSite;
+pub(crate) use self::emby::GuiEmbyFeedClaim;
 pub use self::emby::GuiEmbyLibrarySelection;
 pub(crate) use self::emby::GuiEmbyRootItems;
 pub(crate) use self::emby::emby_feed_wants_target_in_set;
 use self::emby_aggregate::GuiEmbyAggregateCollectionSite;
+pub use self::emby_feed::GuiEmbyFeedGroup;
 pub use self::emby_projection::{
     GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
 };

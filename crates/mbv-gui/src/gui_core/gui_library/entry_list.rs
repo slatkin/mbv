@@ -162,6 +162,7 @@ pub(super) fn neutral_row(
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
+        switch: None,
     }
 }
 

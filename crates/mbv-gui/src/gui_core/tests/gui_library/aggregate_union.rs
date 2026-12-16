@@ -169,24 +169,34 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
     );
 }
 
-/// The feed-group mode keeps its one combined dropdown, with the Favourites
-/// entry beside the folders.
+/// A feed-view library paints its own group tree, not a flat feed-group list
+/// (change `homevideos-grouped-tree-view` design D1, D2): its header carries no
+/// collection dropdown — the bands are the groups — and its rows are the
+/// `Incoming` band, the `Favourites` band, the spacer, and the folder bands.
 #[test]
-fn a_feed_group_header_paints_one_combined_selector() {
+fn a_feed_view_library_paints_its_group_tree_without_a_selector() {
     let mut app = app_with_feed_group();
 
     let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
         .expect("the feed group paints its section");
-    let choices = &section.list.header.choices;
+    let header = &section.list.header;
 
-    assert_eq!(choices.len(), 1, "the feed group paints one dropdown");
-    assert_eq!(choices[0].id.as_str(), "collections");
     assert!(
-        choices[0]
-            .entries
+        header.choices.is_empty(),
+        "the tree's groups are its bands, not a dropdown"
+    );
+    assert_eq!(
+        section.list.shape,
+        crate::bridge::frame::list::GuiListShape::Tree,
+        "the feed-view library paints a tree"
+    );
+    assert!(
+        section
+            .list
+            .rows
             .iter()
-            .any(|entry| entry.key.as_str() == GuiLibraryView::Favourites.key()),
-        "the combined dropdown still offers Favourites"
+            .any(|row| row.key.as_str() == "emby-feed-group:incoming"),
+        "the tree paints its Incoming band"
     );
 }
 

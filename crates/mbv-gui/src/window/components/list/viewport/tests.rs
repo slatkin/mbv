@@ -44,6 +44,7 @@ fn row(key: &str) -> ListRow<GuiRowKey, ()> {
                 actions: Vec::new(),
                 toggle: false,
             },
+            switch: None,
         },
         (),
     )

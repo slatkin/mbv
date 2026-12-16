@@ -87,6 +87,7 @@ fn row_frame() -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+        switch: None,
     }
 }
 

@@ -3,10 +3,11 @@
 //! Activate keyed by a row's stable identity to the play command the
 //! destination's own double-click runs, and the Favourites view resolves the
 //! same item id through the shared play command. The feed-group home-video
-//! library's one header dropdown resolves its Favourites entry to the
-//! Favourites view and a category entry to the collection toggle. The
-//! projections read the seeded `App` and GUI state alone, so no Service,
-//! worker, or mock transport runs.
+//! library paints the group tree, whose header carries no dropdown, so a
+//! dropdown entry of the flat list it replaced resolves nothing (change
+//! `homevideos-grouped-tree-view` design D4, D5). The projections read the
+//! seeded `App` and GUI state alone, so no Service, worker, or mock transport
+//! runs.
 
 use super::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowKey};
@@ -183,35 +184,21 @@ fn activate_resolves_the_rows_own_play(
     );
 }
 
-/// Contract (user requirement, one view dropdown): the home-video header's one
-/// dropdown resolves its Favourites entry to the destination's Favourites view
-/// and a category entry to the collection toggle.
-#[rstest]
-#[case::favourites(
-    GuiLibraryView::Favourites.key(),
-    GuiLibraryCommand::LibrarySetView {
-        lib_idx: 0,
-        view: GuiLibraryView::Favourites,
-    },
-)]
-#[case::category(
-    CHANNEL,
-    GuiLibraryCommand::CollectionToggle {
-        target: GuiCollectionTarget::EmbyFeed(0),
-        key: CHANNEL.to_string(),
-    },
-)]
-fn the_home_video_dropdown_resolves_its_entries(
-    #[case] entry: &str,
-    #[case] expected: GuiLibraryCommand,
-) {
+/// Contract (change `homevideos-grouped-tree-view` design D4, D5): a feed-view
+/// library paints the group tree, whose header carries the filter field, the
+/// Service mark, and Refresh alone, so neither the Favourites view entry nor a
+/// category entry of the dropdown it replaced resolves a command.
+#[test]
+fn the_home_video_tree_header_resolves_no_dropdown_entry() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = home_video_app();
-    let act = GuiListAct::Choose(GuiChoiceId::new("collections"), GuiChoiceKey::new(entry));
 
-    assert_eq!(
-        with_stub_gui(&mut app, |core| core.resolve_library_list(&act)),
-        Some(expected),
-        "the one dropdown's entries resolve to their own commands"
-    );
+    for entry in [GuiLibraryView::Favourites.key(), CHANNEL] {
+        let act = GuiListAct::Choose(GuiChoiceId::new("collections"), GuiChoiceKey::new(entry));
+        assert_eq!(
+            with_stub_gui(&mut app, |core| core.resolve_library_list(&act)),
+            None,
+            "the tree's header paints no dropdown for an entry to name"
+        );
+    }
 }

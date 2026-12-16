@@ -1,5 +1,9 @@
 //! Public-API tests for the `mbv-ui-model` presentation models.
 
+mod feed_window {
+    mod tests;
+}
+
 mod indicators {
     mod tests;
 }

@@ -41,8 +41,8 @@ pub enum GuiListLayout {
 pub enum GuiLayoutList {
     /// Home's section list.
     Home,
-    /// A plain Emby library's flat All list, in the plain mode and in the
-    /// feed-group mode, which share their destination's identity.
+    /// A plain Emby library's flat All list, or a feed-view library's group
+    /// tree, whose row art reads the same destination identity.
     Library(usize),
     /// A destination's Favourites list: every Favourites view offers a layout,
     /// keyed by the destination whose view it is.
@@ -86,10 +86,12 @@ impl GuiLayoutList {
 
 /// The layout a list offers before its destination's store is read (design
 /// D7): `Some` on the flat lists the `gui-library-layouts` requirement names —
-/// Home, a plain Emby library and an Emby library in feed-group mode, Podcasts,
-/// Audiobooks, Feeds, and every Favourites view — and
-/// `None` on the Music and Shows tree lists, Search
-/// results, a Hero list band, and the Playlists screen.
+/// Home, a plain Emby library, Podcasts, Audiobooks, Feeds, and every
+/// Favourites view — and `None` on the Music, Shows, and feed-view tree lists,
+/// Search results, a Hero list band, and the Playlists screen. A feed-view
+/// library's tree paints no layout switch (change
+/// `homevideos-grouped-tree-view` design D7) but reads its stored layout, so
+/// its rows request the art size that layout names.
 #[must_use]
 pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout> {
     match list {

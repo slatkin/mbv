@@ -1,11 +1,12 @@
 //! The GUI Library's plain Emby-library data path (add-gui-library-panel
 //! design D12, row 8.1): the per-library selection the core owns (the picked
-//! row, a feed-view library's checked folder set, and that library's claim on
-//! its fetched results with their failed targets — gui-collection-dropdown
-//! design D2, D3), and the open, select, collection-toggle, and All actions
-//! the core's commands apply. A feed-view library's checked set reads and
-//! fills the shared `feed_home_video` cache without writing its `selection`,
-//! so the TUI's own pill selection stays the TUI's. The root-list store
+//! row, a feed-view library's open tree group, and that library's claim on its
+//! fetched results with their failed targets — gui-collection-dropdown design
+//! D2, D3; change `homevideos-grouped-tree-view` design D5), and the open,
+//! select, refresh, and fetch actions the core's commands apply. A feed-view
+//! library's open group reads and fills the shared `feed_home_video` cache
+//! without writing its `selection`, so the TUI's own pill selection stays the
+//! TUI's. The root-list store
 //! follows the Music collection store's precedent (design D5): the TUI's root
 //! path cannot serve a full flat list — a library over `LIBRARY_PILL_THRESHOLD`
 //! is bucketed by letter range and a smaller one pages as its cursor moves —
@@ -15,17 +16,14 @@
 //!
 //! Every step is a free function over the `App` the GUI core owns and the GUI
 //! Client's own state beside it, with the `GuiCore` entries as one-line calls
-//! (design D4), so the load sites, the collection site, and the projections
+//! (design D4), so the load sites, the tree's resolver, and the projections
 //! reach them through the two values they already hold.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::feed::FeedHomeVideoTarget;
 
-use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
-use super::collection_command::{CollectionRejection, GuiCollectionSite};
+use super::GuiEmbyFeedGroup;
 use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
@@ -50,10 +48,9 @@ pub(crate) enum GuiEmbyRootItems {
 
 /// The GUI Library's own state per Emby library (row 8.1): the row the Hero
 /// shows, by stable Service id, and a feed-view library's claim on that
-/// library's fetched results. A feed-view library's checked folder set is the
-/// GUI's own store beside it
-/// ([`emby_feed_effective_set`]), read over the
-/// library tab's shared `feed_home_video` cache without writing its
+/// library's fetched results. A feed-view library's open tree group is the
+/// GUI's own store beside it (`GuiClientState::emby_feed_open_groups`), read
+/// over the library tab's shared `feed_home_video` cache without writing its
 /// `selection` — the TUI's selection stays the TUI's. A stored row its active
 /// list no longer carries is hidden without being cleared, so the Hero returns
 /// to it when the list lists the row again (`Pick::resolve`).
@@ -64,9 +61,9 @@ pub struct GuiEmbyLibrarySelection {
     pub(crate) picked_row: Pick<String>,
     /// The GUI's claim on a feed-view library's fetched results (design D2,
     /// D3): the frame path's shown pass marks it, so the result arm accepts a
-    /// target the GUI's checked set wants while the stored set stays absent
-    /// until a user press or the launch restore installs one — a claim is not
-    /// a choice, so a painted frame never blocks the saved folders. A plain
+    /// target the GUI's open group wants while the stored group stays absent
+    /// until a user open or the launch restore installs one — a claim is not a
+    /// choice, so a painted frame never blocks the saved group. A plain
     /// Emby library never sets it.
     pub feed_claim: Option<GuiEmbyFeedClaim>,
 }
@@ -79,81 +76,6 @@ pub struct GuiEmbyFeedClaim {
     /// offers them again only after a user press clears the mark, so an
     /// automatic repaint never retries them.
     pub failed: HashSet<FeedHomeVideoSelection>,
-}
-
-impl GuiEmbyFeedClaim {
-    /// Whether `target`'s fetch failed, probed through the borrowed target so
-    /// the per-frame ensure walk clones no folder id.
-    fn is_failed(&self, target: FeedHomeVideoTarget<'_>) -> bool {
-        self.failed.iter().any(|mark| match (mark, target) {
-            (FeedHomeVideoSelection::All, FeedHomeVideoTarget::All) => true,
-            (FeedHomeVideoSelection::Folder(mark_id), FeedHomeVideoTarget::Folder(target_id)) => {
-                mark_id == target_id
-            }
-            (FeedHomeVideoSelection::All, FeedHomeVideoTarget::Folder(_))
-            | (FeedHomeVideoSelection::Folder(_), FeedHomeVideoTarget::All) => false,
-        })
-    }
-}
-
-/// The Emby feed-group destination's collection-command site
-/// (gui-collection-dropdown design D5): the feed-view guard, the root
-/// listing's staleness rule, the folder catalog, and the selection install
-/// the shared collection path calls.
-pub(super) struct GuiEmbyFeedCollectionSite(pub(super) usize);
-
-impl GuiCollectionSite for GuiEmbyFeedCollectionSite {
-    fn noun(&self) -> GuiCollectionNoun {
-        GuiCollectionNoun::Folders
-    }
-
-    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        let root = app.emby_library_root_level(self.0)?;
-        if root.loading {
-            return None;
-        }
-        Some(move |key: &str| {
-            root.items
-                .iter()
-                .any(|item| item.is_folder && item.id == key)
-        })
-    }
-
-    fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        super::emby_projection::root_folder_names(app, self.0)
-            .into_iter()
-            .map(|(id, name)| (id.to_owned(), name.to_owned()))
-    }
-
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        gui.emby_feed_sets
-            .get(&self.0)
-            .map_or(&GuiCollectionSet::ALL, |stored| &stored.set)
-    }
-
-    fn has_stored_selection(&self, gui: &GuiClientState) -> bool {
-        // Only a user press or the launch restore stores a set: the shown
-        // pass's claim is not a selection, so a painted frame never blocks
-        // the saved folders.
-        gui.emby_feed_sets.contains_key(&self.0)
-    }
-
-    fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        emby_feed_reject_reason(app, self.0)
-            .map(|reason| CollectionRejection::Ignored(format!("library {}: {reason}", self.0)))
-    }
-
-    fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if emby_folder_known(app, self.0, key) {
-            None
-        } else {
-            Some(CollectionRejection::Stale(key.to_string()))
-        }
-    }
-
-    fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
-        install_emby_feed_set(app, gui, self.0, set);
-    }
 }
 
 impl GuiCore {
@@ -189,10 +111,10 @@ impl GuiCore {
         enqueue_emby_item(&mut self.app, &self.gui, lib_idx, item_id, before);
     }
 
-    /// Refetch the feed-group library `lib_idx`'s items, keeping the rows it
+    /// Refetch the feed-view library `lib_idx`'s open group, keeping the rows it
     /// paints (gui-list-header-buttons design D7a).
     pub fn refresh_gui_feed_group(&mut self, lib_idx: usize) {
-        refresh_emby_feed_group(&mut self.app, &mut self.gui, lib_idx);
+        super::emby_feed::refresh_open_feed_group(&mut self.app, &mut self.gui, lib_idx);
     }
 }
 
@@ -212,7 +134,7 @@ pub(in crate::gui_core::gui_library) fn emby_library(app: &App, lib_idx: usize) 
 /// destination's load pass, whose root step starts the root-list store's fetch
 /// (the TUI path cannot serve the full flat list the letter rail reads, the
 /// module doc) and whose selection step starts a feed-view library's checked
-/// folders' fetches. The TUI's own activation, the tab settlement's
+/// group's fetch. The TUI's own activation, the tab settlement's
 /// `activate_library_position`, still starts the root listing or the
 /// saved-position restore here. A `lib_idx` that names no plain Emby library is
 /// an ignored command.
@@ -258,11 +180,12 @@ pub(in crate::gui_core::gui_library) fn open_emby(
     *app = core.into_app();
 }
 
-/// Select the row the Hero shows (row 8.1): the selection the core owns, so
+/// Select the row the Hero shows (row 8.1; change
+/// `homevideos-grouped-tree-view` design D2, D5): the selection the core owns, so
 /// the frame carries it back. A plain library's row must be one the root-list
 /// store holds — or one whose list is still landing, which the list is what
-/// would name stale — and a feed-view library's row must be one the merged
-/// checked-folder list holds. A stale frame's id changes nothing, as every
+/// would name stale — and a feed-view library's row is its tree's
+/// branch-scoped row key. A stale frame's id changes nothing, as every
 /// item-named command's stale arm does.
 pub(in crate::gui_core::gui_library) fn select_emby(
     app: &mut App,
@@ -285,14 +208,32 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         }
         return;
     }
+    // A feed-view library paints a tree, and its pick is the row's key rather
+    // than the video's id (change `homevideos-grouped-tree-view` design D2): the
+    // same video listed in two bands keeps the row the user pressed.
+    if app.is_feed_home_video_library(lib_idx) {
+        super::emby_projection::select_feed_tree_row(app, gui, lib_idx, item_id);
+        return;
+    }
     if !emby_row_known(app, gui, lib_idx, item_id) {
         super::log_stale_library_item("embySelect", item_id);
         return;
     }
+    set_emby_pick(app, gui, lib_idx, item_id);
+}
+
+/// Store `id` as `lib_idx`'s pick: the write both pick paths end on once the
+/// row is known. An unchanged pick writes nothing.
+pub(in crate::gui_core::gui_library) fn set_emby_pick(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    id: &str,
+) {
     let unchanged = gui.emby_libs.get(&lib_idx).is_some_and(|selection| {
         selection
             .picked_row
-            .resolve(|picked| picked.as_str() == item_id)
+            .resolve(|picked| picked.as_str() == id)
             .is_some()
     });
     if unchanged {
@@ -302,26 +243,21 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         .entry(lib_idx)
         .or_default()
         .picked_row
-        .set(item_id.to_string());
+        .set(id.to_string());
     // A pick move is library navigation: it closes the image warm gate, so fast
     // arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();
 }
 
-/// Whether the active list can still name `item_id` (row 8.1): a feed-view
-/// library's merged checked-folder list, else the root-list store's loaded
-/// list. A loading or not-yet-started list admits the pick, because the list is
-/// what would name it stale; a failed list names nothing. The feed-group arm
-/// reads the merged list without building its date-sorted order — the
-/// membership walk alone answers.
+/// Whether the active list can still name `item_id` (row 8.1): an aggregate
+/// destination's union list, else the root-list store's loaded list. A loading
+/// or not-yet-started list admits the pick, because the list is what would name
+/// it stale; a failed list names nothing. A feed-view library never reads it:
+/// its pick is a tree row key, which [`select_emby`] resolves through the tree's
+/// own rows.
 fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str) -> bool {
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_row_known(app, gui, lib_idx, item_id);
-    }
-    if app.is_feed_home_video_library(lib_idx) {
-        let set = emby_feed_effective_set(app, gui, lib_idx);
-        let (items, loading) = super::emby_projection::feed_gathered(app, lib_idx, set.as_ref());
-        return loading || items.iter().any(|item| item.id == item_id);
     }
     match gui.emby_roots.get(&lib_idx) {
         Some(GuiEmbyRootItems::Loaded(items)) => items.iter().any(|item| item.id == item_id),
@@ -330,52 +266,23 @@ fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str
     }
 }
 
-/// Why a collection command cannot apply to `lib_idx` at all (row 8.1;
-/// gui-collection-dropdown design D5): the index names no plain Emby library,
-/// or that library presents no feed-view folders.
-fn emby_feed_reject_reason(app: &App, lib_idx: usize) -> Option<&'static str> {
-    if !emby_library(app, lib_idx) {
-        return Some("the destination is no plain Emby library");
-    }
-    if !app.is_feed_home_video_library(lib_idx) {
-        return Some("the destination is no feed-view library");
-    }
-    None
-}
-
-/// Store the feed-view library's set and start the fetches the set is missing
-/// (row 8.1; gui-collection-dropdown design D5): the one write the toggle and
-/// All presses share.
-pub(in crate::gui_core::gui_library) fn install_emby_feed_set(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    set: GuiCollectionSet,
-) {
-    gui.emby_feed_sets
-        .insert(lib_idx, GuiCollectionSelection { set });
-    // A user press (or the launch restore) is the one refetch trigger (design
-    // D3): clearing the failed marks here lets the ensure step start the
-    // selection's failed targets again, and an automatic repaint never does.
-    if let Some(claim) = gui
-        .emby_libs
-        .get_mut(&lib_idx)
-        .and_then(|selection| selection.feed_claim.as_mut())
-    {
-        claim.failed.clear();
-    }
-    ensure_emby_feed_fetch(app, gui, lib_idx);
-}
-
-/// Start the first fetch the GUI's checked set is missing (design D3): the
-/// first target — All, or the first checked folder — with no cache entry and no
-/// terminal failure mark, while no fetch is outstanding. `fetching` names the
-/// one fetch that runs, so the next target's fetch starts on a later frame once
-/// it clears: one fetch at a time, as the TUI's own selection fetch. The shared
-/// `FeedHomeVideoState::selection` is never written here, so the TUI keeps its
-/// own selection. A refresh's queued target comes first (design D7a): the
-/// press's targets are refetched even while the cache holds their lists, which
-/// the walk below skips.
+/// Start the one fetch `lib_idx`'s open tree group is missing (change
+/// `homevideos-grouped-tree-view` design D5): the group's own target — the
+/// library's `All` list for `Incoming`, that folder's list for a folder band —
+/// when the cache holds no entry and no terminal failure mark blocks it, while
+/// no fetch is outstanding and the tree still wants that list
+/// ([`emby_feed_wants_target_in_set`], the result arm's own rule). The `Favourites`
+/// band reads the favourites store, so
+/// a landed list is all it needs. Every group closed starts nothing: the library
+/// paints its root folder listing and its folder counts alone, which the closed
+/// folder bands read, and no group's videos load until the user opens one.
+///
+/// `fetching` names the one fetch that runs, so a later pass starts the next
+/// target's fetch once it clears: one fetch at a time, as the TUI's own
+/// selection fetch. The shared `FeedHomeVideoState::selection` is never written
+/// here, so the TUI keeps its own selection. A refresh's queued target comes
+/// first (design D7a): the press's target is refetched even while the cache
+/// holds its list, which the walk below skips.
 pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -383,7 +290,7 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
 ) {
     // The GUI owns this library's results from the first frame it shows: the
     // claim marks them as the GUI's own, which the result arm's second
-    // acceptance rule reads. The claim is not a stored selection, so a painted
+    // acceptance rule reads. The claim is not a stored group, so a painted
     // frame never blocks the launch restore. A Client that never shows the
     // destination claims nothing, so the TUI's own stale-drop rule alone
     // governs its results.
@@ -401,168 +308,82 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     // A refresh's queued target starts first, even while the cache holds its
     // list (design D7a): the fetch starts through the shared spawn body, and
     // the queue drops the target once it has started.
-    if let Some(target) = queued_feed_refresh_target(gui, lib_idx) {
+    if let Some(target) = gui.emby_feed_refresh_targets.get(&lib_idx).cloned() {
         if app.spawn_feed_home_video_fetch(lib_idx, target.clone()) {
             gui.drop_feed_refresh_target(lib_idx, &target);
         }
         return;
     }
-    let Some(target) = uncached_feed_target(app, gui, lib_idx) else {
+    let Some(group) = super::emby_feed::open_group(gui, lib_idx).cloned() else {
         return;
     };
-    app.spawn_feed_home_video_fetch(lib_idx, target);
-}
-
-/// The next target `lib_idx`'s refresh queue names, borrowed from the queue's
-/// front (design D7a): the targets are taken in paint order, so the list the
-/// user sees refreshes first.
-fn queued_feed_refresh_target(
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> Option<FeedHomeVideoSelection> {
-    gui.emby_feed_refresh_targets
-        .get(&lib_idx)
-        .and_then(|queue| queue.first())
-        .cloned()
-}
-
-/// The first target — All, or the first checked folder — with no cache entry
-/// and no terminal failure mark (design D3). The targets iterate the checked
-/// set's borrowed keys, and All is one cache probe, so the per-frame ensure
-/// clones nothing for the walk.
-fn uncached_feed_target(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> Option<FeedHomeVideoSelection> {
-    let state = app.emby_library_feed_home_video(lib_idx)?;
-    // A failed target waits for a user press: the press clears its mark, so an
-    // automatic repaint never retries it and no retry storm starts.
-    let failed = |target: FeedHomeVideoTarget<'_>| {
-        emby_feed_claim(gui, lib_idx).is_some_and(|claim| claim.is_failed(target))
+    let Some(target) = group.target() else {
+        super::emby_feed::ensure_favourites_loaded(app, gui, lib_idx);
+        return;
     };
-    match emby_feed_effective_set(app, gui, lib_idx).as_ref() {
-        GuiCollectionSet::All => (state.items_for(FeedHomeVideoTarget::All).is_none()
-            && !failed(FeedHomeVideoTarget::All))
-        .then_some(FeedHomeVideoSelection::All),
-        GuiCollectionSet::Checked(keys) => keys
-            .iter()
-            .find(|key| {
-                state
-                    .items_for(FeedHomeVideoTarget::Folder(key.as_str()))
-                    .is_none()
-                    && !failed(FeedHomeVideoTarget::Folder(key.as_str()))
-            })
-            .map(|key| FeedHomeVideoSelection::Folder(key.clone())),
-    }
-}
-
-/// Refetch a feed-group library's items, keeping the rows it paints
-/// (gui-list-header-buttons design D7a): the queue takes the targets
-/// [`emby_feed_effective_set`] names — All, or each checked folder in paint
-/// order — and the library's failed claims clear, so the press retries a
-/// target that failed before. The selection step then starts the first
-/// queued target. `App::refresh_lib` is not called for this destination: its
-/// completion clears the shared `feed_home_video.items` map, which would
-/// blank the painted rows until the next fetch landed.
-pub(in crate::gui_core::gui_library) fn refresh_emby_feed_group(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-) {
-    if !app.is_feed_home_video_library(lib_idx) {
-        super::log_ignored_library_command(
-            "refresh",
-            format_args!("the destination is no feed-view library"),
-        );
+    // A cached list needs no fetch, and a failed target waits for a user open:
+    // the open clears its mark, so no repaint starts a retry storm.
+    if feed_target_failed(gui, lib_idx, &target) || state.items.contains_key(&target) {
         return;
     }
-    let targets = match emby_feed_effective_set(app, gui, lib_idx).as_ref() {
-        GuiCollectionSet::All => vec![FeedHomeVideoSelection::All],
-        // The stored set keeps the folders' press order, while the pills paint
-        // in the root listing's own folder order (`GuiEmbyFeedCollectionSite`'s
-        // scopes, design D1), so the queue is sorted into the pills' order
-        // before it fills (design D7a). The effective set has dropped every
-        // checked key the listing no longer holds, so each key has a position;
-        // a key that somehow had none sorts last instead of panicking.
-        GuiCollectionSet::Checked(keys) => {
-            let folders = super::emby_projection::root_folder_names(app, lib_idx);
-            let mut keys: Vec<&String> = keys.iter().collect();
-            keys.sort_by_key(|key| {
-                folders
-                    .iter()
-                    .position(|(id, _name)| id == key)
-                    .unwrap_or(usize::MAX)
-            });
-            keys.into_iter()
-                .map(|key| FeedHomeVideoSelection::Folder(key.clone()))
-                .collect()
-        }
-    };
-    gui.emby_feed_refresh_targets.insert(lib_idx, targets);
-    if let Some(claim) = gui
-        .emby_libs
-        .get_mut(&lib_idx)
-        .and_then(|selection| selection.feed_claim.as_mut())
-    {
-        claim.failed.clear();
+    // A target the tree no longer keeps starts no fetch, by the result arm's
+    // own rule ([`emby_feed_wants_target_in_set`]): a landing it would drop is
+    // never cached, so fetching it would refetch the same list on every pass.
+    // The gate records no failure mark, so the walk re-arms itself the moment
+    // the landed root listing names the folder again — after a later listing
+    // page, a refresh, or the first landing.
+    if emby_feed_wants_target_in_set(app, gui, lib_idx, &target) {
+        app.spawn_feed_home_video_fetch(lib_idx, target);
     }
-    ensure_emby_feed_fetch(app, gui, lib_idx);
 }
 
-/// The GUI's claim on `lib_idx`'s fetched results (design D2, D3): `None`
-/// before the frame path's shown pass marks the library, which is what leaves
-/// the TUI's own stale-drop rule alone in a Client that never shows the
-/// destination.
-fn emby_feed_claim(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmbyFeedClaim> {
+/// Whether `target`'s fetch failed terminally under `lib_idx`'s claim (design
+/// D2, D3): `false` before the frame path's shown pass marks the library.
+pub(in crate::gui_core::gui_library) fn feed_target_failed(
+    gui: &GuiClientState,
+    lib_idx: usize,
+    target: &FeedHomeVideoSelection,
+) -> bool {
     gui.emby_libs
         .get(&lib_idx)
         .and_then(|selection| selection.feed_claim.as_ref())
-}
-
-/// The folder catalog the checked set resolves against (design D1, D3): the
-/// root listing's folders' stable ids, or `None` while the listing has not
-/// landed — the set is then kept as it is, because the listing is what would
-/// name a folder gone.
-fn emby_folder_catalog(app: &App, lib_idx: usize) -> Option<Vec<String>> {
-    let root = app.emby_library_root_level(lib_idx)?;
-    if root.loading {
-        return None;
-    }
-    Some(
-        root.items
-            .iter()
-            .filter(|item| item.is_folder)
-            .map(|item| item.id.clone())
-            .collect(),
-    )
+        .is_some_and(|claim| claim.failed.contains(target))
 }
 
 /// Whether the GUI may bind a press to `folder_id` (row 8.1): the root listing
 /// holds the folder, or the listing has not landed yet — it is what would name
 /// the folder gone.
-fn emby_folder_known(app: &App, lib_idx: usize, folder_id: &str) -> bool {
-    emby_folder_catalog(app, lib_idx).is_none_or(|present| present.iter().any(|id| id == folder_id))
+pub(super) fn emby_folder_known(app: &App, lib_idx: usize, folder_id: &str) -> bool {
+    app.emby_library_root_level(lib_idx).is_none_or(|root| {
+        root.loading
+            || root
+                .items
+                .iter()
+                .any(|item| item.is_folder && item.id == folder_id)
+    })
 }
 
-/// The effective feed-group selection the pills, the list, and the fetches read
-/// (design D1): the stored set with every checked folder the root listing no
-/// longer holds dropped, so a vanished folder's check falls back to All when
-/// none survive. All stays All. A set nothing drops is returned borrowed, so a
-/// per-frame reader clones nothing.
-pub(crate) fn emby_feed_effective_set<'a>(
+/// The feed state's cached video `item_id` names, in the `All` list or any
+/// folder list.
+pub(super) fn feed_cached_video<'a>(
     app: &'a App,
-    gui: &'a GuiClientState,
     lib_idx: usize,
-) -> Cow<'a, GuiCollectionSet> {
-    GuiEmbyFeedCollectionSite(lib_idx).effective_set(app, gui)
+    item_id: &str,
+) -> Option<&'a EmbyItem> {
+    app.emby_library_feed_home_video(lib_idx)?
+        .items
+        .values()
+        .flatten()
+        .find(|item| item.id == item_id)
 }
 
-/// Whether `target` is the GUI state's effective feed-group selection (design
-/// D3): the result arm's second acceptance rule, once the Client's own state
-/// has decided the library is claimed (that read is the state's, not the
-/// `App`'s — design D4a (c)). All is one compare, and a checked set is the key
-/// set's own compare, so no target list is built.
+/// Whether `target` is a list the GUI's feed tree still wants (change
+/// `homevideos-grouped-tree-view` design D5): the result arm's second acceptance
+/// rule, once the Client's own state has decided the library is claimed (that
+/// read is the state's, not the `App`'s — design D4a (c)), and the shown pass's
+/// own rule for the list it may start. The open group's own target and any
+/// target a refresh queued are wanted; every other list is a stale arrival, and
+/// All is one compare, so no target list is built.
 #[must_use]
 pub(crate) fn emby_feed_wants_target_in_set(
     app: &App,
@@ -570,14 +391,24 @@ pub(crate) fn emby_feed_wants_target_in_set(
     lib_idx: usize,
     target: &FeedHomeVideoSelection,
 ) -> bool {
-    match emby_feed_effective_set(app, gui, lib_idx).as_ref() {
-        GuiCollectionSet::All => target == &FeedHomeVideoSelection::All,
-        GuiCollectionSet::Checked(keys) => {
-            matches!(
-                target,
-                FeedHomeVideoSelection::Folder(wanted) if keys.contains(wanted)
-            )
+    // A refresh's queued target is wanted whatever group is open (design D7a):
+    // the press asked for that list, so its landing paints.
+    if gui.emby_feed_refresh_targets.get(&lib_idx) == Some(target) {
+        return true;
+    }
+    match super::emby_feed::open_group(gui, lib_idx) {
+        // The open band's own target is the one auto-load the destination asks
+        // for (design D5).
+        Some(GuiEmbyFeedGroup::Incoming) => target == &FeedHomeVideoSelection::All,
+        // A folder band stops wanting its list once the root listing no longer
+        // holds the folder: the listing is what names the folder gone.
+        Some(GuiEmbyFeedGroup::Folder(id)) => {
+            matches!(target, FeedHomeVideoSelection::Folder(wanted) if wanted == id)
+                && emby_folder_known(app, lib_idx, id)
         }
+        // The Favourites band reads the library's favourites store, and a
+        // closed tree paints no group's list.
+        Some(GuiEmbyFeedGroup::Favourites) | None => false,
     }
 }
 

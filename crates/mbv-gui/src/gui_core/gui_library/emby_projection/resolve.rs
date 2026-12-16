@@ -5,10 +5,12 @@
 //! press, key, hover, and header paths send today, so no destination behaviour
 //! moves into the window.
 //!
-//! The list is the same in both play-state modes: the plain mode's name order
-//! and the feed-group mode's merged date order carry one row frame, so every
-//! row act resolves the same way in both. A letter heading and a key a repaint
-//! no longer carries name no row, so every row act on them runs nothing.
+//! A plain library, an aggregate, and its Favourites view carry one row frame,
+//! so every row act resolves the same way on each. A letter heading and a key a
+//! repaint no longer carries name no row, so every row act on them runs
+//! nothing. A feed-view `homevideos` library paints its group tree instead, so
+//! its acts are that tree's (change `homevideos-grouped-tree-view` design D1,
+//! D7).
 //!
 //! The acts the window runs itself resolve to `None`: the list is flat, so it
 //! carries no open control, no rename draft, and no tree control. The
@@ -49,6 +51,12 @@ pub(in crate::gui_core::gui_library) fn resolve(
     lib_idx: usize,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
+    // A feed-view library paints its own tree, so its acts are that tree's
+    // (change `homevideos-grouped-tree-view` design D1, D5). The tree is the
+    // destination's whole section, so no flat list of its own resolves an act.
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return super::feed_tree::resolve::resolve(core, lib_idx, act);
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve(
@@ -69,8 +77,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Library(lib_idx), *layout),
         GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
-        // The list is flat: no open parent paints, so the open-parent report
-        // names none.
         // The list is flat, so it carries no open control, no rename draft, and
         // no reorder, and no open parent paints for the open-parent report to
         // name.
@@ -82,6 +88,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
@@ -106,7 +113,7 @@ fn rows_in_view(list: &GuiEmbyProjection, keys: &[GuiRowKey]) -> GuiLibraryComma
 /// A press selects the row (row 8.1): the Hero shows the picked row.
 /// The row act the destination's own paths send (design D12): `id` is the
 /// row's stable Service identity.
-fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+pub(super) fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Emby { lib_idx },
         verb,
@@ -181,12 +188,10 @@ fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryC
 }
 
 /// A header dropdown's press (design D7; user requirement, one view dropdown):
-/// the collection selector toggles its folder or selects All, and its
-/// Favourites entry — the feed-group mode's one dropdown carries it beside the
-/// folders — selects the destination's Favourites view. The view dropdown
-/// selects one of the destination's own views. A choice id the list carries no
-/// control for runs nothing, and so does an entry the destination does not
-/// offer.
+/// the member selector toggles its library or selects All, and the view
+/// dropdown selects one of the destination's own views. A choice id the list
+/// carries no control for runs nothing, and so does an entry the destination
+/// does not offer.
 fn choose(
     lib_idx: usize,
     list: &GuiEmbyProjection,
@@ -194,9 +199,6 @@ fn choose(
     key: &GuiChoiceKey,
 ) -> Option<GuiLibraryCommand> {
     match id.as_str() {
-        COLLECTIONS_CHOICE_ID if key.as_str() == GuiLibraryView::Favourites.key() => {
-            view_command(lib_idx, key)
-        }
         COLLECTIONS_CHOICE_ID => list
             .collections
             .as_ref()
@@ -234,12 +236,17 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
+    // A feed-view library's Hero describes the tree's picked row (change
+    // `homevideos-grouped-tree-view` design D1, D2).
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve_hero(projection.favourites.as_ref()?, act);
     }
     match act {
-        GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, id),
+        GuiHeroAct::Action(id) => hero_action(lib_idx, &selected_row(&projection)?, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),
         // The plain Emby library's Hero is already at the item's place, so
         // its title is no link; it paints no More actions control and no body
@@ -250,21 +257,17 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 
 /// The Hero's action row (design D12, row 8.1): Play and Enqueue name the
 /// picked row's own stable id.
-fn hero_action(
+pub(super) fn hero_action(
     lib_idx: usize,
-    list: &GuiEmbyProjection,
+    item_id: &str,
     id: &GuiHeroActionId,
 ) -> Option<GuiLibraryCommand> {
-    let item_id = selected_row(list)?;
-    match id.as_str() {
-        HERO_PLAY => Some(row_act(lib_idx, GuiRowVerb::Play, item_id)),
-        HERO_ENQUEUE => Some(row_act(
-            lib_idx,
-            GuiRowVerb::Queue(QueueInsertAt::Tail),
-            item_id,
-        )),
-        _ => None,
-    }
+    let verb = match id.as_str() {
+        HERO_PLAY => GuiRowVerb::Play,
+        HERO_ENQUEUE => GuiRowVerb::Queue(QueueInsertAt::Tail),
+        _ => return None,
+    };
+    Some(row_act(lib_idx, verb, item_id.to_owned()))
 }
 
 /// The selected row the Hero's controls name: the row the frame painted, only

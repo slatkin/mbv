@@ -13,6 +13,7 @@
 //! targets share.
 
 pub(super) mod destinations;
+mod feed;
 mod picks;
 
 use mbv_config::{
@@ -31,18 +32,17 @@ use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored}
 use super::list_sort::GuiListSort;
 use super::shows_projection::GuiShowsSection;
 use super::tabs::{GuiDestinationKind, MusicDestination};
-use super::{
-    GuiEmbyAggregateCollectionSite, GuiEmbyFeedCollectionSite, GuiFeedsCollectionSite,
-    GuiPodcastsCollectionSite,
-};
+use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite, GuiPodcastsCollectionSite};
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
-    /// design D7): the active destination, the selected collections of each
-    /// destination — the open collection and the kept album, for Music — each
-    /// destination's list sort, and each flat list's List layout. Read at
-    /// orderly exit only; nothing writes it while the window is open.
+    /// design D7; change `homevideos-grouped-tree-view` design D6): the active
+    /// destination, the selected collections of each destination — the open
+    /// collection and the kept album, for Music — each destination's list sort,
+    /// each flat list's List layout, and each feed-view library's open band and
+    /// `Incoming` window. Read at orderly exit, and after every input that
+    /// changed it; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let mut collections = self.gui_launch_collections();
@@ -57,6 +57,7 @@ impl GuiCore {
             pinned: self.gui.pin.pinned,
             picks: self.gui_launch_picks(),
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
+            feed_incoming_windows: self.gui_launch_incoming_windows(),
         }
     }
 
@@ -95,6 +96,7 @@ impl GuiCore {
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
         self.restore_immediate_launch_picks(state);
+        self.restore_gui_launch_windows(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
         }
@@ -197,8 +199,10 @@ impl GuiCore {
     /// to All, as does a destination with no saved entry. The active
     /// destination must still be the one phase 1 recorded: a mid-restore tab
     /// switch abandons the restore, so no other destination's saved set lands
-    /// under the user. Returns `false` while a saved entry's destination
-    /// catalog can still land, so the caller retries.
+    /// under the user. A feed-view library's open band
+    /// (change `homevideos-grouped-tree-view` design D6) restore here too, and
+    /// the band's content loads from its open. Returns `false` while a saved
+    /// entry's destination catalog can still land, so the caller retries.
     pub fn restore_gui_launch_collections(
         &mut self,
         state: &GuiLaunchState,
@@ -253,6 +257,15 @@ impl GuiCore {
             }
             return true;
         }
+        if entry.target == GuiLaunchCollectionTarget::EmbyFeed {
+            // A feed-view library's tree saves its one open band under this
+            // target (change `homevideos-grouped-tree-view` design D6), and no
+            // dropdown paints it, so the entry restores through the tree.
+            if let GuiDestinationKind::Library { lib_idx } = kind {
+                self.restore_gui_launch_feed_entry(lib_idx, entry);
+            }
+            return true;
+        }
         let Some(target) = self.gui_collection_target(kind) else {
             // The destination paints no collection dropdown.
             return true;
@@ -277,9 +290,6 @@ impl GuiCore {
             }
             GuiCollectionTarget::Feeds => {
                 self.restore_collection_at(&GuiFeedsCollectionSite, entry);
-            }
-            GuiCollectionTarget::EmbyFeed(lib_idx) => {
-                self.restore_collection_at(&GuiEmbyFeedCollectionSite(*lib_idx), entry);
             }
             GuiCollectionTarget::EmbyLibraries(lib_idx) => {
                 self.restore_collection_at(&GuiEmbyAggregateCollectionSite(*lib_idx), entry);
@@ -408,6 +418,15 @@ impl GuiCore {
                     // launch file's own shape.
                     return self.gui_launch_music_entry(dest, destination);
                 }
+                if let GuiDestinationKind::Library { lib_idx } = kind
+                    && self.app.is_feed_home_video_library(lib_idx)
+                {
+                    // A feed-view library's tree replaces the collection
+                    // dropdown (change `homevideos-grouped-tree-view` design
+                    // D6, D7), so its one open band saves under the launch
+                    // file's `EmbyFeed` target.
+                    return self.gui_launch_feed_entry(lib_idx, destination);
+                }
                 let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);
                 match target {
@@ -418,11 +437,6 @@ impl GuiCore {
                     ),
                     GuiCollectionTarget::Feeds => self.gui_launch_collection_entry(
                         &GuiFeedsCollectionSite,
-                        launch_target,
-                        destination,
-                    ),
-                    GuiCollectionTarget::EmbyFeed(lib_idx) => self.gui_launch_collection_entry(
-                        &GuiEmbyFeedCollectionSite(lib_idx),
                         launch_target,
                         destination,
                     ),
@@ -486,22 +500,17 @@ impl GuiCore {
     }
 
     /// The collection dropdown a presented destination carries (design D4,
-    /// D5): Podcasts and Feeds, a feed-view Emby library's folder dropdown, and
-    /// a non-Music aggregate's member-library dropdown. A Music destination,
-    /// and a single Shows, Audiobooks, or plain Emby destination, has no
-    /// collection dropdown, so it names no target here.
+    /// D5): Podcasts, Feeds, and a non-Music aggregate's member-library
+    /// dropdown. A Music destination, a feed-view Emby library — whose group
+    /// tree replaces the dropdown (change `homevideos-grouped-tree-view`
+    /// design D7) — and a single Shows, Audiobooks, or plain Emby destination
+    /// has no collection dropdown, so it names no target here.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 Some(GuiCollectionTarget::Podcasts(lib_idx))
             }
             GuiDestinationKind::Feeds => Some(GuiCollectionTarget::Feeds),
-            GuiDestinationKind::Library { lib_idx }
-                if lib_idx < self.app.emby_library_count()
-                    && self.app.is_feed_home_video_library(lib_idx) =>
-            {
-                Some(GuiCollectionTarget::EmbyFeed(lib_idx))
-            }
             GuiDestinationKind::Library { lib_idx } | GuiDestinationKind::Shows { lib_idx }
                 if is_member_aggregate(&self.app, lib_idx) =>
             {
@@ -691,7 +700,6 @@ fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollection
     match target {
         GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
         GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
-        GuiCollectionTarget::EmbyFeed(_) => GuiLaunchCollectionTarget::EmbyFeed,
         GuiCollectionTarget::EmbyLibraries(_) => GuiLaunchCollectionTarget::Libraries,
     }
 }

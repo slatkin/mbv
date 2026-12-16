@@ -14,6 +14,7 @@ const SERIES_BODY: &str = "series-body";
 fn section_row(key: &str, role: GuiRowRole, expandable: bool) -> GuiListRowFrame {
     GuiListRowFrame {
         expandable,
+        switch: None,
         ..plain_row(GuiRowKey::new(key), role, key)
     }
 }

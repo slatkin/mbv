@@ -161,6 +161,18 @@ pub(crate) fn ensure_gui_destination(app: &mut App, kind: crate::gui_core::GuiDe
     with_stub_gui(app, |core| core.ensure_gui_destination(kind));
 }
 
+/// Open one category band of a feed-view library's tree over a stub `App` a
+/// test holds: the `OpenCollection` act the window's open control sends,
+/// resolved by the destination's own resolver (change
+/// `homevideos-grouped-tree-view` design D5).
+#[cfg(test)]
+pub(crate) fn open_feed_group(app: &mut App, key: &str) {
+    let act = crate::bridge::intent::GuiListAct::OpenCollection(Some(
+        crate::bridge::frame::list::GuiRowKey::new(key),
+    ));
+    with_stub_gui(app, |core| core.resolve_library_list(&act));
+}
+
 /// One destination's projection over a stub `App` a test holds.
 #[cfg(test)]
 pub(crate) fn gui_audiobooks_projection(
@@ -322,6 +334,21 @@ pub(crate) fn gui_emby_open(app: &mut App, lib_idx: usize) {
 #[cfg(test)]
 pub(crate) fn gui_emby_select(app: &mut App, lib_idx: usize, id: &str) {
     with_stub_gui(app, |core| core.gui_emby_select(lib_idx, id));
+}
+
+/// Seed one Emby library's stored pick with the identity its own list resolves it
+/// by: the item id a flat list paints, and the branch-scoped row key a feed-view
+/// tree paints (change `homevideos-grouped-tree-view` design D2). A test of a
+/// list's rows reads the pick that list's select step would have stored.
+#[cfg(test)]
+pub(crate) fn seed_gui_emby_pick(lib_idx: usize, row: &str) {
+    stub_gui_state(|gui| {
+        gui.emby_libs
+            .entry(lib_idx)
+            .or_default()
+            .picked_row
+            .set(row.to_owned());
+    });
 }
 
 /// Open one Audiobooks library over a stub `App` a test holds.

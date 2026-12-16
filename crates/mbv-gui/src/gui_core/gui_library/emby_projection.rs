@@ -1,48 +1,44 @@
 //! The GUI Library's plain Emby-library projection (add-gui-library-panel
 //! design D12, the USER-APPROVED GUI Emby-library design, row 8.1): a plain
 //! library's flat list — the server's name order under the Title sort, else
-//! the date order — with its rail letters under a name sort and no pills, a
-//! feed-view library's interim pill row of All and each folder with the
-//! checked folders' merged list in the library's list sort, the core's
-//! selected row, and the selected row's Hero — the shared Emby hero producer's
-//! facts with no Workspace. The row and label rules are the TUI's own
-//! (`row_for` and the All view's gutter,
+//! the date order — with its rail letters under a name sort and no pills, an
+//! aggregate's member union, the core's selected row, and the selected row's
+//! Hero — the shared Emby hero producer's facts with no Workspace. The row and
+//! label rules are the TUI's own (`row_for` and the All view's gutter,
 //! `crates/mbv-components/src/emby_library_content.rs`), so the two Clients
 //! cannot drift, and the projection reads `App` data only. Each row carries
 //! the shared play state the one Emby derivation names
 //! (`MediaSemanticState::from_emby`, gui-emby-row-played-marks design D1):
 //! collections included, and music ordinary through the derivation's music
-//! exception.
+//! exception. A feed-view `homevideos` library paints its group tree instead
+//! ([`feed_tree`], change `homevideos-grouped-tree-view` design D1), so this
+//! projection carries no list for it.
 //!
-//! `rows` holds one list row's shape: the plain, Favourites, and feed-group row
+//! `rows` holds one list row's shape: the plain, Favourites, and tree row
 //! builders with the item facts and art they read.
 
+mod feed_tree;
 pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
 
-use std::collections::HashMap;
-use std::collections::HashSet;
+pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
 
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::feed::FeedHomeVideoTarget;
-use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
 use mbv_ui_model::media_list::MediaSemanticState;
 
-use self::rows::{emby_row, plain_row, programme_of};
+use self::rows::plain_row;
 use super::GuiLibraryArtwork;
-use super::GuiListSort;
 use super::GuiListSortFrame;
 use super::GuiSortTarget;
 use super::artwork::{GuiRowArt, GuiRowMediaKind};
-use super::collection::{GuiCollectionSet, GuiCollectionTarget, GuiCollections};
+use super::collection::GuiCollections;
 use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
-use super::list_sort::gui_title_sort_key;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -70,7 +66,7 @@ pub struct GuiEmbyRow {
     /// The row's primary label: the TUI browse row's primary, with a
     /// folder's item-count decoration (`Name · N items`, `Name [count]`).
     pub title: String,
-    /// The row's secondary label: the feed-group mode's programme, the root
+    /// The row's secondary label: the feed tree's programme, the root
     /// folder the item sits in, which stays under the title (design D8). `None`
     /// on a plain Emby list and its Favourites, whose facts ride the Fact
     /// columns.
@@ -79,7 +75,7 @@ pub struct GuiEmbyRow {
     /// Emby list and its Favourites. `None` when the item carries no year.
     pub year: Option<String>,
     /// The row's short date-added text (`day month`, `row_date` over Emby's
-    /// `DateCreated`): the Date column's fact in the feed-group mode. `None`
+    /// `DateCreated`): the Date column's fact, and the feed tree's date trail. `None`
     /// when the item carries no parseable `date_added`.
     pub date: Option<String>,
     /// The row's runtime in the list's short form (design D8). `None` when the
@@ -170,47 +166,36 @@ pub struct GuiEmbyHero {
 }
 
 /// The plain Emby-library projection the GUI Library panel paints (row 8.1):
-/// the feed pills in the feed-group mode, the active list's rows, the core's
-/// selected row, and its Hero.
+/// the active list's rows, the core's selected row, and its Hero.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiEmbyProjection {
     /// The library's display name: the list header's title, so the column
     /// names the library it holds as the TUI's panel header does.
     pub library_name: String,
     /// The destination's collection selector (gui-collection-dropdown design
-    /// D6): `Some` in the feed-group mode, with All, every root folder in
-    /// listing order with its checked flag, the Folders noun, and the list's
-    /// date order; `None` in plain mode, whose rail replaces the collection
-    /// selector.
+    /// D6): `Some` on a non-Music aggregate destination, with All and every
+    /// member library in catalog order with its checked flag; `None` on a
+    /// plain library, whose rail replaces the collection selector.
     pub collections: Option<GuiCollections>,
     /// The selected collection's names the list's filter placeholder reads
-    /// (design D10), as the Shows projection carries its mode's name: the
-    /// selection's name in the feed-group mode, and nothing in plain mode,
-    /// whose list is the whole library.
+    /// (design D10): the aggregate's checked members' names, and nothing on a
+    /// plain library, whose list is the whole library.
     pub collection_names: Vec<String>,
-    /// Whether the library is a feed-view library in the feed-group mode
-    /// (`feed_view_libraries`): the mode the selector, the row order, and the
-    /// rail follow.
-    pub feed_group: bool,
     /// Whether the active list has not landed yet: the root-list store's
-    /// fetch in plain mode, the feed state's fetch or the root listing in
-    /// the feed-group mode.
+    /// fetch on a plain library, a member still loading on an aggregate.
     pub loading: bool,
-    /// Whether the plain mode's root-list fetch failed (row 8.1). The
-    /// feed-group mode's fetches report through the feed state's own
-    /// loading, so only the plain mode's store names a failure here.
+    /// Whether the root-list fetch failed (row 8.1): a plain library's store
+    /// names its own failure, and a failed aggregate member names one.
     pub failed: bool,
     /// The destination's one active view (emby-favourites design D5): All or
     /// Favourites, All the default.
     pub view: GuiLibraryView,
-    /// The active list's rows in the list's order: the store's root list in
-    /// plain mode — the server's `SortName` order under the Title sort, else
-    /// the date order — and the selected group's items under the feed-group
-    /// mode's sort.
+    /// The active list's rows in the list's order: a plain library's root
+    /// list — the server's `SortName` order under the Title sort, else the
+    /// date order — and an aggregate's member union.
     pub rows: Vec<GuiEmbyRow>,
     /// The active list's sort control (design D7): the target a press names,
-    /// its active sort, and the choices the library offers. The plain mode
-    /// and the feed-group mode share it.
+    /// its active sort, and the choices the library offers.
     pub sort: Option<GuiListSortFrame>,
     /// The core's selected row (design D2, row 8.1): the row the select
     /// command last named while the list still carries it, else the first
@@ -228,21 +213,22 @@ pub struct GuiEmbyProjection {
 
 impl GuiCore {
     /// The plain Emby-library projection the GUI Library panel paints (row
-    /// 8.1): the feed pills, the active list's rows, the selected row, and
-    /// its Hero. A `lib_idx` that names no plain Emby library projects the
-    /// empty projection, as the frame's gate excludes that destination
-    /// anyway.
+    /// 8.1): the active list's rows, the selected row, and its Hero. A
+    /// `lib_idx` that names no plain Emby library projects the empty
+    /// projection, as the frame's gate excludes that destination anyway, and
+    /// so does a feed-view `homevideos` library, whose group tree is the
+    /// section's own (change `homevideos-grouped-tree-view` design D1).
     #[must_use]
     pub fn gui_emby_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
-        if !super::emby::emby_library(&self.app, lib_idx) {
+        if !super::emby::emby_library(&self.app, lib_idx)
+            || self.app.is_feed_home_video_library(lib_idx)
+        {
             return GuiEmbyProjection::default();
         }
         if super::library_view::paints_favourites(&self.gui, lib_idx) {
             return self.emby_favourites_projection(lib_idx);
         }
-        let projection = if self.app.is_feed_home_video_library(lib_idx) {
-            self.emby_feed_projection(lib_idx)
-        } else if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
+        let projection = if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
             self.emby_aggregate_projection(lib_idx)
         } else {
             self.emby_plain_projection(lib_idx)
@@ -256,27 +242,10 @@ impl GuiCore {
     /// favourites list, and no All row, selection, sort control, or Hero — the
     /// All stores keep what pressing All restores.
     fn emby_favourites_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
-        let feed_group = self.app.is_feed_home_video_library(lib_idx);
-        let (collections, collection_names) = if feed_group {
-            let set = super::emby::emby_feed_effective_set(&self.app, &self.gui, lib_idx);
-            let folders = root_folder_names(&self.app, lib_idx);
-            let collections = super::collection_command::collections(
-                &self.app,
-                &self.gui,
-                GuiCollectionTarget::EmbyFeed(lib_idx),
-            );
-            (
-                Some(collections),
-                feed_collection_names(set.as_ref(), &folders),
-            )
-        } else {
-            (None, Vec::new())
-        };
         GuiEmbyProjection {
             library_name: self.emby_library_name(lib_idx),
-            collections,
-            collection_names,
-            feed_group,
+            collections: None,
+            collection_names: Vec::new(),
             loading: false,
             failed: false,
             view: GuiLibraryView::Favourites,
@@ -331,10 +300,7 @@ impl GuiCore {
         // (design D6); the date sorts order the same items here, so no
         // fetch backs a sort change.
         if !sort.is_name_sort() {
-            items.sort_by(|left, right| {
-                sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
-                    .then_with(|| left.id.cmp(&right.id))
-            });
+            sort.sort_by_added(&mut items);
         }
         let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
@@ -355,68 +321,9 @@ impl GuiCore {
             library_name: self.emby_library_name(lib_idx),
             collections: None,
             collection_names: Vec::new(),
-            feed_group: false,
             view,
             loading,
             failed,
-            rows,
-            sort: Some(sort_frame),
-            selected,
-            hero,
-            favourites: None,
-        }
-    }
-
-    /// The feed-group mode's projection (row 8.1; gui-collection-dropdown
-    /// design D2, D3, D4): the All-and-folders pill row over the GUI's
-    /// effective set, the checked folders' merged items in the stored date
-    /// order, its `date_added` as the Date column's fact, and no rail, and
-    /// the selected row's Hero. The effective set is the frame's one read —
-    /// the items and the pill names read the set it borrows — and the
-    /// programme lookup's id-to-name map is built once, so a row's programme
-    /// is one hash probe.
-    fn emby_feed_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
-        let set = super::emby::emby_feed_effective_set(&self.app, &self.gui, lib_idx);
-        let folders = root_folder_names(&self.app, lib_idx);
-        let collections = super::collection_command::collections(
-            &self.app,
-            &self.gui,
-            GuiCollectionTarget::EmbyFeed(lib_idx),
-        );
-        let collection_names = feed_collection_names(set.as_ref(), &folders);
-        let programmes: HashMap<&str, &str> =
-            folders.iter().map(|(id, name)| (*id, *name)).collect();
-        let sort_frame = super::list_sort::list_sort_frame(
-            &self.app,
-            &self.gui,
-            GuiSortTarget::Library(lib_idx),
-        );
-        let sort = sort_frame.active;
-        let (items, loading) = feed_items(&self.app, lib_idx, set.as_ref(), sort);
-        let app = &self.app;
-        let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lib_idx));
-        let rows: Vec<GuiEmbyRow> = items
-            .iter()
-            .map(|item| {
-                emby_row(
-                    app,
-                    layout,
-                    item,
-                    programme_of(item, &programmes),
-                    sort.rail_letter(effective_sort_str(item)),
-                )
-            })
-            .collect();
-        let selected = self.emby_selected(lib_idx, &rows);
-        let hero = self.emby_hero_for(lib_idx, selected.as_deref());
-        GuiEmbyProjection {
-            library_name: self.emby_library_name(lib_idx),
-            collections: Some(collections),
-            collection_names,
-            feed_group: true,
-            view: super::library_view::library_view(&self.gui, lib_idx),
-            loading,
-            failed: false,
             rows,
             sort: Some(sort_frame),
             selected,
@@ -495,11 +402,9 @@ pub(in crate::gui_core::gui_library) fn emby_hero(
     }
 }
 
-/// The Emby item a command names (row 8.1): the active list's rows — the
-/// feed-group mode's merged checked-folder items, the root-list store's rows in
-/// plain mode. `None` when no row carries the id, so a stale command plays
-/// nothing. The feed-group arm walks the merged items without the date sort and
-/// clones only the match, so a play names one clone. It reads only the core's
+/// The Emby item a command names (row 8.1): the active list's rows — the feed
+/// tree's cached videos, the root-list store's rows in plain mode. `None` when
+/// no row carries the id, so a stale command plays nothing. It reads only the core's
 /// Emby library state, so it is a core function the Hero's neighbour warm and
 /// the play and select paths reach through the App they already have.
 pub(crate) fn emby_item(
@@ -529,13 +434,7 @@ pub(crate) fn emby_item_member(
             .map(|item| (lib_idx, item));
     }
     if app.is_feed_home_video_library(lib_idx) {
-        let set = super::emby::emby_feed_effective_set(app, gui, lib_idx);
-        let (items, _) = feed_gathered(app, lib_idx, set.as_ref());
-        return items
-            .into_iter()
-            .find(|item| item.id == item_id)
-            .cloned()
-            .map(|item| (lib_idx, item));
+        return feed_tree_item(app, gui, lib_idx, item_id).map(|item| (lib_idx, item));
     }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
@@ -546,6 +445,24 @@ pub(crate) fn emby_item_member(
         .map(|item| (lib_idx, item))
 }
 
+/// The feed-view library's video a command names (change
+/// `homevideos-grouped-tree-view` row 4.2): the item any cached group list
+/// holds — the `All` list and every folder list — or a landed favourites row.
+/// The tree paints each video under its own band, so a video the user opened
+/// one group for resolves wherever its cache entry lives, and the group the
+/// tree has open names no fetch of its own here.
+fn feed_tree_item(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<EmbyItem> {
+    if let Some(item) = super::emby::feed_cached_video(app, lib_idx, item_id) {
+        return Some(item.clone());
+    }
+    super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
+}
+
 /// Whether the selected row paints a Hero (row 8.1): the TUI's own gate
 /// (`hero_item`, `crates/mbv-components/src/emby_library_content.rs`). A folder
 /// paints none, because the Hero describes an item and a folder is a
@@ -553,7 +470,7 @@ pub(crate) fn emby_item_member(
 /// `BoxSet` row — a collection — paints no Hero either. It reads only the
 /// core's Emby library state, so it is a core function the Hero's neighbour
 /// warm reaches through the App it already has.
-fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
+pub(super) fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     if item.is_folder {
         return false;
     }
@@ -585,11 +502,10 @@ fn emby_hero_source(
 }
 
 /// The root listing's folders as borrowed `(id, name)` pairs (row 8.1): the
-/// programme lookup's source, the pill row's catalog, and the checked set's
-/// retention catalog — the listing the group view already holds. Empty while
-/// the listing has not landed. It reads only the core's Emby library state, so
-/// it is a core function the projection and the feed-group collection site
-/// share.
+/// programme lookup's source and the folder bands' catalog — the listing the
+/// group tree already holds. Empty while the listing has not landed. It reads
+/// only the core's Emby library state, so it is a core function the tree
+/// projection reaches through the `App` it already has.
 pub(crate) fn root_folder_names(app: &App, lib_idx: usize) -> Vec<(&str, &str)> {
     app.emby_library_root_level(lib_idx)
         .map(|root| {
@@ -602,116 +518,9 @@ pub(crate) fn root_folder_names(app: &App, lib_idx: usize) -> Vec<(&str, &str)> 
         .unwrap_or_default()
 }
 
-/// The GUI's feed-group list (design D3, D4, D6): the cached items of `set`'s
-/// targets, merged and de-duplicated by item id, and ordered by `sort` — the
-/// article-stripped sort name under the Title sort, else the date added
-/// through the shared date order with undated items last in both orders.
-/// Every sort's last tie-break is the item id. The second value is whether the
-/// list is still landing: the root listing pending, or a target with no cache
-/// entry yet, which is the fetch the ensure step starts. The items are
-/// borrowed from the cache, so a frame clones no item. It reads only the
-/// core's Emby library state, so it is a core function the projection and the
-/// feed-group collection site share.
-pub(crate) fn feed_items<'a>(
-    app: &'a App,
-    lib_idx: usize,
-    set: &GuiCollectionSet,
-    sort: GuiListSort,
-) -> (Vec<&'a EmbyItem>, bool) {
-    let (mut items, landing) = feed_gathered(app, lib_idx, set);
-    if sort.is_name_sort() {
-        items.sort_by_cached_key(|item| {
-            (
-                gui_title_sort_key(effective_sort_str(item)),
-                item.id.clone(),
-            )
-        });
-        return (items, landing);
-    }
-    items.sort_by(|left, right| {
-        sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    (items, landing)
-}
-
-/// The cached items of `set`'s targets, merged and de-duplicated by item id in
-/// the targets' own order, without the date sort — the membership walks read
-/// this form. The second value is whether a target has no cache entry yet,
-/// which is the fetch the ensure step starts, or the root listing is pending.
-pub(crate) fn feed_gathered<'a>(
-    app: &'a App,
-    lib_idx: usize,
-    set: &GuiCollectionSet,
-) -> (Vec<&'a EmbyItem>, bool) {
-    let state = app.emby_library_feed_home_video(lib_idx);
-    let mut items: Vec<&EmbyItem> = Vec::new();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut landing = state.is_none();
-    if let Some(state) = state {
-        match set {
-            GuiCollectionSet::All => {
-                landing |= gather_feed_target(
-                    state.items_for(FeedHomeVideoTarget::All),
-                    &mut seen,
-                    &mut items,
-                );
-            }
-            GuiCollectionSet::Checked(keys) => {
-                for key in keys {
-                    landing |= gather_feed_target(
-                        state.items_for(FeedHomeVideoTarget::Folder(key.as_str())),
-                        &mut seen,
-                        &mut items,
-                    );
-                }
-            }
-        }
-    }
-    (items, landing || emby_root_loading(app, lib_idx))
-}
-
-/// Whether the feed-view library's root listing has not landed yet: the folder
-/// catalog the checked set resolves against.
+/// Whether the feed-view library's root listing has not landed yet: the tree
+/// paints the load line until the listing names its folder bands.
 fn emby_root_loading(app: &App, lib_idx: usize) -> bool {
     app.emby_library_root_level(lib_idx)
         .is_none_or(|root| root.loading)
-}
-
-/// Merge one target's cached items into the de-duplicated gather: the first
-/// occurrence of each item id is the one the list keeps, as the owned merge
-/// did. `true` when the target has no cache entry yet — the fetch the ensure
-/// step starts is owed.
-fn gather_feed_target<'a>(
-    cached: Option<&'a Vec<EmbyItem>>,
-    seen: &mut HashSet<&'a str>,
-    items: &mut Vec<&'a EmbyItem>,
-) -> bool {
-    let Some(cached) = cached else {
-        return true;
-    };
-    for item in cached {
-        if seen.insert(item.id.as_str()) {
-            items.push(item);
-        }
-    }
-    false
-}
-
-/// The checked collection names the list's filter placeholder reads
-/// (design D2, D6): `All`, or the checked folders' names in press order, with
-/// a folder the listing no longer names falling back to its stable id.
-fn feed_collection_names(set: &GuiCollectionSet, folders: &[(&str, &str)]) -> Vec<String> {
-    match set {
-        GuiCollectionSet::All => vec!["All".to_string()],
-        GuiCollectionSet::Checked(keys) => keys
-            .iter()
-            .map(|key| {
-                folders
-                    .iter()
-                    .find(|(folder_id, _)| folder_id == key)
-                    .map_or_else(|| key.clone(), |(_, name)| (*name).to_string())
-            })
-            .collect(),
-    }
 }

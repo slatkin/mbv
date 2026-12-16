@@ -28,6 +28,41 @@ pub(in crate::gui_core) fn child_count_segment(count: usize, noun: &str) -> GuiM
     }
 }
 
+/// A section's child count as its trailing cell, or `None` while it holds no
+/// child.
+pub(super) fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
+    (count > 0).then(|| child_count_segment(count, noun))
+}
+
+/// The gap between two sections: a `Spacer` row, which paints no cell, takes no
+/// press, and opens nothing.
+pub(super) fn spacer_row(key: String) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role: GuiRowRole::Spacer,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: String::new(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+        switch: None,
+    }
+}
+
 /// The Hero's action row (design D5): one control per `(id, label)` pair, in
 /// paint order.
 pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {
@@ -93,6 +128,7 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
+        switch: None,
     }
 }
 

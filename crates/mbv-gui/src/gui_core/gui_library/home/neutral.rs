@@ -54,6 +54,7 @@
 //! | the header band's backdrop | no neutral field: the baked width is the window's pane width, so the Hero mints it |
 //! | the Hero's list band (Home paints none) | `body: None` |
 
+use crate::gui_core::gui_library::neutral_common::spacer_row;
 use std::sync::Arc;
 
 use crate::bridge::frame::hero::{
@@ -160,7 +161,7 @@ fn home_rows(rows: &[GuiHomeRow]) -> Vec<GuiListRowFrame> {
         .enumerate()
         .map(|(index, row)| match row {
             GuiHomeRow::Heading { text } => heading_row(text),
-            GuiHomeRow::Spacer => spacer_row(next_heading(rows, index)),
+            GuiHomeRow::Spacer => spacer_row(format!("home-spacer:{}", next_heading(rows, index))),
             GuiHomeRow::Item(item) => item_row(item),
         })
         .collect()
@@ -201,31 +202,7 @@ fn heading_row(text: &str) -> GuiListRowFrame {
         art: None,
         expandable: false,
         hover_actions: no_actions(),
-    }
-}
-
-/// The gap between two sections: a `Spacer` row that paints no cell, no press,
-/// and no art.
-fn spacer_row(following_heading: &str) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(format!("home-spacer:{following_heading}")),
-        role: GuiRowRole::Spacer,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: String::new(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        hover_actions: no_actions(),
+        switch: None,
     }
 }
 
@@ -258,6 +235,7 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
             actions: item_actions(item),
             toggle: false,
         },
+        switch: None,
     }
 }
 

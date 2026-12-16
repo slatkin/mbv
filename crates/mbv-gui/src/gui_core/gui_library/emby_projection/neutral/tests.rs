@@ -16,7 +16,6 @@ use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
-use crate::gui_core::ALL_KEY;
 use crate::gui_core::test_support::gui_emby_select;
 
 const LIB_ID: &str = "lib-mixed";
@@ -144,32 +143,38 @@ fn the_same_item_carries_the_same_play_mark_in_the_plain_and_favourites_lists() 
     );
 }
 
-/// Contract (user requirement, one view dropdown): the home-video library's
-/// header carries one dropdown — the collection selector's own frame — whose
-/// entries are All, every category the library lists, and Favourites.
+/// Contract (change `homevideos-grouped-tree-view` design D2): the home-video
+/// library paints a tree, so its header offers no dropdown, no sort, no List
+/// layout, and no column — the bands and the filter field are the whole
+/// control set.
 #[test]
-fn the_home_video_header_carries_one_dropdown_over_categories_and_favourites() {
+fn the_home_video_tree_header_offers_no_dropdown() {
     let _guard = TestStateDirGuard::new();
     let mut app = home_video_app(&[("f-1", "Channel 1"), ("f-2", "Channel 2")], Vec::new());
 
     let frame = section_of(&mut app);
-    let choices = &frame.list.header.choices;
+    let header = &frame.list.header;
 
-    assert_eq!(choices.len(), 1, "the header mints one dropdown");
     assert_eq!(
-        choices[0].id.as_str(),
-        COLLECTIONS_CHOICE_ID,
-        "the one dropdown is the frame the core resolves"
+        frame.list.shape,
+        GuiListShape::Tree,
+        "a feed-view library paints a tree"
     );
-    let keys: Vec<&str> = choices[0]
-        .entries
-        .iter()
-        .map(|entry| entry.key.as_str())
-        .collect();
+    assert!(
+        header.choices.is_empty(),
+        "the tree carries no collection dropdown"
+    );
+    assert!(
+        header.sort.is_none() && header.layout.is_none() && header.columns.is_empty(),
+        "the tree offers no sort, no List layout, and no column"
+    );
     assert_eq!(
-        keys,
-        [ALL_KEY, "f-1", "f-2", "favourites"],
-        "the dropdown offers All, every category, and Favourites"
+        header
+            .filter
+            .as_ref()
+            .map(|filter| filter.placeholder.as_str()),
+        Some("Filter videos"),
+        "the filter field names the videos it narrows"
     );
 }
 
@@ -234,42 +239,40 @@ fn the_plain_rows_fill_the_year_runtime_and_genre_columns() {
     );
 }
 
-/// Contract (gui-library-first-layout design D8): the feed-group mode names the
-/// Date and Runtime columns, fills the date from the item's `date_added`
-/// (Emby `DateCreated`, the same field the list sorts by) rather than
-/// `production_year`, and keeps the programme (root folder) as the row's
-/// subtitle.
+/// Contract (change `homevideos-grouped-tree-view` design D2): a tree video row
+/// carries no Fact column. Its `date_added` rides the trailing trail as a date
+/// rather than a column, and the programme (root folder) stays under the title.
 #[test]
-fn the_feed_group_rows_fill_the_date_and_runtime_columns() {
+fn the_feed_tree_rows_trail_their_date_added() {
     let _guard = TestStateDirGuard::new();
     let mut clip = movie("v-1", "A Clip", 2020);
     clip.item_type = "Video".into();
-    clip.date_added = "2026-09-21T19:39:41.0000000Z".into();
-    clip.runtime_ticks = 900 * mbv_emby_model::TICKS_PER_SECOND;
+    clip.date_added = crate::gui_core::test_support::date_added_secs_ago(0);
     clip.parent_id = "f-1".into();
     let mut app = home_video_app(&[("f-1", "Channel 1")], vec![clip]);
 
     let frame = section_of(&mut app);
+    let painted = row(&frame.list, "emby-feed-incoming:v-1");
 
-    assert_eq!(
-        frame.list.header.columns,
-        [GuiFactColumn::Date, GuiFactColumn::Runtime],
-        "the feed-group list names the date and runtime columns"
+    assert!(
+        painted.columns.is_empty(),
+        "a tree row carries no Fact column"
     );
-    let painted = row(&frame.list, "v-1");
+    let trail = painted
+        .cells
+        .trailing
+        .as_ref()
+        .expect("the row trails its date added");
     assert_eq!(
-        column_texts(painted),
-        [Some("21 Sep"), Some("15:00")],
-        "date_added fills the date column and the runtime the next"
+        trail.kind,
+        GuiMetaKindFrame::Date,
+        "the trail paints as a date"
     );
+    assert!(!trail.text.is_empty(), "the trail names the day added");
     assert_eq!(
         painted.cells.subtitle.as_deref(),
         Some("Channel 1"),
         "the programme stays under the title"
-    );
-    assert!(
-        painted.cells.trailing.is_none(),
-        "the date no longer rides the trailing text"
     );
 }
 

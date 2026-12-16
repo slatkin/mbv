@@ -11,7 +11,6 @@ use std::collections::HashSet;
 
 use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
 use super::aggregate;
@@ -292,10 +291,7 @@ impl GuiCore {
         if sort.is_name_sort() {
             sort_union_by_name(&mut items);
         } else {
-            items.sort_by(|left, right| {
-                sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
-                    .then_with(|| left.id.cmp(&right.id))
-            });
+            sort.sort_by_added(&mut items);
         }
         let app = &self.app;
         let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lead));
@@ -326,7 +322,6 @@ impl GuiCore {
                 .unwrap_or_default(),
             collections: Some(collections),
             collection_names,
-            feed_group: false,
             view: super::library_view::library_view(&self.gui, lead),
             loading,
             failed,

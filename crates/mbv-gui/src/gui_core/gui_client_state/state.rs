@@ -17,17 +17,18 @@ use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
-    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyLibrarySelection,
-    GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId, GuiLibraryView,
-    GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore,
-    GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
+    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
+    GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
+    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMusicArtistPagePick,
+    GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection,
+    GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
 use mbv_client_core::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use mbv_config::TabIdentity;
 use mbv_feed::FeedPlatform;
-use mbv_ui_model::feed::FeedHomeVideoSelection;
+use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
 
 /// The canvas panel's two toggles: `z` collapses the panel to its rail, and
 /// `q` folds the expanded panel's queue to its one-line summary. The Client
@@ -204,23 +205,28 @@ pub struct GuiClientState {
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
-    /// `emby_feed_sets`.
+    /// `emby_feed_open_groups`.
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
-    /// The Emby collection selection, by library index.
-    pub(crate) emby_feed_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
+    /// The tree group a feed-view Emby library has open, by library
+    /// index (change `homevideos-grouped-tree-view` design D5): the tree's one
+    /// open category band, and `None` after the user closed every group. A
+    /// library with no entry shows every group closed, which is how the tree
+    /// opens.
+    pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
+    /// The rolling window a feed-view Emby library's `Incoming` group covers,
+    /// by destination identity (change `homevideos-grouped-tree-view` design
+    /// D3, D6), as the sorts are stored: the seven-day window for a destination
+    /// with no entry.
+    pub(crate) emby_feed_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
     /// A non-Music aggregate destination's checked member libraries, by lead
     /// library index (change `aggregate-libraries` design D4). Distinct from
-    /// `emby_feed_sets` (a feed-view library's folders), so a membership
-    /// change clears it without touching another destination's selection.
+    /// `emby_feed_open_groups` (a feed-view library's open group), so a
+    /// membership change clears it without touching another destination's
+    /// selection.
     pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The feed-group targets one library's refresh wants, in paint order
-    /// (gui-list-header-buttons design D7a): the queue the selection step
-    /// takes its next fetch from, so a refresh refetches the targets the
-    /// destination paints instead of clearing the shared cache. A target
-    /// leaves the queue when its fetch starts, and on its landing or its
-    /// failure.
-    pub(crate) emby_feed_refresh_targets:
-        std::collections::HashMap<usize, Vec<FeedHomeVideoSelection>>,
+    /// The one target each library's Refresh asked for, until its fetch
+    /// starts, lands, or fails (gui-list-header-buttons design D7a).
+    pub(crate) emby_feed_refresh_targets: std::collections::HashMap<usize, FeedHomeVideoSelection>,
     /// The Emby library's root items, by library index.
     pub(crate) emby_roots: std::collections::HashMap<usize, GuiEmbyRootItems>,
     /// The libraries whose root-list refetch is in flight (gui-list-header-
@@ -368,7 +374,8 @@ impl GuiClientState {
             favourites_picks: std::collections::HashMap::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
-            emby_feed_sets: std::collections::HashMap::new(),
+            emby_feed_open_groups: std::collections::HashMap::new(),
+            emby_feed_windows: Vec::new(),
             emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),
@@ -457,11 +464,7 @@ impl GuiClientState {
             // cache miss can fetch it again.
             ClientLibraryEffect::FeedTargetLanded { lib_idx, selection } => {
                 self.drop_feed_refresh_target(lib_idx, &selection);
-                if let Some(claim) = self
-                    .emby_libs
-                    .get_mut(&lib_idx)
-                    .and_then(|stored| stored.feed_claim.as_mut())
-                {
+                if let Some(claim) = self.feed_claim_mut(lib_idx) {
                     claim.failed.remove(&selection);
                 }
             }
@@ -469,31 +472,29 @@ impl GuiClientState {
             // until a user press clears it and no repaint retries it.
             ClientLibraryEffect::FeedTargetFailed { lib_idx, selection } => {
                 self.drop_feed_refresh_target(lib_idx, &selection);
-                if let Some(claim) = self
-                    .emby_libs
-                    .get_mut(&lib_idx)
-                    .and_then(|stored| stored.feed_claim.as_mut())
-                {
+                if let Some(claim) = self.feed_claim_mut(lib_idx) {
                     claim.failed.insert(selection);
                 }
             }
         }
     }
 
-    /// Drop `selection` from `lib_idx`'s feed-group refresh queue (design
-    /// D7a): a target's landing, its failure, or the start of its fetch ends
-    /// the refresh's interest in it, so the queue never refetches what already
-    /// arrived or is already running. An emptied queue leaves no entry behind.
+    /// The GUI's claim on `lib_idx`'s fetched results, for a write.
+    pub(crate) fn feed_claim_mut(&mut self, lib_idx: usize) -> Option<&mut GuiEmbyFeedClaim> {
+        self.emby_libs
+            .get_mut(&lib_idx)
+            .and_then(|stored| stored.feed_claim.as_mut())
+    }
+
+    /// Drop `lib_idx`'s refresh target if it is `selection` (design D7a): the
+    /// target's landing, its failure, or the start of its fetch ends the
+    /// refresh's interest in it.
     pub(crate) fn drop_feed_refresh_target(
         &mut self,
         lib_idx: usize,
         selection: &FeedHomeVideoSelection,
     ) {
-        let Some(queue) = self.emby_feed_refresh_targets.get_mut(&lib_idx) else {
-            return;
-        };
-        queue.retain(|queued| queued != selection);
-        if queue.is_empty() {
+        if self.emby_feed_refresh_targets.get(&lib_idx) == Some(selection) {
             self.emby_feed_refresh_targets.remove(&lib_idx);
         }
     }

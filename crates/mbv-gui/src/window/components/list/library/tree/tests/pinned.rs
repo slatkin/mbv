@@ -1,7 +1,8 @@
 //! Headless tests of TREE's pinned band (`tree-accordion-library-roots` design
 //! D3, D4): the pure walk that names the rows a scrolled tree keeps at its top,
 //! and the band a tree paints from it — the pinned row's painted title, the wheel
-//! it handles itself, and the press that closes its node and scrolls it home.
+//! it handles itself, and the press that closes its node and scrolls it home —
+//! or, on a collection band, keeps the category open and scrolls it home.
 //! The walk's cases read the cached rows and their layout; the band's mount the
 //! level over a laid-out document and dispatch real Blitz events, so no window
 //! opens, nothing sleeps, and the acts land in a channel, never in a core.
@@ -25,7 +26,8 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiRowKey, GuiRowRole,
+    GuiChoiceKey, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListRowFrame, GuiRowKey,
+    GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
 };
 use crate::bridge::intent::GuiListAct;
 use crate::core_thread::CoreInput;
@@ -170,6 +172,60 @@ fn band_frame() -> GuiListFrame {
     tree_frame(rows)
 }
 
+/// The collection the switch cases own: the depth-0 band their frame paints.
+pub(super) const BAND_CATEGORY: &str = "Jazz";
+
+/// The window the switch cases' band marks chosen.
+const ACTIVE_CHOICE: &str = "7d";
+
+/// The window the switch cases press: the option beside the chosen one, so the
+/// press names a change rather than the state the row already holds.
+pub(super) const PRESSED_CHOICE: &str = "14d";
+
+/// A collection band row of `name` offering the inline switch `7d` / `14d` /
+/// `30d`, `active` chosen (change `homevideos-grouped-tree-view` design D4).
+fn switch_row(name: &str, active: &str) -> GuiListRowFrame {
+    let mut row = role_row(name, GuiRowRole::Collection, 0, true);
+    row.switch = Some(GuiRowSwitchFrame {
+        label: name.to_owned(),
+        options: [ACTIVE_CHOICE, PRESSED_CHOICE, "30d"]
+            .into_iter()
+            .map(|window| GuiRowSwitchOptionFrame {
+                key: GuiChoiceKey::new(window),
+                label: window.to_uppercase(),
+                active: window == active,
+            })
+            .collect(),
+    });
+    row
+}
+
+/// The tree the switch cases paint: the open collection band offering the inline
+/// switch over thirty video rows, so a scroll past the band's own row pins it and
+/// leaves only its rows in view.
+pub(super) fn category_frame() -> GuiListFrame {
+    let mut rows = vec![switch_row(BAND_CATEGORY, ACTIVE_CHOICE)];
+    rows.extend(
+        (0..30).map(|index| role_row(&format!("clip-{index}"), GuiRowRole::Leaf, 1, false)),
+    );
+    tree_frame(rows)
+}
+
+/// The acts a band's press reaches: the `Toggle`s and `RowChoice`s in `acts`, as
+/// the tree sent them. The mounted tree's own layout sends view reports too, and
+/// a band's press never reaches those.
+pub(super) fn press_acts(acts: Vec<GuiListAct>) -> Vec<GuiListAct> {
+    acts.into_iter()
+        .filter(|act| matches!(act, GuiListAct::Toggle(..) | GuiListAct::RowChoice(..)))
+        .collect()
+}
+
+/// The selector the switch cases press: the option `window` painted inside the
+/// pinned band, not the band's own row in the list it stands in for.
+fn switch_option(window: &str) -> String {
+    format!("[data-tree-pinned-band] [data-row-switch-option=\"{window}\"]")
+}
+
 /// The second root the box case paints below the band fixture's rows: a depth-0
 /// row the list keeps painting while the band pins the open root above it, and
 /// therefore the row a pinned row is compared against.
@@ -271,7 +327,7 @@ const TREE_FIXTURE_CSS: &str = concat!(
 
 /// A mounted Library tree over a laid-out headless document, with its list states
 /// and the acts that reached the core.
-struct PaintedTree {
+pub(super) struct PaintedTree {
     /// The laid-out document the tree painted in.
     doc: DioxusDocument,
     /// The window's list map the tree reads and writes.
@@ -282,11 +338,12 @@ struct PaintedTree {
 
 /// The mounted tree, laid out with its scroller measured.
 fn painted_tree() -> PaintedTree {
-    painted_tree_of(band_frame())
+    painted_tree_of(band_frame(), key(BAND_ROOT))
 }
 
-/// The mounted tree over `frame`, laid out with its scroller measured.
-fn painted_tree_of(frame: GuiListFrame) -> PaintedTree {
+/// The mounted tree over `frame`, with `open` opened once and laid out with its
+/// scroller measured.
+pub(super) fn painted_tree_of(frame: GuiListFrame, open: GuiRowKey) -> PaintedTree {
     let handles = Rc::new(RefCell::new(None));
     let (core, received) = mpsc::channel();
     let mut doc = DioxusDocument::new(
@@ -294,7 +351,7 @@ fn painted_tree_of(frame: GuiListFrame) -> PaintedTree {
             tree_app,
             TreeProps {
                 frame,
-                open: key(BAND_ROOT),
+                open,
                 handles: Rc::clone(&handles),
                 core,
             },
@@ -324,17 +381,17 @@ fn painted_tree_of(frame: GuiListFrame) -> PaintedTree {
 impl PaintedTree {
     /// Wheel `lines` lines over the tree's scroller, as the window's wheel does: a
     /// negative count scrolls the list down, which is the way Blitz reads a wheel.
-    fn scroll(&mut self, lines: f64) {
+    pub(super) fn scroll(&mut self, lines: f64) {
         self.doc.wheel_over("data-list-viewport", lines);
     }
 
     /// The offset the list's scroll store holds.
-    fn offset(&self) -> f32 {
+    pub(super) fn offset(&self) -> f32 {
         self.states.scroll(&list_id()).scroll_top
     }
 
     /// The titles of the rows the band paints, in paint order.
-    fn pinned(&self) -> Vec<String> {
+    pub(super) fn pinned(&self) -> Vec<String> {
         attribute_values(&self.doc, "data-tree-pinned")
     }
 
@@ -366,7 +423,7 @@ impl PaintedTree {
     }
 
     /// One press and release on the box `selector` names.
-    fn click(&mut self, selector: &str) {
+    pub(super) fn click(&mut self, selector: &str) {
         let node = self
             .doc
             .inner()
@@ -390,7 +447,7 @@ impl PaintedTree {
     }
 
     /// The acts the tree sent to the core, in order.
-    fn sent(&self) -> Vec<GuiListAct> {
+    pub(super) fn sent(&self) -> Vec<GuiListAct> {
         self.core
             .try_iter()
             .filter_map(|input| match input {
@@ -409,7 +466,7 @@ impl PaintedTree {
 #[case::a_list_with_no_rail(false)]
 #[case::a_list_beside_the_letter_rail(true)]
 fn a_pinned_row_paints_in_its_list_row_s_box(#[case] lettered: bool) {
-    let mut tree = painted_tree_of(box_frame(lettered));
+    let mut tree = painted_tree_of(box_frame(lettered), key(BAND_ROOT));
     tree.scroll(-6.0);
 
     let (pinned_left, pinned_width) = tree.horizontal_box("[data-tree-pinned]");
@@ -493,4 +550,68 @@ fn a_press_on_a_pinned_row_closes_its_node_and_scrolls_it_home() {
         0.0,
         "the press did not scroll the row under its ancestors' pinned rows"
     );
+}
+
+/// Contract (change `homevideos-grouped-tree-view` design D4): a press on a
+/// pinned collection band keeps its category open and scrolls the band's own row
+/// back under the pinned headers, so the category the band heads stays where the
+/// press lands. It sends no `Toggle` — the close is a non-category row's — and no
+/// `Press`, so nothing is picked.
+#[test]
+fn a_press_on_a_pinned_collection_band_keeps_it_open_and_scrolls_it_home() {
+    let mut tree = painted_tree_of(category_frame(), key(BAND_CATEGORY));
+    tree.scroll(-6.0);
+    assert_eq!(
+        tree.pinned(),
+        vec![BAND_CATEGORY.to_owned()],
+        "the band did not pin the open collection"
+    );
+
+    tree.click("[data-tree-pinned] button");
+
+    let acts = tree.sent();
+    assert!(
+        !acts.iter().any(|act| matches!(act, GuiListAct::Toggle(..))),
+        "the press closed the category: {acts:?}"
+    );
+    assert!(
+        !acts.iter().any(|act| matches!(act, GuiListAct::Press(_))),
+        "the press picked the row: {acts:?}"
+    );
+    assert!(
+        tree.states
+            .state(&list_id())
+            .open
+            .contains(&key(BAND_CATEGORY)),
+        "the press dropped the category's open entry"
+    );
+    assert_eq!(
+        tree.offset(),
+        0.0,
+        "the press did not scroll the band's own row back under the pinned headers"
+    );
+}
+
+/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a press
+/// on a pinned band's inline switch option sends that option's `RowChoice` alone
+/// — no `Toggle` — and leaves the list's scroll where it was, so a choice never
+/// closes or moves the band it sits on.
+#[test]
+fn a_press_on_a_pinned_switch_option_sends_its_choice_alone() {
+    let mut tree = painted_tree_of(category_frame(), key(BAND_CATEGORY));
+    tree.scroll(-6.0);
+    let held = tree.offset();
+    assert!(held > 0.0, "the fixture's scroll did not pin the band");
+
+    tree.click(&switch_option(PRESSED_CHOICE));
+
+    assert_eq!(
+        press_acts(tree.sent()),
+        vec![GuiListAct::RowChoice(
+            key(BAND_CATEGORY),
+            GuiChoiceKey::new(PRESSED_CHOICE)
+        )],
+        "the option's press sent more than its own choice"
+    );
+    assert_eq!(tree.offset(), held, "the choice moved the list");
 }

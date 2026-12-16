@@ -1,24 +1,18 @@
 //! The GUI launch file's tests: one save and restart round trip per
 //! collection dropdown, each destination's list sort and List layout, and the
 //! stale-id fallback to All. The Music entry's own tests live in the `music`
-//! child module, because the destination paints no dropdown.
+//! child module, because the destination paints no dropdown, and a feed-view
+//! `homevideos` library's open band and `Incoming` window in the `feed` one.
 
 use super::*;
 use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
+mod feed;
 mod music;
 
 const FEED_A: &str = "https://example.test/a";
 const FEED_B: &str = "https://example.test/b";
-
-/// A folder row of the feed-view library's root listing in the launch fixture.
-fn folder_item(id: &str, name: &str) -> mbv_emby_model::EmbyItem {
-    let mut item = make_item(name, "Folder");
-    item.id = id.to_string();
-    item.is_folder = true;
-    item
-}
 
 /// A stub `App` with the active destination and landed catalog of one
 /// collection dropdown: the saved selection's own identities, and no fetch
@@ -36,30 +30,6 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
             let mut app = make_app_stub();
             app.seed_gui_feeds_for_test(&[("Feed A", FEED_A), ("Feed B", FEED_B)]);
             app.seed_active_tab_for_test(TabSelection::Feeds);
-            app
-        }
-        GuiCollectionTarget::EmbyFeed(_) => {
-            let mut app = make_app_stub();
-            let mut config = app.config_for_test(|config| config.clone());
-            config.server_url = "http://127.0.0.1:1".into();
-            install_test_emby(&mut app, config);
-            app.config_for_test(|config| config.feed_view_libraries = vec!["youtube".into()]);
-            app.disconnect_emby_client_for_test();
-            let mut library = make_item("YouTube", "CollectionFolder");
-            library.id = "lib-feed".into();
-            library.collection_type = "homevideos".into();
-            library.is_folder = true;
-            let mut tab = LibraryTab::new(library);
-            tab.nav_stack.push(level(
-                "lib-feed",
-                "YouTube",
-                vec![
-                    folder_item("folder-a", "Folder A"),
-                    folder_item("folder-b", "Folder B"),
-                ],
-            ));
-            app.push_library_for_test(tab);
-            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
             app
         }
         GuiCollectionTarget::EmbyLibraries(_) => {
@@ -89,9 +59,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
         GuiCollectionTarget::Feeds => {
             state.feeds_selection.selection = selection;
         }
-        GuiCollectionTarget::EmbyFeed(lib_idx) => {
-            state.emby_feed_sets.insert(*lib_idx, selection);
-        }
         GuiCollectionTarget::EmbyLibraries(lib_idx) => {
             state.emby_library_sets.insert(*lib_idx, selection);
         }
@@ -110,12 +77,6 @@ fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiColl
             .set
             .clone(),
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
-        GuiCollectionTarget::EmbyFeed(lib_idx) => state
-            .emby_feed_sets
-            .get(lib_idx)
-            .expect("the set was restored")
-            .set
-            .clone(),
         GuiCollectionTarget::EmbyLibraries(lib_idx) => state
             .emby_library_sets
             .get(lib_idx)
@@ -146,11 +107,6 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
     GuiCollectionTarget::Feeds,
     &[FEED_B, FEED_A],
     Some((GuiSortTarget::Feeds, GuiListSort::Oldest))
-)]
-#[case::emby_feed(
-    GuiCollectionTarget::EmbyFeed(0),
-    &["folder-b", "folder-a"],
-    Some((GuiSortTarget::Library(0), GuiListSort::Oldest))
 )]
 fn a_saved_checked_set_restores_as_saved(
     #[case] target: GuiCollectionTarget,
@@ -219,6 +175,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
+        feed_incoming_windows: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -268,6 +225,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
+        feed_incoming_windows: Vec::new(),
     };
 
     assert!(
@@ -391,6 +349,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
+        feed_incoming_windows: Vec::new(),
     };
 
     assert_eq!(
@@ -434,6 +393,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
+        feed_incoming_windows: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
