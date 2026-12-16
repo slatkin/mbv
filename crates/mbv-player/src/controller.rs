@@ -208,6 +208,17 @@ impl Player {
         }
     }
 
+    /// Returns a cloneable handle for fetching stage artwork using this
+    /// Player's live Service credentials (including Queue credentials).
+    #[must_use]
+    pub fn artwork_handle(&self) -> crate::PlayerArtworkHandle {
+        crate::PlayerArtworkHandle::new(
+            Arc::clone(&self.credentials),
+            Arc::clone(&self.audiobookshelf_context),
+            Arc::clone(&self.subsonic_context),
+        )
+    }
+
     /// Sets the video cache budgets projected on every run for this Player's lifetime.
     #[must_use]
     pub fn with_video_cache(mut self, forward_mb: u32, back_mb: u32) -> Self {

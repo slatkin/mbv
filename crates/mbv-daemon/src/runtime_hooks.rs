@@ -1,6 +1,59 @@
 //! Runtime hooks and output hooks a daemon host supplies.
 
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
+
+use mbv_queue::{PlaybackQueue, QueueItem, QueueSlotId};
+
+type SharedQueueArtworkSource = (
+    Arc<Mutex<PlaybackQueue>>,
+    Arc<Mutex<Option<QueueSlotId>>>,
+    Arc<Mutex<Option<QueueSlotId>>>,
+);
+
+/// Cloneable handle for fetching raw stage artwork bytes for the active (or
+/// specified) queue slot using the daemon's live Service credentials.
+#[derive(Clone, Debug)]
+pub struct DaemonArtworkHandle {
+    player: mbv_player::PlayerArtworkHandle,
+    queue: Arc<Mutex<Option<SharedQueueArtworkSource>>>,
+}
+
+impl DaemonArtworkHandle {
+    pub(crate) fn new(player: mbv_player::PlayerArtworkHandle) -> Self {
+        Self {
+            player,
+            queue: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub(crate) fn attach_queue(&self, shared: &crate::SharedQueueState) {
+        *self.queue.lock().unwrap() = Some((
+            Arc::clone(&shared.queue),
+            Arc::clone(&shared.observed_active_slot),
+            Arc::clone(&shared.start_slot),
+        ));
+    }
+
+    /// Fetches stage artwork bytes for `slot_id` (or the active slot when
+    /// `None`). Releases all queue locks before performing any I/O.
+    #[must_use]
+    pub fn fetch_slot_artwork(&self, slot_id: Option<QueueSlotId>) -> Option<Vec<u8>> {
+        let item = self.resolve_item(slot_id)?;
+        self.player.fetch_for_item(&item)
+    }
+
+    fn resolve_item(&self, slot_id: Option<QueueSlotId>) -> Option<QueueItem> {
+        let (queue, observed, start) = self.queue.lock().ok()?.clone()?;
+        let target_id = slot_id
+            .or_else(|| *observed.lock().ok()?)
+            .or_else(|| *start.lock().ok()?);
+        let queue = queue.lock().ok()?;
+        let slot = target_id
+            .and_then(|id| queue.slots().iter().find(|slot| slot.slot_id == id))
+            .or_else(|| queue.active_slot())?;
+        Some(slot.item.clone())
+    }
+}
 
 /// Which GUI window the window launch machine starts (tray-pin-swap design
 /// D5, as amended: the TUI Pin swap is removed). The launch machine starts
@@ -34,6 +87,9 @@ pub struct DaemonPlayerHandle {
     /// applied or the Tray's own toggle lands. The Tray reads it to label
     /// its Connect and Disconnect Snapclient item.
     pub snapclient_tray: std::sync::Arc<mbv_ctrl::SnapclientTrayCell>,
+    /// Stage artwork fetcher backed by the daemon's live queue and Service
+    /// credentials (including Queue credentials for ABS and Subsonic).
+    pub artwork: DaemonArtworkHandle,
 }
 
 type OnPlayerReady = Box<dyn FnOnce(DaemonPlayerHandle)>;

@@ -169,7 +169,9 @@ private fun MbvApp(
     val activeSlotId by ctrlClient.activeSlotId.collectAsState()
     val connectionState by ctrlClient.connectionState.collectAsState()
     val isActive = activeSlotId != null || (status?.active ?: false)
-    val videoActive = isActive && (status?.videoHeight ?: 0L) > 0L
+    val videoActive = isActive &&
+        (status?.videoHeight ?: 0L) > 0L &&
+        !(status?.videoIsImage ?: false)
     val keepScreenOn = videoActive && !(status?.paused ?: false)
 
     DisposableEffect(keepScreenOn) {
@@ -193,7 +195,11 @@ private fun MbvApp(
             modifier = Modifier.fillMaxSize(),
         )
         if (isActive) {
-            PlaybackScreen(status = status, modifier = Modifier.fillMaxSize())
+            PlaybackScreen(
+                status = status,
+                activeSlotId = activeSlotId,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             NavigationDrawer(
                 drawerState = drawerState,

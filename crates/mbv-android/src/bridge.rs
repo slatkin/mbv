@@ -7,7 +7,8 @@
 
 use jni::EnvUnowned;
 use jni::errors::{Error, ThrowRuntimeExAndDefault};
-use jni::objects::{JClass, JString};
+use jni::objects::{JByteArray, JClass, JString};
+use jni::sys::jlong;
 
 use crate::daemon::{StartSpec, shared};
 use crate::error::BridgeError;
@@ -87,6 +88,25 @@ pub extern "system" fn Java_io_github_slatkin_mbv_MbvBridge_configJson<'local>(
     let outcome = unowned.with_env(|env| -> Result<JString<'local>, Error> {
         let request = request.try_to_string(env)?;
         JString::from_str(env, config_json(&request))
+    });
+    outcome.resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `MbvBridge.activeArtworkBytes(slotId)`: fetches stage artwork bytes for the
+/// given slot (or the active slot when `slotId <= 0`), returning `null` when no
+/// artwork is available.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_slatkin_mbv_MbvBridge_activeArtworkBytes<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    slot_id: jlong,
+) -> JByteArray<'local> {
+    let outcome = unowned.with_env(|env| -> Result<JByteArray<'local>, Error> {
+        let slot = u64::try_from(slot_id).ok().filter(|id| *id > 0);
+        match shared().fetch_artwork(slot) {
+            Some(bytes) => env.byte_array_from_slice(&bytes),
+            None => Ok(JByteArray::default()),
+        }
     });
     outcome.resolve::<ThrowRuntimeExAndDefault>()
 }

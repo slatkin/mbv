@@ -96,6 +96,7 @@ struct DaemonStarted {
     emby_session_output: bool,
     /// Reports startup listener readiness once, before the event loop runs.
     on_started: Box<dyn FnOnce(Result<(), String>)>,
+    artwork: crate::DaemonArtworkHandle,
 }
 
 fn spawn_queue_persistence_worker(
@@ -273,11 +274,13 @@ fn start_daemon(
     // updates it in place (add-snapcast-service D11/D12). A disabled Snapcast
     // reads off (per-source-settings-pages D9).
     let snapclient_tray = snapclient_tray_cell(&config);
+    let artwork = crate::DaemonArtworkHandle::new(player.artwork_handle());
     (hooks.on_player_ready)(DaemonPlayerHandle {
         status: player_status,
         transport_tx,
         attached_clients: Arc::clone(&attached_clients),
         snapclient_tray: Arc::clone(&snapclient_tray),
+        artwork: artwork.clone(),
     });
 
     // Tray ownership lives in the loop (design D4): one startup reconcile in
@@ -335,6 +338,7 @@ fn start_daemon(
         cast_connector,
         emby_session_output,
         on_started,
+        artwork,
     })
 }
 
@@ -686,8 +690,10 @@ fn run_with_owner_outputs(
         cast_connector,
         emby_session_output,
         on_started,
+        artwork,
     } = started;
     let (owner, shared_queue) = initialize_queue(role, &player);
+    artwork.attach_queue(&shared_queue);
     let caps = crate::DaemonHelloCaps {
         audio_only,
         playback_output: cast_connector.is_some(),

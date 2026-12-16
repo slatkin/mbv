@@ -27,6 +27,7 @@ fn launched() -> Launched {
             services: vec!["emby".to_string()],
         },
         shutdown: DaemonShutdown::new(),
+        artwork: None,
         thread: std::thread::spawn(|| {}),
     }
 }

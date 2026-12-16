@@ -35,4 +35,11 @@ object MbvBridge {
 
     /** The Emby settings snapshot after the request applied, or the error envelope. */
     external fun configJson(requestJson: String): String
+
+    /**
+     * Fetches raw stage artwork bytes for [slotId] (or the active slot when
+     * `slotId <= 0`) using the embedded daemon's live Service credentials, or
+     * returns `null` when no artwork is available.
+     */
+    external fun activeArtworkBytes(slotId: Long): ByteArray?
 }

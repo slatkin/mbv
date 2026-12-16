@@ -102,6 +102,16 @@ impl AudiobookshelfPlayerContext {
     pub const fn generation(&self) -> SetupGeneration {
         self.generation
     }
+
+    #[must_use]
+    pub(crate) fn server_url(&self) -> &str {
+        &self.setup.server_url
+    }
+
+    #[must_use]
+    pub(crate) fn credential(&self) -> &str {
+        &self.credential
+    }
 }
 
 /// In-process Subsonic access owned by a Player (change `add-subsonic-service`,
@@ -162,6 +172,11 @@ impl SubsonicPlayerContext {
     #[must_use]
     pub(crate) fn rejection_hook(&self) -> Option<&crate::ScrobbleRejectionHook> {
         self.rejection_hook.as_ref()
+    }
+
+    #[must_use]
+    pub(crate) fn server_url(&self) -> &str {
+        &self.setup.server_url
     }
 
     /// The client a track's stream and scrobble requests go through, built from

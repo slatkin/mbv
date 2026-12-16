@@ -10,7 +10,10 @@ use std::sync::mpsc;
 use std::sync::{Mutex, Once, OnceLock};
 use std::thread::JoinHandle;
 
-use mbv_daemon::{DaemonRole, DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext};
+use mbv_daemon::{
+    DaemonArtworkHandle, DaemonRole, DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext,
+};
+use mbv_queue::QueueSlotId;
 
 use crate::error::BridgeError;
 
@@ -96,9 +99,10 @@ impl DaemonStatus {
     }
 }
 
-/// One started daemon: its stop trigger and the thread running it.
+/// One started daemon: its stop trigger, artwork handle, and thread.
 struct Daemon {
     shutdown: DaemonShutdown,
+    artwork: Option<DaemonArtworkHandle>,
     thread: JoinHandle<()>,
 }
 
@@ -132,6 +136,18 @@ impl DaemonHost {
     /// The status the app reads, without starting or stopping anything.
     pub(crate) fn status(&self) -> DaemonStatus {
         self.lock().status.clone()
+    }
+
+    /// Fetches raw stage artwork bytes for `slot_id` (or the active slot when
+    /// `None`) using the running embedded daemon's live queue and Service
+    /// credentials.
+    pub(crate) fn fetch_artwork(&self, slot_id: Option<u64>) -> Option<Vec<u8>> {
+        let artwork = self
+            .lock()
+            .daemon
+            .as_ref()
+            .and_then(|daemon| daemon.artwork.clone())?;
+        artwork.fetch_slot_artwork(slot_id.map(QueueSlotId::from_raw))
     }
 
     /// Starts the daemon; a second call reports the running daemon unchanged.
@@ -184,6 +200,7 @@ impl DaemonHost {
         state.status = launched.status.clone();
         state.daemon = Some(Daemon {
             shutdown: launched.shutdown,
+            artwork: launched.artwork,
             thread: launched.thread,
         });
         Ok(launched.status)
@@ -198,6 +215,7 @@ impl DaemonHost {
 struct Launched {
     status: DaemonStatus,
     shutdown: DaemonShutdown,
+    artwork: Option<DaemonArtworkHandle>,
     thread: JoinHandle<()>,
 }
 
@@ -290,6 +308,7 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
     startup.external_mpv_ipc = Some(PathBuf::from(&spec.mpv_socket));
     startup.shutdown = Some(shutdown.clone());
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    let (artwork_tx, artwork_rx) = mpsc::channel::<DaemonArtworkHandle>();
     let thread = std::thread::Builder::new()
         .name("mbvd".to_string())
         .spawn(move || {
@@ -297,6 +316,9 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
             let mut hooks = DaemonRuntimeHooks::headless(
                 "the Android app has no desktop session to open a window in",
             );
+            hooks.on_player_ready = Box::new(move |handle| {
+                let _ = artwork_tx.send(handle.artwork);
+            });
             hooks.on_started = Box::new(move |result| {
                 let _ = started_tx.send(result);
             });
@@ -323,6 +345,7 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
         Ok(Ok(())) => Ok(Launched {
             status,
             shutdown,
+            artwork: artwork_rx.try_recv().ok(),
             thread,
         }),
         Ok(Err(message)) => {

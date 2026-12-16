@@ -1,5 +1,7 @@
 package io.github.slatkin.mbv
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,6 +35,8 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Deep Everforest backdrop for audio-only playback without visible art. */
@@ -37,21 +44,59 @@ private val PLAYER_BACKDROP_COLOR = Color(0xFF15191B)
 
 /**
  * The full-screen playback destination on a dumb receiver: only the video
- * surface or album art shows. The shared video `SurfaceView` behind the app
- * shell stays visible through this transparent composable when the active item
- * has video or attached cover art; otherwise only the audio artwork backdrop
- * paints. No navigation, metadata, or transport controls appear.
+ * surface or the active audio item's stage artwork shows. When real video is
+ * active, the shared `SurfaceView` behind the app shell stays visible through
+ * this transparent composable. For audio playback, this fetches and displays
+ * the same stage artwork the desktop app shows (Emby, Audiobookshelf, or
+ * Subsonic) via [MbvBridge.activeArtworkBytes], falling back to embedded cover
+ * art on the surface or a minimal placeholder when no artwork is available.
+ * No navigation, metadata, or transport controls appear.
  */
 @Composable
-fun PlaybackScreen(status: PlayerStatus?, modifier: Modifier = Modifier) {
-    val videoActive = (status?.videoHeight ?: 0L) > 0L
+fun PlaybackScreen(
+    status: PlayerStatus?,
+    activeSlotId: Long?,
+    modifier: Modifier = Modifier,
+) {
+    val hasSurfaceVideo = (status?.videoHeight ?: 0L) > 0L
+    val isRealVideo = hasSurfaceVideo && !(status?.videoIsImage ?: false)
+    val sequenceGeneration = status?.sequenceGeneration ?: 0L
+
+    var artwork by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(activeSlotId, sequenceGeneration, isRealVideo) {
+        if (isRealVideo) {
+            artwork = null
+            return@LaunchedEffect
+        }
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { MbvBridge.activeArtworkBytes(activeSlotId ?: 0L) }.getOrNull()
+        }
+        val decoded = withContext(Dispatchers.Default) {
+            bytes?.takeIf { it.isNotEmpty() }?.let { data ->
+                BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
+            }
+        }
+        artwork = decoded
+    }
+
+    val currentArtwork = artwork
+    val showSurfaceThrough = isRealVideo || (currentArtwork == null && hasSurfaceVideo)
     Box(
         modifier = modifier.background(
-            if (videoActive) Color.Transparent else PLAYER_BACKDROP_COLOR,
+            if (showSurfaceThrough) Color.Transparent else PLAYER_BACKDROP_COLOR,
         ),
     ) {
-        if (!videoActive) {
-            AudioArtworkView(modifier = Modifier.align(Alignment.Center))
+        when {
+            isRealVideo -> Unit
+            currentArtwork != null -> Image(
+                bitmap = currentArtwork,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(48.dp),
+            )
+            !hasSurfaceVideo -> AudioArtworkView(modifier = Modifier.align(Alignment.Center))
         }
     }
 }

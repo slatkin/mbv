@@ -52,12 +52,16 @@ data class PlayerStatus(
     val active: Boolean,
     val paused: Boolean = false,
     val videoHeight: Long = 0,
+    val videoIsImage: Boolean = false,
+    val sequenceGeneration: Long = 0,
 ) {
     companion object {
         fun fromJson(obj: JSONObject): PlayerStatus = PlayerStatus(
             active = obj.optBoolean("active", false),
             paused = obj.optBoolean("paused", false),
             videoHeight = obj.optLong("video_height", 0),
+            videoIsImage = obj.optBoolean("video_is_image", false),
+            sequenceGeneration = obj.optLong("sequence_generation", 0),
         )
     }
 }

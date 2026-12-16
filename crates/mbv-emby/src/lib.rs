@@ -36,6 +36,9 @@ pub use client_playlists::CastPlaybackInfo;
 #[doc(inline)]
 pub use client_reporting::ProgressReport;
 mod client_sessions;
+mod image;
+#[doc(inline)]
+pub use image::fetch_item_image;
 mod music;
 #[doc(inline)]
 pub use music::{music_album, music_group, music_track};
