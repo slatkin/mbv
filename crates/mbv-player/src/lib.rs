@@ -233,7 +233,10 @@ pub use tracks::lang_short_code;
 use tracks::{auto_select_tracks, refresh_tracks, set_track_property};
 mod resume;
 #[doc(inline)]
-pub use resume::{resume_ticks_for_item, resume_ticks_for_replace_start, resume_ticks_for_slot};
+pub use resume::{
+    resume_ticks_for_item, resume_ticks_for_replace_start, resume_ticks_for_slot,
+    starts_from_beginning,
+};
 mod sources;
 #[doc(inline)]
 pub use sources::{

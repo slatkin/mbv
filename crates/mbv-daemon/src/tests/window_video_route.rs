@@ -425,6 +425,43 @@ fn the_capture_carries_the_runs_position_pause_tracks_volume_and_mute() {
     );
 }
 
+/// Contract: change `toggle-video-in-window` review finding 3 — a switch passes
+/// the captured position as the fresh run's start position, and none for an item
+/// that always starts from the beginning, because a live stream cannot seek to
+/// an elapsed time.
+#[test]
+fn a_switch_passes_no_start_position_for_a_live_stream() {
+    let live = RouteSwitch::playing(vec![twitch_qi("live")], false);
+    let video = RouteSwitch::playing(vec![video_feed_qi("a")], false);
+
+    assert_eq!(
+        crate::output::handoff::handoff_start_position_secs(
+            &live.t.event_loop,
+            captured_handoff(&live)
+        ),
+        None,
+        "a live stream starts from the beginning"
+    );
+    assert_eq!(
+        crate::output::handoff::handoff_start_position_secs(
+            &video.t.event_loop,
+            captured_handoff(&video)
+        ),
+        Some(mbv_emby_model::ticks_to_seconds(CAPTURED_TICKS)),
+        "a video resumes where the old host stopped"
+    );
+}
+
+/// The hand-off a switch captures from `switch`'s presented run: the active
+/// slot at [`CAPTURED_TICKS`], playing.
+fn captured_handoff(switch: &RouteSwitch) -> crate::output::handoff::HandoffPlayback {
+    crate::output::handoff::HandoffPlayback {
+        slot: switch.t.event_loop.owner.core.queue.slots()[0].slot_id,
+        start_ticks: CAPTURED_TICKS,
+        paused: false,
+    }
+}
+
 /// The ways a route switch changes no host.
 #[derive(Clone, Copy)]
 enum QuietSwitch {

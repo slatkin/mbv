@@ -436,12 +436,14 @@ pub(crate) fn hand_off_window_video_route(
     );
     // The captured position is also passed as the start position, so the run
     // resumes exactly where the old host stopped even below the position the
-    // item's progress would resume from.
-    let start_position_secs = mbv_emby_model::ticks_to_seconds(handoff.playback.start_ticks);
+    // item's progress would resume from — unless the item always starts from
+    // the beginning: a live stream cannot seek to the elapsed time the old host
+    // had played (review finding 3).
+    let start_position_secs = handoff_start_position_secs(daemon, handoff.playback);
     if continue_slot_on_fresh_run(
         daemon,
         handoff.playback,
-        Some(start_position_secs),
+        start_position_secs,
         Some(handoff.overrides),
         handoff.volume,
     )
@@ -455,6 +457,24 @@ pub(crate) fn hand_off_window_video_route(
             "the handed-off slot did not start on the other host"
         );
     }
+}
+
+/// The start position a window route switch passes to the fresh run: the
+/// captured position, and none for an item that always starts from the
+/// beginning (change `toggle-video-in-window`, review finding 3). A slot that
+/// left the queue by now gets the captured position, and the submission then
+/// reports the slot missing.
+pub(crate) fn handoff_start_position_secs(
+    daemon: &DaemonLoop,
+    playback: HandoffPlayback,
+) -> Option<f64> {
+    let live = daemon
+        .owner
+        .core
+        .queue
+        .slot(playback.slot)
+        .is_some_and(|slot| mbv_player::starts_from_beginning(&slot.item));
+    (!live).then(|| mbv_emby_model::ticks_to_seconds(playback.start_ticks))
 }
 
 /// The active local video a switch hands to the other host, or `None` when the

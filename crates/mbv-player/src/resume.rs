@@ -140,6 +140,15 @@ pub fn resume_ticks_for_replace_start(
     (seconds > 0.0).then_some(seconds_to_ticks(seconds))
 }
 
+/// Whether `item`'s start position is always the beginning — a Twitch stream,
+/// an audio track, a Subsonic track — so no captured position may override it:
+/// a live stream cannot seek to an elapsed time, and the others keep no
+/// position to return to.
+#[must_use]
+pub fn starts_from_beginning(item: &QueueItem) -> bool {
+    resume_source(item) == ResumeSource::Beginning
+}
+
 /// Retry delays for the Emby resume-position fetch (design D2): two delays
 /// after the initial attempt, i.e. three attempts in total.
 pub(crate) const EMBY_RESUME_RETRY_DELAYS: [Duration; 2] =
