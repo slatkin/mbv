@@ -96,7 +96,7 @@ impl GuiCore {
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
         self.restore_immediate_launch_picks(state);
-        self.retain_launch_windows(state);
+        self.restore_gui_launch_windows(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
         }
@@ -199,7 +199,7 @@ impl GuiCore {
     /// to All, as does a destination with no saved entry. The active
     /// destination must still be the one phase 1 recorded: a mid-restore tab
     /// switch abandons the restore, so no other destination's saved set lands
-    /// under the user. A feed-view library's open band and `Incoming` window
+    /// under the user. A feed-view library's open band
     /// (change `homevideos-grouped-tree-view` design D6) restore here too, and
     /// the band's content loads from its open. Returns `false` while a saved
     /// entry's destination catalog can still land, so the caller retries.
@@ -216,9 +216,6 @@ impl GuiCore {
         let mut pending = false;
         for entry in &state.collections {
             pending |= !self.restore_gui_launch_entry(entry);
-        }
-        for window in &state.feed_incoming_windows {
-            pending |= !self.restore_gui_launch_window(window);
         }
         for pick in &state.picks {
             pending |= !self.restore_gui_launch_pick(pick);

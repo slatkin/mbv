@@ -17,10 +17,9 @@ use mbv_config::{
 };
 use mbv_ui_model::feed::IncomingWindow;
 
-use super::destinations::{destination_identity, presented_destinations};
-use super::{GuiCore, LaunchDestination};
+use super::GuiCore;
 use crate::gui_core::gui_library::emby_feed::{open_emby_feed_group, open_group, saved_group};
-use crate::gui_core::gui_library::tabs::GuiDestinationKind;
+use crate::gui_core::gui_library::list_sort::{install_by_identity, stored_by_identity};
 
 impl GuiCore {
     /// One feed-view library's saved entry: the band its tree has open, and no
@@ -41,51 +40,18 @@ impl GuiCore {
         })
     }
 
-    /// The saved `Incoming` window of every presented feed-view library, in the
-    /// catalog's order, then the saved window of every destination this session
-    /// does not present (design D6): a start that saves before Emby connects
-    /// never drops another destination's window.
+    /// The saved `Incoming` windows (design D6), in the store's order. A
+    /// window of a destination this session does not present stays in the
+    /// store, so an early save keeps it.
     pub(super) fn gui_launch_incoming_windows(&self) -> Vec<GuiLaunchIncomingWindow> {
-        let mut presented_ids: Vec<TabIdentity> = Vec::new();
-        let mut windows: Vec<GuiLaunchIncomingWindow> = Vec::new();
-        for kind in presented_destinations(&self.app) {
-            let Some(destination) = destination_identity(&self.app, kind) else {
-                continue;
-            };
-            presented_ids.push(destination.clone());
-            let GuiDestinationKind::Library { lib_idx } = kind else {
-                continue;
-            };
-            if !self.app.is_feed_home_video_library(lib_idx) {
-                continue;
-            }
-            let Some(window) = self.gui.emby_feed_windows.get(&lib_idx).copied() else {
-                continue;
-            };
-            windows.push(GuiLaunchIncomingWindow {
-                destination,
-                days: launch_incoming_days(window),
-            });
-        }
-        for retained in &self.gui.retained_launch_incoming_windows {
-            if !presented_ids.contains(&retained.destination) {
-                windows.push(retained.clone());
-            }
-        }
-        windows
-    }
-
-    /// Carry the saved windows forward for the destinations this session does
-    /// not present, so an early save before Emby connects keeps them (design
-    /// D6), as the saved collections and picks are kept.
-    pub(super) fn retain_launch_windows(&mut self, state: &GuiLaunchState) {
-        if self.gui.retained_launch_incoming_windows.is_empty()
-            && !state.feed_incoming_windows.is_empty()
-        {
-            self.gui
-                .retained_launch_incoming_windows
-                .clone_from(&state.feed_incoming_windows);
-        }
+        self.gui
+            .emby_feed_windows
+            .iter()
+            .map(|(destination, window)| GuiLaunchIncomingWindow {
+                destination: destination.clone(),
+                days: launch_incoming_days(*window),
+            })
+            .collect()
     }
 
     /// Apply one saved feed-view entry to the library it resolved to: the band
@@ -115,34 +81,19 @@ impl GuiCore {
         open_emby_feed_group(&mut self.app, &mut self.gui, lib_idx, Some(group));
     }
 
-    /// Apply one saved `Incoming` window (design D6): the window the entry names
-    /// installs on the feed-view destination it names, and a destination this
-    /// build does not present as one installs nothing, so it opens on the
-    /// seven-day window. The session's own window wins, as every other restore's
-    /// choice does. Returns `false` while the entry's destination catalog can
-    /// still land, so the caller retries.
-    pub(super) fn restore_gui_launch_window(&mut self, saved: &GuiLaunchIncomingWindow) -> bool {
-        let kind = match &saved.destination {
-            TabIdentity::Home | TabIdentity::Feeds => return true,
-            destination @ TabIdentity::ServiceLibrary { .. } => {
-                match self.launch_destination(destination) {
-                    LaunchDestination::Open(kind) => kind,
-                    LaunchDestination::Pending => return false,
-                    LaunchDestination::Unmatched => return true,
-                }
+    /// Apply the saved `Incoming` windows by destination identity (design D6),
+    /// before any catalog lands. The session's own window wins, as every other
+    /// restore's choice does.
+    pub(super) fn restore_gui_launch_windows(&mut self, state: &GuiLaunchState) {
+        for saved in &state.feed_incoming_windows {
+            if stored_by_identity(&self.gui.emby_feed_windows, &saved.destination).is_none() {
+                install_by_identity(
+                    &mut self.gui.emby_feed_windows,
+                    saved.destination.clone(),
+                    incoming_window(saved.days),
+                );
             }
-        };
-        let GuiDestinationKind::Library { lib_idx } = kind else {
-            return true;
-        };
-        if !self.app.is_feed_home_video_library(lib_idx) {
-            return true;
         }
-        self.gui
-            .emby_feed_windows
-            .entry(lib_idx)
-            .or_insert(incoming_window(saved.days));
-        true
     }
 }
 

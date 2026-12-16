@@ -49,8 +49,10 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::emby::emby_feed_wants_target_in_set;
-use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, open_group};
+use crate::gui_core::gui_library::emby::{
+    emby_feed_wants_target_in_set, feed_target_failed, set_emby_pick,
+};
+use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, incoming_window, open_group};
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::list_sort::GuiListSort;
@@ -95,13 +97,18 @@ struct GuiEmbyFeedTree {
 }
 
 impl GuiEmbyFeedTree {
-    /// The picked video's stable Service id, which the Hero describes.
-    fn picked(&self) -> Option<&str> {
-        let selected = self.selected.as_ref()?;
+    /// The stable Service id of the video the row `key` names, `None` for a key
+    /// the tree paints no video row for.
+    fn video_id(&self, key: &str) -> Option<&str> {
         self.videos
             .iter()
-            .find(|(key, _)| key == selected)
+            .find(|(row, _)| row == key)
             .map(|(_, item_id)| item_id.as_str())
+    }
+
+    /// The picked video's stable Service id, which the Hero describes.
+    fn picked(&self) -> Option<&str> {
+        self.video_id(self.selected.as_deref()?)
     }
 }
 
@@ -159,31 +166,11 @@ pub(in crate::gui_core::gui_library) fn select_row(
     lib_idx: usize,
     row: &str,
 ) {
-    if !tree(app, gui, lib_idx)
-        .videos
-        .iter()
-        .any(|(key, _)| key == row)
-    {
+    if tree(app, gui, lib_idx).video_id(row).is_none() {
         log_stale_library_item("embySelect", row);
         return;
     }
-    let unchanged = gui.emby_libs.get(&lib_idx).is_some_and(|selection| {
-        selection
-            .picked_row
-            .resolve(|picked| picked == row)
-            .is_some()
-    });
-    if unchanged {
-        return;
-    }
-    gui.emby_libs
-        .entry(lib_idx)
-        .or_default()
-        .picked_row
-        .set(row.to_owned());
-    // A pick move is library navigation: it closes the image warm gate, so fast
-    // arrow traffic warms no neighbour art (the TUI's own rule).
-    app.stamp_navigation();
+    set_emby_pick(app, gui, lib_idx, row);
 }
 
 /// The tree's neutral list frame (design D2): the bands and their video rows,
@@ -228,14 +215,9 @@ fn list_notice(loading: bool) -> Option<GuiListNoticeFrame> {
 /// each non-empty root folder band, every band followed by its own video rows.
 fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
-    let folders = root_folder_names(app, lib_idx);
-    let programmes: HashMap<&str, &str> = folders.iter().copied().collect();
+    let programmes: HashMap<&str, &str> = root_folder_names(app, lib_idx).into_iter().collect();
     let state = app.emby_library_feed_home_video(lib_idx);
-    let window = gui
-        .emby_feed_windows
-        .get(&lib_idx)
-        .copied()
-        .unwrap_or_default();
+    let window = incoming_window(app, gui, lib_idx);
     let mut built = Built::default();
     let incoming = incoming_items(state, window);
     built.push_band(
@@ -261,7 +243,7 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
         VideoBranch::Favourites,
         &programmes,
     );
-    built.push_folders(app, layout, state, &folders, &programmes);
+    built.push_folders(app, layout, state, lib_idx, &programmes);
     let Built { rows, videos } = built;
     // The stored pick is the row key the user pressed (design D2), so it
     // resolves only while the tree still paints that row: a band it closed, a
@@ -332,25 +314,24 @@ impl Built {
         app: &App,
         layout: Option<GuiListLayout>,
         state: Option<&FeedHomeVideoState>,
-        folders: &[(&str, &str)],
+        lib_idx: usize,
         programmes: &HashMap<&str, &str>,
     ) {
-        let nonempty: Vec<(&str, &str, usize)> = folders
-            .iter()
-            .filter_map(|(id, name)| {
-                let count = state.and_then(|state| state.folder_counts.get(*id))?;
-                (*count > 0).then_some((*id, *name, *count))
-            })
-            .collect();
-        if nonempty.is_empty() {
+        let folders: Vec<&EmbyItem> = app.counted_folder_iter(lib_idx).collect();
+        if folders.is_empty() {
             return;
         }
         self.rows.push(spacer_row(keys::spacer()));
-        for (id, name, count) in nonempty {
+        for folder in folders {
+            let id = folder.id.as_str();
+            let count = state
+                .and_then(|state| state.folder_counts.get(id))
+                .copied()
+                .unwrap_or_default();
             let items = folder_items(state, id);
             self.rows.push(band_row(
                 GuiEmbyFeedGroup::Folder(id.to_owned()).row_key(),
-                name,
+                &folder.name,
                 count,
                 "video",
                 None,
@@ -396,11 +377,7 @@ fn folder_items<'a>(state: Option<&'a FeedHomeVideoState>, folder_id: &str) -> V
 /// video last, and the video's stable id the tie-break.
 fn newest_first<'a>(items: impl IntoIterator<Item = &'a EmbyItem>) -> Vec<&'a EmbyItem> {
     let mut items: Vec<&EmbyItem> = items.into_iter().collect();
-    items.sort_by(|left, right| {
-        GuiListSort::Newest
-            .compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
-            .then_with(|| left.id.cmp(&right.id))
-    });
+    GuiListSort::Newest.sort_by_added(&mut items);
     items
 }
 
@@ -423,12 +400,8 @@ fn open_group_landing(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
     if state.items.contains_key(&target) {
         return false;
     }
-    let failed = gui
-        .emby_libs
-        .get(&lib_idx)
-        .and_then(|selection| selection.feed_claim.as_ref())
-        .is_some_and(|claim| claim.failed.contains(&target));
-    !failed && emby_feed_wants_target_in_set(app, gui, lib_idx, &target)
+    !feed_target_failed(gui, lib_idx, &target)
+        && emby_feed_wants_target_in_set(app, gui, lib_idx, &target)
 }
 
 #[cfg(test)]

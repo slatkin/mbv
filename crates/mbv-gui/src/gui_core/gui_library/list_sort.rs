@@ -15,6 +15,8 @@ use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
+use mbv_emby_model::EmbyItem;
+use mbv_ui_model::home_latest::emby_date_added_secs;
 
 /// The sorts of every target but Audiobooks (design D2), in paint order.
 const THREE_SORTS: [GuiListSort; 3] =
@@ -66,6 +68,22 @@ impl GuiListSort {
             Self::Title | Self::Author => Ordering::Equal,
             Self::Newest => compare_gui_date_order(a, b, GuiDateOrder::Newest),
             Self::Oldest => compare_gui_date_order(a, b, GuiDateOrder::Oldest),
+        }
+    }
+
+    /// Sort Emby items by `date_added` in this sort's direction, the stable id
+    /// the tie-break. Each item's date is parsed one time.
+    pub(super) fn sort_by_added(self, items: &mut [&EmbyItem]) {
+        let mut dated: Vec<(Option<u64>, &EmbyItem)> = items
+            .iter()
+            .map(|item| (emby_date_added_secs(item), *item))
+            .collect();
+        dated.sort_by(|(a, left), (b, right)| {
+            self.compare_date(*a, *b)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        for (slot, (_, item)) in items.iter_mut().zip(dated) {
+            *slot = item;
         }
     }
 

@@ -53,7 +53,7 @@ fn open_feed_band() -> Option<GuiEmbyFeedGroup> {
 
 /// The `Incoming` window the GUI holds for the stub's one feed-view library.
 fn incoming_window_held() -> Option<IncomingWindow> {
-    stub_gui_state(|gui| gui.emby_feed_windows.get(&0).copied())
+    stub_gui_state(|gui| gui.emby_feed_windows.first().map(|(_, window)| *window))
 }
 
 /// A saved location whose feed-view destination holds `keys` as its open band
@@ -108,7 +108,8 @@ fn a_saved_feed_open_group_and_window_restore() {
     stub_gui_state(|gui| {
         gui.emby_feed_open_groups
             .insert(0, Some(GuiEmbyFeedGroup::Incoming));
-        gui.emby_feed_windows.insert(0, IncomingWindow::Days14);
+        gui.emby_feed_windows
+            .push((emby_library_identity(FEED), IncomingWindow::Days14));
     });
 
     let saved =

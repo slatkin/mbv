@@ -25,9 +25,10 @@ use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::emby_feed::{
-    GuiEmbyFeedGroup, INCOMING_KEY, open_emby_feed_group,
+    GuiEmbyFeedGroup, INCOMING_KEY, open_emby_feed_group, set_incoming_window,
 };
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
+use mbv_client_core::App;
 use mbv_ui_msg::QueueInsertAt;
 
 /// The command a feed-view tree list act runs (design D4, D5).
@@ -41,6 +42,7 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
     lib_idx: usize,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
+    let painted = |core: &GuiCore| tree(&core.app, &core.gui, lib_idx);
     match act {
         // A band's open is the destination's own write (design D5): the group
         // is stored, its failure mark cleared, and its lazy load started, and a
@@ -51,7 +53,7 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
                 .as_ref()
                 .and_then(|key| GuiEmbyFeedGroup::from_key(key.as_str()));
             open_emby_feed_group(&mut core.app, &mut core.gui, lib_idx, group);
-            return None;
+            None
         }
         // The `Incoming` band's switch stores the rolling window (design D3,
         // D4): the band paints the active one, so the write re-narrows the rows
@@ -59,42 +61,33 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         // switch, so an option on one names no window.
         GuiListAct::RowChoice(key, choice) => {
             if key.as_str() == INCOMING_KEY {
-                choose_window(&mut core.gui, lib_idx, choice);
+                choose_window(&core.app, &mut core.gui, lib_idx, choice);
             }
-            return None;
+            None
         }
-        // A header press names no row, so it needs no tree.
-        GuiListAct::Header(act) => return header(*act),
-        _ => {}
-    }
-    let painted = tree(&core.app, &core.gui, lib_idx);
-    match act {
-        GuiListAct::Press(key) => press(lib_idx, &painted, key),
-        GuiListAct::Activate(key) => video(&painted, key, |item_id| {
+        GuiListAct::Header(act) => header(*act),
+        GuiListAct::Press(key) => press(lib_idx, &painted(core), key),
+        GuiListAct::Activate(key) => video(&painted(core), key, |item_id| {
             row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned())
         }),
-        GuiListAct::Menu(key) => video(&painted, key, |item_id| GuiLibraryCommand::RowMenu {
+        GuiListAct::Menu(key) => video(&painted(core), key, |item_id| GuiLibraryCommand::RowMenu {
             row: GuiLibraryMenuRow::Emby(item_id.to_owned()),
         }),
-        GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted, key, *action),
-        GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted, keys)),
-        // These acts run no core command: the two band acts are handled above,
-        // the tree's header paints no dropdown, no List layout switch, and no
-        // sort control, the open parent's children are the group's own list
-        // (which the open report already loads), the rename draft, a reorder,
-        // and the open control's own tree state are the window's (design D11),
-        // and the multi-selection and a cross-list drop resolve in
-        // `core_thread::intents`, ahead of every destination's resolver.
-        GuiListAct::OpenCollection(..)
-        | GuiListAct::RowChoice(..)
-        | GuiListAct::Choose(..)
+        GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),
+        // These acts run no core command: the tree's header paints no dropdown
+        // and no List layout switch, the open parent's children are the group's
+        // own list (which the open report already loads), the rename draft, a
+        // reorder, and the open control's own tree state are the window's
+        // (design D11), and the multi-selection and a cross-list drop resolve
+        // in `core_thread::intents`, ahead of every destination's resolver.
+        GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::SetMarks(..)
-        | GuiListAct::Header(_)
         | GuiListAct::Drop(..) => None,
     }
 }
@@ -116,8 +109,7 @@ fn video(
     key: &GuiRowKey,
     command: impl FnOnce(&str) -> GuiLibraryCommand,
 ) -> Option<GuiLibraryCommand> {
-    let (_, item_id) = painted.videos.iter().find(|(row, _)| row == key.as_str())?;
-    Some(command(item_id))
+    painted.video_id(key.as_str()).map(command)
 }
 
 /// A hover control's press on a video row (gui-row-hover-actions design D3, D4;
@@ -157,13 +149,7 @@ fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
 fn rows_in_view(painted: &GuiEmbyFeedTree, keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
-        .filter_map(|key| {
-            painted
-                .videos
-                .iter()
-                .find(|(row, _)| row == key.as_str())
-                .map(|(_, item_id)| item_id.clone())
-        })
+        .filter_map(|key| painted.video_id(key.as_str()).map(str::to_owned))
         .collect();
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Emby,
@@ -173,9 +159,9 @@ fn rows_in_view(painted: &GuiEmbyFeedTree, keys: &[GuiRowKey]) -> GuiLibraryComm
 
 /// Store the rolling window the `Incoming` band's switch selected (design D3):
 /// the band's window, and `7d` for an option key no band paints.
-fn choose_window(gui: &mut GuiClientState, lib_idx: usize, choice: &GuiChoiceKey) {
+fn choose_window(app: &App, gui: &mut GuiClientState, lib_idx: usize, choice: &GuiChoiceKey) {
     let window = window_choice(choice.as_str()).unwrap_or_default();
-    gui.emby_feed_windows.insert(lib_idx, window);
+    set_incoming_window(app, gui, lib_idx, window);
 }
 
 /// The command a feed-view tree Hero act runs (design D2, D5).

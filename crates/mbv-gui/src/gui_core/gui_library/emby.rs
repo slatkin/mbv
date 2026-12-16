@@ -78,8 +78,6 @@ pub struct GuiEmbyFeedClaim {
     pub failed: HashSet<FeedHomeVideoSelection>,
 }
 
-impl GuiEmbyFeedClaim {}
-
 impl GuiCore {
     /// Open the Emby library `lib_idx` (row 8.1; gui-one-destination-ensure
     /// design D4).
@@ -113,7 +111,7 @@ impl GuiCore {
         enqueue_emby_item(&mut self.app, &self.gui, lib_idx, item_id, before);
     }
 
-    /// Refetch the feed-group library `lib_idx`'s items, keeping the rows it
+    /// Refetch the feed-view library `lib_idx`'s open group, keeping the rows it
     /// paints (gui-list-header-buttons design D7a).
     pub fn refresh_gui_feed_group(&mut self, lib_idx: usize) {
         super::emby_feed::refresh_open_feed_group(&mut self.app, &mut self.gui, lib_idx);
@@ -136,7 +134,7 @@ pub(in crate::gui_core::gui_library) fn emby_library(app: &App, lib_idx: usize) 
 /// destination's load pass, whose root step starts the root-list store's fetch
 /// (the TUI path cannot serve the full flat list the letter rail reads, the
 /// module doc) and whose selection step starts a feed-view library's checked
-/// folders' fetches. The TUI's own activation, the tab settlement's
+/// group's fetch. The TUI's own activation, the tab settlement's
 /// `activate_library_position`, still starts the root listing or the
 /// saved-position restore here. A `lib_idx` that names no plain Emby library is
 /// an ignored command.
@@ -221,10 +219,21 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         super::log_stale_library_item("embySelect", item_id);
         return;
     }
+    set_emby_pick(app, gui, lib_idx, item_id);
+}
+
+/// Store `id` as `lib_idx`'s pick: the write both pick paths end on once the
+/// row is known. An unchanged pick writes nothing.
+pub(in crate::gui_core::gui_library) fn set_emby_pick(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    id: &str,
+) {
     let unchanged = gui.emby_libs.get(&lib_idx).is_some_and(|selection| {
         selection
             .picked_row
-            .resolve(|picked| picked.as_str() == item_id)
+            .resolve(|picked| picked.as_str() == id)
             .is_some()
     });
     if unchanged {
@@ -234,7 +243,7 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         .entry(lib_idx)
         .or_default()
         .picked_row
-        .set(item_id.to_string());
+        .set(id.to_string());
     // A pick move is library navigation: it closes the image warm gate, so fast
     // arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();
@@ -262,8 +271,8 @@ fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str
 /// library's `All` list for `Incoming`, that folder's list for a folder band —
 /// when the cache holds no entry and no terminal failure mark blocks it, while
 /// no fetch is outstanding and the tree still wants that list
-/// ([`emby_feed_wants_target_in_set`], the result arm's own rule). `Incoming`'s
-/// band also owns the favourites store, so
+/// ([`emby_feed_wants_target_in_set`], the result arm's own rule). The `Favourites`
+/// band reads the favourites store, so
 /// a landed list is all it needs. Every group closed starts nothing: the library
 /// paints its root folder listing and its folder counts alone, which the closed
 /// folder bands read, and no group's videos load until the user opens one.
@@ -314,8 +323,7 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     };
     // A cached list needs no fetch, and a failed target waits for a user open:
     // the open clears its mark, so no repaint starts a retry storm.
-    let failed = emby_feed_claim(gui, lib_idx).is_some_and(|claim| claim.failed.contains(&target));
-    if failed || state.items.contains_key(&target) {
+    if feed_target_failed(gui, lib_idx, &target) || state.items.contains_key(&target) {
         return;
     }
     // A target the tree no longer keeps starts no fetch, by the result arm's
@@ -329,14 +337,17 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     }
 }
 
-/// The GUI's claim on `lib_idx`'s fetched results (design D2, D3): `None`
-/// before the frame path's shown pass marks the library, which is what leaves
-/// the TUI's own stale-drop rule alone in a Client that never shows the
-/// destination.
-fn emby_feed_claim(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmbyFeedClaim> {
+/// Whether `target`'s fetch failed terminally under `lib_idx`'s claim (design
+/// D2, D3): `false` before the frame path's shown pass marks the library.
+pub(in crate::gui_core::gui_library) fn feed_target_failed(
+    gui: &GuiClientState,
+    lib_idx: usize,
+    target: &FeedHomeVideoSelection,
+) -> bool {
     gui.emby_libs
         .get(&lib_idx)
         .and_then(|selection| selection.feed_claim.as_ref())
+        .is_some_and(|claim| claim.failed.contains(target))
 }
 
 /// Whether the GUI may bind a press to `folder_id` (row 8.1): the root listing
@@ -366,7 +377,7 @@ pub(super) fn feed_cached_video<'a>(
         .find(|item| item.id == item_id)
 }
 
-/// Whether `target` is a list the GUI's feed-group tree still wants (change
+/// Whether `target` is a list the GUI's feed tree still wants (change
 /// `homevideos-grouped-tree-view` design D5): the result arm's second acceptance
 /// rule, once the Client's own state has decided the library is claimed (that
 /// read is the state's, not the `App`'s — design D4a (c)), and the shown pass's

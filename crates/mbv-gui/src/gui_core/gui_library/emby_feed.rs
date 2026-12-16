@@ -18,10 +18,13 @@
 //! (design D4 of `add-gui-library-panel`).
 
 use mbv_client_core::App;
-use mbv_ui_model::feed::FeedHomeVideoSelection;
+use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
 
 use super::favourites;
+use super::launch::destinations::destination_identity;
+use super::list_sort::{install_by_identity, stored_by_identity};
 use super::request::GuiSectionRequest;
+use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 
 /// The `Incoming` band's row key (change `homevideos-grouped-tree-view`
@@ -207,17 +210,36 @@ pub(crate) fn refresh_open_feed_group(app: &mut App, gui: &mut GuiClientState, l
 /// Clear `target`'s terminal failure mark beside `lib_idx`'s claim (change
 /// `homevideos-grouped-tree-view` design D5): a user's open or Refresh is the
 /// one retry, so the load pass starts the target again.
-pub(crate) fn clear_feed_claim_failure(
+fn clear_feed_claim_failure(
     gui: &mut GuiClientState,
     lib_idx: usize,
     target: &FeedHomeVideoSelection,
 ) {
-    if let Some(claim) = gui
-        .emby_libs
-        .get_mut(&lib_idx)
-        .and_then(|selection| selection.feed_claim.as_mut())
-    {
+    if let Some(claim) = gui.feed_claim_mut(lib_idx) {
         claim.failed.remove(target);
+    }
+}
+
+/// The rolling window `lib_idx`'s `Incoming` band covers (design D3).
+pub(in crate::gui_core::gui_library) fn incoming_window(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> IncomingWindow {
+    destination_identity(app, GuiDestinationKind::Library { lib_idx })
+        .and_then(|identity| stored_by_identity(&gui.emby_feed_windows, &identity))
+        .unwrap_or_default()
+}
+
+/// Store `lib_idx`'s `Incoming` window by its destination identity.
+pub(in crate::gui_core::gui_library) fn set_incoming_window(
+    app: &App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    window: IncomingWindow,
+) {
+    if let Some(identity) = destination_identity(app, GuiDestinationKind::Library { lib_idx }) {
+        install_by_identity(&mut gui.emby_feed_windows, identity, window);
     }
 }
 

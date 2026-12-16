@@ -17,11 +17,11 @@ use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
-    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedGroup,
-    GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums, GuiHomeRowId,
-    GuiLibraryView, GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection,
-    GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection,
-    MusicDestination,
+    GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
+    GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
+    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMusicArtistPagePick,
+    GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection,
+    GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -207,16 +207,17 @@ pub struct GuiClientState {
     /// The Emby library selection, by library index. Distinct from
     /// `emby_feed_open_groups`.
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
-    /// The feed-group group a feed-view Emby library has open, by library
+    /// The tree group a feed-view Emby library has open, by library
     /// index (change `homevideos-grouped-tree-view` design D5): the tree's one
     /// open category band, and `None` after the user closed every group. A
     /// library with no entry shows every group closed, which is how the tree
     /// opens.
     pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
     /// The rolling window a feed-view Emby library's `Incoming` group covers,
-    /// by library index (change `homevideos-grouped-tree-view` design D3): the
-    /// seven-day window for a library with no entry.
-    pub(crate) emby_feed_windows: std::collections::HashMap<usize, IncomingWindow>,
+    /// by destination identity (change `homevideos-grouped-tree-view` design
+    /// D3, D6), as the sorts are stored: the seven-day window for a destination
+    /// with no entry.
+    pub(crate) emby_feed_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
     /// A non-Music aggregate destination's checked member libraries, by lead
     /// library index (change `aggregate-libraries` design D4). Distinct from
     /// `emby_feed_open_groups` (a feed-view library's open group), so a
@@ -272,11 +273,6 @@ pub struct GuiClientState {
     /// Launch-location list picks carried forward from startup for the same
     /// reason.
     pub(crate) retained_launch_picks: Vec<mbv_config::GuiLaunchListPick>,
-    /// Launch-location `Incoming` windows carried forward from startup for the
-    /// same reason (change `homevideos-grouped-tree-view` design D6): a
-    /// feed-view destination this session does not present keeps the window it
-    /// was left on.
-    pub(crate) retained_launch_incoming_windows: Vec<mbv_config::GuiLaunchIncomingWindow>,
     /// Whether the GUI's Playlists screen is open.
     pub(crate) playlists_screen_open: bool,
     /// Whether the GUI's Snapcast screen is open.
@@ -379,7 +375,7 @@ impl GuiClientState {
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_open_groups: std::collections::HashMap::new(),
-            emby_feed_windows: std::collections::HashMap::new(),
+            emby_feed_windows: Vec::new(),
             emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),
@@ -398,7 +394,6 @@ impl GuiClientState {
             playlists_pick: Pick::default(),
             retained_launch_collections: Vec::new(),
             retained_launch_picks: Vec::new(),
-            retained_launch_incoming_windows: Vec::new(),
             playlists_screen_open: false,
             snapcast_screen_open: false,
             pin: HeldPin::default(),
@@ -469,11 +464,7 @@ impl GuiClientState {
             // cache miss can fetch it again.
             ClientLibraryEffect::FeedTargetLanded { lib_idx, selection } => {
                 self.drop_feed_refresh_target(lib_idx, &selection);
-                if let Some(claim) = self
-                    .emby_libs
-                    .get_mut(&lib_idx)
-                    .and_then(|stored| stored.feed_claim.as_mut())
-                {
+                if let Some(claim) = self.feed_claim_mut(lib_idx) {
                     claim.failed.remove(&selection);
                 }
             }
@@ -481,15 +472,18 @@ impl GuiClientState {
             // until a user press clears it and no repaint retries it.
             ClientLibraryEffect::FeedTargetFailed { lib_idx, selection } => {
                 self.drop_feed_refresh_target(lib_idx, &selection);
-                if let Some(claim) = self
-                    .emby_libs
-                    .get_mut(&lib_idx)
-                    .and_then(|stored| stored.feed_claim.as_mut())
-                {
+                if let Some(claim) = self.feed_claim_mut(lib_idx) {
                     claim.failed.insert(selection);
                 }
             }
         }
+    }
+
+    /// The GUI's claim on `lib_idx`'s fetched results, for a write.
+    pub(crate) fn feed_claim_mut(&mut self, lib_idx: usize) -> Option<&mut GuiEmbyFeedClaim> {
+        self.emby_libs
+            .get_mut(&lib_idx)
+            .and_then(|stored| stored.feed_claim.as_mut())
     }
 
     /// Drop `lib_idx`'s refresh target if it is `selection` (design D7a): the

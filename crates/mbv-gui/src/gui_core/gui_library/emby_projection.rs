@@ -25,7 +25,6 @@ pub(super) mod rows;
 pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
 
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
 use mbv_ui_model::media_list::MediaSemanticState;
@@ -67,7 +66,7 @@ pub struct GuiEmbyRow {
     /// The row's primary label: the TUI browse row's primary, with a
     /// folder's item-count decoration (`Name · N items`, `Name [count]`).
     pub title: String,
-    /// The row's secondary label: the feed-group mode's programme, the root
+    /// The row's secondary label: the feed tree's programme, the root
     /// folder the item sits in, which stays under the title (design D8). `None`
     /// on a plain Emby list and its Favourites, whose facts ride the Fact
     /// columns.
@@ -76,7 +75,7 @@ pub struct GuiEmbyRow {
     /// Emby list and its Favourites. `None` when the item carries no year.
     pub year: Option<String>,
     /// The row's short date-added text (`day month`, `row_date` over Emby's
-    /// `DateCreated`): the Date column's fact in the feed-group mode. `None`
+    /// `DateCreated`): the Date column's fact, and the feed tree's date trail. `None`
     /// when the item carries no parseable `date_added`.
     pub date: Option<String>,
     /// The row's runtime in the list's short form (design D8). `None` when the
@@ -301,10 +300,7 @@ impl GuiCore {
         // (design D6); the date sorts order the same items here, so no
         // fetch backs a sort change.
         if !sort.is_name_sort() {
-            items.sort_by(|left, right| {
-                sort.compare_date(emby_date_added_secs(left), emby_date_added_secs(right))
-                    .then_with(|| left.id.cmp(&right.id))
-            });
+            sort.sort_by_added(&mut items);
         }
         let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
@@ -406,11 +402,9 @@ pub(in crate::gui_core::gui_library) fn emby_hero(
     }
 }
 
-/// The Emby item a command names (row 8.1): the active list's rows — the
-/// feed-group mode's merged checked-folder items, the root-list store's rows in
-/// plain mode. `None` when no row carries the id, so a stale command plays
-/// nothing. The feed-group arm walks the merged items without the date sort and
-/// clones only the match, so a play names one clone. It reads only the core's
+/// The Emby item a command names (row 8.1): the active list's rows — the feed
+/// tree's cached videos, the root-list store's rows in plain mode. `None` when
+/// no row carries the id, so a stale command plays nothing. It reads only the core's
 /// Emby library state, so it is a core function the Hero's neighbour warm and
 /// the play and select paths reach through the App they already have.
 pub(crate) fn emby_item(

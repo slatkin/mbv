@@ -16,15 +16,14 @@ use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::feed::IncomingWindow;
 
-use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame,
-    GuiRowSwitchOptionFrame,
+    GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
 };
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::neutral_common::child_count;
 
+use super::super::neutral::item_row;
 use super::super::rows::{emby_row, programme_of};
 use super::keys;
 
@@ -136,32 +135,21 @@ pub(super) fn video_row(
     if matches!(branch, VideoBranch::Folder(_)) {
         row.subtitle.clone_from(&row.runtime);
     }
+    let base = item_row(&row, &[]);
     GuiListRowFrame {
         key: GuiRowKey::new(video_key(&branch, &item.id)),
         role: GuiRowRole::Root,
         depth: 1,
         cells: GuiRowCellsFrame {
-            number: None,
-            title: row.title,
-            subtitle: row.subtitle,
-            facts: Vec::new(),
             trailing: date_segment(row.date),
+            ..base.cells
         },
-        columns: Vec::new(),
         description: None,
-        play: Some(GuiHomeRowStateFrame::from(&row.state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row.art),
-            GuiRowMediaKindFrame::from(row.media),
-        )),
-        expandable: false,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
+        ..base
     }
 }
 
